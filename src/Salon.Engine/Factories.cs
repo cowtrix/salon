@@ -71,9 +71,11 @@ public sealed class PlanBranchesFactory
     private readonly ICommandRunner _runner;
     private readonly GateQuoting _quoting;
     private readonly IMachineReadings _readings;
+    private readonly BoardPosts _posts;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings)
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts)
     {
+        _posts = posts;
         _readings = readings;
         _time = time;
         _runner = runner;
@@ -82,7 +84,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, _readings, resources, dataFolder) { HoldsGates = holdsGates };
+        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -133,11 +135,11 @@ public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider t
         new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, landedWork, config);
 }
 
-public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
+public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
 {
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     public OwnerRoom For(string dataFolder, string repository, string repositoryRoot, Address plan, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
+        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, time, archives, spending, gates, config);
 }
 
 public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, LandedWork landedWork)

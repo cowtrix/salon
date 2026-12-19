@@ -299,11 +299,13 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         assembled = now;
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites);
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
                     if (!started.Done)
                     {
                         return started;
                     }
+
+                    PostApproved(launcher.Root, asked, started.TaskId!);
 
                     // The task is under way whatever becomes of the record of it, and the user must not be told it was refused.
                     try
@@ -387,9 +389,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         return new ProposalStarted(false, refusal, null, null);
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now);
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped);
                     return new ProposalStarted(started.Done, started.Message, started.TaskId, started.TaskId is null ? null : Reference(launcher.Root, started.TaskId));
-                });
+                }, new BoardPosts(dataFolder, sourceControl, time));
             }
             else
             {
@@ -427,6 +429,10 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Tells the board of the plans an approved proposal's task reshapes, where the Desk proposed it.</summary>
+    private void PostApproved(string root, TaskProposed asked, string taskId) =>
+        new BoardPosts(dataFolder, sourceControl, time).Approved(root, asked, taskId, Reference(root, taskId));
 
     /// <summary>How a task that has just started is referred to: its address, or its id where it has none or it cannot be read.</summary>
     private string Reference(string root, string taskId)

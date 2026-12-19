@@ -220,7 +220,20 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
 
 public sealed record DeskDetail(string Doing);
 
-public sealed record BoardDetail(IReadOnlyList<WorldMessage> Messages);
+public sealed record BoardDetail(IReadOnlyList<BoardEntry> Posts, string? Problem = null);
+
+/// <summary>Where a post stands: listed, expired (its expiry passed, or it was withdrawn) or folded away for good.</summary>
+public enum BoardStanding
+{
+    Active,
+    Expired,
+    Archived,
+}
+
+/// <summary>One post of a board. <see cref="About"/> holds the plans, tasks and paths it concerns.</summary>
+public sealed record BoardEntry(
+    long Id, string Author, string Text, DateTimeOffset At, DateTimeOffset Expires,
+    IReadOnlyList<string> Tags, IReadOnlyList<string> About, BoardStanding Standing, string? WithdrawnBy = null);
 
 /// <summary>One note the Desk keeps, with the time it was last written.</summary>
 public sealed record DeskNoteEntry(string Id, string Section, string Text, DateTimeOffset At);

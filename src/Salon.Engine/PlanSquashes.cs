@@ -74,32 +74,38 @@ internal static class PlanSquashes
 
     /// <summary>
     /// Appends what <paramref name="decide"/> says, a cut-off landing being finished first. Where that cannot be
-    /// done, <paramref name="blocked"/> is told why and nothing is decided.
+    /// done, <paramref name="blocked"/> is told why and nothing is decided. The board is told of a landing finished
+    /// here. Gives what was recorded of <paramref name="decide"/>'s event; null where nothing was.
     /// </summary>
-    public static void AppendAfterLanding(
-        this PlanLog log, IRepository repository, TimeProvider time, Func<PlanState, PlanEvent?> decide, Action<string> blocked)
+    public static PlanEvent? AppendAfterLanding(
+        this PlanLog log, IRepository repository, TimeProvider time, BoardPosts posts, Func<PlanState, PlanEvent?> decide,
+        Action<string> blocked)
     {
-        bool finished;
-        do
+        while (true)
         {
-            finished = false;
-            log.Append(time, state =>
+            LandingMerged? finished = null;
+            var recorded = log.Append(time, state =>
             {
                 if (!CutOff(repository, state))
                 {
                     return decide(state);
                 }
 
-                var landed = Finish(repository, log.Plan, state, out var why);
-                finished = landed is not null;
+                finished = Finish(repository, log.Plan, state, out var why);
                 if (why is not null)
                 {
                     blocked(why);
                 }
 
-                return landed;
+                return finished;
             });
+
+            if (finished is null)
+            {
+                return recorded;
+            }
+
+            posts.Landed(repository, log.Plan, finished);
         }
-        while (finished);
     }
 }

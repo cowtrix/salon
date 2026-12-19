@@ -91,6 +91,16 @@
   - Conversation stays in the bar. The `specialist-operations` scene has five Specialists to
     walk it: one to activate whose definition changes meanwhile, one with a mixed grant, one
     busy, one quiet, and one that takes work as it is archived. It fits at 390 and 1280 pixels.
+- **Each repository has one board, read and written in the command bar** (SAL-CN-14). `DeskFeed`
+  gives every listed repository a board node (`{repository}/@board/project`): a mark on the
+  plane and a row of the list. Pressing either selects it, and a press on the mark points the
+  bar at it, as a "Message" button in the column does. The bar (`BoardView`) lists the posts
+  newest first, each with its author, text, date, expiry, tags and what it is about, and with
+  "Expired" or "Withdrawn by" where it is no longer active. Archived posts are behind
+  "Archived", closed. What the person sends is a post by the person with the default expiry
+  and no tags, and "Withdraw" takes any post back (`ITaskCommands.WithdrawPostAsync`). The
+  column draws no post. A board never waits on the person: it has no waiting mark, count or
+  notice.
 - **Pressing an agent that lasts opens its conversation in the command bar.** Pressing a
   plan's owner in the plan's scene, or a Desk's or a Specialist's mark, selects it, so the column shows its
   detail as for any selection. Where it may be talked to, the press also points the command

@@ -23,7 +23,7 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "mend"];
+    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "reshapes", "mend"];
 
     private const string Usage = """
         salon validate <workflow>
@@ -86,8 +86,12 @@ public sealed class Program
         salon repos add [<path>]
         salon repos remove <key or path>
         salon install [<commit>] [--from <path>]
+        salon status [--since <length of time or date>]
+        salon status <address>
         salon version
 
+        status says where this repository's work stands: what waits on you, what is under way, and what ended in the last
+        12 hours, or since --since, such as 2d or 2026-01-31. Given a task's address, it gives its line and last events.
         <workflow> is a built-in name (direct, light, reviewed, docs) or a path to a workflow file.
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
@@ -101,6 +105,7 @@ public sealed class Program
         the task was recorded as started begins over; one that was recorded is continued with resume.
         --rewrites names a plan that is not approved, such as SAL-PL-4, which a task of the plan workflow rewrites in place:
         the plan keeps its address, and what is ticked in it stays as it is.
+        --reshapes names the plans the task splits or rewrites, which the board is told of when it is merged or declined.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
@@ -125,12 +130,12 @@ public sealed class Program
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
-        task, resume, retry, decide, budget and answer return once a process of their own has the task in hand, and the task
-        goes on when the shell is closed. They print the task's id; salon serve shows how it stands, and what drives it writes
-        to driver.out in the task folder. Where such a command drives no task, as retry --after, an answer that leaves the
-        task waiting, and decide revise for a task merged into its plan's branch do, it returns when it has done its work,
-        with what it said and the exit code it has with --wait.
-        --wait, given first or last to one of the six, keeps it in the shell until the task stops.
+        task, resume, retry, decide, budget, answer and merge return once a process of their own has the task in hand, and the
+        task goes on when the shell is closed. They print the task's id; salon serve shows how it stands, and what drives it
+        writes to driver.out in the task folder. Where such a command drives no task, as retry --after, an answer that leaves
+        the task waiting, a merge that meets no conflict, and decide revise for a task merged into its plan's branch do, it
+        returns when it has done its work, with what it said and the exit code it has with --wait.
+        --wait, given first or last to one of the seven, keeps it in the shell until the task stops.
         Exit codes: 0 done, or without --wait the task is in hand; 1 the command or the workflow is not valid; 2 the task is
         escalated; 3 its budget stopped it; 4 refused, or salon could not be set up to do it; 5 the provider's usage limit
         stopped it. Without --wait, how a task that was in hand ends is not in the exit code.
@@ -161,6 +166,7 @@ public sealed class Program
     private readonly SpecialistRoomFactory _specialistRooms;
     private readonly SpendingLimitFactory _spending;
     private readonly PlanCheckFactory _planChecks;
+    private readonly StatusCommandFactory _statuses;
     private readonly TaskEvals _evals;
     private readonly ProgramRegistrations _registered;
 
@@ -185,11 +191,13 @@ public sealed class Program
         SpecialistRoomFactory specialistRooms,
         SpendingLimitFactory spending,
         PlanCheckFactory planChecks,
+        StatusCommandFactory statuses,
         TaskEvals evals,
         ProgramRegistrations registered)
     {
         _spending = spending;
         _planChecks = planChecks;
+        _statuses = statuses;
         _registered = registered;
         _drivers = drivers;
         _deskRooms = deskRooms;
@@ -279,7 +287,7 @@ public sealed class Program
                 ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["decline", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
-                ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
+                ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is var code && code != Ok ? code : merged.Merge is { Done: true } ? Ok : SetupFailed,
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
                 ["answer", var taskId, var question, "--option", var option] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", option, withdraw: false),
                 ["answer", var taskId, var question, "--option", var option, var text] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, text, option, withdraw: false),
@@ -301,7 +309,11 @@ public sealed class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
+<<<<<<< 1ea11feaad5b79bc33ff78d7839bb1571ba3ffa8
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
+=======
+                ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
+>>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
                 ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
@@ -402,7 +414,7 @@ public sealed class Program
     private const string Wait = "--wait";
 
     /// <summary>The commands that may drive a task, and so are handed to a process of their own unless told to wait.</summary>
-    private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..];
+    private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer" or "merge", ..];
 
     /// <summary>A command that may drive a task without the --wait given first or last; null where none was given to one.</summary>
     private static string[]? WithoutWait(string[] args) => args switch
@@ -767,7 +779,7 @@ public sealed class Program
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "reshapes" or "mend")).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -799,6 +811,7 @@ public sealed class Program
             Steps = steps,
             Builds = builds,
             Rewrites = flags.GetValueOrDefault("rewrites"),
+            Reshapes = flags.GetValueOrDefault("reshapes", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };

@@ -410,6 +410,7 @@ public sealed record TaskView
             }
         }
 
+        string? approvedGate = null;
         foreach (var e in events)
         {
             switch (e)
@@ -556,6 +557,7 @@ public sealed record TaskView
                     attempt.Succeeded = x.Approved;
                     attempt.Decision = new GateDecision(x.Approved, x.By, x.Reason, x.At);
                     step.Status = x.Approved ? StepStatus.Passed : StepStatus.Failed;
+                    approvedGate = x.Approved ? x.StepId : null;
                     break;
                 case LoopIteration x:
                     var from = steps.FindIndex(s => s.Step.Id == x.From);
@@ -568,6 +570,13 @@ public sealed record TaskView
                 case Escalated x:
                     escalatedStep = x.StepId;
                     escalationReason = x.Reason;
+                    // The approval no longer stands, and the gate is to be asked again.
+                    if (approvedGate is not null && approvedGate != x.StepId && Find(approvedGate) is { } unapproved)
+                    {
+                        unapproved.Status = StepStatus.Waiting;
+                    }
+
+                    approvedGate = null;
                     if (Find(x.StepId) is { } escalated)
                     {
                         escalated.Status = StepStatus.Escalated;
@@ -611,8 +620,8 @@ public sealed record TaskView
                     break;
                 case ConflictBegun x:
                     workHead = x.Head;
-                    // The author and what follows it are to run again.
-                    Again(x.StepId, steps[^1].Step.Id);
+                    // The author and what follows it are to run again, short of a gate already approved.
+                    Again(x.StepId, approvedGate == steps[^1].Step.Id ? steps[^2].Step.Id : steps[^1].Step.Id);
                     break;
                 case Retried x:
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);

@@ -249,7 +249,9 @@ public sealed class ServerTests : IAsyncLifetime
         var assembledBuilding = await client.CallToolAsync("propose_task", Asked(("steps", steps), ("builds", "SAL-PL-3a")));
         var rewriting = await client.CallToolAsync("propose_task", Asked(("workflow", "plan"), ("rewrites", "SAL-PL-4")));
         var assembledRewriting = await client.CallToolAsync("propose_task", Asked(("steps", steps), ("builds", " "), ("rewrites", "SAL-PL-4")));
+        var reshaping = await client.CallToolAsync("propose_task", Asked(("workflow", "direct"), ("reshapes", "SAL-PL-4, SAL-PL-7")));
 
+        Assert.Equal("ran propose_task n,d,direct,0,w,,,,,SAL-PL-4, SAL-PL-7", Text(reshaping));
         Assert.Equal("ran propose_task n,d,,0,w,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
         Assert.Equal("ran propose_task n,d,direct,0,w", Text(named));
         Assert.Equal("""ran propose_task n,d,plan,0,w,,,,{"plan":"two/deep"}""", Text(choices));
@@ -278,7 +280,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["file", "task"], Parameters("task_changes").Order());
         Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
-        Assert.Equal(["budget", "builds", "description", "loops", "name", "rewrites", "stepModels", "steps", "why", "workflow"], Parameters("propose_task").Order());
+        Assert.Equal(["budget", "builds", "description", "loops", "name", "reshapes", "rewrites", "stepModels", "steps", "why", "workflow"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.Empty(Parameters("list_friction"));

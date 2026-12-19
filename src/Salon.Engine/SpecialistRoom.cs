@@ -55,6 +55,7 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
+    private readonly RoomBoard _board;
     private readonly LandedWork _landedWork;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
@@ -89,12 +90,17 @@ public sealed class SpecialistRoom
         var checkout = opened.MainRootFolder;
         _listeners = new SpecialistListeners(dataFolder, time);
         _repository = opened;
-        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name));
+        _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name), () => _board!.Untold());
         var listening = _listeners.Inspect(opened, Name).Rules;
         var sources = new SpecialistSources(opened, folder, grant.Definition.Sources);
+        _board = new RoomBoard(
+            dataFolder, repository, folder, BoardAgent.Specialist(Name), time,
+            () => (_config ?? ConfigLoader.Load(checkout)).Board, () => _repository);
+        string? Told(ConversationState state) =>
+            sources.Told(state) is var told && _board.Told(state) is { } posts ? $"{told}\n\n{posts}".Trim() : told;
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
-            config?.CompressAt, Aside: sources.Told, Opening: sources.Told);
+            config?.CompressAt, Aside: Told, Opening: Told);
     }
 
     /// <summary>Why a Specialist with no grant in effect can be run or said nothing.</summary>
@@ -280,6 +286,11 @@ public sealed class SpecialistRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
+            if (BoardTools.All.Contains(tool))
+            {
+                return room._board.Call(tool, select);
+            }
+
             if (tool == SpecialistAgent.StartTask && select.Count == 4)
             {
                 var (done, message) = await room._dispatch.DispatchAsync(select[0], select[1], select[2], select[3] == "yes", cancellationToken);

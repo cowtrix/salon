@@ -62,6 +62,28 @@ what is happening and what to do next.
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
 
+## The board's store
+
+Each repository's [board](../concepts/SAL-CN-14-board.md) is kept in `boards/` in salon's data
+folder, in a folder for each repository. One log, `board.jsonl`, holds its posts and
+withdrawals, and `marks.json` beside it holds what each lasting reader has been given: every
+post up to a number, and the posts above it that were given. Nothing of it is in git. Salon
+only appends to the log, and deletes nothing.
+
+The Desk, a Specialist and a plan's owner are
+[given unread posts and offered the board's tools](../concepts/SAL-CN-14-board.md#the-lasting-agents)
+in their turns. `board.json`, in the folder of such a conversation, records what the last turn
+was shown, until a turn answers.
+
+Each attempt of an
+[authoring step is given the posts and offered the tools](../concepts/SAL-CN-14-board.md#authoring-steps)
+too. No mark is kept for a step. The task's log records its calls, without the words of a post,
+and counts the posts of each attempt from them. A reviewing step has neither.
+
+`salon.json` may set two times in days under `board`: `maxActiveDays`, the longest a post is
+active (14), and `archiveDays`, when a post is archived, counted from posting (90). Each is at
+least 1, and `archiveDays` is not less than `maxActiveDays`.
+
 ## Specialist definitions
 
 A Specialist is defined by one committed file, `docs/salon/specialists/<name>.json`, which
@@ -472,6 +494,14 @@ address, and shown in the chat bar, where the person approves, changes or turns 
 A Specialist starts a task with `start_task`: a key, a description and a workflow of its grant.
 Nobody approves the start. The task is recorded as the Specialist's, and `own_tasks` lists its
 tasks and how each stands.
+
+- **Unread posts first.** A call that would start a task starts none while the
+  [board](../concepts/SAL-CN-14-board.md) has posts that the Specialist has not been told of:
+  those that arrived after its turn began, and those left out by the limit of a turn's posts. The
+  call is refused, says that no task was started and why, and answers with those posts as a turn
+  is told them. The same call made again starts the task, unless still more posts are unread, which
+  it then answers with. A key that already started a task is answered as before, and a task that
+  salon resumes is not stopped. A board that cannot be read stops no start.
 
 - **One key, one task.** Before anything is launched, salon writes the key and the task's id to
   `dispatches.jsonl` in the Specialist's folder. The same key with the same brief starts no

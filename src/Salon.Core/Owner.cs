@@ -55,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -364,6 +364,7 @@ public static class Owner
             ["folder"] = folder,
             ["branch"] = branch,
             ["document"] = document,
+            ["board"] = BoardTools.Standing().TrimEnd(),
             ["tools"] = tools.Count == 0
                 ? Texts.Template("owner-no-tools")
                 : Texts.Fill("owner-tools", new Dictionary<string, string> { ["lines"] = string.Join('\n', tools.Select(ToolLine)) }),

@@ -214,16 +214,20 @@ public abstract class SkinContract : PlaneContext
     }
 
     [Fact]
-    public async Task A_desk_shows_what_it_is_doing_and_a_board_shows_what_was_said_on_it()
+    public async Task A_desk_shows_what_it_is_doing_and_a_boards_posts_are_in_the_bar_and_not_in_the_column()
     {
         await Start("swarm");
+        var bar = Render<CommandBar>();
         var board = Find(n => n.Kind == NodeKind.Board);
 
         await Page.InvokeAsync(() => Session.Select("demo/@desk"));
         Assert.Equal("Watching one task.",Column.QuerySelector(".doing")!.TextContent);
 
         await ClickAt(board.Id);
-        Assert.Equal(World.Board(board.Id)!.Messages.Reverse().Select(m => m.Text), Column.QuerySelectorAll("ol.said li p").Select(p => p.TextContent));
+        var posts = World.Board(board.Id)!.Posts;
+        Assert.NotEmpty(posts);
+        bar.WaitForAssertion(() => Assert.All(posts, post => Assert.Contains(post.Text, bar.Markup)));
+        Assert.All(posts, post => Assert.DoesNotContain(post.Text, Column.TextContent));
     }
 
     [Fact]
@@ -256,7 +260,7 @@ public abstract class SkinContract : PlaneContext
         await Page.InvokeAsync(() => Session.Select("demo/@desk"));
         Assert.True(HasMessage);
         await ClickAt(Find(n => n.Kind == NodeKind.Board).Id);
-        Assert.False(HasMessage);
+        Assert.True(HasMessage);
         await ClickAt(Find(n => n.Kind == NodeKind.Gate).Id);
         Assert.False(HasMessage);
         await ClickAt(task.Id);

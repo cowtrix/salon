@@ -171,6 +171,35 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
     }
 
     /// <summary>
+    /// The plans a task is to split or rewrite, each once. A plan may be in any state, but the repository must have
+    /// it: approved, or with a document committed at <paramref name="head"/>.
+    /// </summary>
+    public static IReadOnlyList<string> ForReshaping(IRepository repository, IEnumerable<string> given, string prefix, string head)
+    {
+        var plans = new List<string>();
+        foreach (var named in given)
+        {
+            if (Addresses.Parse(named.Trim().ToUpperInvariant()) is not { Kind: Addresses.Plan } address)
+            {
+                throw Refused($"'{Desk.Brief(named)}' is not the address of a plan. A plan's address is like SAL-PL-1.");
+            }
+
+            if (address.Prefix != prefix
+                || (!IsApproved(repository, address) && !PlanFiles.PathsOf(repository.RootFolder, address).Any(path => repository.ReadFileAt(head, path) is not null)))
+            {
+                throw Refused($"This repository has no plan {address}.");
+            }
+
+            if (!plans.Contains(address.ToString()))
+            {
+                plans.Add(address.ToString());
+            }
+        }
+
+        return plans;
+    }
+
+    /// <summary>
     /// Why a step may not be built: a task of no plan that has not finished builds it, a part of it, or the step it
     /// is a part of. Null where none does.
     /// </summary>
