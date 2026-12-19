@@ -29,15 +29,10 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-<<<<<<< 6335a8f607e4c306be2940061bc2372037eef619
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, SalonConfig? config)
     {
         _pauses = pauses(dataFolder);
-=======
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, LandedWork landedWork, SalonConfig? config)
-    {
         _landedWork = landedWork;
->>>>>>> ac5d2c78de6e3d12569a6889d532e4ab47a40422
         _time = time;
         _catalogues = catalogues;
         _spending = spending;

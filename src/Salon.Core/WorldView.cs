@@ -568,7 +568,8 @@ public sealed class WorldView
             var state = working ? NodeState.Pausing
                 : node.WaitsOnHuman && node.State is NodeState.AwaitingHuman or NodeState.Escalated ? node.State
                 : NodeState.Paused;
-            return node with { PausedBy = string.Join(", ", holds.Reasons), State = state };
+            // The pause is what a held plan waits on.
+            return node with { PausedBy = string.Join(", ", holds.Reasons), State = state, Wait = null };
         }
 
         private PauseHolds Of(string repository, PauseSubject subject) =>

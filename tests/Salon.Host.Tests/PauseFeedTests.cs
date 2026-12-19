@@ -26,7 +26,7 @@ public class PauseFeedTests
             plansFolder: null, new SpecialistFolders(data, "pause-tests"));
         await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = "writer" });
         new PauseFile(data).Pause(repository, PauseNode.Repository);
-        Assert.Null(new SpecialistControls(data, "pause-tests").Pause(repository, "writer").Refusal);
+        Assert.Null(new SpecialistControls(data, "pause-tests", TestEngine.Of<LandedWork>(repo.Source)).Pause(repository, "writer").Refusal);
         var feed = repo.Source.FeedOf(FixedRepositories.Of(repo.Root, repo.Source), dataFolder: data);
 
         feed.Open();

@@ -32,13 +32,9 @@ public static class NodeTips
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
             var state = WorldSession.StateName(node);
-<<<<<<< 6335a8f607e4c306be2940061bc2372037eef619
-            state = pause is null ? state : $"{state}, {pause}";
-            rows.Add(new TipRow("State", node.WaitsInside ? $"{state}, {WorldSession.WaitingInside}" : state));
-=======
             var said = node.Wait is { } wait ? $"{state}, {wait.State}" : state;
+            said = pause is null ? said : $"{said}, {pause}";
             rows.Add(new TipRow("State", node.WaitsInside ? $"{said}, {WorldSession.WaitingInside}" : said));
->>>>>>> ac5d2c78de6e3d12569a6889d532e4ab47a40422
         }
         else if (pause is not null)
         {

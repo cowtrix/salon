@@ -128,6 +128,18 @@ public class PauseViewTests
     }
 
     [Fact]
+    public void A_paused_plan_says_no_other_wait()
+    {
+        var waiting = PlanView with { Doing = new PlanDoing(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place" } };
+        WorldNode Shown(params PauseNode[] paused) => Only(
+            WorldView.Of([new WorldRepository("demo") { Paused = paused }], [], [new RepositoryPlan("demo", waiting)]),
+            NodeKind.Plan);
+
+        Assert.NotNull(Shown().Wait);
+        Assert.Null(Shown(PauseNode.Plan(Plan)).Wait);
+    }
+
+    [Fact]
     public void The_Desk_is_told_that_a_held_task_is_paused()
     {
         var held = Task(driven: false) with { PausedBy = "its plan is paused" };
