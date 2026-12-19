@@ -199,6 +199,13 @@ public static class Scenes
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("landing-accounts", "a plan at a gate that quotes only accounts, three with one opening, and a plan whose gate mixes an account, a file passage with a wide table and a link, an account of another plan's step and one of a step it does not have", false), LandingAccounts),
+        (new("landing-ask", "a plan at a gate that quotes a passage, names one that is not there and quotes a cut one, whose Desk has answered two questions about them in one reply, one source no longer readable", false), world => LandingAsk(world)),
+        (new("landing-paused", "landing-ask with the repository paused, so that a question to the Desk is saved and waits", false), world =>
+        {
+            LandingAsk(world);
+            world.Pause("demo", PauseNode.Repository);
+        }),
+        (new("landing-requoted", "landing-ask, the landing quoted again as the first question is sent", false), world => LandingAsk(world, quotesAgain: true)),
         (new("reports", "four reviews: passed with findings, failed with findings, one with no report and one with no verdict, a task its author reports partly done, a review that suggests a retry and an author that suggests an amount to add", false), Reports),
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
@@ -2061,6 +2068,26 @@ public static class Scenes
                 true),
             new GateQuote("account of DEM-PL-1f", "An account of a step of another plan.\n\nIt is named by its address.", true),
             new GateQuote("account of DEM-PL-2z", "", false));
+    }
+
+    /// <summary>A plan at a gate whose quotations may be asked about, with a Desk that has answered two questions at once.</summary>
+    private static void LandingAsk(MockWorld world, bool quotesAgain = false)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Idle.");
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] });
+        world.Quoting(
+            new GateQuote("`docs/salon/manual/exports_and_their_records_after_a_restart.md`, \"What a record holds after an export has broken part way\"",
+                "A record names the export and the last row written.\n\nIt is written after each batch of 500 rows.", true),
+            new GateQuote("account of DEM-PL-1z", "", false),
+            new GateQuote("account of DEM-PL-1a", "The build passed. The record is written after each batch.\n\nThe account says nothing of the keyboard.", true, 1_234));
+        world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1)));
+        var about = world.Askable(quotesAgain);
+        var first = world.Question(about(0), "What does a record hold?");
+        var second = world.Question(about(2), "Did the reviewer try the keyboard?", QuoteRefusal.Unreadable);
+        world.Say(desk, "Desk", "This Desk is made up. It answers both questions at once.", sources: [first, second]);
     }
 
     /// <summary>A running plan whose step a has a task that waits at its gate.</summary>

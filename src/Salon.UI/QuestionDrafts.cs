@@ -15,6 +15,9 @@ public sealed class QuestionDraft(QuoteReference about, string source, string? f
 
     public string Text { get; set; } = "";
 
+    /// <summary>Set while the words are on their way, when no other draft may take them.</summary>
+    public bool Sending { get; set; }
+
     /// <summary>What salon answered the last time this was sent; null where it has said nothing.</summary>
     public CommandOutcome? Said { get; set; }
 
@@ -50,10 +53,11 @@ public sealed class QuestionDrafts(WorldSession session)
     {
         var asked = new QuestionDraft(about, source, from);
         var held = _drafts.Find(d => d.About.Repository == about.Repository && d.About.Checkout == about.Checkout);
-        if (held is not null && held.About != about && !string.IsNullOrWhiteSpace(held.Text))
+        if (held is not null && held.About != about && (held.Sending || !string.IsNullOrWhiteSpace(held.Text)))
         {
             // The same landing quoted anew leaves the old subject unaskable, so this press takes the words to the new one.
-            if (held.About.Plan == about.Plan && held.About.Gate == about.Gate && held.About.Seq != about.Seq)
+            // Words on their way stay where they are until salon has answered, or they could be sent twice.
+            if (!held.Sending && QuotedAnew(held.About, about))
             {
                 asked.Text = held.Text;
             }
@@ -144,7 +148,27 @@ public sealed class QuestionDrafts(WorldSession session)
         Open(asked);
     }
 
+    /// <summary>
+    /// A question was refused. Where its landing, quoted anew, was asked about while it was on its way, that press now
+    /// takes the words to the new quotation, with what salon said.
+    /// </summary>
+    public void Refused(QuestionDraft draft)
+    {
+        var held = _drafts.Find(d => d == draft);
+        if (held is null || Composing != held || Instead is not { } asked || !QuotedAnew(held.About, asked.About))
+        {
+            Changed?.Invoke();
+            return;
+        }
+
+        (asked.Text, asked.Said) = (held.Text, held.Said);
+        Replace();
+    }
+
     public bool Holds(QuestionDraft draft) => _drafts.Contains(draft);
+
+    private static bool QuotedAnew(QuoteReference old, QuoteReference now) =>
+        old.Plan == now.Plan && old.Gate == now.Gate && old.Seq != now.Seq;
 
     private void Open(QuestionDraft draft, QuestionDraft? instead = null)
     {

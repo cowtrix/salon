@@ -116,7 +116,7 @@
     {
         var about = question.About;
         <div class="bar-subject" role="group" aria-label="Asking about">
-            <p>To <b>@name</b> in @about.Repository · @about.Plan gate @about.Gate · <code>@about.Commit[..Math.Min(12, about.Commit.Length)]</code></p>
+            <p>To <b>@name</b> in @about.Repository · <button type="button" class="as-link" @attributes='Tip.On("Go to the landing")' @onclick="() => GoToLanding(question)">@about.Plan gate @about.Gate</button> · <code>@about.Commit[..Math.Min(12, about.Commit.Length)]</code></p>
             <p class="bar-source">@question.Source</p>
             @if (Sent.Waits(SentMoves.MessageTo(WorldView.DeskNodeId(about.Repository))))
             {
@@ -136,13 +136,24 @@
                     <button type="button" @onclick="() => GoToLanding(question)">Go to the current landing</button>
                 </div>
             }
-            @if (Session.Questions.Instead is { } instead)
+            @if (Session.Questions.Instead is { } instead && !question.Sending)
             {
                 <div class="commands" role="group" aria-label="Unsent question">
                     <span>This question is unsent.</span>
                     <button type="button" @onclick="Session.Questions.Keep">Keep this question</button>
                     <button type="button" class="danger" aria-label="Discard it and ask about @instead.Source" @onclick="Session.Questions.Replace">Discard it and ask anew</button>
                 </div>
+            }
+        </div>
+    }
+    @* The panel lies over the header's buttons, and a pinned one stays there. *@
+    @if (aside.Count > 0)
+    {
+        <div class="commands bar-kept">
+            @foreach (var one in aside)
+            {
+                <button type="button" aria-label="Return to the unsent question about @one.Source in @one.About.Repository"
+                        @onclick="() => Return(one)">Unsent question@(one.About.Repository == Session.Repository ? "" : $" in {one.About.Repository}")</button>
             }
         </div>
     }
@@ -509,7 +520,17 @@
         }
 
         question.Said = null;
-        var outcome = await Sent.AskAsync(commands, question.About, typed.Trim(), _feed?.Conversation(desk));
+        CommandOutcome? outcome;
+        question.Sending = true;
+        try
+        {
+            outcome = await Sent.AskAsync(commands, question.About, typed.Trim(), _feed?.Conversation(desk));
+        }
+        finally
+        {
+            question.Sending = false;
+        }
+
         // A draft discarded while its words were on their way is left so.
         if (outcome is null || !Session.Questions.Holds(question))
         {
@@ -525,6 +546,10 @@
                 : null;
             (_said, _failed) = (said, false);
             Session.Questions.Finish(question);
+        }
+        else if (!outcome.Done)
+        {
+            Session.Questions.Refused(question);
         }
         else
         {

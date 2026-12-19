@@ -15,7 +15,7 @@ public sealed class DeskSourceTests : Bunit.BunitContext
 
     private static readonly Address One = new("TST", "PL", 1);
 
-    private readonly SimulatedDesk _world = new();
+    private readonly SimulatedDesk _world = new(new Providers.Fake.FakeReply { When = "Is that all?", Say = "That is all there was." });
     private readonly ChangingList _list = new();
     private readonly QuoteReference _first;
     private FolderTaskFeed? _tasks;
@@ -141,6 +141,35 @@ public sealed class DeskSourceTests : Bunit.BunitContext
         Assert.Contains("The landing still quotes this.", second);
         Close(view);
         Assert.Equal(written, (_world.Log.Count, Plan.Read().Count));
+    }
+
+    [Fact]
+    public async Task A_cut_quotation_asked_about_reaches_the_Desk_and_opens_from_its_reply()
+    {
+        Plan.Append(TimeProvider.System, _ => new GateQuoted
+        {
+            Gate = "b",
+            Commit = _first.Commit,
+            Quotes = [new("Claim", "It holds", true, 40), new("Gone", "", false)],
+        });
+        Plan.Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = _first.Commit });
+        var cut = _first with { Seq = Plan.Read().OfType<GateQuoted>().Last().Seq };
+        var asking = new DeskQuestions(new RepositoryList(_world.Home, _world.Repo.Source), _world.Repo.Source, TimeProvider.System, _world.Home);
+
+        Assert.Equal("Not sent. There was nothing to quote there.", asking.Accept(cut with { Position = 1 }, "And that?"));
+        Ask(cut, "Is that all?");
+        var (exit, output) = await _world.RunAsync("desk", "turn", _world.Key);
+
+        Assert.True(exit == Salon.Cli.Program.Ok, output);
+        foreach (var given in new[] { "Is that all?", "It holds", "Salon cut 40 characters from the end of this passage." })
+        {
+            Assert.Contains(_world.Sessioned, line => line.Contains(given, StringComparison.Ordinal));
+        }
+
+        Assert.DoesNotContain(_world.Sessioned, line => line.Contains("And that?", StringComparison.Ordinal));
+        var opened = Open(View(Feed()), "That is all there was.");
+        Assert.Contains("It holds", opened);
+        Assert.Contains("40 characters are left off", opened);
     }
 
     [Fact]
