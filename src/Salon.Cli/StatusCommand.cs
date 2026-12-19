@@ -184,18 +184,11 @@ internal sealed class StatusCommand(
 
         waits.AddRange(plan.AskedOfYou.Select(choice => $"Choice {choice} waits on you"));
         waits.AddRange(steps.Where(step => step.YourTurn).Select(step => $"Your step {step.Letter} is next"));
-        var spent = plan.Spent is { Out: true };
-        if (spent)
-        {
-            waits.Add("Budget used up");
-        }
-
-        // One about a task that has a line of its own is said there.
+        // A used-up budget is the owner's and then the Desk's before it is the person's, so only its escalation says
+        // that it waits on them. One about a task that has a line of its own is said there.
         waits.AddRange(plan.Escalations
             .Where(escalation => escalation.WaitsOnYou && (escalation.TaskId is null || !tasksListed.Contains(escalation.TaskId)))
-            .Select(escalation => EscalationWidgets.NameOf(escalation))
-            .Where(name => !(spent && name == "Budget used up"))
-            .Select(name => $"Escalated · {name}"));
+            .Select(escalation => $"Escalated · {EscalationWidgets.NameOf(escalation)}"));
         if (waits.Count > 0)
         {
             return (string.Join("; ", waits.Distinct()), true);
@@ -250,6 +243,7 @@ internal sealed class StatusCommand(
             TaskOutcome.Running when step is not null => task.Stalled ? $"at {step}" : $"step {step}",
             TaskOutcome.AwaitingGate when step is not null => $"gate {step}",
             TaskOutcome.ProviderLimit when task.ProviderStop?.Until is { } until => $"resets {Format.Day(until)}",
+            TaskOutcome.BudgetExceeded when task.BudgetStop?.Until is { } until => $"resets {Format.Day(until)}",
             TaskOutcome.Escalated when task.EscalationReason is { } reason => Format.FirstLine(reason),
             TaskOutcome.Approved when task.Merge is { Done: true } merge => $"into {merge.Into}",
             TaskOutcome.Approved when task.MergeWaits && task.Merge?.Problem is { } problem => Format.FirstLine(problem),

@@ -12,7 +12,7 @@ public class StatusCommandTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Resets = Now.AddHours(3);
 
-    private readonly SimulatedTestRepo _repo = new();
+    private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with { Running = 1 });
     private readonly TempFolder _data = new();
     private int _number;
 
@@ -56,6 +56,7 @@ public class StatusCommandTests : IDisposable
         Task("escalated", 3, new Escalated { StepId = "implement", Reason = "The checks keep failing." });
         Task("limited", 2, new ProviderLimitReached { StepId = "implement", Attempt = 1, Until = Resets });
         Task("held", 1, new TaskFinished { Outcome = TaskOutcome.Approved }, new MergeHeld { Into = "main", Reason = "main is checked out with changes." });
+        Task("capped", 1, new BudgetExceeded { Used = 2, Budget = 1, Until = Resets });
 
         var (exit, output) = await Status();
 
@@ -64,6 +65,7 @@ public class StatusCommandTests : IDisposable
         Assert.Contains("TST-TK-3  Do escalated: Escalated · The checks keep failing.", output);
         Assert.Contains($"TST-TK-4  Do limited: Provider limit · resets {Resets.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}", output);
         Assert.Contains("TST-TK-5  Do held: Not merged · main is checked out with changes.", output);
+        Assert.Contains($"TST-TK-6  Do capped: At limit · resets {Resets.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}", output);
         Assert.Contains("TST-TK-1  Do left: Stalled", output);
         Assert.StartsWith("Waiting on you:", output);
         Assert.True(output.IndexOf("TST-TK-5", StringComparison.Ordinal) < output.IndexOf("Under way:", StringComparison.Ordinal));
@@ -102,6 +104,70 @@ public class StatusCommandTests : IDisposable
         Assert.Contains("to be approved", line);
         Assert.Equal(Program.Ok, exit);
         Assert.Contains("salon plan show TST-PL-1", one);
+    }
+
+    [Theory]
+    [InlineData("gate shown", "Waiting on you", "Gate b waits on you")]
+    [InlineData("change proposed", "Waiting on you", "Change 1 waits on you")]
+    [InlineData("running", "Under way", "Running a")]
+    [InlineData("no free place", "Under way", "Waiting for a free place")]
+    [InlineData("over budget, with the owner", "Under way", "Running a")]
+    [InlineData("over budget, with the Desk", "Under way", "Running a")]
+    [InlineData("over budget, passed to the user", "Waiting on you", "Budget used up")]
+    public async Task An_approved_plan_waits_on_the_person_only_where_something_has_come_to_them(string standing, string section, string said)
+    {
+        var plan = new Address("TST", "PL", 1);
+        const string document = "docs/salon/plans/TST-PL-1-one.md";
+        // The gate is reached only where the step before it is done.
+        var text = $"# Tidy the house\n\nTerritory: src/**\n\n- [{(standing == "gate shown" ? "x" : " ")}] [[a]] One.\n- [ ] [[b]] {{after a; gate}} Land.\n";
+        _repo.Write(document, text);
+        _repo.Commit("Plan");
+        _repo.CreateBranch(plan.Branch);
+        var log = new PlanLog(_repo.Root, plan);
+        void Append(PlanEvent e) => log.Append(new HardeningTests.FixedTime(Now), _ => e);
+        Append(new PlanApproved
+        {
+            Plan = plan.ToString(), Branch = plan.Branch, Document = document, Base = _repo.Head(), Into = _repo.CheckedOutBranch()!,
+            Steps = [.. Plans.Read(plan, text).Steps.Select(ApprovedStep.Of)], Budget = 1000, Territory = ["src/**"],
+        });
+
+        TaskLock? driven = null;
+        if (standing == "gate shown")
+        {
+            Append(new LandingChecked { Gate = "b", Commit = _repo.Resolve(plan.Branch) });
+        }
+        else if (standing == "change proposed")
+        {
+            Append(new ChangeProposed { Change = 1, Lines = "- [ ] [[c]] More." });
+        }
+        else if (standing == "no free place")
+        {
+            Task("other", 1);
+            driven = TaskLock.Take(Path.Combine(_repo.TasksDirectory, "other"), "other");
+        }
+        else
+        {
+            var over = standing.StartsWith("over budget", StringComparison.Ordinal);
+            Task("one", 1, over ? [new UsageReported { StepId = "implement", Attempt = 1, OutputTokens = 5000 }] : []);
+            Append(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
+            var passes = standing.EndsWith("the Desk", StringComparison.Ordinal) ? new[] { Escalations.Owner }
+                : standing.EndsWith("the user", StringComparison.Ordinal) ? [Escalations.Owner, Escalations.Desk]
+                : [];
+            foreach (var from in passes)
+            {
+                Append(new EscalationPassed { Key = Owner.BudgetKey(1000), About = Escalations.Budget, Text = "Used up.", From = from, Line = "Not mine." });
+            }
+        }
+
+        using (driven)
+        {
+            var (_, output) = await Status();
+
+            var lines = output.ReplaceLineEndings("\n").Split('\n');
+            var at = Array.FindIndex(lines, line => line.StartsWith("  TST-PL-1  ", StringComparison.Ordinal));
+            Assert.Contains(said, lines[at]);
+            Assert.Equal($"{section}:", lines[..at].Last(line => !line.StartsWith(' ')));
+        }
     }
 
     [Fact]
