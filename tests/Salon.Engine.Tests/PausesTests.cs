@@ -57,7 +57,7 @@ public sealed class PausesTests : IDisposable
         var task = PauseSubject.Task("t", plan: null, Name);
         Assert.False(Look(task).Held);
 
-        Assert.Null(new SpecialistControls(_data, "key").Pause(Repository, Name).Refusal);
+        Assert.Null(new SpecialistControls(_data, "key", TestEngine.Of<LandedWork>(_repo.Source)).Pause(Repository, Name).Refusal);
 
         Assert.Equal([PauseNode.Specialist(Name)], Look(task).Parents);
     }

@@ -112,17 +112,10 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
-    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses)
+    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork)
 {
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, pauses);
-=======
-    PlanChanges changes, PlanBudgets budgets, LandedWork landedWork)
-{
-    public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, landedWork);
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
+        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, pauses, landedWork);
 }
 
 public sealed class PlanSchedulerFactory(
@@ -147,22 +140,15 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFa
         new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
 }
 
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
 public sealed class SpecialistRoomFactory(
-    ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, PauseChecksFactory pauses)
-=======
-public sealed class SpecialistRoomFactory(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, LandedWork landedWork)
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
+    ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, PauseChecksFactory pauses,
+    LandedWork landedWork)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
     public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
         new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues,
-            pauses.For(dataFolder, repositoryRoot));
-=======
-        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues, landedWork);
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
+            pauses.For(dataFolder, repositoryRoot), landedWork);
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)

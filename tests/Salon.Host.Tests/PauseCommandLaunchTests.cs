@@ -71,14 +71,14 @@ public sealed class PauseCommandLaunchTests
         var log = new EventStore(Path.Combine(folder, "events.jsonl"));
         log.Append(new TaskStarted { TaskId = "delegated", WorkflowId = "docs", BaseCommit = "1111111111", TaskBranch = "salon/delegated", Specialist = name, Seq = 1 });
         log.Append(new TaskPaused { Held = [], Seq = 2 });
-        Assert.Null(new SpecialistControls(launch.Home.Path, "repo").Pause(repository, name).Refusal);
+        Assert.Null(new SpecialistControls(launch.Home.Path, "repo", TestEngine.Of<LandedWork>(launch.Repo.Source)).Pause(repository, name).Refusal);
 
         if (page)
         {
             var commands = Commands(launch);
             var outcome = await new SpecialistCommands(
                 new FixedRepositories(Listed(launch)), launch.Repo.Source, launch.Home.Path, TimeProvider.System,
-                TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), tasks: null, turns: () => commands,
+                TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), TestEngine.Of<LandedWork>(launch.Repo.Source), tasks: null, turns: () => commands,
                 TestEngine.Of<PauseMovesFactory>(launch.Repo.Source)).ResumeAsync("repo", name);
             Assert.True(outcome.Done, outcome.Message);
         }

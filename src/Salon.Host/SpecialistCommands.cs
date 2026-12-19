@@ -9,12 +9,8 @@ namespace Salon.Host;
 /// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
 /// <param name="turns">Gives a Specialist its turn again; null where the server gives none.</param>
 public sealed class SpecialistCommands(
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
-    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns, PauseMovesFactory moves) : ISpecialistCommands
-=======
     IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, LandedWork landedWork,
-    Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns) : ISpecialistCommands
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
+    Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns, PauseMovesFactory moves) : ISpecialistCommands
 {
     public async Task<CommandOutcome> RetryTurnAsync(string repository, string specialist)
     {

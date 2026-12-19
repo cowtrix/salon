@@ -15,7 +15,8 @@ public sealed record PauseMove(string? Refusal, IReadOnlyList<string> Lines, boo
 /// Pauses and resumes the nodes of one repository (SAL-CN-15), and says which node a person's words name. The
 /// command and the page both go through here.
 /// </summary>
-public sealed class PauseMoves(IRepository repository, string repositoryKey, string dataFolder, IPauses pauses, TaskArchiveFactory archives, TimeProvider time)
+public sealed class PauseMoves(
+    IRepository repository, string repositoryKey, string dataFolder, IPauses pauses, TaskArchiveFactory archives, TimeProvider time, LandedWork landedWork)
 {
     private readonly TaskStates _tasks = new(repository.MainRootFolder, archives);
 
@@ -101,7 +102,7 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
         var lines = new List<string>();
         if (node.Kind == PauseKind.Specialist)
         {
-            var move = new SpecialistControls(dataFolder, repositoryKey).Pause(repository, node.Name);
+            var move = new SpecialistControls(dataFolder, repositoryKey, landedWork).Pause(repository, node.Name);
             if (move.Refusal is { } why)
             {
                 return PauseMove.Refused(why);
@@ -212,7 +213,7 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
         var lines = new List<string>();
         if (node.Kind == PauseKind.Specialist)
         {
-            var move = new SpecialistControls(dataFolder, repositoryKey).Resume(repository, node.Name);
+            var move = new SpecialistControls(dataFolder, repositoryKey, landedWork).Resume(repository, node.Name);
             if (move.Refusal is { } why)
             {
                 return PauseMove.Refused(why);
@@ -341,7 +342,8 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
     private static string Capital(string text) => $"{char.ToUpperInvariant(text[0])}{text[1..]}";
 }
 
-public sealed class PauseMovesFactory(ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses, TimeProvider time)
+public sealed class PauseMovesFactory(
+    ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses, TimeProvider time, LandedWork landedWork)
 {
     /// <summary>The moves of the repository that holds <paramref name="folder"/>, listed on the machine or not.</summary>
     public PauseMoves For(string dataFolder, string folder)
@@ -358,5 +360,5 @@ public sealed class PauseMovesFactory(ISourceControl sourceControl, TaskArchiveF
     }
 
     public PauseMoves For(string dataFolder, IRepository repository, string key) =>
-        new(repository, key, dataFolder, pauses(dataFolder), archives, time);
+        new(repository, key, dataFolder, pauses(dataFolder), archives, time, landedWork);
 }

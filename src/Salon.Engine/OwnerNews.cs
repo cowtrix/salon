@@ -21,11 +21,7 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
-    PauseChecksFactory pauses)
-=======
-    LandedWork landedWork)
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
+    PauseChecksFactory pauses, LandedWork landedWork)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly PauseChecks _pauses = pauses.For(dataFolder, repositoryRoot);

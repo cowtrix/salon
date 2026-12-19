@@ -176,7 +176,7 @@ public sealed class DelegatedAuthorityTests : IDisposable
         {
             if (point == DriverPoint.AfterStepStarted && step == "implement")
             {
-                Assert.Null(new SpecialistControls(_data.Path, "delegated-tests").Pause(repository, Name).Refusal);
+                Assert.Null(new SpecialistControls(_data.Path, "delegated-tests", TestEngine.Of<LandedWork>(_repo.Source)).Pause(repository, Name).Refusal);
             }
 
             return false;

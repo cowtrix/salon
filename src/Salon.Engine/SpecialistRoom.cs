@@ -55,21 +55,14 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
     private readonly PauseChecks _pauses;
-=======
     private readonly LandedWork _landedWork;
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
         TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
-<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
-        PauseChecks pauses)
-=======
-        LandedWork landedWork)
->>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
+        PauseChecks pauses, LandedWork landedWork)
     {
         _pauses = pauses;
         _catalogues = catalogues;
