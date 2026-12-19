@@ -157,8 +157,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         // A turn that was cut off never finished: it is closed as failed, and what it was told of is still to be answered.
         if (state.OpenTurn is { } cutOff)
         {
-            state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Problem = "The turn was cut off before it finished." });
+            // One an abort set out to end, and could not record as cut, did not fail.
+            var aborted = TaskLock.Aborting(settings.Directory);
+            state = Append(store, new TurnFinished { Turn = cutOff, Succeeded = false, Aborted = aborted, Problem = aborted ? "" : "The turn was cut off before it finished." });
         }
+
+        TaskLock.ForgetAborting(settings.Directory);
 
         // Ahead of everything that could record a refusal, which would end what the agent was told as a failed turn does.
         if (state.HeldAtLimit(_time.GetUtcNow()))

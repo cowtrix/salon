@@ -63,7 +63,9 @@ public sealed class PauseMovesTests : IDisposable
     }
 
     /// <summary>A task whose log says only what is given: of the plan's step a, or of no plan.</summary>
-    private string Task(string id, bool ofPlan, params TaskEvent[] events)
+    private string Task(string id, bool ofPlan, params TaskEvent[] events) => Task(id, ofPlan, specialist: null, events);
+
+    private string Task(string id, bool ofPlan, string? specialist, params TaskEvent[] events)
     {
         var plan = ofPlan ? "TST-PL-1" : null;
         if (ofPlan)
@@ -75,7 +77,7 @@ public sealed class PauseMovesTests : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("reviewed")));
         var log = new EventStore(Path.Combine(folder, "events.jsonl"));
-        log.Append(new TaskStarted { TaskId = id, WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Plan = plan, Seq = 1 });
+        log.Append(new TaskStarted { TaskId = id, WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Plan = plan, Specialist = specialist, Seq = 1 });
         var seq = 1;
         foreach (var e in events)
         {
@@ -219,6 +221,69 @@ public sealed class PauseMovesTests : IDisposable
 
         Assert.NotEqual(0, exit);
         Assert.Contains("cannot be understood", output);
+    }
+
+    [Fact]
+    public async Task Resume_gives_the_reason_pause_gives_when_the_target_cannot_be_looked_up()
+    {
+        File.WriteAllText(Path.Combine(_data.Path, SpecialistActivations.FileName), "not json");
+
+        var (paused, pauseSaid) = await Salon("pause", "repository");
+        var (resumed, resumeSaid) = await Salon("resume", "repository");
+
+        Assert.NotEqual(0, paused);
+        Assert.Equal((paused, pauseSaid), (resumed, resumeSaid));
+    }
+
+    [Fact]
+    public async Task A_task_whose_own_log_cannot_be_read_is_named_and_the_others_are_seen_to()
+    {
+        var broken = Task("broken", ofPlan: false);
+        File.WriteAllText(Path.Combine(broken, "events.jsonl"), "not json\n");
+        Task("free", ofPlan: false);
+
+        var paused = Moves.Pause(PauseNode.Repository);
+        var (exit, output) = await Salon("pause", "repository");
+        var resumed = await Resume(PauseNode.Repository);
+
+        Assert.All([paused, resumed], move =>
+        {
+            Assert.True(move.Failed);
+            Assert.Contains(move.Lines, l => l.StartsWith("task broken:", StringComparison.Ordinal));
+        });
+        Assert.NotEqual(0, exit);
+        Assert.Contains("task broken:", output);
+        Assert.Equal(["free"], _started);
+    }
+
+    [Fact]
+    public async Task Pausing_and_resuming_a_specialist_again_go_through_its_tasks_again()
+    {
+        Specialist("migration");
+        var node = PauseNode.Specialist("migration");
+        Moves.Pause(node);
+        Task("granted", ofPlan: false, "migration", Held);
+        Task("later", ofPlan: false, "migration");
+
+        var paused = Moves.Pause(node);
+
+        Assert.Null(paused.Refusal);
+        Assert.IsType<TaskPaused>(_repo.Events("later")[^1]);
+
+        var starts = false;
+        Task<PauseMove> Again() => Moves.ResumeAsync(node, id =>
+        {
+            _started.Add(id);
+            return System.Threading.Tasks.Task.FromResult((starts, "It would not."));
+        });
+        var first = await Again();
+        starts = true;
+        _started.Clear();
+        var second = await Again();
+
+        Assert.True(first.Failed);
+        Assert.False(second.Failed, string.Join('\n', second.Lines));
+        Assert.Contains("granted", _started);
     }
 
     [Fact]

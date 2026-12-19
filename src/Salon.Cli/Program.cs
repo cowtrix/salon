@@ -420,14 +420,14 @@ public sealed class Program
     {
         var moves = PausesHere();
         var (node, refusal) = moves.Resolve(target);
-        return node is null ? Fail(SetupFailed, refusal!) : Said(moves.Pause(node));
+        return node is null ? Fail(SetupFailed, refusal!.Why) : Said(moves.Pause(node));
     }
 
     private int Abort(string[] target)
     {
         var moves = PausesHere();
         var (node, refusal) = moves.Resolve(target);
-        return node is null ? Fail(SetupFailed, refusal!) : Said(moves.Abort(node, ServerLock.Running(_data)));
+        return node is null ? Fail(SetupFailed, refusal!.Why) : Said(moves.Abort(node, ServerLock.Running(_data)));
     }
 
     /// <summary>Resumes what the words name, where that is no task. Null where the command is the resume of one task.</summary>
@@ -435,15 +435,15 @@ public sealed class Program
     {
         PauseMoves moves;
         Core.PauseNode? node;
-        string? refusal;
+        PauseRefusal? refusal;
         try
         {
             moves = PausesHere();
             (node, refusal) = moves.Resolve(target);
         }
-        catch (Exception) when (target is [_])
+        catch (Exception) when (target is [var named] && IsTask(named))
         {
-            // The resume of a task says what is wrong.
+            // What is certainly a task is resumed as one, which says for itself what is wrong.
             return null;
         }
 
@@ -455,9 +455,9 @@ public sealed class Program
         if (node is null)
         {
             // A task's own resume also refuses what is no task and what is over, in its own words.
-            return target is [var word] && (refusal!.StartsWith($"'{word}' names no", StringComparison.Ordinal) || refusal.StartsWith("Task '", StringComparison.Ordinal))
+            return target is [_] && refusal!.Fault is TargetFault.Unknown or TargetFault.FinishedTask
                 ? null
-                : Fail(SetupFailed, refusal!);
+                : Fail(SetupFailed, refusal!.Why);
         }
 
         var launcher = Launcher();
@@ -466,6 +466,12 @@ public sealed class Program
             var outcome = await launcher.ResumeKeepingPauseAsync(taskId);
             return (outcome.Done, outcome.Message);
         }));
+    }
+
+    private bool IsTask(string word)
+    {
+        var archive = ArchiveHere();
+        return Addresses.Parse(word) is { } address ? archive.TaskIdOf(address) is not null : archive.TaskIds().Contains(word);
     }
 
     private int Said(PauseMove move)

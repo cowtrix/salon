@@ -32,7 +32,8 @@ public sealed class ProcessEnderTests
             Assert.NotNull(child);
             var spared = spare ? new[] { new TaskOwner(child.Id, ProcessIdentity.StartOf(child)) } : [];
 
-            Assert.True(new ProcessEnder().End(new TaskOwner(parent.Id, ProcessIdentity.StartOf(parent)), spared));
+            // What is spared runs on and is not counted as left.
+            Assert.Empty(new ProcessEnder().End(new TaskOwner(parent.Id, ProcessIdentity.StartOf(parent)), spared));
 
             Assert.True(parent.HasExited);
             Assert.Equal(!spare, child.HasExited);
@@ -55,7 +56,7 @@ public sealed class ProcessEnderTests
         var ender = new ProcessEnder();
 
         // Another process once had this id: it is gone, and this one is not it.
-        Assert.True(ender.End(new TaskOwner(self.Id, ProcessIdentity.StartOf(self)!.Value.AddHours(-1)), []));
-        Assert.False(ender.End(new TaskOwner(self.Id, ProcessIdentity.StartOf(self)), []));
+        Assert.Empty(ender.End(new TaskOwner(self.Id, ProcessIdentity.StartOf(self)!.Value.AddHours(-1)), []));
+        Assert.Equal(self.Id, Assert.Single(ender.End(new TaskOwner(self.Id, ProcessIdentity.StartOf(self)), [])).ProcessId);
     }
 }

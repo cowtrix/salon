@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -60,6 +61,27 @@ public class PlanRecheckTests
     {
         using var recheck = Runner(repo, checks).BeginRecheck(Log(repo));
         return await recheck.RunAsync();
+    }
+
+    // Process tier: the abort is seen by a watch that waits two seconds on the real clock.
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task Salon_plan_recheck_is_cancelled_by_an_abort()
+    {
+        using var repo = await LandingFailed();
+        using var data = new TempFolder();
+        var checks = new SimulatedChecks();
+        checks.Table.Holds(Process);
+        var run = InProcessSalon.RunAsync(
+            repo.Root, data.Path, repo.Source, services => services.AddSingleton<ICommandRunner>(checks), ["plan", "recheck", One.ToString()]);
+        await checks.Table.ArrivedAsync(TimeSpan.FromSeconds(30));
+
+        var (aborted, said) = await InProcessSalon.RunAsync(repo.Root, data.Path, repo.Source, "abort", One.ToString());
+        var (_, output) = await run.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.True(aborted == 0, said);
+        Assert.Contains("it was aborted", output);
+        Assert.Empty(Log(repo).Read().OfType<BranchRechecked>());
     }
 
     /// <summary>The plan's gate is reached and the landing's second check fails.</summary>

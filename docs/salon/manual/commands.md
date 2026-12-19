@@ -77,14 +77,17 @@ any of these commands while `pauses.json` cannot be read.
 under it that no process is driving though it should be running. A task being driven stops at its
 next safe point, and the command names it. A task that waits on you is left as it is. One that
 cannot be recorded, as where its plan's log cannot be read, is named, and the others are still
-seen to. Pausing the Desk or an owner touches no task.
+seen to. So is a task whose own log cannot be read, by `pause repository` and `resume repository`
+only, since its plan and Specialist are not known. Pausing the Desk or an owner touches no task.
 
 `resume` is refused while something above the target is paused, and then lifts nothing. Otherwise
 it lifts the target's own pause and no other, and starts a process of its own for each task under
 it that is paused or stalled and that nothing else holds. A task paused by itself stays paused,
 and a stalled task that waits on you stays stalled. Each task is held to the usual budget and
 limits; one that cannot be resumed is named, and the others go on. Pausing and resuming a
-Specialist on the page does the same.
+Specialist on the page does the same. A Specialist, like a plan, may be paused or resumed again,
+and its tasks are then gone through again, so that one that could not be started is tried once
+more. Where the target cannot be looked up, `resume` gives the reason, as `pause` does.
 
 `abort` is a pause that does not wait. It records the pause first, then ends the process driving
 each task under the target and the process giving a turn to each agent under it, with everything
@@ -92,11 +95,15 @@ those started: for a repository its Desk, its plans' owners and its Specialists;
 owner; for a Specialist itself. `desk` and `owner <plan address>` end only that agent's turn. A
 task started by an ended turn goes on unless it is itself under the target, and the server and the
 command itself are never ended. Checks of a plan's branch or landing running under an aborted plan
-or repository are cancelled, record nothing and run again after the resume. A cut task shows
+or repository are cancelled, also ones just beginning, record nothing and run again after the
+resume. A cut task shows
 Paused; after `resume` its step runs again from where it began, and what it had not committed is
 lost. It counts nothing against a loop's limit. A cut turn is not a failed one: it is given again
 with what it was told. A process that cannot be ended is named, the command fails and the pause
-stays; aborting again tries again.
+stays; aborting again tries again. Once the process driving a task or giving a turn is gone, the
+task or turn is recorded as cut, though something it started runs on. What runs on is remembered
+with its start time, so that each further abort tries to end it, and names it and fails while it
+runs.
 
 A paused task stops before its next agent step or check step, shows Paused and keeps its branch
 and worktree. `salon resume <task-id>` lifts the task's own pause and drives it on; where its

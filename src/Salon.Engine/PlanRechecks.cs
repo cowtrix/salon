@@ -63,6 +63,7 @@ public sealed partial class PlanBranches
     /// </summary>
     public PlanRecheck BeginRecheck(PlanLog log)
     {
+        var aborts = AbortStamp(log.Plan);
         Failing(log);
         var running = TakeChecks(log) ?? throw Refused($"The checks of plan {log.Plan} are running already.");
         try
@@ -81,7 +82,7 @@ public sealed partial class PlanBranches
                 }
             }
 
-            return new PlanRecheck(failed, running, cancellationToken => RecheckAsync(log, config, failed, cancellationToken));
+            return new PlanRecheck(failed, running, cancellationToken => RecheckAsync(log, config, failed, aborts, cancellationToken));
         }
         catch
         {
@@ -153,7 +154,7 @@ public sealed partial class PlanBranches
         }
     }
 
-    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, string? aborts, CancellationToken cancellationToken)
     {
         List<BranchRechecked> recorded = [];
         foreach (var (of, commit, checks) in failures)
@@ -168,7 +169,7 @@ public sealed partial class PlanBranches
             using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
             var taskId = log.State().FailureOf(of)?.TaskId;
             var run = await RunInWorktreeAsync(
-                log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate, Rechecked = true }, cancellationToken,
+                log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate, Rechecked = true }, aborts, cancellationToken,
                 name => FailedBefore(log, of, commit, name),
                 string.IsNullOrEmpty(taskId) ? null : taskId);
             if (run is null)

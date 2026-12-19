@@ -20,6 +20,9 @@ public sealed class TaskLock : IDisposable
     /// <summary>There while a driver works on the task, and left behind by one that did not finish.</summary>
     private const string DrivingFile = "task.driving";
 
+    /// <summary>There where an abort set out to end the holder, so that a holder found gone is not taken to have died.</summary>
+    private const string AbortingFile = "task.aborting";
+
     private readonly FileStream _held;
     private readonly string _ownerPath;
     private readonly string _drivingPath;
@@ -34,9 +37,32 @@ public sealed class TaskLock : IDisposable
     /// <summary>Whether a driver began to work on the task and did not finish.</summary>
     public bool Unfinished => File.Exists(_drivingPath);
 
-    public void BeginDriving() => File.WriteAllText(_drivingPath, "");
+    /// <summary>Whether an abort set out to end the last to drive the task.</summary>
+    public bool Aborted => Aborting(Path.GetDirectoryName(_drivingPath)!);
 
-    public void EndDriving() => Delete(_drivingPath);
+    public void BeginDriving()
+    {
+        ForgetAborting(Path.GetDirectoryName(_drivingPath)!);
+        File.WriteAllText(_drivingPath, "");
+    }
+
+    public void EndDriving()
+    {
+        Delete(_drivingPath);
+        ForgetAborting(Path.GetDirectoryName(_drivingPath)!);
+    }
+
+    public static void MarkAborting(string directory) => File.WriteAllText(Path.Combine(directory, AbortingFile), "");
+
+    public static bool Aborting(string directory) => File.Exists(Path.Combine(directory, AbortingFile));
+
+    public static void ForgetAborting(string directory)
+    {
+        if (Aborting(directory))
+        {
+            Delete(Path.Combine(directory, AbortingFile));
+        }
+    }
 
     public static TaskLock Take(string taskDirectory, string taskId)
     {

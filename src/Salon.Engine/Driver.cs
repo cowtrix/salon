@@ -1057,7 +1057,7 @@ public sealed class Driver
         }
 
         // Where it cannot be ended, or is this process, taking the task's lock says so.
-        _processes.End(owner, []);
+        _ = _processes.End(owner, []);
     }
 
     /// <summary>Records one move of the human's on a task that waits, then drives the task on from there.</summary>
@@ -1236,7 +1236,15 @@ public sealed class Driver
         task.Replay();
         if (held.Unfinished)
         {
-            task.Append(new DriverDied());
+            // A driver an abort set out to end did not die, though the abort may not have recorded what it cut.
+            if (!held.Aborted)
+            {
+                task.Append(new DriverDied());
+            }
+            else if (task.State is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false })
+            {
+                task.Append(new TaskPaused { Held = [], Aborted = true });
+            }
         }
 
         held.BeginDriving();

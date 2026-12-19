@@ -9,31 +9,32 @@ public interface IProcessEnder
     /// <summary>
     /// Ends the process and everything it started, and waits for them to be gone. What <paramref name="spared"/>
     /// names is left running, with all it started. Never ends the process that asks, nor one that process runs under.
-    /// True when the process is gone, also where it was gone already; false when it, or something it started, is not.
+    /// Returns what is still running of it and what it started, what is spared left out: nothing where all are gone,
+    /// also where the process was gone already.
     /// </summary>
-    bool End(TaskOwner process, IReadOnlyList<TaskOwner> spared);
+    IReadOnlyList<TaskOwner> End(TaskOwner process, IReadOnlyList<TaskOwner> spared);
 }
 
 public sealed class ProcessEnder : IProcessEnder
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
-    public bool End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
+    public IReadOnlyList<TaskOwner> End(TaskOwner process, IReadOnlyList<TaskOwner> spared)
     {
         if (!ProcessIdentity.IsAlive(process.ProcessId, process.StartedAt))
         {
-            return true;
+            return [];
         }
 
         var parents = BrowserProcess.Parents();
         if (spared.Any(s => Same(s, process.ProcessId, ProcessIdentity.StartOf(process.ProcessId))) || RunsUnder(parents, process.ProcessId))
         {
-            return false;
+            return [process];
         }
 
         if (Held(process.ProcessId) is not { } root)
         {
-            return !ProcessIdentity.IsAlive(process.ProcessId, process.StartedAt);
+            return ProcessIdentity.IsAlive(process.ProcessId, process.StartedAt) ? [process] : [];
         }
 
         var tree = new List<Process> { root };
@@ -50,13 +51,7 @@ public sealed class ProcessEnder : IProcessEnder
                 Kill(child);
             }
 
-            var gone = true;
-            foreach (var one in tree)
-            {
-                gone &= Gone(one);
-            }
-
-            return gone;
+            return [.. tree.Where(one => !Gone(one)).Select(one => new TaskOwner(one.Id, ProcessIdentity.StartOf(one)))];
         }
         finally
         {
