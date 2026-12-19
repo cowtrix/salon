@@ -300,6 +300,10 @@
                             <li @key="plan.Id">
                                 <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@plan.Label</button>
                                 <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
+                                @if (plan.Wait is { } wait)
+                                {
+                                    <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
+                                }
                                 @if (plan.WaitingFor is { } left)
                                 {
                                     <StatusBadge Kind="waiting" Text="@($"⏳ {left}")" />
@@ -365,7 +369,7 @@
                 if (Parts.Moves is { } moves
                     && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
-                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
                 }
 
                 @StepMarks(node)
@@ -404,6 +408,11 @@
                 @StepSaid(node, message)
 
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
+                @if (node.OverEstimate is { } overrun)
+                {
+                    <p class="over-estimate" @attributes='Tip.On("Weighted tokens")'><b>Over estimate</b> · @Format.Tokens(overrun) tokens</p>
+                }
+
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>
                 @if (stepTasks.Count > 0)
                 {

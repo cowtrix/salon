@@ -31,6 +31,33 @@ public class PlanBudgetTests
 
     private static long?[] Figures(PlanBudget budget) => [.. budget.Sizes.Select(f => f.Tokens)];
 
+    // Past reviewed tasks give a small step 100, an unmarked one 200 and a large one 300.
+    [Theory]
+    [InlineData("a", 100L)]
+    [InlineData("c.1", 300L)]
+    [InlineData("c.1 c.2", 300L)]
+    [InlineData("a b c.1 c.2", 600L)]
+    [InlineData("", null)]
+    public void A_tasks_expected_cost_is_the_figures_of_its_steps_with_a_split_step_counted_once(string steps, long? expected)
+    {
+        const string text = "- [ ] [[a]] {small} One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {large} Three.\n  - [ ] [[c.1]] Half.\n  - [ ] [[c.2]] Rest.\n- [ ] [[d]] {gate} Land.";
+
+        var cost = Budget(text, Four).ExpectedCost(Plans.Read(One, text), [.. steps.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(l => new StepAddress(One, l))]);
+
+        Assert.Equal(expected, cost);
+    }
+
+    [Fact]
+    public void A_task_with_a_step_of_a_size_that_has_no_figure_has_no_expected_cost()
+    {
+        var document = Plans.Read(One, Each);
+        var budget = Budget(Each, Sized("a", PlanBudget.SizedTasksWeighed));
+
+        Assert.NotNull(budget.Refusal);
+        Assert.NotNull(budget.ExpectedCost(document, [new(One, "a")]));
+        Assert.Null(budget.ExpectedCost(document, [new(One, "a"), new(One, "b")]));
+    }
+
     [Fact]
     public void With_no_sized_tasks_the_sizes_are_the_quarter_half_and_three_quarters_of_past_reviewed_tasks()
     {

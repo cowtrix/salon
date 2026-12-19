@@ -112,6 +112,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
 
     /// <summary>The checks not run, since nothing they read changed.</summary>
     public IReadOnlyList<string> SkippedChecks { get; init; } = [];
+
+    /// <summary>The task waits after stopping at twice its step's estimate.</summary>
+    public bool StepStop { get; init; }
 }
 
 internal enum DriverPoint
@@ -350,6 +353,8 @@ public sealed class Driver
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        // Read before this task holds a file of its own among the past tasks' folders.
+        var expectedCost = plan is null ? null : ExpectedCost(plan, head);
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -484,6 +489,7 @@ public sealed class Driver
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
+                ExpectedCost = expectedCost,
                 Provider = _provider.Name,
             });
         }
@@ -501,6 +507,34 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The expected cost of a task of an approved plan, its steps' sizes as the plan's document has them at the
+    /// task's base. Null where it has none, or where what past tasks used cannot be read: that refuses no start.
+    /// </summary>
+    private long? ExpectedCost(PlanStart start, string head)
+    {
+        var built = start.Steps.Select(s => Addresses.ParseStep(s)!.Value).ToList();
+        if (built.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (_repo.ReadFileAt(head, start.State.Document!) is not { } text)
+            {
+                return null;
+            }
+
+            var document = Plans.Read(built[0].Plan, start.State.WithAdded(text));
+            return PlanPricing.Read(_repo).Of(document).ExpectedCost(document, built);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -904,11 +938,13 @@ public sealed class Driver
 
             // What the task has used now, under the weights now, whatever the log's stop recorded.
             var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            var bound = task.State.BoundingBudget;
             // A sum past the largest number wraps below what is used, and is refused with the rest.
-            if (tokens <= 0 || task.State.Budget + tokens <= used)
+            if (tokens <= 0 || bound + tokens <= used)
             {
+                var of = task.State.StepStop ? $"and stopped at twice its step's estimate, now {bound}" : $"of a budget of {bound}";
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
+                    $"Task '{taskId}' has used {used} weighted tokens {of}. Raise it by more than {Math.Max(0, used - bound)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -1535,7 +1571,7 @@ public sealed class Driver
                         Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason });
                         break;
                     case StopForBudget stop:
-                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
+                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
@@ -1796,6 +1832,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            StepStop = State.StepStop,
             SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
@@ -2977,7 +3014,7 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
-                budget: () => State.Budget,
+                budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),

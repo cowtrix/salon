@@ -62,7 +62,7 @@ salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon decide <task-id> revise --reason <text>                 a task merged into its plan's branch: gives the plan's owner the note
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
-salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
+salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon resume <task-id>                                        a task nothing is driving, or one stopped at the limit

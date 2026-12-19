@@ -229,6 +229,11 @@ public sealed class OwnerRoom
             long more = 0;
             if (kind == Owner.AddBudget)
             {
+                if (view is { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Step: true })
+                {
+                    return Refused($"Task `{name}` stopped at twice its step's estimate. Only the user may add to that, and it waits on them.");
+                }
+
                 if (view is not { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } })
                 {
                     return Refused($"Task `{name}` does not wait after stopping at a budget of its own.");

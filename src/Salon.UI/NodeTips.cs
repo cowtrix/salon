@@ -30,7 +30,8 @@ public static class NodeTips
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
             var state = WorldSession.StateName(node);
-            rows.Add(new TipRow("State", node.WaitsInside ? $"{state}, {WorldSession.WaitingInside}" : state));
+            var said = node.Wait is { } wait ? $"{state}, {wait.State}" : state;
+            rows.Add(new TipRow("State", node.WaitsInside ? $"{said}, {WorldSession.WaitingInside}" : said));
         }
 
         if (tasks > 0)
@@ -43,10 +44,15 @@ public static class NodeTips
             rows.Add(new TipRow("Tokens", Format.Tokens(tokens)));
         }
 
-        var waits = string.Join("; ", new[] { node.WaitingFor, after }.Where(w => !string.IsNullOrEmpty(w)));
+        var waits = string.Join("; ", new[] { node.WaitingFor, node.Wait?.Cause, after }.Where(w => !string.IsNullOrEmpty(w)));
         if (waits.Length > 0)
         {
             rows.Add(new TipRow("Waits on", waits));
+        }
+
+        if (node.Wait?.Resumes is { } resumes)
+        {
+            rows.Add(new TipRow("Resets", Format.TimeOfDay(resumes)));
         }
 
         if (!string.IsNullOrEmpty(joined))

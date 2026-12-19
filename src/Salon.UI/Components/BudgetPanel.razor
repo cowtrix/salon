@@ -22,6 +22,10 @@
         {
             <span class="muted"> · No budget</span>
         }
+        @if (Task.ExpectedCost is { } estimate)
+        {
+            <span @attributes='Tip.On("Weighted tokens")'> · Estimate <b>@Format.Tokens(estimate)</b></span>
+        }
     </p>
     @if (Task.Budget > 0 && Task.WeightedTokens is { } used)
     {

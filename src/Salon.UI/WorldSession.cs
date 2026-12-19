@@ -652,6 +652,11 @@ public sealed class WorldSession
             name += $", {waitingFor}";
         }
 
+        if (node.Wait is { } wait)
+        {
+            name += $", {wait.State}";
+        }
+
         if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
         {
             name += ", waiting on you";

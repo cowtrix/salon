@@ -533,6 +533,7 @@ public static class Desk
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Specialist: { } specialist } => $"stopped at the cap of Specialist {specialist} for the period",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: not null } => "stopped at its plan's budget",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Step: true } => "stopped at twice its step's estimate",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget",
         _ => null,
     };
@@ -872,6 +873,7 @@ public static class Desk
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Specialist: { } specialist } => $"stopped at the cap of Specialist {specialist} for the period, waiting to be resumed in a later one",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Until: not null } => "stopped at the repository's limit for the period, waiting to be resumed once more may be spent",
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Plan: { } plan } => $"stopped because plan {plan} has used its budget, waiting to be resumed once the plan has more",
+        { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Step: true } => "stopped at twice its step's estimate, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
         { Outcome: TaskOutcome.ProviderLimit } => "stopped at the provider's usage limit, waiting to be resumed once it may be used again",
         { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",

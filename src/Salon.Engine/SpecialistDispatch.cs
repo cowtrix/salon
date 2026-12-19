@@ -178,7 +178,7 @@ internal sealed class SpecialistDispatch(
                 TaskOutcome.AwaitingGate => "waits for a person at its gate",
                 TaskOutcome.Approved => "approved, not merged",
                 TaskOutcome.Escalated => "escalated",
-                TaskOutcome.BudgetExceeded => "stopped for budget",
+                TaskOutcome.BudgetExceeded => state.StepStop ? "stopped at twice its step's estimate" : "stopped for budget",
                 TaskOutcome.ProviderLimit => "stopped at the provider's limit",
                 _ => state.Outcome.ToString(),
             };
