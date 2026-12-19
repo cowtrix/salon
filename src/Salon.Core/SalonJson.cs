@@ -185,6 +185,11 @@ public static class SalonJson
             throw new JsonException($"checkTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
+        if (config.TakeInIntervalMinutes is < 0 or > SalonConfig.LongestStepTimeoutMinutes)
+        {
+            throw new JsonException($"takeInIntervalMinutes must be from 0 to {SalonConfig.LongestStepTimeoutMinutes}.");
+        }
+
         if (config.Board is not { MaxActiveDays: >= 1 and <= BoardConfig.LongestDays, ArchiveDays: >= 1 and <= BoardConfig.LongestDays })
         {
             throw new JsonException($"board must have maxActiveDays and archiveDays from 1 to {BoardConfig.LongestDays}.");

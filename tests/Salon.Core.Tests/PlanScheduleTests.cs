@@ -40,6 +40,18 @@ public class PlanScheduleTests
         [.. PlanSchedule.Ready(state, Read(text), met ?? (_ => false)).Select(s => s.Letter)];
 
     [Fact]
+    public void A_step_after_what_only_the_repositorys_branch_holds_does_not_start_without_taking_it_in()
+    {
+        var text = "- [ ] [[a]] {after TST-TK-7} Build.\n- [ ] [[b]] {gate} Land.\n";
+        var state = Approved(text, new BranchTookIn { Seq = 2, At = Noon, From = "m1", Commit = "c1" }, new BranchChecked { Seq = 3, Commit = "c1" });
+        var ready = PlanSchedule.Ready(state, Read(text), _ => true);
+        bool AsItIs(bool onTip) => PlanSchedule.StartsAsItIs(state, Read(text), ready, _ => onTip, TimeSpan.FromMinutes(30), Noon.AddMinutes(5));
+
+        Assert.True(AsItIs(true));
+        Assert.False(AsItIs(false));
+    }
+
+    [Fact]
     public void A_step_is_ready_when_it_is_unticked_a_tasks_to_do_and_what_it_comes_after_is_ticked()
     {
         Assert.Equal(["b", "d"], Ready(Approved(Text), Text));

@@ -51,6 +51,18 @@ public class PlanActivityTests
         (view.Doing!.Kind, view.Doing.What, view.Doing.Gate is { } gate ? $"gate {gate}" : string.Join(", ", view.Doing.Next.Select(step => step.Letter)));
 
     [Fact]
+    public void A_step_started_without_taking_main_in_says_when_it_was_last_taken_in_until_main_is_taken_in_again()
+    {
+        var running = Approved
+            .Apply(new BranchTookIn { Seq = 2, At = DateTimeOffset.UnixEpoch, From = "m1", Commit = "c1" })
+            .Apply(new TaskDispatched { Seq = 3, TaskId = "t", Address = "TST-TK-1", Steps = ["a"], TookInAt = DateTimeOffset.UnixEpoch });
+        var later = running.Apply(new BranchTookIn { Seq = 4, At = DateTimeOffset.UnixEpoch.AddMinutes(31), From = "m2", Commit = "c2" });
+
+        Assert.Equal("main not taken in · last taken in 14:02", Told(running with { Owed = null }).Doing!.Said(_ => "", _ => "14:02"));
+        Assert.Null(Told(later with { Owed = null }).Doing);
+    }
+
+    [Fact]
     public void A_plan_checking_after_main_moved_says_so_and_marks_every_step_that_starts_next()
     {
         var checking = new ChecksBegun { Commit = "59e26200aaaa", Checks = ["build", "test"], Passed = ["build"], Why = BranchFailure.AfterTakingIn };

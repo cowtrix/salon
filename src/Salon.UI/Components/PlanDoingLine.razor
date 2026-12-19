@@ -3,7 +3,8 @@
 
 @* What a plan that runs no task is doing: a sign and its state, then as fields the check, how long it has been at it
    and what is next. A routine cause is behind the button. With nothing it is doing, it is headed by what happened to
-   its checks. *@
+   its checks. While a task is under way it says only that the owner waits for the usage limit, that the branch is mended, or that
+   the task started without taking main in, and when main was last taken in. *@
 <div class="plan-doing @(Doing?.Kind.ToString().ToLowerInvariant() ?? "waiting")" role="status">
     @if (Doing is { } doing)
     {
@@ -20,9 +21,14 @@
         <button type="button" class="about" aria-label="Why" @attributes="Tip.On(hint)"><Icon Name="info" /></button>
     }
 
-    @if (Doing is { } told && (told.Check is not null || told.Gate is not null || told.Next.Count > 0))
+    @if (Doing is { } told && (told.TookIn is not null || told.Check is not null || told.Gate is not null || told.Next.Count > 0))
     {
         <dl class="facts plan-doing-facts">
+            @if (told.TookIn is { } took)
+            {
+                <div><dt>Last taken in</dt><dd>@Format.Time(took)</dd></div>
+            }
+
             @if (told.Check is { } check)
             {
                 <div><dt>Check</dt><dd><code>@check</code></dd></div>
