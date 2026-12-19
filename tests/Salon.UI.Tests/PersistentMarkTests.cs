@@ -44,6 +44,17 @@ public class PersistentMarkTests : BunitContext
         Assert.Empty(owner.FindAll("g.owner .glyph"));
     }
 
+    [Theory]
+    [InlineData(false, "pausing")]
+    [InlineData(true, "paused")]
+    public void A_held_owner_is_drawn_pausing_only_while_a_process_gives_its_turn(bool abandoned, string state)
+    {
+        var owner = Render<PlaneOwner>(p => p.Add(x => x.Plan, "demo/@plan/DEM-PL-1").Add(x => x.Name, "Owner").Add(x => x.Place, Place)
+            .Add(x => x.Running, true).Add(x => x.Abandoned, abandoned).Add(x => x.PausedBy, "its own pause"));
+
+        Assert.Equal($"Owner, {state}, its own pause", owner.Find("g.owner").GetAttribute("aria-label"));
+    }
+
     [Fact]
     public void The_key_shows_the_double_ring_for_what_lasts()
     {

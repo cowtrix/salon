@@ -280,7 +280,7 @@ public sealed class WorldView
             ? picture.Phase == SpecialistPhase.Paused
             : paused?.Contains(n) == true);
         return holds.Held
-            ? node with { PausedBy = string.Join(", ", holds.Reasons), State = picture.Turning || pausing?.Contains(node.Id) == true ? NodeState.Pausing : NodeState.Paused }
+            ? node with { PausedBy = string.Join(", ", holds.Reasons), State = picture is { Turning: true, Abandoned: false } || pausing?.Contains(node.Id) == true ? NodeState.Pausing : NodeState.Paused }
             : node;
     }
 

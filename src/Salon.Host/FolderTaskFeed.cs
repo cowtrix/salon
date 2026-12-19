@@ -79,11 +79,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         try
         {
             var opened = repository.Opened ??= PlanLandings.Open(repository.Path, _sourceControl);
-            var specialists = repository.Tasks.Views.Select(v => v.Specialist).OfType<string>()
-                .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Where(name => _pauses.Look(opened, PauseSubject.Specialist(name)).Own)
-                .Select(PauseNode.Specialist);
-            paused = [.. _pauses.Recorded(opened), .. specialists];
+            var recorded = _pauses.Recorded(opened);
+            // What is recorded is shown also where the Specialists' pauses cannot be read.
+            paused = [.. recorded, .. repository.Paused.Where(node => node.Kind == PauseKind.Specialist)];
+            var named = repository.Tasks.Views.Select(v => v.Specialist).OfType<string>()
+                .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+            paused = [.. recorded, .. _pauses.PausedSpecialists(opened, named)];
         }
         catch (Exception e) when (e is SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
         {

@@ -129,9 +129,10 @@ archived.
 work still runs to its safe point, as the page does, and says what holds it: `its own pause`,
 `held by` each paused parent, or both. A held repository has a line of its own, and a held task is
 not called Stalled. A task at a gate, escalated or asking, and a plan with something for you, still
-say what waits, with the pause after it, and stay under `Waiting on you`. Where `pauses.json`, or
-whether an agent under a held node is taking a turn, cannot be read, `salon status` prints what it
-can, writes the reason to the error output and fails.
+say what waits, with the pause after it, and stay under `Waiting on you`. A turn counts as running
+only while a process gives it: one whose process has ended leaves what is held Paused. Where
+`pauses.json`, `specialists.json`, or whether an agent under a held node is taking a turn, cannot be
+read, `salon status` prints what it can, writes the reason to the error output and fails.
 
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate

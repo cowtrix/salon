@@ -96,11 +96,16 @@ public sealed class StatusPauseTests : IDisposable
 
     private void Task(string id, bool ofPlan = false, bool driven = false) => Task(id, ofPlan, driven, specialist: null);
 
-    private static void OpenTurn(string folder)
+    /// <param name="given">A process still gives the turn: here the test itself.</param>
+    private void OpenTurn(string folder, bool given = true)
     {
         Directory.CreateDirectory(folder);
         new EventStore(Path.Combine(folder, ConversationHost.LogFile))
             .Append(new TurnStarted { Turn = 1, SessionId = Guid.NewGuid().ToString(), Fresh = true, UpTo = 0, Seq = 1 });
+        if (given)
+        {
+            _driven.Add(TaskLock.Take(folder, "conversation"));
+        }
     }
 
     private async Task<(int ExitCode, string Output)> Status(params string[] args) =>
@@ -157,10 +162,13 @@ public sealed class StatusPauseTests : IDisposable
     }
 
     [Theory]
-    [InlineData("desk", "Pausing", "Paused")]
-    [InlineData("owner", "Pausing", "Pausing")]
-    [InlineData("specialist", "Pausing", "Paused")]
-    public async Task A_turn_open_under_a_held_repository_or_plan_makes_it_pausing(string agent, string repository, string plan)
+    [InlineData("desk", true, "Pausing", "Paused")]
+    [InlineData("owner", true, "Pausing", "Pausing")]
+    [InlineData("specialist", true, "Pausing", "Paused")]
+    [InlineData("desk", false, "Paused", "Paused")]
+    [InlineData("owner", false, "Paused", "Paused")]
+    [InlineData("specialist", false, "Paused", "Paused")]
+    public async Task A_turn_that_a_process_gives_under_a_held_repository_or_plan_makes_it_pausing(string agent, bool given, string repository, string plan)
     {
         Plan();
         Specialist();
@@ -169,7 +177,7 @@ public sealed class StatusPauseTests : IDisposable
             "desk" => DeskRoom.Folder(_data.Path, Key),
             "owner" => OwnerRoom.Folder(_data.Path, Key, new Address("TST", "PL", 1)),
             _ => SpecialistRoom.Folder(_data.Path, Key, "migration"),
-        });
+        }, given);
         Pause(PauseNode.Repository);
 
         var (_, output) = await Status();
@@ -248,6 +256,25 @@ public sealed class StatusPauseTests : IDisposable
         }
 
         Assert.Contains("taskStarted", one);
+    }
+
+    [Fact]
+    public async Task Damaged_activations_are_told_and_the_tasks_plans_and_pauses_are_still_printed()
+    {
+        Plan();
+        Task("one", ofPlan: true, driven: false, "migration");
+        Pause(PauseNode.Repository);
+        File.WriteAllText(Path.Combine(_data.Path, SpecialistActivations.FileName), "{ broken");
+        var before = DataFiles();
+
+        var (exit, output) = await Status();
+
+        Assert.Equal(Program.SetupFailed, exit);
+        Assert.Contains("activations of Specialists", output);
+        Assert.Contains("Repository: Paused · its own pause", output);
+        Assert.EndsWith(": Paused · held by the repository", LineOf(output, "TST-TK-1"));
+        Assert.Contains(PlanAddress, output);
+        Assert.Equal(before, DataFiles());
     }
 
     [Fact]

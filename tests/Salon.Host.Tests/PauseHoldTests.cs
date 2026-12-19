@@ -654,6 +654,29 @@ public sealed class PauseHoldTests : IDisposable
         Assert.Empty(_commands.Made);
     }
 
+    [Fact]
+    public async Task A_specialists_file_that_cannot_be_read_keeps_the_task_a_Specialist_delegated_from_starting()
+    {
+        var activations = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(activations, "not json");
+        // A stalled task of the plan, which the server would resume.
+        Task("delegated", One.ToString(), "migration");
+        var server = Server();
+
+        await server.RunOnceAsync();
+        await server.RunOnceAsync();
+
+        Assert.DoesNotContain("resume delegated", _commands.Made);
+        var hold = TestEngine.Of<PauseChecksFactory>(_repo.Source).For(_data.Path, _repo.Root).OnTask("delegated");
+        Assert.Contains(activations, hold?.Why);
+
+        File.Delete(activations);
+        await server.RunOnceAsync();
+        await server.RunOnceAsync();
+
+        Assert.Contains("resume delegated", _commands.Made);
+    }
+
     [Theory]
     [InlineData(PauseKind.Repository)]
     [InlineData(PauseKind.Desk)]

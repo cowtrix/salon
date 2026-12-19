@@ -199,6 +199,9 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
     /// <summary>The agent is taking its turn now.</summary>
     public bool Answering { get; init; }
 
+    /// <summary>A turn is open that no process gives any longer, so a pause does not wait for it.</summary>
+    public bool Abandoned { get; init; }
+
     /// <summary>Why the agent's last turn failed, while what was said to it is still unanswered.</summary>
     public string? Problem { get; init; }
 
