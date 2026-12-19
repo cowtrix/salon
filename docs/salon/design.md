@@ -64,8 +64,10 @@ what is done stand in documents in the repository, changed together with the cod
 
 ## Where to read on
 
-- [Composing salon with plugins](plugin-design.md) proposes how a person could choose
-  how a repository works, and how to introduce that choice in stages.
+- [Deciding with the Desk](desk-design.md) proposes the next work on evidence,
+  decisions in place and what needs the person's attention.
+- [Composing salon with plugins](plugin-design.md) is deferred after SAL-PL-55.
+  It says what would justify taking it up again.
 - `concepts/`: salon's terms, one a file, saying what each means and how salon treats it.
 - `manual/`: how the rest of salon behaves: commands, workflows, the server, the page,
   installing, architecture and evals.
