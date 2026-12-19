@@ -430,7 +430,7 @@
                 break;
             case NodeKind.Task when task is not null:
                 <CascadingValue Value="Session.Views" IsFixed="true">
-                    <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                    <TaskDetail @key="node.Id" Task="task" Node="node" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
                                 Instructions="PlanInstructions.Of(Session.World, task)" />
                 </CascadingValue>
 
@@ -439,6 +439,7 @@
                 var back = node.Kind == NodeKind.Agent ? task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) : 0;
                 <CascadingValue Value="Session.Views" IsFixed="true">
                     <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                Node="@Session.World.Find(WorldView.TaskNodeId(task.Repository, task.TaskId))"
                                 Step="@step.Step.Id" Attempt="@node.Attempt" StepHead="@(node.Kind == NodeKind.Attempt)"
                                 StepNote="@(back > 0 ? $"Sent back {back} {(back == 1 ? "time" : "times")}" : null)"
                                 OnSelectStep="chosen => SelectStep(task, chosen)" Instructions="PlanInstructions.Of(Session.World, task)" />

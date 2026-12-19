@@ -25,6 +25,11 @@
         <div class="banner failed" role="alert"><b>The list of repositories cannot be read.</b> @problem</div>
     }
 
+    @foreach (var repository in Feed.Repositories.Where(r => r.PauseProblem is not null))
+    {
+        <div class="banner failed" role="alert"><b>The pauses of @repository.Key cannot be read.</b> @repository.PauseProblem</div>
+    }
+
     @Body
 </main>
 </div>

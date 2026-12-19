@@ -649,7 +649,7 @@ public sealed class WorldView
             State = unread || task.GivenUp ? NodeState.Failed : task.Outcome switch
             {
                 TaskOutcome.Running => NodeState.Running,
-                TaskOutcome.Paused => NodeState.Waiting,
+                TaskOutcome.Paused => NodeState.Paused,
                 TaskOutcome.AwaitingGate or TaskOutcome.ProviderLimit => NodeState.AwaitingHuman,
                 TaskOutcome.Approved when task.MergeWaits => NodeState.AwaitingHuman,
                 TaskOutcome.Approved => NodeState.Passed,

@@ -363,7 +363,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem }).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
-                    _problem ?? repositories.Select(r => r.PauseProblem).FirstOrDefault(p => p is not null),
+                    _problem,
                     [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive));
             }

@@ -196,7 +196,7 @@
 
                     @if (node.Problem is { } problem)
                     {
-                        <span class="problem" @attributes="Tip.On(problem)">@(node.Kind == NodeKind.Merge ? "Not merged" : "Log unreadable")</span>
+                        <span class="problem" @attributes="Tip.On(problem)">@(node.Kind == NodeKind.Merge ? "Not merged" : node.Kind == NodeKind.Desk && node.State != NodeState.Failed ? "Pauses unreadable" : "Log unreadable")</span>
                     }
 
                     @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)

@@ -403,11 +403,12 @@
   plan, a task and a Specialist show "Paused", by colour and a square sign (`NodeState.Paused`,
   `WorldNode.PausedBy`). One held whose work still runs to its safe point shows "Pausing"
   (`NodeState.Pausing`). The tip names what holds it. A held task is not shown as stalled, out
-  of budget or waiting to start, and one at a gate or escalated still shows what waits on you.
-  A paused plan owner shows on the owner's mark and in the plan's column, and does not pause
-  the plan. The Desk's pause holds no Specialist. A `pauses.json` that cannot be understood
-  is reported with its reason, never shown as nothing paused. The page only reads pauses.
-  The `paused` scene shows it.
+  of budget or waiting to start, in the list or in its column, and one at a gate or escalated
+  still shows what waits on you. A paused plan owner shows on the owner's mark, whose tip
+  names what holds it, and in the plan's column, and does not pause the plan. The Desk's
+  pause holds no Specialist. A `pauses.json` that cannot be understood is reported with its
+  reason, under its repository's name and on the Desk's row, never shown as nothing paused.
+  The page only reads pauses. The `paused` scene shows it.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written. A Desk's list of

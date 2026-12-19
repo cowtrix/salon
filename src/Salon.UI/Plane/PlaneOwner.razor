@@ -6,7 +6,7 @@
     var r = Place.R;
     NodeState? paused = PausedBy is null ? null : Running ? NodeState.Pausing : NodeState.Paused;
     var running = Running && paused is null;
-    var spoken = $"{Name}{(running ? ", running" : "")}{(paused is { } said ? ", " + WorldSession.StateName(said) : "")}{(Asks ? ", waiting on you" : "")}";
+    var spoken = $"{Name}{(running ? ", running" : "")}{(paused is { } said ? $", {WorldSession.StateName(said)}, {PausedBy}" : "")}{(Asks ? ", waiting on you" : "")}";
     var state = PlaneIcons.Sign(paused ?? (Running ? NodeState.Running : Asks ? NodeState.AwaitingHuman : NodeState.Waiting)).Name;
 }
 

@@ -74,6 +74,14 @@ public class PauseViewTests
     }
 
     [Fact]
+    public void A_task_its_log_says_is_paused_is_not_shown_waiting_to_start_where_no_pause_is_read()
+    {
+        var paused = Task(driven: false, [.. TaskViewTests.ToTheGate[..2], new TaskPaused { Held = ["its own pause"] }]);
+
+        Assert.Equal(NodeState.Paused, Only(World(paused), NodeKind.Task).State);
+    }
+
+    [Fact]
     public void A_paused_task_is_not_shown_out_of_budget()
     {
         var over = Task(driven: false, [.. TaskViewTests.ToTheGate[..2], new BudgetExceeded { Used = 100, Budget = 100 }]);
