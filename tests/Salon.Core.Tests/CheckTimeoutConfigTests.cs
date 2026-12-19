@@ -33,6 +33,14 @@ public class CheckTimeoutConfigTests
     }
 
     [Fact]
+    public void A_negative_interval_between_takings_in_is_refused()
+    {
+        var error = Assert.ThrowsAny<JsonException>(() => SalonJson.ParseConfig("""{ "takeInIntervalMinutes": -1 }"""));
+
+        Assert.Contains("takeInIntervalMinutes", error.Message);
+    }
+
+    [Fact]
     public void The_longest_check_timeout_is_accepted()
     {
         var config = SalonJson.ParseConfig($$"""{ "checkTimeoutMinutes": {{SalonConfig.LongestStepTimeoutMinutes}} }""");

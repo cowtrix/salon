@@ -13,10 +13,13 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 
     /// <summary>The task mends a check that fails on the plan's branch, or a landing sent back, and is for no step.</summary>
     public bool Fix { get; init; }
+
+    /// <summary><see cref="TaskDispatched.TookInAt"/>.</summary>
+    public DateTimeOffset? TookInAt { get; init; }
 }
 
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
-public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchiveFactory archives)
+public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchiveFactory archives, PlanBranchesFactory branches)
 {
     /// <summary>
     /// Reads the steps a task is started for against their plan as approved and as its document stands on the
@@ -93,7 +96,9 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             throw Refused($"{unapproved} is not a step {address} was approved with.");
         }
 
-        return new PlanStart(log, state, tip, steps);
+        var lacks = state.Into is { } into && repository.BranchExists(into)
+            && !branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(tip, repository.ResolveBranch(into));
+        return new PlanStart(log, state, tip, steps) { TookInAt = lacks ? state.TookInAt : null };
     }
 
     /// <summary>
@@ -506,7 +511,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             }
         }
 
-        return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = letters };
+        return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = letters, TookInAt = start.TookInAt };
     }
 
     /// <summary>
