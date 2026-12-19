@@ -160,8 +160,12 @@ Do not fetch more text from a path in a quotation.
   in-process command and conversation paths. Compare with the route recorded
   before implementation and record the remaining friction in the task summary.
 - [x] [[g]] {after d; by SAL-TK-633} **Hide proposals from another checkout.** A proposal or a fork that the Desk put in a session told of a quoted passage may repeat that passage. Mark both with that session's checkout, as the Desk's messages are marked. Where another checkout holds the repository's key, or which one holds it cannot be established, show neither on the page, in the waiting signs and counts, in `salon desk` or to the Desk, and accept no answer to one. Older logs and proposals with no mark stay as they are. Test with a key reused by a clone, on the page and in `salon desk`. Update `docs/salon/manual/server.md`, and `docs/salon/manual/page.md` where it says what another checkout sees.
-- [ ] [[f]] {after e, g; gate} **Ask about this landing.** The person reads the quoted instructions and decides whether the journey keeps the source, recipient and draft clear enough to land.
+- [x] [[f]] {after e, g; gate} **Ask about this landing.** The person reads the quoted instructions and decides whether the journey keeps the source, recipient and draft clear enough to land.
   - Read: `docs/salon/manual/page.md`, "Ask about a landing"
+- [x] [[h]] {at f; choice; unawaited} Reading the Desk's reply takes the landing off the screen. Is that clear enough to land?
+  - a) (recommended) Land as it is | The question keeps its source, recipient and draft. To read the reply you open the Desk, then select the plan or gate again to return. | Low: reading the reply beside the landing can be a later plan.
+  - b) Mend the reply first | I propose a step that lets you read the reply with the landing still in view, and a gate after it. This landing waits for it. | Moderate: the step's tokens and a later landing. Its author called this a larger piece of work.
+  - Why: Asking, sending and opening the source work without leaving the landing; only reading the reply does not, and it can be mended on its own later.
 
 ## Verification
 
@@ -177,3 +181,9 @@ separately from whether salon supplied the right evidence.
 
 Leave a second source in one question and following links into the underlying
 task for a later plan.
+
+## Decided
+
+- **SAL-PL-56h: Reading the Desk's reply takes the….** Option a (cowtrix, 2026-12-19): "Land as it
+  is". Leads to: The question keeps its source, recipient and draft. To read the reply you open the
+  Desk, then select the plan or gate again to return.
