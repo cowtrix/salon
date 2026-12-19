@@ -1328,6 +1328,11 @@ public sealed class Program
             Out.WriteLine($"stopped at the provider's usage limit. Once it may be used again: salon resume {result.TaskId}");
         }
 
+        if (result.StepStop && !result.Declined)
+        {
+            Out.WriteLine($"stopped at twice its step's estimate. To let it go on: salon budget {result.TaskId} <weighted tokens to add>");
+        }
+
         var summary = Path.Combine(result.TaskDirectory, "summary.md");
         if (File.Exists(summary))
         {

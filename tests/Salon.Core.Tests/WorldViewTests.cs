@@ -430,6 +430,26 @@ public class WorldViewTests
     private static WorldView WithPlan(PlanView plan, params TaskView[] tasks) =>
         WorldView.Of(Listed, tasks, [new RepositoryPlan("demo", plan)]);
 
+    private static TaskView Spent(string id, long used, long? expected) =>
+        In("demo", "approved") with { TaskId = id, WeightedTokens = used, ExpectedCost = expected };
+
+    [Fact]
+    public void A_plan_names_its_steps_over_their_estimate_by_the_most_one_task_is_over_and_no_other_step()
+    {
+        var world = WithPlan(
+            APlan(steps:
+            [
+                PStep("a", PlanStepState.Running, "small", "large", "within"),
+                PStep("b", PlanStepState.Running, "within", "exact", "unpriced"),
+                PStep("c", PlanStepState.Waiting),
+            ]),
+            Spent("small", 130, 100), Spent("large", 180, 100), Spent("within", 90, 100), Spent("exact", 100, 100), Spent("unpriced", 500, null));
+
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        Assert.Equal([("a", 80L)], plan.StepsOver.Select(step => (step.Letter, step.OverEstimate!.Value)));
+        Assert.Equal([80L, null, null], new[] { "a", "b", "c" }.Select(letter => world.Find(StepId(letter))!.OverEstimate));
+    }
+
     [Fact]
     public void A_plan_is_a_node_under_the_desk_with_a_node_for_each_step_in_its_state()
     {

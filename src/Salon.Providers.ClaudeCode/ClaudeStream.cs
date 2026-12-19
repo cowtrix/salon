@@ -204,7 +204,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         return null;
     }
 
-    /// <summary>The next time the clock shows what the reset names; null where it cannot be read.</summary>
+    /// <summary>The next time the clock shows what the reset names; null where no time of day can be read.</summary>
     private DateTimeOffset? NextReset(string reset)
     {
         if (ResetTime().Match(reset.Trim()) is not { Success: true } read)
@@ -212,17 +212,16 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             return null;
         }
 
-        var time = clock;
-        var zone = time.LocalTimeZone;
-        if (read.Groups["zone"] is { Success: true } named && !TimeZoneInfo.TryFindSystemTimeZoneById(named.Value.Trim(), out zone))
-        {
-            return null;
-        }
-
+        // With InvariantGlobalization, Windows finds no zone by the IANA id the harness names, nor converts one. The
+        // harness names the zone of the machine it runs on, so that one stands in; a time there beats none, which
+        // would leave the task stopped.
+        var zone = read.Groups["zone"] is { Success: true } named && TimeZoneInfo.TryFindSystemTimeZoneById(named.Value.Trim(), out var found)
+            ? found
+            : clock.LocalTimeZone;
         var hour = int.Parse(read.Groups["hour"].Value, CultureInfo.InvariantCulture) % 12
             + (read.Groups["half"].Value.Equals("pm", StringComparison.OrdinalIgnoreCase) ? 12 : 0);
         var minute = read.Groups["minute"] is { Success: true } m ? int.Parse(m.Value, CultureInfo.InvariantCulture) : 0;
-        var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone!);
+        var now = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone);
         var at = now.Date.AddHours(hour).AddMinutes(minute);
         if (at <= now.DateTime)
         {
@@ -230,7 +229,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         }
 
         // A time the clocks skip over that night is taken an hour on.
-        if (zone!.IsInvalidTime(at))
+        if (zone.IsInvalidTime(at))
         {
             at = at.AddHours(1);
         }

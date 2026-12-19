@@ -168,7 +168,7 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
                 TaskOutcome.AwaitingGate => "waits for a person at its gate",
                 TaskOutcome.Approved => "approved, not merged",
                 TaskOutcome.Escalated => "escalated",
-                TaskOutcome.BudgetExceeded => "stopped for budget",
+                TaskOutcome.BudgetExceeded => state.StepStop ? "stopped at twice its step's estimate" : "stopped for budget",
                 TaskOutcome.ProviderLimit => "stopped at the provider's limit",
                 TaskOutcome.Paused => "paused",
                 _ => state.Outcome.ToString(),

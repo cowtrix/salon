@@ -160,6 +160,7 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
+        (new("over-estimate", "a plan with a task under way past its step's estimate, and one stopped at twice its estimate", false), OverEstimate),
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
@@ -179,7 +180,7 @@ public static class Scenes
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
-        (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, and one stopped by a failed check", false), QuietPlans),
+        (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, one whose owner waits for the usage limit, and one stopped by a failed check", false), QuietPlans),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("large-plans", "a plan of 53 steps with 12 gates, about twenty of them after one gate and one step after eleven, and a plan of 26 steps of the same kind", false), LargePlans),
         (new("plan-pair", "a plan of two steps, one after the other, the first done and the second under way", false), PlanPair),
@@ -1314,6 +1315,42 @@ public static class Scenes
         world.Play(world.AddTask("demo", workflow, Want(scripts.Length + 2), Scripts.Of(workflow), 2, Minutes(2)));
     }
 
+    /// <summary>A plan with a task under way past its step's estimate, and one stopped at twice its estimate.</summary>
+    private static void OverEstimate(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        MockTask Task(int n, long estimate, TimeSpan age, params Beat[] then)
+        {
+            var task = world.AddTask("demo", workflow, Want(n),
+            [
+                task =>
+                {
+                    task.Begin(expectedCost: estimate);
+                    task.Start(implement);
+                    task.Use(implement, 61_000, 5_400);
+                },
+                .. then,
+            ], 100, age, budget: 200_000);
+            task.OfPlan = "DEM-PL-1";
+            return task;
+        }
+
+        var past = Task(2, 50_000, Minutes(8));
+        var within = Task(3, 200_000, Minutes(4));
+        var stopped = Task(9, 30_000, Minutes(20), task =>
+        {
+            task.Finish(implement, true, "The page shows progress. The check is next.");
+            task.StopAtTwiceEstimate();
+        });
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 400_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, past, within),
+            Step("b", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, stopped),
+            Step("c", "**The landing.** The record and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["a", "b"] });
+    }
+
     private static void AtProviderLimit(MockWorld world)
     {
         world.AddRepository("demo");
@@ -1599,7 +1636,10 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
-    /// <summary>Three plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place, one stopped by a failed check.</summary>
+    /// <summary>
+    /// Four plans that run no task: one checking after <c>main</c> moved, one whose next step waits for a free place, one
+    /// whose owner waits for the usage limit, one stopped by a failed check.
+    /// </summary>
     private static void QuietPlans(MockWorld world)
     {
         world.AddRepository("demo");
@@ -1619,7 +1659,15 @@ public static class Scenes
             Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
             Step("b", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["a"], Next = "No free place" },
             Step("c", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
-        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { Next = [new("b", "Webhooks are retried")], Tip = "4 tasks may run at once" });
+        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place", Next = [new("b", "Webhooks are retried")], Tip = "4 tasks may run at once" });
+
+        world.AddPlan("demo", "Reports are cached", finished: false, budget: (500, 20_000),
+            Step("a", "**Reports are keyed.** A report has a key of what it was made from.", PlanStepState.Done, false, Merged(world, 7, 160)),
+            Step("b", "**Reports are cached.** A report made before is read back.", PlanStepState.Waiting) with { After = ["a"], Next = "Owner's brief" });
+        world.Doing(new(PlanDoingKind.Waiting, "The owner waits for the usage limit")
+        {
+            State = PlanDoing.UsageLimit, OwnerAtLimit = true, Resumes = MockWorld.Start.AddHours(2), Next = [new("b", "Reports are cached")],
+        });
 
         world.AddPlan("demo", "Old logs are removed", finished: false, budget: (900, 20_000),
             Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Done, false, Merged(world, 6, 190)),

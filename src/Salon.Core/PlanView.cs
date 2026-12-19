@@ -58,6 +58,12 @@ public sealed record PlanStepView
     /// <summary>For a part, as <see cref="WorldView"/> gives it: what is under way on it has stalled.</summary>
     public bool Stalled { get; init; }
 
+    /// <summary>
+    /// For a step, as <see cref="WorldView"/> gives it: the most that any one of its tasks is past its estimate, in
+    /// weighted tokens; null where none is.
+    /// </summary>
+    public long? OverEstimate { get; init; }
+
     /// <summary>The letters of the steps and parts of its own plan it is written after.</summary>
     public IReadOnlyList<string> After { get; init; } = [];
 

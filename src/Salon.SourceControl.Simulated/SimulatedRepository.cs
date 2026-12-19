@@ -94,6 +94,9 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         }
     });
 
+    public IReadOnlyList<string> TagsBeginning(string prefix) => Locked<IReadOnlyList<string>>(() =>
+        [.. store.Tags.Keys.Where(tag => tag.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)]);
+
     public CommitInfo Describe(string commit) => Log(commit, 1)[0].Info;
 
     public IReadOnlyList<LogEntry> Log(string from, int count) => Locked<IReadOnlyList<LogEntry>>(() =>
@@ -209,18 +212,70 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             tree = merged;
         }
 
-        // What the merge would change in the folder must be as the head left it, or it would be overwritten.
-        var touched = ours.Tree.Keys.Concat(tree.Keys).Distinct().Where(p => ours.Tree.GetValueOrDefault(p) != tree.GetValueOrDefault(p)).ToList();
-        foreach (var path in touched)
+        var touched = Touched(ours.Tree, tree);
+        if (InTheWay(ours.Tree, touched) is { } changed)
         {
-            var file = Path.Combine(store.MainRoot, path);
-            if ((File.Exists(file) ? File.ReadAllText(file) : null) != ours.Tree.GetValueOrDefault(path))
-            {
-                return $"Not merged: changes in {path} would be overwritten.";
-            }
+            return $"Not merged: changes in {changed} would be overwritten.";
         }
 
-        var result = ReferenceEquals(tree, theirs.Tree) ? theirs : store.Make([ours.Id, theirs.Id], author, message, tree);
+        var result = ReferenceEquals(tree, theirs.Tree) && !store.MergesMakeACommit ? theirs : store.Make([ours.Id, theirs.Id], author, message, tree);
+        Take(tree, touched);
+        store.MoveHead(result.Id);
+        return null;
+    });
+
+    public string CommitAs(string files, IReadOnlyList<string> parents, CommitMessage message)
+    {
+        var text = Text(message);
+        return Locked(() => store.Make([.. parents.Select(parent => store.Find(parent).Id)], author, text, store.Find(files).Tree).Id);
+    }
+
+    public string? FastForward(string commit) => Locked<string?>(() =>
+    {
+        if (store.UnderWay is { } under)
+        {
+            return $"Not moved: the checkout is in the middle of something ({under}).";
+        }
+
+        if (!store.Commits.TryGetValue(commit, out var target))
+        {
+            return $"Not moved: there is no commit '{commit}'.";
+        }
+
+        var ours = store.Find(store.HeadId);
+        if (store.Ancestry(ours.Id).Contains(target.Id))
+        {
+            return null;
+        }
+
+        if (!store.Ancestry(target.Id).Contains(ours.Id))
+        {
+            return "Not moved: it is no fast-forward.";
+        }
+
+        var touched = Touched(ours.Tree, target.Tree);
+        if (InTheWay(ours.Tree, touched) is { } changed)
+        {
+            return $"Not moved: changes in {changed} would be overwritten.";
+        }
+
+        Take(target.Tree, touched);
+        store.MoveHead(target.Id);
+        return null;
+    });
+
+    private static List<string> Touched(IReadOnlyDictionary<string, string> from, IReadOnlyDictionary<string, string> to) =>
+        [.. from.Keys.Concat(to.Keys).Distinct().Where(p => from.GetValueOrDefault(p) != to.GetValueOrDefault(p))];
+
+    /// <summary>The first of the paths about to change in the main checkout that is not as the head left it, or null.</summary>
+    private string? InTheWay(IReadOnlyDictionary<string, string> head, IReadOnlyList<string> touched) => touched.FirstOrDefault(path =>
+    {
+        var file = Path.Combine(store.MainRoot, path);
+        return (File.Exists(file) ? File.ReadAllText(file) : null) != head.GetValueOrDefault(path);
+    });
+
+    private void Take(IReadOnlyDictionary<string, string> tree, IReadOnlyList<string> touched)
+    {
         foreach (var path in touched)
         {
             if (tree.TryGetValue(path, out var content))
@@ -232,10 +287,7 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
                 Store.Delete(store.MainRoot, path);
             }
         }
-
-        store.MoveHead(result.Id);
-        return null;
-    });
+    }
 
     public string? CommitStaged(CommitMessage message) => Locked<string?>(() =>
     {

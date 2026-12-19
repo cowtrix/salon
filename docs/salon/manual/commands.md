@@ -100,7 +100,7 @@ salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon decide <task-id> revise --reason <text>                 a task merged into its plan's branch: gives the plan's owner the note
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
-salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
+salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
 salon pause <target>                                          holds what the target names (below)
@@ -111,6 +111,16 @@ salon answer <task-id> <question> --option <letter> [<text>]  takes an option of
 salon answer <task-id> <question> --withdraw                  withdraws an open question
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
+
+With `"landAs": "squash"` in `salon.json`, `salon merge` lands a task of no plan as one commit
+(SAL-CN-2). Where an earlier squash reached the branch but was not recorded as merged, it records
+it and makes no other. Where the branch was squashed by hand and holds the task's work, it records
+the task as merged and makes no commit.
+
+It also makes `salon plan decide <address> approve` land a gate as one commit on the repository's
+branch, with no merge commit. The plan's branch keeps its history through a join commit, and the
+stretch landed is tagged `salon/landed/<plan branch>` (SAL-CN-10). `salon plan done` and `salon
+plan finish` then move a checked-out branch up and never merge into it.
 
 `salon friction` lists what got in the way of this repository's tasks, newest first, as their
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in

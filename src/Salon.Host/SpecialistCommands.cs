@@ -9,7 +9,12 @@ namespace Salon.Host;
 /// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
 /// <param name="turns">Gives a Specialist its turn again; null where the server gives none.</param>
 public sealed class SpecialistCommands(
+<<<<<<< 74543a512f9430820ec5918dbb01057affc07f8d
     IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns, PauseMovesFactory moves) : ISpecialistCommands
+=======
+    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, LandedWork landedWork,
+    Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns) : ISpecialistCommands
+>>>>>>> 14b74929cef18dc3d437c1f899664db62ad99be4
 {
     public async Task<CommandOutcome> RetryTurnAsync(string repository, string specialist)
     {
@@ -123,7 +128,7 @@ public sealed class SpecialistCommands(
         try
         {
             var (_, opened) = Open(repository);
-            var scan = new SpecialistEvents(dataFolder).Preview(opened, specialist, string.IsNullOrWhiteSpace(since) ? null : since.Trim());
+            var scan = new SpecialistEvents(dataFolder, landedWork).Preview(opened, specialist, string.IsNullOrWhiteSpace(since) ? null : since.Trim());
             IReadOnlyList<string> lines = [.. scan.Reasons.Select(Describe)];
             return (lines, scan.Unable ?? scan.NeedsBaseline);
         }
@@ -204,7 +209,7 @@ public sealed class SpecialistCommands(
     {
         var listed = repositories.Read().FirstOrDefault(r => r.Key == repository)
             ?? throw new InvalidOperationException($"No repository '{repository}' is listed.");
-        return (new SpecialistControls(dataFolder, listed.Key), PlanLandings.Open(listed.Path, sourceControl));
+        return (new SpecialistControls(dataFolder, listed.Key, landedWork), PlanLandings.Open(listed.Path, sourceControl));
     }
 
     /// <summary>Makes the move off the caller's thread. What goes wrong is answered, not thrown.</summary>

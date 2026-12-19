@@ -50,6 +50,20 @@ public sealed class PlanFinishingTests : IDisposable
         Assert.NotNull(PlanFiles.ReadAt(repository, repository.Head(), First));
     }
 
+    [Fact]
+    public void A_plan_landed_by_a_squash_whose_branch_is_at_the_join_is_finished()
+    {
+        _repo.ConfigureUserName("test");
+        Committed(First, Finished);
+        Log(new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = First, Base = _repo.Head(), Into = "main", Steps = [], Budget = 1000, Territory = [] });
+        _repo.CreateBranchAt("tst/pl-1", _repo.MakeCommit(_repo.Head(), new Dictionary<string, string?> { ["src/new.txt"] = "new" }, "Work"));
+        SquashedLanding.Of(_repo, new Address("TST", Addresses.Plan, 1), "b");
+
+        var (code, said) = Finish("TST-PL-1");
+
+        Assert.True(code == Program.Ok, said);
+    }
+
     [Theory]
     [InlineData("TST-PL-1: no document in docs/salon/plans/ has this address.")]
     [InlineData("it is finished already", Done + "TST-PL-1-first.md")]

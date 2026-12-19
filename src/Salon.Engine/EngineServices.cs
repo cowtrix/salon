@@ -24,6 +24,7 @@ public static class EngineServices
         .AddSingleton<SpecialistPictures>()
         .AddSingleton<GateQuoting>()
         .AddSingleton<GateShowing>()
+        .AddSingleton<LandedWork>()
         .AddSingleton<OutsideMet>()
         .AddSingleton<PlanActivityReading>()
         .AddSingleton<PlanAddressing>()

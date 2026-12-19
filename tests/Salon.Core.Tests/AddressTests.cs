@@ -152,6 +152,27 @@ public class PrefixSettingTests
     }
 }
 
+public class LandAsSettingTests
+{
+    [Theory]
+    [InlineData("{}", null)]
+    [InlineData("""{ "landAs": "merge" }""", "merge")]
+    [InlineData("""{ "landAs": "squash" }""", "squash")]
+    public void The_two_ways_to_land_a_task_are_read_and_none_is_left_out(string json, string? landAs) =>
+        Assert.Equal(landAs, SalonJson.ParseConfig(json).LandAs);
+
+    [Theory]
+    [InlineData("""{ "landAs": "rebase" }""")]
+    [InlineData("""{ "landAs": "Squash" }""")]
+    [InlineData("""{ "landAs": "" }""")]
+    [InlineData("""{ "landAs": true }""")]
+    public void Any_other_way_to_land_a_task_is_refused_naming_landAs(string json)
+    {
+        var e = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(json));
+        Assert.Contains("landAs", e.Message);
+    }
+}
+
 public class TaskAddressTests
 {
     private static readonly DateTimeOffset At = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);

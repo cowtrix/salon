@@ -126,6 +126,9 @@ public sealed record WorldNode
 
     public const string WaitingForResources = "waiting for resources";
 
+    /// <summary>On a plan that waits on nothing the person must do: what it waits on.</summary>
+    public PlanWait? Wait { get; init; }
+
     /// <summary>A plan whose last gate has landed and that is not finished.</summary>
     public bool Landed { get; init; }
 
@@ -155,6 +158,12 @@ public sealed record WorldNode
 
     /// <summary>For a plan step: the parts it is split into, which are no nodes of their own.</summary>
     public IReadOnlyList<PlanStepView> Parts { get; init; } = [];
+
+    /// <summary>For a plan step: <see cref="PlanStepView.OverEstimate"/>.</summary>
+    public long? OverEstimate { get; init; }
+
+    /// <summary>For a plan: its steps that are over their estimate, in document order, each with <see cref="PlanStepView.OverEstimate"/>.</summary>
+    public IReadOnlyList<PlanStepView> StepsOver { get; init; } = [];
 
     /// <summary>For a plan, a step of one or a task: the plan's escalations shown on it.</summary>
     public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
@@ -297,6 +306,15 @@ public sealed class WorldView
         var drivenIds = ofListed.Where(t => !t.Stalled && t is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false })
             .Select(t => TaskNodeId(t.Repository, t.TaskId)).ToHashSet(StringComparer.Ordinal);
 
+        var past = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var task in ofListed)
+        {
+            if (task.PastExpectedCost is { } over)
+            {
+                past[TaskNodeId(task.Repository, task.TaskId)] = over;
+            }
+        }
+
         // A task of a plan sits beneath the first step, in document order, that covers it.
         var beneath = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenPlans = new HashSet<string>(StringComparer.Ordinal);
@@ -318,6 +336,11 @@ public sealed class WorldView
             bool Stalls(PlanStepView step) => step.State == PlanStepState.Running
                 && step.TaskIds.Any(taskId => stalledIds.Contains(TaskNodeId(repository, taskId)))
                 && !step.TaskIds.Any(taskId => drivenIds.Contains(TaskNodeId(repository, taskId)));
+            var steps = plan.Steps.Select(step => step with
+            {
+                OverEstimate = step.TaskIds.Max(taskId => past.TryGetValue(TaskNodeId(repository, taskId), out var over) ? over : (long?)null),
+            }).ToList();
+            var stepsOver = steps.Where(step => step.OverEstimate is not null).ToList();
             nodes.Add(new WorldNode
             {
                 Id = planId,
@@ -331,14 +354,16 @@ public sealed class WorldView
                 WaitsOnHuman = WaitRule.Plan(plan),
                 Live = !ended,
                 Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
+                Wait = plan.Doing?.Wait,
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
+                StepsOver = stepsOver.Count > 0 ? stepsOver : [],
                 WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
                 Parent = DeskNodeId(repository),
                 Repository = repository,
             });
 
-            foreach (var step in plan.Steps)
+            foreach (var step in steps)
             {
                 var stepId = PlanStepNodeId(repository, plan.Address, step.Letter);
                 nodes.Add(new WorldNode
@@ -356,6 +381,7 @@ public sealed class WorldView
                     Parts = step.Parts.Any(part => Holds(part) || Stalls(part))
                         ? [.. step.Parts.Select(part => part with { WaitsInside = Holds(part), Stalled = Stalls(part) })] : step.Parts,
                     Stalled = Stalls(step) && !YourTurn(step),
+                    OverEstimate = step.OverEstimate,
                     State = YourTurn(step) ? NodeState.AwaitingHuman : StateOf(step.State),
                     WaitsOnHuman = WaitRule.Step(plan, step),
                     Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
