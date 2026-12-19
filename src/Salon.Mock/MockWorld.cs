@@ -1216,7 +1216,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) || (n.Kind == NodeKind.Task && all.FirstOrDefault(t => t.Repository == n.Repository && t.TaskId == id) is { } asking && QuestionWidgets.Asks(asking)) }
                 : n.Kind == NodeKind.Plan && _talkable.Contains(n.Id) ? n with { MayBeTalkedTo = true }
                 : n),
-            .. _extras.Where(n => listed.Contains(n.Repository!)),
+            // A pause holds a Desk the scene made as it holds the plain one.
+            .. _extras.Where(n => listed.Contains(n.Repository!)).Select(n => n.Kind == NodeKind.Desk && mapped.Find(n.Id) is { PausedBy: { } by } held
+                ? n with { PausedBy = by, State = held.State }
+                : n),
         ];
         var world = new WorldView(nodes, [.. mapped.Links, .. _links]);
         var waiting = _said.Where(c => _talkable.Contains(c.Key) && c.Value.Any(i => i.Widget is { Open: true })).Select(c => c.Key).ToHashSet();
