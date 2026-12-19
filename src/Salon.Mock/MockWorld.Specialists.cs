@@ -123,6 +123,9 @@ public sealed partial class MockWorld
     public Task<CommandOutcome> ResumeAsync(string repository, string specialist) =>
         Move(repository, specialist, state => state.Resume, held => held.Paused = false, "is resumed.");
 
+    public Task<CommandOutcome> AbortAsync(string repository, string specialist) =>
+        Move(repository, specialist, state => state.Standing.Paused ? null : state.Pause, held => held.Paused = true, "is paused.");
+
     public Task<CommandOutcome> RescanAsync(string repository, string specialist) =>
         Move(repository, specialist, state => state.Rescan, _ => { }, "is rescanned.");
 

@@ -146,10 +146,10 @@ A report of a step's attempt is drawn in this order:
 
 - Every act on a task and on its gate, merge, agents and attempts is in one toolbar, under
   the title. It is the same in the column and on the task page. A plan and its step have the
-  same toolbar.
-- A Desk and a repository have one that offers Message.
+  same toolbar, except that a step's offers no pause acts.
+- A Desk and a repository have one that offers Message, Pause, Resume and Abort.
 - The main act is first. The act that ends the thing is last and apart. Revert is behind a
-  menu.
+  menu, and so are a plan's Pause owner and Abort owner.
 - Opening a task at full width is an icon in the column's toolbar.
 - A note's field appears after its act is pressed. Approve carries none. Decline asks again.
 - What each state offers is in `src/Salon.UI/Acts.cs`, apart from the drawing.

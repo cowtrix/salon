@@ -108,10 +108,26 @@ public class SpecialistOperationsTests : PlaneContext
         var moves = Moves("dormant");
 
         var rows = moves.FindAll(".specialist-move");
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(5, rows.Count);
         var unavailable = rows.Where(r => r.QuerySelector("button")!.HasAttribute("disabled")).ToList();
         Assert.NotEmpty(unavailable);
         Assert.All(unavailable, row => Assert.False(string.IsNullOrWhiteSpace(row.QuerySelector(".why")?.TextContent)));
+    }
+
+    [Fact]
+    public void Aborting_a_specialist_does_nothing_until_confirmed_and_nothing_when_cancelled()
+    {
+        var moves = Moves("quiet");
+
+        Button(moves, "Abort").Click();
+        Button(moves, "Cancel").Click();
+
+        Assert.Empty(moves.FindAll("[role=dialog], .banner.passed"));
+
+        Button(moves, "Abort").Click();
+        Button(moves, "Abort quiet").Click();
+
+        moves.WaitForAssertion(() => Assert.Contains("is paused", moves.Find(".banner.passed").TextContent));
     }
 
     [Fact]

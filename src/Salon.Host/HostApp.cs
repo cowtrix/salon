@@ -184,6 +184,13 @@ public static class HostApp
             services.AddSingleton<ITaskCommands>(provider => new FreshCommands(
                 provider.GetRequiredService<ServedCommands>().Commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>(),
                 provider.GetRequiredService<IPlanMoves>(), provider.GetService<DeskFeed>()));
+            if (desk)
+            {
+                services.AddSingleton<IPauseCommands>(provider => new PauseCommands(
+                    provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!,
+                    () => provider.GetService<IPlanCommands>(), provider.GetRequiredService<PauseMovesFactory>(),
+                    () => provider.GetRequiredService<FolderTaskFeed>().RequestRefresh()));
+            }
             services.AddSingleton<IPlanMoves>(provider => provider.GetService<IPlanTaskEnding>() is { } ending
                 ? new PlanMoves(
                     provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),

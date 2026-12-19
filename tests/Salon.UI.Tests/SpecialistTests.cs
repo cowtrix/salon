@@ -330,6 +330,8 @@ public class SpecialistTests : PlaneContext
 
         public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => inner.ResumeAsync(repository, specialist);
 
+        public Task<CommandOutcome> AbortAsync(string repository, string specialist) => inner.AbortAsync(repository, specialist);
+
         public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => inner.ArchiveAsync(repository, specialist);
 
         public Task<CommandOutcome> RescanAsync(string repository, string specialist) => inner.RescanAsync(repository, specialist);

@@ -420,6 +420,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) => Do(() =>
         _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
             ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
+            // A person's resume of a paused task lifts its pause.
+            : what == Intervention.Resume && _repositories.Any(r => r.Key == repository && r.Paused.Contains(PauseNode.Task(taskId)))
+                ? SetPaused(repository, PauseNode.Task(taskId), false, "is resumed.") with { TaskId = taskId }
             : task.Intervene(what, "you", note.Trim(), tokens, Now) is { } why
                 ? new CommandOutcome(false, why)
                 : new CommandOutcome(true, "", taskId));
