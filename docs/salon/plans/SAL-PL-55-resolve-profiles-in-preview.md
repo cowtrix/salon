@@ -154,7 +154,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   version and an attempted executable contribution. Fail before resolving any
   part of a bad document. Cover nested duplicate keys and repeated references.
   Reading the shipped default needs no trial file.
-- [ ] [[c]] {after b} **Resolve the selected profile.** In Core follow inheritance
+- [x] [[c]] {after b; by SAL-TK-623} **Resolve the selected profile.** In Core follow inheritance
   and requirements, keeping the paths by which a supplier was selected. Exercise
   a shared requirement, a missing parent, missing requirement, both kinds of cycle
   and a conflict inherited through a parent. Reverse declaration and requirement
