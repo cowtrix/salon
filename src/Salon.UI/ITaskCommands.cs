@@ -106,6 +106,14 @@ public interface ITaskCommands
     /// <summary>Says something to the node named. Refused for a node that may not be talked to.</summary>
     Task<CommandOutcome> SendAsync(string nodeId, string text);
 
+    /// <summary>
+    /// Asks the Desk of the reference's repository a question about the passage the reference names. The passage is
+    /// read from the plan's record, and the question is taken as text whatever it looks like. Not done, with why,
+    /// where nothing was sent. Done with a message where it is kept and the Desk has not taken its turn.
+    /// </summary>
+    Task<CommandOutcome> AskDeskAsync(Salon.Core.QuoteReference about, string question) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
     /// <summary>Withdraws a post of the board named, by the person. What is said to a board with <see cref="SendAsync"/> is a post.</summary>
     Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) =>
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));

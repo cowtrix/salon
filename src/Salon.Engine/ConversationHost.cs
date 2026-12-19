@@ -10,7 +10,17 @@ namespace Salon.Engine;
 /// <param name="CompressAt">Session size in tokens at which the provider is to compress. Null leaves it to the provider.</param>
 /// <param name="Aside">Given the conversation as a turn begins: what salon tells the agent at that turn only, or null.</param>
 /// <param name="Opening">Given the conversation as a session begins: what that session is told after the standing text, or null.</param>
-public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null, Func<ConversationState, string?>? Aside = null, Func<ConversationState, string?>? Opening = null);
+public sealed record ConversationSettings(string Directory, string WorkingDirectory, string Model, string Standing, long? CompressAt = null, Func<ConversationState, string?>? Aside = null, Func<ConversationState, string?>? Opening = null)
+{
+    /// <summary>
+    /// The checkout that holds the repository's key, asked as each message is built. Where null, or it gives null,
+    /// no question about a quoted passage is told.
+    /// </summary>
+    public Func<string?>? Checkout { get; init; }
+
+    /// <summary>What salon supplies with a question about a quoted passage.</summary>
+    public Func<QuoteReference, string>? Evidence { get; init; }
+}
 
 /// <summary>
 /// Holds a conversation that outlives the processes that run its turns. Everything said and every turn is in
@@ -35,7 +45,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         state.OpenTurn is not null && TaskLock.Driver(directory) is null;
 
     /// <summary>Records something said to the agent. It is answered by the next turn. Returns its number in the log.</summary>
-    public long Say(ConversationSettings settings, string from, string text)
+    /// <param name="about">The quoted passage the person asks about. The caller has checked it against its record.</param>
+    public long Say(ConversationSettings settings, string from, string text, QuoteReference? about = null)
     {
         if (from is not (ConversationState.Human or ConversationState.Salon))
         {
@@ -43,7 +54,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         Directory.CreateDirectory(settings.Directory);
-        return Append(Store(settings.Directory), new Said { From = from, Text = text }).LastSeq;
+        return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about }).LastSeq;
     }
 
     /// <summary>Records that a turn was due and could not be given, by one that never held the conversation's turn.</summary>
@@ -179,13 +190,15 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         // Only the person gives a turn, unless the caller names something salon alone has to tell that cannot wait.
-        if (!state.Asked && !(wakes?.Invoke() ?? false))
+        // A question kept from this checkout asks for none.
+        var asked = state.ToldTo(settings.Checkout?.Invoke()).Asked;
+        if (!asked && !(wakes?.Invoke() ?? false))
         {
             return false;
         }
 
         // A turn is told of something said, so a wake with nothing yet said is for first to say.
-        if (!state.Asked && first is null)
+        if (!asked && first is null)
         {
             return false;
         }
@@ -197,7 +210,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         first?.Invoke();
-        if (!ConversationState.Fold(All(store)).Pending.Any())
+        if (!ConversationState.Fold(All(store)).ToldTo(settings.Checkout?.Invoke()).Pending.Any())
         {
             return false;
         }
@@ -257,12 +270,34 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, CancellationToken cancellationToken)
     {
         var state = ConversationState.Fold(All(store));
-        var first = state.SessionId is null;
-        var session = state.SessionId ?? Guid.NewGuid().ToString();
+        var checkout = settings.Checkout?.Invoke();
+        var told = state.ToldTo(checkout);
+
+        // The key may have gone to another checkout since the turn was found due, as between a lost session and its retry.
+        if (!told.Pending.Any())
+        {
+            return true;
+        }
+
+        var first = told.SessionId is null;
+        var session = told.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
         var mark = TextMarks.OfAsWritten(settings.Standing);
-        var message = state.Message(first, settings.Standing, again: state.StandingMark != mark, aside: settings.Aside?.Invoke(state), opening: first ? settings.Opening?.Invoke(state) : null);
-        state = Append(store, new TurnStarted { Turn = turn, SessionId = session, Fresh = first, UpTo = state.Pending.Last().Seq, Standing = mark, Provider = provider!.Name, Model = settings.Model });
+        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: settings.Aside?.Invoke(told), opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence);
+        var upTo = told.Pending.Last().Seq;
+        var withheld = state.Pending.Where(l => l.Seq <= upTo && l.Checkout is not null && l.Checkout != checkout).Select(l => l.Seq).ToList();
+        state = Append(store, new TurnStarted
+        {
+            Turn = turn,
+            SessionId = session,
+            Fresh = first,
+            UpTo = upTo,
+            Standing = mark,
+            Provider = provider!.Name,
+            Model = settings.Model,
+            Quoting = told.Pending.Any(l => l.About is not null) ? checkout : null,
+            Withheld = withheld.Count > 0 ? withheld : null,
+        });
 
         ToolEndpoint? endpoint = null;
         var problem = "The provider ended the turn without saying how it went.";

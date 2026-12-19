@@ -1190,7 +1190,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
+                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;

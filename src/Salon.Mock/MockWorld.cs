@@ -612,6 +612,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return new CommandOutcome(true, "");
     });
 
+    /// <summary>The made-up world has no plan records, so the question is said to the Desk without a passage.</summary>
+    public Task<CommandOutcome> AskDeskAsync(QuoteReference about, string question) =>
+        SendAsync(WorldView.DeskNodeId(about.Repository), question);
+
     public Task<FolderListing> ListAsync(string? path)
     {
         lock (_gate)

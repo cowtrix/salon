@@ -12,6 +12,9 @@ public sealed class RepositoryListException(string message) : Exception(message)
 public interface IRepositorySource
 {
     IReadOnlyList<ListedRepository> Read();
+
+    /// <summary>Does <paramref name="act"/> on the list while no process can change it. A list that cannot change is only read.</summary>
+    T Holding<T>(Func<IReadOnlyList<ListedRepository>, T> act) => act(Read());
 }
 
 /// <summary>A list that does not change, for a server given its repositories when it starts.</summary>
@@ -177,6 +180,13 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
     private static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     private static bool SamePath(string left, string right) => string.Equals(left, right, PathComparison);
+
+    public T Holding<T>(Func<IReadOnlyList<ListedRepository>, T> act)
+    {
+        Directory.CreateDirectory(dataFolder);
+        using var held = Hold();
+        return act(Read());
+    }
 
     private T Change<T>(Func<List<ListedRepository>, T> change)
     {

@@ -122,6 +122,10 @@ public sealed class SentMoves
     public Task<CommandOutcome?> SayAsync(ITaskCommands commands, string nodeId, string text, Conversation? conversation) =>
         SendAsync(MessageTo(nodeId), () => commands.SendAsync(nodeId, text), new SentMessage(text, TimesSaid(conversation, text)));
 
+    /// <summary>Asks a repository's Desk about a quoted passage, as <see cref="SayAsync"/> sends it a message: one of either at a time.</summary>
+    public Task<CommandOutcome?> AskAsync(ITaskCommands commands, Salon.Core.QuoteReference about, string question, Conversation? conversation) =>
+        SendAsync(MessageTo(Salon.Core.WorldView.DeskNodeId(about.Repository)), () => commands.AskDeskAsync(about, question), new SentMessage(question, TimesSaid(conversation, question)));
+
     /// <summary>The message sent to a node that its conversation does not hold yet; null where there is none, or it was refused.</summary>
     public string? Unlisted(string nodeId, Conversation? conversation) =>
         On(MessageTo(nodeId)) is { AsSent: true, What: SentMessage message } && TimesSaid(conversation, message.Text) <= message.Before

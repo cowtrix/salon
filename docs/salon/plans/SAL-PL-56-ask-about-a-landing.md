@@ -108,7 +108,7 @@ Do not fetch more text from a path in a quotation.
   replaced at a new commit. A wrong repository or a fabricated reference
   reveals no passage. Use simulated source control and the actual plan log.
   Describe the distinction between a current and earlier source in SAL-CN-10.
-- [ ] [[b]] {after a; large} **Send the question to the Desk.** Follow the existing
+- [x] [[b]] {after a; by SAL-TK-629; large} **Send the question to the Desk.** Follow the existing
   message from the page command through Host to the Desk in Engine. Add the
   checked subject to this path only. Keep the association with the person's
   message through the conversation log and the turn that consumes it. Prefer

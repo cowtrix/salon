@@ -13,6 +13,10 @@ public sealed record Said : TaskEvent
 {
     public required string From { get; init; }
     public required string Text { get; init; }
+
+    /// <summary>The quoted passage the person asked about, in a Desk's conversation. Null for any other message, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public QuoteReference? About { get; init; }
 }
 
 /// <summary>
@@ -33,6 +37,17 @@ public sealed record TurnStarted : TaskEvent
     public string Provider { get; init; } = "";
 
     public string Model { get; init; } = "";
+
+    /// <summary>The checkout whose quoted passages this turn was told of. Null where it was told of none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Quoting { get; init; }
+
+    /// <summary>
+    /// The numbers, up to <see cref="UpTo"/>, of pending questions kept from this turn because another checkout
+    /// holds the repository's key. Null where there were none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<long>? Withheld { get; init; }
 }
 
 /// <summary>What an agent of a conversation reported with a message: how it went, and its findings.</summary>
@@ -225,6 +240,15 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
 {
     /// <summary>What the agent reported with this message. Null for a message sent with none, and in older logs.</summary>
     public MessageReport? Report { get; init; }
+
+    /// <summary>The quoted passage the person asked about. Null for any other message.</summary>
+    public QuoteReference? About { get; init; }
+
+    /// <summary>
+    /// The checkout whose quoted passage the line may repeat: that of <see cref="About"/>, or for what the agent
+    /// said, that of the session which said it. Null where it can repeat none.
+    /// </summary>
+    public string? Checkout { get; init; }
 }
 
 /// <summary>The state of a conversation, rebuilt by folding its log in order. The log is salon's record; a provider's kept session is a copy of it.</summary>
@@ -287,6 +311,27 @@ public sealed record ConversationState
 
     /// <summary>What the agent last wrote for its later sessions, when it ended one itself. Told to every session begun after.</summary>
     public string? Handover { get; init; }
+
+    /// <summary>The checkout whose quoted passages the session now held was told of. Null where it was told of none.</summary>
+    private string? SessionCheckout { get; init; }
+
+    private string? HandoverCheckout { get; init; }
+
+    /// <summary>
+    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers and hand-over
+    /// that another checkout's quoted passages reached, and with a new session where the one held was told of them.
+    /// </summary>
+    /// <param name="checkout">The checkout that holds the repository's key now; null where that cannot be told, so that no quotation is told.</param>
+    public ConversationState ToldTo(string? checkout)
+    {
+        bool Foreign(string? of) => of is not null && of != checkout;
+        var told = this with
+        {
+            Lines = Lines.Any(l => Foreign(l.Checkout)) ? Lines.Where(l => !Foreign(l.Checkout)).ToImmutableList() : Lines,
+            Handover = Foreign(HandoverCheckout) ? null : Handover,
+        };
+        return Foreign(SessionCheckout) ? told with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false } : told;
+    }
 
     /// <summary>A hand-over asked for in the turn under way, which takes effect if that turn ends well.</summary>
     private (int Turn, string Note)? HandingOver { get; init; }
@@ -397,10 +442,10 @@ public sealed record ConversationState
             {
                 Lines = Lines
                     .Select(l => l.Report is not null && l.Seq > OpenFrom ? l with { Report = null } : l)
-                    .Append(new Line(x.Seq, x.At, x.From, x.Text) { Report = Unplaced })
+                    .Append(new Line(x.Seq, x.At, x.From, x.Text) { Report = Unplaced, Checkout = SessionCheckout })
                     .ToImmutableList(),
             },
-            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text)) },
+            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { About = x.About, Checkout = x.From == Agent ? SessionCheckout : x.About?.Checkout }) },
             MessageReported x when x.Turn == OpenTurn =>
                 Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom) is >= 0 and var at
                     ? this with
@@ -422,6 +467,7 @@ public sealed record ConversationState
                 Shortened = false,
                 Began = (x.Turn, x.Provider, x.Model),
                 SessionId = x.SessionId,
+                SessionCheckout = x.Fresh ? x.Quoting : x.Quoting ?? SessionCheckout,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
                 SessionTokens = x.Fresh ? 0 : SessionTokens,
                 HandingOver = null,
@@ -461,6 +507,7 @@ public sealed record ConversationState
                 LastProblem = null,
                 HandingOver = null,
                 Handover = over.Note,
+                HandoverCheckout = SessionCheckout,
                 SessionId = null,
                 ToldUpTo = 0,
                 StandingMark = null,
@@ -539,7 +586,8 @@ public sealed record ConversationState
     /// <param name="again">The standing text has changed since the session was told it, so a session in being is told it again.</param>
     /// <param name="aside">Something salon has to tell a session in being at this turn only, which is not in the log.</param>
     /// <param name="opening">What a session that begins is told after the standing text, as things then stand. No other session is told it.</param>
-    public string Message(bool first, string standing, bool again = false, string? aside = null, string? opening = null)
+    /// <param name="evidence">What salon supplies with a pending question about a quoted passage. It is set in under a mark of salon's own.</param>
+    public string Message(bool first, string standing, bool again = false, string? aside = null, string? opening = null, Func<QuoteReference, string>? evidence = null)
     {
         aside = first || string.IsNullOrWhiteSpace(aside) ? null : aside.Trim();
         again &= !first;
@@ -597,10 +645,14 @@ public sealed record ConversationState
         }
 
         // What salon has to tell comes first, so that the person's words are read knowing it.
-        var marked = again || shortened || aside is not null || retold || pending.Any(l => l.From == Salon);
+        var marked = again || shortened || aside is not null || retold || pending.Any(l => l.From == Salon || l.About is not null);
         foreach (var line in pending.OrderBy(l => l.From == Salon ? 0 : 1))
         {
             sb.Append(marked ? $"[{Who(line.From)}]\n{SetIn(line.Text)}\n\n" : $"{line.Text}\n\n");
+            if (line.About is { } about && evidence is not null)
+            {
+                sb.Append("[Salon]\n").Append(SetIn(evidence(about))).Append("\n\n");
+            }
         }
 
         return sb.ToString().TrimEnd('\n') + "\n";
@@ -645,7 +697,7 @@ public sealed record ConversationState
         _ => "Salon",
     };
 
-    private static string Fenced(string text)
+    internal static string Fenced(string text)
     {
         var longest = 0;
         var streak = 0;

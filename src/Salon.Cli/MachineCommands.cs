@@ -180,6 +180,28 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
     }
 
+    public async Task<CommandOutcome> AskDeskAsync(QuoteReference about, string question)
+    {
+        if (dataFolder is null)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        // Every check is made under the locks the append takes, so none is made here.
+        if (new DeskQuestions(source, sourceControl, time, dataFolder).Accept(about, question) is { } why)
+        {
+            return new CommandOutcome(false, why);
+        }
+
+        if (Launcher(about.Repository, out var unstarted) is not { } launcher)
+        {
+            return new CommandOutcome(true, $"Said. The Desk has not taken its turn: {unstarted}");
+        }
+
+        var turn = await launcher.DeskTurnAsync(about.Repository);
+        return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
+    }
+
     /// <summary>The repository and plan whose node the id is. Null for any other id.</summary>
     private static (string Repository, Address Plan)? PlanOf(string nodeId) =>
         nodeId.Contains('/', StringComparison.Ordinal)
