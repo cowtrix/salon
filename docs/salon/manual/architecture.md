@@ -354,7 +354,7 @@ plugin supplies, as a failure: neither side is to be relied on.
 
 - A plan's territory and delegation. The question is about a standalone task.
 - A provider other than the one `salon.json` names.
-- Whether a provider is available. A start also makes a provider for each agent step, and preview
-  makes none.
+- Whether a provider is available. A start makes the providers its steps need and checks that each
+  agent step has one. Preview does neither.
 - The tools an attempt is offered.
 - Whatever else a start can refuse for, such as the spending limit or a pause.

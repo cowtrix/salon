@@ -309,8 +309,8 @@ stay unknown, and none should hold credentials or an endpoint's secret.
 
 The second plan added [`salon profile preview`](manual/architecture.md#previewing-a-profile). A trial
 profile can change the model of a review, and nothing takes effect. This records what that showed and
-what it left open. The tests named here run salon's code inside the test process, on a simulated
-repository. None runs a built `salon` on a real repository.
+what it left open. The tests named here run salon's code inside the test process, those of the
+comparison on a simulated repository. None runs a built `salon` on a real repository.
 
 ### The default comparison
 
@@ -348,11 +348,14 @@ models.
 - A contribution is one model choice for one existing review (`PluginDeclaration`). Roles, steps, order,
   checks, rights and gates cannot be supplied. Ordered additions are not designed.
 - The comparison is kept in memory. No record of it is written.
-- Each declaration has a digest of its own. No digest covers the selection as a whole, and a profile's
-  digest does not cover what it enables (`ProfileDeclaration.Canonical`).
-- The workflow is named by its built-in name or path only. `salon.json` is named by its path only where
-  a side is refused or the sides differ where no plugin asks, and not at all on success. Neither has a digest. So two
-  outputs cannot show that they had the same inputs (`ProfileCommand.Sources`).
+- Each declaration has a digest of its own, and no digest covers the selection as a whole. A digest
+  covers the ids a declaration names, not the contents behind them: a profile's covers what it lists
+  in `enable`, a plugin's what it lists in `requires`, and neither covers those plugins' own fields
+  (`PluginDeclaration.Canonical`, `ProfileDeclaration.Canonical`).
+- The workflow is named by its built-in name or path only. `salon.json` is named only where something
+  is wrong: it is missing, cannot be read or is not valid, a side is refused, or the sides differ where
+  no plugin asks. A successful preview does not name it. Neither has a digest. So two outputs cannot
+  show that they had the same inputs (`ProfileCommand.Run`, `ProfileCommand.Sources`).
 - A refusal of the profile itself, such as a conflict or a missing plugin, names each declaration and
   its file, but gives no revision or digest (`ProfileCommand.Unresolved`).
 - A trial profile's revision is the document's version. A plugin's revision is whatever its document
@@ -370,7 +373,7 @@ digest identifies contents, but cannot recover them.
 |---|---|---|
 | The workflow as parsed, with role texts, step models and assignments | in memory | in part: each step's kind, judged steps, model, checks, write scope, rights and gate. Not role texts, inputs or loops |
 | The workflow's source | the built-in's name or the full path. Not the file's bytes | the name or path, with no digest |
-| The settings that decide binding and the start's checks: models, weights, role models, territories, checks, rights and protected paths | the parsed `salon.json`, in memory | only their effect on the steps. The path, only where a side is refused or the sides differ where no plugin asks |
+| The settings that decide binding and the start's checks: models, weights, role models, territories, checks, rights and protected paths | the parsed `salon.json`, in memory | only their effect on the steps. The file's name or path, only where the file or a side is at fault, as above |
 | The provider | the one `salon.json` names | beside each mapped model. What the provider can do is not asked |
 | The fields of every selected declaration | in memory, between the edges and the choices | in part: each changed step's new model, not the whole declaration |
 | Each declaration's source, revision and digest | yes | yes, except where the profile is refused |
