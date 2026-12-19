@@ -5,7 +5,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>Reads what holds a plan that its log does not say, and gives its view with <see cref="PlanActivity"/> told.</summary>
-public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches)
+public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, TimeProvider time)
 {
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>
@@ -18,14 +18,23 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
         var held = new PlanHeldBy { SpentOut = view.Spent is { Out: true } };
         var onBranch = HumanSteps.Ticked(document, state);
         var ready = PlanSchedule.Ready(state with { Owed = null }, onBranch, met);
-        // A reached gate has nothing ready, and a checkout still keeps its branch from taking the repository's in.
-        if (ready.Count == 0 && PlanSchedule.Reached(state, onBranch, met) is null)
-        {
-            return held;
-        }
-
         try
         {
+            var plan = Addresses.Parse(state.Plan!).GetValueOrDefault();
+            var conversation = dataFolder is not null && key is not null && Addresses.Parse(state.Plan!) is not null
+                ? ConversationHost.Read(OwnerRoom.Folder(dataFolder, key, plan))
+                : null;
+            if (conversation?.Limited is { } limit && conversation.HeldAtLimit(time.GetUtcNow()))
+            {
+                held = held with { OwnerLimit = new OwnerLimit(limit.Until) };
+            }
+
+            // A reached gate has nothing ready, and a checkout still keeps its branch from taking the repository's in.
+            if (ready.Count == 0 && PlanSchedule.Reached(state, onBranch, met) is null)
+            {
+                return held;
+            }
+
             var root = repository.MainRootFolder;
             var others = new RunningTasks(root, sourceControl).Others("");
             var most = ConfigLoader.Load(root).RunningOrDefault;
@@ -34,9 +43,8 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
                 held = held with { Full = most };
             }
 
-            if (dataFolder is not null && key is not null && Addresses.Parse(state.Plan!) is { } plan)
+            if (conversation is not null)
             {
-                var conversation = ConversationHost.Read(OwnerRoom.Folder(dataFolder, key, plan));
                 held = held with
                 {
                     Unbriefed = ready.Select(step => (step.Letter, Step: new StepAddress(plan, step.Letter).ToString()))
