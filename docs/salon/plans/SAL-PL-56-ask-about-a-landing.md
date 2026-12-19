@@ -159,9 +159,8 @@ Do not fetch more text from a path in a quotation.
   obstacle found in this journey. Verify the send and reply through the
   in-process command and conversation paths. Compare with the route recorded
   before implementation and record the remaining friction in the task summary.
-- [ ] [[f]] {after e; gate} **Ask about this landing.** The person reads the
-  quoted instructions and decides whether the journey keeps the source,
-  recipient and draft clear enough to land.
+- [ ] [[g]] {after d} **Hide proposals from another checkout.** A proposal or a fork that the Desk put in a session told of a quoted passage may repeat that passage. Mark both with that session's checkout, as the Desk's messages are marked. Where another checkout holds the repository's key, or which one holds it cannot be established, show neither on the page, in the waiting signs and counts, in `salon desk` or to the Desk, and accept no answer to one. Older logs and proposals with no mark stay as they are. Test with a key reused by a clone, on the page and in `salon desk`. Update `docs/salon/manual/server.md`, and `docs/salon/manual/page.md` where it says what another checkout sees.
+- [ ] [[f]] {after e, g; gate} **Ask about this landing.** The person reads the quoted instructions and decides whether the journey keeps the source, recipient and draft clear enough to land.
   - Read: `docs/salon/manual/page.md`, "Ask about a landing"
 
 ## Verification
