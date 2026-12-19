@@ -620,8 +620,11 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        // A pause, of the node or of a parent, changes what is offered.
-        Feed.Changed += OnFeed;
+        // A task's toolbar may stand with nothing above it that draws again; every other is drawn again by its parent.
+        if (Task is not null)
+        {
+            Feed.Changed += OnFeed;
+        }
     }
 
     protected override void OnDisposed() => Feed.Changed -= OnFeed;

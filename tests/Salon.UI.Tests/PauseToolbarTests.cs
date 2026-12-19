@@ -71,7 +71,7 @@ public class PauseActsTests
 public class PauseToolbarTests : BunitContext
 {
     private readonly FakeFeed _feed = new();
-    private readonly Recording _pauses = new();
+    private readonly RecordingPauses _pauses = new();
 
     public PauseToolbarTests()
     {
@@ -139,23 +139,23 @@ public class PauseToolbarTests : BunitContext
     }
 
     private sealed class NoMoves : IPlanMoves;
+}
 
-    private sealed class Recording : IPauseCommands
+internal sealed class RecordingPauses : IPauseCommands
+{
+    public List<string> Asked { get; } = [];
+
+    public CommandOutcome Answer { get; set; } = new(true, "Done.");
+
+    public Task<CommandOutcome> PauseAsync(string repository, PauseNode node) => Ask("pause", repository, node);
+
+    public Task<CommandOutcome> ResumeAsync(string repository, PauseNode node) => Ask("resume", repository, node);
+
+    public Task<CommandOutcome> AbortAsync(string repository, PauseNode node) => Ask("abort", repository, node);
+
+    private Task<CommandOutcome> Ask(string what, string repository, PauseNode node)
     {
-        public List<string> Asked { get; } = [];
-
-        public CommandOutcome Answer { get; set; } = new(true, "Done.");
-
-        public Task<CommandOutcome> PauseAsync(string repository, PauseNode node) => Ask("pause", repository, node);
-
-        public Task<CommandOutcome> ResumeAsync(string repository, PauseNode node) => Ask("resume", repository, node);
-
-        public Task<CommandOutcome> AbortAsync(string repository, PauseNode node) => Ask("abort", repository, node);
-
-        private Task<CommandOutcome> Ask(string what, string repository, PauseNode node)
-        {
-            Asked.Add($"{what} {repository} {node.Describe()}");
-            return Task.FromResult(Answer);
-        }
+        Asked.Add($"{what} {repository} {node.Describe()}");
+        return Task.FromResult(Answer);
     }
 }
