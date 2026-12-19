@@ -22,13 +22,13 @@ stopped at 10:30, after a reset at 7am.
 `salon plan show` for each plan, `git log` of main, and reading each task's `events.jsonl` by
 hand to find its id, plan step and last event. `salon status` does not exist. A command that lists
 each running plan and task with its state, and what waits on the person, would have answered it.
-Tracked by: none yet.
+Tracked by: SAL-TK-609 (`20261219-1229-reviewed`).
 
 **A task's merge into main that conflicts is held, and nothing moves it on.** A plan's task
 resolves a conflict with its plan's branch or escalates (SAL-CN-8, SAL-CN-9), but a task that merges
 straight into main and conflicts records `mergeHeld` and stops. No command or move on the page
 tries again or resolves it, and two tasks approved together that touch the same files will meet it.
-Tracked by: none yet.
+Tracked by: SAL-TK-610 (`20261219-1229-reviewed-2`).
 
 **A task stopped at the provider's limit was never resumed after the reset.** The reset's zone,
 "Australia/Sydney", could not be found with invariant globalisation, so no reset time was recorded
