@@ -10,9 +10,8 @@ public sealed class AskDeskTests
     private static readonly Address One = new("TST", "PL", 1);
 
     /// <summary>A plan whose landing is shown with one quotation, and the reference to it.</summary>
-    private static (QuoteReference Reference, Action Replace) Shown(DeskWorld world)
+    internal static (QuoteReference Reference, Action Replace) Shown(SimulatedTestRepo repo, string key)
     {
-        var repo = world.Repo;
         const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
         repo.ConfigureUserName("test");
         repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
@@ -24,14 +23,65 @@ public sealed class AskDeskTests
         Quote("It holds.");
         log.Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = tip });
         var record = Assert.Single(log.Read().OfType<GateQuoted>());
-        return (new QuoteReference(world.Key, GateSources.CheckoutOf(repo.Root), One, "b", tip, record.Seq, 0), () => Quote("Something else."));
+        return (new QuoteReference(key, GateSources.CheckoutOf(repo.Root), One, "b", tip, record.Seq, 0), () => Quote("Something else."));
+    }
+
+    private static void Accept(SimulatedDesk world, QuoteReference reference) => Assert.Null(
+        new DeskQuestions(new RepositoryList(world.Home, world.Repo.Source), world.Repo.Source, TimeProvider.System, world.Home).Accept(reference, "Why?"));
+
+    [Fact]
+    public async Task The_turn_that_answers_an_accepted_question_is_given_its_passage()
+    {
+        using var world = new SimulatedDesk();
+        var (reference, _) = Shown(world.Repo, world.Key);
+        Accept(world, reference);
+
+        var (exit, output) = await world.RunAsync("desk", "turn", world.Key);
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.Contains(world.Sessioned, line => line.Contains("It holds.", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task A_question_asked_from_the_page_reaches_the_Desk_with_its_passage_and_a_stale_one_is_refused()
+    public async Task A_stale_question_from_the_page_is_refused_and_nothing_is_written()
+    {
+        using var world = new SimulatedDesk();
+        var (reference, replace) = Shown(world.Repo, world.Key);
+        replace();
+        // A refusal starts no turn, so the program named is never run.
+        var machine = new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(world.Repo.Source), "never-started", [], null, world.Home, new PauseFile(world.Home), TimeProvider.System);
+
+        var refused = await machine.AskDeskAsync(reference, "Why?");
+
+        Assert.Equal((false, "Not sent. The landing was quoted again. Ask from the current quotation."), (refused.Done, refused.Message));
+        Assert.Empty(world.Log);
+    }
+
+    [Fact]
+    public async Task A_paused_Desk_keeps_the_question_and_is_given_no_turn()
+    {
+        using var world = new SimulatedDesk();
+        var (reference, _) = Shown(world.Repo, world.Key);
+        Accept(world, reference);
+        Assert.True(new PauseFile(world.Home).Pause(world.Repo.Source.Open(world.Repo.Root, new("test", "test@localhost")), PauseNode.Repository));
+
+        await world.RunAsync("desk", "turn", world.Key);
+
+        Assert.Empty(world.Log.OfType<TurnStarted>());
+        Assert.Equal(reference, Assert.Single(world.State.Pending).About);
+    }
+}
+
+// What an accepted question from the page starts is a process: the repository is simulated, the stand-in is not.
+[Trait("Tier", "process")]
+public sealed class AskDeskLaunchTests
+{
+    [Fact]
+    public async Task A_question_asked_from_the_page_starts_the_turn_of_its_repositorys_Desk()
     {
         using var world = new DeskWorld();
-        var (reference, replace) = Shown(world);
+        var (reference, _) = AskDeskTests.Shown(world.Repo, world.Key);
 
         var sent = await world.Machine.AskDeskAsync(reference, "Why?");
         var (exit, output) = await world.RunLastAsync();
@@ -39,25 +89,5 @@ public sealed class AskDeskTests
         Assert.Equal((true, ""), (sent.Done, sent.Message));
         Assert.True(exit == Program.Ok, output);
         Assert.Contains(world.Sessioned, line => line.Contains("It holds.", StringComparison.Ordinal));
-        replace();
-        var refused = await world.Machine.AskDeskAsync(reference, "And now?");
-        Assert.Equal((false, "Not sent. The landing was quoted again. Ask from the current quotation."), (refused.Done, refused.Message));
-        Assert.Single(world.State.Lines, l => l.From == ConversationState.Human);
-        Assert.Single(world.StandIn.Launches);
-    }
-
-    [Fact]
-    public async Task A_paused_Desk_keeps_the_question_and_is_given_no_turn()
-    {
-        using var world = new DeskWorld();
-        var (reference, _) = Shown(world);
-        Assert.True(new PauseFile(world.Home).Pause(world.Repo.Source.Open(world.Repo.Root, new("test", "test@localhost")), PauseNode.Repository));
-
-        var sent = await world.Machine.AskDeskAsync(reference, "Why?");
-        await world.RunLastAsync();
-
-        Assert.True(sent.Done, sent.Message);
-        Assert.Empty(world.Log.OfType<TurnStarted>());
-        Assert.Equal(reference, Assert.Single(world.State.Pending).About);
     }
 }
