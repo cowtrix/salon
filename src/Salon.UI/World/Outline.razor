@@ -201,6 +201,11 @@
                         <StatusBadge Kind="@css" Text="@state" />
                     }
 
+                    @if (node.Wait is { } wait)
+                    {
+                        <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
+                    }
+
                     @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && node.Kind != NodeKind.Task)
                     {
                         <StatusBadge Kind="awaiting" Text="waiting on you" />

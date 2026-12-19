@@ -87,6 +87,19 @@ public sealed class EscalationTests : IDisposable
     }
 
     [Fact]
+    public async Task An_owner_stopped_at_the_usage_limit_is_due_again_once_it_resets_with_nothing_else_happening()
+    {
+        var (repo, _) = await OneEscalated();
+        using var disposed = repo;
+        var resets = TimeProvider.System.GetUtcNow() + TimeSpan.FromHours(1);
+        await OwnerTurn(repo, new FakeReply { When = "escalated", Limit = new FakeLimit { ResetsAt = resets } });
+        OwnerNews At(DateTimeOffset now) => TestEngine.OwnerNews(_data.Path, Key, repo.Root, repo.Source, new HardeningTests.FixedTime(now));
+
+        Assert.Empty(At(resets - TimeSpan.FromSeconds(1)).Due());
+        Assert.NotEqual(0, Assert.Single(At(resets).Due()).Limited);
+    }
+
+    [Fact]
     public async Task An_escalation_the_owner_passes_up_goes_to_the_desk_and_from_the_desk_to_the_user_each_with_its_line()
     {
         var (repo, news) = await OneEscalated();

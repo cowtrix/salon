@@ -73,7 +73,7 @@ public class PlanActivityTests
 
         Assert.Equal((PlanDoingKind.Waiting, "Checking the landing at d", "gate d"), Said(waits));
         Assert.Equal(("process", true), (waits.Doing!.Check, waits.Doing.AwaitsTurn));
-        Assert.Equal("Checking the landing at d · process waiting its turn, now · next: gate d", waits.Doing.Said(_ => "now"));
+        Assert.Equal("Checking the landing at d · process waiting its turn, now · next: gate d", waits.Doing.Said(_ => "now", _ => ""));
         Assert.Equal("Checking after a merged", after.Doing!.What);
     }
 
@@ -131,7 +131,7 @@ public class PlanActivityTests
         });
 
         // The command line prints the landing's gate once.
-        Assert.Equal("Checks due for the landing at d", Told(Approved, spent, Built).Doing!.Said(_ => "now"));
+        Assert.Equal("Checks due for the landing at d", Told(Approved, spent, Built).Doing!.Said(_ => "now", _ => ""));
     }
 
     [Fact]
