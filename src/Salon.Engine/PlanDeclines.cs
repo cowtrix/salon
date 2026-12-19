@@ -61,12 +61,8 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     public PlanDeclineResult Decline(IRepository repository, Address plan, string? reason)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
-<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
-        var recorded = log.Append(time, state =>
-=======
         // A squashed landing cut off before it was recorded has landed, and is recorded so before the decline.
-        log.AppendAfterLanding(repository, time, state =>
->>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
+        var recorded = log.AppendAfterLanding(repository, time, posts, state =>
         {
             if (state is not { Approved: true, Branch: { } branch })
             {

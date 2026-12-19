@@ -15,11 +15,8 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
-<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
-    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, BoardPosts posts)
-=======
-    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork)
->>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork,
+    BoardPosts posts)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -376,12 +373,8 @@ public sealed class PlanLandings(
     {
         var landed = new Landed(null, null, true);
         (string Gate, string Reason, string From, string Tick)? refused = null;
-<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
-        var recorded = log.Append(time, state =>
-=======
         LandingSquashed? squashed = null;
-        log.Append(time, state =>
->>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
+        var recorded = log.Append(time, state =>
         {
             if (PlanSquashes.CutOff(repository, state))
             {
@@ -521,13 +514,13 @@ public sealed class PlanLandings(
             return new LandingMerged { Gate = gate, Commit = stands, From = from, NotTicked = notTicked.Count > 0 ? notTicked : null };
         });
 
-        if (squashed is { } recorded)
+        if (squashed is { } squashing)
         {
             // A second append: the record is in the log before a branch moves.
-            log.Append(time, state =>
+            recorded = log.Append(time, state =>
             {
                 if (state is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into, Approving: { } approving, Squashing: { } made }
-                    || made.Commit != recorded.Commit || approving.Gate != made.Gate || approving.Commit != made.Approved
+                    || made.Commit != squashing.Commit || approving.Gate != made.Gate || approving.Commit != made.Approved
                     || repository.ResolveBranch(branch) != made.Approved || repository.ResolveBranch(into) != made.From)
                 {
                     return null;
@@ -555,7 +548,7 @@ public sealed class PlanLandings(
 
         if (recorded is LandingMerged merged)
         {
-            posts.Plan(repository, log.Plan, merged.Commit, $"landed at gate {merged.Gate}");
+            posts.Landed(repository, log.Plan, merged);
         }
 
         return landed;

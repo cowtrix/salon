@@ -71,9 +71,11 @@ public sealed class PlanBranchesFactory
     private readonly ICommandRunner _runner;
     private readonly GateQuoting _quoting;
     private readonly IMachineReadings _readings;
+    private readonly BoardPosts _posts;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings)
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts)
     {
+        _posts = posts;
         _readings = readings;
         _time = time;
         _runner = runner;
@@ -82,7 +84,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, _readings, resources, dataFolder) { HoldsGates = holdsGates };
+        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)

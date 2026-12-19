@@ -1856,7 +1856,7 @@ public sealed class Driver
             {
                 if (_store.ReadAll().OfType<SquashMade>().LastOrDefault(made => Repo.IsAncestor(made.Commit, Repo.Head())) is { } landed)
                 {
-                    Append(new Merged { Into = landed.Into, Commit = landed.Commit, Squashed = true });
+                    RecordMergedOfNoPlan(new Merged { Into = landed.Into, Commit = landed.Commit, Squashed = true });
                     return;
                 }
 
@@ -1871,7 +1871,7 @@ public sealed class Driver
                 }
                 else if (Repo.IsAncestor(tip, Repo.Head()))
                 {
-                    RecordMergedOfNoPlan(into);
+                    RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
                 }
                 else if (Repo.UnderWay() is { } already)
                 {
@@ -1899,7 +1899,7 @@ public sealed class Driver
                 }
                 else
                 {
-                    RecordMergedOfNoPlan(into);
+                    RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
                 }
             }
             catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
@@ -1908,11 +1908,10 @@ public sealed class Driver
             }
         }
 
-<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
         /// <summary>A plan's own task is merged by <see cref="MergeIntoPlan"/>, and the board is not told of it.</summary>
-        private void RecordMergedOfNoPlan(string into)
+        private void RecordMergedOfNoPlan(Merged merged)
         {
-            Append(new Merged { Into = into, Commit = Repo.Head() });
+            Append(merged);
             if (State.Reshapes.Count > 0)
             {
                 driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Landed);
@@ -1923,7 +1922,6 @@ public sealed class Driver
             }
         }
 
-=======
         /// <summary>
         /// Lands the work at <paramref name="tip"/> as one commit on <paramref name="into"/>, whose files are those
         /// merging it would give. Where they are the branch's own already, records it as merged with no commit.
@@ -1939,7 +1937,7 @@ public sealed class Driver
 
             if (Repo.PathsChanged(head, files).Count == 0)
             {
-                Append(new Merged { Into = into, Commit = head, Squashed = true });
+                RecordMergedOfNoPlan(new Merged { Into = into, Commit = head, Squashed = true });
                 return;
             }
 
@@ -1951,14 +1949,13 @@ public sealed class Driver
             }
             else
             {
-                Append(new Merged { Into = into, Commit = commit, Squashed = true });
+                RecordMergedOfNoPlan(new Merged { Into = into, Commit = commit, Squashed = true });
             }
         }
 
         private void HoldNotMerged(string into, string said) =>
             Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
 
->>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
         private const int ConflictsResolved = 2;
 
@@ -2297,7 +2294,7 @@ public sealed class Driver
             string? held = null;
             try
             {
-                log.AppendAfterLanding(Repo, driver._time, plan =>
+                log.AppendAfterLanding(Repo, driver._time, driver.Posts, plan =>
                 {
                     into = plan.Branch;
                     if (plan is not { Approved: true, Branch: { } branch, Document: { } document })

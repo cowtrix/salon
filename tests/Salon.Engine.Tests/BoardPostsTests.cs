@@ -123,8 +123,35 @@ public sealed class BoardPostsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_merged_task_of_no_plan_is_posted_once()
+    public void A_squashed_landing_cut_off_and_finished_by_a_decline_is_posted_as_landed()
     {
+        Approve();
+        var source = Source();
+        var branch = new PlanLog(_repo.Root, One).State().Branch!;
+        var (stretch, from) = (source.ResolveBranch(branch), source.Head());
+        var message = new CommitMessage(CommitKind.Change, "gate b");
+        var squash = source.CommitAs(stretch, [from], message);
+        var join = source.CommitAs(squash, [stretch, squash], message);
+        new PlanLog(_repo.Root, One).Append(
+            TimeProvider.System, _ => new LandingSquashed { Gate = "b", Approved = stretch, Stretch = stretch, Commit = squash, Join = join, From = from });
+        Assert.Null(source.FastForward(squash));
+
+        Of<PlanDeclines>().Decline(Source(), One, "enough");
+
+        Assert.Equal([Approval, "Plan TST-PL-1, A plan, landed at gate b.", "Plan TST-PL-1, A plan, was declined."], Posts().Select(p => p.Text));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_merged_task_of_no_plan_is_posted_once(bool squashed)
+    {
+        if (squashed)
+        {
+            _repo.WriteConfig(DefaultConfig with { LandAs = SalonConfig.Squash });
+            _repo.Commit("land as one commit");
+        }
+
         var driver = Driver();
         var task = await driver.StartAsync(Direct, new TaskOptions());
 

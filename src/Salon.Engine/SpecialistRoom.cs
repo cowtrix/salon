@@ -55,11 +55,8 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
-<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
     private readonly RoomBoard _board;
-=======
     private readonly LandedWork _landedWork;
->>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(

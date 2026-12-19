@@ -17,7 +17,8 @@ public static class EngineServices
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
-            s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>()))
+            s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>(),
+            s.GetRequiredService<BoardPosts>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
         .AddSingleton<CommitHistoryReader>()
         .AddSingleton<SpecialistPictures>()

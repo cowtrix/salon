@@ -45,6 +45,10 @@ public sealed class BoardPosts(string? dataFolder, ISourceControl sourceControl,
             };
         });
 
+    /// <summary>A post that a plan's landing was merged.</summary>
+    public void Landed(IRepository repository, Address plan, LandingMerged merged) =>
+        Plan(repository, plan, merged.Commit, $"landed at gate {merged.Gate}");
+
     /// <summary>
     /// A post about the plans a task splits or rewrites, tagged to the owner of each and to each Specialist that
     /// holds one. A Specialist counts as holding a plan by its document as it is now or as it was at
