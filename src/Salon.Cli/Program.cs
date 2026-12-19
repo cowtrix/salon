@@ -85,8 +85,12 @@ public sealed class Program
         salon repos add [<path>]
         salon repos remove <key or path>
         salon install [<commit>] [--from <path>]
+        salon status [--since <length of time or date>]
+        salon status <address>
         salon version
 
+        status says where this repository's work stands: what waits on you, what is under way, and what ended in the last
+        12 hours, or since --since, such as 2d or 2026-01-31. Given a task's address, it gives its line and last events.
         <workflow> is a built-in name (direct, light, reviewed, docs) or a path to a workflow file.
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
@@ -159,6 +163,7 @@ public sealed class Program
     private readonly SpecialistRoomFactory _specialistRooms;
     private readonly SpendingLimitFactory _spending;
     private readonly PlanCheckFactory _planChecks;
+    private readonly StatusCommandFactory _statuses;
     private readonly TaskEvals _evals;
     private readonly ProgramRegistrations _registered;
 
@@ -183,11 +188,13 @@ public sealed class Program
         SpecialistRoomFactory specialistRooms,
         SpendingLimitFactory spending,
         PlanCheckFactory planChecks,
+        StatusCommandFactory statuses,
         TaskEvals evals,
         ProgramRegistrations registered)
     {
         _spending = spending;
         _planChecks = planChecks;
+        _statuses = statuses;
         _registered = registered;
         _drivers = drivers;
         _deskRooms = deskRooms;
@@ -299,6 +306,7 @@ public sealed class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
+                ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
                 ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
