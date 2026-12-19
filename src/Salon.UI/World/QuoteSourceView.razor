@@ -8,7 +8,7 @@
         <Above>
             @if (_read?.Passage is { } passage)
             {
-                <p class="bar-source">@passage.Source</p>
+                <p class="bar-source">@Plain(passage.Source)</p>
                 <p>@Source.Plan gate @Source.Gate · <code>@passage.Commit[..Math.Min(12, passage.Commit.Length)]</code></p>
                 <p>
                     @(passage.Current switch
@@ -25,7 +25,7 @@
             }
             else
             {
-                <p class="bar-source">@Source.Source</p>
+                <p class="bar-source">@(Source.Source is { } unread ? Plain(unread) : null)</p>
                 <p>@Source.Plan gate @Source.Gate</p>
                 <p class="banner failed" role="alert">@(_read?.Refusal is { } why ? QuoteSources.NotRead(why) : "The quotation cannot be read.")</p>
             }
@@ -48,8 +48,11 @@
     public bool Named { get; set; }
 
     private string Label =>
-        $"Source: {(Source.Source is { } name ? $"{Format.Cut(name, 60)} · " : "")}{Source.Plan} gate {Source.Gate}"
+        $"Source: {(Source.Source is { } name ? $"{Format.Cut(Plain(name), 60)} · " : "")}{Source.Plan} gate {Source.Gate}"
         + (Named ? $" · “{Format.Cut(Source.Words, 40)}”" : "");
+
+    // A caption is written in Markdown, which a label does not draw.
+    private static string Plain(string caption) => caption.Replace("`", "", StringComparison.Ordinal);
 
     private void Opened(bool open) => _read = open ? World.Source(Id, Source.Question) : null;
 }

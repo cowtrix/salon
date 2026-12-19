@@ -149,7 +149,7 @@ Do not fetch more text from a path in a quotation.
   asking and reopening. Reuse the repository key and verify the new checkout
   sees neither the old exchange nor its source. No source action may send a message or answer a
   choice. Update the page manual and layout with the return path.
-- [ ] [[e]] {after d} **Test the landing question and reply.** Exercise the real interaction
+- [x] [[e]] {after d; by SAL-TK-632} **Test the landing question and reply.** Exercise the real interaction
   through both the plan and gate step with a found, missing and cut quotation.
   Build before using `look`. Use or extend a mock scene for inspection in the
   plane and list, at desktop width and below 640 pixels. Check Width and

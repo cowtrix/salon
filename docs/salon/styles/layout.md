@@ -40,6 +40,8 @@ page.
   a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
   of an escalation.
 - A question about a quoted passage and its answer are in the bar, in the Desk's conversation.
+  The plan and gate named over the question lead back to the landing, and the open panel holds the
+  way back to a question set aside, since it lies over the header's.
   The way back to the passage stands beside each such question and on the reply that answered
   it, and opens the recorded quotation in the page's reading dialog, over the panel. Closing it
   returns to the control that opened it. The column draws neither the exchange nor a copy.

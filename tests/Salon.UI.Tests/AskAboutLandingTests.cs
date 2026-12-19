@@ -440,6 +440,64 @@ public class AskAboutLandingTests : PlaneContext
         Assert.Empty(bar.FindAll("[aria-label='Unsent question']"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Words_on_their_way_go_to_a_new_quotation_only_if_the_send_is_refused(bool refused)
+    {
+        _commands.Held = new TaskCompletionSource<CommandOutcome>();
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, "Why?");
+        Enter(bar);
+        await bar.InvokeAsync(() =>
+        {
+            Show(Landing(seq: 2));
+            _feed.Publish();
+        });
+        column.Render();
+
+        Asks(column)[0].Click();
+
+        Assert.Contains("The landing has changed.", Subject(bar));
+        Assert.Empty(bar.FindAll("[aria-label='Unsent question']"));
+
+        await bar.InvokeAsync(() => _commands.Held.SetResult(new CommandOutcome(!refused, refused ? "Not sent. The landing was quoted again." : "")));
+
+        bar.WaitForAssertion(() => Assert.Equal(refused ? "Why?" : "", Value(bar)));
+        Assert.DoesNotContain("The landing has changed.", Subject(bar));
+    }
+
+    [Fact]
+    public async Task The_gate_named_over_the_question_leads_to_its_landing()
+    {
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, "Why?");
+        await Select(bar, "r");
+
+        Button(bar, "TST-PL-1 gate d").Click();
+
+        Assert.Equal(WorldView.PlanNodeId("r", Plan), Session.Selected);
+        Assert.Equal("Why?", Value(bar));
+    }
+
+    [Fact]
+    public void A_question_set_aside_can_be_returned_to_from_inside_the_panel()
+    {
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, "Why?");
+        Button(bar, "Cancel").Click();
+
+        bar.Find(".bar-panel .bar-kept button").Click();
+
+        Assert.Equal("Why?", Value(bar));
+    }
+
     [Fact]
     public async Task A_late_answer_touches_no_other_draft()
     {
