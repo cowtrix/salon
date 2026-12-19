@@ -169,7 +169,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   assembly even if the proposed model is valid. Test an assembled review with a
   valid prior assignment and one with a stale assignment. The original must remain usable
   unchanged after a successful or refused comparison.
-- [ ] [[e]] {after d} **Offer preview on the command line.** Implement the trial,
+- [x] [[e]] {after d; by SAL-TK-625} **Offer preview on the command line.** Implement the trial,
   help and examples in `docs/salon/manual/commands.md`. Return success for a
   valid comparison including an intentional difference. Fail for bad input,
   either invalid side or default disagreement. Label the failing side and show

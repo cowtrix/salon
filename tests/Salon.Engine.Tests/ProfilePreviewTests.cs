@@ -141,6 +141,18 @@ public class ProfilePreviewTests
         Assert.Equal(requested, Described(comparison.Candidate));
     }
 
+    [Fact]
+    public void A_workflows_own_choice_for_another_step_stands_beside_a_plugins()
+    {
+        using var repo = new SimulatedTestRepo(Configured);
+        var workflow = Templates.Load("direct") with { StepModels = new Dictionary<string, string> { ["implement"] = "twin" } };
+
+        var comparison = Compare(repo, workflow, Supplying("review", "cheap"));
+
+        Assert.Null(comparison.Failure);
+        Assert.Equal("review", Assert.Single(comparison.Differences).Step);
+    }
+
     [Theory]
     [InlineData("verifier")]
     [InlineData("other")]

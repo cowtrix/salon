@@ -66,7 +66,8 @@ public sealed record ProfileComparison(
     {
         if (ordinary.Refusal is { } refusal)
         {
-            return new(resolution, ordinary, null, new(ComparisonSide.Ordinary, refusal.Message, refusal.Violations, new([]), new([])), new([]));
+            var printable = Printable(refusal);
+            return new(resolution, ordinary, null, new(ComparisonSide.Ordinary, printable.Message, printable.Violations, new([]), new([])), new([]));
         }
 
         var unfit = resolution.Choices
@@ -122,10 +123,7 @@ public sealed record ProfileComparison(
         if (candidate.Refusal is { } refusal)
         {
             // A refusal of binding quotes the configured name, which a supplied choice takes verbatim from the trial.
-            var printable = new SelectionRefusal(
-                refusal.Kind,
-                Printable(refusal.Message),
-                new(refusal.Violations.Select(v => v with { Message = Printable(v.Message) })));
+            var printable = Printable(refusal);
             candidate = candidate with { Refusal = printable };
             failure = new(ComparisonSide.Candidate, printable.Message, printable.Violations, new([]), new(Shared(candidate, plugins)));
         }
@@ -182,6 +180,12 @@ public sealed record ProfileComparison(
         }
     }
 
-    private static string Printable(string text) =>
-        string.Concat(text.Select(c => char.IsControl(c) ? $"U+{(int)c:X4}" : c.ToString()));
+    /// <summary>The text with each character that could end or rewrite a line of output written as its code.</summary>
+    public static string Printable(string text) =>
+        string.Concat(text.Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ? $"U+{(int)c:X4}" : c.ToString()));
+
+    private static SelectionRefusal Printable(SelectionRefusal refusal) => new(
+        refusal.Kind,
+        Printable(refusal.Message),
+        new(refusal.Violations.Select(v => v with { Message = Printable(v.Message) })));
 }

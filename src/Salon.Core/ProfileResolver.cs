@@ -3,7 +3,8 @@ namespace Salon.Core;
 /// <summary>A declaration as a chain or an edge names it. A profile and a plugin may share an id.</summary>
 public sealed record DeclarationName(DeclarationKind Kind, string Id)
 {
-    public override string ToString() => $"{(Kind == DeclarationKind.Profile ? "profile" : "plugin")} '{Id}'";
+    /// <summary>On one line, whatever the id holds: a selected profile's name is not held to the pattern of ids.</summary>
+    public override string ToString() => $"{(Kind == DeclarationKind.Profile ? "profile" : "plugin")} '{ProfileComparison.Printable(Id)}'";
 }
 
 /// <summary>A profile to its parent or to a plugin it enables, or a plugin to one it requires.</summary>
@@ -23,7 +24,12 @@ public sealed record ProfileResolution(
     ValueList<TracedDeclaration> Lineage,
     ValueList<TracedDeclaration> Plugins,
     ValueList<SelectionEdge> Edges,
-    ValueList<SuppliedChoice> Choices);
+    ValueList<SuppliedChoice> Choices)
+{
+    /// <summary>A shortest route from the selected profile to a selected plugin.</summary>
+    public IReadOnlyList<DeclarationName> ChainTo(string plugin) => ProfileResolver.Shortest(
+        new(DeclarationKind.Profile, Lineage[0].Source.Id), [new(DeclarationKind.Plugin, plugin)], Edges)[0];
+}
 
 public enum ProfileRefusalKind
 {
@@ -78,7 +84,8 @@ public static class ProfileResolver
             IReadOnlyList<SelectionEdge>? edges = null)
         {
             edges ??= [];
-            string Sourced(DeclarationName name) => SourceOf(name) is { } source ? $"{name} ({source.File})" : $"{name}";
+            string Sourced(DeclarationName name) =>
+                SourceOf(name) is { } source ? $"{name} ({ProfileComparison.Printable(source.File)})" : $"{name}";
 
             var shown = chains.SelectMany(chain => chain.Zip(chain.Skip(1), (from, to) => new SelectionEdge(from, to))).ToHashSet();
             var lines = chains.Select(chain => $"Chain: {string.Join(" -> ", chain.Select(Sourced))}")
@@ -196,7 +203,7 @@ public static class ProfileResolver
             var names = $"{string.Join(", ", rivals[..^1].AsEnumerable())} and {rivals[^1]}";
             return Refuse(
                 ProfileRefusalKind.Conflict,
-                $"{names} each supply step '{step}'; a profile may select only one of them",
+                $"{names} each supply step '{ProfileComparison.Printable(step)}'; a profile may select only one of them",
                 Shortest(Profile(profile), rivals, edges),
                 step,
                 Leading(rivals, edges));
@@ -218,8 +225,8 @@ public static class ProfileResolver
     private static DeclarationName Plugin(string id) => new(DeclarationKind.Plugin, id);
 
     /// <summary>A shortest route from <paramref name="start"/> to each target, the earlier edge where two are as short.</summary>
-    private static List<IReadOnlyList<DeclarationName>> Shortest(
-        DeclarationName start, DeclarationName[] targets, List<SelectionEdge> edges)
+    internal static List<IReadOnlyList<DeclarationName>> Shortest(
+        DeclarationName start, DeclarationName[] targets, IReadOnlyList<SelectionEdge> edges)
     {
         var outgoing = edges.ToLookup(e => e.From, e => e.To);
         var from = new Dictionary<DeclarationName, DeclarationName?> { [start] = null };
