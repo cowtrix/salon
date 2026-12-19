@@ -210,6 +210,20 @@ public class InterveneLauncherTests
         Assert.Equal("main", merged.Into);
         Assert.Equal(launch.Repo.Resolve("main"), merged.Commit);
     }
+
+    [Theory]
+    [InlineData("merged into main\n", 0, "", true)]
+    [InlineData("not merged: no branch is checked out\n", 4, "", true)]
+    [InlineData("", 4, "Task 't' is not approved.", false)]
+    public async Task A_merge_move_that_drives_nothing_is_done_unless_it_was_refused(string says, int exitCode, string complains, bool done)
+    {
+        using var launch = new SimulatedLaunch();
+        launch.StandIn.Says(says, exitCode, complains);
+
+        var outcome = await launch.Launcher.InterveneAsync("t", Intervention.Merge, "", 0);
+
+        Assert.Equal(done, outcome.Done);
+    }
 }
 
 public class MergeCommandTests
@@ -237,6 +251,33 @@ public class MergeCommandTests
         Assert.Contains("merged into main", output);
         var merged = Assert.Single(commanded.Repo.Events(taskId).OfType<Merged>());
         Assert.Equal(commanded.Repo.Rev("main"), merged.Commit);
+    }
+
+    [Fact]
+    public async Task A_detached_merge_says_it_drives_the_task_where_it_meets_a_conflict()
+    {
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
+        commanded.Repo.Write(CommandedRepo.Written, "their way\n");
+        commanded.Repo.CommitPath(CommandedRepo.Written, "the other ok.txt");
+
+        var (_, output) = await commanded.Salon("--detached", "merge", taskId);
+
+        Assert.Contains($"driving {taskId}", output);
+        Assert.Single(commanded.Repo.Events(taskId).OfType<MergeReopened>());
+    }
+
+    [Fact]
+    public async Task A_detached_merge_with_nothing_to_resolve_says_how_it_ended()
+    {
+        using var commanded = new CommandedRepo();
+        var taskId = await ApprovedUnmerged(commanded);
+
+        var (exitCode, output) = await commanded.Salon("--detached", "merge", taskId);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Contains("merged into main", output);
+        Assert.DoesNotContain("driving ", output);
     }
 
     [Fact]

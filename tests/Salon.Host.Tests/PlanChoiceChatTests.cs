@@ -75,7 +75,7 @@ public sealed class PlanChoiceChatTests : IDisposable
             TestEngine.Of<PlanApprovals>(_repo.Source), TestEngine.Of<PlanMarksDone>(_repo.Source), TestEngine.Of<PlanLandings>(_repo.Source),
             TestEngine.Of<PlanChanges>(_repo.Source), TestEngine.Of<PlanBudgets>(_repo.Source), TestEngine.Of<PlanDeclines>(_repo.Source),
             _home, resources: null);
-        return new FreshCommands(machine, feed, new WorkflowFeed(feed, machine), moves);
+        return new FreshCommands(machine, feed, new WorkflowFeed(feed, machine), moves, desk: null);
     }
 
     [Fact]

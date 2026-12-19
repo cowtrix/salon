@@ -15,8 +15,10 @@ public static class ProposalAnswers
     /// so that two approvals of one proposal cannot both start it.
     /// </summary>
     /// <param name="start">Starts the task, given its brief and the proposal.</param>
+    /// <param name="posts">Tells the board of the plans an approved task splits or rewrites.</param>
     public static async Task<(bool Done, string Message)> DecideAsync(
-        ConversationHost host, ConversationSettings settings, string specialist, string id, bool approve, string? text, Func<string, TaskProposed, Task<ProposalStarted>> start)
+        ConversationHost host, ConversationSettings settings, string specialist, string id, bool approve, string? text, Func<string, TaskProposed, Task<ProposalStarted>> start,
+        BoardPosts posts)
     {
         if (ConversationHost.Read(settings.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == id && p.Open) is not { Asked: var asked })
         {
@@ -37,6 +39,11 @@ public static class ProposalAnswers
         if (!started.Done)
         {
             return (false, started.Message);
+        }
+
+        if (started.TaskId is { } taskId)
+        {
+            posts.Approved(settings.WorkingDirectory, asked, taskId, started.Reference);
         }
 
         // The task is under way whatever becomes of the record of it, and the user must not be told it was refused.

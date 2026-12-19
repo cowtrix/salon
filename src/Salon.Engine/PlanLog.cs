@@ -157,7 +157,7 @@ public sealed record ApprovalAsWritten(PlanApproved Approved, BudgetFrom From, P
 }
 
 /// <summary>Approving a plan: the one way a plan comes to have a branch and a log.</summary>
-public sealed class PlanApprovals(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives)
+public sealed class PlanApprovals(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, BoardPosts posts)
 {
     /// <summary>
     /// Records the plan as approved, as its document is committed where the repository stands, and cuts its branch
@@ -276,6 +276,7 @@ public sealed class PlanApprovals(ISourceControl sourceControl, TimeProvider tim
             };
         });
 
+        posts.Plan(repository, plan, head, "was approved");
         return (PlanApproved)made!;
     }
 

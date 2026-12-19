@@ -36,6 +36,14 @@ public sealed record TaskProposed : TaskEvent
     /// <summary>The plan, not approved, that the task rewrites in place, as <c>SAL-PL-4</c>; null for none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Rewrites { get; init; }
+
+    /// <summary>The plans the task splits or rewrites, which may be approved, as <c>SAL-PL-4</c>; null for none named. <see cref="Reshaped"/> has all of them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Reshapes { get; init; }
+
+    /// <summary>Every plan the task splits or rewrites: <see cref="Reshapes"/> and <see cref="Rewrites"/>, each once.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> Reshaped => [.. (Reshapes ?? []).Concat(Rewrites is { } rewritten ? [rewritten] : []).Distinct(StringComparer.Ordinal)];
 }
 
 /// <summary>
@@ -254,7 +262,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, SpecialistListening.Tool, AgentReports.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -343,6 +351,7 @@ public static class Desk
     private static string Fixed(string repository, string folder, IEnumerable<string> workflows, IReadOnlyDictionary<string, IReadOnlyList<string>>? writes, SalonConfig? config, IReadOnlyDictionary<string, string>? shapes) =>
         Texts.Fill("desk", new Dictionary<string, string>
         {
+            ["board"] = BoardTools.Standing().TrimEnd(),
             ["repository"] = repository,
             ["folder"] = folder,
             ["workflows"] = string.Join(", ", workflows.Select(w => Named(w, writes))),

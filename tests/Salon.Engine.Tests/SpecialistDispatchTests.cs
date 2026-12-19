@@ -157,10 +157,11 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.False(overlapping.Refused, overlapping.Text);
 
         var landed = await Driving().DecideAsync(first, approve: true);
-        var held = await Driving().DecideAsync(second, approve: true);
+        await Driving().DecideAsync(second, approve: true);
 
         Assert.True(landed.Merge!.Done);
-        Assert.False(held.Merge!.Done);
+        // `direct` loops back to no author, so the task has nobody to resolve the conflict.
+        Assert.Contains("src/shared.txt", Assert.Single(_repo.Events(second).OfType<Escalated>()).Reason);
     }
 
     private SpecialistControls Controls() => new(_data.Path, Key, TestEngine.Of<LandedWork>(_repo.Source));
@@ -244,6 +245,117 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.True(repeated.Refused);
         Assert.Contains("archived", Assert.Single(_repo.Events(task).OfType<Escalated>()).Reason);
         Assert.Single(_repo.Events(task).OfType<StepStarted>());
+    }
+
+    private ProjectBoard Board => new(_data.Path, Key, new BoardConfig(), TimeProvider.System);
+
+    private void Warn(string text) => Board.Post(new BoardDraft(BoardAgent.Person, text));
+
+    /// <summary>A turn of the Specialist in which it does what is given.</summary>
+    private static async Task Turn(SpecialistRoom room, Func<Task> during, bool succeeds = true)
+    {
+        var host = TestEngine.Conversations(new Talk.Scripted(_ =>
+        {
+            during().GetAwaiter().GetResult();
+            return Talk.Events(new AgentFinished("", Succeeded: succeeds));
+        }));
+        host.Say(room.Settings, ConversationState.Human, "hello");
+        await host.RunTurnAsync(room.Settings);
+    }
+
+    [Fact]
+    public async Task A_post_the_specialist_was_not_told_of_stops_a_start_once()
+    {
+        var room = Room();
+        ToolCallResult? stopped = null, started = null;
+        string[] between = [];
+        await Turn(room, async () =>
+        {
+            Warn("the warning");
+            stopped = await Start(room);
+            between = Tasks();
+            started = await Start(room);
+        });
+
+        Assert.True(stopped!.Refused);
+        Assert.Contains("No task was started", stopped.Text);
+        Assert.Contains("> the warning", stopped.Text);
+        Assert.Empty(between);
+        Assert.False(started!.Refused, started.Text);
+        Assert.Single(Tasks());
+    }
+
+    [Fact]
+    public async Task A_post_the_turn_was_told_of_stops_no_start_and_one_it_was_cut_from_does()
+    {
+        var room = Room();
+        foreach (var i in Enumerable.Range(1, BoardTelling.MostPosts))
+        {
+            Warn($"plain words {i:00}.");
+        }
+
+        ToolCallResult? told = null, cut = null;
+        await Turn(room, async () => told = await Start(room, "first"));
+        foreach (var i in Enumerable.Range(11, BoardTelling.MostPosts + 1))
+        {
+            Warn($"later words {i:00}.");
+        }
+
+        await Turn(room, async () => cut = await Start(room, "second"));
+
+        Assert.False(told!.Refused, told.Text);
+        Assert.True(cut!.Refused);
+        Assert.Contains("later words 11.", cut.Text);
+        Assert.DoesNotContain("later words 21.", cut.Text);
+        Assert.Single(Tasks());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Posts_a_refused_start_answered_with_are_given_only_where_the_turn_succeeds(bool succeeds)
+    {
+        var room = Room();
+        await Turn(
+            room,
+            async () =>
+            {
+                Warn("the warning");
+                await Start(room);
+            },
+            succeeds);
+
+        // What a turn showed is marked given as the next one begins.
+        await Turn(room, () => Task.CompletedTask);
+
+        Assert.Equal(succeeds ? [] : ["the warning"], Board.Unread(BoardAgent.Specialist(Name)).Select(p => p.Text));
+    }
+
+    [Fact]
+    public async Task A_post_stops_neither_a_repeated_key_nor_the_resume_of_its_task()
+    {
+        _cutAt = DriverPoint.AfterStepStarted;
+        await Start(Room());
+        Warn("the warning");
+
+        var resumed = await Start(Room());
+        var again = await Start(Room());
+
+        Assert.False(resumed.Refused, resumed.Text);
+        Assert.Contains("Already dispatched", again.Text);
+        var task = Assert.Single(Tasks());
+        Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(_repo.Events(task)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_board_that_cannot_be_read_stops_no_start()
+    {
+        Directory.CreateDirectory(Path.Combine(ProjectBoard.Folder(_data.Path, Key), ProjectBoard.LogFileName));
+
+        var started = await Start(Room());
+
+        Assert.False(started.Refused, started.Text);
+        Assert.Single(Tasks());
     }
 
     [Fact]

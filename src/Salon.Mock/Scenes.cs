@@ -856,13 +856,13 @@ public static class Scenes
             world.Link(node, board, LinkKind.TalksTo, LinkState.Live);
         }
 
-        world.Say(board, "work-1", "I have the index; nobody else touch src/index.");
-        world.Say(board, "work-3", "Taking the report. I need the index's new shape when it is settled.");
+        world.Post(board, "the step work-1 of DEM-TK-1", "I have the index; nobody else touch src/index.", about: ["src/index"]);
+        world.Post(board, "the step work-3 of DEM-TK-1", "Taking the report. I need the index's new shape when it is settled.");
         world.Say(plan, "you", "Keep the public names as they are.", mine: true);
         world.Say(plan, "plan", "They are kept: only what is inside changes.");
         world.Play(task);
-        world.At(TimeSpan.FromSeconds(3), () => world.Say(board, "work-1", "Settled: an entry is now (key, offset, length)."));
-        world.At(TimeSpan.FromSeconds(7), () => world.Say(board, "work-3", "Using it. Thanks."));
+        world.At(TimeSpan.FromSeconds(3), () => world.Post(board, "the step work-1 of DEM-TK-1", "Settled: an entry is now (key, offset, length)."));
+        world.At(TimeSpan.FromSeconds(7), () => world.Post(board, "the step work-3 of DEM-TK-1", "Using it. Thanks."));
     }
 
     private static void ThreeRepositories(MockWorld world)
@@ -902,7 +902,9 @@ public static class Scenes
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Answering an agent.", NodeState.Running);
         var notes = world.AddBoard("demo", "notes");
-        world.Say(notes, "implement", "Payments: a retried charge keeps its first id.");
+        world.Post(notes, "the Desk", "The nightly index is rebuilt by hand this week.", TimeSpan.FromDays(120), Salon.UI.BoardStanding.Archived);
+        world.Post(notes, "the person", "Hold the release until the charge work lands.", TimeSpan.FromDays(3), Salon.UI.BoardStanding.Expired, withdrawnBy: "the person");
+        world.Post(notes, "the step implement of DEM-TK-1", "Payments: a retried charge keeps its first id.", about: ["DEM-DC-7"], tags: ["the Desk"]);
         var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(7), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
         var agent = world.StepNode(task, "implement");
         world.MayTalkTo(agent);

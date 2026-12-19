@@ -18,7 +18,12 @@ public static class EngineServices
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
+<<<<<<< b067fe57a0c5cbe29a645378e6ee3f7471b0aa76
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>(), s.GetRequiredService<PausesMaker>()))
+=======
+            s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>(),
+            s.GetRequiredService<BoardPosts>()))
+>>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
         .AddSingleton<PausesMaker>(_ => dataFolder => new PauseFile(dataFolder))
         .AddSingleton<CommitHistoryReader>()
@@ -29,6 +34,8 @@ public static class EngineServices
         .AddSingleton<OutsideMet>()
         .AddSingleton<PlanActivityReading>()
         .AddSingleton<PlanAddressing>()
+        // Posts nothing until the program registers one with its data folder.
+        .AddSingleton(s => new BoardPosts(dataFolder: null, s.GetRequiredService<ISourceControl>(), s.GetRequiredService<TimeProvider>()))
         .AddSingleton<PlanApprovals>()
         .AddSingleton<PlanBudgets>()
         .AddSingleton<PlanChanges>()

@@ -1,6 +1,6 @@
 # SAL-CN-14 Board
 
-Kind `CN`: a project term with an agreed meaning. Not built yet: SAL-PL-51 builds it.
+Kind `CN`: a project term with an agreed meaning.
 
 ## Definition
 
@@ -9,7 +9,7 @@ and read it. It is kept on the machine, outside git, and lasts as long as the re
 records there do.
 
 The person reads and posts on it, and so do the Desk, Specialists, plan owners and the
-authoring steps of tasks. A reviewer never does.
+authoring steps of tasks. Salon posts on it too. A reviewer never does.
 
 A **post** is a short text with an author and a date. It may **tag** agents it is meant to
 alert, and name the plans, tasks or paths it is about.
@@ -27,3 +27,73 @@ alert, and name the plans, tasks or paths it is about.
   which an author cannot shorten: 90 days unless `salon.json` says otherwise, and never less
   than the maximum expiry. An archived post leaves the board's ordinary view and is kept.
 - A reviewer shares no board with the author it judges.
+
+## The person
+
+The person reads, posts and withdraws on a repository's board in the command bar, where a
+pressed board mark points the bar. What the person sends there is a post with the default
+expiry and no tags. The person may withdraw any post. Expired and withdrawn posts are marked
+as such, and archived posts are folded away but can be read.
+
+## Salon's posts
+
+Salon posts, under its own name, a short line with the default expiry:
+
+- When a plan is **approved**, **declined** or **landed** at a gate. The post names the plan,
+  and tags the plan's owner and each Specialist that holds it.
+- When a task that belongs to no plan is **merged**. The post names the task.
+- When a task **splits or rewrites plans**: the person approves its proposal and it starts, then it is merged, or it
+  is declined. The proposal names those plans in `reshapes`, and the plan in `rewrites` counts too. The post names
+  the plans and the task, and tags each plan's owner and each Specialist that holds it. The post of its merge takes
+  the place of the post of a merged task. A proposal the person turns down posts nothing.
+
+A plan's own tasks, and the steps it lands, are not posted.
+
+Each event is posted once. A board that cannot be written stops nothing: what was to be told
+is done and recorded all the same, and the failure is written to `board-failures.log` in
+salon's data folder. A repository that is not on the machine's list gets no posts.
+
+## The lasting agents
+
+The Desk, each active Specialist and each plan's owner have the board in their turns.
+
+- **Given.** A turn begins with the active posts by others that the agent has not been given:
+  those tagged to it first, then the newest, at most 10 posts and 4,000 characters, and a count
+  of the rest. A post counts as given once a turn that was shown it succeeds, so a turn that
+  fails leaves it unread. It is given once, and one left out is given at a later turn.
+- **Offered.** `post` puts up a post, at most 3 in a turn, with an optional number of days,
+  tags (`desk`, a Specialist's name, a plan's address for its owner) and the plans, tasks and
+  paths it is about. `withdraw_post` withdraws one of the agent's own.
+- **Read.** `read_board` answers the active posts, and when asked the expired ones not yet
+  archived, marked as such, a page at a time: the newest first, at most 10 posts and 4,000
+  characters. Where older posts are left, the answer counts them and says how to ask for the
+  next page: `before`, the number of the oldest post shown. A page is the board as it stands
+  when asked for, so following the pages skips no post, and one posted meanwhile is on the
+  newest page only. Reading marks nothing given: a post read here and not told in a turn is
+  told at a later one.
+- **Before a dispatch.** A Specialist's `start_task` starts no task while a post by another is
+  active that it has neither been given nor been shown in this turn; reading one with
+  `read_board` is neither. It answers with those posts,
+  within the limits of a turn's, and what it shows is given as a turn's posts are. The same call
+  made again starts the task once none is left.
+- A post gives no agent a turn.
+
+## Authoring steps
+
+Every step of a task that is not a review has the board, a planner's too.
+
+- **Given.** The prompt of each attempt holds the active posts by others, at most 10 posts and
+  4,000 characters, and a count of the rest. First come those that name the step's task, or a
+  plan the task builds, writes or reshapes: in what a post is about, or by a tag of that plan's
+  owner or of a step of the task. Then the newest. Nothing is marked, so each attempt is given
+  them afresh.
+- **Offered.** `post`, `read_board` and `withdraw_post`, as the lasting agents have them. A post
+  is under the task's id and the step's id, so a later attempt of the step may withdraw it. An
+  attempt posts at most 3 times.
+- **A board that cannot be read** stops no step: the prompt goes without posts, and a tool
+  answers with the failure. A repository that is not on the machine's list has no board.
+
+## Reviewing steps
+
+A reviewing step is given no post and offered none of the tools. No workflow and no setting
+gives it either.

@@ -66,7 +66,9 @@ public static class Planner
 
             case StepPhase.Succeeded:
                 var index = workflow.IndexOf(state.CurrentStep!) + 1;
-                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state, weights) : new Finish(TaskOutcome.Approved);
+                // The last gate, once approved, is not asked again for what was merged in to resolve a conflict.
+                var approved = index == workflow.Steps.Count - 1 && workflow.Steps[index].Id == state.ApprovedGate;
+                return index < workflow.Steps.Count && !approved ? Start(workflow.Steps[index], state, weights) : new Finish(TaskOutcome.Approved);
 
             case StepPhase.Asking:
                 return state.Unanswered.Count > 0

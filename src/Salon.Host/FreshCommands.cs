@@ -6,9 +6,10 @@ namespace Salon.Host;
 /// <summary>
 /// Runs each command off the caller's thread, and after one that changes the list or a task asks for them to be read
 /// again. The answer does not wait for that reading, so a page may have it a moment before what it changed.
-/// Workflows are given as <paramref name="workflows"/> holds them.
+/// Workflows are given as <paramref name="workflows"/> holds them. What is said to a board, and a post withdrawn
+/// from it, go to <paramref name="desk"/>, which keeps the boards; null where the server has none.
 /// </summary>
-internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, WorkflowFeed workflows, IPlanMoves? moves) : ITaskCommands
+internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, WorkflowFeed workflows, IPlanMoves? moves, DeskFeed? desk) : ITaskCommands
 {
     public IReadOnlyList<string> Workflows(string repository) => workflows.Of(repository);
 
@@ -37,7 +38,12 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
 
     public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => FreshAsync(() => inner.RemoveRepositoryAsync(repository));
 
-    public Task<CommandOutcome> SendAsync(string nodeId, string text) => Task.Run(() => inner.SendAsync(nodeId, text));
+    public Task<CommandOutcome> SendAsync(string nodeId, string text) =>
+        desk?.Board(nodeId) is not null ? Task.Run(() => desk.Post(nodeId, text)) : Task.Run(() => inner.SendAsync(nodeId, text));
+
+    public Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) => desk is null
+        ? Task.FromResult(new CommandOutcome(false, "This server cannot do that."))
+        : Task.Run(() => desk.Withdraw(nodeId, post));
 
     /// <summary>
     /// An answer to a plan's choice in its owner's conversation is the move <c>salon plan answer</c> makes, and one to a

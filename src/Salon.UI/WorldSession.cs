@@ -109,7 +109,8 @@ public sealed class WorldSession
                 var near = at switch
                 {
                     { MayBeTalkedTo: true } => at,
-                    { Kind: NodeKind.Task } => Children(at.Id).FirstOrDefault(n => n.MayBeTalkedTo),
+                    // A board is spoken to only where it is chosen: a message to a task is for its agent.
+                    { Kind: NodeKind.Task } => Children(at.Id).FirstOrDefault(n => n.MayBeTalkedTo && n.Kind != NodeKind.Board),
                     { Kind: NodeKind.Repository } => World.Find(WorldView.DeskNodeId(at.Id)) is { MayBeTalkedTo: true } desk ? desk : null,
                     _ => null,
                 };
@@ -329,7 +330,7 @@ public sealed class WorldSession
     public void SelectToTalk(string id)
     {
         Select(id);
-        if (Selected is not null && World.Find(Selected) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist })
+        if (Selected is not null && World.Find(Selected) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist or NodeKind.Board })
         {
             Talk();
         }
@@ -775,8 +776,8 @@ public sealed class WorldSession
         _ => "approved",
     };
 
-    /// <summary>A Desk with nothing to do: it has no state worth a badge.</summary>
-    public static bool Idle(WorldNode node) => node is { Kind: NodeKind.Desk, State: NodeState.Waiting };
+    /// <summary>A Desk with nothing to do, or a board: it has no state worth a badge.</summary>
+    public static bool Idle(WorldNode node) => node is { Kind: NodeKind.Desk or NodeKind.Board, State: NodeState.Waiting };
 
     public static string StateName(LinkState state) => state switch
     {

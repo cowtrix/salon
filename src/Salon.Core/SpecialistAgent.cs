@@ -21,7 +21,12 @@ public static class SpecialistAgent
     /// <summary>The workflow a Specialist may propose.</summary>
     public const string PlanWorkflow = "plan";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, .. BoardTools.All];
+
+    /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
+    /// <param name="posts">The posts, as a turn is told them.</param>
+    public static string Untold(string posts) =>
+        Texts.Fill("specialist-untold", new Dictionary<string, string> { ["startTool"] = StartTask, ["posts"] = posts });
 
     /// <summary>The brief with the line that makes the plan it writes the Specialist's, added where the brief has none.</summary>
     public static string WithLine(string brief, string name) =>
@@ -45,6 +50,7 @@ public static class SpecialistAgent
         return Texts.Fill("specialist", new Dictionary<string, string>
         {
             ["name"] = definition.Name,
+            ["board"] = BoardTools.Standing().TrimEnd(),
             ["repository"] = repository,
             ["folder"] = folder,
             ["goal"] = definition.Goal,

@@ -63,9 +63,12 @@ internal static class Composition
         .AddSalonEngine()
         .AddSingleton<TaskEvals>()
         .AddSingleton<PlanCheckFactory>()
+        .AddSingleton<StatusCommandFactory>()
         .AddSingleton<ISourceControl, GitSourceControl>()
         .AddSingleton(TimeProvider.System)
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
+        .AddSingleton(services => new BoardPosts(
+            services.GetRequiredService<DataFolder>().Path, services.GetRequiredService<ISourceControl>(), services.GetRequiredService<TimeProvider>()))
         .AddSingleton(_ => new WorkingFolder(Directory.GetCurrentDirectory()))
         .AddSingleton(_ => new Terminal(Console.Out, Console.Error))
         .AddSingleton<QueueMaker>(services =>
@@ -114,6 +117,7 @@ internal static class Composition
             services.GetRequiredService<SpecialistRoomFactory>(),
             services.GetRequiredService<SpendingLimitFactory>(),
             services.GetRequiredService<PlanCheckFactory>(),
+            services.GetRequiredService<StatusCommandFactory>(),
             services.GetRequiredService<TaskEvals>(),
             services.GetRequiredService<PausesMaker>(),
             services.GetRequiredService<PauseMovesFactory>(),

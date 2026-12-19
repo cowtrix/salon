@@ -290,9 +290,42 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     {
         lock (_gate)
         {
-            return World.Find(nodeId) is { Kind: NodeKind.Board } ? new BoardDetail([.. (_said.GetValueOrDefault(nodeId) ?? []).Where(i => i.Message is not null).Select(i => i.Message!)]) : null;
+            return World.Find(nodeId) is { Kind: NodeKind.Board } ? new BoardDetail([.. _posts.GetValueOrDefault(nodeId) ?? []]) : null;
         }
     }
+
+    private readonly Dictionary<string, List<BoardEntry>> _posts = [];
+
+    /// <summary>
+    /// A post on a board, made at the scene's present moment less <paramref name="age"/>. One that is not active says
+    /// where it stands, and who withdrew it where someone did.
+    /// </summary>
+    internal void Post(
+        string board, string author, string text, TimeSpan age = default, BoardStanding standing = BoardStanding.Active,
+        string? withdrawnBy = null, string[]? tags = null, string[]? about = null)
+    {
+        if (!_posts.TryGetValue(board, out var posts))
+        {
+            _posts[board] = posts = [];
+        }
+
+        var at = Now - age;
+        posts.Add(new BoardEntry(posts.Count + 1, author, text, at, at + TimeSpan.FromDays(14), tags ?? [], about ?? [], standing, withdrawnBy));
+    }
+
+    public Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) => Do(() =>
+    {
+        var posts = _posts.GetValueOrDefault(nodeId) ?? [];
+        var at = posts.FindIndex(p => p.Id == post);
+        if (at < 0 || posts[at].WithdrawnBy is not null)
+        {
+            return new CommandOutcome(false, "There is no such post to withdraw.");
+        }
+
+        var standing = posts[at].Standing == BoardStanding.Archived ? BoardStanding.Archived : BoardStanding.Expired;
+        posts[at] = posts[at] with { Standing = standing, WithdrawnBy = BoardAgent.Person.ToString() };
+        return new CommandOutcome(true, "");
+    });
 
     public Conversation? Conversation(string id)
     {
@@ -305,7 +338,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             }
 
             var conversation = _said.TryGetValue(id, out var items) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([.. items])
-                : _talkable.Contains(id) ? new Conversation([])
+                : _talkable.Contains(id) && World.Find(id)?.Kind != NodeKind.Board ? new Conversation([])
                 : null;
             if (conversation is not null && PlanOf(id) is { } owned)
             {
@@ -560,6 +593,12 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         if (string.IsNullOrWhiteSpace(text))
         {
             return new CommandOutcome(false, "Say something first.");
+        }
+
+        if (node.Kind == NodeKind.Board)
+        {
+            Post(nodeId, BoardAgent.Person.ToString(), text.Trim());
+            return new CommandOutcome(true, "");
         }
 
         Say(nodeId, "you", text.Trim(), mine: true);
@@ -920,7 +959,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     {
         var parent = task is null ? repository : WorldView.TaskNodeId(repository, task.TaskId);
         var id = task is null ? WorldView.BoardNodeId(repository, name) : $"{parent}/@board/{name}";
-        _extras.Add(new WorldNode { Id = id, Kind = NodeKind.Board, Label = name, State = NodeState.Running, Parent = parent, Repository = repository });
+        _extras.Add(new WorldNode { Id = id, Kind = NodeKind.Board, Label = name, State = NodeState.Waiting, Parent = parent, Repository = repository, MayBeTalkedTo = true });
+        _talkable.Add(id);
         return id;
     }
 

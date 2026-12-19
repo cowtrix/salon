@@ -71,12 +71,19 @@ public sealed class PlanBranchesFactory
     private readonly ICommandRunner _runner;
     private readonly GateQuoting _quoting;
     private readonly IMachineReadings _readings;
+    private readonly BoardPosts _posts;
 
+<<<<<<< b067fe57a0c5cbe29a645378e6ee3f7471b0aa76
     private readonly PausesMaker _pauses;
 
     internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, PausesMaker pauses)
     {
         _pauses = pauses;
+=======
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts)
+    {
+        _posts = posts;
+>>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
         _readings = readings;
         _time = time;
         _runner = runner;
@@ -85,7 +92,11 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
+<<<<<<< b067fe57a0c5cbe29a645378e6ee3f7471b0aa76
         new(repository, _time, _quoting, _runner, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
+=======
+        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder) { HoldsGates = holdsGates };
+>>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -136,11 +147,11 @@ public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider t
         new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, config);
 }
 
-public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
+public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
 {
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     public OwnerRoom For(string dataFolder, string repository, string repositoryRoot, Address plan, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, archives, spending, gates, config);
+        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, time, archives, spending, gates, config);
 }
 
 public sealed class SpecialistRoomFactory(

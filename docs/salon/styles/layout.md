@@ -33,6 +33,9 @@ page.
   - an escalation that waits on the person, with its suggested act, in that of whoever
     passed it up. A question a Specialist passes up is in the Desk's, under the
     Specialist's name.
+- A repository's board is read and posted to in the bar. What the person sends there is a
+  post, and each post can be withdrawn there. Expired posts are marked; archived ones are
+  folded. The column draws no post, and a board never waits on the person.
 - What the person reads or starts stays on the page: a diff, a log, a transcript, a report,
   a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
   of an escalation.
@@ -62,7 +65,7 @@ page.
 - The empty box reads "Message…", with `/` shown apart as a key.
 - Pressing the mark of a plan's owner, a Desk or a Specialist selects it, so the column
   shows its detail. Where it may be talked to, the press also points the bar at it and opens
-  the panel. A "Message" button does the same.
+  the panel. A "Message" button does the same, and a board's mark does too.
 
 ## The right-hand column
 
