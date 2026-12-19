@@ -8,10 +8,10 @@ namespace Salon.Cli;
 public sealed class PlanCheckFactory(
     ISourceControl sourceControl, TaskArchiveFactory archives, PlanBranchesFactory branches,
     PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets, PlanChanges changes,
-    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
+    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork)
 {
     public PlanCheck For(string folder, TextWriter output) =>
-        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside);
+        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside, landedWork);
 }
 
 /// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
@@ -32,14 +32,16 @@ public sealed class PlanCheck
     private readonly PlanMarksDone marks;
     private readonly PlanTasks planTasks;
     private readonly OutsideMet outside;
+    private readonly LandedWork landedWork;
 
     /// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
     /// <param name="output">Where what a command says is written.</param>
     internal PlanCheck(
         string folder, TextWriter output, ISourceControl sourceControl, TaskArchiveFactory archives,
         PlanBranchesFactory branches, PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets,
-        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
+        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork)
     {
+        this.landedWork = landedWork;
         this.folder = folder;
         this.output = output;
         this.sourceControl = sourceControl;
@@ -181,7 +183,7 @@ public sealed class PlanCheck
             return Program.Invalid;
         }
 
-        var finished = PlanFinishing.Finish(folder, [.. plans.Select(plan => plan!.Value)], sourceControl);
+        var finished = PlanFinishing.Finish(folder, [.. plans.Select(plan => plan!.Value)], sourceControl, landedWork);
         if (finished.Commit is not { } commit)
         {
             foreach (var refusal in finished.Refusals)
@@ -450,8 +452,12 @@ public sealed class PlanCheck
             view = activity.Tell(repository, view, document,live, Met, tip, from, dataFolder, key);
             if (view.Doing is { } doing)
             {
+<<<<<<< deba5701154c136713968c6f3c7d3b747238083c
                 static string Clock(DateTimeOffset time) => time.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
                 output.WriteLine($"{doing.Said(since => $"since {Clock(since)}", Clock)}{(doing.Tip is { } told ? $" ({told})" : "")}");
+=======
+                output.WriteLine($"{doing.Said(since => $"since {since.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}", resumes => resumes.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))}{(doing.Tip is { } told ? $" ({told})" : "")}");
+>>>>>>> fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
             }
         }
 
@@ -647,7 +653,7 @@ public sealed class PlanCheck
         ? task.Outcome switch
         {
             TaskOutcome.Escalated => "Escalated",
-            TaskOutcome.BudgetExceeded => "Over budget",
+            TaskOutcome.BudgetExceeded => task.BudgetStop is { Step: true } ? "Over twice the step's estimate" : "Over budget",
             TaskOutcome.ProviderLimit => "Provider limit",
             _ => task.Stalled ? "Stalled" : "Under way",
         }

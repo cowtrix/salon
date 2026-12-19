@@ -91,6 +91,16 @@
   - Conversation stays in the bar. The `specialist-operations` scene has five Specialists to
     walk it: one to activate whose definition changes meanwhile, one with a mixed grant, one
     busy, one quiet, and one that takes work as it is archived. It fits at 390 and 1280 pixels.
+- **Each repository has one board, read and written in the command bar** (SAL-CN-14). `DeskFeed`
+  gives every listed repository a board node (`{repository}/@board/project`): a mark on the
+  plane and a row of the list. Pressing either selects it, and a press on the mark points the
+  bar at it, as a "Message" button in the column does. The bar (`BoardView`) lists the posts
+  newest first, each with its author, text, date, expiry, tags and what it is about, and with
+  "Expired" or "Withdrawn by" where it is no longer active. Archived posts are behind
+  "Archived", closed. What the person sends is a post by the person with the default expiry
+  and no tags, and "Withdraw" takes any post back (`ITaskCommands.WithdrawPostAsync`). The
+  column draws no post. A board never waits on the person: it has no waiting mark, count or
+  notice.
 - **Pressing an agent that lasts opens its conversation in the command bar.** Pressing a
   plan's owner in the plan's scene, or a Desk's or a Specialist's mark, selects it, so the column shows its
   detail as for any selection. Where it may be talked to, the press also points the command
@@ -362,15 +372,23 @@
   read shows why in its place. A plan's steps are a row of small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
-  and what is kept, as counts and step letters.
+  and what is kept, as counts and step letters. Directly above the meter, or where it would
+  stand in a plan with none, "Over estimate" lists each step over its estimate with its letter,
+  title and how many weighted tokens over; it is never folded. A step's amount is the most that
+  any one of its tasks is past its expected cost, a part's tasks counting for the split step.
+  A step with a view of its own says "Over estimate" and the amount above its "Tasks" heading.
 - **A task's body is in tabs**, the same for a task, a step and an attempt. Above them are
   only the head, the toolbar, the facts, what waits on the person, and a link to Records where
-  the task's report asks for you; nothing follows the open panel. **Step** (opens first) is the
+  the task's report asks for you; nothing follows the open panel. A task whose weighted tokens
+  are past its step's estimate says in its head "Over estimate" and by how many, in the column
+  and on the task page. **Step** (opens first) is the
   selected step and attempt, and for a gate its checks' results too. **Workflow** is the graph;
   choosing a step opens Step for it. **Brief** is the task's description, its plan step's
   instructions and the role instructions, each named by source; the whole prompt is not
   recorded. A step's role name opens it. **Budget** is the tokens used against the budget, by step and
-  by model. **Change** is the selected
+  by model, with the step's estimate beside the budget where the task has one. A stop at twice
+  the estimate is a budget stop: it shows "Over budget" with Add, Other amount and Decline, the
+  budget shown is twice the estimate, and `salon budget` is the command to type. **Change** is the selected
   attempt's write scope and files, then the task's diff. **Records** is the task's report,
   friction, summary and outcome. The arrow keys, Home and End move among the tabs. A feed
   update keeps the tab, and coming back to an attempt keeps its search, open calls and place
@@ -456,6 +474,6 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).

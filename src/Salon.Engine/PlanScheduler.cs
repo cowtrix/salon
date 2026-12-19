@@ -231,6 +231,13 @@ public sealed class PlanScheduler(
     private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, bool spentOut = false)
     {
         var plan = log.Plan;
+        // A squashed landing cut off before it was recorded leaves the branch behind the approved commit or at the
+        // join, neither of which is a move by hand: it is finished before anything is read of the plan.
+        if (PlanSquashes.CutOff(_repository!, state))
+        {
+            return ([], !Land(log, state), null);
+        }
+
         if (state.Rejected is not null || _repository!.ReadFileAt(tip, state.Document!) is not { } text)
         {
             return ([], true, null);

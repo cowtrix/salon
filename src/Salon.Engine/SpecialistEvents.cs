@@ -18,7 +18,7 @@ public sealed record SpecialistScan(
 /// model or spends. <see cref="Preview"/>, <see cref="Rescan"/> and <see cref="Rebaseline"/> are the person's moves;
 /// <see cref="Take"/> and <see cref="Handled"/> are for whatever gives the turn.
 /// </summary>
-public sealed class SpecialistEvents(string dataFolder)
+public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
 {
     private const int LogPage = 64;
 
@@ -181,7 +181,7 @@ public sealed class SpecialistEvents(string dataFolder)
         public IReadOnlyList<EventMatches> Heard(IReadOnlyList<ListenerRule> rules) => [.. Happened.Select(e => SpecialistListening.Match(rules, e))];
     }
 
-    private static Found Look(IRepository repository, string name, SpecialistInbox inbox, bool tellTasks)
+    private Found Look(IRepository repository, string name, SpecialistInbox inbox, bool tellTasks)
     {
         // The tip is read before the tasks: a task's landing in it was approved before, so its log says so here.
         var tip = Tip(repository);
@@ -203,8 +203,9 @@ public sealed class SpecialistEvents(string dataFolder)
     /// What each commit changed on the way from one commit to another that has it behind, along first parents, without
     /// what the Specialist's own tasks landed: their outcomes stand for that.
     /// </summary>
-    private static IEnumerable<SpecialistEvent> Changes(IRepository repository, string from, string to, IReadOnlyList<OwnTask> own)
+    private IEnumerable<SpecialistEvent> Changes(IRepository repository, string from, string to, IReadOnlyList<OwnTask> own)
     {
+        var isIn = landedWork.In(repository);
         var chain = new List<string>();
         for (var count = LogPage; from != to; count *= 2)
         {
@@ -217,7 +218,7 @@ public sealed class SpecialistEvents(string dataFolder)
         }
 
         chain.Reverse();
-        var landing = own.Where(t => t.Base is not null && t.Head is not null && !repository.IsAncestor(t.Head, from)).ToList();
+        var landing = own.Where(t => t.Base is not null && t.Head is not null && !isIn(t.Head, from)).ToList();
         var summaries = own.SelectMany(t => t.MainCommits).ToHashSet();
         var before = from;
         foreach (var commit in chain)
@@ -230,7 +231,7 @@ public sealed class SpecialistEvents(string dataFolder)
             }
 
             var paths = repository.PathsChanged(parent, commit);
-            foreach (var task in landing.Where(t => repository.IsAncestor(t.Head!, commit) && !repository.IsAncestor(t.Head!, parent)))
+            foreach (var task in landing.Where(t => isIn(t.Head!, commit) && !isIn(t.Head!, parent)))
             {
                 paths = [.. paths.Except(repository.PathsChanged(task.Base!, task.Head!))];
             }

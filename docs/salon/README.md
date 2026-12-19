@@ -36,6 +36,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | SAL-CN-11 | Plan change | `propose_change`, and approving one |
 | SAL-CN-12 | Plan owner | its note, its turns, `brief` |
 | SAL-CN-13 | Plan budget | what a plan may spend, and what stops at it |
+| SAL-CN-14 | Board | a repository's posts for its agents and the person, their expiry and archiving |
 
 ## The manual
 

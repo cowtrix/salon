@@ -185,9 +185,20 @@ public static class SalonJson
             throw new JsonException($"checkTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");
         }
 
+<<<<<<< deba5701154c136713968c6f3c7d3b747238083c
         if (config.TakeInIntervalMinutes is < 0 or > SalonConfig.LongestStepTimeoutMinutes)
         {
             throw new JsonException($"takeInIntervalMinutes must be from 0 to {SalonConfig.LongestStepTimeoutMinutes}.");
+=======
+        if (config.Board is not { MaxActiveDays: >= 1 and <= BoardConfig.LongestDays, ArchiveDays: >= 1 and <= BoardConfig.LongestDays })
+        {
+            throw new JsonException($"board must have maxActiveDays and archiveDays from 1 to {BoardConfig.LongestDays}.");
+        }
+
+        if (config.Board.ArchiveDays < config.Board.MaxActiveDays)
+        {
+            throw new JsonException($"board.archiveDays is {config.Board.ArchiveDays} and may not be less than board.maxActiveDays, which is {config.Board.MaxActiveDays}.");
+>>>>>>> fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
         }
 
         if (string.IsNullOrWhiteSpace(config.Provider) || config.ProviderOptions is null
@@ -223,6 +234,11 @@ public static class SalonJson
         if (config.Running is < 1)
         {
             throw new JsonException($"running must be 1 or more, and is {config.Running}.");
+        }
+
+        if (config.LandAs is not (null or SalonConfig.Merge or SalonConfig.Squash))
+        {
+            throw new JsonException($"landAs must be \"{SalonConfig.Merge}\" or \"{SalonConfig.Squash}\", and is \"{config.LandAs}\".");
         }
 
         if (config.Checks.ContainsKey(Plans.CheckName))

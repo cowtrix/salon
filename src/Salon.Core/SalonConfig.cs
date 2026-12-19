@@ -105,6 +105,9 @@ public sealed record SalonConfig
     /// <summary>Session size in tokens at which a provider is asked to compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }
 
+    /// <summary>How long posts on the repository's board are active, and when they are archived.</summary>
+    public BoardConfig Board { get; init; } = new();
+
     /// <summary>A provider step still running after this long is stopped and fails.</summary>
     public int StepTimeoutMinutes { get; init; } = 30;
 
@@ -183,6 +186,13 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> LandingChecks => Landing ?? OrdinaryChecks;
 
+    /// <summary>How an approved task of no plan lands on the repository's branch. Null when not given, which is <see cref="Merge"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LandAs { get; init; }
+
+    public const string Merge = "merge";
+    public const string Squash = "squash";
+
     /// <summary>What the agents above a task may do when it escalates. Null when not given.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public EscalationConfig? Escalation { get; init; }
@@ -194,6 +204,19 @@ public sealed record SalonConfig
     /// <summary>The most a Desk may add to a plan's budget, as a part of what was approved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public double EscalationTopUp => Escalation?.TopUp ?? EscalationConfig.DefaultTopUp;
+}
+
+/// <summary>The repository's board. Both times are days counted from a post's date.</summary>
+public sealed record BoardConfig
+{
+    /// <summary>A hundred years.</summary>
+    public const int LongestDays = 36_500;
+
+    /// <summary>The longest a post may be active, and how long one is where its author does not say.</summary>
+    public int MaxActiveDays { get; init; } = 14;
+
+    /// <summary>When a post leaves the board's ordinary view. Never less than <see cref="MaxActiveDays"/>.</summary>
+    public int ArchiveDays { get; init; } = 90;
 }
 
 /// <summary>The bounds on what agents do about an escalation. One left out takes its default.</summary>

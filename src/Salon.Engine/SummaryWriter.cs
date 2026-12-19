@@ -97,6 +97,7 @@ public static class SummaryWriter
             : b.Until is not null
             ? $"- stopped at the repository's limit for the period: {b.Used} of {b.Budget} weighted tokens"
             : b.Plan is not null ? $"- stopped at the budget of plan {b.Plan}: {b.Used} of {b.Budget} weighted tokens"
+            : b.Step ? $"- stopped at twice its step's estimate: {b.Used} of {b.Budget} weighted tokens"
             : $"- stopped at {b.Used} of {b.Budget} weighted tokens");
         Section(sb, "Brought up to date", events.Where(e => e is BroughtUpToDate or UpToDateHeld), e => e switch
         {
@@ -140,7 +141,7 @@ public static class SummaryWriter
             recorded = log[i] switch
             {
                 SummaryRecorded => i,
-                GateSentBack or GivenUp => -1,
+                GateSentBack or GivenUp or ConflictBegun or MergeReopened => -1,
                 _ => recorded,
             };
         }

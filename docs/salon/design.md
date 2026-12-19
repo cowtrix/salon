@@ -53,10 +53,11 @@ step and of its reviewer are a matter of configuration.
 **The person's attention is costly.** The page shows state and controls first and explains when
 asked. Names are short, and agents report in short fields rather than long prose.
 
-**Agents tell each other what others need to know.** A board is a place agents of a repository
-post to and read, so that work one agent starts reaches the others it touches, such as a plan the
-Desk is reshaping that a Specialist is working to. A message there is no evidence and carries no
-authority, and a reviewer shares no board with the author it judges until its verdict is filed.
+**Agents tell each other what others need to know.** The [board](concepts/SAL-CN-14-board.md)
+does this: the person, the Desk, Specialists, plan owners and the authoring steps of tasks post
+to it and read it, and salon posts on it, so that work one agent starts reaches the others it
+touches, such as a plan the Desk is reshaping that a Specialist is working to. A message there is
+no evidence and carries no authority, and a reviewer shares no board with the author it judges.
 
 **The plan is the memory between tasks.** Each task starts fresh. What is meant to be done and
 what is done stand in documents in the repository, changed together with the code.

@@ -73,7 +73,7 @@
 
     private IPageClock? Clock => Parts.Clock;
 
-    private string Hint => string.Join(" ", new[] { Doing?.State is null ? null : Doing.What, Doing?.Tip, Restarted, Dropped }
+    private string Hint => string.Join(" ", new[] { Doing?.State is null ? null : Doing.What, Doing?.Tip, Doing?.Resumes is { } resumes ? $"Resets at {Format.TimeOfDay(resumes)}" : null, Restarted, Dropped }
         .OfType<string>()
         .Select(part => part.TrimEnd('.') + "."));
 

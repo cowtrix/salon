@@ -19,7 +19,7 @@ internal sealed class CommandedRepo : IDisposable
     /// <summary>Runs a command line, and waits for a command that drives a task until the task stops.</summary>
     public Task<(int ExitCode, string Output)> Salon(params string[] arguments) =>
         InProcessSalon.RunAsync(Repo.Root, _beside, Repo.Source,
-            arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..] ? [.. arguments, "--wait"] : arguments);
+            arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer" or "merge", ..] ? [.. arguments, "--wait"] : arguments);
 
     public string File(string content, string extension = "json")
     {

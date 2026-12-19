@@ -25,7 +25,12 @@ public sealed record SpecialistLaunching(
 /// </summary>
 /// <param name="folder">Where the Specialist's records are kept on this machine.</param>
 /// <param name="unable">Why the Specialist may set nothing going now, or null. A paused or archived one resumes no task.</param>
-internal sealed class SpecialistDispatch(string folder, string name, IRepository repository, SpecialistLaunching? launching, TimeProvider time, Func<string?> unable)
+/// <param name="untold">
+/// The posts of the project board that the Specialist has yet to be told, or null; what it answers counts as told.
+/// Asked only where a task would be started, never for one that is resumed or already started.
+/// </param>
+internal sealed class SpecialistDispatch(
+    string folder, string name, IRepository repository, SpecialistLaunching? launching, TimeProvider time, Func<string?> unable, Func<string?> untold)
 {
     public const string RecordFile = "dispatches.jsonl";
     private const string LockFile = "dispatches.lock";
@@ -103,6 +108,11 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
                 }
             }
 
+            if (untold() is { } posts)
+            {
+                return (false, SpecialistAgent.Untold(posts));
+            }
+
             if (recorded != wanted)
             {
                 Write(wanted);
@@ -168,7 +178,7 @@ internal sealed class SpecialistDispatch(string folder, string name, IRepository
                 TaskOutcome.AwaitingGate => "waits for a person at its gate",
                 TaskOutcome.Approved => "approved, not merged",
                 TaskOutcome.Escalated => "escalated",
-                TaskOutcome.BudgetExceeded => "stopped for budget",
+                TaskOutcome.BudgetExceeded => state.StepStop ? "stopped at twice its step's estimate" : "stopped for budget",
                 TaskOutcome.ProviderLimit => "stopped at the provider's limit",
                 _ => state.Outcome.ToString(),
             };

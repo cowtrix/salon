@@ -78,6 +78,23 @@ public sealed record PlanBudget(IReadOnlyList<SizeFigure> Sizes, long? Summed, l
 
     public SizeFigure Of(StepSize size) => Sizes[(int)size];
 
+    /// <summary>
+    /// What a task of an approved plan is expected to cost, in weighted tokens: the figures of the sizes of the steps
+    /// it builds, without the owner's share. Parts count as the step they are of, once. Null where it builds no step
+    /// or one of them has no figure, whether or not a budget is worked out for the plan.
+    /// </summary>
+    /// <param name="plan">The plan's document, which says what size each step is.</param>
+    /// <param name="built">The steps of that plan the task builds, or parts of them.</param>
+    public long? ExpectedCost(PlanDocument plan, IReadOnlyList<StepAddress> built)
+    {
+        var figures = built
+            .Select(step => StepLetters.StepOf(step.Letter) ?? step.Letter)
+            .Distinct()
+            .Select(letter => plan.Find(letter) is { } step ? Of(step.Size).Tokens : null)
+            .ToList();
+        return figures.Count == 0 || figures.Contains(null) ? null : figures.Sum();
+    }
+
     /// <param name="plans">The documents of the plans past tasks built steps of, which say what size those steps carried.</param>
     /// <param name="past">The repository's past tasks, of every workflow.</param>
     public static PlanBudget Of(PlanDocument plan, IReadOnlyList<PlanDocument> plans, IReadOnlyList<PastTask> past)

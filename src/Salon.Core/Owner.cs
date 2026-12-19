@@ -55,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -72,9 +72,12 @@ public static class Owner
     /// <summary>The key the owner is told under of a task that waits, as it then stands.</summary>
     public static string TaskKey(TaskView task) => $"task:{task.TaskId}:{Desk.StandingOf(task)}:{Desk.Attempts(task)}";
 
-    /// <summary>Whether a task that waits is an escalation of its plan: it escalated, or stopped at a budget of its own.</summary>
+    /// <summary>
+    /// Whether a task that waits is an escalation of its plan: it escalated, or stopped at a budget of its own. A stop
+    /// at twice its step's estimate is none: it waits on the user from the start.
+    /// </summary>
     public static bool Escalated(TaskView task) =>
-        task is { Finished: false, Outcome: TaskOutcome.Escalated } or { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null } };
+        task is { Finished: false, Outcome: TaskOutcome.Escalated } or { Finished: false, Outcome: TaskOutcome.BudgetExceeded, BudgetStop: { Until: null, Plan: null, Step: false } };
 
     /// <summary>Whether a key the owner was told under is of that task waiting as an escalation, and not stopped at its plan's budget or the repository's limit.</summary>
     public static bool EscalatedKey(string key, string taskId) =>
@@ -104,6 +107,12 @@ public static class Owner
 
     /// <summary>The key the owner is told under how a task of its plan ended: merged, or not.</summary>
     public static string EndKey(PlanTask task) => task.Merged is not null ? $"merged:{task.TaskId}" : $"ended:{task.TaskId}";
+
+    /// <summary>The key the owner is told under that a task of its plan is past its expected cost: once for each task.</summary>
+    public static string OverEstimateKey(string taskId) => $"over-estimate:{taskId}";
+
+    /// <summary>What is added to what the owner is told of a task stopped at twice its step's estimate.</summary>
+    public const string StepStopWaits = $" That stop waits on the user. You have no tool to extend it, `{AddBudget}` included.";
 
     /// <summary>The tool that adds what the work found to a gate held for the owner.</summary>
     public const string ShowAtGate = "show_at_gate";
@@ -147,8 +156,8 @@ public static class Owner
 
     /// <summary>
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
-    /// merged or ended, a task that waits escalated or stopped, an escalation or a conflict of the plan's branch,
-    /// a merged task sent back, a landing merged, sent back or reverted, a change decided, a step that can no longer be met, the plan's
+    /// merged or ended, a task past its expected cost, a task that waits escalated or stopped, an escalation or a
+    /// conflict of the plan's branch, a merged task sent back, a landing merged, sent back or reverted, a change decided, a step that can no longer be met, the plan's
     /// budget used up.
     /// </summary>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
@@ -157,8 +166,13 @@ public static class Owner
     /// log could not be read. Asked of each such task, so a caller may give none for one told of under its <see cref="EndKey"/>.
     /// </param>
     /// <param name="spent">How the plan stands against its budget; null where that was not counted.</param>
-    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent = null) =>
-        [.. All(state, waiting, findings, spent).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
+    /// <param name="costs">
+    /// A task of the plan, under way or ended, as its log has it with its use weighted, to tell whether it is past
+    /// its expected cost; null where that cannot be read. A caller may give none for one told of under its
+    /// <see cref="OverEstimateKey"/> or its <see cref="EndKey"/>.
+    /// </param>
+    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent = null, Func<PlanTask, TaskView?>? costs = null) =>
+        [.. All(state, waiting, findings, spent, costs).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
 
     /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
     public static string Printed(PlanState state, string key)
@@ -192,7 +206,7 @@ public static class Owner
     /// </summary>
     public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
         // No escalation is of a task that has ended, so none carries findings.
-        [.. All(state, waiting, _ => [], spent).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
+        [.. All(state, waiting, _ => [], spent, costs: null).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
         {
             Specialist = waiting.FirstOrDefault(task => TaskKey(task) == e.Key)?.Specialist,
         })];
@@ -204,7 +218,7 @@ public static class Owner
         ? ""
         : $" It was run twice on that commit and failed both times: the second run ran {rerun.Again()}{(rerun.Fault is { } fault ? $", the first having been a fault ({fault})" : "")}.";
 
-    private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent)
+    private static List<(string Key, string Text, string? About)> All(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent, Func<PlanTask, TaskView?>? costs)
     {
         var events = new List<(string, string, string?)>();
         string Step(string letter) => $"{state.Plan}{letter}";
@@ -231,11 +245,24 @@ public static class Owner
                 events.Add((EndKey(task), $"{name}, {steps}, ended and was not merged. Salon does not start a step again by itself."
                     + Desk.ReviewFindingsText(findings(task)), null));
             }
+
+            if (costs?.Invoke(task) is { PastExpectedCost: { } past } view)
+            {
+                var goesOn = task.Merged is null && !task.Dropped && view.Outcome is not (TaskOutcome.Escalated or TaskOutcome.BudgetExceeded);
+                events.Add((OverEstimateKey(task.TaskId), $"{name}, {steps}, has used {view.WeightedTokens} weighted tokens, {past} over its expected cost of {view.ExpectedCost}. "
+                    + $"This asks for nothing{(goesOn ? ": the work goes on" : "")}.", null));
+            }
         }
 
         foreach (var task in waiting.Where(task => task is { Finished: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded }))
         {
-            events.Add((TaskKey(task), Desk.Report(task) + (task is { Outcome: TaskOutcome.Escalated, Blocked: true } ? BriefAgain : ""), Escalated(task) ? task.Reference : null));
+            var more = task switch
+            {
+                { Outcome: TaskOutcome.Escalated, Blocked: true } => BriefAgain,
+                { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Step: true } => StepStopWaits,
+                _ => "",
+            };
+            events.Add((TaskKey(task), Desk.Report(task) + more, Escalated(task) ? task.Reference : null));
         }
 
         // Nothing waits on a pass, so it is told once and answered by no one.
@@ -337,6 +364,7 @@ public static class Owner
             ["folder"] = folder,
             ["branch"] = branch,
             ["document"] = document,
+            ["board"] = BoardTools.Standing().TrimEnd(),
             ["tools"] = tools.Count == 0
                 ? Texts.Template("owner-no-tools")
                 : Texts.Fill("owner-tools", new Dictionary<string, string> { ["lines"] = string.Join('\n', tools.Select(ToolLine)) }),

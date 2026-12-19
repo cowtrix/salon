@@ -208,7 +208,7 @@ public class EndToEndOnGitTests
     }
 
     [Fact]
-    public async Task A_conflicting_commit_on_the_checked_out_branch_holds_the_merge_and_changes_nothing()
+    public async Task A_conflicting_commit_on_the_checked_out_branch_escalates_a_task_with_no_loop_and_changes_nothing()
     {
         using var repo = RepoWithIgnoreRules();
         var (driver, task) = await AtGate(repo);
@@ -218,9 +218,7 @@ public class EndToEndOnGitTests
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
 
-        var held = Assert.Single(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal("main", held.Into);
-        Assert.Contains("src/ok.txt", held.Reason);
+        Assert.Contains("conflicts with main in src/ok.txt", Assert.Single(repo.Events(task.TaskId).OfType<Escalated>()).Reason);
         Assert.Empty(repo.Events(task.TaskId).OfType<Merged>());
         Assert.Equal(head, repo.Head());
         Assert.Equal(status, repo.StatusBesidesCatalogue());
@@ -228,10 +226,7 @@ public class EndToEndOnGitTests
         Assert.Null(repo.UnderWay());
         Assert.Empty(repo.UnmergedPaths());
         Assert.Equal("something else", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
-        Assert.Equal(TaskOutcome.Approved, result.Outcome);
-        Assert.False(result.Merge!.Done);
-        Assert.Contains("src/ok.txt", result.Merge.Problem);
-        Assert.Single(repo.Events(task.TaskId).OfType<TaskFinished>());
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
     }
 
     [Fact]

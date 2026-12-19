@@ -23,6 +23,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
 [JsonDerivedType(typeof(ChecksCutOff), "checksCutOff")]
 [JsonDerivedType(typeof(LandingApproved), "landingApproved")]
+[JsonDerivedType(typeof(LandingSquashed), "landingSquashed")]
 [JsonDerivedType(typeof(LandingMerged), "landingMerged")]
 [JsonDerivedType(typeof(LandingWithdrawn), "landingWithdrawn")]
 [JsonDerivedType(typeof(LandingRefused), "landingRefused")]
@@ -670,16 +671,57 @@ public sealed record LandingApproved : PlanEvent
     public string By { get; init; } = "";
 }
 
+/// <summary>
+/// The commits of a squashed landing were made, and no branch has moved for them yet. The landing is made once
+/// <see cref="Commit"/> is behind the repository's branch.
+/// </summary>
+public sealed record LandingSquashed : PlanEvent
+{
+    public required string Gate { get; init; }
+
+    /// <summary>The commit of the plan's branch that was approved, on which the stretch was written.</summary>
+    public required string Approved { get; init; }
+
+    /// <summary><see cref="LandingMerged.Stretch"/>.</summary>
+    public required string Stretch { get; init; }
+
+    /// <summary>The squash, whose one parent is <see cref="From"/>.</summary>
+    public required string Commit { get; init; }
+
+    /// <summary><see cref="LandingMerged.Join"/>.</summary>
+    public required string Join { get; init; }
+
+    public required string From { get; init; }
+
+    /// <summary><see cref="LandingMerged.NotTicked"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? NotTicked { get; init; }
+}
+
 /// <summary>A landing was merged into the repository's branch, its gate ticked.</summary>
 public sealed record LandingMerged : PlanEvent
 {
     public required string Gate { get; init; }
 
-    /// <summary>The commit both branches were at once it was merged.</summary>
+    /// <summary>
+    /// The commit of the repository's branch that holds the landing. Both branches were at it once it was merged; a
+    /// squash leaves the plan's branch at <see cref="Join"/>.
+    /// </summary>
     public required string Commit { get; init; }
 
     /// <summary>The commit the repository's branch was at before the merge; where the merge was found made already, the commit it was at then.</summary>
     public required string From { get; init; }
+
+    /// <summary>For a squashed landing, the commit of the plan's branch whose files were squashed; null where it was merged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Stretch { get; init; }
+
+    /// <summary>
+    /// For a squashed landing, the commit of the plan's branch whose parents are <see cref="Stretch"/> and then
+    /// <see cref="Commit"/>; null where it was merged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Join { get; init; }
 
     /// <summary>Why each step picked to be ticked in another plan was not; null where each was.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1009,6 +1051,9 @@ public sealed record PlanState
     /// </summary>
     public PlanLanding? Approving { get; init; }
 
+    /// <summary>The commits of the last squashed landing that was made and not yet recorded as merged.</summary>
+    public LandingSquashed? Squashing { get; init; }
+
     /// <summary>
     /// Why the landing approved was not merged, while the checkout refuses it. It ends with the approval, and with
     /// a taking in, which changes the landing.
@@ -1265,7 +1310,8 @@ public sealed record PlanState
             LandingRefused x => this with { Refusal = new LandingRefusal(x.Gate, x.Reason, x.Paths) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
-            LandingMerged x => this with { Added = [], Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
+            LandingSquashed x => this with { Squashing = x },
+            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
             {

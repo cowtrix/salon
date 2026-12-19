@@ -33,6 +33,9 @@ page.
   - an escalation that waits on the person, with its suggested act, in that of whoever
     passed it up. A question a Specialist passes up is in the Desk's, under the
     Specialist's name.
+- A repository's board is read and posted to in the bar. What the person sends there is a
+  post, and each post can be withdrawn there. Expired posts are marked; archived ones are
+  folded. The column draws no post, and a board never waits on the person.
 - What the person reads or starts stays on the page: a diff, a log, a transcript, a report,
   a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
   of an escalation.
@@ -62,13 +65,17 @@ page.
 - The empty box reads "Message…", with `/` shown apart as a key.
 - Pressing the mark of a plan's owner, a Desk or a Specialist selects it, so the column
   shows its detail. Where it may be talked to, the press also points the bar at it and opens
-  the panel. A "Message" button does the same.
+  the panel. A "Message" button does the same, and a board's mark does too.
 
 ## The right-hand column
 
 - It shows the detail of what is selected, and a way to the bar.
 - It leads with the person. From the top: title and state, the toolbar, a task's facts in
   one line, what waits on the person, then figures and findings, then what is folded away.
+- A plan's "Over estimate" list, one line for each step over its estimate with its letter,
+  title and amount over, is a figure. It stands after what waits on the person, directly
+  above the Budget meter, or in that place where there is no meter, and is never folded. A
+  step's own view says "Over estimate" with the amount above its "Tasks" heading.
 - The breadcrumbs above the title hold only what is above the selection. A Close control
   clears the selection. A Widen control gives the column more room.
 - A task's facts are one line below the toolbar: workflow, branch and start time. The line
@@ -108,7 +115,8 @@ A task, one of its steps and one of its attempts are one view, in the column and
 page.
 
 - Above the tabs stand only the head, the toolbar, the facts and what needs the person.
-  Nothing follows the open panel.
+  A task's overrun of its estimate is part of the head, and is never folded. Nothing follows
+  the open panel.
 - The tabs are Step, Workflow, Brief, Budget, Change and Records. Each thing is in one tab.
 - Step opens for a new selection. An update of the feed keeps the tab.
 - **Step** is the chosen attempt. The transcript is its main reading and is shown without
@@ -120,7 +128,8 @@ page.
 - **Workflow** is the graph of the task, with each step's state and model.
 - **Brief** shows only recorded texts, each with its source, and says that the whole prompt
   is not recorded.
-- **Budget** is the spend against the task's limit, by step and by model.
+- **Budget** is the spend against the task's limit, by step and by model, and shows the
+  step's estimate beside it.
 - **Change** holds the attempt's write scope and files, as one tree, apart from the task's
   diff.
 - **Records** holds the task's report, friction, summary and outcome.

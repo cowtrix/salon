@@ -59,6 +59,7 @@ internal sealed class Store(string mainRoot, string sharedFolder, Func<DateTimeO
     public string UserEmail { get; set; } = "";
     public string? UnderWay { get; set; }
     public bool Broken { get; set; }
+    public bool MergesMakeACommit { get; set; }
     public CheckoutIndex MainIndex { get; } = new();
 
     /// <summary>The commit the head is at when no branch is checked out; null while a branch is.</summary>

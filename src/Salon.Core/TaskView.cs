@@ -164,7 +164,11 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 
 /// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
 /// <param name="Plan">Set when the budget of the task's plan was what stopped it: the plan's address.</param>
-public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null, string? Specialist = null);
+public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null, string? Specialist = null)
+{
+    /// <summary>The bound of the task's step was what stopped it: twice what it was expected to cost, and what was added.</summary>
+    public bool Step { get; init; }
+}
 
 /// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
 public sealed record ProviderStop(DateTimeOffset? Until)
@@ -228,10 +232,18 @@ public sealed record TaskView
 
     public TaskOutcome Outcome { get; init; }
     public bool Finished { get; init; }
+
+    /// <summary><see cref="TaskState.BoundingBudget"/>.</summary>
     public long Budget { get; init; }
 
     /// <summary>What the task has used of its budget, in weighted tokens. Null where the view was given no weights.</summary>
     public long? WeightedTokens { get; init; }
+
+    /// <summary>What the task was expected to cost as it started, in weighted tokens; null where it has no such figure.</summary>
+    public long? ExpectedCost { get; init; }
+
+    /// <summary>By how much <see cref="WeightedTokens"/> is past <see cref="ExpectedCost"/>; null where it is not, or either is unknown.</summary>
+    public long? PastExpectedCost => WeightedTokens - ExpectedCost is > 0 and var past ? past : null;
 
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? LastEventAt { get; init; }
@@ -398,6 +410,7 @@ public sealed record TaskView
             }
         }
 
+        string? approvedGate = null;
         foreach (var e in events)
         {
             switch (e)
@@ -544,6 +557,7 @@ public sealed record TaskView
                     attempt.Succeeded = x.Approved;
                     attempt.Decision = new GateDecision(x.Approved, x.By, x.Reason, x.At);
                     step.Status = x.Approved ? StepStatus.Passed : StepStatus.Failed;
+                    approvedGate = x.Approved ? x.StepId : null;
                     break;
                 case LoopIteration x:
                     var from = steps.FindIndex(s => s.Step.Id == x.From);
@@ -556,6 +570,13 @@ public sealed record TaskView
                 case Escalated x:
                     escalatedStep = x.StepId;
                     escalationReason = x.Reason;
+                    // The approval no longer stands, and the gate is to be asked again.
+                    if (approvedGate is not null && approvedGate != x.StepId && Find(approvedGate) is { } unapproved)
+                    {
+                        unapproved.Status = StepStatus.Waiting;
+                    }
+
+                    approvedGate = null;
                     if (Find(x.StepId) is { } escalated)
                     {
                         escalated.Status = StepStatus.Escalated;
@@ -567,7 +588,7 @@ public sealed record TaskView
 
                     break;
                 case BudgetExceeded x:
-                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan, x.Specialist);
+                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan, x.Specialist) { Step = x.Step };
                     break;
                 case ProviderLimitReached x:
                     providerStop = new ProviderStop(x.Until) { Provider = x.Provider ?? provider };
@@ -599,8 +620,8 @@ public sealed record TaskView
                     break;
                 case ConflictBegun x:
                     workHead = x.Head;
-                    // The author and what follows it are to run again.
-                    Again(x.StepId, steps[^1].Step.Id);
+                    // The author and what follows it are to run again, short of a gate already approved.
+                    Again(x.StepId, approvedGate == steps[^1].Step.Id ? steps[^2].Step.Id : steps[^1].Step.Id);
                     break;
                 case Retried x:
                     (escalatedStep, escalationReason, givenUpBy, givenUpReason) = (null, null, null, null);
@@ -656,8 +677,9 @@ public sealed record TaskView
             WorkHead = workHead,
             Outcome = state.Outcome,
             Finished = state.Finished,
-            Budget = state.Budget,
+            Budget = state.BoundingBudget,
             WeightedTokens = weights is null ? null : state.WeightedTokens(weights),
+            ExpectedCost = state.ExpectedCost,
             StartedAt = events.Count > 0 ? events[0].At : null,
             LastEventAt = events.Count > 0 ? events[^1].At : null,
             EventCount = events.Count,

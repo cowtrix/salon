@@ -153,7 +153,8 @@ public static class HostApp
                 provider.GetRequiredService<UsageFeed>().RequestRefresh));
             services.AddSingleton<ISpecialistCommands>(provider => new SpecialistCommands(
                 provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ISourceControl>(), Data(provider)!,
-                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<SpendingLimitFactory>(), () => provider.GetService<ITaskCommands>(), () => provider.GetService<IPlanCommands>()));
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<SpendingLimitFactory>(), provider.GetRequiredService<LandedWork>(),
+                () => provider.GetService<ITaskCommands>(), () => provider.GetService<IPlanCommands>()));
             AddHeld(services, provider => new UnchangedPassFeed(provider.GetRequiredService<ITaskFeed>(), Data(provider)!, provider.GetRequiredService<ILogger<UnchangedPassFeed>>()));
             services.AddSingleton<IUnchangedPassFeed>(provider => provider.GetRequiredService<UnchangedPassFeed>());
         }
@@ -181,7 +182,7 @@ public static class HostApp
             AddHeld(services, provider => new WorkflowFeed(provider.GetRequiredService<ITaskFeed>(), provider.GetRequiredService<ServedCommands>().Commands, provider.GetRequiredService<ILogger<WorkflowFeed>>()));
             services.AddSingleton<ITaskCommands>(provider => new FreshCommands(
                 provider.GetRequiredService<ServedCommands>().Commands, provider.GetRequiredService<FolderTaskFeed>(), provider.GetRequiredService<WorkflowFeed>(),
-                provider.GetRequiredService<IPlanMoves>()));
+                provider.GetRequiredService<IPlanMoves>(), provider.GetService<DeskFeed>()));
             services.AddSingleton<IPlanMoves>(provider => provider.GetService<IPlanTaskEnding>() is { } ending
                 ? new PlanMoves(
                     provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),

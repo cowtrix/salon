@@ -20,7 +20,8 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 /// <param name="repository">The repository's key on the machine's list.</param>
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
-    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets)
+    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
+    LandedWork landedWork)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ISourceControl _sourceControl = sourceControl;
@@ -154,7 +155,11 @@ public sealed class OwnerNews(
                 var waiting = Waiting(state);
                 // A task told of is told no more, so its log is not read again.
                 IReadOnlyList<Finding>? Untold(PlanTask task) => conversation.Told.ContainsKey(Owner.EndKey(task)) ? [] : ReviewFindings(task.TaskId);
-                foreach (var (key, text) in Owner.Events(state, waiting, Untold, Spending.TryPlan(plan, state)).Where(e => !conversation.Told.ContainsKey(e.Key)))
+                // A task that ended was looked at for its cost when its end was told.
+                TaskView? Uncosted(PlanTask task) => conversation.Told.ContainsKey(Owner.OverEstimateKey(task.TaskId)) || conversation.Told.ContainsKey(Owner.EndKey(task))
+                    ? null
+                    : Costed(waiting, task);
+                foreach (var (key, text) in Owner.Events(state, waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key)))
                 {
                     // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
                     if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
@@ -199,7 +204,7 @@ public sealed class OwnerNews(
         }
 
         _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-        var events = new SpecialistEvents(dataFolder);
+        var events = new SpecialistEvents(dataFolder, landedWork);
         foreach (var standing in new SpecialistActivations(dataFolder).Look(_repository))
         {
             try
@@ -259,6 +264,11 @@ public sealed class OwnerNews(
                     {
                         Settled(plan, ask, false, "the task it was to come after ended and was not merged.");
                     }
+                    else if (ask.Kind == Core.Owner.AddBudget && StepStopped(ask.Task))
+                    {
+                        // Asked at another stop, which the user has moved the task on from since.
+                        Settled(plan, ask, false, "it has since stopped at twice its step's estimate, which only the user may add to.");
+                    }
                     else if (after is null or { Merged: not null })
                     {
                         asks.Add((plan, ask));
@@ -272,6 +282,8 @@ public sealed class OwnerNews(
 
         return asks;
     }
+
+    private bool StepStopped(string taskId) => TaskState.Fold(Archive.Events(taskId).ReadFrom(0).Events).StepStop;
 
     /// <summary>What a mend of the plan's branch is told: what the user sent back first, then a check that fails. Null where there is neither.</summary>
     private static string? Told(PlanState state, Address plan)
@@ -537,7 +549,8 @@ public sealed class OwnerNews(
 
         var state = new PlanLog(repositoryRoot, plan).State();
         // Only the keys are recorded.
-        foreach (var (key, _) in Owner.Events(state, Waiting(state), _ => [], Spending.TryPlan(plan, state)))
+        var waiting = Waiting(state);
+        foreach (var (key, _) in Owner.Events(state, waiting, _ => [], Spending.TryPlan(plan, state), task => Costed(waiting, task)))
         {
             _host.Record(settings, new OwnerTold { Key = key });
         }
@@ -551,14 +564,21 @@ public sealed class OwnerNews(
 
     private IReadOnlyList<TaskView> Waiting(PlanState state) => PlanEscalations.Waiting(Archive, state);
 
+    /// <summary>A task as <see cref="Waiting"/> gave it, or, for one that has ended, as its log has it.</summary>
+    private TaskView? Costed(IReadOnlyList<TaskView> waiting, PlanTask task) =>
+        waiting.FirstOrDefault(view => view.TaskId == task.TaskId) ?? View(task.TaskId);
+
     /// <summary>What a task's reviews left, from its log; null where that cannot be read.</summary>
-    private IReadOnlyList<Finding>? ReviewFindings(string taskId)
+    private IReadOnlyList<Finding>? ReviewFindings(string taskId) =>
+        View(taskId) is { } view ? Core.Desk.ReviewFindings(view) : null;
+
+    private TaskView? View(string taskId)
     {
         try
         {
             var read = Archive.Events(taskId).ReadFrom(0);
             return read.Problem is null && read.Events.Count > 0
-                ? Core.Desk.ReviewFindings(TaskView.Build(taskId, Archive.Workflow(taskId), read.Events))
+                ? TaskView.Build(taskId, Archive.Workflow(taskId), read.Events, weights: ConfigLoader.TryWeights(Archive.Root))
                 : null;
         }
         // A log or workflow may hold anything, and one task's must not keep the owner from its news.

@@ -163,6 +163,13 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
     }
 
+    // Filtered here: a pattern of git's matches whole parts of a name, or stops a star at a slash.
+    public IReadOnlyList<string> TagsBeginning(string prefix) =>
+        [.. Must(_main, null, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(tag => tag.StartsWith(prefix, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+
     public CommitInfo Describe(string commit) =>
         Log(commit, 1) is [var entry] ? entry.Info : throw new SourceControlException($"Git gave no description of commit '{commit}'.");
 
@@ -363,6 +370,36 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return tree.ExitCode == 1 && tree.Stdout.Split('\n', 2)[0].Trim() is { Length: > 0 } marked
             ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", marked, "-p", a, "-p", b, "-m", text).Trim()
             : null;
+    }
+
+    public string CommitAs(string files, IReadOnlyList<string> parents, CommitMessage message)
+    {
+        var text = Text(message);
+        var tree = $"{Resolve(files)}^{{tree}}";
+        string[] under = [.. parents.SelectMany(parent => new[] { "-p", Resolve(parent) })];
+        return Must(_main, Identity(), ["-c", "commit.gpgsign=false", "commit-tree", tree, .. under, "-m", text]).Trim();
+    }
+
+    public string? FastForward(string commit)
+    {
+        if (UnderWay() is { } already)
+        {
+            return $"The repository has {already} under way.";
+        }
+
+        if (TryResolve(commit) is not { } id)
+        {
+            return $"There is no commit '{commit}' to move to.";
+        }
+
+        // --ff-only stands over merge.ff; the rest are spelled out for the same reason as in Merge.
+        var result = git.Run(["merge", "--ff-only", "--no-squash", "--no-autostash", "--no-verify-signatures", id], _main);
+        if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
+        {
+            return null;
+        }
+
+        return result.ExitCode == 0 ? "git said it moved, and the commit is not in what is checked out." : result.Output.Trim();
     }
 
     public bool FileExistsAt(string commit, string path) =>

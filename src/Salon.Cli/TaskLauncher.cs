@@ -135,7 +135,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <param name="mend">The plan whose branch, in conflict with the repository's, the task mends.</param>
     /// <param name="builds">The steps of a plan that is not approved which the task builds.</param>
     /// <param name="rewrites">The plan, not approved, that the task rewrites in place.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null)
+    /// <param name="reshapes">The plans the task splits or rewrites, which the board is told of.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null, IReadOnlyList<string>? reshapes = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -233,6 +234,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             if (rewrites is not null)
             {
                 arguments.AddRange(["--rewrites", rewrites]);
+            }
+
+            if (reshapes is { Count: > 0 })
+            {
+                arguments.AddRange(["--reshapes", string.Join(',', reshapes)]);
             }
 
             foreach (var (name, value) in config.ProviderOptions)
@@ -363,7 +369,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             _ when note.Length > 0 => [Detached, "retry", taskId, "--note", note],
             _ => [Detached, "retry", taskId],
         };
-        return (await LaunchAsync(arguments)).Outcome;
+        // A merge that drives nothing is done where it merged, and where it was held again, which the task's log says.
+        return (await LaunchAsync(arguments, ends: what == Intervention.Merge ? [Program.Ok, Program.SetupFailed] : null)).Outcome;
     }
 
     /// <summary>
@@ -485,12 +492,13 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 }
 
                 await process.WaitForExitAsync(limit.Token);
-                if (ends?.Contains(process.ExitCode) == true)
+                var said = (await error).Trim();
+                // A command that failed says why on its error output; one that only ended otherwise than well does not.
+                if (ends?.Contains(process.ExitCode) == true && (process.ExitCode != Program.SetupFailed || said.Length == 0))
                 {
                     return (new CommandOutcome(true, ""), true);
                 }
 
-                var said = (await error).Trim();
                 return (new CommandOutcome(false, said.Length > 0 ? said : SaidNothing(process.ExitCode)), true);
             }
             catch (OperationCanceledException)

@@ -27,10 +27,13 @@ public sealed partial class StepFiles
         _author = author;
     }
 
+    /// <summary>Whether salon serves the working copy to an agent of this provider.</summary>
+    public static bool Serves(ProviderCapabilities capabilities) => capabilities.HasFlag(ProviderCapabilities.NeedsFileTools);
+
     public static StepFiles? For(ProviderCapabilities capabilities, StepKind kind, string working, string? diff, string? since,
         string? privateEntry = null, CancellationToken cancellationToken = default)
     {
-        if (kind is not (StepKind.Verify or StepKind.Author) || !capabilities.HasFlag(ProviderCapabilities.NeedsFileTools))
+        if (kind is not (StepKind.Verify or StepKind.Author) || !Serves(capabilities))
         {
             return null;
         }

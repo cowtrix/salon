@@ -70,7 +70,8 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     }
 
     /// <param name="writesPlan">The address of the plan the task writes; null for a task that writes none.</param>
-    public void Begin(string? writesPlan = null)
+    /// <param name="expectedCost">The estimate of the plan's step the task does, in weighted tokens; null for none.</param>
+    public void Begin(string? writesPlan = null, long? expectedCost = null)
     {
         Add(new TaskStarted
         {
@@ -83,6 +84,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
             Models = Models,
             Budget = budget,
             WritesPlan = writesPlan,
+            ExpectedCost = expectedCost,
         });
         if (Scenes.Named.TryGetValue(description, out var named))
         {
@@ -183,6 +185,9 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
     public void GoOverBudget() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = View.Budget });
+
+    /// <summary>The task is stopped at twice its step's estimate, which it was begun with.</summary>
+    public void StopAtTwiceEstimate() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = 2 * View.ExpectedCost!.Value, Step = true });
 
     /// <summary>The step's agent is ended by the provider's usage limit.</summary>
     /// <param name="resetsIn">How long from now the provider says it resets; null where it does not say.</param>

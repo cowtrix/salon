@@ -90,7 +90,10 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside)
             {
                 throw Refused($"{into} moved while {plan}{letter} was being ticked. Mark it again.");
             }
-            else if (repository.Merge(commit, message) is { } said)
+            // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
+            else if ((ConfigLoader.Load(repository.MainRootFolder).LandAs == SalonConfig.Squash
+                ? repository.FastForward(commit)
+                : repository.Merge(commit, message)) is { } said)
             {
                 // A merge that would write over a change not committed is refused by source control, which says why.
                 throw Refused($"{path} could not be ticked on {into} without touching other work: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}");

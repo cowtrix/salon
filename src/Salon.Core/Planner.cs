@@ -11,7 +11,11 @@ public sealed record LoopBack(Loop Loop, int Count) : DriverAction;
 
 public sealed record Escalate(string StepId, string Reason) : DriverAction;
 
-public sealed record StopForBudget(long Used, long Budget) : DriverAction;
+public sealed record StopForBudget(long Used, long Budget) : DriverAction
+{
+    /// <summary>It is the bound of the task's step that was reached.</summary>
+    public bool Step { get; init; }
+}
 
 public sealed record Finish(TaskOutcome Outcome) : DriverAction;
 
@@ -62,7 +66,9 @@ public static class Planner
 
             case StepPhase.Succeeded:
                 var index = workflow.IndexOf(state.CurrentStep!) + 1;
-                return index < workflow.Steps.Count ? Start(workflow.Steps[index], state, weights) : new Finish(TaskOutcome.Approved);
+                // The last gate, once approved, is not asked again for what was merged in to resolve a conflict.
+                var approved = index == workflow.Steps.Count - 1 && workflow.Steps[index].Id == state.ApprovedGate;
+                return index < workflow.Steps.Count && !approved ? Start(workflow.Steps[index], state, weights) : new Finish(TaskOutcome.Approved);
 
             case StepPhase.Asking:
                 return state.Unanswered.Count > 0
@@ -102,10 +108,23 @@ public static class Planner
     }
 
     /// <summary>The stop a step is held by because the task has used its budget; null when it may run.</summary>
-    private static StopForBudget? OverBudget(Step step, TaskState state, SalonConfig? weights) =>
-        weights is not null && step.RunsOnProvider && state.Budget > 0 && state.WeightedTokens(weights) is var used && used >= state.Budget
-            ? new StopForBudget(used, state.Budget)
-            : null;
+    private static StopForBudget? OverBudget(Step step, TaskState state, SalonConfig? weights)
+    {
+        if (weights is null || !step.RunsOnProvider)
+        {
+            return null;
+        }
+
+        var used = state.WeightedTokens(weights);
+
+        // Where both bounds are reached the stop is the step's, which the person alone extends.
+        if (state.StepBound is { } bound && used >= bound)
+        {
+            return new StopForBudget(used, bound) { Step = true };
+        }
+
+        return state.Budget > 0 && used >= state.Budget ? new StopForBudget(used, state.Budget) : null;
+    }
 
     private static DriverAction Start(Step step, TaskState state, SalonConfig? weights)
     {

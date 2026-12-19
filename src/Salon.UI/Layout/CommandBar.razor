@@ -154,6 +154,10 @@
     else if (listener is null)
     {
     }
+    else if (_feed is not null && listener.Kind == NodeKind.Board)
+    {
+        <BoardView @key="listener.Id" Id="@listener.Id" Commands="Commands" />
+    }
     else if (_feed is not null)
     {
         <TurnFigures @key="@($"figures {listener.Id}")" ContextTokens="conversation?.ContextTokens" Since="conversation?.TurnSince" />

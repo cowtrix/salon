@@ -6,5 +6,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Salon.UI.Tests" />
+    <!-- salon status says a task's state in the page's words. -->
+    <InternalsVisibleTo Include="salon" />
   </ItemGroup>
 </Project>

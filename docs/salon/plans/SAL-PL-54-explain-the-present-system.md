@@ -86,7 +86,7 @@ establishes the full offer. Changing today's settings cannot change either event
 
 ## Steps
 
-- [ ] [[a]] **Read one step and its attempt.** Use the existing task readers in
+- [x] [[a]] {by SAL-TK-589} **Read one step and its attempt.** Use the existing task readers in
   Engine. Give Core the saved workflow and records as values. Select the requested
   step and attempt as above. Keep a step that has yet to run distinct from an
   interrupted attempt and from an older log missing optional fields. Test a loop
@@ -95,7 +95,7 @@ establishes the full offer. Changing today's settings cannot change either event
   request, and a gate. Exercise missing and unreadable files separately.
   Use existing read diagnostics where applicable. Do not
   resume, repair, lock for driving or append to the task.
-- [ ] [[b]] {after a} **Trace the workflow and role.** Explain the saved step's
+- [x] [[b]] {after a; by SAL-TK-590} **Trace the workflow and role.** Explain the saved step's
   place, inputs, kind, role and model as above. Follow a built-in workflow, a
   repository workflow and a Desk assembly through the real selection paths. Test
   the origins each retains. Pass a built-in name and then an explicit path to
@@ -104,7 +104,7 @@ establishes the full offer. Changing today's settings cannot change either event
   Change the source after start and check that the explanation still identifies
   the instructions used. Where the record loses the origin, report the gap.
   Distinguish a model reported by a provider from one requested at step start.
-- [ ] [[c]] {after b} **Account for writes and grants.** Show how the saved scope,
+- [x] [[c]] {after b; by SAL-TK-592} **Account for writes and grants.** Show how the saved scope,
   named territories, plan territory, protected paths and Specialist delegation
   bear on writing. Reuse the driver's decisions where the inputs survive. Show
   baseline rights separately from extra grants and their restrictions. Relate
@@ -114,7 +114,7 @@ establishes the full offer. Changing today's settings cannot change either event
   historical policy explicit. Change and then remove the Specialist and its
   settings. The saved facts must survive both changes without implying that a
   missing current delegation was missing at the time.
-- [ ] [[d]] {after c} **Explain the tools of an attempt.** Link calls and refusals
+- [x] [[d]] {after c; by SAL-TK-597} **Explain the tools of an attempt.** Link calls and refusals
   to the selected start by step, number and sequence. Report the historical
   offer as unknown. Explain eligibility today using the rules behind `Rights.ToolsOf`,
   `StepTools` and the provider hand-off. Account for naming, checks, questions,
@@ -124,7 +124,7 @@ establishes the full offer. Changing today's settings cannot change either event
   the resulting offer with what reaches the provider. Include a provider with no
   tool transport and a tool available only on a first attempt.
   A call that was refused must never appear as proof of a grant.
-- [ ] [[e]] {after d} **Offer explain on the command line.** Wire the read-only
+- [x] [[e]] {after d; by SAL-TK-599} **Offer explain on the command line.** Wire the read-only
   command through the CLI, including `--role`, help, errors and examples in
   `docs/salon/manual/commands.md`. Read the saved evidence even if current
   configuration cannot be loaded. Test through the in-process command that a
@@ -132,16 +132,15 @@ establishes the full offer. Changing today's settings cannot change either event
   after a settings change. Cover address lookup, a missing role and a broken
   configuration. Check the task files are unchanged and no provider,
   check, server or worktree is started by inspection.
-- [ ] [[f]] {after e} **Record what a profile must explain.** Document the sources
+- [x] [[f]] {after e; by SAL-TK-602} **Record what a profile must explain.** Document the sources
   and limits of the report in `docs/salon/manual/architecture.md`. In
   `docs/salon/plugin-design.md` record what the three workflow paths actually
   retained and lost. For each gap say when the choice was made, which inputs a
   future profile comparison needs and which can only be known at an attempt.
   Include one worked comparison from the provider boundary test. Keep proposals for
   new records separate from the manual's account of what exists.
-- [ ] [[g]] {after f; gate} **Review the explanation.** The person compares a
-  review and a check or gate with their task records, then decides whether to
-  land the command and its documentation.
+- [x] [[h]] {after f; by SAL-TK-606} **Test and correct explain's output.** Add the in-process tests the review of e found missing. Cover `StepExplanation.UsedBy`, showing naming, describe_change, reports, friction, questions and cannot_do as recorded uses. Cover the rule in `StepSelection.Select` that gives `TaskNamed` to the first agent step's first attempt. Run `salon explain` on a Desk-assembled workflow and check the assembled-source line. Run it on drafting and plan-document tasks and check the notes that the refused-files list is partial. In `ExplainCommand.Today`, the heading for a step with no start says the tools are for a start made now, but they are judged with the attempt number missing. Make the heading say that, and test it. In the provider boundary test, assert the captured tool names that the worked comparison in `docs/salon/plugin-design.md` lists, and correct the document if they differ. Change other code only where a test shows it wrong.
+- [x] [[g]] {after h; gate} **Review the explanation.** The person compares a review and a check or gate with their task records, then decides whether to land the command and its documentation.
 
 ## Verification
 

@@ -36,6 +36,9 @@ public sealed record TaskOptions
     /// <summary>The plan, not approved, that a task of the <c>plan</c> workflow rewrites in place, as it was given. Null for any other task.</summary>
     public string? Rewrites { get; init; }
 
+    /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. The person was told of them; they change nothing else.</summary>
+    public IReadOnlyList<string> Reshapes { get; init; } = [];
+
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
@@ -54,26 +57,6 @@ public sealed record TaskOptions
     public string? Version { get; init; }
 }
 
-public sealed record TaskInfo
-{
-    public IReadOnlyList<string> OtherProviders { get; init; } = [];
-    public required string TaskId { get; init; }
-    public required string WorkflowId { get; init; }
-    public required string TaskBranch { get; init; }
-    public string ProviderName { get; init; } = "";
-    public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
-
-    /// <summary>The build of salon that started the task; null in tasks from before this was recorded.</summary>
-    public string? Version { get; init; }
-
-    /// <summary>The task's address; null in tasks from before addresses were given.</summary>
-    public string? Address { get; init; }
-
-    /// <summary>The address of the plan the task writes; null for a task not of the <c>plan</c> workflow.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? WritesPlan { get; init; }
-}
-
 internal static class TaskInfoJson
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -84,7 +67,8 @@ internal static class TaskInfoJson
 
     public static string Write(TaskInfo info) => JsonSerializer.Serialize(info, Options);
 
-    public static TaskInfo Read(string json) => JsonSerializer.Deserialize<TaskInfo>(json, Options)!;
+    public static TaskInfo Read(string json) =>
+        JsonSerializer.Deserialize<TaskInfo>(json, Options) ?? throw new JsonException("The task document is empty.");
 }
 
 public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskDirectory, string TaskBranch)
@@ -109,6 +93,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
 
     /// <summary>The checks not run, since nothing they read changed.</summary>
     public IReadOnlyList<string> SkippedChecks { get; init; } = [];
+
+    /// <summary>The task waits after stopping at twice its step's estimate.</summary>
+    public bool StepStop { get; init; }
 }
 
 internal enum DriverPoint
@@ -171,6 +158,8 @@ public sealed class Driver
         Commands = runner;
         Looker = looker;
     }
+
+    private BoardPosts Posts => new(DataFolder, _sourceControl, _time);
 
     /// <summary>What the repository may spend. Without a data folder it counts tasks alone; with one, its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
@@ -345,6 +334,8 @@ public sealed class Driver
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        // Read before this task holds a file of its own among the past tasks' folders.
+        var expectedCost = plan is null ? null : ExpectedCost(plan, head);
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -475,9 +466,11 @@ public sealed class Driver
                 WritesPlan = writes?.ToString(),
                 Concept = concept?.ToString(),
                 RewrittenDocument = rewrite?.Document,
+                Reshapes = options.Reshapes.Count > 0 ? options.Reshapes : null,
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
+                ExpectedCost = expectedCost,
                 Provider = _provider.Name,
             });
         }
@@ -495,6 +488,34 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The expected cost of a task of an approved plan, its steps' sizes as the plan's document has them at the
+    /// task's base. Null where it has none, or where what past tasks used cannot be read: that refuses no start.
+    /// </summary>
+    private long? ExpectedCost(PlanStart start, string head)
+    {
+        var built = start.Steps.Select(s => Addresses.ParseStep(s)!.Value).ToList();
+        if (built.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (_repo.ReadFileAt(head, start.State.Document!) is not { } text)
+            {
+                return null;
+            }
+
+            var document = Plans.Read(built[0].Plan, start.State.WithAdded(text));
+            return PlanPricing.Read(_repo).Of(document).ExpectedCost(document, built);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -551,6 +572,11 @@ public sealed class Driver
             {
                 // Allowed before the reset too: the provider is the judge of that, and a step still refused stops here again.
                 task.Append(new ProviderLimitResumed { By = _repo.UserName() });
+            }
+            else if (task.State is { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, OutcomeRecorded: true, Merge.Done: false })
+            {
+                // Tried again; where it still conflicts, the loop opens the task again to resolve that.
+                task.MergeBack();
             }
 
             _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
@@ -685,16 +711,21 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
             }
 
-            Driving?.Invoke(taskId, task.Directory);
-
             // Settling merges a task whose outcome it has just committed; anything else is tried here.
             if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
             {
                 task.MergeBack();
             }
 
-            await task.CheckPlanBranchAsync(cancellationToken);
-            return task.Result();
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+
+            // Announced only where there is more to run: a caller handed this off otherwise hears how the merge ended.
+            if (task.ReopenForConflict() || task.PlanBranchUnchecked)
+            {
+                Driving?.Invoke(taskId, task.Directory);
+            }
+
+            return await task.LoopAsync(cancellationToken);
         });
     }
 
@@ -898,11 +929,13 @@ public sealed class Driver
 
             // What the task has used now, under the weights now, whatever the log's stop recorded.
             var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            var bound = task.State.BoundingBudget;
             // A sum past the largest number wraps below what is used, and is refused with the rest.
-            if (tokens <= 0 || task.State.Budget + tokens <= used)
+            if (tokens <= 0 || bound + tokens <= used)
             {
+                var of = task.State.StepStop ? $"and stopped at twice its step's estimate, now {bound}" : $"of a budget of {bound}";
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
+                    $"Task '{taskId}' has used {used} weighted tokens {of}. Raise it by more than {Math.Max(0, used - bound)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -1026,19 +1059,6 @@ public sealed class Driver
             task.Failed();
             throw;
         }
-    }
-
-    /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
-    /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null)
-    {
-        var scope = step.WithinTerritory(territory).WriteScope;
-        return changedPaths
-            .Where(path => document is not null && document.Holds(path)
-                ? scope.Count == 0 || document.Refusals(path).Count > 0
-                : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
-            .ToList();
     }
 
     /// <summary>
@@ -1231,8 +1251,15 @@ public sealed class Driver
                 }
 
                 Append(e);
-                return true;
             }
+
+            // A declined task's plans will not be split or rewritten after all. Told outside the gate.
+            if (e is GivenUp or GateDecided { Approved: false } && State.Reshapes.Count > 0)
+            {
+                driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Dropped);
+            }
+
+            return true;
         }
 
         /// <summary>Writes into the plan what was taken in, once no attempt is under way whose start the commit would move.</summary>
@@ -1378,21 +1405,12 @@ public sealed class Driver
                 ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, _protectedPaths, Plan?.State().Document)
                 : null;
 
-        /// <summary><see cref="OutsideScope"/> for this task: a delegated one is held to every bound on it together.</summary>
-        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document)
-        {
-            if (State.Specialist is not { } specialist)
-            {
-                return OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
-            }
-
-            var changed = changedPaths.ToList();
-            var (authority, _) = driver.Delegation(specialist, State.Territory, _protectedPaths);
-            var beyondStep = OutsideScope(step, _protectedPaths, changed, territory: null, document);
-            return changed
-                .Where(path => beyondStep.Contains(path) || (document?.Holds(path) != true && authority?.Within(path) != true))
-                .ToList();
-        }
+        /// <summary><see cref="WriteDecision.Outside"/> for this task, under its grant as it stands now.</summary>
+        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document) =>
+            WriteDecision.Outside(
+                step, _protectedPaths, changedPaths, State.Territory, State.Specialist is not null,
+                State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null,
+                document);
 
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 
@@ -1519,13 +1537,18 @@ public sealed class Driver
                         Append(new LoopIteration { From = back.Loop.From, BackTo = back.Loop.BackTo, Count = back.Count });
                         break;
                     case Escalate escalate:
-                        Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason });
+                        // A task of no plan has nothing else that says what it was resolving.
+                        var resolving = State is { Plan: null, ResolvingConflict: true, Conflict: { } met }
+                            ? $" This was while resolving its conflict with {met.With} in {string.Join(", ", met.Files)}."
+                            : "";
+                        Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason + resolving });
                         break;
                     case StopForBudget stop:
-                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
+                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
-                        Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
+                        // Of the work, not a gate after it: a retry is to go back to the author.
+                        Append(new Escalated { StepId = LastOfTheWork, Reason = marks });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when Unauthorised() is { } barred:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = barred });
@@ -1537,6 +1560,11 @@ public sealed class Driver
                         break;
                     default:
                         Settle();
+                        if (ReopenForConflict())
+                        {
+                            break;
+                        }
+
                         await TakingInAsync(() => CheckPlanBranchAsync(cancellationToken));
                         RemoveEmptyWorktreeFolders();
                         var result = Result();
@@ -1783,6 +1811,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            StepStop = State.StepStop,
             SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
@@ -1804,6 +1833,12 @@ public sealed class Driver
             var into = Repo.CheckedOutBranch();
             try
             {
+                if (_store.ReadAll().OfType<SquashMade>().LastOrDefault(made => Repo.IsAncestor(made.Commit, Repo.Head())) is { } landed)
+                {
+                    RecordMergedOfNoPlan(new Merged { Into = landed.Into, Commit = landed.Commit, Squashed = true });
+                    return;
+                }
+
                 var tip = Repo.ResolveBranch(State.TaskBranch!);
                 if (into is null)
                 {
@@ -1815,7 +1850,7 @@ public sealed class Driver
                 }
                 else if (Repo.IsAncestor(tip, Repo.Head()))
                 {
-                    Append(new Merged { Into = into, Commit = Repo.Head() });
+                    RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
                 }
                 else if (Repo.UnderWay() is { } already)
                 {
@@ -1833,42 +1868,142 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
+                else if (ConfigLoader.Load(Repo.RootFolder).LandAs == SalonConfig.Squash)
+                {
+                    Squash(into, tip);
+                }
                 else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
                 {
-                    Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
+                    HoldNotMerged(into, said);
                 }
                 else
                 {
-                    Append(new Merged { Into = into, Commit = Repo.Head() });
+                    RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
                 }
             }
-            catch (Exception e) when (e is GitException or SourceControlException)
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
             {
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
         }
 
+        /// <summary>A plan's own task is merged by <see cref="MergeIntoPlan"/>, and the board is not told of it.</summary>
+        private void RecordMergedOfNoPlan(Merged merged)
+        {
+            Append(merged);
+            if (State.Reshapes.Count > 0)
+            {
+                driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Landed);
+            }
+            else
+            {
+                driver.Posts.TaskMerged(Repo, taskId, State.Address, State.Name ?? State.Description);
+            }
+        }
+
+        /// <summary>
+        /// Lands the work at <paramref name="tip"/> as one commit on <paramref name="into"/>, whose files are those
+        /// merging it would give. Where they are the branch's own already, records it as merged with no commit.
+        /// </summary>
+        private void Squash(string into, string tip)
+        {
+            var head = Repo.Head();
+            if (Repo.MergeCommits(head, tip, TaskMessage(CommitKind.Merge, $"into {into}")) is not { } files)
+            {
+                HoldNotMerged(into, "the two could not be merged.");
+                return;
+            }
+
+            if (Repo.PathsChanged(head, files).Count == 0)
+            {
+                RecordMergedOfNoPlan(new Merged { Into = into, Commit = head, Squashed = true });
+                return;
+            }
+
+            var commit = Repo.CommitAs(files, [head], TaskMessage(CommitKind.Change, TitleText()));
+            Append(new SquashMade { Into = into, Commit = commit });
+            if (Repo.FastForward(commit) is { } said)
+            {
+                HoldNotMerged(into, said);
+            }
+            else
+            {
+                RecordMergedOfNoPlan(new Merged { Into = into, Commit = commit, Squashed = true });
+            }
+        }
+
+        private void HoldNotMerged(string into, string said) =>
+            Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
+
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
         private const int ConflictsResolved = 2;
 
         /// <summary>
-        /// Where the work of a task of a plan, about to end approved, conflicts with the plan's branch: merges that
-        /// branch into the task's with the marks left and has an author run again, or escalates the task saying why
-        /// it cannot. A conflict in the plan's document alone salon merges by itself, where it can write the
-        /// document. False where there is no conflict, and the task may end.
+        /// The branch the repository is on, where a task of no plan would be merged into it as things stand; null
+        /// where the merge would be held for another reason than a conflict.
+        /// </summary>
+        private string? MergeTarget() =>
+            Repo.CheckedOutBranch() is { } into && into != State.TaskBranch && Repo.UnderWay() is null && (DraftRefusal() ?? Unauthorised()) is null
+                ? into
+                : null;
+
+        /// <summary>
+        /// Opens again a finished task of no plan whose held merge would conflict, so that the conflict is resolved.
+        /// False, with nothing recorded, for any other.
+        /// </summary>
+        public bool ReopenForConflict()
+        {
+            if (State is not { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Plan: null, Merge.Done: false })
+            {
+                return false;
+            }
+
+            try
+            {
+                // A branch moved since the approval holds work that was not approved, which the merge refuses.
+                if (MergeTarget() is not { } into || Repo.ResolveBranch(State.TaskBranch!) != State.Head
+                    || Repo.Conflicts(State.Head!, Repo.ResolveBranch(into)) is not { Count: > 0 })
+                {
+                    return false;
+                }
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
+            {
+                // The merge stays held, with why.
+                return false;
+            }
+
+            Append(new MergeReopened());
+            return true;
+        }
+
+        /// <summary>
+        /// Where the work of a task about to end approved conflicts with the branch it is to be merged into, its
+        /// plan's or the one the repository is on: merges that branch into the task's with the marks left and has an
+        /// author run again, or escalates the task saying why it cannot. A conflict in the plan's document alone
+        /// salon merges by itself, where it can write the document. False where there is no conflict, and the task
+        /// may end.
         /// </summary>
         private bool TakeInConflict()
         {
             string? branch;
-            string? document;
+            string? document = null;
+            var ofPlan = false;
             try
             {
-                var plan = Plan?.State();
-                (branch, document) = (plan?.Branch, plan?.Document);
+                if (Plan is { } log)
+                {
+                    var plan = log.State();
+                    (ofPlan, branch, document) = (true, plan.Branch, plan.Document);
+                }
+                else
+                {
+                    branch = MergeTarget();
+                }
             }
-            catch (Exception e) when (e is IOException or JsonException)
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException or JsonException)
             {
-                // The merge reads the same log, and says why it was not made.
+                // The merge reads the same, and says why it was not made.
                 return false;
             }
 
@@ -1908,7 +2043,8 @@ public sealed class Driver
                 var at = Repo.ResolveBranch(branch);
                 if (Repo.Conflicts(head, at) is not { } conflicts)
                 {
-                    return Escalates($"git could not say whether its work conflicts with {branch}. It needs git 2.38 or later, and a history shared with the branch.");
+                    // Of no plan, the merge is held and says so, as it did before the task could resolve anything.
+                    return ofPlan && Escalates($"git could not say whether its work conflicts with {branch}. It needs git 2.38 or later, and a history shared with the branch.");
                 }
 
                 if (conflicts.Count == 0)
@@ -1932,7 +2068,7 @@ public sealed class Driver
 
                 if (AuthorToResolve() is not { } author)
                 {
-                    return Unresolved("The last step of its workflow has no loop to an author, so no step can resolve them.");
+                    return Unresolved("The last step of its work has no loop to an author, so no step can resolve them.");
                 }
 
                 var theirs = conflicts.Where(path => path != document).ToList();
@@ -2074,8 +2210,17 @@ public sealed class Driver
         }
 
         // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
-        private string SentBackTo(string failed) =>
-            State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }) ? failed :workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+        private string SentBackTo(string failed)
+        {
+            if (State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }))
+            {
+                return failed;
+            }
+
+            // A finish that escalated at the last gate is sent back as from the work before it.
+            var from = State.FinishEscalated && failed == workflow.Steps[^1].Id ? LastOfTheWork : failed;
+            return workflow.Loops.FirstOrDefault(l => l.From == from)?.BackTo ?? failed;
+        }
 
         /// <summary>
         /// Where the steps run again from after the last author: its first check, or where it has none the step next
@@ -2090,17 +2235,19 @@ public sealed class Driver
         /// <summary>What a retry does of a task whose conflict was merged by hand and recorded, in words.</summary>
         private string AfterHandMerge()
         {
-            var last = workflow.Steps[^1].Id;
-            var back = SentBackTo(last);
+            var back = SentBackTo(LastOfTheWork);
             var noted = AuthorToResolve() is not null ? "goes back to the author" : $"runs {back} again";
             return FirstAfterAuthors() is { } first
                 ? $"A retry with no note then runs {first} and any step after it, and no author; a retry with a note {noted}."
                 : $"A retry then {noted}.";
         }
 
-        /// <summary>The author the last step's loop goes back to; null where there is none.</summary>
+        /// <summary>The last step that works on the task: a gate after it only asks about what it left.</summary>
+        private string LastOfTheWork => (workflow.Steps.LastOrDefault(s => s.Kind != StepKind.HumanGate) ?? workflow.Steps[^1]).Id;
+
+        /// <summary>The author the loop from <see cref="LastOfTheWork"/> goes back to; null where there is none.</summary>
         private Step? AuthorToResolve() =>
-            workflow.Loops.FirstOrDefault(l => l.From == workflow.Steps[^1].Id) is { } loop
+            workflow.Loops.FirstOrDefault(l => l.From == LastOfTheWork) is { } loop
                 ? workflow.Steps.FirstOrDefault(s => s.Id == loop.BackTo && s.Kind == StepKind.Author)
                 : null;
 
@@ -2186,7 +2333,7 @@ public sealed class Driver
             string? held = null;
             try
             {
-                log.Append(driver._time, plan =>
+                log.AppendAfterLanding(Repo, driver._time, driver.Posts, plan =>
                 {
                     into = plan.Branch;
                     if (plan is not { Approved: true, Branch: { } branch, Document: { } document })
@@ -2284,7 +2431,7 @@ public sealed class Driver
                     }
 
                     return null;
-                });
+                }, why => (into, held) = (log.State().Branch, why));
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
@@ -2300,12 +2447,11 @@ public sealed class Driver
         /// </summary>
         private PlanDocumentChange? PlanDocumentIn(WorkingCopy worktree)
         {
-            if ((Addresses.Parse(State.Plan) ?? State.PlanSteps.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null)?.Plan) is not { } plan)
+            if (PlanStepTool.Built(State) is not var (plan, letters))
             {
                 return null;
             }
 
-            IReadOnlyCollection<string> letters = [.. State.PlanSteps.Select(Addresses.ParseStep).Where(s => s?.Plan == plan).Select(s => s!.Value.Letter)];
             return new(plan, letters, Addresses.Parse(State.Address),
                 path => Repo.ReadFileAt(State.BaseCommit!, path),
                 path => Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null);
@@ -2330,6 +2476,11 @@ public sealed class Driver
                 Repo.RemoveWorkingCopy(worktree.Folder);
             }
         }
+
+        /// <summary>The task's merge into its plan's branch has checks of that branch still to run.</summary>
+        public bool PlanBranchUnchecked =>
+            Plan is { } log && State.Merge is { Commit: { } commit } && !Checked(log, commit)
+            && workflow.Steps.Any(s => s.Kind == StepKind.Check && s.Checks.Count > 0);
 
         /// <summary>
         /// Runs the checks of the task's workflow on the plan's branch as the task's merge left it, once, and
@@ -2950,11 +3101,14 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
-                budget: () => State.Budget,
+                budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),
                 definition: SpecialistDrafting.Is(workflow) ? () => CheckDefinition(worktree, head) : null);
+            var board = step.Kind == StepKind.Author ? new StepBoard(driver.DataFolder, config, Repo, driver._sourceControl, driver._time) : null;
+            tools.Board = board;
+            tools.Posted = State.BoardPosts.GetValueOrDefault((step.Id, action.Attempt));
             var capabilities = provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -2964,10 +3118,10 @@ public sealed class Driver
             var noAnswer = true;
             try
             {
-                endpoint =tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
-                    ? driver._toolServer?.Register(tools)
+                endpoint = tools.Names.Count > 0 && ToolTransport.Serves(capabilities, driver._toolServer is not null)
+                    ? driver._toolServer!.Register(tools)
                     : null;
-                IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
+                IReadOnlyList<string> offered = ToolTransport.Carries(capabilities, endpoint is not null) ? tools.Names : [];
                 var request = new StepRequest
                 {
                     TaskId = taskId,
@@ -2979,7 +3133,8 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
-                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since),
+                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
+                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id))),
                     Model = model,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,
@@ -3204,12 +3359,12 @@ public sealed class Driver
         }
 
         /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>
-        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since)
+        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board)
         {
             var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
             // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
             var state = authority is null ? State : State with { Territory = null };
-            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since);
+            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board);
             return authority is null ? prompt : $"{prompt}\n\n{authority.Told()}";
         }
 

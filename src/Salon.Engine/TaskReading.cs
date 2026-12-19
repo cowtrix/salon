@@ -42,7 +42,7 @@ internal static partial class TaskReading
         }
     }
 
-    private static SalonSetupException Refusal(string directory, string taskId, string file, string fault)
+    public static SalonSetupException Refusal(string directory, string taskId, string file, string fault)
     {
         var cannot = $"and this build cannot read its {file}: {fault.TrimEnd('.')}.";
         return new SalonSetupException(SetupError.TaskUnreadable, WrittenBy(directory) is { } build
@@ -53,11 +53,23 @@ internal static partial class TaskReading
     /// <summary>The build of the last attempt the log tells of, or else the one that started the task. Null where neither names a commit.</summary>
     private static (string Named, string Commit)? WrittenBy(string directory)
     {
-        var named = new EventStore(Path.Combine(directory, "events.jsonl")).ReadFrom(0).Events
-            .OfType<StepStarted>().LastOrDefault(s => s.BuildVersion.Length > 0)?.BuildVersion ?? StartedBy(directory);
+        var named = LastAttemptBy(directory) ?? StartedBy(directory);
 
         // The files are not to be trusted to hold a commit, and what is named here is offered as a command.
         return named is not null && Build().Match(named) is { Success: true } match ? (named, match.Groups[1].Value) : null;
+    }
+
+    private static string? LastAttemptBy(string directory)
+    {
+        try
+        {
+            return new EventStore(Path.Combine(directory, "events.jsonl")).ReadFrom(0).Events
+                .OfType<StepStarted>().LastOrDefault(s => s.BuildVersion.Length > 0)?.BuildVersion;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static string? StartedBy(string directory)

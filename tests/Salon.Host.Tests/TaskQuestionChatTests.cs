@@ -100,7 +100,7 @@ public sealed class TaskQuestionChatTests : IDisposable
         var number = await StartAsync();
         Feed(out var tasks);
         var inner = new Recording();
-        var commands = new FreshCommands(inner, tasks, new WorkflowFeed(tasks, inner), moves: null);
+        var commands = new FreshCommands(inner, tasks, new WorkflowFeed(tasks, inner), moves: null, desk: null);
 
         await commands.AnswerAsync(Node, $"q{number}", null, "The team.");
         await commands.AnswerAsync(Node, $"q{number}", "b", null);

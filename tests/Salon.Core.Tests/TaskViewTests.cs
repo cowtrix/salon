@@ -117,6 +117,18 @@ public class TaskViewTests
 
     private static StepStatus[] Statuses(TaskView view) => [.. view.Steps.Select(s => s.Status)];
 
+    // The task has used 120 tokens. A log from before expected costs records none.
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(100L, 20L)]
+    [InlineData(120L, null)]
+    public void A_task_is_past_its_expected_cost_only_where_it_has_one_and_has_used_more(long? expected, long? past)
+    {
+        var view = ViewOf([Started with { ExpectedCost = expected }, .. ToTheGate[1..8]]);
+
+        Assert.Equal((expected, past), (view.ExpectedCost, view.PastExpectedCost));
+    }
+
     [Fact]
     public void A_task_stopped_mid_step_shows_that_step_running_with_what_it_has_said_and_done()
     {

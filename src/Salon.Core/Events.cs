@@ -59,7 +59,9 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
 [JsonDerivedType(typeof(Merged), "merged")]
+[JsonDerivedType(typeof(SquashMade), "squashMade")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
+[JsonDerivedType(typeof(MergeReopened), "mergeReopened")]
 [JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
 [JsonDerivedType(typeof(ConflictBegun), "conflictBegun")]
 [JsonDerivedType(typeof(UpToDateHeld), "upToDateHeld")]
@@ -108,6 +110,13 @@ public sealed record TaskStarted : TaskEvent
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
 
+    /// <summary>
+    /// What the task of an approved plan was expected to cost as it started, in weighted tokens. It is never worked
+    /// out again. Null where it has none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExpectedCost { get; init; }
+
     /// <summary>The provider the task runs on. Empty in a log from before it was recorded.</summary>
     public string Provider { get; init; } = "";
 
@@ -138,6 +147,10 @@ public sealed record TaskStarted : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RewrittenDocument { get; init; }
+
+    /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. Null for none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Reshapes { get; init; }
 
     /// <summary>Why the catalogue's file could not be committed as the task was given its addresses. Null where there was nothing to report.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -704,6 +717,13 @@ public sealed record BudgetExceeded : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Specialist { get; init; }
+
+    /// <summary>
+    /// Set when the task reached the bound of its step, twice what it was expected to cost and what has been added
+    /// to that. <see cref="Budget"/> is then that bound.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Step { get; init; }
 }
 
 /// <summary>
@@ -762,7 +782,21 @@ public sealed record Merged : TaskEvent
 {
     public required string Into { get; init; }
 
-    /// <summary>The commit <see cref="Into"/> was at once it held the task's branch.</summary>
+    /// <summary>The commit <see cref="Into"/> was at once it held the task's work.</summary>
+    public required string Commit { get; init; }
+
+    /// <summary>The work is in <see cref="Commit"/> as one commit of its own, and the task's branch is not behind it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Squashed { get; init; }
+}
+
+/// <summary>
+/// Salon made the one commit that holds the task's work, and is about to move <see cref="Into"/> to it. Written
+/// first because no ancestry shows a squash that was cut off before <see cref="Merged"/> was recorded.
+/// </summary>
+public sealed record SquashMade : TaskEvent
+{
+    public required string Into { get; init; }
     public required string Commit { get; init; }
 }
 
@@ -773,6 +807,12 @@ public sealed record MergeHeld : TaskEvent
     public string? Into { get; init; }
     public required string Reason { get; init; }
 }
+
+/// <summary>
+/// The approved task of no plan conflicts with the branch it was to be merged into, so it is no longer finished: it
+/// goes on to resolve the conflict, or to escalate. The person's approval stands until it escalates.
+/// </summary>
+public sealed record MergeReopened : TaskEvent;
 
 /// <summary>
 /// The task was brought up to the commit the repository was on, or for a task of a plan the plan's branch: when

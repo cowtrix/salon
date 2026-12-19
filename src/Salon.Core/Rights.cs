@@ -43,6 +43,12 @@ public static class Rights
     /// <summary>Say what got in the step's way, with <see cref="ReportFriction.Tool"/>.</summary>
     public const string SayFriction = "friction";
 
+    /// <summary>
+    /// Read and post on the project board, with <see cref="BoardTools.All"/>. Every author holds it and no other step
+    /// does, as a reviewer shares no board with the author it judges. Nothing grants it.
+    /// </summary>
+    public const string Board = "board";
+
     /// <summary>Read pages of the web, from the hosts the repository offers. Offered by <c>rights</c> in salon.json.</summary>
     public const string WebRead = "web-read";
 
@@ -65,6 +71,7 @@ public static class Rights
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
         new(SendFindings, "Report the findings of a step, and an author's verdict."),
         new(SayFriction, "Say what got in the step's way."),
+        new(Board, "Read the project board, post on it and withdraw a post of the step's own."),
     ];
 
     /// <summary>
@@ -248,6 +255,11 @@ public static class Rights
             held.Add(SayFriction);
         }
 
+        if (step.Kind == StepKind.Author)
+        {
+            held.Add(Board);
+        }
+
         return held;
     }
 
@@ -300,6 +312,9 @@ public static class Rights
                     break;
                 case SayFriction:
                     tools.Add(ReportFriction.Tool);
+                    break;
+                case Board:
+                    tools.AddRange(BoardTools.All);
                     break;
             }
         }
