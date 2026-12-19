@@ -177,7 +177,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   In first-tier command tests exercise both example invocations, a conflict
   and a refusal. Check that a subsequent ordinary selection is unchanged, no
   task or approval appears and no provider or check runs during preview.
-- [ ] [[f]] {after e} **Record the limits of preview.** Update
+- [x] [[f]] {after e; by SAL-TK-626} **Record the limits of preview.** Update
   `docs/salon/manual/architecture.md` with the comparison boundary and the
   design with the actual default comparison, any gaps and the inputs a later
   plan would need to retain. Separate facts about definitions from the authority
