@@ -253,6 +253,9 @@ public sealed record TaskState
     /// <summary>The latest conflict, with its plan's branch or the one it is merged into, that the task set out to resolve; null when it has had none.</summary>
     public ConflictBegun? Conflict { get; init; }
 
+    /// <summary>The resolution of <see cref="Conflict"/> is still what is under way: the task has not since reached a gate or its end.</summary>
+    public bool ResolvingConflict { get; init; }
+
     /// <summary>How many times, over its whole life, the task has set out to resolve its own conflict.</summary>
     public int ConflictsBegun { get; init; }
 
@@ -425,6 +428,7 @@ public sealed record TaskState
                 Phase = StepPhase.InProgress,
                 Outcome = TaskOutcome.AwaitingGate,
                 WaitsOn = null,
+                ResolvingConflict = false,
             },
             GateDecided x => x.Approved
                 ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running, WaitsOn = null, ApprovedGate = x.StepId }
@@ -475,6 +479,7 @@ public sealed record TaskState
                 // One written at the gate says nothing of the resolution.
                 SummaryRecorded = false,
                 Conflict = x,
+                ResolvingConflict = true,
                 ConflictsBegun = ConflictsBegun + 1,
                 ConflictMarked = ConflictMarked.Union(x.Marked),
             },
@@ -483,7 +488,7 @@ public sealed record TaskState
             BudgetRaised x => this with { Budget = StepStop ? Budget : Budget + x.Tokens, StepBound = StepStop ? StepBound + x.Tokens : StepBound, StepStop = false, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
             // A summary written before the task was declined does not say so, and is committed where nothing merges it.
             Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false },
-            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null },
+            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             Merged x => this with { Merge = new MergeStanding(x.Into, x.Commit, null) },

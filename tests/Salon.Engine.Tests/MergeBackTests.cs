@@ -373,6 +373,34 @@ public class MergeBackTests
     }
 
     [Fact]
+    public async Task A_resolution_that_fails_its_check_until_the_loop_is_used_up_escalates_naming_the_file()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task, _) = await ReviewedAtGate(repo, Passing, Writes("src/ok.txt", "broken, both ways"));
+        CommitFile(repo, "src/ok.txt", "pass, their way\n", "the other ok.txt");
+
+        var escalated = await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.Equal(TaskOutcome.Escalated, escalated.Outcome);
+        Assert.Contains("src/ok.txt", repo.Events(task.TaskId).OfType<Escalated>().Single().Reason);
+    }
+
+    [Fact]
+    public async Task Work_sent_back_after_a_conflict_was_resolved_does_not_escalate_blaming_the_conflict()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task, _) = await ReviewedAtGate(repo, Passing, Writes("src/other.txt", "other"));
+        CommitFile(repo, "src/ok.txt", "pass, their way\n", "the other ok.txt");
+        await driver.DecideAsync(task.TaskId, approve: true);
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, both ways")))).RetryAsync(task.TaskId);
+
+        var sentBack = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "broken")))).SendBackAsync(task.TaskId, "Something else.");
+
+        Assert.Equal(TaskOutcome.Escalated, sentBack.Outcome);
+        Assert.DoesNotContain("src/ok.txt", repo.Events(task.TaskId).OfType<Escalated>().Last().Reason);
+    }
+
+    [Fact]
     public async Task Resuming_an_approved_task_whose_merge_was_held_tries_it_again()
     {
         using var repo = RepoWithIgnoreRules();

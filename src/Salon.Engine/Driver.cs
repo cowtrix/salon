@@ -724,16 +724,20 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
             }
 
-            Driving?.Invoke(taskId, task.Directory);
-
             // Settling merges a task whose outcome it has just committed; anything else is tried here.
             if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
             {
                 task.MergeBack();
             }
 
-            // Where the merge is held for a conflict, the loop goes on to resolve it.
             _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+
+            // Announced only where there is more to run: a caller handed this off otherwise hears how the merge ended.
+            if (task.ReopenForConflict() || task.PlanBranchUnchecked)
+            {
+                Driving?.Invoke(taskId, task.Directory);
+            }
+
             return await task.LoopAsync(cancellationToken);
         });
     }
@@ -1562,7 +1566,7 @@ public sealed class Driver
                         break;
                     case Escalate escalate:
                         // A task of no plan has nothing else that says what it was resolving.
-                        var resolving = State is { Plan: null, Conflict: { } met }
+                        var resolving = State is { Plan: null, ResolvingConflict: true, Conflict: { } met }
                             ? $" This was while resolving its conflict with {met.With} in {string.Join(", ", met.Files)}."
                             : "";
                         Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason + resolving });
@@ -1961,7 +1965,7 @@ public sealed class Driver
         /// Opens again a finished task of no plan whose held merge would conflict, so that the conflict is resolved.
         /// False, with nothing recorded, for any other.
         /// </summary>
-        private bool ReopenForConflict()
+        public bool ReopenForConflict()
         {
             if (State is not { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Plan: null, Merge.Done: false })
             {
@@ -2487,6 +2491,11 @@ public sealed class Driver
                 Repo.RemoveWorkingCopy(worktree.Folder);
             }
         }
+
+        /// <summary>The task's merge into its plan's branch has checks of that branch still to run.</summary>
+        public bool PlanBranchUnchecked =>
+            Plan is { } log && State.Merge is { Commit: { } commit } && !Checked(log, commit)
+            && workflow.Steps.Any(s => s.Kind == StepKind.Check && s.Checks.Count > 0);
 
         /// <summary>
         /// Runs the checks of the task's workflow on the plan's branch as the task's merge left it, once, and

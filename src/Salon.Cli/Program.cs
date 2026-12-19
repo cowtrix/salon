@@ -122,12 +122,12 @@ public sealed class Program
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
-        task, resume, retry, decide, budget and answer return once a process of their own has the task in hand, and the task
-        goes on when the shell is closed. They print the task's id; salon serve shows how it stands, and what drives it writes
-        to driver.out in the task folder. Where such a command drives no task, as retry --after, an answer that leaves the
-        task waiting, and decide revise for a task merged into its plan's branch do, it returns when it has done its work,
-        with what it said and the exit code it has with --wait.
-        --wait, given first or last to one of the six, keeps it in the shell until the task stops.
+        task, resume, retry, decide, budget, answer and merge return once a process of their own has the task in hand, and the
+        task goes on when the shell is closed. They print the task's id; salon serve shows how it stands, and what drives it
+        writes to driver.out in the task folder. Where such a command drives no task, as retry --after, an answer that leaves
+        the task waiting, a merge that meets no conflict, and decide revise for a task merged into its plan's branch do, it
+        returns when it has done its work, with what it said and the exit code it has with --wait.
+        --wait, given first or last to one of the seven, keeps it in the shell until the task stops.
         Exit codes: 0 done, or without --wait the task is in hand; 1 the command or the workflow is not valid; 2 the task is
         escalated; 3 its budget stopped it; 4 refused, or salon could not be set up to do it; 5 the provider's usage limit
         stopped it. Without --wait, how a task that was in hand ends is not in the exit code.
@@ -375,7 +375,7 @@ public sealed class Program
     private const string Wait = "--wait";
 
     /// <summary>The commands that may drive a task, and so are handed to a process of their own unless told to wait.</summary>
-    private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..];
+    private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer" or "merge", ..];
 
     /// <summary>A command that may drive a task without the --wait given first or last; null where none was given to one.</summary>
     private static string[]? WithoutWait(string[] args) => args switch

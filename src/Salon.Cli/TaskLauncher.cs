@@ -363,7 +363,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             _ when note.Length > 0 => [Detached, "retry", taskId, "--note", note],
             _ => [Detached, "retry", taskId],
         };
-        return (await LaunchAsync(arguments)).Outcome;
+        // A merge that drives nothing is done where it merged, and where it was held again, which the task's log says.
+        return (await LaunchAsync(arguments, ends: what == Intervention.Merge ? [Program.Ok, Program.SetupFailed] : null)).Outcome;
     }
 
     /// <summary>
@@ -485,12 +486,13 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 }
 
                 await process.WaitForExitAsync(limit.Token);
-                if (ends?.Contains(process.ExitCode) == true)
+                var said = (await error).Trim();
+                // A command that failed says why on its error output; one that only ended otherwise than well does not.
+                if (ends?.Contains(process.ExitCode) == true && (process.ExitCode != Program.SetupFailed || said.Length == 0))
                 {
                     return (new CommandOutcome(true, ""), true);
                 }
 
-                var said = (await error).Trim();
                 return (new CommandOutcome(false, said.Length > 0 ? said : SaidNothing(process.ExitCode)), true);
             }
             catch (OperationCanceledException)
