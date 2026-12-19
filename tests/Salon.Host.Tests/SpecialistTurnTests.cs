@@ -219,7 +219,7 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
-    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), tasks: null, turns: () => _commands);
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), tasks: null, turns: () => _commands, TestEngine.Of<PauseMovesFactory>(_repo.Source));
 
     [Fact]
     public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()

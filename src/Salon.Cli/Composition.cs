@@ -116,6 +116,7 @@ internal static class Composition
             services.GetRequiredService<PlanCheckFactory>(),
             services.GetRequiredService<TaskEvals>(),
             services.GetRequiredService<PausesMaker>(),
+            services.GetRequiredService<PauseMovesFactory>(),
             services.GetRequiredService<ProgramRegistrations>()));
 
     /// <summary>

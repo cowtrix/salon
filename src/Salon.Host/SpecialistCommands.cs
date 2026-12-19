@@ -9,7 +9,7 @@ namespace Salon.Host;
 /// <param name="tasks">Starts the drafting task of a promotion; null where the server starts none.</param>
 /// <param name="turns">Gives a Specialist its turn again; null where the server gives none.</param>
 public sealed class SpecialistCommands(
-    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns) : ISpecialistCommands
+    IRepositorySource repositories, ISourceControl sourceControl, string dataFolder, TimeProvider time, SpendingLimitFactory spending, Func<ITaskCommands?>? tasks, Func<IPlanCommands?>? turns, PauseMovesFactory moves) : ISpecialistCommands
 {
     public async Task<CommandOutcome> RetryTurnAsync(string repository, string specialist)
     {
@@ -155,11 +155,36 @@ public sealed class SpecialistCommands(
         }
     });
 
-    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
-        Said(controls.Pause(opened, specialist), moved => $"{moved} is paused. Its tasks stop at their next safe point."));
+    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => PausingAsync(repository, specialist,
+        (pausing, node) => Task.FromResult(pausing.Pause(node)));
 
-    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
-        Said(controls.Resume(opened, specialist), moved => $"{moved} is resumed."));
+    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => PausingAsync(repository, specialist,
+        (pausing, node) => pausing.ResumeAsync(node, async task =>
+        {
+            if (turns?.Invoke() is not { } resuming)
+            {
+                return (false, "this server cannot resume a task.");
+            }
+
+            var outcome = await resuming.ResumeTaskAsync(repository, task);
+            return (outcome.Done, outcome.Message);
+        }));
+
+    private Task<CommandOutcome> PausingAsync(string repository, string specialist, Func<PauseMoves, PauseNode, Task<PauseMove>> move) => Task.Run(async () =>
+    {
+        try
+        {
+            var (_, opened) = Open(repository);
+            var made = await move(moves.For(dataFolder, opened, repository), PauseNode.Specialist(specialist));
+            return made.Refusal is { } why
+                ? new CommandOutcome(false, why)
+                : new CommandOutcome(!made.Failed, string.Join(' ', made.Lines));
+        }
+        catch (Exception e)
+        {
+            return new CommandOutcome(false, e.Message);
+        }
+    });
 
     public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
         Said(controls.Archive(opened, specialist), moved => $"{moved} is archived."));

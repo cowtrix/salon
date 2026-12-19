@@ -52,7 +52,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.InterveneAsync(taskId, Intervention.Resume, "", 0)
+            ? launcher.ResumeKeepingPauseAsync(taskId)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<bool> EndTaskAsync(string repository, string taskId, string reason) =>

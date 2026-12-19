@@ -265,6 +265,24 @@ public sealed class PauseHoldTests : IDisposable
     }
 
     [Fact]
+    public async Task A_paused_owner_is_given_its_turn_once_after_salon_resumes_it()
+    {
+        var (paused, output) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "pause", "owner", One.ToString());
+        Assert.True(paused == Program.Ok, output);
+        var server = Server();
+        await server.RunOnceAsync();
+        await server.RunOnceAsync();
+        Assert.DoesNotContain("owner", _commands.Made);
+
+        var (resumed, said) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, "resume", "owner", One.ToString());
+        Assert.True(resumed == Program.Ok, said);
+        await server.RunOnceAsync();
+        await server.RunOnceAsync();
+
+        Assert.Single(_commands.Made, "owner");
+    }
+
+    [Fact]
     public async Task A_stalled_task_and_one_whose_limit_reset_are_resumed_once_after_resume()
     {
         Task("stalled", One.ToString());

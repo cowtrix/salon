@@ -60,9 +60,36 @@ continues the task from its log.
 `salon task`, and so a dispatch, is refused while a pause holds the new task: of the
 repository, of its plan or of the Specialist dispatching it. The refusal names what is paused.
 
+`salon pause <target>` and `salon resume <target>` take as `<target>`:
+
+- a task's id or address;
+- a plan's address;
+- a Specialist's name;
+- `repository`, the one you are in;
+- `desk`, that repository's Desk;
+- `owner <plan address>`, a plan's owner.
+
+A target that names nothing, a finished task, a plan that is not approved, is finished or is
+declined, and a word that names two things, such as a Specialist called `desk`, are refused. So is
+either command while `pauses.json` cannot be read.
+
+`pause` records the pause, so that nothing new starts under it, then records as paused each task
+under it that no process is driving though it should be running. A task being driven stops at its
+next safe point, and the command names it. A task that waits on you is left as it is. Pausing the
+Desk or an owner touches no task.
+
+`resume` is refused while something above the target is paused, and then lifts nothing. Otherwise
+it lifts the target's own pause and no other, and starts a process of its own for each task under
+it that is paused or stalled and that nothing else holds. A task paused by itself stays paused,
+and a stalled task that waits on you stays stalled. Each task is held to the usual budget and
+limits; one that cannot be resumed is named, and the others go on. Pausing and resuming a
+Specialist on the page does the same.
+
 A paused task stops before its next agent step or check step, shows Paused and keeps its branch
 and worktree. `salon resume <task-id>` lifts the task's own pause and drives it on; where its
-plan, the repository or its Specialist is paused, it is refused and says which. A gate's
+plan, the repository or its Specialist is paused, it is refused and says which. Only your resume
+of that task lifts its own pause: a resume by the server, by a Specialist's dispatch or of
+something above the task does not (salon gives those `--keep-pause`). A gate's
 approval still merges. A retry, a send back, an answer or an added budget is recorded, and the
 next step runs after the resume. A paused task can be declined, and must be before it is
 archived.
@@ -75,7 +102,8 @@ salon retry <task-id> [--note <text>]                         after an escalatio
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
-salon resume <task-id>                                        a paused task, a task nothing is driving, or one stopped at the limit
+salon pause <target>                                          holds what the target names (below)
+salon resume <target>                                         lifts that pause; given a task: a paused task, a task nothing is driving, or one stopped at the limit
 salon merge <task-id>                                         an approved task whose branch was not merged
 salon answer <task-id> <question> <text>                      a planning task's question, by its number: answers it, or follows it up
 salon answer <task-id> <question> --option <letter> [<text>]  takes an option of choices not yet answered
