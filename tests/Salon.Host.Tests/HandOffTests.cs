@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
 using Salon.Core;
@@ -64,6 +65,37 @@ public class HandOffTests
 
         Assert.Contains(launch.Repo.Events("away"), e => e is GateOpened);
         HeldTask.WaitFor(() => launch.DriverOutput("away").Contains("task away: AwaitingGate"), "the driver to say how the task stands");
+    }
+
+    // Only the bytes a started `salon` puts in a pipe show the encoding; a command run inside a test writes to a string.
+    [Fact]
+    public async Task What_salon_writes_to_a_pipe_is_UTF_8_on_both_streams()
+    {
+        using var launch = new LaunchRepo();
+        ScriptIn(launch.Repo, Script(Passing));
+        var strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
+
+        async Task<(string Output, string Error)> Started(params string[] arguments)
+        {
+            var info = new ProcessStartInfo("dotnet") { WorkingDirectory = launch.Repo.Root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var argument in (string[])[HeldTask.Cli, .. arguments])
+            {
+                info.ArgumentList.Add(argument);
+            }
+
+            using var salon = Process.Start(info)!;
+            using var output = new MemoryStream();
+            using var error = new MemoryStream();
+            await System.Threading.Tasks.Task.WhenAll(
+                salon.StandardOutput.BaseStream.CopyToAsync(output), salon.StandardError.BaseStream.CopyToAsync(error)).WaitAsync(TimeSpan.FromSeconds(60));
+            await salon.WaitForExitAsync();
+            return (strict.GetString(output.ToArray()), strict.GetString(error.ToArray()));
+        }
+
+        await Started(["--wait", .. Task("direct", ".git/fake-script.json", "piped")]);
+
+        Assert.Contains(" · ", (await Started("status", "piped")).Output);
+        Assert.Contains("é·→", (await Started("status", "é·→")).Error);
     }
 
     [Fact]

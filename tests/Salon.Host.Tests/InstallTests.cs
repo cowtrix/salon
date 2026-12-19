@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -422,6 +423,27 @@ public sealed class LauncherTests : IDisposable
         Assert.Equal(4, exitCode);
         Assert.Contains("No version of salon is in use", output);
         Assert.Contains("-- install", output);
+    }
+
+    // The launcher's own words are in no other program, and only its pipe shows their bytes.
+    [Fact]
+    public async Task What_the_launcher_writes_to_a_pipe_is_UTF_8()
+    {
+        var home = Path.Combine(_home, "é·→");
+        var info = new ProcessStartInfo(Path.Combine(Commands.BuildOutput("src", "Salon.Launcher"), Launcher))
+        {
+            WorkingDirectory = _home,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        info.Environment["SALON_HOME"] = home;
+
+        using var launcher = Process.Start(info)!;
+        using var error = new MemoryStream();
+        await launcher.StandardError.BaseStream.CopyToAsync(error);
+        await launcher.WaitForExitAsync();
+
+        Assert.Contains(home, new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(error.ToArray()));
     }
 
     [Fact]
