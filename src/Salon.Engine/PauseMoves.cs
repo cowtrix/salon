@@ -349,6 +349,9 @@ public sealed class PauseMoves(
         return new(null, lines, failed);
     }
 
+    /// <summary><see cref="Abort"/> as asked from the server's page, which runs in the server and must not end it.</summary>
+    public PauseMove AbortInServer(PauseNode node) => Abort(node, Environment.ProcessId);
+
     /// <summary>
     /// Ends the process holding a folder, and what an earlier abort of it left running, and keeps what runs still.
     /// </summary>

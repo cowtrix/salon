@@ -326,6 +326,22 @@ public class RepositoryPageTests : BunitContext
     }
 
     [Fact]
+    public void A_pause_that_arrives_while_the_column_is_open_changes_what_its_toolbar_offers()
+    {
+        WithCommands();
+        Services.AddSingleton<IPauseCommands>(new RecordingPauses());
+        var page = OpenSelected();
+        Assert.Equal(["Pause", "Abort"], Offered());
+
+        _feed.Repositories = [new(Other, OtherPath) { Paused = [PauseNode.Repository] }];
+        _feed.Publish();
+
+        page.WaitForAssertion(() => Assert.Equal(["Resume", "Abort"], Offered()));
+
+        IEnumerable<string> Offered() => page.FindAll("aside.column button").Select(b => b.TextContent).Where(t => t is "Pause" or "Resume" or "Abort");
+    }
+
+    [Fact]
     public void A_host_that_offers_no_commands_gets_the_folder_and_no_buttons()
     {
         var page = OpenSelected();

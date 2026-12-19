@@ -197,6 +197,8 @@
         @if (tooled)
         {
             <Toolbar @key="@($"toolbar {node.Id}")" Task="task" Folder="@(folder?.Path ?? node.Repository ?? "")" Message="@message" OnMessage="Session.Talk"
+                     Repository="@(node.Kind == NodeKind.Repository ? node.Id : node.Repository)"
+                     Subject="@(node.Kind == NodeKind.Repository ? PauseSubject.Repository : node.Kind == NodeKind.Desk ? PauseSubject.Desk : null)"
                      FullWidth="@(node.Kind == NodeKind.Task && task is not null ? Format.Address(task) : null)" />
         }
 

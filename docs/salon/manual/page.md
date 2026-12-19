@@ -68,8 +68,9 @@
     from what was accepted (field, what was accepted, what holds now); that already holds
     here. The list is kept in the activation (`SpecialistActivation.Withdrawn`) while
     something else waits, and goes when the person accepts or declines or nothing waits.
-  - *Moves.* Pause, Resume, Rescan and Archive are always drawn. One that is unavailable is
-    disabled with its reason beside it, and what is running is named.
+  - *Moves.* Pause, Resume, Abort, Rescan and Archive are always drawn. One that is unavailable is
+    disabled with its reason beside it, and what is running is named. While the repository is
+    paused Resume is unavailable and names it. Abort asks again in a dialog.
   - *Archive* opens a dialog (`role="dialog"`, named for the Specialist) that names it and what
     runs. Cancel and Escape close it and change nothing. A refusal at confirmation, because
     work began after it was opened, stays in the dialog.
@@ -292,7 +293,7 @@
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
   under the title, the same in the column and on the task page. The Desk and a repository
-  have one that offers Message. The main act is first and is the one prominent button; the
+  have one that offers Message, Pause, Resume and Abort, the Desk's for the Desk alone. The main act is first and is the one prominent button; the
   act that ends the thing is last and apart. Banners say what is so and hold no buttons.
   Which acts a state offers is `Acts.cs`, kept apart from the drawing,
   `Components/Toolbar.razor`. A note's field appears after its act is pressed. Decline asks
@@ -311,6 +312,11 @@
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+- **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
+  A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
+  offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume
+  is withheld and its tip names the parent. Abort asks again. A plan with an owner also has
+  Resume owner, where the owner is paused or held, and under "More", Pause owner and Abort owner.
 - **A plan's move is answered below the toolbar,** on the plan and on the step it was made
   from, and the answer stays with the plan while something else is selected. A verdict
   alone takes the status's colour. Approving gives the steps, the weighted budget and the

@@ -612,6 +612,7 @@ public sealed class Program
             .AddSingleton<ITaskCommands>(world)
             .AddSingleton<IPlanMoves>(world)
             .AddSingleton<ISpecialistCommands>(world)
+            .AddSingleton<IPauseCommands>(world)
             .AddSingleton<IFolders>(world)
             .AddSingleton<IFrictionFeed>(world)
             .AddSingleton<IUnchangedPassFeed>(world)

@@ -1,5 +1,6 @@
 @namespace Salon.UI.World
 @inject OptionalParts Parts
+@inject ITaskFeed Feed
 
 @* The person's moves on one Specialist, made by the server and never offered to an agent. The reasons a move is unavailable stand beside its control. No conversation is held here: that is the command bar's. *@
 @if (Parts.Specialists is { } commands)
@@ -85,7 +86,9 @@
             <h3>Moves</h3>
             <ul class="specialist-moves">
                 @MoveRow("Pause", state.Pause, () => RunAsync(commands.PauseAsync))
-                @MoveRow("Resume", state.Resume, () => RunAsync(commands.ResumeAsync))
+                @MoveRow("Resume", ParentHolds ?? state.Resume, () => RunAsync(commands.ResumeAsync))
+                @* The command aborts a paused Specialist again, to end what could not be ended. *@
+                @MoveRow("Abort", standing.Paused ? null : state.Pause, OpenAbort)
                 @MoveRow("Rescan", state.Rescan, () => RunAsync(commands.RescanAsync))
                 @MoveRow("Archive", state.Archive, OpenArchive)
             </ul>
@@ -185,6 +188,20 @@
         }
     </section>
 
+    @if (_aborting)
+    {
+        <div class="modal-backdrop" @onkeydown="OnKey" @onclick="CloseAbort">
+            <div class="modal" role="dialog" aria-modal="true" aria-label="@($"Abort {Name}")" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
+                <h2>Abort @Name?</h2>
+                <p>@Name is paused, and what runs now is ended.</p>
+                <div class="modal-foot">
+                    <button type="button" @onclick="CloseAbort">Cancel</button>
+                    <button type="button" class="danger" disabled="@_busy" @onclick="() => AbortAsync(commands)">Abort @Name</button>
+                </div>
+            </div>
+        </div>
+    }
+
     @if (_archiving)
     {
         <div class="modal-backdrop" @onkeydown="OnKey" @onclick="CloseArchive">
@@ -237,6 +254,27 @@
     /// <summary>Called after a move, so that what is drawn of the Specialist beside it is read again.</summary>
     [Parameter]
     public EventCallback OnMoved { get; set; }
+
+    private bool _aborting;
+
+    /// <summary>Why the command would refuse a resume of it: its repository is paused.</summary>
+    private string? ParentHolds => Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is { } found
+        ? PauseHolds.Of(PauseSubject.Specialist(Name), found.Paused.Contains).ResumeRefusal
+        : null;
+
+    private Task OpenAbort()
+    {
+        (_aborting, _focusDialog) = (true, true);
+        return Task.CompletedTask;
+    }
+
+    private void CloseAbort() => _aborting = false;
+
+    private Task AbortAsync(ISpecialistCommands commands)
+    {
+        _aborting = false;
+        return RunAsync(commands.AbortAsync);
+    }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -338,6 +376,7 @@
         if (key.Key == "Escape")
         {
             CloseArchive();
+            CloseAbort();
         }
     }
 

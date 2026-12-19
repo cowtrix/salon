@@ -156,36 +156,14 @@ public sealed class SpecialistCommands(
         }
     });
 
-    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => PausingAsync(repository, specialist,
-        (pausing, node) => Task.FromResult(pausing.Pause(node)));
+    // The column reads the Specialist again after a move of its own, and the feeds see what changes on disk.
+    private PauseCommands Pauses => new(repositories, sourceControl, dataFolder, turns, moves, () => { });
 
-    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => PausingAsync(repository, specialist,
-        (pausing, node) => pausing.ResumeAsync(node, async task =>
-        {
-            if (turns?.Invoke() is not { } resuming)
-            {
-                return (false, "this server cannot resume a task.");
-            }
+    public Task<CommandOutcome> PauseAsync(string repository, string specialist) => Pauses.PauseAsync(repository, PauseNode.Specialist(specialist));
 
-            var outcome = await resuming.ResumeTaskAsync(repository, task);
-            return (outcome.Done, outcome.Message);
-        }));
+    public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => Pauses.ResumeAsync(repository, PauseNode.Specialist(specialist));
 
-    private Task<CommandOutcome> PausingAsync(string repository, string specialist, Func<PauseMoves, PauseNode, Task<PauseMove>> move) => Task.Run(async () =>
-    {
-        try
-        {
-            var (_, opened) = Open(repository);
-            var made = await move(moves.For(dataFolder, opened, repository), PauseNode.Specialist(specialist));
-            return made.Refusal is { } why
-                ? new CommandOutcome(false, why)
-                : new CommandOutcome(!made.Failed, string.Join(' ', made.Lines));
-        }
-        catch (Exception e)
-        {
-            return new CommandOutcome(false, e.Message);
-        }
-    });
+    public Task<CommandOutcome> AbortAsync(string repository, string specialist) => Pauses.AbortAsync(repository, PauseNode.Specialist(specialist));
 
     public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => MoveAsync(repository, (controls, opened) =>
         Said(controls.Archive(opened, specialist), moved => $"{moved} is archived."));
