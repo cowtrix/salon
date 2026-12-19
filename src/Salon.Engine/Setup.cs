@@ -160,4 +160,40 @@ public static class Templates
     /// <summary>A built-in name, or a path to a workflow file.</summary>
     public static Workflow Resolve(string nameOrPath) =>
         Names.Contains(nameOrPath) ? Load(nameOrPath) : SalonJson.ParseWorkflow(File.ReadAllText(nameOrPath));
+
+    /// <summary>
+    /// What a workflow id names now: this build's built-in of that name, and every file of the repository's workflows
+    /// that gives itself that id. A file that cannot be read is left out, its id being unknown.
+    /// </summary>
+    public static IReadOnlyList<WorkflowToday> Today(string repositoryRoot, string workflowId, string stepId)
+    {
+        var found = new List<WorkflowToday>();
+        if (Names.Contains(workflowId))
+        {
+            found.Add(new(workflowId, TodaysInput.Build, Load(workflowId).FindStep(stepId)));
+        }
+
+        var folder = Path.Combine(repositoryRoot, "docs", "salon", "workflows");
+        if (!Directory.Exists(folder))
+        {
+            return found;
+        }
+
+        foreach (var file in Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        {
+            try
+            {
+                var workflow = SalonJson.ParseWorkflow(File.ReadAllText(file));
+                if (workflow.Id == workflowId)
+                {
+                    found.Add(new($"docs/salon/workflows/{Path.GetFileName(file)}", TodaysInput.Repository, workflow.FindStep(stepId)));
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+            {
+            }
+        }
+
+        return found;
+    }
 }

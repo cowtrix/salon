@@ -57,26 +57,6 @@ public sealed record TaskOptions
     public string? Version { get; init; }
 }
 
-public sealed record TaskInfo
-{
-    public IReadOnlyList<string> OtherProviders { get; init; } = [];
-    public required string TaskId { get; init; }
-    public required string WorkflowId { get; init; }
-    public required string TaskBranch { get; init; }
-    public string ProviderName { get; init; } = "";
-    public IReadOnlyDictionary<string, string> ProviderOptions { get; init; } = new Dictionary<string, string>();
-
-    /// <summary>The build of salon that started the task; null in tasks from before this was recorded.</summary>
-    public string? Version { get; init; }
-
-    /// <summary>The task's address; null in tasks from before addresses were given.</summary>
-    public string? Address { get; init; }
-
-    /// <summary>The address of the plan the task writes; null for a task not of the <c>plan</c> workflow.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? WritesPlan { get; init; }
-}
-
 internal static class TaskInfoJson
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -87,7 +67,8 @@ internal static class TaskInfoJson
 
     public static string Write(TaskInfo info) => JsonSerializer.Serialize(info, Options);
 
-    public static TaskInfo Read(string json) => JsonSerializer.Deserialize<TaskInfo>(json, Options)!;
+    public static TaskInfo Read(string json) =>
+        JsonSerializer.Deserialize<TaskInfo>(json, Options) ?? throw new JsonException("The task document is empty.");
 }
 
 public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskDirectory, string TaskBranch)
@@ -1080,19 +1061,6 @@ public sealed class Driver
         }
     }
 
-    /// <summary>The changed paths a step may not keep: outside its write scope, or protected whatever the scope says.</summary>
-    /// <param name="territory">What the task's plan lets its tasks write, which is a writing step's scope (<see cref="Step.WithinTerritory"/>); null for a task that has no plan.</param>
-    /// <param name="document">The task's plan's document, which an author keeps changed only as <see cref="TaskPlanChanges"/> allows; null for a task that has no plan.</param>
-    internal static IReadOnlyList<string> OutsideScope(Step step, IReadOnlyList<string> protectedPaths, IEnumerable<string> changedPaths, IReadOnlyList<string>? territory = null, PlanDocumentChange? document = null)
-    {
-        var scope = step.WithinTerritory(territory).WriteScope;
-        return changedPaths
-            .Where(path => document is not null && document.Holds(path)
-                ? scope.Count == 0 || document.Refusals(path).Count > 0
-                : !Globs.MatchesAny(scope, path) || Policy.IsProtected(protectedPaths, path))
-            .ToList();
-    }
-
     /// <summary>
     /// Whether salon may put the paths a step may not keep back and keep the rest of its work. Not where one is
     /// protected, nor for a step that may write nothing, whose verdict would be on files it had changed, nor for the
@@ -1437,21 +1405,12 @@ public sealed class Driver
                 ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, _protectedPaths, Plan?.State().Document)
                 : null;
 
-        /// <summary><see cref="OutsideScope"/> for this task: a delegated one is held to every bound on it together.</summary>
-        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document)
-        {
-            if (State.Specialist is not { } specialist)
-            {
-                return OutsideScope(step, _protectedPaths, changedPaths, State.Territory, document);
-            }
-
-            var changed = changedPaths.ToList();
-            var (authority, _) = driver.Delegation(specialist, State.Territory, _protectedPaths);
-            var beyondStep = OutsideScope(step, _protectedPaths, changed, territory: null, document);
-            return changed
-                .Where(path => beyondStep.Contains(path) || (document?.Holds(path) != true && authority?.Within(path) != true))
-                .ToList();
-        }
+        /// <summary><see cref="WriteDecision.Outside"/> for this task, under its grant as it stands now.</summary>
+        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document) =>
+            WriteDecision.Outside(
+                step, _protectedPaths, changedPaths, State.Territory, State.Specialist is not null,
+                State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null,
+                document);
 
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 
@@ -2488,12 +2447,11 @@ public sealed class Driver
         /// </summary>
         private PlanDocumentChange? PlanDocumentIn(WorkingCopy worktree)
         {
-            if ((Addresses.Parse(State.Plan) ?? State.PlanSteps.Select(Addresses.ParseStep).FirstOrDefault(s => s is not null)?.Plan) is not { } plan)
+            if (PlanStepTool.Built(State) is not var (plan, letters))
             {
                 return null;
             }
 
-            IReadOnlyCollection<string> letters = [.. State.PlanSteps.Select(Addresses.ParseStep).Where(s => s?.Plan == plan).Select(s => s!.Value.Letter)];
             return new(plan, letters, Addresses.Parse(State.Address),
                 path => Repo.ReadFileAt(State.BaseCommit!, path),
                 path => Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null);
@@ -3160,10 +3118,10 @@ public sealed class Driver
             var noAnswer = true;
             try
             {
-                endpoint =tools.Names.Count > 0 && capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer)
-                    ? driver._toolServer?.Register(tools)
+                endpoint = tools.Names.Count > 0 && ToolTransport.Serves(capabilities, driver._toolServer is not null)
+                    ? driver._toolServer!.Register(tools)
                     : null;
-                IReadOnlyList<string> offered = endpoint is not null || capabilities.HasFlag(ProviderCapabilities.CallsTools) ? tools.Names : [];
+                IReadOnlyList<string> offered = ToolTransport.Carries(capabilities, endpoint is not null) ? tools.Names : [];
                 var request = new StepRequest
                 {
                     TaskId = taskId,

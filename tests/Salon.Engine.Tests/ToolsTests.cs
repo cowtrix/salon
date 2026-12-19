@@ -538,7 +538,7 @@ public class ToolsTests
         var (repository, copy) = repo.AddCopy();
         var tools = new StepTools(
             config, step, 1, copy, repository, TimeSpan.FromMinutes(1),
-            paths => Driver.OutsideScope(step, Policy.ProtectedPaths(config), paths),
+            paths => WriteDecision.OutsideScope(step, Policy.ProtectedPaths(config), paths),
             e =>
             {
                 lock (log)

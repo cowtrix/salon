@@ -87,6 +87,51 @@ plan finish` then move a checked-out branch up and never merge into it.
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
 [evals.md](evals.md).
 
+## Explaining a step
+
+```
+salon explain <task-id> <step-id> [--attempt <number>] [--role]
+```
+
+It says why a task's step was there and what it could do. It takes the task's id or its address.
+Without `--attempt` it shows the attempt the log started last. It only reads: it starts no
+provider, check, server or working copy, takes no lock and writes nothing.
+
+The output begins with the step's purpose: what kind of step it is, its place in the workflow,
+what it judges or checks, and for a gate who decides. Then come three parts:
+
+- **Recorded**: what the task's `workflow.json` and `events.jsonl` hold, each fact with its source.
+  Every start of the attempt is shown in log order, with the calls, refusals and changed files
+  of that start. A start with no finish is marked unfinished.
+- **Under today's rules**: what this build and this repository's settings say now, each with what
+  it came from. It does not say what held when the step ran. The list of files refused today is
+  not the driver's whole decision, and it says where it leaves something out.
+- **Unknown**: what no record holds, and what could not be read today.
+
+`--role` adds the role text saved with the step. Where the step saved none, it says the role is
+unavailable. Task text, prompts, call arguments, reasons for refusals, results, environment values
+and credentials are never printed.
+
+When `salon.json` cannot be read, the saved facts are still shown. The protected paths are then
+this build's own, and the tools that only the settings can turn on are shown as undecided.
+
+```
+salon explain 20261219-0441-reviewed review
+salon explain SAL-TK-12 implement --attempt 1
+salon explain SAL-TK-12 implement --role
+```
+
+| It refuses | Why |
+|---|---|
+| a task that is not found | no task has that id or address. A task with no `task.json` is found by its id only |
+| a step | the workflow has no step of that id |
+| `--attempt 0` or less | attempts are numbered from 1 |
+| an attempt with no start | the log holds no start of that attempt |
+| `--attempt` on a gate | a gate has openings and decisions, not attempts |
+| a record it cannot read | `workflow.json` or `events.jsonl` is missing or broken. The message names the task and the file |
+
+A refusal ends with exit code 4. An option it does not know ends with exit code 1.
+
 ## What a command waits for
 
 `task`, `resume`, `retry`, `decide`, `budget` and `answer` return once a process of their own has
