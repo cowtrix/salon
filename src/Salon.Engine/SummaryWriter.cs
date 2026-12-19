@@ -141,7 +141,7 @@ public static class SummaryWriter
             recorded = log[i] switch
             {
                 SummaryRecorded => i,
-                GateSentBack or GivenUp => -1,
+                GateSentBack or GivenUp or ConflictBegun or MergeReopened => -1,
                 _ => recorded,
             };
         }

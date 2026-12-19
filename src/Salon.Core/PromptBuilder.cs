@@ -148,10 +148,11 @@ public static class PromptBuilder
             if (state.Conflict is { } conflict && conflict.StepId == step.Id)
             {
                 // The plan's document is salon's to write, so it is named only where there is nothing else to name.
-                sb.Append("\n## A conflict with the plan's branch\n\n").Append(Texts.Fill("step-conflict", new Dictionary<string, string>
+                sb.Append($"\n## {ConflictHeading(state, conflict)}\n\n").Append(Texts.Fill("step-conflict", new Dictionary<string, string>
                 {
                     ["branch"] = conflict.With,
-                    ["plan"] = state.Plan!,
+                    ["described"] = state.Plan is { } of ? $"the branch of plan `{of}`" : "the branch your work is to be merged into",
+                    ["other"] = state.Plan is null ? $"`{conflict.With}`" : "the plan's branch",
                     ["files"] = Listed(conflict.Marked.Count > 0 ? conflict.Marked : conflict.Files),
                 })).Append('\n');
             }
@@ -210,7 +211,7 @@ public static class PromptBuilder
 
             if (state.Conflict is { } merged)
             {
-                sb.Append("\n## A conflict with the plan's branch\n\n").Append(Texts.Fill("review-conflict", new Dictionary<string, string>
+                sb.Append($"\n## {ConflictHeading(state, merged)}\n\n").Append(Texts.Fill("review-conflict", new Dictionary<string, string>
                 {
                     ["branch"] = merged.With,
                     ["files"] = Listed(merged.Files),
@@ -668,6 +669,9 @@ public static class PromptBuilder
 
     /// <summary>The date where the record was made: <paramref name="at"/> keeps that machine's offset and is converted to no other.</summary>
     private static string Date(DateTimeOffset at) => at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string ConflictHeading(TaskState state, ConflictBegun conflict) =>
+        state.Plan is null ? $"A conflict with `{conflict.With}`" : "A conflict with the plan's branch";
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ");
 

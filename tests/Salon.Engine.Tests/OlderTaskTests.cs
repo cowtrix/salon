@@ -81,6 +81,7 @@ public class OlderTaskTests
             (typeof(OutcomeRecorded), """{"type":"outcomeRecorded"}"""),
             (typeof(Merged), """{"type":"merged","into":"main","commit":"1"}"""),
             (typeof(MergeHeld), """{"type":"mergeHeld","reason":"r"}"""),
+             (typeof(MergeReopened), """{"type":"mergeReopened"}"""),
             (typeof(BroughtUpToDate), """{"type":"broughtUpToDate","base":"1","head":"2"}"""),
             (typeof(ConflictBegun), """{"type":"conflictBegun","stepId":"s","with":"b","base":"1","head":"2","files":[],"marked":[]}"""),
             (typeof(UpToDateHeld), """{"type":"upToDateHeld","reason":"r"}"""),

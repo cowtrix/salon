@@ -276,7 +276,7 @@ public sealed class Program
                 ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["decline", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
-                ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
+                ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is var code && code != Ok ? code : merged.Merge is { Done: true } ? Ok : SetupFailed,
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
                 ["answer", var taskId, var question, "--option", var option] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", option, withdraw: false),
                 ["answer", var taskId, var question, "--option", var option, var text] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, text, option, withdraw: false),
