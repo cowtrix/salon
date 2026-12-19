@@ -24,7 +24,7 @@
     var others = _feed is null ? null : OthersWaiting.Of(_feed, listener?.Id);
     var answering = !line.IsCommand && conversation is { Answering: true };
     var placeholder = question is not null ? "Question…" : listener is null ? "/ for commands" : "Message…";
-    var typed = Box;
+    var typed = Words;
     // With no one to talk to, the prompt itself names the stroke.
     var stroke = question is null && listener is not null && _text.Length == 0;
     var held = question is not null && (Sent.Waits(SentMoves.MessageTo(WorldView.DeskNodeId(question.About.Repository))) || Commands is null || string.IsNullOrWhiteSpace(question.Text));
@@ -104,7 +104,7 @@
                   aria-label="@(question is null ? $"A message to {name ?? "no one"}, or a command beginning with a stroke" : $"A question to the Desk of {question.About.Repository}")"
                   placeholder="@placeholder" autocomplete="off" spellcheck="false"
                   @attributes='Tip.On("Enter sends. Shift+Enter makes a new line.")' @ref="_box"
-                  @bind="Box" @bind:event="oninput" disabled="@(answering && question is null)"></textarea>
+                  @bind="Words" @bind:event="oninput" disabled="@(answering && question is null)"></textarea>
         @* Kept in place while something is typed, so that the box does not change width. *@
         @if (listener is not null && question is null)
         {
@@ -253,7 +253,7 @@
     private WorldView World => _feed?.World ?? Session.World;
 
     /// <summary>What is in the box: the question being composed, or the ordinary line, which a question leaves as it was.</summary>
-    private string Box
+    private string Words
     {
         get => Session.Questions.Composing?.Text ?? _text;
         set
