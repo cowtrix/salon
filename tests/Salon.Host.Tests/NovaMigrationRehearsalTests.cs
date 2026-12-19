@@ -60,7 +60,7 @@ public sealed class NovaMigrationRehearsalTests : IDisposable
         Directory.Delete(_outside, recursive: true);
     }
 
-    private SpecialistEvents Events => new(_data.Path);
+    private SpecialistEvents Events => new(_data.Path, TestEngine.Of<LandedWork>(_repo.Source));
 
     private ConversationState Specialist => ConversationHost.Read(SpecialistRoom.Folder(_data.Path, _listed.Key, Name));
 
@@ -212,7 +212,7 @@ public sealed class NovaMigrationRehearsalTests : IDisposable
     public async Task Archive_is_blocked_while_its_task_runs_and_a_gate_it_left_is_still_the_persons()
     {
         Activate();
-        var controls = new SpecialistControls(_data.Path, _listed.Key);
+        var controls = new SpecialistControls(_data.Path, _listed.Key, TestEngine.Of<LandedWork>(_repo.Source));
         SpecialistMove? blocked = null;
         var driver = Driving(Editing);
         driver.Probe = (point, _, _) =>

@@ -190,7 +190,7 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("src/outside.txt", Told);
     }
 
-    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), tasks: null, turns: () => _commands);
+    private SpecialistCommands PageMoves => new(new FixedRepositories(_listed), _repo.Source, _data.Path, TimeProvider.System, TestEngine.Of<SpendingLimitFactory>(_repo.Source), TestEngine.Of<LandedWork>(_repo.Source), tasks: null, turns: () => _commands);
 
     [Fact]
     public async Task The_page_retries_a_failed_turn_through_the_same_command_as_salon_specialist_retry()
@@ -321,7 +321,7 @@ public sealed class SpecialistTurnTests : IDisposable
         File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
         CommitOutside("src/outside.txt");
         var opened = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
-        new SpecialistEvents(_data.Path).Rescan(opened, Name);
+        new SpecialistEvents(_data.Path, TestEngine.Of<LandedWork>(_repo.Source)).Rescan(opened, Name);
 
         var shown = await Salon("specialist", "show", _listed.Key, Name);
 
@@ -431,7 +431,7 @@ public sealed class SpecialistTurnTests : IDisposable
         var empty = await Page.SendAsync(Node, "  ");
         var inactive = await Page.SendAsync(WorldView.SpecialistNodeId(_listed.Key, "no-such-one"), "hello");
         var opened = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
-        Assert.Null(new SpecialistControls(_data.Path, _listed.Key).Archive(opened, Name).Refusal);
+        Assert.Null(new SpecialistControls(_data.Path, _listed.Key, TestEngine.Of<LandedWork>(_repo.Source)).Archive(opened, Name).Refusal);
         var archived = await Page.SendAsync(Node, "hello");
 
         Assert.Equal((false, "Say something first."), (empty.Done, empty.Message));

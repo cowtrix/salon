@@ -28,6 +28,12 @@ internal sealed partial class SimulatedTestRepo
     /// <summary>Moves a branch to a commit with no check of where it was.</summary>
     public void MoveBranch(string branch, string commit) => _source.MoveBranch(Root, branch, commit);
 
+    public void NeverFastForwardOnMerge() => _source.NeverFastForwardOnMerge(Root);
+
+    public void DeleteTag(string name) => _source.DeleteTag(Root, name);
+
+    public string MessageOf(string commit) => _source.MessageOf(Root, commit);
+
     /// <summary>Deletes a branch, wherever it is at.</summary>
     public void DeleteBranch(string branch) => _repository.DeleteBranch(branch, _repository.ResolveBranch(branch));
 

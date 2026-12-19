@@ -9,7 +9,7 @@ namespace Salon.Engine;
 /// of another plan once the landing that carries it is, and a whole plan once its last landing is. The scheduler
 /// and the page read it the same way.
 /// </summary>
-public sealed class OutsideMet(TaskArchiveFactory archives)
+public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWork)
 {
     /// <summary>The text of another plan's document as a commit has it; null where the commit has none.</summary>
     public static string? TextAt(IRepository repository, string commit, Address plan) =>
@@ -25,6 +25,7 @@ public sealed class OutsideMet(TaskArchiveFactory archives)
     {
         try
         {
+            var isIn = landedWork.In(repository);
             if (after.Thing.Kind == Addresses.Plan)
             {
                 var other = new PlanLog(repository.MainRootFolder, after.Thing).State();
@@ -37,7 +38,7 @@ public sealed class OutsideMet(TaskArchiveFactory archives)
                 // A step done before its plan was approved was never a landing's to carry.
                 if (after.Letter is { } letter && other.Steps.Any(step => step.Letter == letter && step.Ticked))
                 {
-                    var done = other.Base is { } approvedAt && repository.IsAncestor(approvedAt, tip);
+                    var done = other.Base is { } approvedAt && isIn(approvedAt, tip);
                     unmetPlan |= !done;
                     return done;
                 }
@@ -47,12 +48,12 @@ public sealed class OutsideMet(TaskArchiveFactory archives)
 
                 // A human step no gate waits on is no landing's to carry: its tick, in a plan that has landed, is what holds it.
                 if (gate is null && after.Letter is { } own && document.Find(own) is { Ticked: true } ticked && HumanSteps.IsHuman(document, ticked)
-                    && other.Landed.Any(landed => repository.IsAncestor(landed.Commit, tip)))
+                    && other.Landed.Any(landed => isIn(landed.Commit, tip)))
                 {
                     return true;
                 }
 
-                var held = gate is not null && other.Landed.Any(landed => landed.Gate == gate.Letter && repository.IsAncestor(landed.Commit, tip));
+                var held = gate is not null && other.Landed.Any(landed => landed.Gate == gate.Letter && isIn(landed.Commit, tip));
                 unmetPlan |= !held;
                 return held;
             }
@@ -63,7 +64,7 @@ public sealed class OutsideMet(TaskArchiveFactory archives)
                 return false;
             }
 
-            return TaskState.Fold(read.Events).Merge?.Commit is { } commit && repository.IsAncestor(commit, tip);
+            return TaskState.Fold(read.Events).Merge?.Commit is { } commit && isIn(commit, tip);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException or JsonException)
         {

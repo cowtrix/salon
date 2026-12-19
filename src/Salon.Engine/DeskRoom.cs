@@ -18,6 +18,7 @@ public sealed class DeskRoom
     private readonly CatalogueFactory _catalogues;
     private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
+    private readonly LandedWork _landedWork;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly string _dataFolder;
@@ -27,8 +28,9 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, LandedWork landedWork, SalonConfig? config)
     {
+        _landedWork = landedWork;
         _time = time;
         _catalogues = catalogues;
         _spending = spending;
@@ -588,6 +590,7 @@ public sealed class DeskRoom
         {
             private Salon.SourceControl.IRepository? _repository;
             private string? _head;
+            private Func<string, string, bool>? _isIn;
             private bool _failed;
 
             public Desk.LastCommitCheck Check(TaskView task)
@@ -607,7 +610,8 @@ public sealed class DeskRoom
                     _repository ??= SourceRepositories.Open(room._sourceControl, room._archive.Root);
                     _head ??= _repository.Head();
                     _repository.Describe(commit); // throws when the commit is not there: then it is unknown, not "not in"
-                    return _repository.IsAncestor(commit, _head) ? Desk.LastCommitCheck.In : Desk.LastCommitCheck.NotIn;
+                    _isIn ??= room._landedWork.In(_repository);
+                    return _isIn(commit, _head) ? Desk.LastCommitCheck.In : Desk.LastCommitCheck.NotIn;
                 }
                 catch (Salon.SourceControl.SourceControlException)
                 {

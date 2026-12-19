@@ -232,6 +232,34 @@ public sealed class DelegatedAuthorityTests : IDisposable
     }
 
     [Fact]
+    public async Task Work_landed_at_an_earlier_squashed_gate_does_not_refuse_the_next_gate()
+    {
+        Define(Broad);
+        _repo.ConfigureUserName("test");
+        _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after a; gate} Land more.\n");
+        _repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        await DelegateInPlan("src/ok.txt", "src/more.txt");
+        var ticked = _repo.Show("tst/pl-1", Document).Replace("- [ ] [[b]]", "- [x] [[b]]");
+        var stretch = _repo.MakeCommit("tst/pl-1", new Dictionary<string, string?> { [Document] = ticked }, "gate b");
+        SquashedLanding.Of(_repo, One, "b", stretch);
+        Define(Narrow);
+
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, _repo.Source, new SimulatedChecks());
+        var noon = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        for (var turn = 0; turn < 3 && new PlanLog(_repo.Root, One).State().Landing is null; turn++)
+        {
+            scheduler.Next(noon);
+            await scheduler.CheckAsync(One);
+        }
+
+        var landed = PlanLandings.Approve(_repo.Source.Open(_repo.Root, new("test", "test@localhost")), One, TimeProvider.System, _repo.Source, Spending());
+
+        Assert.Null(landed.Held);
+        Assert.NotNull(landed.Commit);
+    }
+
+    [Fact]
     public async Task A_delegated_task_is_given_a_concept_address_only_where_it_may_write_a_concept()
     {
         Define(["docs/salon/manual/**"], "docs");
