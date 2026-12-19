@@ -592,6 +592,11 @@ public sealed class Driver
                 // Allowed before the reset too: the provider is the judge of that, and a step still refused stops here again.
                 task.Append(new ProviderLimitResumed { By = _repo.UserName() });
             }
+            else if (task.State is { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, OutcomeRecorded: true, Merge.Done: false })
+            {
+                // Tried again; where it still conflicts, the loop opens the task again to resolve that.
+                task.MergeBack();
+            }
 
             _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
             Driving?.Invoke(taskId, task.Directory);
@@ -725,16 +730,21 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no outcome on its branch yet, and is not merged without it.");
             }
 
-            Driving?.Invoke(taskId, task.Directory);
-
             // Settling merges a task whose outcome it has just committed; anything else is tried here.
             if (task.State.Merge is not { Done: true } && ReferenceEquals(task.State.Merge, tried))
             {
                 task.MergeBack();
             }
 
-            await task.CheckPlanBranchAsync(cancellationToken);
-            return task.Result();
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+
+            // Announced only where there is more to run: a caller handed this off otherwise hears how the merge ended.
+            if (task.ReopenForConflict() || task.PlanBranchUnchecked)
+            {
+                Driving?.Invoke(taskId, task.Directory);
+            }
+
+            return await task.LoopAsync(cancellationToken);
         });
     }
 
@@ -1568,13 +1578,18 @@ public sealed class Driver
                         Append(new LoopIteration { From = back.Loop.From, BackTo = back.Loop.BackTo, Count = back.Count });
                         break;
                     case Escalate escalate:
-                        Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason });
+                        // A task of no plan has nothing else that says what it was resolving.
+                        var resolving = State is { Plan: null, ResolvingConflict: true, Conflict: { } met }
+                            ? $" This was while resolving its conflict with {met.With} in {string.Join(", ", met.Files)}."
+                            : "";
+                        Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason + resolving });
                         break;
                     case StopForBudget stop:
                         Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
-                        Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
+                        // Of the work, not a gate after it: a retry is to go back to the author.
+                        Append(new Escalated { StepId = LastOfTheWork, Reason = marks });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when Unauthorised() is { } barred:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = barred });
@@ -1586,6 +1601,11 @@ public sealed class Driver
                         break;
                     default:
                         Settle();
+                        if (ReopenForConflict())
+                        {
+                            break;
+                        }
+
                         await TakingInAsync(() => CheckPlanBranchAsync(cancellationToken));
                         RemoveEmptyWorktreeFolders();
                         var result = Result();
@@ -1960,23 +1980,71 @@ public sealed class Driver
         private const int ConflictsResolved = 2;
 
         /// <summary>
-        /// Where the work of a task of a plan, about to end approved, conflicts with the plan's branch: merges that
-        /// branch into the task's with the marks left and has an author run again, or escalates the task saying why
-        /// it cannot. A conflict in the plan's document alone salon merges by itself, where it can write the
-        /// document. False where there is no conflict, and the task may end.
+        /// The branch the repository is on, where a task of no plan would be merged into it as things stand; null
+        /// where the merge would be held for another reason than a conflict.
+        /// </summary>
+        private string? MergeTarget() =>
+            Repo.CheckedOutBranch() is { } into && into != State.TaskBranch && Repo.UnderWay() is null && (DraftRefusal() ?? Unauthorised()) is null
+                ? into
+                : null;
+
+        /// <summary>
+        /// Opens again a finished task of no plan whose held merge would conflict, so that the conflict is resolved.
+        /// False, with nothing recorded, for any other.
+        /// </summary>
+        public bool ReopenForConflict()
+        {
+            if (State is not { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Plan: null, Merge.Done: false })
+            {
+                return false;
+            }
+
+            try
+            {
+                // A branch moved since the approval holds work that was not approved, which the merge refuses.
+                if (MergeTarget() is not { } into || Repo.ResolveBranch(State.TaskBranch!) != State.Head
+                    || Repo.Conflicts(State.Head!, Repo.ResolveBranch(into)) is not { Count: > 0 })
+                {
+                    return false;
+                }
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
+            {
+                // The merge stays held, with why.
+                return false;
+            }
+
+            Append(new MergeReopened());
+            return true;
+        }
+
+        /// <summary>
+        /// Where the work of a task about to end approved conflicts with the branch it is to be merged into, its
+        /// plan's or the one the repository is on: merges that branch into the task's with the marks left and has an
+        /// author run again, or escalates the task saying why it cannot. A conflict in the plan's document alone
+        /// salon merges by itself, where it can write the document. False where there is no conflict, and the task
+        /// may end.
         /// </summary>
         private bool TakeInConflict()
         {
             string? branch;
-            string? document;
+            string? document = null;
+            var ofPlan = false;
             try
             {
-                var plan = Plan?.State();
-                (branch, document) = (plan?.Branch, plan?.Document);
+                if (Plan is { } log)
+                {
+                    var plan = log.State();
+                    (ofPlan, branch, document) = (true, plan.Branch, plan.Document);
+                }
+                else
+                {
+                    branch = MergeTarget();
+                }
             }
-            catch (Exception e) when (e is IOException or JsonException)
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException or JsonException)
             {
-                // The merge reads the same log, and says why it was not made.
+                // The merge reads the same, and says why it was not made.
                 return false;
             }
 
@@ -2016,7 +2084,8 @@ public sealed class Driver
                 var at = Repo.ResolveBranch(branch);
                 if (Repo.Conflicts(head, at) is not { } conflicts)
                 {
-                    return Escalates($"git could not say whether its work conflicts with {branch}. It needs git 2.38 or later, and a history shared with the branch.");
+                    // Of no plan, the merge is held and says so, as it did before the task could resolve anything.
+                    return ofPlan && Escalates($"git could not say whether its work conflicts with {branch}. It needs git 2.38 or later, and a history shared with the branch.");
                 }
 
                 if (conflicts.Count == 0)
@@ -2040,7 +2109,7 @@ public sealed class Driver
 
                 if (AuthorToResolve() is not { } author)
                 {
-                    return Unresolved("The last step of its workflow has no loop to an author, so no step can resolve them.");
+                    return Unresolved("The last step of its work has no loop to an author, so no step can resolve them.");
                 }
 
                 var theirs = conflicts.Where(path => path != document).ToList();
@@ -2182,8 +2251,17 @@ public sealed class Driver
         }
 
         // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
-        private string SentBackTo(string failed) =>
-            State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }) ? failed :workflow.Loops.FirstOrDefault(l => l.From == failed)?.BackTo ?? failed;
+        private string SentBackTo(string failed)
+        {
+            if (State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }))
+            {
+                return failed;
+            }
+
+            // A finish that escalated at the last gate is sent back as from the work before it.
+            var from = State.FinishEscalated && failed == workflow.Steps[^1].Id ? LastOfTheWork : failed;
+            return workflow.Loops.FirstOrDefault(l => l.From == from)?.BackTo ?? failed;
+        }
 
         /// <summary>
         /// Where the steps run again from after the last author: its first check, or where it has none the step next
@@ -2198,17 +2276,19 @@ public sealed class Driver
         /// <summary>What a retry does of a task whose conflict was merged by hand and recorded, in words.</summary>
         private string AfterHandMerge()
         {
-            var last = workflow.Steps[^1].Id;
-            var back = SentBackTo(last);
+            var back = SentBackTo(LastOfTheWork);
             var noted = AuthorToResolve() is not null ? "goes back to the author" : $"runs {back} again";
             return FirstAfterAuthors() is { } first
                 ? $"A retry with no note then runs {first} and any step after it, and no author; a retry with a note {noted}."
                 : $"A retry then {noted}.";
         }
 
-        /// <summary>The author the last step's loop goes back to; null where there is none.</summary>
+        /// <summary>The last step that works on the task: a gate after it only asks about what it left.</summary>
+        private string LastOfTheWork => (workflow.Steps.LastOrDefault(s => s.Kind != StepKind.HumanGate) ?? workflow.Steps[^1]).Id;
+
+        /// <summary>The author the loop from <see cref="LastOfTheWork"/> goes back to; null where there is none.</summary>
         private Step? AuthorToResolve() =>
-            workflow.Loops.FirstOrDefault(l => l.From == workflow.Steps[^1].Id) is { } loop
+            workflow.Loops.FirstOrDefault(l => l.From == LastOfTheWork) is { } loop
                 ? workflow.Steps.FirstOrDefault(s => s.Id == loop.BackTo && s.Kind == StepKind.Author)
                 : null;
 
@@ -2438,6 +2518,11 @@ public sealed class Driver
                 Repo.RemoveWorkingCopy(worktree.Folder);
             }
         }
+
+        /// <summary>The task's merge into its plan's branch has checks of that branch still to run.</summary>
+        public bool PlanBranchUnchecked =>
+            Plan is { } log && State.Merge is { Commit: { } commit } && !Checked(log, commit)
+            && workflow.Steps.Any(s => s.Kind == StepKind.Check && s.Checks.Count > 0);
 
         /// <summary>
         /// Runs the checks of the task's workflow on the plan's branch as the task's merge left it, once, and

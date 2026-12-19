@@ -61,6 +61,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(Merged), "merged")]
 [JsonDerivedType(typeof(SquashMade), "squashMade")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
+[JsonDerivedType(typeof(MergeReopened), "mergeReopened")]
 [JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
 [JsonDerivedType(typeof(ConflictBegun), "conflictBegun")]
 [JsonDerivedType(typeof(UpToDateHeld), "upToDateHeld")]
@@ -806,6 +807,12 @@ public sealed record MergeHeld : TaskEvent
     public string? Into { get; init; }
     public required string Reason { get; init; }
 }
+
+/// <summary>
+/// The approved task of no plan conflicts with the branch it was to be merged into, so it is no longer finished: it
+/// goes on to resolve the conflict, or to escalate. The person's approval stands until it escalates.
+/// </summary>
+public sealed record MergeReopened : TaskEvent;
 
 /// <summary>
 /// The task was brought up to the commit the repository was on, or for a task of a plan the plan's branch: when

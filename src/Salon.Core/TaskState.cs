@@ -250,8 +250,17 @@ public sealed record TaskState
     /// <summary>Every note the task was retried with, in the order given. None is ever dropped: it may amend what the task asks.</summary>
     public ImmutableList<RetryNote> RetryNotes { get; init; } = [];
 
-    /// <summary>The latest conflict with its plan's branch that the task set out to resolve; null when it has had none.</summary>
+    /// <summary>
+    /// The gate the person approved the task at, while that approval stands: merging the branch the task goes to
+    /// into its work, to resolve a conflict, does not ask them again. Null once the task escalates.
+    /// </summary>
+    public string? ApprovedGate { get; init; }
+
+    /// <summary>The latest conflict, with its plan's branch or the one it is merged into, that the task set out to resolve; null when it has had none.</summary>
     public ConflictBegun? Conflict { get; init; }
+
+    /// <summary>The resolution of <see cref="Conflict"/> is still what is under way: the task has not since reached a gate or its end.</summary>
+    public bool ResolvingConflict { get; init; }
 
     /// <summary>How many times, over its whole life, the task has set out to resolve its own conflict.</summary>
     public int ConflictsBegun { get; init; }
@@ -417,7 +426,7 @@ public sealed record TaskState
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x), SkippedChecks = SkippedChecks.Remove(x.Name) },
             CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
             FilesPutBack x => this with { PutBack = PutBack.Add(x) },
-            Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false },
+            Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false, ApprovedGate = null },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
@@ -427,9 +436,10 @@ public sealed record TaskState
                 Phase = StepPhase.InProgress,
                 Outcome = TaskOutcome.AwaitingGate,
                 WaitsOn = null,
+                ResolvingConflict = false,
             },
             GateDecided x => x.Approved
-                ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running, WaitsOn = null }
+                ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running, WaitsOn = null, ApprovedGate = x.StepId }
                 : this with { CurrentStep = x.StepId, Phase = StepPhase.Failed, Outcome = TaskOutcome.Rejected, WaitsOn = null },
             GateSentBack x => this with
             {
@@ -474,7 +484,10 @@ public sealed record TaskState
                 TimeOuts = ImmutableDictionary<string, int>.Empty,
                 SentBackBy = null,
                 NotUpToDate = null,
+                // One written at the gate says nothing of the resolution.
+                SummaryRecorded = false,
                 Conflict = x,
+                ResolvingConflict = true,
                 ConflictsBegun = ConflictsBegun + 1,
                 ConflictMarked = ConflictMarked.Union(x.Marked),
             },
@@ -483,11 +496,12 @@ public sealed record TaskState
             BudgetRaised x => this with { Budget = StepStop ? Budget : Budget + x.Tokens, StepBound = StepStop ? StepBound + x.Tokens : StepBound, StepStop = false, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
             // A summary written before the task was declined does not say so, and is committed where nothing merges it.
             Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false },
-            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null },
+            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             Merged x => this with { Merge = new MergeStanding(x.Into, x.Commit, null) },
             MergeHeld x => this with { Merge = new MergeStanding(x.Into, null, x.Reason) },
+            MergeReopened => this with { Outcome = TaskOutcome.Running, Finished = false, Merge = null, SummaryRecorded = false, OutcomeRecorded = false },
             BranchTagged x => this with { Tag = x.Tag },
             _ => this,
         };

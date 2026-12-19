@@ -157,10 +157,11 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.False(overlapping.Refused, overlapping.Text);
 
         var landed = await Driving().DecideAsync(first, approve: true);
-        var held = await Driving().DecideAsync(second, approve: true);
+        await Driving().DecideAsync(second, approve: true);
 
         Assert.True(landed.Merge!.Done);
-        Assert.False(held.Merge!.Done);
+        // `direct` loops back to no author, so the task has nobody to resolve the conflict.
+        Assert.Contains("src/shared.txt", Assert.Single(_repo.Events(second).OfType<Escalated>()).Reason);
     }
 
     private SpecialistControls Controls() => new(_data.Path, Key, TestEngine.Of<LandedWork>(_repo.Source));
