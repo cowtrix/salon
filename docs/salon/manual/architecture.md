@@ -133,6 +133,14 @@ against the check's time limit.
 
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
 
+## How a task lands
+
+`landAs` in `salon.json` says how an approved task of no plan reaches the repository's branch:
+`merge`, which is what it is where not given, or `squash`, as one commit (SAL-CN-2). Any other
+value makes the settings invalid. It is read when the task lands, not when it starts. The log
+records a squash commit before the branch moves to it, so a landing that was cut off is recorded
+as merged when it is tried again, and is not made twice.
+
 ## Project state
 
 What salon knows about a project is under `docs/salon/`; `docs/salon/README.md` says what each

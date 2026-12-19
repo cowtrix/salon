@@ -11,7 +11,7 @@ public sealed class SpecialistActivationException(string message) : Exception(me
 /// confirmed by the person before <see cref="Archive"/> is called; not calling it changes nothing.
 /// </summary>
 /// <param name="repositoryKey">The repository's key on the machine's list, by which its conversations are kept.</param>
-public sealed class SpecialistControls(string dataFolder, string repositoryKey)
+public sealed class SpecialistControls(string dataFolder, string repositoryKey, LandedWork landedWork)
 {
     private readonly SpecialistActivations _activations = new(dataFolder);
 
@@ -30,7 +30,7 @@ public sealed class SpecialistControls(string dataFolder, string repositoryKey)
         Move(repository, name, state => state.Archive, record => record with { Archived = true, Active = false });
 
     public (string? Refusal, SpecialistScan? Scan) Rescan(IRepository repository, string name) =>
-        Look(repository, name).Rescan is { } refusal ? (refusal, null) : (null, new SpecialistEvents(dataFolder).Rescan(repository, name));
+        Look(repository, name).Rescan is { } refusal ? (refusal, null) : (null, new SpecialistEvents(dataFolder, landedWork).Rescan(repository, name));
 
     private SpecialistMove Move(
         IRepository repository, string name, Func<SpecialistControlState, string?> refuse,

@@ -104,6 +104,17 @@ the approval stands while the server takes that in and runs the checks again, an
 lands without a second asking if they pass; a failure or a conflict withdraws the gate and
 the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made.
 
+With `"landAs": "squash"` in `salon.json`, read when the landing is made, a gate lands as one
+commit with one parent, the repository's branch's tip. Its line holds the gate's title and its
+body names the tasks it carries. The repository's branch gets no merge commit: it is only moved
+up to that commit. The plan's branch moves to the join (SAL-CN-9), and the stretch is tagged
+`salon/landed/sal/pl-1`. The plan's log records the stretch, the squash and the join before any
+branch moves. A landing cut off after the repository's branch moved is finished from that record
+before salon does anything else with the plan, declining it included, and it can no longer be
+withdrawn or reverted. A stretch already tagged is not tagged again.
+`salon plan done` and `salon plan finish` likewise only move a checked-out branch up. With `merge`
+or no `landAs`, a landing is as said above.
+
 Where the repository's branch is checked out and its folder holds uncommitted changes to files the
 landing also changes, git refuses the merge. Salon records that in the plan's log as
 `landingRefused`: the gate, git's reason in one line, and the files in the way (the folder's

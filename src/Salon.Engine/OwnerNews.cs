@@ -20,7 +20,8 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 /// <param name="repository">The repository's key on the machine's list.</param>
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
-    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets)
+    TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
+    LandedWork landedWork)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ISourceControl _sourceControl = sourceControl;
@@ -203,7 +204,7 @@ public sealed class OwnerNews(
         }
 
         _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-        var events = new SpecialistEvents(dataFolder);
+        var events = new SpecialistEvents(dataFolder, landedWork);
         foreach (var standing in new SpecialistActivations(dataFolder).Look(_repository))
         {
             try

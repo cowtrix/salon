@@ -220,6 +220,11 @@ public static class SalonJson
             throw new JsonException($"running must be 1 or more, and is {config.Running}.");
         }
 
+        if (config.LandAs is not (null or SalonConfig.Merge or SalonConfig.Squash))
+        {
+            throw new JsonException($"landAs must be \"{SalonConfig.Merge}\" or \"{SalonConfig.Squash}\", and is \"{config.LandAs}\".");
+        }
+
         if (config.Checks.ContainsKey(Plans.CheckName))
         {
             throw new JsonException($"checks may not define '{Plans.CheckName}': it is salon's own check of the plans.");
