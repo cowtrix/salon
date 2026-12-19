@@ -75,8 +75,9 @@ either command while `pauses.json` cannot be read.
 
 `pause` records the pause, so that nothing new starts under it, then records as paused each task
 under it that no process is driving though it should be running. A task being driven stops at its
-next safe point, and the command names it. A task that waits on you is left as it is. Pausing the
-Desk or an owner touches no task.
+next safe point, and the command names it. A task that waits on you is left as it is. One that
+cannot be recorded, as where its plan's log cannot be read, is named, and the others are still
+seen to. Pausing the Desk or an owner touches no task.
 
 `resume` is refused while something above the target is paused, and then lifts nothing. Otherwise
 it lifts the target's own pause and no other, and starts a process of its own for each task under

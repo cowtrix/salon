@@ -125,17 +125,19 @@ public sealed class PauseMovesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_task_is_paused_by_its_id_and_a_resume_that_is_not_the_persons_leaves_it_paused()
+    public async Task A_task_paused_by_itself_goes_on_at_the_persons_resume_and_at_no_other()
     {
         // A task the repository's pause stopped, which is then lifted: nothing drives it, and nothing holds it.
         var script = Path.Combine(_data.Path, "script.json");
-        File.WriteAllText(script, SimulatedTestRepo.Script(SimulatedTestRepo.Passing).ToJson());
+        // No check step, so that the resume in the test runs no process.
+        var attempts = SimulatedTestRepo.Script(CommandedRepo.Passing);
+        File.WriteAllText(script, attempts.ToJson());
         _repo.WriteConfig(SimulatedTestRepo.DefaultConfig with
         {
             Provider = "fake",
             ProviderOptions = new Dictionary<string, string> { ["script"] = script },
         });
-        var driver = _repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
+        var driver = _repo.DriverWithChecks(new FakeProvider(attempts));
         driver.Pauses = Pauses;
         driver.Probe = (point, step, _) =>
         {
@@ -146,7 +148,7 @@ public sealed class PauseMovesTests : IDisposable
 
             return false;
         };
-        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", ProviderName = "fake", ProviderOptions = new Dictionary<string, string> { ["script"] = script } });
+        await driver.StartAsync(CommandedRepo.Unchecked, new TaskOptions { TaskId = "t", ProviderName = "fake", ProviderOptions = new Dictionary<string, string> { ["script"] = script } });
         Pauses.Resume(Repository, PauseNode.Repository);
 
         var (paused, output) = await Salon("pause", "t");
@@ -160,6 +162,18 @@ public sealed class PauseMovesTests : IDisposable
         Assert.Contains("is paused", refusal);
         Assert.True(Paused(PauseSubject.Task("t", null, null)));
         Assert.DoesNotContain(_repo.Events("t"), e => e is TaskResumed);
+
+        var (went, said) = await Salon("resume", "t", "--wait");
+
+        Assert.True(went == 0, said);
+        Assert.False(Paused(PauseSubject.Task("t", null, null)));
+        Assert.Contains(_repo.Events("t"), e => e is TaskResumed);
+        Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(_repo.Events("t")).Outcome);
+
+        var (again, byAddress) = await Salon("pause", "TST-TK-1");
+
+        Assert.True(again == 0, byAddress);
+        Assert.True(Paused(PauseSubject.Task("t", null, null)));
     }
 
     [Theory]
@@ -258,6 +272,21 @@ public sealed class PauseMovesTests : IDisposable
         Assert.Contains("task unstartable: not resumed: It would not.", move.Lines);
         Assert.True(Paused(PauseSubject.Task("own", null, null)));
         Assert.False(Paused(PauseSubject.Plan("TST-PL-1")));
+    }
+
+    [Fact]
+    public async Task A_task_whose_plans_log_cannot_be_read_is_named_and_the_others_go_on()
+    {
+        Task("planned", ofPlan: true, Held);
+        Task("free", ofPlan: false, Held);
+        File.AppendAllText(new PlanLog(_repo.Root, new Address("TST", "PL", 1)).File, "not json\n");
+        Pauses.Pause(Repository, PauseNode.Repository);
+
+        var move = await Resume(PauseNode.Repository);
+
+        Assert.Equal(["free"], _started);
+        Assert.True(move.Failed);
+        Assert.Contains(move.Lines, l => l.StartsWith("task planned: not resumed:", StringComparison.Ordinal));
     }
 
     [Fact]

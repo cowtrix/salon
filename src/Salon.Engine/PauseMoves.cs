@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -118,6 +119,7 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
             lines.Add("The turn it is taking now runs to its end.");
         }
 
+        var failed = false;
         foreach (var (id, state) in Under(node))
         {
             if (state is not { Outcome: TaskOutcome.Running, WaitsOnAnswers: false })
@@ -125,14 +127,25 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
                 continue;
             }
 
-            if (Record(id) is { } line)
+            try
             {
-                lines.Add($"task {id}: {line}");
+                if (!SetAside(id, state) && Record(id) is { } line)
+                {
+                    lines.Add($"task {id}: {line}");
+                }
+            }
+            catch (Exception e) when (Unusable(e))
+            {
+                failed = true;
+                lines.Add($"task {id}: not recorded as paused: {e.Message}");
             }
         }
 
-        return new(null, lines);
+        return new(null, lines, failed);
     }
+
+    /// <summary>What goes wrong with one task's files, which keeps no other task from being seen to.</summary>
+    private static bool Unusable(Exception e) => e is IOException or UnauthorizedAccessException or JsonException or SalonSetupException;
 
     /// <summary>What became of a task under way: recorded as paused where no process drives it. Null where nothing is to be said.</summary>
     private string? Record(string id)
@@ -215,30 +228,35 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
         var failed = false;
         foreach (var (id, state) in Under(node))
         {
-            var stalled = state is { Outcome: TaskOutcome.Running, WaitsOnAnswers: false } && TaskLock.Driver(Folder(id)) is null;
-            if (state.Outcome != TaskOutcome.Paused && !stalled)
+            if (state.Outcome is not (TaskOutcome.Paused or TaskOutcome.Running))
             {
-                continue;
-            }
-
-            if (stalled && LeftStalled(state))
-            {
-                lines.Add($"task {id}: stalled, and waits on you as before.");
-                continue;
-            }
-
-            var held = pauses.Look(repository, PauseSubject.Task(id, state.Plan, state.Specialist));
-            if (held.Held)
-            {
-                lines.Add(held.Own
-                    ? $"task {id}: stays paused, as it was paused by itself."
-                    : $"task {id}: stays paused, held by {string.Join(" and ", held.Parents.Select(p => p.Describe()))}.");
                 continue;
             }
 
             (bool Done, string Message) started;
             try
             {
+                var stalled = state is { Outcome: TaskOutcome.Running, WaitsOnAnswers: false } && TaskLock.Driver(Folder(id)) is null;
+                if ((state.Outcome != TaskOutcome.Paused && !stalled) || SetAside(id, state))
+                {
+                    continue;
+                }
+
+                if (stalled && LeftStalled(state))
+                {
+                    lines.Add($"task {id}: stalled, and waits on you as before.");
+                    continue;
+                }
+
+                var held = pauses.Look(repository, PauseSubject.Task(id, state.Plan, state.Specialist));
+                if (held.Held)
+                {
+                    lines.Add(held.Own
+                        ? $"task {id}: stays paused, as it was paused by itself."
+                        : $"task {id}: stays paused, held by {string.Join(" and ", held.Parents.Select(p => p.Describe()))}.");
+                    continue;
+                }
+
                 started = await start(id);
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -253,7 +271,7 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
         return new(null, lines, failed);
     }
 
-    /// <summary>The tasks under a node that are not over. A Desk and an owner have none.</summary>
+    /// <summary>The tasks under a node whose logs do not say they are over. A Desk and an owner have none.</summary>
     private List<(string Id, TaskState State)> Under(PauseNode node)
     {
         var under = new List<(string, TaskState)>();
@@ -270,8 +288,7 @@ public sealed class PauseMoves(IRepository repository, string repositoryKey, str
                     PauseKind.Plan => state.Plan == node.Name,
                     PauseKind.Specialist => string.Equals(state.Specialist, node.Name, StringComparison.OrdinalIgnoreCase),
                     _ => true,
-                }
-                && !SetAside(id, state))
+                })
             {
                 under.Add((id, state));
             }

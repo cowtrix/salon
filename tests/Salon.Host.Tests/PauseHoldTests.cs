@@ -271,6 +271,7 @@ public sealed class PauseHoldTests : IDisposable
         Assert.True(paused == Program.Ok, output);
         var server = Server();
         await server.RunOnceAsync();
+        Task("failed", One.ToString(), new Escalated { StepId = "implement", Reason = "It failed." });
         await server.RunOnceAsync();
         Assert.DoesNotContain("owner", _commands.Made);
 
@@ -280,6 +281,7 @@ public sealed class PauseHoldTests : IDisposable
         await server.RunOnceAsync();
 
         Assert.Single(_commands.Made, "owner");
+        Assert.Single(Owners.Lines, l => l.From == ConversationState.Salon && l.Text.Contains("escalated", StringComparison.Ordinal));
     }
 
     [Fact]
