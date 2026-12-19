@@ -429,16 +429,21 @@
   (`NodeState.Pausing`). The tip names what holds it. A held task is not shown as stalled, out
   of budget or waiting to start, in the list or in its column, and one at a gate or escalated
   still shows what waits on you. A held repository or plan also shows "Pausing" while a turn
-  of an agent under it is open: under a repository its Desk, plan owners and Specialists,
-  under a plan its owner (`WorldView.PausingOverTurns`). A paused plan's column names no other
+  of an agent under it is running: under a repository its Desk, plan owners and Specialists,
+  under a plan its owner (`WorldView.PausingOverTurns`). A turn counts as running only while a
+  process gives it (`ConversationHost.Abandoned`): one whose process has ended leaves the
+  held agent, and what it is under, "Paused". A paused plan's column names no other
   wait, such as a free place; checks under way and what the plan stopped on stay
   (`PlanDoing.UnderPause`), and no step of it is shown as next; only a landing's own checks
   still name their gate. A plan's step or part under
   way whose every unfinished task is paused shows "Paused", or "Pausing" while one of them
   still runs; it is not said to have a pause of its own. A paused plan owner shows on the
   owner's mark, whose tip names what holds it, and in the plan's column, and does not pause
-  the plan or the repository, nor does a paused Desk. The Desk's pause holds no Specialist. A `pauses.json` that cannot be understood is reported with its
-  reason, under its repository's name and on the Desk's row, never shown as nothing paused.
+  the plan or the repository, nor does a paused Desk. The Desk's pause holds no Specialist. A `pauses.json` or `specialists.json`
+  that cannot be understood is reported with its reason, under its repository's name and on the
+  Desk's row, never shown as nothing paused. Tasks and plans go on being read, with the pauses
+  that can be; while `specialists.json` is damaged the Specialists shown are those last read,
+  none where the server started so.
   The page only reads pauses. The `paused` scene shows it.
 - **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
   skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`

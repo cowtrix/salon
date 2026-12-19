@@ -64,6 +64,21 @@ public sealed class PausesTests : IDisposable
 
     [Theory]
     [InlineData("not json")]
+    [InlineData("""{ "specialists": [ { "repository": "r" } ] }""")]
+    public void Damaged_activations_are_a_setup_error_and_still_hold_a_delegated_task(string kept)
+    {
+        File.WriteAllText(Path.Combine(_data, SpecialistActivations.FileName), kept);
+
+        var failed = Assert.Throws<SalonSetupException>(() => Look(PauseSubject.Task("t", plan: null, Name)));
+        var checks = TestEngine.Of<PauseChecksFactory>(_repo.Source).For(_data, _repo.Root);
+        var hold = checks.On(PauseSubject.Task("t", plan: null, Name));
+
+        Assert.Contains("Mend", failed.Message);
+        Assert.Equal(failed.Message, hold?.Why);
+    }
+
+    [Theory]
+    [InlineData("not json")]
     [InlineData("")]
     [InlineData("{}")]
     [InlineData("""{ "paused": [ { "repository": "r", "kind": "everything", "name": "" } ] }""")]

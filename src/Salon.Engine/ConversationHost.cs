@@ -26,6 +26,14 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
     public static ConversationState Read(string directory) => ConversationState.Fold(All(Store(directory)));
 
+    /// <summary>
+    /// Whether a turn is open that no process gives any longer, so that a pause does not wait for it. A process holds
+    /// the folder for as long as it gives a turn. Writes nothing and takes no lock.
+    /// </summary>
+    /// <param name="state">The conversation in <paramref name="directory"/>, as read.</param>
+    public static bool Abandoned(string directory, ConversationState state) =>
+        state.OpenTurn is not null && TaskLock.Driver(directory) is null;
+
     /// <summary>Records something said to the agent. It is answered by the next turn. Returns its number in the log.</summary>
     public long Say(ConversationSettings settings, string from, string text)
     {

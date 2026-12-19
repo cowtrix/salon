@@ -21,6 +21,12 @@ public interface IPauses
     /// <summary>Every node recorded as paused, but no Specialist, whose pause <see cref="Look"/> tells.</summary>
     IReadOnlyList<PauseNode> Recorded(IRepository repository);
 
+    /// <summary>
+    /// Those of the named Specialists that are paused. What keeps their pauses is read where none is named too, so
+    /// that damage to it is always told.
+    /// </summary>
+    IReadOnlyList<PauseNode> PausedSpecialists(IRepository repository, IEnumerable<string> names);
+
     /// <summary>Records a node's own pause. Returns whether it was not paused before.</summary>
     /// <exception cref="ArgumentException">The node is a Specialist.</exception>
     bool Pause(IRepository repository, PauseNode node);
@@ -138,9 +144,12 @@ public sealed class PauseFile(string dataFolder) : IPauses
         var here = Recorded(repository).ToHashSet();
         var activations = new SpecialistActivations(dataFolder);
         return PauseHolds.Of(subject, node => node.Kind == PauseKind.Specialist
-            ? activations.Look(repository, node.Name).Paused
+            ? activations.Paused(repository, [node.Name]).Count > 0
             : here.Contains(node));
     }
+
+    public IReadOnlyList<PauseNode> PausedSpecialists(IRepository repository, IEnumerable<string> names) =>
+        [.. new SpecialistActivations(dataFolder).Paused(repository, names).Select(PauseNode.Specialist)];
 
     public IReadOnlyList<PauseNode> Recorded(IRepository repository)
     {

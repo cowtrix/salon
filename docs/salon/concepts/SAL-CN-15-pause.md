@@ -42,5 +42,5 @@ A child is not resumed alone while a parent holds it: the resume is refused and 
 parent. A child paused by itself stays paused when its parent is resumed.
 
 A Specialist's pause is the Pause of its activation on this machine. The other pauses are
-kept in `pauses.json` in salon's data folder. A file there that cannot be understood is an
-error that says to mend it, and is never read as nothing paused.
+kept in `pauses.json` in salon's data folder. Where either file cannot be understood, that is
+an error that says to mend it, and is never read as nothing paused.

@@ -4,7 +4,7 @@
    It is drawn each time the plane is: a turn may begin or end with the world unchanged. *@
 @{
     var r = Place.R;
-    NodeState? paused = PausedBy is null ? null : Running ? NodeState.Pausing : NodeState.Paused;
+    NodeState? paused = PausedBy is null ? null : Running && !Abandoned ? NodeState.Pausing : NodeState.Paused;
     var running = Running && paused is null;
     var spoken = $"{Name}{(running ? ", running" : "")}{(paused is { } said ? $", {WorldSession.StateName(said)}, {PausedBy}" : "")}{(Asks ? ", waiting on you" : "")}";
     var state = PlaneIcons.Sign(paused ?? (Running ? NodeState.Running : Asks ? NodeState.AwaitingHuman : NodeState.Waiting)).Name;
@@ -55,6 +55,10 @@
     /// <summary>Whether the owner is taking a turn.</summary>
     [Parameter]
     public bool Running { get; set; }
+
+    /// <summary>Whether no process gives that turn any longer, so a pause does not wait for it.</summary>
+    [Parameter]
+    public bool Abandoned { get; set; }
 
     /// <summary>Whether something of the owner's or the plan's waits on the person.</summary>
     [Parameter]

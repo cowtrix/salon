@@ -88,6 +88,7 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
             picture = picture with
             {
                 Turning = state.OpenTurn is not null,
+                Abandoned = ConversationHost.Abandoned(folder, state),
                 Problem = state.OpenTurn is null && state.LastProblem is { } problem ? SpecialistTurnLine.Reason(problem) : null,
                 TurnFailed = state.OpenTurn is null && state.LastProblem is not null,
                 ProblemAt = state.LastProblem is not null ? state.ProblemAt : 0,

@@ -252,7 +252,8 @@ themselves.
 - **A Desk or an owner paused on its own** gets no turn. Tasks and ready steps go on: a step
   of that plan starts with its approved line, a gate is put to the person, and a matter passes
   up. Under a paused repository or plan these wait instead.
-- **A `pauses.json` that cannot be read** holds everything, with the reason.
+- **A `pauses.json` that cannot be read** holds everything, with the reason. So does a
+  `specialists.json` for what is under a Specialist.
 
 ## Listeners
 
