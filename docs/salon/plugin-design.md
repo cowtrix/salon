@@ -279,16 +279,17 @@ Eligibility computed today:
 | Questions, drafting, address requests, file tools | no | records, settings and the build | none |
 | Transport | yes | this build's provider | the list is carried |
 
-The list that reached the capturing provider, which the test holds equal to the eligible list and
-whose names are from a run of it:
+The list that reached the capturing provider. The test asserts these names, in this order, and
+holds the list equal to the eligible one:
 
 ```
 delete, build, test, report, name_task, cannot_do, describe_change, plan_step,
 send_report, report_friction, fetch, read_log
 ```
 
-The second attempt's list is the same without `name_task`. Under a provider with no way to take
-tools, every list is empty, though the step's other conditions still hold.
+The test also asserts that the second attempt's list is the same without `name_task`, and that
+under a provider with no way to take tools every list is empty, though the step's other conditions
+still hold.
 
 ## Proposals: records that would close the gaps
 

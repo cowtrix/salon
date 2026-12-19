@@ -107,6 +107,68 @@ public class StepSelectionTests
         Assert.Contains(told, refusal);
     }
 
+    [Theory]
+    [InlineData("implement", 1, "3")]
+    [InlineData("implement", 2, "")]
+    [InlineData("review", 1, "")]
+    public void A_naming_belongs_to_the_first_agent_steps_first_attempt_alone(string step, int attempt, string given)
+    {
+        // A check comes first, so the first agent step is not the first step.
+        var task = Task(
+            Start("lint", 1),
+            Start("implement", 1),
+            Named(),
+            Finish("implement", 1),
+            Start("implement", 2),
+            Named(),
+            Finish("implement", 2),
+            Start("review", 1),
+            Named(),
+            Finish("review", 1)) with
+        {
+            Workflow = new Workflow
+            {
+                Id = "w",
+                Steps =
+                [
+                    new Step { Id = "lint", Kind = StepKind.Check },
+                    new Step { Id = "implement", Kind = StepKind.Author },
+                    new Step { Id = "review", Kind = StepKind.Verify },
+                ],
+            },
+        };
+
+        var start = Assert.Single(Attempt(task, step, attempt).Starts);
+
+        Assert.Equal(given, Namings(start));
+    }
+
+    [Fact]
+    public void A_naming_logged_after_the_first_attempt_finished_is_not_given_to_it()
+    {
+        var task = Task(Start("implement", 1), Finish("implement", 1), Named());
+
+        Assert.Equal("", Namings(Assert.Single(Attempt(task, "implement", 1).Starts)));
+    }
+
+    [Theory]
+    [InlineData(2, "2", "")]
+    [InlineData(3, "", "3")]
+    public void Of_two_starts_under_one_number_a_naming_is_given_to_the_one_it_was_logged_in(int at, string first, string second)
+    {
+        var events = new List<TaskEvent> { Start("implement", 1), Start("implement", 1), Finish("implement", 1) };
+        events.Insert(at - 1, Named());
+
+        var starts = Attempt(Task([.. events]), "implement", 1).Starts;
+
+        Assert.Equal([first, second], starts.Select(Namings));
+    }
+
+    /// <summary>The places in the log of the namings a start was given.</summary>
+    private static string Namings(StartRecord start) => string.Join(",", start.Events.OfType<TaskNamed>().Select(e => e.Seq));
+
+    private static TaskNamed Named() => new() { Name = "A name", Icon = "🔧" };
+
     private static AttemptRecord Attempt(SavedTask task, string step, int? attempt) =>
         Assert.IsType<AttemptRecord>(StepSelection.Select(task, step, attempt, out _)!.Record);
 

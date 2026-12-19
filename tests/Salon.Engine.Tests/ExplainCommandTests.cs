@@ -157,6 +157,153 @@ public sealed class ExplainCommandTests : IDisposable
         Assert.Contains(file, output);
     }
 
+    [Fact]
+    public async Task A_use_that_leaves_no_call_is_shown_under_its_own_start_and_its_words_are_not()
+    {
+        await Run(Passing);
+        const string Secret = "SECRET-WORDS";
+        TaskEvent[] log =
+        [
+            _repo.Events("t").OfType<TaskStarted>().Single(),
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "abc" },
+            new TaskNamed { Name = Secret, Icon = "🔧" },
+            new ChangeDescribed { StepId = "implement", Attempt = 1, Text = Secret },
+            new ReportSent { StepId = "implement", Attempt = 1, Findings = [new(FindingKind.ToFix, Secret, Secret)] },
+            new FrictionReported { StepId = "implement", Attempt = 1, Text = Secret },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "abc" },
+            new QuestionAsked { StepId = "implement", Attempt = 1, Question = Secret, Background = Secret, Blocks = Secret },
+            new ChoicesOffered { StepId = "implement", Attempt = 1, Fork = Secret, Options = [new("a", Secret, Secret, Secret)], Why = Secret },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = false, Blocked = true, Result = Secret },
+        ];
+        File.WriteAllLines(
+            Path.Combine(_repo.TasksDirectory, "t", "events.jsonl"),
+            log.Select((e, i) => SalonJson.SerializeEvent(e with { Seq = i + 1 })));
+
+        var output = await Explained("t", "implement");
+
+        string[] Uses(string start) =>
+        [
+            .. output.ReplaceLineEndings("\n").Split("Start at sequence ").Single(s => s.StartsWith(start, StringComparison.Ordinal))
+                .Split("== ")[0].Split('\n').Select(l => l.Trim())
+                .Where(l => l.StartsWith("Used:", StringComparison.Ordinal) || l.StartsWith("Called:", StringComparison.Ordinal)),
+        ];
+
+        static string Used(string tool, string logged, int seq) => $"Used: {tool} [events.jsonl {logged}, sequence {seq}, attempt 1]";
+        Assert.Equal(
+            [
+                Used("name_task", "TaskNamed", 3), Used("describe_change", "ChangeDescribed", 4), Used("send_report", "ReportSent", 5),
+                Used("report_friction", "FrictionReported", 6),
+            ],
+            Uses("2,"));
+        Assert.Equal(
+            [Used("ask", "QuestionAsked", 8), Used("choose", "ChoicesOffered", 9), Used("cannot_do", "StepFinished", 10)],
+            Uses("7,"));
+        Assert.DoesNotContain(Secret, output);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_workflow_the_Desk_assembled_says_so_in_place_of_an_unknown_source(bool assembled)
+    {
+        var config = DefaultConfig with
+        {
+            Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**"] } },
+        };
+        _repo.WriteConfig(config);
+        var workflow = assembled
+            ? Assembly.Build(
+                """
+                { "id": "w", "steps": [
+                  { "id": "write", "step": "implement", "model": "strong", "territories": ["code"] },
+                  { "id": "check", "step": "check" },
+                  { "id": "review", "step": "review", "model": "verifier", "verifies": ["write"] },
+                  { "id": "approve", "step": "approve" } ],
+                  "loops": [ { "from": "check", "backTo": "write", "limit": 3 } ] }
+                """,
+                config,
+                Assembly.Id).Workflow!
+            : Templates.Load("reviewed");
+        await Start(workflow, new FakeScript(), new TaskOptions { TaskId = "t" });
+
+        var output = await Explained("t", assembled ? "write" : "implement");
+
+        Assert.Equal(assembled, output.Contains("Source: the Desk assembled the workflow for this task", StringComparison.Ordinal));
+        Assert.Equal(!assembled, output.Contains("Source workflow: No record keeps", StringComparison.Ordinal));
+    }
+
+    private const string DraftingNote = "leaves out the drafting task's rule of exactly one definition file";
+    private const string PlanNote = "the plan's document is judged by its path only";
+
+    [Fact]
+    public async Task A_drafting_task_says_its_refused_files_leave_out_the_one_definition_rule()
+    {
+        const string Definition = "docs/salon/specialists/writer.json";
+        var script = new FakeScript { Steps = { ["write"] = [new() { Files = new Dictionary<string, string> { [Definition] = "{}" } }] } };
+        await Start(
+            Templates.Load(SpecialistDrafting.Workflow), script,
+            new TaskOptions { TaskId = "t", Description = "Draft the writer.", DispatchedBy = Desk.Dispatcher });
+
+        var output = await Explained("t", "write");
+
+        Assert.Contains($"Changed file: {Definition}", output);
+        Assert.Contains(DraftingNote, output);
+        Assert.DoesNotContain(PlanNote, output);
+    }
+
+    [Fact]
+    public async Task A_plans_task_says_its_document_is_judged_by_path_only()
+    {
+        const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        _repo.ConfigureUserName("test");
+        _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repo.Commit("A plan");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, new("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
+        var script = new FakeScript
+        {
+            Steps = { ["implement"] = [new() { Files = new Dictionary<string, string> { [Document] = "# Another\n" } }] },
+        };
+        await Start(Templates.Load("reviewed"), script, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        var output = await Explained("t", "implement");
+
+        Assert.Contains($"Changed file: {Document}", output);
+        Assert.Contains(PlanNote, output);
+        Assert.DoesNotContain(DraftingNote, output);
+    }
+
+    [Fact]
+    public async Task An_ordinary_task_judges_its_files_with_neither_note()
+    {
+        await Run(Passing);
+
+        var output = await Explained("t", "implement");
+
+        Assert.Contains("Of the files this attempt's records name", output);
+        Assert.DoesNotContain(DraftingNote, output);
+        Assert.DoesNotContain(PlanNote, output);
+    }
+
+    [Fact]
+    public async Task A_step_with_no_start_says_its_attempt_number_is_not_known_and_leaves_naming_undecided()
+    {
+        await Run(Passing);
+        File.WriteAllLines(
+            Path.Combine(_repo.TasksDirectory, "t", "events.jsonl"),
+            _repo.Events("t").OfType<TaskStarted>().Select(SalonJson.SerializeEvent).ToList());
+
+        var output = await Explained("t", "implement");
+
+        Assert.Contains("== Under today's rules ==", output);
+        var tools = output.ReplaceLineEndings("\n").Split("Tools, for a step with no start, its attempt number not known:\n");
+        Assert.Equal(2, tools.Length);
+        var undecided = tools[1].Split('\n').Single(l => l.StartsWith("  undecided: ", StringComparison.Ordinal));
+        Assert.Contains(TaskNames.Tool, undecided["  undecided: ".Length..].Split(", "));
+    }
+
+    private Task Start(Workflow workflow, FakeScript script, TaskOptions options) =>
+        _repo.DriverWithChecks(new FakeProvider(script)).StartAsync(workflow, options);
+
     /// <summary>A task of the reviewed workflow, its author saved with no role, run to its gate.</summary>
     private async Task Run(params FakeAttempt[] attempts)
     {

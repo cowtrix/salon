@@ -56,6 +56,22 @@ public sealed class StepToolAccountTests : IDisposable
             Assert.Empty(today.Undecided);
         }
 
+        // The names docs/salon/plugin-design.md lists in "A worked comparison".
+        if (capabilities == ProviderCapabilities.CallsTools)
+        {
+            string[] worked =
+            [
+                "delete", "build", "test", "report", "name_task", "cannot_do", "describe_change", "plan_step",
+                "send_report", "report_friction", "fetch", "read_log",
+            ];
+            Assert.Equal(worked, requests[0].Tools!.Names);
+            Assert.Equal(worked.Where(name => name != "name_task"), requests[1].Tools!.Names);
+        }
+        else if (capabilities == ProviderCapabilities.None)
+        {
+            Assert.All(requests, request => Assert.Empty(request.Tools?.Names ?? []));
+        }
+
         // Naming is for a first attempt alone, where anything is carried at all.
         var carried = capabilities.HasFlag(ProviderCapabilities.CallsTools);
         Assert.Equal(carried, Today("write", 1).Eligible.Contains(TaskNames.Tool));

@@ -341,7 +341,7 @@ internal sealed class ExplainCommand(
         foreach (var today in explanation.ToolsToday)
         {
             Line();
-            Line(today.Start is { } start ? $"Tools, for the start at sequence {start}:" : "Tools, for a start made now:");
+            Line(today.Start is { } start ? $"Tools, for the start at sequence {start}:" : "Tools, for a step with no start, its attempt number not known:");
             Line($"  eligible: {(today.Eligible.Count == 0 ? "none known" : Listed(today.Eligible))}");
             if (today.Undecided.Count > 0)
             {
