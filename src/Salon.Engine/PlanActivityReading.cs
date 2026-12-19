@@ -5,11 +5,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>Reads what holds a plan that its log does not say, and gives its view with <see cref="PlanActivity"/> told.</summary>
-<<<<<<< deba5701154c136713968c6f3c7d3b747238083c
 public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, OutsideMet outside, TimeProvider time)
-=======
-public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, TimeProvider time)
->>>>>>> fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
 {
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>

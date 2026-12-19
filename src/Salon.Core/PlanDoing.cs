@@ -17,8 +17,9 @@ public enum PlanDoingKind
 public sealed record PlanNextStep(string Letter, string Title);
 
 /// <summary>
-/// What a plan that runs no task is doing, why, and what comes next; of one that runs a task, only that it started
-/// without taking the repository's branch in. Derived, never stored.
+/// What a plan that runs no task is doing, why, and what comes next; of one that runs a task, only that its owner waits
+/// for the usage limit, that it mends its branch, or that the task started without taking the repository's branch in.
+/// Derived, never stored.
 /// </summary>
 /// <param name="What">What it does and why, in a few words.</param>
 public sealed record PlanDoing(PlanDoingKind Kind, string What)
@@ -74,13 +75,8 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     };
 
     /// <param name="ran">How long the check has been at it, as the reader is told a length of time.</param>
-<<<<<<< deba5701154c136713968c6f3c7d3b747238083c
-    /// <param name="at">A time of day, as the reader is told one.</param>
-    public string Said(Func<DateTimeOffset, string> ran, Func<DateTimeOffset, string> at)
-=======
     /// <param name="clock">A time of day, as the reader is told one.</param>
     public string Said(Func<DateTimeOffset, string> ran, Func<DateTimeOffset, string> clock)
->>>>>>> fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
     {
         var check = Check is null || !AwaitsTurn ? Check : $"{Check} waiting its turn";
         var next = Gate is not null ? $"gate {Gate}"
@@ -90,11 +86,8 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
         return string.Join(" · ", new[]
         {
             What,
-<<<<<<< deba5701154c136713968c6f3c7d3b747238083c
-            TookIn is { } took ? $"last taken in {at(took)}" : null,
-=======
+            TookIn is { } took ? $"last taken in {clock(took)}" : null,
             Resumes is { } resumes ? $"resets {clock(resumes)}" : null,
->>>>>>> fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
             check is null ? null : Since is { } since ? $"{check}, {ran(since)}" : check,
             next is null ? null : $"next: {next}",
         }.OfType<string>());
@@ -134,8 +127,8 @@ public static class PlanActivity
 
     /// <summary>
     /// The view with what the plan is doing and with each step that starts next marked. <paramref name="state"/> has no
-    /// checks under way where what ran them is gone. Nothing is said where a task of the plan is under way, which its
-    /// steps show, nor where nothing known says why the plan is quiet.
+    /// checks under way where what ran them is gone. Where a task of the plan is under way, which its
+    /// steps show, only what <see cref="PlanDoing"/> names is said; nothing where nothing known says why the plan is quiet.
     /// </summary>
     public static PlanView Told(PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, PlanHeldBy held, string? tip = null)
     {
@@ -223,26 +216,20 @@ public static class PlanActivity
         var under = state.Tasks.Where(task => task is { Dropped: false, Discarded: false, Merged: null }).ToList();
         if (under.Count > 0)
         {
-<<<<<<< deba5701154c136713968c6f3c7d3b747238083c
+            if (held.OwnerLimit is not null && view.Escalations.Any(e => e.Open && e.With == Escalations.Owner))
+            {
+                return OnOwner(Waits(""));
+            }
+
             if (under.All(task => task.Steps.Count == 0))
             {
-                return Waits("Mending the branch");
+                return Waits("Mending the branch", "Mending");
             }
 
             // A taking in since the task started is the plan's last, so the line no longer holds.
             return state.TookInAt is { } took && under.Any(task => task.TookInAt == took)
                 ? Waits($"{into} not taken in") with { TookIn = took }
                 : null;
-=======
-            if (held.OwnerLimit is not null && view.Escalations.Any(e => e.Open && e.With == Escalations.Owner))
-            {
-                return OnOwner(Waits(""));
-            }
-
-            return state.Tasks.Any(task => task is { Dropped: false, Discarded: false, Merged: null, Steps.Count: > 0 })
-                ? null
-                : Waits("Mending the branch", "Mending");
->>>>>>> fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
         }
 
         if (state.Rejected is { } rejected)
