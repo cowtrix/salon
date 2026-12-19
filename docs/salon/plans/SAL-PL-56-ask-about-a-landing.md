@@ -100,7 +100,7 @@ Do not fetch more text from a path in a quotation.
 
 ## Steps
 
-- [ ] [[a]] **Identify the displayed quotation.** Reproduce the present route
+- [x] [[a]] {by SAL-TK-628} **Identify the displayed quotation.** Reproduce the present route
   from a waiting landing to a Desk question. In Core and Engine resolve one
   recorded source as above, for sending and for later reading. Carry its
   identity through the existing landing feed. Exercise two same-named passages,
