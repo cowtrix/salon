@@ -160,6 +160,7 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
+        (new("over-estimate", "a plan with a task under way past its step's estimate, and one stopped at twice its estimate", false), OverEstimate),
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
@@ -1312,6 +1313,42 @@ public static class Scenes
 
         // A task under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", workflow, Want(scripts.Length + 2), Scripts.Of(workflow), 2, Minutes(2)));
+    }
+
+    /// <summary>A plan with a task under way past its step's estimate, and one stopped at twice its estimate.</summary>
+    private static void OverEstimate(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        MockTask Task(int n, long estimate, TimeSpan age, params Beat[] then)
+        {
+            var task = world.AddTask("demo", workflow, Want(n),
+            [
+                task =>
+                {
+                    task.Begin(expectedCost: estimate);
+                    task.Start(implement);
+                    task.Use(implement, 61_000, 5_400);
+                },
+                .. then,
+            ], 100, age, budget: 200_000);
+            task.OfPlan = "DEM-PL-1";
+            return task;
+        }
+
+        var past = Task(2, 50_000, Minutes(8));
+        var within = Task(3, 200_000, Minutes(4));
+        var stopped = Task(9, 30_000, Minutes(20), task =>
+        {
+            task.Finish(implement, true, "The page shows progress. The check is next.");
+            task.StopAtTwiceEstimate();
+        });
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 400_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, past, within),
+            Step("b", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, stopped),
+            Step("c", "**The landing.** The record and the progress land.", PlanStepState.Waiting, gate: true) with { After = ["a", "b"] });
     }
 
     private static void AtProviderLimit(MockWorld world)

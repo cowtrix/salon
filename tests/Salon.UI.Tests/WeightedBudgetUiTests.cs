@@ -56,6 +56,53 @@ public class WeightedBudgetUiTests : BunitContext
         Assert.Equal(["model-strong", Format.NoValue, ""], Cells(cut, 1, "model-strong"));
     }
 
+    // The task has used 1,200 tokens, on a model of weight 1.
+    private static TaskView Estimated(long? estimate, params TaskEvent[] more) => Samples.Build("20261125-0520-reviewed",
+    [
+        new TaskStarted
+        {
+            TaskId = "20261125-0520-reviewed", WorkflowId = "reviewed", BaseCommit = "aaaaaaaa00000000", TaskBranch = "salon/x",
+            Description = "Add a greeting", Budget = 100_000, ExpectedCost = estimate,
+            Models = new Dictionary<string, string> { ["strong"] = "model-strong" },
+        },
+        new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000", Model = "model-strong" },
+        new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 1_000, OutputTokens = 200 },
+        .. more,
+    ]);
+
+    private IRenderedComponent<TaskDetail> Detail(TaskView task, bool head = true)
+    {
+        Services.AddWorld(new FakeFeed());
+        return Render<TaskDetail>(p => p.Add(x => x.Task, task).Add(x => x.Folder, FakeFeed.DemoPath).Add(x => x.Head, head));
+    }
+
+    // The column draws the head itself and turns the detail's own off.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_head_of_a_task_past_its_estimate_says_by_how_much(bool ownHead)
+    {
+        var head = Detail(Estimated(1_000), ownHead).Find(".over-estimate");
+
+        Assert.Equal("Over estimate · 200 tokens", head.TextContent.Trim());
+        Assert.Null(head.Closest("details"));
+        Assert.Null(head.Closest("[role=tabpanel]"));
+    }
+
+    [Theory]
+    [InlineData(1_200L)]
+    [InlineData(null)]
+    public void The_head_of_a_task_within_its_estimate_or_with_none_says_nothing_of_it(long? estimate) =>
+        Assert.DoesNotContain("Over estimate", Detail(Estimated(estimate)).Markup);
+
+    [Fact]
+    public void A_stop_at_twice_the_estimate_stands_as_over_budget()
+    {
+        var task = Estimated(500, new BudgetExceeded { Used = 1_200, Budget = 1_000, Step = true });
+
+        Assert.Equal(Stands.OverBudget, Acts.StandsOf(task));
+    }
+
     [Fact]
     public void The_box_for_tokens_to_add_has_the_tip_and_offers_the_budget_where_the_use_is_not_known()
     {

@@ -197,6 +197,19 @@
         </section>
     }
 
+    @if (whole && Over.Count > 0)
+    {
+        <section class="plan-over" aria-label="Over estimate">
+            <h3>Over estimate</h3>
+            <ul>
+                @foreach (var over in Over)
+                {
+                    <li @key="over.Letter"><b>@over.Letter</b> @over.Title · <span @attributes="Tip.On(WeightedTip)">@Format.Tokens(over.OverEstimate ?? 0) tokens</span></li>
+                }
+            </ul>
+        </section>
+    }
+
     @if (whole && runs && plan.Spent is { } spent)
     {
         <div class="commands plan-budget" role="group" aria-label="Budget">
@@ -232,6 +245,10 @@
 
     [Parameter, EditorRequired]
     public RepositoryPlan Plan { get; set; } = default!;
+
+    /// <summary>The plan's steps that are over their estimate: <see cref="WorldNode.StepsOver"/>.</summary>
+    [Parameter]
+    public IReadOnlyList<PlanStepView> Over { get; set; } = [];
 
     [Parameter, EditorRequired]
     public PlanMoveState State { get; set; } = default!;
