@@ -78,6 +78,19 @@ public class PlanActivityTests
     }
 
     [Fact]
+    public void A_paused_plan_keeps_its_checks_and_what_it_stopped_on_and_says_no_other_wait()
+    {
+        var checking = new ChecksBegun { Commit = Tip, Checks = ["build"], Why = BranchFailure.AfterTakingIn, AwaitsTurn = true };
+        var conflict = Approved with { Conflict = new BranchConflict(Tip, "c2", ["src/a.cs"]) };
+
+        Assert.NotNull(Told(Approved with { Checking = checking, Owed = Tip }).Doing!.UnderPause()?.Check);
+        Assert.Null(Told(Approved, new PlanHeldBy { Full = 4 }).Doing!.UnderPause());
+        // The wait for the limit goes; the conflict the owner was to mend stays.
+        var kept = Told(conflict, new PlanHeldBy { OwnerLimit = new(null) }).Doing!.UnderPause()!;
+        Assert.Equal((PlanDoingKind.Stopped, "main conflicts with the plan's branch", null), (kept.Kind, kept.What, kept.Wait));
+    }
+
+    [Fact]
     public void A_plan_whose_run_of_checks_is_gone_does_not_look_as_if_it_is_checking()
     {
         var view = Told(Approved with { Owed = "59e26200aaaa" });

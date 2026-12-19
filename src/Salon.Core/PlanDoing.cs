@@ -39,6 +39,17 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
         ? new PlanWait(state, Tip is null ? What : $"{What}. {Tip}", Resumes)
         : null;
 
+    /// <summary>What the plan stopped on, where <see cref="What"/> tells a wait to mend it as well.</summary>
+    public string? StoppedOn { get; init; }
+
+    /// <summary>
+    /// What is still said of a plan that a pause holds: a check under way, which the pause lets finish, and what the
+    /// plan stopped on. Null where this tells only of another wait.
+    /// </summary>
+    public PlanDoing? UnderPause() => Check is not null || Kind == PlanDoingKind.Stopped ? this
+        : StoppedOn is { } stopped ? new(PlanDoingKind.Stopped, stopped)
+        : null;
+
     /// <summary>The check the run is at.</summary>
     public string? Check { get; init; }
 
@@ -200,6 +211,7 @@ public static class PlanActivity
         // A failure stays in sight: the limit is only why the owner has not yet mended it.
         PlanDoing Mended(string what) => held.OwnerLimit is not { } limit ? Stops(what) : new(PlanDoingKind.Waiting, $"{what}. The owner waits for the usage limit")
         {
+            StoppedOn = what,
             OwnerAtLimit = true,
             Resumes = limit.Until,
         };

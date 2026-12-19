@@ -59,6 +59,12 @@ public sealed record PlanStepView
     public bool Stalled { get; init; }
 
     /// <summary>
+    /// For a part, as <see cref="WorldView"/> gives it: Paused or Pausing where every task of it that has not ended is
+    /// paused.
+    /// </summary>
+    public NodeState? Pause { get; init; }
+
+    /// <summary>
     /// For a step, as <see cref="WorldView"/> gives it: the most that any one of its tasks is past its estimate, in
     /// weighted tokens; null where none is.
     /// </summary>

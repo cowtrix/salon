@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -34,6 +35,40 @@ public class PauseFeedTests
 
         Assert.Equal([PauseNode.Repository, PauseNode.Specialist("writer")], Assert.Single(feed.Repositories).Paused);
         Directory.Delete(data, recursive: true);
+    }
+
+    [Fact]
+    public void A_paused_repository_is_pausing_on_the_page_until_its_Desks_turn_ends()
+    {
+        using var repo = new SimulatedTestRepo();
+        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        try
+        {
+            new PauseFile(data).Pause(repo.Source.Open(repo.Root, new("test", "test@localhost")), PauseNode.Repository);
+            var list = new ChangingList();
+            list.Add(repo, "one");
+            var tasks = repo.Source.FeedOf(list, dataFolder: data);
+            Until.True(() => { tasks.Refresh(); return tasks.Repositories is [{ Paused.Count: 1 }]; }, "the pauses to be read");
+            using var feed = new DeskFeed(tasks, data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(repo.Source));
+            var folder = DeskRoom.Folder(data, "one");
+            Directory.CreateDirectory(folder);
+            var store = new EventStore(Path.Combine(folder, ConversationHost.LogFile));
+            NodeState Shown()
+            {
+                feed.Refresh();
+                return feed.World.Find("one")!.State;
+            }
+
+            store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Seq = 1, At = DateTimeOffset.UnixEpoch });
+            Assert.Equal(NodeState.Pausing, Shown());
+
+            store.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = 2, At = DateTimeOffset.UnixEpoch });
+            Assert.Equal(NodeState.Paused, Shown());
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
     }
 
     [Fact]

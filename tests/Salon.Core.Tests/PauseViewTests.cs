@@ -139,6 +139,77 @@ public class PauseViewTests
         Assert.Null(Shown(PauseNode.Plan(Plan)).Wait);
     }
 
+    [Theory]
+    [InlineData(true, NodeState.Pausing)]
+    [InlineData(false, NodeState.Paused)]
+    public void A_step_and_a_part_of_paused_tasks_are_pausing_while_one_of_them_still_runs(bool driven, NodeState expected)
+    {
+        var idle = Task(driven: false) with { TaskId = "idle" };
+        var other = Task(driven);
+        var part = new PlanStepView { Letter = "a1", Text = "One.", State = PlanStepState.Running, TaskIds = [idle.TaskId, other.TaskId], Next = "Next" };
+        var plan = PlanView with
+        {
+            Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = part.TaskIds, Parts = [part] }],
+        };
+        WorldNode Shown(params PauseNode[] paused) => Only(
+            WorldView.Of([new WorldRepository("demo") { Paused = paused }], [idle, other], [new RepositoryPlan("demo", plan)]),
+            NodeKind.PlanStep);
+
+        var step = Shown(PauseNode.Plan(Plan));
+
+        Assert.Equal(expected, step.State);
+        Assert.Equal(expected, step.Parts[0].Pause);
+        // A step is not a node that can be paused, and a held plan starts nothing.
+        Assert.Null(step.PausedBy);
+        Assert.Null(step.Parts[0].Next);
+        // One of its tasks is not held.
+        Assert.Equal(NodeState.Running, Shown(PauseNode.Task("idle")).State);
+    }
+
+    private static readonly string Owned = WorldView.PlanNodeId("demo", One);
+
+    private static WorldView Turning(string agent, params PauseNode[] paused)
+    {
+        var world = World(null, paused);
+        var specialist = WorldView.SpecialistNode("demo", new SpecialistPicture("exports", SpecialistPhase.Active), paused);
+        return new WorldView(WorldView.PausingOverTurns([.. world.Nodes, specialist], new HashSet<string> { agent }), world.Links);
+    }
+
+    [Theory]
+    [InlineData("desk")]
+    [InlineData("owner")]
+    [InlineData("specialist")]
+    public void A_paused_repository_is_pausing_while_an_agent_under_it_has_a_turn_open(string who)
+    {
+        var agent = who switch
+        {
+            "desk" => WorldView.DeskNodeId("demo"),
+            "owner" => Owned,
+            _ => WorldView.SpecialistNodeId("demo", "exports"),
+        };
+
+        Assert.Equal(NodeState.Pausing, Only(Turning(agent, PauseNode.Repository), NodeKind.Repository).State);
+        Assert.Equal(NodeState.Paused, Only(Turning("none", PauseNode.Repository), NodeKind.Repository).State);
+    }
+
+    [Fact]
+    public void A_paused_plan_is_pausing_while_its_owner_has_a_turn_open()
+    {
+        Assert.Equal(NodeState.Pausing, Only(Turning(Owned, PauseNode.Plan(Plan)), NodeKind.Plan).State);
+        Assert.Equal(NodeState.Paused, Only(Turning("none", PauseNode.Plan(Plan)), NodeKind.Plan).State);
+    }
+
+    [Fact]
+    public void An_owner_or_a_Desk_paused_on_its_own_marks_neither_its_plan_nor_its_repository()
+    {
+        foreach (var (agent, pause) in new[] { (Owned, PauseNode.Owner(Plan)), (WorldView.DeskNodeId("demo"), PauseNode.Desk) })
+        {
+            var world = Turning(agent, pause);
+
+            Assert.All([NodeKind.Plan, NodeKind.Repository], kind => Assert.False(Only(world, kind).State is NodeState.Paused or NodeState.Pausing));
+        }
+    }
+
     [Fact]
     public void The_Desk_is_told_that_a_held_task_is_paused()
     {

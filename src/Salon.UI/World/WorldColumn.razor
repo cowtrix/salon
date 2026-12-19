@@ -391,7 +391,7 @@
                 if (Parts.Moves is { } moves
                     && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
-                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="moves" Plan="shownPlan" Held="node.PausedBy is not null" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" />
                 }
 
                 @StepMarks(node)
@@ -606,7 +606,7 @@
             && Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
         {
             var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
-            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" />
+            <PlanCommands @key="@($"step {node.Id}")" Moves="stepMoves" Plan="stepPlan" Held="Session.World.Find(planNode)?.PausedBy is not null" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" />
         }
 
         @if (node.Parts.Count > 0)
@@ -617,7 +617,7 @@
                 {
                     <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
-                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : part.Next is not null ? "next" : Format.Css(WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : part.Next?.ToLowerInvariant() ?? WorldSession.StepStateName(part.State))" />
+                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : part.Next is not null ? "next" : Format.Css(part.Pause ?? WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : part.Next?.ToLowerInvariant() ?? (part.Pause is { } pause ? WorldSession.StateName(pause) : WorldSession.StepStateName(part.State)))" />
                         @InsideBadge(part.WaitsInside)
                     </li>
                 }

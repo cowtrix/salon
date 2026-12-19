@@ -9,7 +9,7 @@ read the stylesheet and has not seen the page.
 1. **Colour is by name.** Every colour is a variable set once for light and once for dark
    in `:root`: `--bg`, `--panel`, `--text`, `--muted`, `--line`, `--soft`, `--accent`, and
    one for each state (`--waiting`, `--running`, `--awaiting`, `--passed`, `--failed`,
-   `--escalated`). A tint is made with `color-mix` from a variable.
+   `--escalated`, `--paused`). A tint is made with `color-mix` from a variable.
    - Right: `border: 1px solid color-mix(in srgb, var(--status) 45%, transparent)`
    - Wrong: `color: #b02323`
    - Broken today: `#fff` four times, and shadows in `rgba(0, 0, 0, ...)`.
