@@ -109,6 +109,13 @@ public sealed record TaskStarted : TaskEvent
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
 
+    /// <summary>
+    /// What the task of an approved plan was expected to cost as it started, in weighted tokens. It is never worked
+    /// out again. Null where it has none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExpectedCost { get; init; }
+
     /// <summary>The provider the task runs on. Empty in a log from before it was recorded.</summary>
     public string Provider { get; init; } = "";
 
@@ -705,6 +712,13 @@ public sealed record BudgetExceeded : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Specialist { get; init; }
+
+    /// <summary>
+    /// Set when the task reached the bound of its step, twice what it was expected to cost and what has been added
+    /// to that. <see cref="Budget"/> is then that bound.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Step { get; init; }
 }
 
 /// <summary>

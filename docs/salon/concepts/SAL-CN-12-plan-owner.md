@@ -39,6 +39,14 @@ owner a turn, in a process of its own; `salon plan owner` gives one for what the
 Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it.
 
+A task whose weighted tokens pass its expected cost is told once, with its steps, what it has
+used, the expected cost and how much it is over: at the server's next look while it runs or
+waits, or with its end where it ended first. The message asks for nothing, as the work goes
+on, and is no escalation, so it never goes to the Desk. A task with no expected cost is not
+told. A task that stops at twice its expected cost is told as stopped, with that the stop
+waits on the user and that the owner has no tool to extend it, `add_budget` included. That
+stop is no escalation either.
+
 A ready step is put to the owner before it is started. The owner's one tool, `brief`,
 records what the step's task is to be told, and starts nothing: the server starts the
 step's `reviewed` task, by its own rules, with the brief and the step's line after it.

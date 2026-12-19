@@ -164,7 +164,11 @@ public sealed record LoopView(string From, string BackTo, int Limit, int Count);
 
 /// <param name="Until">Set when the repository's limit for a period was what stopped the task: when the period ends.</param>
 /// <param name="Plan">Set when the budget of the task's plan was what stopped it: the plan's address.</param>
-public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null, string? Specialist = null);
+public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = null, string? Plan = null, string? Specialist = null)
+{
+    /// <summary>The bound of the task's step was what stopped it: twice what it was expected to cost, and what was added.</summary>
+    public bool Step { get; init; }
+}
 
 /// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
 public sealed record ProviderStop(DateTimeOffset? Until)
@@ -228,10 +232,18 @@ public sealed record TaskView
 
     public TaskOutcome Outcome { get; init; }
     public bool Finished { get; init; }
+
+    /// <summary><see cref="TaskState.BoundingBudget"/>.</summary>
     public long Budget { get; init; }
 
     /// <summary>What the task has used of its budget, in weighted tokens. Null where the view was given no weights.</summary>
     public long? WeightedTokens { get; init; }
+
+    /// <summary>What the task was expected to cost as it started, in weighted tokens; null where it has no such figure.</summary>
+    public long? ExpectedCost { get; init; }
+
+    /// <summary>By how much <see cref="WeightedTokens"/> is past <see cref="ExpectedCost"/>; null where it is not, or either is unknown.</summary>
+    public long? PastExpectedCost => WeightedTokens - ExpectedCost is > 0 and var past ? past : null;
 
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? LastEventAt { get; init; }
@@ -567,7 +579,7 @@ public sealed record TaskView
 
                     break;
                 case BudgetExceeded x:
-                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan, x.Specialist);
+                    budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan, x.Specialist) { Step = x.Step };
                     break;
                 case ProviderLimitReached x:
                     providerStop = new ProviderStop(x.Until) { Provider = x.Provider ?? provider };
@@ -656,8 +668,9 @@ public sealed record TaskView
             WorkHead = workHead,
             Outcome = state.Outcome,
             Finished = state.Finished,
-            Budget = state.Budget,
+            Budget = state.BoundingBudget,
             WeightedTokens = weights is null ? null : state.WeightedTokens(weights),
+            ExpectedCost = state.ExpectedCost,
             StartedAt = events.Count > 0 ? events[0].At : null,
             LastEventAt = events.Count > 0 ? events[^1].At : null,
             EventCount = events.Count,

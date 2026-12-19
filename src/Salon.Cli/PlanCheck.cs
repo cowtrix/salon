@@ -648,7 +648,7 @@ public sealed class PlanCheck
         ? task.Outcome switch
         {
             TaskOutcome.Escalated => "Escalated",
-            TaskOutcome.BudgetExceeded => "Over budget",
+            TaskOutcome.BudgetExceeded => task.BudgetStop is { Step: true } ? "Over twice the step's estimate" : "Over budget",
             TaskOutcome.ProviderLimit => "Provider limit",
             _ => task.Stalled ? "Stalled" : "Under way",
         }

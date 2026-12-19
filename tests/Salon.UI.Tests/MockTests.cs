@@ -39,7 +39,8 @@ public class MockTests
             Assert.Equal(node.Escalations, shown.Escalations);
             // A step with a marked part has a list of parts of its own at each mapping.
             Assert.Equal(node.Parts, shown.Parts);
-            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations, Parts = shown.Parts }, shown);
+            Assert.Equal(node.StepsOver, shown.StepsOver);
+            Assert.Equal(node with { Address = shown.Address, MayBeTalkedTo = shown.MayBeTalkedTo, WaitsOnHuman = shown.WaitsOnHuman, State = node.Kind == NodeKind.Desk ? shown.State : node.State, Marks = shown.Marks, Escalations = shown.Escalations, Parts = shown.Parts, StepsOver = shown.StepsOver }, shown);
         });
         Assert.All(mapped.Links, link => Assert.Contains(link, world.World.Links));
     }
