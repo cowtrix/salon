@@ -25,9 +25,12 @@ internal static partial class TestEngine
     /// </summary>
     public static PauseMoves SimulatedPauseMoves(
         string dataFolder, string repositoryRoot, ISourceControl sourceControl, IProcessEnder processes) =>
-        new PauseMovesFactory(
-            sourceControl, Of<TaskArchiveFactory>(sourceControl), folder => new PauseFile(folder), TimeProvider.System,
-            Of<LandedWork>(sourceControl), processes).For(dataFolder, repositoryRoot);
+        SimulatedPauseMovesFactory(sourceControl, processes).For(dataFolder, repositoryRoot);
+
+    /// <summary>What makes <see cref="SimulatedPauseMoves"/>, for what takes the factory.</summary>
+    public static PauseMovesFactory SimulatedPauseMovesFactory(ISourceControl sourceControl, IProcessEnder processes) =>
+        new(sourceControl, Of<TaskArchiveFactory>(sourceControl), folder => new PauseFile(folder), TimeProvider.System,
+            Of<LandedWork>(sourceControl), processes);
 
     public static DeskRoom DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, ISourceControl sourceControl, SalonConfig? config = null) =>

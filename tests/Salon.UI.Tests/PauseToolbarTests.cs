@@ -123,6 +123,70 @@ public class PauseToolbarTests : BunitContext
         Assert.Contains("process 7 could not be ended", cut.Find(".banner.failed").TextContent);
     }
 
+    [Fact]
+    public void A_task_resumed_after_a_pause_is_no_longer_told_it_is_paused()
+    {
+        var task = Samples.Running();
+        _feed.With(task);
+        _pauses.Answer = new CommandOutcome(true, "The task is paused.");
+        var cut = Render<Toolbar>(p => p.Add(x => x.Task, task));
+        cut.Button("Pause").Click();
+        Assert.Contains("is paused", cut.Markup);
+
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath) { Paused = [PauseNode.Task(task.TaskId)] }];
+        _feed.Publish(task with { Outcome = TaskOutcome.Paused });
+        cut.WaitForAssertion(() => cut.Button("Resume"));
+        cut.Button("Resume").Click();
+
+        Assert.DoesNotContain("is paused", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("finished")]
+    [InlineData("given up")]
+    [InlineData("archived")]
+    public void A_task_that_is_over_is_offered_no_pause_act(string how)
+    {
+        var task = how switch
+        {
+            "finished" => Samples.AtGate() with { Finished = true },
+            "given up" => Samples.AtGate() with { GivenUpBy = "sean" },
+            _ => Samples.AtGate(),
+        };
+        _feed.With(task);
+        _feed.Archived = how == "archived" ? [task] : [];
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath) { Paused = [PauseNode.Task(task.TaskId)] }];
+
+        var cut = Render<Toolbar>(p => p.Add(x => x.Task, task));
+
+        AssertNoPauseAct(cut);
+    }
+
+    [Theory]
+    [InlineData("finished")]
+    [InlineData("declined")]
+    [InlineData("not approved")]
+    public void A_plan_the_commands_refuse_is_offered_no_pause_act(string how)
+    {
+        var view = new PlanView
+        {
+            Address = new("TST", "PL", 1),
+            Title = "T",
+            Finished = how == "finished",
+            Declined = how == "declined",
+            Unapproved = how == "not approved",
+        };
+        _feed.Repositories = [new(FakeFeed.Demo, FakeFeed.DemoPath) { Paused = [PauseNode.Plan("TST-PL-1")] }];
+
+        var cut = Render<Toolbar>(p => p.Add(x => x.Plan, new RepositoryPlan(FakeFeed.Demo, view)).Add(x => x.Moves, new NoMoves())
+            .Add(x => x.MoveState, new PlanMoveState(new SentMoves(), "plan")).Add(x => x.Message, "Message owner"));
+
+        AssertNoPauseAct(cut);
+    }
+
+    private static void AssertNoPauseAct(IRenderedComponent<Toolbar> cut) =>
+        Assert.DoesNotContain(cut.FindAll("button, .withheld"), one => new[] { "Pause", "Resume", "Abort" }.Any(act => one.TextContent.StartsWith(act, StringComparison.Ordinal)));
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("a", false)]

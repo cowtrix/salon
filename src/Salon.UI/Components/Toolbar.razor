@@ -540,7 +540,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             return System.Threading.Tasks.Task.CompletedTask;
         }
 
-        _message = null;
+        (_message, _told) = (null, null);
         var (repository, address) = (Plan!.Repository, Plan.Plan.Address);
         switch (act.Kind)
         {
@@ -784,7 +784,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             return System.Threading.Tasks.Task.CompletedTask;
         }
 
-        _message = null;
+        // What a pause act said no longer holds once something else is done to the node.
+        (_message, _told) = (null, null);
         switch (kind)
         {
             case ActKind.Message:
