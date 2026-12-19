@@ -2,13 +2,13 @@
 task: 20261219-0222-reviewed
 address: SAL-TK-582
 workflow: reviewed
-stopped: gate
+stopped: reviewed
 started: 2026-12-18T15:22:12Z
-ended: 2026-12-18T15:59:01Z
+ended: 2026-12-19T05:11:07Z
 branch: sal/tk-582
-base: bc136e36996e6ef6fb5b40cd7b02df8500db9bc5
-tokens: 429769
-by-model: claude-opus-5-5=83412, claude-sonnet-5-5=262945
+base: fa339ecc92be3e1b17dd2a6948d6f8653bbe31f4
+tokens: 670004
+by-model: claude-opus-5-5=161773, claude-sonnet-5-5=346458
 budget: 0
 ---
 
@@ -43,10 +43,13 @@ budget: 0
 | implement | 2 | claude-sonnet-5-5 | passed: A plan's branch now takes in main before a step only if its last taking in was at least the interval ago. The setting is `takeInIntervalMinutes` in `salon.json`, from 0 to 10080, with a default of 30; 0 keeps the old behaviour. The time comes from the plan's log, so it holds across a restart. There are tests for your three cases.  **Review findings** - **Old time after a later taking in (fixed):** `salon plan show` and the page now say "main not taken in · last taken in HH:mm" only while a task started that way is under way and main has not been taken in since. I added a test for this in `PlanActivityTests`. - **Page's "Last taken in" entry (now seen):** I looked at it using a temporary mock scene, which I then reverted. It displays correctly. - **Comments:** I updated the comments on `PlanDoingLine` and `PlanDoing` to say they also cover this case while a task is under way.  The build passes, and so do the test classes I selected for the changed behaviour. I did not run the whole suite, or the process, slow and live tiers.  **What takes main in, and whether the interval applies**  \| Case \| Interval applies? \| \|---\|---\| \| Before a ready step \| Yes \| \| A step that comes after work only main holds \| No, it takes in at once \| \| A gate reached while behind main (landing checks) \| No \| \| An approved landing after main has moved again \| No \| \| A recorded conflict while behind (the mend) \| No, so the conflict is found again and the mend starts \| \| A conflict already merged by hand into the plan's branch \| No change; it only records the resolution \| \| A branch whose checks failed after a taking in \| No \|  The landing merge itself and the merges on a task's own branch are unchanged. The conflict calculations in `PlanHolds` and `CheckReruns` move no branch.  **Branch escalations:** the interval does not delay ending one, and I don't think it should. No step can start on a failing branch, and taking in is how it gets repaired. The catch is that a failing branch is still rechecked on every move of main, so merge choking is not prevented there.  **Other behaviour to know about** - A plan with no earlier taking in takes main in straight away. - If the plan's branch is checked out and the taking in is deferred, the step starts anyway, as it would if the branch were not behind. - A step you start by hand on a branch that is behind also records when main was last taken in.  **Not verified:** I did not see the new line from `salon plan show` in a real terminal.  ## Concepts  **SAL-CN-9, "Taking in"**: replace the opening, "Before the server starts a step, the plan's branch takes in the repository's branch if that has moved:", with:  > Before the server starts a step, the plan's branch takes in the repository's branch if that has moved and the last taking in was at least `takeInIntervalMinutes` ago (30 where `salon.json` does not say; 0 takes it in before every step). Sooner than that, the step starts on the plan's branch as it is, and `salon plan show` and the page say when the repository's branch was last taken in. The interval never holds back a landing, a mend, a branch whose checks failed after a taking in, or a step that comes after something only the repository's branch holds. A taking in is:  The rest of that paragraph stays, starting from "a merge with nothing checked out".  **Manual, `docs/salon/manual/architecture.md`**: add after the sentence about `checkTimeoutMinutes`:  > A plan's branch takes in the repository's branch before a step at most once every `takeInIntervalMinutes` in `salon.json`: 30 where it is not given, from 0 to 10080, and 0 before every step. A landing takes it in whatever the interval. | 49369 | 9476d7f6 |
 | check | 2 | driver | passed: checks passed | 0 |  |
 | review | 2 | claude-opus-5-5 | passed: - follow-up: Line wears the Waiting sign while a task runs   PlanActivity.Of in src/Salon.Core/PlanDoing.cs gives "{into} not taken in" as PlanDoingKind.Waiting, so the page shows the waiting sign for a plan whose task is under way. The words are right. A quieter kind, or no sign while a task runs, would fit better. This is a matter of taste, so I have not asked for it to be fixed. - unverified: New line not seen on the page or in plan show   No mock scene has a task that started without taking main in. Implement says it looked using a temporary scene and then reverted it, but I could not see it myself. I checked the line's text only through PlanActivityTests. | 75618 |  |
+| implement | 3 | claude-sonnet-5-5 | passed: A plan's branch now takes in main before a step only if its last taking in was at least the interval ago. The setting is `takeInIntervalMinutes` in `salon.json`, from 0 to 10080, with a default of 30; 0 keeps the old behaviour. The time comes from the plan's log, so it holds across a restart. There are tests for your three cases.  `salon plan show` and the page say "main not taken in · last taken in HH:mm" only while a task started that way is under way and main has not been taken in since.  **Merge with main**  I resolved the conflicts in the four files, keeping both sides: - **The plan's line:** it has both the new "last taken in" time and main's "resets" time. Main's usage-limit wait and its short "Mending" label are kept. If the owner is waiting on the usage limit while a task runs, that is said instead of "main not taken in". - **`salon.json`:** both the interval check and main's `board` checks are there. - **Comments:** I updated those on `PlanDoing`, `PlanActivity.Told` and `PlanDoingLine` to match.  The build passes, and so do the first-tier tests I selected for the changed behaviour, including all the UI tests. I did not run the whole suite, or the process, slow and live tiers.  **What takes main in, and whether the interval applies**  \| Case \| Interval applies? \| \|---\|---\| \| Before a ready step \| Yes \| \| A step that comes after work only main holds \| No, it takes in at once \| \| A gate reached while behind main (landing checks) \| No \| \| An approved landing after main has moved again \| No \| \| A recorded conflict while behind (the mend) \| No, so the conflict is found again and the mend starts \| \| A conflict already merged by hand into the plan's branch \| No change; it only records the resolution \| \| A branch whose checks failed after a taking in \| No \|  The landing merge itself and the merges on a task's own branch are unchanged. The conflict calculations in `PlanHolds` and `CheckReruns` move no branch.  **Branch escalations:** the interval does not delay ending one, and I don't think it should. No step can start on a failing branch, and taking in is how it gets repaired. The catch is that a failing branch is still rechecked on every move of main, so merge choking is not prevented there.  **Other behaviour to know about** - A plan with no earlier taking in takes main in straight away. - If the plan's branch is checked out and the taking in is deferred, the step starts anyway, as it would if the branch were not behind. - A step you start by hand on a branch that is behind also records when main was last taken in.  **Not verified** - I did not see the new line from `salon plan show` in a real terminal. - I saw the page's "Last taken in" entry on a temporary mock scene, since reverted, before main was merged in. I did not look again afterwards.  ## Concepts  **SAL-CN-9, "Taking in"**: replace the opening, "Before the server starts a step, the plan's branch takes in the repository's branch if that has moved:", with:  > Before the server starts a step, the plan's branch takes in the repository's branch if that has moved and the last taking in was at least `takeInIntervalMinutes` ago (30 where `salon.json` does not say; 0 takes it in before every step). Sooner than that, the step starts on the plan's branch as it is, and `salon plan show` and the page say when the repository's branch was last taken in. The interval never holds back a landing, a mend, a branch whose checks failed after a taking in, or a step that comes after something only the repository's branch holds. A taking in is:  The rest of that paragraph stays, starting from "a merge with nothing checked out".  **Manual, `docs/salon/manual/architecture.md`**: add after the sentence about `checkTimeoutMinutes`:  > A plan's branch takes in the repository's branch before a step at most once every `takeInIntervalMinutes` in `salon.json`: 30 where it is not given, from 0 to 10080, and 0 before every step. A landing takes it in whatever the interval. | 83513 | da54a13c |
+| check | 3 | driver | passed: checks passed | 0 |  |
+| review | 3 | claude-opus-5-5 | passed: - follow-up: SAL-CN-9's checked-out sentence needs a condition too   The proposed words for SAL-CN-9 "Taking in" keep the rest of the paragraph, which ends: "A plan's branch that is checked out is not moved, and the plan's steps wait." With this change, steps do not wait while the interval holds the taking in off: PlanScheduler.Read starts them on the branch as it is, and PlanActivityReading no longer says CheckedOut. When the concept is written, that sentence should say the steps wait only once a taking in is due. - follow-up: Line still wears the Waiting sign while a task runs   Carried over from attempt 2 and unchanged: PlanActivity.Of in src/Salon.Core/PlanDoing.cs gives "{into} not taken in" as PlanDoingKind.Waiting, so PlanDoingLine draws the waiting sign above a plan whose task is under way. The plan's mark in lists is not affected, as State is null. A matter of taste. - unverified: 'Last taken in' not seen on the page or in plan show   No mock scene has a task started without taking main in. I looked at DEM-PL-2 in quiet-plans after the merge with main, and its existing line draws properly. The new fact in PlanDoingLine.razor and the new line of `salon plan show` I checked only by reading and through PlanActivityTests. | 156722 |  |
 
 ## Texts that judged
 
-- review attempt 2: role `32AC211DC710CBE4`, templates `9AAA0C8087A4A285`
+- review attempt 3: role `32AC211DC710CBE4`, templates `D4F095A6AA41A8ED`
 
 ## Checks
 
@@ -54,6 +57,8 @@ budget: 0
 - check attempt 1: `test` exited 0: 8,639 tests passed
 - check attempt 2: `build` exited 0: passed
 - check attempt 2: `test` exited 0: 8,639 tests passed
+- check attempt 3: `build` exited 0: passed
+- check attempt 3: `test` exited 0: 8,894 tests passed
 
 ## Tool calls
 
@@ -61,6 +66,8 @@ budget: 0
 - review attempt 1: `read_file` 5, `search_files` 4, `test` 1, 2 refused
 - implement attempt 2: `search_files` 4, `read_file` 7, `build` 2, `look` 1, `test` 2
 - review attempt 2: `read_file` 3, `search_files` 1, `test` 1
+- implement attempt 3: `search_files` 11, `read_file` 9, `build` 2, `test` 1
+- review attempt 3: `read_file` 8, `search_files` 8, `test` 1, `look` 1
 
 ## Session compressions
 
@@ -70,12 +77,17 @@ budget: 0
 
 - review back to implement, iteration 1
 
+## Gate decisions
+
+- approve: approved
+
 ## Friction
 
 - refused: review attempt 1: `read_file` refused once: "Choose part (optionally whole), line with lines, or after or offset with count."
 - refused: review attempt 1: `search_files` refused once: "Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include."
-- waited: 12 min in all to start or for the machine's resources
+- waited: 14 min in all to start or for the machine's resources
 - review finding: review attempt 2: passed with findings: "- follow-up: Line wears the Waiting sign while a task runs   PlanActivity.Of in src/Salon.Core/PlanDoing.cs gives "{into} not taken in" as PlanDoingKind.Waiting, so the page shows the waiting sign for a plan whose task is under way. The words are right. A quieter kind, or no sign while a task runs, would fit better. This is a matter of taste, so I have not asked for it to be fixed. - unverified: New line not seen on the page or in plan show   No mock scene has a task that started without taking main in. Implement says it looked using a temporary scene and then reverted it, but I could not see it myself. I checked the line's text only through PlanActivityTests."
+- review finding: review attempt 3: passed with findings: "- follow-up: SAL-CN-9's checked-out sentence needs a condition too   The proposed words for SAL-CN-9 "Taking in" keep the rest of the paragraph, which ends: "A plan's branch that is checked out is not moved, and the plan's steps wait." With this change, steps do not wait while the interval holds the taking in off: PlanScheduler.Read starts them on the branch as it is, and PlanActivityReading no longer says CheckedOut. When the concept is written, that sentence should say the steps wait only once a taking in is due. - follow-up: Line still wears the Waiting sign while a task runs   Carried over from attempt 2 and unchanged: PlanActivity.Of in src/Salon.Core/PlanDoing.cs gives "{into} not taken in" as PlanDoingKind.Waiting, so PlanDoingLine draws the waiting sign above a plan whose task is under way. The plan's mark in lists is not affected, as State is null. A matter of taste. - unverified: 'Last taken in' not seen on the page or in plan show   No mock scene has a task started without taking main in. I looked at DEM-PL-2 in quiet-plans after the merge with main, and its existing line draws properly. The new fact in PlanDoingLine.razor and the new line of `salon plan show` I checked only by reading and through PlanActivityTests."
 
 ## Files reported changed
 
