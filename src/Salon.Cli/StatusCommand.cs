@@ -80,12 +80,21 @@ internal sealed class StatusCommand(
     }
 
     /// <param name="Root">The main checkout, where the tasks were read from, whichever working copy was asked in.</param>
+    /// <param name="Key">The repository's key in <paramref name="Nodes"/>, which are the page's world of it, by id.</param>
+    /// <param name="PauseProblem">Why what is paused, or whose turn is open, could not be read.</param>
     private sealed record Read(
-        string Root, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans, string? Problem);
+        string Root, string Key, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans,
+        IReadOnlyDictionary<string, WorldNode> Nodes, string? Problem, string? PauseProblem)
+    {
+        public WorldNode? Node(string id) => Nodes.GetValueOrDefault(id);
+
+        public WorldNode? Node(TaskView task) => Node(WorldView.TaskNodeId(Key, task.TaskId));
+    }
 
     private Read ReadHere()
     {
-        var root = PlanLandings.Open(folder, sourceControl).MainRootFolder;
+        var opened = PlanLandings.Open(folder, sourceControl);
+        var root = opened.MainRootFolder;
         // A plan's owner keeps its conversation, which its spending counts, under the repository's key on the list.
         var listed = new RepositoryList(dataFolder, sourceControl).Read()
             .FirstOrDefault(repository => string.Equals(Path.GetFullPath(repository.Path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
@@ -95,8 +104,36 @@ internal sealed class StatusCommand(
             new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses,
             archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
-        return new(root, feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)], feed.Problem);
+        var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans);
+        var nodes = world.Nodes;
+        var pauseProblem = feed.Repositories.Select(repository => repository.PauseProblem).FirstOrDefault(problem => problem is not null);
+        // A turn only makes a held repository or plan Pausing, so with neither held no conversation is read.
+        if (nodes.Any(node => node is { PausedBy: not null, Kind: NodeKind.Repository or NodeKind.Plan }))
+        {
+            try
+            {
+                nodes = OpenTurns.Marked(nodes, dataFolder, listed.Key, opened, feed.Plans);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException or SourceControlException)
+            {
+                pauseProblem = $"Whether an agent is taking a turn could not be read: {e.Message}";
+            }
+        }
+
+        if (pauseProblem is not null)
+        {
+            terminal.Error.WriteLine(pauseProblem);
+        }
+
+        return new(
+            root, listed.Key, feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)],
+            nodes.ToDictionary(node => node.Id, StringComparer.Ordinal), feed.Problem, pauseProblem);
     }
+
+    /// <summary>What a pause makes of a node, as the page calls it and with what holds it; null where none does.</summary>
+    private static string? Held(WorldNode? node) => node is { PausedBy: { } by }
+        ? $"{(node.State == NodeState.Pausing ? "Pausing" : "Paused")} · {by}"
+        : null;
 
     private int Overview(DateTimeOffset since)
     {
@@ -106,20 +143,28 @@ internal sealed class StatusCommand(
             terminal.Error.WriteLine(read.Problem);
         }
 
+        if (Held(read.Node(read.Key)) is { } held)
+        {
+            Out.WriteLine($"Repository: {held}");
+        }
+
         var open = read.Tasks.Where(task => !Ended(task)).OrderBy(task => task.StartedAt).ToList();
         var listed = open.Select(task => task.TaskId).ToHashSet(StringComparer.Ordinal);
         var waiting = new List<string>();
         var others = new List<string>();
         foreach (var plan in read.Plans.Where(plan => !plan.Finished && !plan.Declined).OrderBy(plan => plan.Address.ToString().Length).ThenBy(plan => plan.Address.ToString(), StringComparer.Ordinal))
         {
-            var (state, waits) = StateOf(plan, listed);
+            var (state, waits) = StateOf(plan, listed, read.Node(WorldView.PlanNodeId(read.Key, plan.Address)));
             (waits ? waiting : others).Add($"{plan.Address}  {plan.Title}: {state}");
         }
 
         foreach (var task in open)
         {
             var escalation = EscalationOf(task, read.Plans);
-            (WaitRule.Task(task) || escalation is not null ? waiting : others).Add(Line(task, escalation));
+            var node = read.Node(task);
+            // The page's node of a held task says whether it still waits: a pause stops some waits and not others.
+            var waits = node is { PausedBy: not null } ? node.WaitsOnHuman : WaitRule.Task(task);
+            (waits || escalation is not null ? waiting : others).Add(Line(task, escalation, node));
         }
 
         Section("Waiting on you", waiting);
@@ -132,7 +177,7 @@ internal sealed class StatusCommand(
         var ended = read.Tasks.Concat(read.Archived)
             .Where(task => Ended(task) && task.LastEventAt >= since)
             .OrderByDescending(task => task.LastEventAt)
-            .Select(task => Line(task, null))
+            .Select(task => Line(task, null, read.Node(task)))
             .ToList();
         Section($"Ended since {Format.Day(since)}", ended);
         if (ended.Count == 0)
@@ -140,7 +185,7 @@ internal sealed class StatusCommand(
             Out.WriteLine($"Nothing has ended since {Format.Day(since)}.");
         }
 
-        return read.Problem is null ? Program.Ok : Program.SetupFailed;
+        return read.Problem is null && read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
     }
 
     private void Section(string heading, IReadOnlyList<string> lines)
@@ -164,8 +209,9 @@ internal sealed class StatusCommand(
         ? null
         : plans.SelectMany(plan => plan.Escalations).FirstOrDefault(escalation => escalation.WaitsOnYou && escalation.TaskId == task.TaskId);
 
-    private (string State, bool Waits) StateOf(PlanView plan, IReadOnlySet<string> tasksListed)
+    private (string State, bool Waits) StateOf(PlanView plan, IReadOnlySet<string> tasksListed, WorldNode? node)
     {
+        var held = Held(node);
         var waits = new List<string>();
         if (plan.Unapproved)
         {
@@ -193,7 +239,13 @@ internal sealed class StatusCommand(
             .Select(escalation => $"Escalated · {EscalationWidgets.NameOf(escalation)}"));
         if (waits.Count > 0)
         {
-            return (string.Join("; ", waits.Distinct()), true);
+            var said = string.Join("; ", waits.Distinct());
+            return (held is null ? said : $"{said} · {held}", true);
+        }
+
+        if (held is not null)
+        {
+            return (held, false);
         }
 
         var now = time.GetUtcNow();
@@ -202,11 +254,17 @@ internal sealed class StatusCommand(
         return (doing ?? (running.Count > 0 ? $"Running {string.Join(", ", running)}" : "Waiting"), false);
     }
 
-    private static string Line(TaskView task, PlanEscalationView? escalation)
+    private static string Line(TaskView task, PlanEscalationView? escalation, WorldNode? node)
     {
         var name = task.Name ?? Format.FirstLine(task.Description ?? "", 80);
         var what = string.Join(" ", new[] { string.Join(", ", task.PlanSteps), name }.Where(part => part.Length > 0));
         var state = StateOf(task);
+        if (Held(node) is { } held)
+        {
+            // What the task asks of the person, or what is wrong with it, is still said; where it got to is not.
+            state = task.Problem is not null || WaitRule.HeldTask(task) ? $"{state} · {held}" : held;
+        }
+
         if (escalation is not null && task.Outcome != TaskOutcome.Escalated)
         {
             state = $"{state} · Escalated: {EscalationWidgets.NameOf(escalation)}";
@@ -261,7 +319,7 @@ internal sealed class StatusCommand(
         if (address is not null && read.Plans.Any(plan => plan.Address == address))
         {
             Out.WriteLine($"{address} is a plan: salon plan show {address} says where it stands.");
-            return Program.Ok;
+            return read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
         }
 
         if (read.Tasks.Concat(read.Archived).FirstOrDefault(found => found.Is(given)) is not { } task)
@@ -269,8 +327,8 @@ internal sealed class StatusCommand(
             return Fail(Program.SetupFailed, $"No task or plan of this repository has the address or id {given}.");
         }
 
-        Out.WriteLine(Line(task, EscalationOf(task, read.Plans)));
-        if (task.Problem is not null)
+        Out.WriteLine(Line(task, EscalationOf(task, read.Plans), read.Node(task)));
+        if (task.Problem is not null || read.PauseProblem is not null)
         {
             return Program.SetupFailed;
         }

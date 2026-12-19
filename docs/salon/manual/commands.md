@@ -114,6 +114,14 @@ approval still merges. A retry, a send back, an answer or an added budget is rec
 next step runs after the resume. A paused task can be declined, and must be before it is
 archived.
 
+`salon status` calls a repository, plan or task that a pause holds Paused, or Pausing while its
+work still runs to its safe point, as the page does, and says what holds it: `its own pause`,
+`held by` each paused parent, or both. A held repository has a line of its own, and a held task is
+not called Stalled. A task at a gate, escalated or asking, and a plan with something for you, still
+say what waits, with the pause after it, and stay under `Waiting on you`. Where `pauses.json`, or
+whether an agent under a held node is taking a turn, cannot be read, `salon status` prints what it
+can, writes the reason to the error output and fails.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note

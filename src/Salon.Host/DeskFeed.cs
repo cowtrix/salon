@@ -82,10 +82,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                     WorldView.SpecialistNode(p.Key, picture, _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused, inner.PausingSpecialists)))
                 .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
             var boards = inner.Nodes.Where(n => n.Kind == NodeKind.Repository && n.State != NodeState.Failed).Select(n => BoardNode(n.Id));
-            var turning = desks.Where(d => d.Value.OpenTurn is not null).Select(d => WorldView.DeskNodeId(d.Key))
-                .Concat(owners.Where(o => o.Value.OpenTurn is not null).Select(o => o.Key))
-                .Concat(pictures.SelectMany(p => p.Value.Pictures.Where(s => s.Turning).Select(s => WorldView.SpecialistNodeId(p.Key, s.Name))))
-                .ToHashSet(StringComparer.Ordinal);
+            var turning = OpenTurns.Of(desks, owners,
+                pictures.SelectMany(p => p.Value.Pictures.Where(s => s.Turning).Select(s => WorldView.SpecialistNodeId(p.Key, s.Name))));
             var world = new WorldView(WorldView.PausingOverTurns([.. nodes, .. boards, .. specialists], turning), inner.Links);
             _mapped = (from, world);
             return world;
@@ -647,7 +645,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             }
 
             changed |= notesBefore.GetValueOrDefault(id) != notes.GetValueOrDefault(id);
-            if (plan.Landed || plan.Declined || plan.Unapproved)
+            if (!OpenTurns.Owned(plan))
             {
                 continue;
             }
