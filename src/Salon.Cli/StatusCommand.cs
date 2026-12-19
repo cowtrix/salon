@@ -1,0 +1,300 @@
+using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Host;
+using Salon.SourceControl;
+using Salon.UI;
+
+namespace Salon.Cli;
+
+/// <summary>Makes <c>salon status</c> over what the program registered.</summary>
+internal sealed class StatusCommandFactory(
+    ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity, TimeProvider time, SpendingLimitFactory spending,
+    RepositoryMark marked, DataFolder dataFolder)
+{
+    public StatusCommand For(string folder, Terminal terminal) =>
+        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path);
+}
+
+/// <summary>
+/// <c>salon status</c>: where a repository's work stands. It reads through the page's own reader, so that the two
+/// say the same, and writes nothing.
+/// </summary>
+internal sealed class StatusCommand(
+    string folder, Terminal terminal, ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
+    TimeProvider time, SpendingLimitFactory spending, RepositoryMark marked, string dataFolder)
+{
+    private const int LastEvents = 5;
+
+    private static readonly TimeSpan Recent = TimeSpan.FromHours(12);
+
+    private TextWriter Out => terminal.Out;
+
+    public int Run(string[] args)
+    {
+        var since = time.GetUtcNow() - Recent;
+        switch (args)
+        {
+            case []:
+                return Overview(since);
+            case ["--since", var given]:
+                if (Since(given) is not { } from)
+                {
+                    return Fail(Program.Invalid, $"'{given}' is not a length of time such as 30m, 12h or 2d, nor a date or time such as 2026-01-31 or \"2026-01-31 18:00\".");
+                }
+
+                return Overview(from);
+            case [var address] when !address.StartsWith('-'):
+                return One(address);
+            default:
+                return Fail(Program.Invalid, "salon status [--since <length of time or date>] | salon status <address>");
+        }
+    }
+
+    private int Fail(int code, string message)
+    {
+        terminal.Error.WriteLine(message);
+        return code;
+    }
+
+    private DateTimeOffset? Since(string given)
+    {
+        if (given.Length > 1 && int.TryParse(given[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count <= 100_000)
+        {
+            TimeSpan? span = given[^1] switch
+            {
+                'm' => TimeSpan.FromMinutes(count),
+                'h' => TimeSpan.FromHours(count),
+                'd' => TimeSpan.FromDays(count),
+                _ => null,
+            };
+            if (span is { } length)
+            {
+                return time.GetUtcNow() - length;
+            }
+        }
+
+        return DateTimeOffset.TryParse(given, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at) ? at : null;
+    }
+
+    private sealed record Read(
+        IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans, string? Problem);
+
+    private Read ReadHere()
+    {
+        var root = PlanLandings.Open(folder, sourceControl).MainRootFolder;
+        // A plan's owner keeps its conversation, which its spending counts, under the repository's key on the list.
+        var listed = new RepositoryList(dataFolder, sourceControl).Read()
+            .FirstOrDefault(repository => string.Equals(Path.GetFullPath(repository.Path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
+            ?? new ListedRepository(Path.GetFileName(Path.TrimEndingDirectorySeparator(root)), root);
+        using var logs = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Warning).AddProvider(new TerminalLog(terminal)));
+        using var feed = new FolderTaskFeed(
+            new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending,
+            archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
+        feed.Refresh();
+        return new(feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)], feed.Problem);
+    }
+
+    private int Overview(DateTimeOffset since)
+    {
+        var read = ReadHere();
+        if (read.Problem is not null)
+        {
+            terminal.Error.WriteLine(read.Problem);
+        }
+
+        var open = read.Tasks.Where(task => !Ended(task)).OrderBy(task => task.StartedAt).ToList();
+        var listed = open.Select(task => task.TaskId).ToHashSet(StringComparer.Ordinal);
+        var waiting = new List<string>();
+        var others = new List<string>();
+        foreach (var plan in read.Plans.Where(plan => !plan.Finished && !plan.Declined).OrderBy(plan => plan.Address.ToString().Length).ThenBy(plan => plan.Address.ToString(), StringComparer.Ordinal))
+        {
+            var (state, waits) = StateOf(plan, listed);
+            (waits ? waiting : others).Add($"{plan.Address}  {plan.Title}: {state}");
+        }
+
+        foreach (var task in open)
+        {
+            var escalation = EscalationOf(task, read.Plans);
+            (WaitRule.Task(task) || escalation is not null ? waiting : others).Add(Line(task, escalation));
+        }
+
+        Section("Waiting on you", waiting);
+        Section("Under way", others);
+        if (waiting.Count + others.Count == 0)
+        {
+            Out.WriteLine("Nothing waits on you and nothing is under way.");
+        }
+
+        var ended = read.Tasks.Concat(read.Archived)
+            .Where(task => Ended(task) && task.LastEventAt >= since)
+            .OrderByDescending(task => task.LastEventAt)
+            .Select(task => Line(task, null))
+            .ToList();
+        Section($"Ended since {Format.Day(since)}", ended);
+        if (ended.Count == 0)
+        {
+            Out.WriteLine($"Nothing has ended since {Format.Day(since)}.");
+        }
+
+        return read.Problem is null ? Program.Ok : Program.SetupFailed;
+    }
+
+    private void Section(string heading, IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        Out.WriteLine($"{heading}:");
+        foreach (var line in lines)
+        {
+            Out.WriteLine($"  {line}");
+        }
+    }
+
+    private static bool Ended(TaskView task) => task.Problem is null && (task.GivenUp || task.Tag is not null || (task.Finished && !task.MergeWaits));
+
+    /// <summary>The escalation of its plan's that is about the task and has come to the person.</summary>
+    private static PlanEscalationView? EscalationOf(TaskView task, IReadOnlyList<PlanView> plans) => Ended(task)
+        ? null
+        : plans.SelectMany(plan => plan.Escalations).FirstOrDefault(escalation => escalation.WaitsOnYou && escalation.TaskId == task.TaskId);
+
+    private (string State, bool Waits) StateOf(PlanView plan, IReadOnlySet<string> tasksListed)
+    {
+        var waits = new List<string>();
+        if (plan.Unapproved)
+        {
+            waits.Add("Waiting on you · to be approved");
+        }
+
+        var steps = plan.Steps.SelectMany(step => step.Parts.Prepend(step)).ToList();
+        if (plan.Landing is { Refused: { } refused } landing)
+        {
+            waits.Add($"Landing at {landing.Gate} approved, not merged. {refused.Clears}");
+        }
+
+        waits.AddRange(steps.Where(step => step.State == PlanStepState.AtGate).Select(step => $"Gate {step.Letter} waits on you"));
+        if (plan.Change is { } change)
+        {
+            waits.Add($"Change {change.Number} waits on you");
+        }
+
+        waits.AddRange(plan.AskedOfYou.Select(choice => $"Choice {choice} waits on you"));
+        waits.AddRange(steps.Where(step => step.YourTurn).Select(step => $"Your step {step.Letter} is next"));
+        var spent = plan.Spent is { Out: true };
+        if (spent)
+        {
+            waits.Add("Budget used up");
+        }
+
+        // One about a task that has a line of its own is said there.
+        waits.AddRange(plan.Escalations
+            .Where(escalation => escalation.WaitsOnYou && (escalation.TaskId is null || !tasksListed.Contains(escalation.TaskId)))
+            .Select(escalation => EscalationWidgets.NameOf(escalation))
+            .Where(name => !(spent && name == "Budget used up"))
+            .Select(name => $"Escalated · {name}"));
+        if (waits.Count > 0)
+        {
+            return (string.Join("; ", waits.Distinct()), true);
+        }
+
+        var now = time.GetUtcNow();
+        var doing = plan.Doing?.Said(since => PlanDoing.Ran(now - since), Format.TimeOfDay);
+        var running = steps.Where(step => step.State == PlanStepState.Running && step.Parts.Count == 0).Select(step => step.Letter).ToList();
+        return (doing ?? (running.Count > 0 ? $"Running {string.Join(", ", running)}" : "Waiting"), false);
+    }
+
+    private static string Line(TaskView task, PlanEscalationView? escalation)
+    {
+        var name = task.Name ?? Format.FirstLine(task.Description ?? "", 80);
+        var what = string.Join(" ", new[] { string.Join(", ", task.PlanSteps), name }.Where(part => part.Length > 0));
+        var state = StateOf(task);
+        if (escalation is not null && task.Outcome != TaskOutcome.Escalated)
+        {
+            state = $"{state} · Escalated: {EscalationWidgets.NameOf(escalation)}";
+        }
+
+        return $"{task.Reference}  {what}: {state}";
+    }
+
+    private static string StateOf(TaskView task)
+    {
+        if (task.Problem is not null)
+        {
+            return $"Unreadable · {Format.FirstLine(task.Problem)}";
+        }
+
+        var label = Format.Label(task);
+        if (task.Tag is not null && !task.GivenUp)
+        {
+            return $"{label} · never to be merged";
+        }
+
+        if (task.GivenUp)
+        {
+            return string.IsNullOrWhiteSpace(task.GivenUpReason) ? label : $"{label} · {Format.FirstLine(task.GivenUpReason)}";
+        }
+
+        if (task.WaitsToStart && task.DrivenBy is not null)
+        {
+            return "Waiting to start";
+        }
+
+        var step = task.CurrentStep;
+        var detail = task.Outcome switch
+        {
+            TaskOutcome.Running when task.WaitsOnAnswers => "a question",
+            TaskOutcome.Running when step is not null => task.Stalled ? $"at {step}" : $"step {step}",
+            TaskOutcome.AwaitingGate when step is not null => $"gate {step}",
+            TaskOutcome.ProviderLimit when task.ProviderStop?.Until is { } until => $"resets {Format.Day(until)}",
+            TaskOutcome.Escalated when task.EscalationReason is { } reason => Format.FirstLine(reason),
+            TaskOutcome.Approved when task.Merge is { Done: true } merge => $"into {merge.Into}",
+            TaskOutcome.Approved when task.MergeWaits && task.Merge?.Problem is { } problem => Format.FirstLine(problem),
+            _ => null,
+        };
+        return detail is null ? label : $"{label} · {detail}";
+    }
+
+    private int One(string given)
+    {
+        var read = ReadHere();
+        var address = Addresses.Parse(given);
+        if (address is not null && read.Plans.Any(plan => plan.Address == address))
+        {
+            Out.WriteLine($"{address} is a plan: salon plan show {address} says where it stands.");
+            return Program.Ok;
+        }
+
+        if (read.Tasks.Concat(read.Archived).FirstOrDefault(found => found.Is(given)) is not { } task)
+        {
+            return Fail(Program.SetupFailed, $"No task or plan of this repository has the address or id {given}.");
+        }
+
+        Out.WriteLine(Line(task, EscalationOf(task, read.Plans)));
+        if (task.Problem is not null)
+        {
+            return Program.SetupFailed;
+        }
+
+        foreach (var e in new TaskArchive(folder, sourceControl).Events(task.TaskId).ReadFrom(0).Events.TakeLast(LastEvents))
+        {
+            Out.WriteLine($"  {Format.Day(e.At)}  {Said(e)}");
+        }
+
+        return Program.Ok;
+    }
+
+    /// <summary>An event by the name its log gives it, with the step it is of where it is of one.</summary>
+    private static string Said(TaskEvent e)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(SalonJson.SerializeEvent(e));
+        var written = json.RootElement;
+        var type = written.TryGetProperty("type", out var named) ? named.GetString() : e.GetType().Name;
+        return written.TryGetProperty("stepId", out var step) && step.ValueKind == System.Text.Json.JsonValueKind.String
+            ? $"{type} {step.GetString()}"
+            : type!;
+    }
+}
