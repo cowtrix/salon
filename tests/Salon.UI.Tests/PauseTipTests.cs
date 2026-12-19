@@ -12,6 +12,6 @@ public class PauseTipTests
 
         var tip = NodeTips.Of(node);
 
-        Assert.Contains(tip!.Rows, r => r.Name == "Pause" && r.Value.Contains("repository"));
+        Assert.Contains(tip!.Rows, r => r.Name == "State" && r.Value.Contains("repository"));
     }
 }

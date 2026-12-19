@@ -21,7 +21,7 @@ public class MockTests
     public void A_scenes_tasks_are_folded_from_events_and_mapped_as_real_ones_are(string name)
     {
         var world = Load(name);
-        var mapped = WorldView.Of(world.Repositories.Select(r => new WorldRepository(r.Key, r.Missing)), world.Tasks, world.Plans);
+        var mapped = WorldView.Of(world.Repositories.Select(r => r.World), world.Tasks, world.Plans);
 
         Assert.NotEmpty(world.Tasks);
         Assert.All(world.Tasks, task =>

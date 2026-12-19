@@ -27,20 +27,17 @@ public static class NodeTips
             rows.Add(new TipRow("Name", name));
         }
 
+        // What holds it shares the state's row where there is one: the other facts may fill the rest of the tip.
+        var pause = node.PausedBy ?? (node.OwnerPausedBy is { } owner ? $"owner paused: {owner}" : null);
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
             var state = WorldSession.StateName(node);
+            state = pause is null ? state : $"{state}, {pause}";
             rows.Add(new TipRow("State", node.WaitsInside ? $"{state}, {WorldSession.WaitingInside}" : state));
         }
-
-        if (node.PausedBy is { } pausedBy)
+        else if (pause is not null)
         {
-            rows.Add(new TipRow("Pause", pausedBy));
-        }
-
-        if (node.OwnerPausedBy is { } ownerPausedBy)
-        {
-            rows.Add(new TipRow("Owner paused", ownerPausedBy));
+            rows.Add(new TipRow("Pause", pause));
         }
 
         if (tasks > 0)
