@@ -295,7 +295,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Standing = mark,
             Provider = provider!.Name,
             Model = settings.Model,
-            Quoting = told.Pending.Any(l => l.About is not null) ? checkout : null,
+            Quoting = told.TellsQuotation(first) ? checkout : null,
             Withheld = withheld.Count > 0 ? withheld : null,
         });
 

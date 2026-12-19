@@ -38,7 +38,10 @@ public sealed record TurnStarted : TaskEvent
 
     public string Model { get; init; } = "";
 
-    /// <summary>The checkout whose quoted passages this turn was told of. Null where it was told of none.</summary>
+    /// <summary>
+    /// The checkout whose quoted passages this turn was told of: in a pending question, or, for a session it began,
+    /// in what was said before or handed over. Null where it was told of none.
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Quoting { get; init; }
 
@@ -332,6 +335,15 @@ public sealed record ConversationState
         };
         return Foreign(SessionCheckout) ? told with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false } : told;
     }
+
+    /// <summary>
+    /// Whether what <see cref="Message"/> tells may repeat a quoted passage: a pending line, or, for a session that
+    /// begins, a line said before or what was handed over. Asked of what <see cref="ToldTo"/> gives, so that the
+    /// passage is that checkout's.
+    /// </summary>
+    public bool TellsQuotation(bool first) => first
+        ? Lines.Any(l => l.Checkout is not null) || (Handover is not null && HandoverCheckout is not null)
+        : Pending.Any(l => l.Checkout is not null);
 
     /// <summary>A hand-over asked for in the turn under way, which takes effect if that turn ends well.</summary>
     private (int Turn, string Note)? HandingOver { get; init; }

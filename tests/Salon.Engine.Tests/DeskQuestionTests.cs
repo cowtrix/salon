@@ -273,6 +273,100 @@ public sealed class DeskQuestionTests
         Assert.False(await Turn(provider, world.Desk(clone.Root)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_session_begun_after_the_exchange_is_not_resumed_for_a_clone(bool handedOver)
+    {
+        using var world = await World.Shown();
+        using var clone = new SimulatedTestRepo(beside: world.Repo);
+        var end = false;
+        var lose = false;
+        var provider = new Scripted(request =>
+        {
+            if (end)
+            {
+                end = false;
+                new ConversationHost(null, TimeProvider.System).Record(world.Desk(), new HandedOver { Turn = world.State.OpenTurn!.Value, Note = "Kept: it holds." });
+            }
+
+            if (lose && !request.First)
+            {
+                lose = false;
+                return Events(new AgentSessionLost(), new AgentFinished("gone", false));
+            }
+
+            return Events(new AgentText("Answered."), new AgentFinished("", true));
+        });
+        Assert.Null(world.Questions().Accept(world.Reference, "First question?"));
+        end = handedOver;
+        await Turn(provider, world.Desk());
+        lose = !handedOver;
+        world.Say("Ordinary, from the checkout asked of.");
+        await Turn(provider, world.Desk());
+        var begun = provider.Turns[^1];
+        Assert.True(begun.First);
+        Assert.Contains("First question?", begun.Message);
+
+        world.Listed.Repository = new(Key, clone.Root);
+        world.Say("From the clone.");
+        await Turn(provider, world.Desk(clone.Root));
+
+        var told = provider.Turns[^1];
+        Assert.True(told.First);
+        Assert.NotEqual(begun.SessionId, told.SessionId);
+        Assert.DoesNotContain("First question?", told.Message);
+        Assert.DoesNotContain("Answered.", told.Message);
+        Assert.DoesNotContain("Kept: it holds.", told.Message);
+    }
+
+    [Fact]
+    public async Task The_question_is_checked_and_appended_while_the_list_and_the_plans_log_are_held()
+    {
+        using var world = await World.Shown();
+        var data = Path.Combine(world.Folder, "..", "list");
+        var list = new RepositoryList(data, world.Repo.Source);
+        var reference = world.Reference with { Repository = list.Add(world.Repo.Root).Key };
+        var plan = Directory.GetFiles(world.Repo.Root, "plan.lock", SearchOption.AllDirectories);
+        var clock = new Reading();
+        var held = new List<bool>();
+        clock.Once = () => held.AddRange(new[] { Path.Combine(data, "repositories.lock"), Assert.Single(plan) }.Select(IsHeld));
+
+        Assert.Null(new DeskQuestions(list, world.Repo.Source, clock, data).Accept(reference, Question));
+
+        Assert.Equal([true, true], held);
+
+        static bool IsHeld(string path)
+        {
+            try
+            {
+                using var free = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return false;
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_question_whose_plans_branch_cannot_be_read_is_told_with_its_standing_unknown()
+    {
+        using var world = await World.Shown();
+        var provider = Answering();
+        Assert.Null(world.Questions().Accept(world.Reference, Question));
+
+        var repository = world.Repo.Source.Open(world.Repo.Root, new("test", "test@localhost"));
+        Assert.True(repository.DeleteBranch(Branch, world.Tip));
+        await Turn(provider, world.Desk());
+
+        var message = Assert.Single(provider.Turns).Message;
+        Assert.Contains("Standing: Unknown.", message);
+        Assert.DoesNotContain("earlier source", message);
+        Assert.Contains("  It holds.\n", message);
+    }
+
     [Fact]
     public async Task A_turn_given_again_after_its_session_was_lost_carries_the_passage_only_while_the_checkout_holds_the_key()
     {
