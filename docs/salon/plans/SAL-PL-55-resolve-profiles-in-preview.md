@@ -183,7 +183,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   plan would need to retain. Separate facts about definitions from the authority
   to use them. Give a worked example where the dependency changes but the
   profile does not.
-- [ ] [[g]] {after f; gate} **Judge the trial.** The person checks default agreement,
+- [x] [[g]] {after f; gate} **Judge the trial.** The person checks default agreement,
   a changed review and a conflict naming both suppliers, then decides whether to
   land the preview. This gate adopts no profile.
 
