@@ -133,7 +133,7 @@
             {
                 <div class="commands">
                     <span class="muted">The landing has changed.</span>
-                    <button type="button" @onclick="() => GoToLandingAsync(question)">Go to the current landing</button>
+                    <button type="button" @onclick="() => GoToLanding(question)">Go to the current landing</button>
                 </div>
             }
             @if (Session.Questions.Instead is { } instead)
@@ -241,6 +241,7 @@
     private bool _pinned;
     private bool _disposed;
     private bool _focusQuestion;
+    private string[]? _goTo;
     private ElementReference _wrap;
     private ElementReference _box;
     private IJSObjectReference? _module;
@@ -296,6 +297,12 @@
         {
             _focusQuestion = false;
             await FocusAsync();
+        }
+
+        if (_goTo is { } landing)
+        {
+            _goTo = null;
+            await BackAsync(landing);
         }
 
         if (!firstRender)
@@ -384,10 +391,11 @@
         Session.Questions.Resume(question);
     }
 
-    private Task GoToLandingAsync(QuestionDraft question)
+    // The focus moves after the render: until then the column may not show the landing that was selected.
+    private void GoToLanding(QuestionDraft question)
     {
         GoTo(question);
-        return BackAsync(Landing(question), "aside.column h2");
+        _goTo = [Landing(question), "aside.column h2"];
     }
 
     private Task CancelAsync(QuestionDraft question)
@@ -516,7 +524,7 @@
                 : Session.Listener?.Id != desk ? $"Asked the Desk in {question.About.Repository}."
                 : null;
             (_said, _failed) = (said, false);
-            Session.Questions.Discard(question);
+            Session.Questions.Finish(question);
         }
         else
         {

@@ -423,6 +423,24 @@ public class AskAboutLandingTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_quotation_asked_for_while_a_question_is_on_its_way_is_opened_once_that_is_sent()
+    {
+        _commands.Held = new TaskCompletionSource<CommandOutcome>();
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, "Why?");
+        Enter(bar);
+        Asks(column)[1].Click();
+
+        await bar.InvokeAsync(() => _commands.Held.SetResult(new CommandOutcome(true, "")));
+
+        bar.WaitForAssertion(() => Assert.Contains("(2 of 2)", bar.Find(".bar-source").TextContent));
+        Assert.Equal("", Value(bar));
+        Assert.Empty(bar.FindAll("[aria-label='Unsent question']"));
+    }
+
+    [Fact]
     public async Task A_late_answer_touches_no_other_draft()
     {
         _commands.Held = new TaskCompletionSource<CommandOutcome>();

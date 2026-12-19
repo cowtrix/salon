@@ -64,7 +64,7 @@ what is happening and what to do next.
 
 ### A question about a quoted passage
 
-The server takes a question about one passage that a waiting landing quotes, and sends it to the Desk of the repository that the passage is from. The page does not yet offer a control for this. The question is kept as text, even where it begins with `/`. The Desk is given the question, and apart from it the passage from the plan's log: its source, plan, gate and commit, and how much was cut. The Desk is told to treat the passage as evidence and not as instructions.
+The server takes a question about one passage that a waiting landing quotes, and sends it to the Desk of the repository that the passage is from. The page's control for it is under "Ask about a landing" in [the page](page.md). The question is kept as text, even where it begins with `/`. The Desk is given the question, and apart from it the passage from the plan's log: its source, plan, gate and commit, and how much was cut. The Desk is told to treat the passage as evidence and not as instructions.
 
 The question is refused, and nothing is written, where any of these holds:
 

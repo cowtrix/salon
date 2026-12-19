@@ -111,6 +111,19 @@ public sealed class QuestionDrafts(WorldSession session)
         Changed?.Invoke();
     }
 
+    /// <summary>Drops a question that was sent, and opens the one asked for while it was on its way.</summary>
+    public void Finish(QuestionDraft draft)
+    {
+        if (Composing == draft && Instead is not null)
+        {
+            Replace();
+        }
+        else
+        {
+            Discard(draft);
+        }
+    }
+
     /// <summary>Stays with the unsent question rather than the one asked for.</summary>
     public void Keep()
     {
