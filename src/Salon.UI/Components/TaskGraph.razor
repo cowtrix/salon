@@ -40,8 +40,8 @@
             var step = Task.Steps[i];
             var y = Top(i);
             var selected = step.Step.Id == Selected;
-            <g class="node @Format.Css(step.Status, Task.Stalled) @(selected ? "selected" : "")" tabindex="0" role="button" aria-pressed="@(selected ? "true" : "false")"
-               aria-label="@($"{step.Step.Id}, {Format.Label(step, Task.Stalled)}{(step.Attempts.Count == 0 ? "" : $", {Times(step)}")}")"
+            <g class="node @Format.Css(step, Task.Stalled, Paused) @(selected ? "selected" : "")" tabindex="0" role="button" aria-pressed="@(selected ? "true" : "false")"
+               aria-label="@($"{step.Step.Id}, {Format.Label(step, Task.Stalled, Paused)}{(step.Attempts.Count == 0 ? "" : $", {Times(step)}")}")"
                @key="step.Step.Id" @onclick="() => OnSelect.InvokeAsync(step.Step.Id)" @onkeydown="e => OnKey(e, step.Step.Id)">
                 <title>@string.Join(" · ", new[] { step.Step.Id, Detail(step), Reported(step), Times(step) }.Where(part => part.Length > 0))</title>
                 <rect class="box" x="@Side" y="@y" width="@NodeWidth" height="@NodeHeight" rx="8" />
@@ -49,7 +49,7 @@
                 <text class="id" x="@(Side + 16)" y="@(y + 25)">@Format.Cut(step.Step.Id, 20)</text>
                 <text class="kind" x="@(Right - 12)" y="@(y + 25)" text-anchor="end">@Format.Label(step.Step.Kind)</text>
                 <circle class="dot" cx="@(Side + 20)" cy="@(y + 44)" r="4" />
-                <text class="status" x="@(Side + 30)" y="@(y + 48)">@Format.Label(step, Task.Stalled)</text>
+                <text class="status" x="@(Side + 30)" y="@(y + 48)">@Format.Label(step, Task.Stalled, Paused)</text>
                 <text class="times" x="@(Side + 150)" y="@(y + 48)">@(step.Attempts.Count > 0 ? $"×{step.Attempts.Count}" : "")</text>
                 <text class="model" x="@(Right - 12)" y="@(y + 48)" text-anchor="end">@Format.Cut(Unlike(step) is [var ran, ..] ? $"≠ {ran}" : Detail(step), 22)</text>
             </g>
@@ -67,6 +67,10 @@
 
     [Parameter, EditorRequired]
     public TaskView Task { get; set; } = default!;
+
+    /// <summary>Whether a pause holds the task.</summary>
+    [Parameter]
+    public bool Paused { get; set; }
 
     [Parameter]
     public string? Selected { get; set; }

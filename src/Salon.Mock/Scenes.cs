@@ -222,6 +222,7 @@ public static class Scenes
         (new("specialist-failed", "a Specialist whose last turn failed on a launch fault, with its reason in one line and Retry, and one whose turn did not fail and offers none", false), SpecialistFailed),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
         (new("long-change", "one task at its gate whose change edits a few words in long Markdown paragraphs and adds a long unbroken string", false), LongChange),
+        (new("paused", "a paused plan with a task still pausing, one held and one held at its gate, beside a plan whose owner alone is paused", false), Paused),
     ];
 
     private static void LongChange(MockWorld world)
@@ -324,6 +325,25 @@ public static class Scenes
         world.AddPlan("demo", Exports + "for the yearly archive", finished: false, budget: (1_200, 20_000),
             Step("a", "**The landing.** The record lands.", PlanStepState.AtGate, gate: true));
         TaskElsewhere(world);
+    }
+
+    private static void Paused(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+
+        var running = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        var held = world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(20));
+        var gated = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
+        running.OfPlan = held.OfPlan = gated.OfPlan = "DEM-PL-1";
+        // The one still driven has not reached the step it stops before; the other has, and nothing drives it.
+        held.Driven = false;
+        world.AddPlan("demo", "Exports are taken up where they broke", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, running, held, gated));
+        world.AddPlan("demo", "Old reports are cleared away", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Reports are dated.** A report carries the day it was made.", PlanStepState.Waiting));
+        world.Pause("demo", PauseNode.Plan("DEM-PL-1"));
+        world.Pause("demo", PauseNode.Owner("DEM-PL-2"));
     }
 
     private static void FinishedPlans(MockWorld world)

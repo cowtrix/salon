@@ -23,6 +23,13 @@ public static class WaitRule
         task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || task.LeftStalled
         || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
 
+    /// <summary>
+    /// What still waits of a task a pause holds: a pause stops the work, not what is asked of the person. An
+    /// escalation of its plan about it waits whatever holds it.
+    /// </summary>
+    public static bool HeldTask(TaskView task) =>
+        Task(task) && (task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated || task.WaitsOnAnswers || task.MergeWaits);
+
     /// <summary>A plan's own waits: to be approved, a change to it, or a choice asked away from a gate.</summary>
     public static bool Plan(PlanView plan) => plan.Unapproved || plan.Change is not null || plan.AskedOfYou.Count > 0;
 

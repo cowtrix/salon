@@ -18,6 +18,9 @@ public interface IPauses
     /// <summary>What holds a node now.</summary>
     PauseHolds Look(IRepository repository, PauseSubject subject);
 
+    /// <summary>Every node recorded as paused, but no Specialist, whose pause <see cref="Look"/> tells.</summary>
+    IReadOnlyList<PauseNode> Recorded(IRepository repository);
+
     /// <summary>Records a node's own pause. Returns whether it was not paused before.</summary>
     /// <exception cref="ArgumentException">The node is a Specialist.</exception>
     bool Pause(IRepository repository, PauseNode node);
@@ -132,14 +135,19 @@ public sealed class PauseFile(string dataFolder) : IPauses
 
     public PauseHolds Look(IRepository repository, PauseSubject subject)
     {
+<<<<<<< 606a2c45338a8833688f5478c55cbc83dc7f9712
         var root = Root(repository);
         var here = Read().Paused!.Where(k => string.Equals(k.Repository, root, PathComparison)).Select(k => new PauseNode(k.Kind, k.Name)).ToHashSet();
+=======
+        var here = Recorded(repository).ToHashSet();
+>>>>>>> 1666d879c88f0685ac619f21e908320b5aa5c1ac
         var activations = new SpecialistActivations(dataFolder);
         return PauseHolds.Of(subject, node => node.Kind == PauseKind.Specialist
             ? activations.Look(repository, node.Name).Paused
             : here.Contains(node));
     }
 
+<<<<<<< 606a2c45338a8833688f5478c55cbc83dc7f9712
     public void Abort(IRepository repository, PauseNode node)
     {
         var root = Root(repository);
@@ -162,6 +170,14 @@ public sealed class PauseFile(string dataFolder) : IPauses
     private static bool Same(string repository, PauseKind kind, string name, string root, PauseNode node) =>
         string.Equals(repository, root, PathComparison) && node.Equals(new PauseNode(kind, name));
 
+=======
+    public IReadOnlyList<PauseNode> Recorded(IRepository repository)
+    {
+        var root = Root(repository);
+        return [.. Read().Where(k => string.Equals(k.Repository, root, PathComparison)).Select(k => new PauseNode(k.Kind, k.Name))];
+    }
+
+>>>>>>> 1666d879c88f0685ac619f21e908320b5aa5c1ac
     public bool Pause(IRepository repository, PauseNode node) => Set(repository, node, paused: true);
 
     public bool Resume(IRepository repository, PauseNode node) => Set(repository, node, paused: false);

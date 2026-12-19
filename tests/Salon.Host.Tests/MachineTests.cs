@@ -77,7 +77,7 @@ public sealed class MachineFeedTests : IDisposable
 
     private FolderTaskFeed Feed(IRepositorySource list, TimeProvider? clock = null, Func<string, TaskArchive?>? open = null) =>
         new(list, NullLogger<FolderTaskFeed>.Instance, Source, TestEngine.Of<OutsideMet>(Source), TestEngine.Of<PlanActivityReading>(Source),
-            clock ?? new NothingHeld(), dataFolder: null, TestEngine.Of<SpendingLimitFactory>(Source), open ?? Source.ArchiveAt, isRepository: Directory.Exists);
+            clock ?? new NothingHeld(), dataFolder: null, TestEngine.Of<SpendingLimitFactory>(Source), data => new PauseFile(data), open ?? Source.ArchiveAt, isRepository: Directory.Exists);
 
     private static void LookFor(FolderTaskFeed feed, int tasks) =>
         Until.True(() => { feed.Refresh(); return feed.Tasks.Count >= tasks; }, "the feed to find the tasks");
@@ -276,7 +276,7 @@ public sealed class MachineFeedTests : IDisposable
         list.Items.Add(new ListedRepository("inner", inner));
         // Not told what a repository is, so the feed's own look is what is asked.
         var feed = new FolderTaskFeed(list, NullLogger<FolderTaskFeed>.Instance, Source, TestEngine.Of<OutsideMet>(Source), TestEngine.Of<PlanActivityReading>(Source),
-            TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(Source));
+            TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(Source), data => new PauseFile(data));
 
         // One refresh waits only SeekPatience for the look, which a loaded machine can outlast.
         Until.True(() => { feed.Refresh(); return feed.Repositories.Single().Missing; }, "the folder to be found missing");
@@ -410,7 +410,7 @@ public class MachineFeedGitTests
 {
     private static FolderTaskFeed Feed(IRepositorySource list) =>
         new(list, NullLogger<FolderTaskFeed>.Instance, RealGit.Source, TestEngine.Of<OutsideMet>(RealGit.Source), TestEngine.Of<PlanActivityReading>(RealGit.Source),
-            TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(RealGit.Source));
+            TimeProvider.System, dataFolder: null, TestEngine.Of<SpendingLimitFactory>(RealGit.Source), data => new PauseFile(data));
 
     [Fact]
     public async Task A_repository_whose_git_folder_is_kept_elsewhere_is_followed_like_any_other()

@@ -23,13 +23,15 @@ public sealed class DeskRoom
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly string _dataFolder;
     private readonly TimeProvider _time;
+    private readonly IPauses _pauses;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, LandedWork landedWork, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, SalonConfig? config)
     {
+        _pauses = pauses(dataFolder);
         _landedWork = landedWork;
         _time = time;
         _catalogues = catalogues;
@@ -183,7 +185,27 @@ public sealed class DeskRoom
             archived = [];
         }
 
-        return Tasks().ToLookup(t => ArchivedTasks.Holds(archived, _archive.Root, t.TaskId));
+        return Held(Tasks()).ToLookup(t => ArchivedTasks.Holds(archived, _archive.Root, t.TaskId));
+    }
+
+    /// <summary>The tasks, each told what pause holds it. A pauses file that cannot be understood is told in its place.</summary>
+    private IEnumerable<TaskView> Held(IEnumerable<TaskView> tasks)
+    {
+        List<TaskView> all = [.. tasks];
+        try
+        {
+            var repository = PlanLandings.Open(_archive.Root, _sourceControl);
+            return
+            [
+                .. all.Select(task => _pauses.Look(repository, PauseSubject.Task(task.TaskId, task.Plan, task.Specialist)) is { Held: true } holds
+                    ? task with { PausedBy = string.Join(", ", holds.Reasons) }
+                    : task),
+            ];
+        }
+        catch (Exception e) when (e is SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
+        {
+            return [.. all.Select(task => task with { PauseProblem = e.Message })];
+        }
     }
 
     /// <summary>
@@ -666,6 +688,10 @@ public sealed class DeskRoom
             if (lines.Count == 0)
             {
                 lines.Add("This repository has no tasks.");
+            }
+            else if (apart[false].First().PauseProblem is { } unread)
+            {
+                lines.Add($"Whether any task is paused is not known. {unread}");
             }
 
             if (apart[true].Count() is > 0 and var hidden)

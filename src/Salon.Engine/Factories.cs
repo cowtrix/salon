@@ -130,10 +130,10 @@ public sealed class PlanSchedulerFactory(
         new(folder, sourceControl, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, LandedWork landedWork)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, landedWork, config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)

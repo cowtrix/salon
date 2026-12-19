@@ -139,7 +139,7 @@ public class FolderTaskFeedTests
         var feed = new FolderTaskFeed(new FixedRepositories([new("plain", plain.Root), new("pictured", pictured.Root)]), NullLogger<FolderTaskFeed>.Instance,
             open: path => (path == plain.Root ? plain : pictured).Source.ArchiveAt(path), sourceControl: plain.Source,
             outside: TestEngine.Of<OutsideMet>(plain.Source), activity: TestEngine.Of<PlanActivityReading>(plain.Source), time: TimeProvider.System, dataFolder: null,
-            spending: TestEngine.Of<SpendingLimitFactory>(plain.Source), isRepository: Directory.Exists);
+            spending: TestEngine.Of<SpendingLimitFactory>(plain.Source), pauses: data => new PauseFile(data), isRepository: Directory.Exists);
 
         Until.True(() => { feed.Refresh(); return feed.Repositories[1].Icon is not null; }, "the icon to be read");
 

@@ -47,6 +47,8 @@
         [NodeState.Passed] = "Passed",
         [NodeState.Failed] = "Failed",
         [NodeState.Escalated] = "Escalated: stopped, and needs you",
+        [NodeState.Paused] = "Paused",
+        [NodeState.Pausing] = "Pausing: work runs to a safe point",
     };
 
     private static WorldNode Of(NodeKind kind, string role = "") => new() { Id = "", Kind = kind, Role = role };

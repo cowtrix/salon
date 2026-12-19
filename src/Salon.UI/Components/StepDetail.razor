@@ -10,7 +10,7 @@
     {
         <header class="panel-head">
             <h2 id="step-heading">@Step.Step.Id</h2>
-            <StatusBadge Kind="@Format.Css(Step.Status, Stalled)" Text="@Format.Label(Step, Stalled)" />
+            <StatusBadge Kind="@Format.Css(Step, Stalled, Paused)" Text="@Format.Label(Step, Stalled, Paused)" />
         </header>
     }
 
@@ -268,6 +268,10 @@
     /// <summary>Whether the step's task has stalled: what was under way is then shown as stalled.</summary>
     [Parameter]
     public bool Stalled { get; set; }
+
+    /// <summary>Whether a pause holds the step's task.</summary>
+    [Parameter]
+    public bool Paused { get; set; }
 
     /// <summary>The number of the attempt to open on. The user may still pick another.</summary>
     [Parameter]
@@ -561,7 +565,7 @@
     {
         StepKind.HumanGate when attempt is { Decision: null, Interrupted: false } => "awaiting",
         StepKind.Verify when Unjudged(attempt) => "waiting",
-        _ => Format.Css(attempt, Stalled),
+        _ => Format.Css(attempt, Stalled, Paused),
     };
 
     private static bool Unjudged(AttemptView attempt) => attempt.FinishedAt is not null && (attempt.NoVerdict || attempt.Succeeded is null);
@@ -574,7 +578,7 @@
         (StepKind.HumanGate, { SentBack: true }) => "Sent back",
         (StepKind.HumanGate, _) => "Declined",
         (StepKind.Verify, _) when Unjudged(attempt) => "No verdict",
-        _ => Format.Label(attempt, Stalled),
+        _ => Format.Label(attempt, Stalled, Paused),
     };
 
     /// <summary>The latest attempt, until one is asked for or picked.</summary>

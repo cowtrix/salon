@@ -11,6 +11,9 @@ internal sealed class InMemoryPauses : IPauses
     public PauseHolds Look(IRepository repository, PauseSubject subject) =>
         PauseHolds.Of(subject, node => _paused.Contains((repository.MainRootFolder, node)));
 
+    public IReadOnlyList<PauseNode> Recorded(IRepository repository) =>
+        [.. _paused.Where(p => p.Root == repository.MainRootFolder).Select(p => p.Node)];
+
     public bool Pause(IRepository repository, PauseNode node) => _paused.Add((repository.MainRootFolder, node));
 
     public bool Resume(IRepository repository, PauseNode node) => _paused.Remove((repository.MainRootFolder, node));

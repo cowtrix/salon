@@ -30,6 +30,8 @@ internal static class PlaneIcons
         NodeState.Passed => ("passed", "M-4 0 L-1 3 L4 -3"),
         NodeState.Failed => ("failed", "M-3 -3 L3 3 M3 -3 L-3 3"),
         NodeState.Escalated => ("escalated", "M0 -4 L4 4 H-4 Z"),
+        NodeState.Paused => ("paused", "M-2.5 -2.5 H2.5 V2.5 H-2.5 Z"),
+        NodeState.Pausing => ("pausing", "M-2.5 -3 H2.5 L-2.5 3 H2.5 Z"),
         _ => ("waiting", "M-3 0 H3"),
     };
 

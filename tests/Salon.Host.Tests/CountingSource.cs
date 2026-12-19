@@ -68,6 +68,7 @@ internal static class SimulatedFeeds
         time ?? TimeProvider.System,
         dataFolder: null,
         TestEngine.Of<SpendingLimitFactory>(source, time),
+        pauses: data => new PauseFile(data),
         open: source.ArchiveAt,
         isRepository: Directory.Exists);
 
