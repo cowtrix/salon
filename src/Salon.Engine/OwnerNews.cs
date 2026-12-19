@@ -656,7 +656,7 @@ public sealed class OwnerNews(
                             : null;
                         var owners = state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner);
                         var specialists = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.From == Escalations.Specialist);
-                        Tell(desk, key, Escalations.DeskText(plan, escalation, specialists ?? owners, mayAdd, specialists is null ? null : owners));
+                        Tell(desk, key, Escalations.DeskText(plan, escalation, specialists ?? owners, mayAdd, specialists is null ? null : owners, state.Change));
                     }
                     else if (told.Asks.Any(ask => ask.About == key))
                     {

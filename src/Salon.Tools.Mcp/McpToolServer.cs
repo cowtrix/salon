@@ -508,6 +508,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.AddPlanBudget, [plan, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
+    [McpServerTool(Name = Desk.ReadPlanChanges)]
+    [Description("For a repository's Desk: the change to a plan that waits on the user, with its number, why, difference, step lines, the steps it changes, its budget and the change it takes the place of. A change that was decided or replaced is not given. Refused from anything else.")]
+    public static Task<string> PlanChanges(
+        IHttpContextAccessor accessor,
+        [Description("The plan, by its address.")] string plan,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.ReadPlanChanges, [plan], cancellationToken);
+
     [McpServerTool(Name = SpecialistAgent.StartTask)]
     [Description("For a Specialist: starts a task of your own within your grant, without asking anyone. The task lands only when a person approves it. Refused from anything else.")]
     public static Task<string> StartTask(
