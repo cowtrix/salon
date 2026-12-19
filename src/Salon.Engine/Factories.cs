@@ -73,17 +73,12 @@ public sealed class PlanBranchesFactory
     private readonly IMachineReadings _readings;
     private readonly BoardPosts _posts;
 
-<<<<<<< b067fe57a0c5cbe29a645378e6ee3f7471b0aa76
     private readonly PausesMaker _pauses;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, PausesMaker pauses)
-    {
-        _pauses = pauses;
-=======
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts)
+    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts, PausesMaker pauses)
     {
         _posts = posts;
->>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
+        _pauses = pauses;
         _readings = readings;
         _time = time;
         _runner = runner;
@@ -92,11 +87,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-<<<<<<< b067fe57a0c5cbe29a645378e6ee3f7471b0aa76
-        new(repository, _time, _quoting, _runner, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
-=======
-        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder) { HoldsGates = holdsGates };
->>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
+        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)

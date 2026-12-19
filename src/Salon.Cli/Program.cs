@@ -310,14 +310,9 @@ public sealed class Program
                 ["update", var taskId] => await UpdateAsync(taskId),
                 ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["decline", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
-<<<<<<< b067fe57a0c5cbe29a645378e6ee3f7471b0aa76
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true)),
                 ["resume", var taskId, KeepPause] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
-                ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
-=======
-                ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is var code && code != Ok ? code : merged.Merge is { Done: true } ? Ok : SetupFailed,
->>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
                 ["answer", var taskId, var question, "--option", var option] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", option, withdraw: false),
                 ["answer", var taskId, var question, "--option", var option, var text] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, text, option, withdraw: false),

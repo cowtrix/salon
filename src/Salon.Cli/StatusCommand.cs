@@ -11,10 +11,10 @@ namespace Salon.Cli;
 /// <summary>Makes <c>salon status</c> over what the program registered.</summary>
 internal sealed class StatusCommandFactory(
     ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity, TimeProvider time, SpendingLimitFactory spending,
-    RepositoryMark marked, DataFolder dataFolder)
+    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses)
 {
     public StatusCommand For(string folder, Terminal terminal) =>
-        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path);
+        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses);
 }
 
 /// <summary>
@@ -23,7 +23,8 @@ internal sealed class StatusCommandFactory(
 /// </summary>
 internal sealed class StatusCommand(
     string folder, Terminal terminal, ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-    TimeProvider time, SpendingLimitFactory spending, RepositoryMark marked, string dataFolder)
+    TimeProvider time, SpendingLimitFactory spending, RepositoryMark marked, string dataFolder,
+    PausesMaker pauses)
 {
     private const int LastEvents = 5;
 
@@ -91,7 +92,7 @@ internal sealed class StatusCommand(
             ?? new ListedRepository(Path.GetFileName(Path.TrimEndingDirectorySeparator(root)), root);
         using var logs = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Warning).AddProvider(new TerminalLog(terminal)));
         using var feed = new FolderTaskFeed(
-            new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending,
+            new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses,
             archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
         return new(root, feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)], feed.Problem);
