@@ -309,11 +309,8 @@ public sealed class Program
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
-<<<<<<< 1ea11feaad5b79bc33ff78d7839bb1571ba3ffa8
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
-=======
                 ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
->>>>>>> 3fd3022db4a05b77cffea3824bedffb4db98f778
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
                 ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
