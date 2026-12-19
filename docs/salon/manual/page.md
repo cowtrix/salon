@@ -526,3 +526,19 @@ A question that is refused stays in the box with the reason. While the Desk is a
 write, and send once it has finished. If the landing has changed, "Go to the current landing"
 takes you to it; your words move to a new passage only when you press "Ask Desk" there. A
 question that is saved while the Desk has not taken its turn is sent: it waits for the Desk.
+
+Each question about a quotation has a button beside it that begins "Source:" and names what was
+quoted, the plan and the gate. The Desk's reply has the same button for every question it
+answered, with the question's own words where it answered several. A reply that answered no such
+question has none, and nor does a turn that failed.
+
+The button opens the quotation as it was recorded when you asked, with what it is quoted from,
+the plan, the gate and the commit, and how many characters were left off where it was cut. It
+says whether the landing still quotes it, whether it is an earlier source, or that this is
+unknown. Closing it returns you to the button. Opening it sends nothing and answers nothing.
+
+Where the quotation cannot be read, the dialog says why: the repository is no longer listed,
+another checkout now has its key, or the plan's record cannot be read or does not match. Nothing
+else is shown in its place, and your question and the answer stay. Where another checkout takes
+a repository's key, the conversation shows neither the earlier questions about quotations, nor
+what the Desk said about them, nor their sources.

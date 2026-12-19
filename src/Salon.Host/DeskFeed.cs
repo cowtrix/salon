@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Salon.Core;
 using Salon.Engine;
 using Salon.UI;
@@ -464,8 +465,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
         }
 
+        var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
         var items = state.Lines
-            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}", new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report))))
+            .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
+                new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions) })))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent)))))
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent)))))
             .OrderBy(x => x.Seq)
@@ -486,6 +489,42 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             TurnSince = state.OpenSince,
         };
     }
+
+    /// <summary>The names of the passages' sources, which a record never changes; kept only where the record was read.</summary>
+    private readonly ConcurrentDictionary<QuoteReference, string> _sourceNames = new();
+
+    private IReadOnlyList<MessageSource>? SourcesOf(Line line, IReadOnlyDictionary<long, Line> questions)
+    {
+        IReadOnlyList<long>? asked = line.About is null ? line.Answers : [line.Seq];
+        var sources = asked?.Where(questions.ContainsKey).Select(seq =>
+        {
+            var (question, about) = (questions[seq], questions[seq].About!);
+            if (!_sourceNames.TryGetValue(about, out var name) && _tasks.Sources.SourceOf(about) is { } read)
+            {
+                _sourceNames[about] = name = read;
+            }
+
+            return new MessageSource(seq, question.Text, name, about.Plan, about.Gate);
+        }).ToList();
+        return sources is { Count: > 0 } ? sources : null;
+    }
+
+    public QuoteResolution? Source(string conversationId, long question)
+    {
+        // The whole conversation, so that a page left open from before is told why its source is refused.
+        var repository = _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == conversationId);
+        return repository is not null && _desks.GetValueOrDefault(repository.Key)?.Lines.FirstOrDefault(l => l.Seq == question)?.About is { } about
+            && about.Repository == repository.Key
+                ? _tasks.Sources.ForReading(about)
+                : null;
+    }
+
+    /// <summary>
+    /// A conversation as the page may show it: without what may repeat a passage quoted to another checkout than the
+    /// one that holds the repository's key, or to any where that cannot be told.
+    /// </summary>
+    private ConversationState Visible(string repository, ConversationState state) =>
+        state.ToldTo(_tasks.Repositories.FirstOrDefault(r => r.Key == repository)?.Checkout);
 
     private (string Repository, SpecialistPicture Picture)? SpecialistOf(string nodeId)
     {
@@ -603,7 +642,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             changed |= !before.TryGetValue(repository.Key, out var was) || was.LastSeq != state.LastSeq;
 
             // Going unanswered is a change the log does not show: it is told once, when it comes about.
-            var stale = Stale(state, _time.GetUtcNow());
+            var stale = Stale(Visible(repository.Key, state), _time.GetUtcNow());
             changed |= stale ? _stale.Add(repository.Key) : _stale.Remove(repository.Key);
             Wake(repository.Key, state);
         }
@@ -792,10 +831,18 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         state is { OpenTurn: null, LastProblem: null, Asked: true }
         && state.Pending.Where(l => l.From == ConversationState.Human).Max(l => l.At) + Grace < now;
 
-    private ConversationState? Of(string nodeId) =>
-        _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is { Missing: false } repository
-            ? _desks.GetValueOrDefault(repository.Key, ConversationState.Initial)
-            : null;
+    private ConversationState? Of(string nodeId)
+    {
+        if (_tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is not { Missing: false } repository)
+        {
+            return null;
+        }
+
+        var whole = _desks.GetValueOrDefault(repository.Key, ConversationState.Initial);
+        var shown = Visible(repository.Key, whole);
+        // Where only what is not shown was waiting, a turn's failure is of nothing the person can see.
+        return whole.Asked && !shown.Asked ? shown with { LastProblem = null } : shown;
+    }
 
     /// <summary>A Desk whose repository is there may be talked to; it runs while it takes a turn. It and a plan's owner wait on the human by <see cref="WaitRule"/>.</summary>
     private static bool Asks(IReadOnlyDictionary<string, ConversationState> conversations, string key) =>

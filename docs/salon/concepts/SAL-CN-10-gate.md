@@ -76,9 +76,9 @@ record's, which for an approval carried to a newer commit is not the landing's.
 
 A quotation is a **current source** while the landing that waits at the tip of the plan's branch,
 or is approved and not merged, quotes it from that record. It is an **earlier source** once the
-landing is quoted again, even at the same commit and in the same words, or is withdrawn, sent back,
-rejected, merged, or, not being approved, left behind by the branch. The earlier record stays in
-the plan's log and is read from there, by its number; salon never puts another quotation, the
+landing is quoted again, even at the same commit and in the same words, or is withdrawn and no
+longer shown, sent back, rejected, merged, or, not being approved, left behind by the branch. The
+earlier record stays in the plan's log and is read from there, by its number; salon never puts another quotation, the
 checkout or the branch in its place. Salon resolves a source to be sent only where it is current
 and its landing is shown and not approved, and to be read in either case. A reference made for one
 checkout resolves in no other that is later listed under the same key, a clone included; another

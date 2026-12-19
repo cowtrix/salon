@@ -146,6 +146,18 @@ public static class QuoteSources
         _ => "The quotation cannot be checked.",
     };
 
+    /// <summary>Why a recorded passage cannot be shown, in words the page shows.</summary>
+    public static string NotRead(QuoteRefusal why) => why switch
+    {
+        QuoteRefusal.UnknownRepository => "The repository is no longer listed.",
+        QuoteRefusal.OtherCheckout => "Another checkout now has this repository's key.",
+        QuoteRefusal.Unreadable => "The plan's record cannot be read.",
+        QuoteRefusal.NoRecord => "The plan's log has no record of this quotation.",
+        QuoteRefusal.Mismatch => "This quotation does not match the plan's record.",
+        QuoteRefusal.NotFound => "There was nothing to quote there.",
+        _ => "The quotation cannot be read.",
+    };
+
     private static QuoteResolution Passage(GateQuoted record, QuoteReference reference, bool? current)
     {
         if (record.Gate != reference.Gate || record.Commit != reference.Commit || reference.Position < 0 || reference.Position >= record.Quotes.Count)

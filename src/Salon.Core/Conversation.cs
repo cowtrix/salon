@@ -252,6 +252,12 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     /// said, that of the session which said it. Null where it can repeat none.
     /// </summary>
     public string? Checkout { get; init; }
+
+    /// <summary>
+    /// On the last thing the agent said in a turn that succeeded, the numbers of the questions about a quoted
+    /// passage that the turn answered. Null on any other line.
+    /// </summary>
+    public IReadOnlyList<long>? Answers { get; init; }
 }
 
 /// <summary>The state of a conversation, rebuilt by folding its log in order. The log is salon's record; a provider's kept session is a copy of it.</summary>
@@ -300,6 +306,9 @@ public sealed record ConversationState
 
     /// <summary>The number in the log of the start of the turn under way.</summary>
     private long OpenFrom { get; init; }
+
+    /// <summary>The questions kept from the turn under way.</summary>
+    private IReadOnlyList<long>? OpenWithheld { get; init; }
 
     /// <summary>The report the turn under way sent. It belongs to the last message the turn says, so it moves to a message said after it.</summary>
     private MessageReport? Unplaced { get; init; }
@@ -474,6 +483,7 @@ public sealed record ConversationState
                 OpenTurn = x.Turn,
                 OpenSince = x.At,
                 OpenUpTo = x.UpTo,
+                OpenWithheld = x.Withheld,
                 OpenedSession = x.Fresh,
                 StandingMark = x.Standing,
                 Shortened = false,
@@ -582,7 +592,23 @@ public sealed record ConversationState
             _ => this,
         };
 
+        if (e is TurnFinished { Succeeded: true, Aborted: false, AtLimit: false } ended && ended.Turn == OpenTurn)
+        {
+            next = next.Answered(AnsweredUpTo, OpenUpTo, OpenWithheld, OpenFrom);
+        }
+
         return next with { LastSeq = e.Seq };
+    }
+
+    /// <summary>
+    /// Marks the turn's last reply with the questions it answered: those pending when it began that it was not kept
+    /// from. One an earlier turn was kept from is passed over for good, and no later turn is told it.
+    /// </summary>
+    private ConversationState Answered(long after, long upTo, IReadOnlyList<long>? withheld, long from)
+    {
+        var questions = Lines.Where(l => l.About is not null && l.Seq > after && l.Seq <= upTo && withheld?.Contains(l.Seq) != true).Select(l => l.Seq).ToList();
+        var reply = questions.Count > 0 ? Lines.FindLastIndex(l => l.From == Agent && l.Seq > from) : -1;
+        return reply < 0 ? this : this with { Lines = Lines.SetItem(reply, Lines[reply] with { Answers = questions }) };
     }
 
     /// <summary>

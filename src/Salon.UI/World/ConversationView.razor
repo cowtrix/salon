@@ -89,6 +89,13 @@
                                 {
                                     <MarkdownText Text="@message.Text" />
                                 }
+                                @if (message.Sources is { } sources)
+                                {
+                                    @foreach (var source in sources)
+                                    {
+                                        <QuoteSourceView @key="source.Question" Id="@Id" Source="source" Named="sources.Count > 1" />
+                                    }
+                                }
                                 @if (message.Report is { } report)
                                 {
                                     var (word, icon, css) = VerdictWords.Of(report.Verdict);

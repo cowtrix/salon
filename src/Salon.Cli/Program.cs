@@ -1216,7 +1216,9 @@ public sealed class Program
         }
 
         var state = ConversationHost.Read(room.Settings.Directory);
-        foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
+        // The key may have gone to another checkout during a turn, which is not shown what may repeat a quoted passage.
+        var shown = state.ToldTo(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Holder(repository, listed.Path));
+        foreach (var line in shown.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
         {
             Out.WriteLine(line.Text);
         }

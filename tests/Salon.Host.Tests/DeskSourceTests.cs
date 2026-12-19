@@ -1,0 +1,209 @@
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
+using Salon.UI;
+using Salon.UI.World;
+
+namespace Salon.Host.Tests;
+
+public sealed class DeskSourceTests : Bunit.BunitContext
+{
+    private const string Earlier = "Earlier source: the landing has changed since.";
+
+    private static readonly Address One = new("TST", "PL", 1);
+
+    private readonly SimulatedDesk _world = new();
+    private readonly ChangingList _list = new();
+    private readonly QuoteReference _first;
+    private FolderTaskFeed? _tasks;
+
+    public DeskSourceTests()
+    {
+        _first = AskDeskTests.Shown(_world.Repo, _world.Key).Reference;
+        _list.Add(_world.Repo, _world.Key);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddSingleton<SentMoves>().AddScoped<OptionalParts>();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            _world.Dispose();
+        }
+    }
+
+    private string Id => WorldView.DeskNodeId(_world.Key);
+
+    private PlanLog Plan => new(_world.Repo.Root, One);
+
+    private DeskFeed Feed()
+    {
+        var tasks = _tasks = _world.Repo.Source.FeedOf(_list, dataFolder: _world.Home);
+        Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
+        var feed = new DeskFeed(tasks, _world.Home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_world.Repo.Source));
+        feed.Refresh();
+        return feed;
+    }
+
+    private void Ask(QuoteReference about, string question) => Assert.Null(
+        new DeskQuestions(new RepositoryList(_world.Home, _world.Repo.Source), _world.Repo.Source, TimeProvider.System, _world.Home).Accept(about, question));
+
+    private void Write(params TaskEvent[] events)
+    {
+        Directory.CreateDirectory(_world.Folder);
+        var store = new EventStore(Path.Combine(_world.Folder, ConversationHost.LogFile));
+        foreach (var e in events)
+        {
+            store.Append(e with { Seq = store.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
+        }
+    }
+
+    private void Turn(int turn, string? answer, bool succeeded = true, params long[] withheld)
+    {
+        Write(new TurnStarted { Turn = turn, SessionId = "s", UpTo = _world.State.LastSeq, Withheld = withheld, Quoting = _first.Checkout });
+        if (answer is not null)
+        {
+            Write(new Said { From = ConversationState.Agent, Text = answer });
+        }
+
+        Write(new TurnFinished { Turn = turn, Succeeded = succeeded });
+    }
+
+    /// <summary>Records the landing's quotation again, and gives the reference to the new record.</summary>
+    private QuoteReference Requote(string words, int left = 0)
+    {
+        Plan.Append(TimeProvider.System, _ => new GateQuoted { Gate = "b", Commit = _first.Commit, Quotes = [new("Claim", words, true, left)] });
+        Plan.Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = _first.Commit });
+        return _first with { Seq = Plan.Read().OfType<GateQuoted>().Last().Seq };
+    }
+
+    private static List<long[]> Linked(DeskFeed feed, string id) =>
+        feed.Conversation(id)!.Items.Select(i => i.Message!.Sources?.Select(s => s.Question).ToArray() ?? []).ToList();
+
+    private IRenderedComponent<ConversationView> View(DeskFeed feed)
+    {
+        Services.AddSingleton<IWorldFeed>(feed);
+        return Render<ConversationView>(p => p.Add(x => x.Id, Id));
+    }
+
+    /// <summary>Opens the source of the message said with these words, and gives the dialog's text.</summary>
+    private static string Open(IRenderedComponent<ConversationView> view, string said, int which = 0)
+    {
+        view.FindAll("li").First(li => li.TextContent.Contains(said, StringComparison.Ordinal))
+            .QuerySelectorAll(".quote-source button.long-open")[which].Click();
+        return view.Find("[role=dialog]").TextContent;
+    }
+
+    private static void Close(IRenderedComponent<ConversationView> view)
+    {
+        view.Find("button.long-close").Click();
+        Assert.Empty(view.FindAll("[role=dialog]"));
+    }
+
+    [Theory]
+    [InlineData("It holds.")]
+    [InlineData("Something else.")]
+    public void A_reply_gives_the_way_to_each_question_it_answered_and_opens_what_was_quoted_then(string requoted)
+    {
+        Ask(_first, "First?");
+        _world.Say("And a plain word.");
+        Ask(Requote(requoted), "Second?");
+        Turn(1, "Both answered.");
+        _world.Say("Thanks.");
+        Turn(2, "Welcome.");
+        var written = (_world.Log.Count, Plan.Read().Count);
+
+        var feed = Feed();
+
+        // Each question beside itself, the reply with both, and nothing on the plain messages.
+        List<long[]> linked = [[1], [], [3], [1, 3], [], []];
+        Assert.Equal(linked, Linked(feed, Id));
+        Assert.Equal(linked, Linked(Feed(), Id));
+        var view = View(feed);
+        var first = Open(view, "Both answered.");
+        Assert.Contains("It holds.", first);
+        Assert.Contains(_first.Commit[..12], first);
+        Assert.Contains(Earlier, first);
+        Close(view);
+        var second = Open(view, "Both answered.", 1);
+        Assert.Contains(requoted, second);
+        Assert.Contains("The landing still quotes this.", second);
+        Close(view);
+        Assert.Equal(written, (_world.Log.Count, Plan.Read().Count));
+    }
+
+    [Fact]
+    public void Neither_a_failed_turn_nor_one_a_question_was_held_from_links_a_reply_to_it()
+    {
+        Ask(_first, "First?");
+        Turn(1, "Broke off.", succeeded: false);
+        Turn(2, "Answered now.");
+        Ask(_first, "Held?");
+        var held = _world.State.LastSeq;
+        Turn(3, "About something else.", withheld: held);
+
+        var linked = Linked(Feed(), Id);
+
+        Assert.Equal([[1], [], [1], [held], []], linked);
+    }
+
+    [Fact]
+    public void A_cut_quotation_says_how_much_is_missing_and_an_unreadable_branch_leaves_its_standing_unknown()
+    {
+        Ask(Requote("It holds", left: 40), "Cut?");
+        var view = View(Feed());
+        _world.Repo.DeleteBranch("tst/pl-1");
+
+        var opened = Open(view, "Cut?");
+
+        Assert.Contains("40 characters are left off", opened);
+        Assert.Contains("Unknown whether the landing still quotes this.", opened);
+        Assert.DoesNotContain("Earlier source", opened);
+    }
+
+    [Fact]
+    public void Each_opening_reads_the_record_again_and_one_that_cannot_be_read_leaves_the_answer()
+    {
+        Ask(_first, "First?");
+        Turn(1, "Answered.");
+        var view = View(Feed());
+        Assert.Contains("It holds.", Open(view, "Answered."));
+        Close(view);
+        File.AppendAllText(Plan.File, "{}\n");
+
+        var opened = Open(view, "Answered.");
+
+        Assert.Contains("The plan's record cannot be read.", opened);
+        Assert.DoesNotContain("It holds.", opened);
+        Assert.Contains("Answered.", view.Markup);
+        Assert.Contains("First?", view.Markup);
+    }
+
+    [Fact]
+    public void A_clone_that_takes_the_key_is_shown_nothing_of_the_exchange_and_an_old_page_is_refused()
+    {
+        _world.Say("Plain.");
+        Ask(_first, "Answered?");
+        Turn(1, "Secret words.");
+        Ask(_first, "Waiting?");
+        var feed = Feed();
+        var view = View(feed);
+        using var clone = new SimulatedTestRepo(beside: _world.Repo);
+        _list.Items.Clear();
+
+        // The page still holds what it drew before the key moved.
+        _list.Add(clone, _world.Key);
+        Until.True(() => { _tasks!.Refresh(); feed.Refresh(); return feed.Conversation(Id) is { Items.Count: 1 }; }, "the exchange to be left out");
+        var shown = feed.Conversation(Id)!;
+
+        Assert.Equal("Plain.", Assert.Single(shown.Items).Message!.Text);
+        Assert.False(shown.Unanswered);
+        Assert.Equal(QuoteRefusal.OtherCheckout, feed.Source(Id, 2)!.Refusal);
+        Assert.DoesNotContain("It holds.", view.Markup);
+    }
+}

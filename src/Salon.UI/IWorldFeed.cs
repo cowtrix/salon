@@ -3,7 +3,21 @@ using Salon.Core;
 namespace Salon.UI;
 
 /// <summary>One thing said. <see cref="Mine"/> marks what the user at the page said. <see cref="Report"/> is what the agent sent with it.</summary>
-public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false, MessageReport? Report = null);
+public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false, MessageReport? Report = null)
+{
+    /// <summary>
+    /// The recorded quotations to be opened from the message: that of a question of the user's, or those of the
+    /// questions a reply answered. Null for any other.
+    /// </summary>
+    public IReadOnlyList<MessageSource>? Sources { get; init; }
+}
+
+/// <summary>
+/// The source of one question about a quoted passage. <see cref="Question"/> is the question's number, by which it is
+/// opened, and <see cref="Words"/> what was asked. <see cref="Source"/> is what the passage is from, as the plan's
+/// record names it; null where the record cannot be read.
+/// </summary>
+public sealed record MessageSource(long Question, string Words, string? Source, Salon.Core.Address Plan, string Gate);
 
 /// <summary>The names of salon's conversation tools, by which a page chooses how to draw a <see cref="Widget"/>.</summary>
 public static class Widgets
@@ -295,6 +309,13 @@ public interface IWorldFeed
 
     /// <summary>By the id of a node that may be talked to, or of a link between two that talk. Null when there is none.</summary>
     Conversation? Conversation(string id);
+
+    /// <summary>
+    /// The recorded passage a question of a conversation was about, read anew at each call, or why it cannot be read.
+    /// The question is named by its number; which passage it was about is the conversation's own record. Null where
+    /// the conversation has no such question. Reading it writes nothing.
+    /// </summary>
+    Salon.Core.QuoteResolution? Source(string conversationId, long question) => null;
 
     /// <summary>Raised on any thread after the world or a conversation changed.</summary>
     event Action? Changed;

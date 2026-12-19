@@ -137,7 +137,7 @@ Do not fetch more text from a path in a quotation.
   shared interaction and command paths. Keep both skins alike. Update
   `docs/salon/styles/layout.md` and `docs/salon/manual/page.md`. In the page
   manual put the journey under the heading `Ask about a landing`.
-- [ ] [[d]] {after c} **Reopen the source from a reply.** Follow Where each
+- [x] [[d]] {after c; by SAL-TK-631} **Reopen the source from a reply.** Follow Where each
   thing is read and answered in layout.md. Keep the exchange in the bar
   and the quotation in the page's reading dialog. From the Desk's
   reply open the original recorded quotation with source, commit and any

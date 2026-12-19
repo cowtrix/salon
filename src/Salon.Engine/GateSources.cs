@@ -25,13 +25,17 @@ public sealed class GateSources(IRepositorySource repositories, ISourceControl s
 
     /// <inheritdoc cref="QuoteSources.ForSending"/>
     public QuoteResolution ForSending(QuoteReference reference) =>
-        Resolve(reference, (log, tip) => QuoteSources.ForSending(PlanState.Fold(log), tip, reference));
+        Resolve(reference, (log, tip) => QuoteSources.ForSending(PlanState.Fold(log), tip(), reference));
 
     /// <inheritdoc cref="QuoteSources.ForReading"/>
     public QuoteResolution ForReading(QuoteReference reference) =>
-        Resolve(reference, (log, tip) => QuoteSources.ForReading(log, tip, reference));
+        Resolve(reference, (log, tip) => QuoteSources.ForReading(log, tip(), reference));
 
-    private QuoteResolution Resolve(QuoteReference reference, Func<IReadOnlyList<PlanEvent>, string?, QuoteResolution> resolve)
+    /// <summary>What the recorded passage is from, without asking git how it stands; null where it cannot be read.</summary>
+    public string? SourceOf(QuoteReference reference) =>
+        Resolve(reference, (log, _) => QuoteSources.ForReading(log, null, reference)).Passage?.Source;
+
+    private QuoteResolution Resolve(QuoteReference reference, Func<IReadOnlyList<PlanEvent>, Func<string?>, QuoteResolution> resolve)
     {
         try
         {
@@ -52,7 +56,7 @@ public sealed class GateSources(IRepositorySource repositories, ISourceControl s
             }
 
             var log = new PlanLog(listed.Path, reference.Plan).Read();
-            return resolve(log, Tip(listed.Path, PlanState.Fold(log).Branch));
+            return resolve(log, () => Tip(listed.Path, PlanState.Fold(log).Branch));
         }
         // Json gives NotSupportedException for a line that names no kind of event.
         catch (Exception e) when (e is RepositoryListException or IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)

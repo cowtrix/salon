@@ -34,24 +34,25 @@ public sealed class DeskQuestions(IRepositorySource repositories, ISourceControl
     /// <param name="root">The checkout the Desk reads.</param>
     public ConversationSettings Delivering(ConversationSettings desk, string repository, string root)
     {
-        var own = GateSources.CheckoutOf(root);
         var sources = new GateSources(repositories, sourceControl);
         return desk with
         {
-            Checkout = () => Holds(repository, own) ? own : null,
+            Checkout = () => Holder(repository, root),
             Evidence = about => QuoteSources.Evidence(about, sources.ForReading(about)),
         };
     }
 
-    private bool Holds(string repository, string checkout)
+    /// <summary>The checkout at <paramref name="root"/>, while it holds the repository's key; null where it does not, or that cannot be told.</summary>
+    public string? Holder(string repository, string root)
     {
+        var own = GateSources.CheckoutOf(root);
         try
         {
-            return repositories.Read().FirstOrDefault(r => r.Key == repository) is { } listed && GateSources.CheckoutOf(listed.Path) == checkout;
+            return repositories.Read().FirstOrDefault(r => r.Key == repository) is { } listed && GateSources.CheckoutOf(listed.Path) == own ? own : null;
         }
         catch (RepositoryListException)
         {
-            return false;
+            return null;
         }
     }
 

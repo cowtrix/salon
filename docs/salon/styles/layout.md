@@ -39,6 +39,10 @@ page.
 - What the person reads or starts stays on the page: a diff, a log, a transcript, a report,
   a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
   of an escalation.
+- A question about a quoted passage and its answer are in the bar, in the Desk's conversation.
+  The way back to the passage stands beside each such question and on the reply that answered
+  it, and opens the recorded quotation in the page's reading dialog, over the panel. Closing it
+  returns to the control that opened it. The column draws neither the exchange nor a copy.
 - A task's page at full width also draws the conversation with the task's agent, in its Step
   tab, with no box to write in.
 
