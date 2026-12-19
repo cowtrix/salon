@@ -270,7 +270,7 @@ Eligibility computed today:
 
 | Condition | Holds | Inputs | Tools |
 |---|---|---|---|
-| The step's kind, and its write scope from the saved step and the task's start | | records | `delete`, `cannot_do`, `describe_change`, `send_report`, `report_friction` |
+| The step's kind, and its write scope from the saved step and the task's start | | records | `delete`, `cannot_do`, `describe_change`, `send_report`, `report_friction`, `post`, `read_board`, `withdraw_post` |
 | Naming | yes | records | `name_task` |
 | Checks, and project commands | yes | records, and the repository's settings | `build`, `test`, `report` |
 | Plan steps | yes | records | `plan_step` |
@@ -284,7 +284,7 @@ holds the list equal to the eligible one:
 
 ```
 delete, build, test, report, name_task, cannot_do, describe_change, plan_step,
-send_report, report_friction, fetch, read_log
+send_report, report_friction, post, read_board, withdraw_post, fetch, read_log
 ```
 
 The test also asserts that the second attempt's list is the same without `name_task`, and that

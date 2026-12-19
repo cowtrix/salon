@@ -62,7 +62,7 @@ public sealed class StepToolAccountTests : IDisposable
             string[] worked =
             [
                 "delete", "build", "test", "report", "name_task", "cannot_do", "describe_change", "plan_step",
-                "send_report", "report_friction", "fetch", "read_log",
+                "send_report", "report_friction", "post", "read_board", "withdraw_post", "fetch", "read_log",
             ];
             Assert.Equal(worked, requests[0].Tools!.Names);
             Assert.Equal(worked.Where(name => name != "name_task"), requests[1].Tools!.Names);
