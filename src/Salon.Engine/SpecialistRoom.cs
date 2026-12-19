@@ -55,13 +55,18 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
+    private readonly PauseChecks _pauses;
+    private readonly LandedWork _landedWork;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
+        PauseChecks pauses, LandedWork landedWork)
     {
+        _pauses = pauses;
         _catalogues = catalogues;
+        _landedWork = landedWork;
         _dataFolder = dataFolder;
         _repositoryKey = repository;
         _config = config;
@@ -176,7 +181,7 @@ public sealed class SpecialistRoom
     /// <exception cref="SalonSetupException">A turn of this Specialist is already under way.</exception>
     public async Task<string?> TakeTurnAsync(ConversationHost host, bool retry = false, CancellationToken cancellationToken = default)
     {
-        var events = new SpecialistEvents(_dataFolder);
+        var events = new SpecialistEvents(_dataFolder, _landedWork);
         var scan = events.Rescan(_repository, Name);
         var paused = new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused;
         var before = ConversationHost.Read(Settings.Directory);
@@ -185,7 +190,8 @@ public sealed class SpecialistRoom
             Settle(events, before, scan.Reasons);
         }
 
-        if (HeldBack(Name, paused, before, retry, Refusal, _time.GetUtcNow()) is { } held)
+        // A parent's pause holds the turn here and not in Refusal, which would record it as refused.
+        if (HeldBack(Name, paused, before, retry, () => _pauses.On(PauseSubject.Specialist(Name))?.Why ?? Refusal(), _time.GetUtcNow()) is { } held)
         {
             return held;
         }

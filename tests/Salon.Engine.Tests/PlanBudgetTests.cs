@@ -47,10 +47,20 @@ public sealed class PlanBudgetTests : IDisposable
         _sessions.Dispose();
     }
 
-    private static SimulatedTestRepo Approved()
+    /// <param name="past">
+    /// Whether the repository has one past task of 100 tokens, so that a task of the plan is expected to cost 100.
+    /// </param>
+    private static SimulatedTestRepo Approved(bool past = false)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
+        if (past)
+        {
+            const string Past = "docs/salon/tasks/past/summary.md";
+            repo.Write(Past, "---\ntask: past\nworkflow: reviewed\nended: 2026-11-01T10:00:00Z\nby-model: model-b=100\n---\n\n# Task past\n");
+            repo.CommitPath(Past, "A past task");
+        }
+
         repo.Write(Document, Plan);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
@@ -404,6 +414,116 @@ public sealed class PlanBudgetTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_cannot_extend_a_stop_at_twice_the_steps_estimate_which_is_no_escalation_of_the_plan()
+    {
+        using var repo = Approved(past: true);
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        Assert.Equal(TaskOutcome.BudgetExceeded, (await Start(repo, "u", "TST-PL-1b", Costly, Reviewed)).Outcome);
+        Assert.Single(news.Due());
+        var stop = Assert.Single(SaidBySalon, line => line.Contains("stopped at twice its step's estimate", StringComparison.Ordinal));
+        Assert.Contains("waits on the user", stop);
+        Assert.Contains("no tool to extend it, `add_budget` included", stop);
+        var view = TaskView.Build("u", Reviewed, repo.Events("u"));
+        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), [view]));
+        Assert.Null(news.Pass());
+        Assert.Empty(Passes(repo));
+
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "twice its step", ToolCalls = [Add("u", "400")] })));
+
+        Assert.Contains("Only the user may add to that", string.Join(" ", Answers));
+        Assert.Empty(Conversation.Asks);
+    }
+
+    private string[] SaidOfCost => [.. SaidBySalon.Where(line => line.Contains("expected cost", StringComparison.Ordinal))];
+
+    /// <summary>Work of 150 tokens: past an expected cost of 100, and short of twice it.</summary>
+    private static readonly FakeAttempt Over = Other with { InputTokens = 90, OutputTokens = 60 };
+
+    [Fact]
+    public async Task The_owner_is_told_once_of_a_task_past_its_expected_cost_and_of_none_within_it()
+    {
+        using var repo = Approved(past: true);
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await Start(repo, "t", "TST-PL-1a", Passing with { InputTokens = 60, OutputTokens = 40 });
+        // Waits at a budget of salon.json's, short of its review.
+        await Start(repo, "u", "TST-PL-1b", Over, Reviewed, budget: 120);
+
+        news.Due();
+        news.Due();
+
+        var told = Assert.Single(SaidOfCost);
+        Assert.Contains("`TST-TK-2`, for step TST-PL-1b, has used 150 weighted tokens, 50 over its expected cost of 100.", told);
+        Assert.Contains("asks for nothing", told);
+        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), []));
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Other))).RaiseBudgetAsync("u", 1000);
+        news.Due();
+
+        Assert.Contains(SaidBySalon, line => line.Contains("for step TST-PL-1b, passed its review", StringComparison.Ordinal));
+        Assert.Single(SaidOfCost);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_owner_is_told_of_the_cost_of_a_task_that_ended_past_it_between_two_looks(bool merged)
+    {
+        using var repo = Approved(past: true);
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+
+        await Start(repo, "u", "TST-PL-1b", Over, merged ? Direct : Reviewed, budget: merged ? null : 120);
+        if (!merged)
+        {
+            await repo.DriverWithChecks(new FakeProvider(Script(Over))).GiveUpAsync("u");
+            Scheduler(repo).Next(Noon);
+        }
+
+        news.Due();
+        news.Due();
+
+        Assert.Contains("50 over its expected cost of 100", Assert.Single(SaidOfCost));
+        Assert.Single(SaidBySalon, line => line.Contains(merged ? "was merged" : "ended and was not merged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_owner_is_told_nothing_of_the_cost_of_a_task_that_has_no_expected_cost()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await Start(repo, "u", "TST-PL-1b", Costly);
+
+        news.Due();
+
+        Assert.Empty(SaidOfCost);
+    }
+
+    [Fact]
+    public async Task An_addition_the_owner_asked_for_is_not_made_to_a_step_bound_the_task_has_reached_since()
+    {
+        using var repo = Approved(past: true);
+        var news = News(repo);
+        Assert.All(Scheduler(repo).Next(Noon), step => Assert.True(news.Holds(step)));
+        await Start(repo, "u", "TST-PL-1b", Other with { InputTokens = 60, OutputTokens = 40 }, Reviewed, budget: 50);
+        Assert.Single(news.Due());
+        await Room(repo).RunTurnAsync(TestEngine.Conversations(Provider(new FakeReply { When = "stopped for budget", ToolCalls = [Add("u", "300")] })));
+        Assert.Single(Conversation.Asks);
+        // The user adds first, and under the weights of now the task has then used 300 of the 200 its step allows.
+        Weigh(repo, 3);
+        await repo.DriverWithChecks(new FakeProvider(Script(Other))).RaiseBudgetAsync("u", 1000);
+        Assert.True(TaskState.Fold(repo.Events("u")).StepStop);
+        var commands = new Commands();
+
+        await Runner(repo, commands).RunOnceAsync();
+
+        Assert.Empty(commands.Did);
+        Assert.Empty(Conversation.Asks);
+    }
+
+    [Fact]
     public async Task The_owner_cannot_add_to_the_budget_of_a_task_that_stopped_at_the_plans()
     {
         using var repo = Approved();
@@ -531,6 +651,32 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Empty(DeskConversation.Asks);
         Assert.Null(news.Pass());
         Assert.Equal(Escalations.User, Escalations.With(Passes(repo), Passes(repo)[^1].Key));
+    }
+
+    [Fact]
+    public async Task A_task_held_as_the_desk_adds_to_the_budget_is_resumed_once_nothing_holds_it_by_a_new_server_too()
+    {
+        var (repo, news) = await OutAndWithTheDesk();
+        using var _ = repo;
+        Assert.True(await DeskTurn(repo, null, AddToPlan("TST-PL-1", "200")));
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var pauses = new PauseFile(_data.Path);
+        pauses.Pause(repository, PauseNode.Task("u"));
+        var commands = new Resuming();
+        PlanRunner Server() => TestEngine.Runner(
+            new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news, dataFolder: _data.Path);
+
+        await Server().RunOnceAsync();
+
+        Assert.Equal(200, new PlanLog(repo.Root, One).State().DeskAdded);
+        Assert.Empty(commands.Resumed);
+
+        pauses.Resume(repository, PauseNode.Task("u"));
+        var later = Server();
+        await later.RunOnceAsync();
+        await later.RunOnceAsync();
+
+        Assert.Equal(["u"], commands.Resumed);
     }
 
     [Fact]

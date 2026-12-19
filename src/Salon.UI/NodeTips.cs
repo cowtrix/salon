@@ -32,8 +32,13 @@ public static class NodeTips
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
             var state = WorldSession.StateName(node);
+<<<<<<< 6335a8f607e4c306be2940061bc2372037eef619
             state = pause is null ? state : $"{state}, {pause}";
             rows.Add(new TipRow("State", node.WaitsInside ? $"{state}, {WorldSession.WaitingInside}" : state));
+=======
+            var said = node.Wait is { } wait ? $"{state}, {wait.State}" : state;
+            rows.Add(new TipRow("State", node.WaitsInside ? $"{said}, {WorldSession.WaitingInside}" : said));
+>>>>>>> ac5d2c78de6e3d12569a6889d532e4ab47a40422
         }
         else if (pause is not null)
         {
@@ -50,10 +55,15 @@ public static class NodeTips
             rows.Add(new TipRow("Tokens", Format.Tokens(tokens)));
         }
 
-        var waits = string.Join("; ", new[] { node.WaitingFor, after }.Where(w => !string.IsNullOrEmpty(w)));
+        var waits = string.Join("; ", new[] { node.WaitingFor, node.Wait?.Cause, after }.Where(w => !string.IsNullOrEmpty(w)));
         if (waits.Length > 0)
         {
             rows.Add(new TipRow("Waits on", waits));
+        }
+
+        if (node.Wait?.Resumes is { } resumes)
+        {
+            rows.Add(new TipRow("Resets", Format.TimeOfDay(resumes)));
         }
 
         if (!string.IsNullOrEmpty(joined))

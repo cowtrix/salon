@@ -109,6 +109,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
 
     /// <summary>The checks not run, since nothing they read changed.</summary>
     public IReadOnlyList<string> SkippedChecks { get; init; } = [];
+
+    /// <summary>The task waits after stopping at twice its step's estimate.</summary>
+    public bool StepStop { get; init; }
 }
 
 internal enum DriverPoint
@@ -355,6 +358,8 @@ public sealed class Driver
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        // Read before this task holds a file of its own among the past tasks' folders.
+        var expectedCost = plan is null ? null : ExpectedCost(plan, head);
         Directory.CreateDirectory(task.Directory);
         using var held = TaskLock.Take(task.Directory, taskId);
 
@@ -488,6 +493,7 @@ public sealed class Driver
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
                 Budget = options.Budget ?? config.Budget,
+                ExpectedCost = expectedCost,
                 Provider = _provider.Name,
             });
         }
@@ -505,6 +511,34 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The expected cost of a task of an approved plan, its steps' sizes as the plan's document has them at the
+    /// task's base. Null where it has none, or where what past tasks used cannot be read: that refuses no start.
+    /// </summary>
+    private long? ExpectedCost(PlanStart start, string head)
+    {
+        var built = start.Steps.Select(s => Addresses.ParseStep(s)!.Value).ToList();
+        if (built.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (_repo.ReadFileAt(head, start.State.Document!) is not { } text)
+            {
+                return null;
+            }
+
+            var document = Plans.Read(built[0].Plan, start.State.WithAdded(text));
+            return PlanPricing.Read(_repo).Of(document).ExpectedCost(document, built);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -930,11 +964,13 @@ public sealed class Driver
 
             // What the task has used now, under the weights now, whatever the log's stop recorded.
             var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+            var bound = task.State.BoundingBudget;
             // A sum past the largest number wraps below what is used, and is refused with the rest.
-            if (tokens <= 0 || task.State.Budget + tokens <= used)
+            if (tokens <= 0 || bound + tokens <= used)
             {
+                var of = task.State.StepStop ? $"and stopped at twice its step's estimate, now {bound}" : $"of a budget of {bound}";
                 throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {used} weighted tokens of a budget of {task.State.Budget}. Raise it by more than {Math.Max(0, used - task.State.Budget)} weighted tokens.");
+                    $"Task '{taskId}' has used {used} weighted tokens {of}. Raise it by more than {Math.Max(0, used - bound)} weighted tokens.");
             }
 
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
@@ -1566,7 +1602,7 @@ public sealed class Driver
                         Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason });
                         break;
                     case StopForBudget stop:
-                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget });
+                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = marks });
@@ -1833,6 +1869,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            StepStop = State.StepStop,
             SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
@@ -1854,6 +1891,12 @@ public sealed class Driver
             var into = Repo.CheckedOutBranch();
             try
             {
+                if (_store.ReadAll().OfType<SquashMade>().LastOrDefault(made => Repo.IsAncestor(made.Commit, Repo.Head())) is { } landed)
+                {
+                    Append(new Merged { Into = landed.Into, Commit = landed.Commit, Squashed = true });
+                    return;
+                }
+
                 var tip = Repo.ResolveBranch(State.TaskBranch!);
                 if (into is null)
                 {
@@ -1883,20 +1926,58 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
+                else if (ConfigLoader.Load(Repo.RootFolder).LandAs == SalonConfig.Squash)
+                {
+                    Squash(into, tip);
+                }
                 else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
                 {
-                    Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
+                    HoldNotMerged(into, said);
                 }
                 else
                 {
                     Append(new Merged { Into = into, Commit = Repo.Head() });
                 }
             }
-            catch (Exception e) when (e is GitException or SourceControlException)
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
             {
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
         }
+
+        /// <summary>
+        /// Lands the work at <paramref name="tip"/> as one commit on <paramref name="into"/>, whose files are those
+        /// merging it would give. Where they are the branch's own already, records it as merged with no commit.
+        /// </summary>
+        private void Squash(string into, string tip)
+        {
+            var head = Repo.Head();
+            if (Repo.MergeCommits(head, tip, TaskMessage(CommitKind.Merge, $"into {into}")) is not { } files)
+            {
+                HoldNotMerged(into, "the two could not be merged.");
+                return;
+            }
+
+            if (Repo.PathsChanged(head, files).Count == 0)
+            {
+                Append(new Merged { Into = into, Commit = head, Squashed = true });
+                return;
+            }
+
+            var commit = Repo.CommitAs(files, [head], TaskMessage(CommitKind.Change, TitleText()));
+            Append(new SquashMade { Into = into, Commit = commit });
+            if (Repo.FastForward(commit) is { } said)
+            {
+                HoldNotMerged(into, said);
+            }
+            else
+            {
+                Append(new Merged { Into = into, Commit = commit, Squashed = true });
+            }
+        }
+
+        private void HoldNotMerged(string into, string said) =>
+            Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
 
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
         private const int ConflictsResolved = 2;
@@ -2236,7 +2317,7 @@ public sealed class Driver
             string? held = null;
             try
             {
-                log.Append(driver._time, plan =>
+                log.AppendAfterLanding(Repo, driver._time, plan =>
                 {
                     into = plan.Branch;
                     if (plan is not { Approved: true, Branch: { } branch, Document: { } document })
@@ -2334,7 +2415,7 @@ public sealed class Driver
                     }
 
                     return null;
-                });
+                }, why => (into, held) = (log.State().Branch, why));
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
@@ -3051,7 +3132,7 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
-                budget: () => State.Budget,
+                budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),

@@ -402,6 +402,7 @@ public static class Friction
                 BudgetExceeded { Specialist: { } specialist } => ("budget stop", $"stopped at the cap of Specialist {specialist} for the period", null),
                 BudgetExceeded { Until: not null } => ("budget stop", "stopped at the repository's limit for the period", null),
                 BudgetExceeded { Plan: { } plan } => ("budget stop", $"stopped at the budget of plan {plan}", null),
+                BudgetExceeded { Step: true } => ("budget stop", "stopped at twice its step's estimate", null),
                 _ => ("budget stop", "stopped at the task's budget", (string?)null),
             };
             yield return reading.Item(FrictionKind.Stopped, e, step, attempt, what, item => item with { Quote = quote });

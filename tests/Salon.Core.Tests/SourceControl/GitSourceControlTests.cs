@@ -86,6 +86,21 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal(head, repository.Head());
     }
 
+    [Fact]
+    public void FastForward_makes_no_commit_where_the_settings_ask_every_merge_to_make_one()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        fixture.Configure(folder, "merge.ff", "false");
+        fixture.Configure(folder, "branch.main.mergeoptions", "--no-ff");
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var next = fixture.CommitByHand(folder, repository.Head(), "Next", Author);
+
+        Assert.Null(repository.FastForward(next));
+
+        Assert.Equal(next, repository.Head());
+    }
+
     private static bool TryLinkDirectory(string link, string target)
     {
         try

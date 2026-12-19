@@ -72,6 +72,12 @@ task says why. Like `retry` and `resume` it runs on the build in use.
 own: it adds tokens to that budget, no more than the plan has left, and the server then
 does it as `salon budget` does and tells the owner only where it could not.
 
+A stop at twice the step's estimate ([SAL-CN-13](SAL-CN-13-plan-budget.md)) is not one
+for the owner. It has no `add_budget` for it, and the stop is no escalation of the plan:
+it is not passed up, and waits on the person from the start. The owner is told of the task,
+as it is of one stopped at the plan's budget. An addition the owner asked for before the
+task reached this stop is not made.
+
 What of a plan waits on someone above its tasks goes up one agent at a time: the plan's
 owner, the repository's Desk, the user. It is a task that waits escalated or stopped at a
 budget of its own, a check failed on the plan's branch, a conflict no task mends, a step

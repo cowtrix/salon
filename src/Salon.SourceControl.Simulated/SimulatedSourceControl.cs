@@ -55,6 +55,19 @@ public sealed partial class SimulatedSourceControl: ISourceControl, IDisposable
     /// </summary>
     public void MarkUnderWay(string folder, string what) => Locate(folder).Store.UnderWay = what;
 
+    /// <summary>Makes every merge in the main checkout make a commit, as git does with <c>merge.ff=false</c>.</summary>
+    public void NeverFastForwardOnMerge(string folder) => Locate(folder).Store.MergesMakeACommit = true;
+
+    /// <summary>Deletes a tag, as a person does.</summary>
+    public void DeleteTag(string folder, string name)
+    {
+        var store = Locate(folder).Store;
+        lock (store.Gate)
+        {
+            store.Tags.Remove(name);
+        }
+    }
+
     /// <summary>
     /// Makes the repository that holds <paramref name="folder"/> one that cannot be opened, as a damaged one could not.
     /// The folder still belongs to it.

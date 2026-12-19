@@ -39,6 +39,14 @@ owner a turn, in a process of its own; `salon plan owner` gives one for what the
 Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it.
 
+A task whose weighted tokens pass its expected cost is told once, with its steps, what it has
+used, the expected cost and how much it is over: at the server's next look while it runs or
+waits, or with its end where it ended first. The message asks for nothing, as the work goes
+on, and is no escalation, so it never goes to the Desk. A task with no expected cost is not
+told. A task that stops at twice its expected cost is told as stopped, with that the stop
+waits on the user and that the owner has no tool to extend it, `add_budget` included. That
+stop is no escalation either.
+
 A ready step is put to the owner before it is started. The owner's one tool, `brief`,
 records what the step's task is to be told, and starts nothing: the server starts the
 step's `reviewed` task, by its own rules, with the brief and the step's line after it.
@@ -46,6 +54,13 @@ A brief is refused for a step the owner was not told is ready, one that is ticke
 one a task has begun on, ended or not. A step is held for that turn only: where the turn
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
 step with its line, as it does where the server has no data folder.
+
+## Paused
+
+Under a [pause](SAL-CN-15-pause.md) of its plan or repository the owner gets no turn, and a
+ready step and a gate keep waiting for it. An owner paused on its own gets no turn either, but
+nothing waits for it: a ready step starts with its approved line and a gate is put to the
+person. It is told what happened meanwhile after Resume.
 
 ## At a gate
 

@@ -18,6 +18,7 @@ public sealed class DeskRoom
     private readonly CatalogueFactory _catalogues;
     private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
+    private readonly LandedWork _landedWork;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly string _dataFolder;
@@ -28,9 +29,15 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
+<<<<<<< 6335a8f607e4c306be2940061bc2372037eef619
         Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, SalonConfig? config)
     {
         _pauses = pauses(dataFolder);
+=======
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, LandedWork landedWork, SalonConfig? config)
+    {
+        _landedWork = landedWork;
+>>>>>>> ac5d2c78de6e3d12569a6889d532e4ab47a40422
         _time = time;
         _catalogues = catalogues;
         _spending = spending;
@@ -258,6 +265,20 @@ public sealed class DeskRoom
     {
         var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
         return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any() || state.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(state, key));
+    }
+
+    /// <summary>
+    /// Records that a pause holds a turn on what the person said, once for each such word. The server gives no turn
+    /// on a word of the person's by itself, so without this it would wait for the next.
+    /// </summary>
+    public void Waits(ConversationHost host)
+    {
+        var state = ConversationHost.Read(Settings.Directory);
+        if (state.Pending.LastOrDefault(line => line.From == ConversationState.Human) is { } said
+            && !state.Told.ContainsKey($"{Escalations.HeldKeys}{said.Seq}"))
+        {
+            host.Record(Settings, new OwnerTold { Key = $"{Escalations.HeldKeys}{said.Seq}", Line = said.Seq });
+        }
     }
 
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
@@ -610,6 +631,7 @@ public sealed class DeskRoom
         {
             private Salon.SourceControl.IRepository? _repository;
             private string? _head;
+            private Func<string, string, bool>? _isIn;
             private bool _failed;
 
             public Desk.LastCommitCheck Check(TaskView task)
@@ -629,7 +651,8 @@ public sealed class DeskRoom
                     _repository ??= SourceRepositories.Open(room._sourceControl, room._archive.Root);
                     _head ??= _repository.Head();
                     _repository.Describe(commit); // throws when the commit is not there: then it is unknown, not "not in"
-                    return _repository.IsAncestor(commit, _head) ? Desk.LastCommitCheck.In : Desk.LastCommitCheck.NotIn;
+                    _isIn ??= room._landedWork.In(_repository);
+                    return _isIn(commit, _head) ? Desk.LastCommitCheck.In : Desk.LastCommitCheck.NotIn;
                 }
                 catch (Salon.SourceControl.SourceControlException)
                 {

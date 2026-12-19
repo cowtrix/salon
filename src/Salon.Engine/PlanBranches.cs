@@ -160,7 +160,7 @@ public sealed partial class PlanBranches(
     internal TakenIn? TakeIn(PlanLog log, bool sparingLanding)
     {
         TakenIn? taken = null;
-        log.Append(_time, plan =>
+        log.AppendAfterLanding(repository, _time, plan =>
         {
             if (plan is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Into: { } into })
             {
@@ -227,7 +227,7 @@ public sealed partial class PlanBranches(
             }
 
             return null;
-        });
+        }, why => taken = new TakenIn(null, why, []));
 
         return taken;
     }

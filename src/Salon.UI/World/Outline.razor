@@ -209,6 +209,7 @@
                         <StatusBadge Kind="@css" Text="@state" />
                     }
 
+<<<<<<< 6335a8f607e4c306be2940061bc2372037eef619
                     @if (node.PausedBy is not null && node.State is not (NodeState.Paused or NodeState.Pausing))
                     {
                         <StatusBadge Kind="paused" Text="paused" />
@@ -217,6 +218,11 @@
                     @if (node.OwnerPausedBy is not null && node.PausedBy is null)
                     {
                         <StatusBadge Kind="paused" Text="owner paused" />
+=======
+                    @if (node.Wait is { } wait)
+                    {
+                        <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
+>>>>>>> ac5d2c78de6e3d12569a6889d532e4ab47a40422
                     }
 
                     @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && node.Kind != NodeKind.Task)

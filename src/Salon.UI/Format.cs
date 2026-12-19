@@ -29,6 +29,11 @@ internal static class Format
     public static string Time(DateTimeOffset? at) =>
         at is { } value ? value.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) : NoValue;
 
+    public static string TimeOfDay(DateTimeOffset at) => at.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>A plan's wait as its tip says it: the cause, and when it should go on where that is known.</summary>
+    public static string Cause(PlanWait wait) => wait.Resumes is { } resumes ? $"{wait.Cause}. Resets at {TimeOfDay(resumes)}." : $"{wait.Cause}.";
+
     public static string Day(DateTimeOffset? at) =>
         at is { } value ? value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : NoValue;
 

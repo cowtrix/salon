@@ -64,6 +64,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
 [JsonDerivedType(typeof(Merged), "merged")]
+[JsonDerivedType(typeof(SquashMade), "squashMade")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
 [JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
 [JsonDerivedType(typeof(ConflictBegun), "conflictBegun")]
@@ -112,6 +113,13 @@ public sealed record TaskStarted : TaskEvent
     public string Description { get; init; } = "";
     public IReadOnlyDictionary<string, string> Models { get; init; } = new Dictionary<string, string>();
     public long Budget { get; init; }
+
+    /// <summary>
+    /// What the task of an approved plan was expected to cost as it started, in weighted tokens. It is never worked
+    /// out again. Null where it has none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExpectedCost { get; init; }
 
     /// <summary>The provider the task runs on. Empty in a log from before it was recorded.</summary>
     public string Provider { get; init; } = "";
@@ -709,6 +717,13 @@ public sealed record BudgetExceeded : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Specialist { get; init; }
+
+    /// <summary>
+    /// Set when the task reached the bound of its step, twice what it was expected to cost and what has been added
+    /// to that. <see cref="Budget"/> is then that bound.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Step { get; init; }
 }
 
 /// <summary>
@@ -780,7 +795,21 @@ public sealed record Merged : TaskEvent
 {
     public required string Into { get; init; }
 
-    /// <summary>The commit <see cref="Into"/> was at once it held the task's branch.</summary>
+    /// <summary>The commit <see cref="Into"/> was at once it held the task's work.</summary>
+    public required string Commit { get; init; }
+
+    /// <summary>The work is in <see cref="Commit"/> as one commit of its own, and the task's branch is not behind it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Squashed { get; init; }
+}
+
+/// <summary>
+/// Salon made the one commit that holds the task's work, and is about to move <see cref="Into"/> to it. Written
+/// first because no ancestry shows a squash that was cut off before <see cref="Merged"/> was recorded.
+/// </summary>
+public sealed record SquashMade : TaskEvent
+{
+    public required string Into { get; init; }
     public required string Commit { get; init; }
 }
 

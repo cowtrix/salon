@@ -16,6 +16,16 @@
         <h1>@Format.Title(task)</h1>
         <StatusBadge Kind="@(paused is null ? Format.Css(task) : Format.Css(paused.State))" Text="@(paused is null ? Format.Label(task) : WorldSession.StateName(paused.State))" />
     </div>
+}
+
+@* Drawn also where the head is another's, which draws the rest of it. *@
+@if (task.PastExpectedCost is { } past)
+{
+    <p class="over-estimate" @attributes='Tip.On("Weighted tokens")'><b>Over estimate</b> · @Format.Tokens(past) tokens</p>
+}
+
+@if (Head)
+{
     <Toolbar @key="@($"toolbar {task.Repository} {task.TaskId}")" Task="task" Folder="@folder" Message="@Message" OnMessage="OnMessage" />
     <TaskFacts Task="task" Folder="@folder" ShowAddress="true" />
 }

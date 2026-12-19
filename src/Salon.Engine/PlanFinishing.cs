@@ -11,7 +11,7 @@ public sealed record PlansFinished(IReadOnlyList<string> Documents, string? Comm
 /// <summary><c>salon plan finish</c>: moves the documents of plans with no step left into <c>done/</c>, in one commit.</summary>
 public static class PlanFinishing
 {
-    public static PlansFinished Finish(string folder, IReadOnlyList<Address> plans, ISourceControl sourceControl)
+    public static PlansFinished Finish(string folder, IReadOnlyList<Address> plans, ISourceControl sourceControl, LandedWork landedWork)
     {
         var opened = PlanLandings.Open(folder, sourceControl);
         var main = opened.MainRootFolder;
@@ -27,6 +27,7 @@ public static class PlanFinishing
         }
 
         var head = repository.Head();
+        var isIn = landedWork.In(repository);
         var refusals = new List<string>();
         var moves = new List<(Address Plan, string From, string To)>();
         foreach (var plan in plans.Distinct())
@@ -36,7 +37,7 @@ public static class PlanFinishing
             {
                 refusals.Add($"{plan}: its branch, {branch}, is checked out. Switch to the repository's branch.");
             }
-            else if (Refusal(repository, main, plan, branch, head, out var path) is { } why)
+            else if (Refusal(repository, main, plan, branch, head, isIn, out var path) is { } why)
             {
                 refusals.Add($"{plan}: {why}");
             }
@@ -79,13 +80,15 @@ public static class PlanFinishing
             repository.RemoveWorkingCopy(copy.Folder);
         }
 
-        return repository.Merge(commit, message) is { } said
+        // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
+        var moved = ConfigLoader.Load(main).LandAs == SalonConfig.Squash ? repository.FastForward(commit) : repository.Merge(commit, message);
+        return moved is { } said
             ? Refused($"Nothing is moved: the move could not be merged into {branch}: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}")
             : new([.. moves.Select(m => m.To)], repository.Head(), []);
     }
 
     /// <summary>Why a plan may not be finished; null, with its document's path, where it may.</summary>
-    private static string? Refusal(IRepository repository, string main, Address plan, string branch, string head, out string path)
+    private static string? Refusal(IRepository repository, string main, Address plan, string branch, string head, Func<string, string, bool> isIn, out string path)
     {
         path = "";
         var documents = PlanFiles.PathsOf(main, plan);
@@ -113,7 +116,7 @@ public static class PlanFinishing
             return $"its log cannot be read, so whether it still runs is not known: {e.Message}";
         }
 
-        if (state.Approved && Held(repository, plan, state, branch, head) is { } held)
+        if (state.Approved && Held(repository, plan, state, branch, head, isIn) is { } held)
         {
             return held;
         }
@@ -142,7 +145,7 @@ public static class PlanFinishing
     }
 
     /// <summary>What of an approved plan still waits or has not landed; null where nothing does.</summary>
-    private static string? Held(IRepository repository, Address plan, PlanState state, string branch, string head)
+    private static string? Held(IRepository repository, Address plan, PlanState state, string branch, string head, Func<string, string, bool> isIn)
     {
         if (state.Tasks.Where(t => t is { Dropped: false, Discarded: false, Merged: null }).ToList() is [var task, ..])
         {
@@ -160,7 +163,7 @@ public static class PlanFinishing
         }
 
         // A declined plan's branch is never to land.
-        return state.Declined is null && state.Branch is { } own && repository.BranchExists(own) && !repository.IsAncestor(repository.ResolveBranch(own), head)
+        return state.Declined is null && state.Branch is { } own && repository.BranchExists(own) && !isIn(repository.ResolveBranch(own), head)
             ? $"its branch, {own}, holds work that is not on {branch}. Land the plan, or switch to the branch it landed in."
             : null;
     }

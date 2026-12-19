@@ -42,7 +42,8 @@ public sealed class Program
         salon budget <task-id> <weighted tokens>
         salon update <task-id>
         salon decline <task-id> [--reason <text>]
-        salon resume <task-id>
+        salon pause <target>
+        salon resume <target>
         salon merge <task-id>
         salon answer <task-id> <question> <text>
         salon answer <task-id> <question> --option <letter> [<text>]
@@ -131,6 +132,9 @@ public sealed class Program
         Exit codes: 0 done, or without --wait the task is in hand; 1 the command or the workflow is not valid; 2 the task is
         escalated; 3 its budget stopped it; 4 refused, or salon could not be set up to do it; 5 the provider's usage limit
         stopped it. Without --wait, how a task that was in hand ends is not in the exit code.
+        <target> of pause and resume is a task's id or address, a plan's address, a Specialist's name, repository (the one
+        you are in), desk (its Desk), or owner <plan address>. What is paused starts nothing new and stops at its next safe
+        point. resume lifts that one pause and starts again the paused and stalled tasks nothing else holds.
         start begins a task with the provider named in salon.json and returns once it is under way; the task goes on by itself.
         --detached, given first, is for a program that starts salon with pipes of its own, as the server does: the command runs
         in that process, which prints "driving <task-id>" once the task is in hand and from then on writes to driver.out.
@@ -161,6 +165,7 @@ public sealed class Program
     private readonly TaskEvals _evals;
     private readonly ProgramRegistrations _registered;
     private readonly PausesMaker _pauses;
+    private readonly PauseMovesFactory _pauseMoves;
 
     internal Program(
         ISourceControl sourceControl,
@@ -185,9 +190,11 @@ public sealed class Program
         PlanCheckFactory planChecks,
         TaskEvals evals,
         PausesMaker pauses,
+        PauseMovesFactory pauseMoves,
         ProgramRegistrations registered)
     {
         _pauses = pauses;
+        _pauseMoves = pauseMoves;
         _spending = spending;
         _planChecks = planChecks;
         _registered = registered;
@@ -237,6 +244,17 @@ public sealed class Program
 
         try
         {
+            if (args is ["pause", .. var paused])
+            {
+                return Pause(paused);
+            }
+
+            // Only what has the shape of a target: any other words are left for the usage to answer.
+            if (args is ["resume", .. var resumed] && resumed is [_] or ["owner", _] && await ResumeNodeAsync(resumed) is { } went)
+            {
+                return went;
+            }
+
             if (waits is null && _detachedAs is null && Drives(args))
             {
                 return await HandOffAsync(args);
@@ -279,6 +297,7 @@ public sealed class Program
                 ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
                 ["decline", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true)),
+                ["resume", var taskId, KeepPause] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is Ok && merged.Merge is not { Done: true } ? SetupFailed : Ok,
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
                 ["answer", var taskId, var question, "--option", var option] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", option, withdraw: false),
@@ -376,6 +395,71 @@ public sealed class Program
     };
 
     private const string Wait = "--wait";
+
+    /// <summary>On <c>resume</c> of a task: what salon gives it where no person asked for that task, so that its own pause stays.</summary>
+    internal const string KeepPause = "--keep-pause";
+
+    private PauseMoves PausesHere() => _pauseMoves.For(_data, _working);
+
+    private int Pause(string[] target)
+    {
+        var moves = PausesHere();
+        var (node, refusal) = moves.Resolve(target);
+        return node is null ? Fail(SetupFailed, refusal!) : Said(moves.Pause(node));
+    }
+
+    /// <summary>Resumes what the words name, where that is no task. Null where the command is the resume of one task.</summary>
+    private async Task<int?> ResumeNodeAsync(string[] target)
+    {
+        PauseMoves moves;
+        Core.PauseNode? node;
+        string? refusal;
+        try
+        {
+            moves = PausesHere();
+            (node, refusal) = moves.Resolve(target);
+        }
+        catch (Exception) when (target is [_])
+        {
+            // The resume of a task says what is wrong.
+            return null;
+        }
+
+        if (node is { Kind: Core.PauseKind.Task })
+        {
+            return null;
+        }
+
+        if (node is null)
+        {
+            // A task's own resume also refuses what is no task and what is over, in its own words.
+            return target is [var word] && (refusal!.StartsWith($"'{word}' names no", StringComparison.Ordinal) || refusal.StartsWith("Task '", StringComparison.Ordinal))
+                ? null
+                : Fail(SetupFailed, refusal!);
+        }
+
+        var launcher = Launcher();
+        return Said(await moves.ResumeAsync(node, async taskId =>
+        {
+            var outcome = await launcher.ResumeKeepingPauseAsync(taskId);
+            return (outcome.Done, outcome.Message);
+        }));
+    }
+
+    private int Said(PauseMove move)
+    {
+        if (move.Refusal is { } why)
+        {
+            return Fail(SetupFailed, why);
+        }
+
+        foreach (var line in move.Lines)
+        {
+            Out.WriteLine(line);
+        }
+
+        return move.Failed ? SetupFailed : Ok;
+    }
 
     /// <summary>The commands that may drive a task, and so are handed to a process of their own unless told to wait.</summary>
     private static bool Drives(string[] args) => args is ["task" or "resume" or "retry" or "decide" or "budget" or "answer", ..];
@@ -932,6 +1016,12 @@ public sealed class Program
             Detach($"owner:{plan}", room.Settings.Directory);
         }
 
+        // Asked after the server is told of the turn, and not as a refusal: nothing records a held turn as refused.
+        if (Held(listed.Path, PauseSubject.Owner(plan.ToString())) is { } paused)
+        {
+            return Fail(SetupFailed, Kept(paused));
+        }
+
         try
         {
             await room.RunTurnAsync(host, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config));
@@ -951,6 +1041,20 @@ public sealed class Program
 
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
     }
+
+    private PauseHold? Held(string repositoryRoot, PauseSubject subject)
+    {
+        try
+        {
+            return PauseHold.At(_pauses(_data), PlanLandings.Open(repositoryRoot, _sourceControl), subject);
+        }
+        catch (SalonSetupException e)
+        {
+            return new PauseHold(e.Message, Own: false, Parent: true);
+        }
+    }
+
+    private static string Kept(PauseHold paused) => $"{paused.Why} What waits for it is kept, and answered after Resume.";
 
     /// <summary>
     /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
@@ -999,6 +1103,17 @@ public sealed class Program
         var waited = System.Diagnostics.Stopwatch.StartNew();
         for (var turns = 0; turns < 8;)
         {
+            if (Held(listed.Path, PauseSubject.Desk) is { } paused)
+            {
+                room.Waits(host);
+                if (turns == 0)
+                {
+                    return Fail(SetupFailed, Kept(paused));
+                }
+
+                break;
+            }
+
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
@@ -1211,6 +1326,11 @@ public sealed class Program
         if (result.Outcome == TaskOutcome.ProviderLimit && !result.Declined)
         {
             Out.WriteLine($"stopped at the provider's usage limit. Once it may be used again: salon resume {result.TaskId}");
+        }
+
+        if (result.StepStop && !result.Declined)
+        {
+            Out.WriteLine($"stopped at twice its step's estimate. To let it go on: salon budget {result.TaskId} <weighted tokens to add>");
         }
 
         var summary = Path.Combine(result.TaskDirectory, "summary.md");

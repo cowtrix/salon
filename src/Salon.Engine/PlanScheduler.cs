@@ -63,6 +63,9 @@ public sealed class PlanScheduler(
     /// <summary><see cref="PlanBranches.HoldsGates"/>.</summary>
     public bool HoldsGates { get; set; }
 
+    /// <summary>Whether a pause holds a plan, asked for its ready steps and its checks; null where nothing is paused.</summary>
+    public Func<Address, bool>? Paused { get; set; }
+
     /// <summary>What counts what a plan has used of its budget, made at the first plan counted.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -81,7 +84,8 @@ public sealed class PlanScheduler(
                 return Math.Max(0, ConfigLoader.Load(root).RunningOrDefault - others.Running - others.Waiting.Count);
             });
             var ready = Ready(now, room);
-            return ready.Count == 0 ? ready : [.. ready.Take(room.Value)];
+            // Left out before the room is shared, so that a paused plan takes no other plan's place.
+            return ready.Count == 0 ? ready : [.. ready.Where(step => Paused?.Invoke(step.Plan) != true).Take(room.Value)];
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
         {
@@ -117,8 +121,13 @@ public sealed class PlanScheduler(
             }
 
             var log = new PlanLog(repository.MainRootFolder, plan);
+            if (Paused?.Invoke(plan) == true)
+            {
+                return null;
+            }
+
             await branches.CheckAsync(log, cancellationToken);
-            if (_landings.TryGetValue(plan, out var landing))
+            if (_landings.TryGetValue(plan, out var landing) && Paused?.Invoke(plan) != true)
             {
                 await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, cancellationToken);
             }
@@ -230,6 +239,13 @@ public sealed class PlanScheduler(
     private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, bool spentOut = false)
     {
         var plan = log.Plan;
+        // A squashed landing cut off before it was recorded leaves the branch behind the approved commit or at the
+        // join, neither of which is a move by hand: it is finished before anything is read of the plan.
+        if (PlanSquashes.CutOff(_repository!, state))
+        {
+            return ([], !Land(log, state), null);
+        }
+
         if (state.Rejected is not null || _repository!.ReadFileAt(tip, state.Document!) is not { } text)
         {
             return ([], true, null);

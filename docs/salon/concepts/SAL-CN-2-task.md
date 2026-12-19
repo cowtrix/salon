@@ -26,6 +26,14 @@ is not begun; the task then shows "Not merged" with the reason
 and waits until `salon merge` or the page's Merge is used, or the branch is merged by hand
 and `salon merge` is told.
 
+With `"landAs": "squash"` in `salon.json`, a task of no plan lands as one commit instead. Its
+only parent is the tip of the repository's branch, its files are those the merge would have
+left, and its line is the task's title. It is made also where a merge would fast-forward. Where
+the merge would change no file, no commit is made. A squash is refused for the same reasons as a
+merge. The task's branch and the commits of its attempts are still kept, though the
+repository's branch does not contain them. A task of a plan merges into the plan's branch with
+either setting.
+
 A task's agent gives it a name of at most 40 characters and one emoji with `name_task`. The
 page shows both. The task is still found by what was asked.
 

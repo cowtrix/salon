@@ -213,6 +213,24 @@ says so. A gate it left stays the person's to approve or decline, and cannot be 
 Deciding it wakes nothing. Its conversation, notes and task records are kept. There is no way
 back: activating or confirming an archived Specialist is refused.
 
+## A repository, plan, Desk or owner that is paused
+
+A [pause](../concepts/SAL-CN-15-pause.md) holds what the server and these commands do by
+themselves.
+
+- **Under a paused repository or plan** the server starts no ready step, resumes no stalled
+  task and none whose provider limit has reset, does nothing an owner or the Desk asked for,
+  runs no checks of the plan's branch or landing, and gives no owner or Specialist a turn. A
+  paused repository gives no Desk turn either. A landing the person approved still merges. A
+  paused task is not resumed, followed or acted on.
+- **A held turn** is not a refused one. `salon desk turn` and `say`, `salon plan owner` and
+  `salon specialist turn` and `say` keep what was said, say why no turn is given and record
+  nothing as failed. After Resume the server gives the turn.
+- **A Desk or an owner paused on its own** gets no turn. Tasks and ready steps go on: a step
+  of that plan starts with its approved line, a gate is put to the person, and a matter passes
+  up. Under a paused repository or plan these wait instead.
+- **A `pauses.json` that cannot be read** holds everything, with the reason.
+
 ## Listeners
 
 A listener says which events a Specialist is told of. What they hear is
@@ -276,8 +294,11 @@ the page's preview shows what a rescan would find.
   last look is matched by itself. A rename is both of its paths, so a file moved out of a watched
   path is heard. Uncommitted edits are never read.
 - **Its own tasks** are told of from salon's logs: started, landed, declined, needs help. What
-  such a task landed is not heard again as a change. Where one merge commit brings in that
-  landing along with another change to the same file, that file is left out.
+  such a task landed is not heard again as a change, whether it landed by a merge or a squash,
+  of the task or of a plan's branch that held it. No ancestry shows what a squash carried, so
+  salon reads it from the logs of tasks and plans. Where one merge or squash commit brings in
+  that landing along with another change to the same file, that file is left out. The other
+  files it changed are heard.
 - **A person's message**, given with `salon specialist say`, is kept in the Specialist's
   conversation and earns a turn.
 - **Looking again** at the same state adds nothing.

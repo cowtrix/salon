@@ -95,6 +95,9 @@ public interface IRepository
     /// </summary>
     string Tag(string name, string commit);
 
+    /// <summary>The names of the tags that begin with <paramref name="prefix"/>, in ordinal order.</summary>
+    IReadOnlyList<string> TagsBeginning(string prefix);
+
     /// <summary>A commit's parents, author and subject (the first line of its message). Throws when the commit is not there.</summary>
     CommitInfo Describe(string commit);
 
@@ -206,6 +209,22 @@ public interface IRepository
     /// the two would not conflict or this repository cannot say. Throws when a commit is not there.
     /// </summary>
     string? MergeMarked(string ours, string theirs, CommitMessage message);
+
+    /// <summary>
+    /// Makes a commit whose files are those of <paramref name="files"/> and whose parents are
+    /// <paramref name="parents"/>, in the order given, and returns its id. No branch moves and no checkout is touched.
+    /// Throws when a commit is not there.
+    /// </summary>
+    string CommitAs(string files, IReadOnlyList<string> parents, CommitMessage message);
+
+    /// <summary>
+    /// Moves what the main checkout has checked out forward to a commit, and never makes a commit, whatever the
+    /// repository's settings say of merging. Returns null when it is done, or when the commit is already in what is
+    /// checked out. Otherwise returns the reason it was not done, in words, and leaves the checkout and the branch
+    /// exactly as they were: the move is no fast-forward, it would overwrite a change that is not committed, or
+    /// something is under way (<see cref="UnderWay"/>). Never throws for a move that cannot be made.
+    /// </summary>
+    string? FastForward(string commit);
 
     /// <summary>Whether a file or folder is at that path (forward slashes, from the top) in a commit. False when the commit is not there.</summary>
     bool FileExistsAt(string commit, string path);
