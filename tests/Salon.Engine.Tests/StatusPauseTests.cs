@@ -49,13 +49,18 @@ public sealed class StatusPauseTests : IDisposable
         PlanApprovals.Approve(_repo.Root, _repo.Source, new Address("TST", "PL", 1), 1000, ["src/**"], TimeProvider.System);
     }
 
-    private void Specialist()
+    private void CommitSpecialist()
     {
         _repo.Write("docs/salon/specialists/migration.json", """
             { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
               "workflows": ["docs"], "cap": 800 }
             """);
         _repo.Commit("define");
+    }
+
+    private void Specialist()
+    {
+        CommitSpecialist();
         var activations = new SpecialistActivations(_data.Path);
         Assert.Null(activations.Activate(Repository, "migration", activations.Look(Repository, "migration").Difference!).Refusal);
     }
@@ -241,7 +246,43 @@ public sealed class StatusPauseTests : IDisposable
             Assert.Contains("cannot be understood", said);
             Assert.Contains("TST-TK-1  Do one", said);
         }
+
+        Assert.Contains("taskStarted", one);
     }
+
+    [Fact]
+    public async Task A_conversation_that_cannot_be_read_under_a_held_repository_is_told_and_the_rest_is_still_printed()
+    {
+        Task("one");
+        var folder = SpecialistRoom.Folder(_data.Path, Key, "migration");
+        OpenTurn(folder);
+        Pause(PauseNode.Repository);
+        using var locked = new FileStream(Path.Combine(folder, ConversationHost.LogFile), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var (exit, output) = await Status();
+
+        Assert.Equal(Program.SetupFailed, exit);
+        Assert.Contains("Whether an agent is taking a turn could not be read", output);
+        Assert.Contains("Repository: Paused · its own pause", output);
+        Assert.Contains("TST-TK-1  Do one", output);
+    }
+
+    [Fact]
+    public async Task Status_of_a_held_repository_leaves_the_data_folder_as_it_was()
+    {
+        CommitSpecialist();
+        Pause(PauseNode.Repository);
+        var before = DataFiles();
+
+        var (exit, _) = await Status();
+
+        Assert.Equal(Program.Ok, exit);
+        Assert.Equal(before, DataFiles());
+    }
+
+    private string[] DataFiles() =>
+        [.. Directory.EnumerateFiles(_data.Path, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Select(file => $"{file}: {File.ReadAllText(file)}")];
 
     [Fact]
     public async Task The_command_and_the_pages_world_give_the_same_state_of_the_same_files()

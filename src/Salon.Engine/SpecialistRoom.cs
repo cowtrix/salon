@@ -167,6 +167,13 @@ public sealed class SpecialistRoom
     public static string Folder(string dataFolder, string repository, string name) =>
         Path.Combine(dataFolder, FolderName, repository, name.ToLowerInvariant());
 
+    /// <summary>The folder of each of a repository's Specialists that has one, found without reading the activations, which writes.</summary>
+    public static IEnumerable<string> Folders(string dataFolder, string repository)
+    {
+        var all = Path.Combine(dataFolder, FolderName, repository);
+        return Directory.Exists(all) ? Directory.EnumerateDirectories(all) : [];
+    }
+
     /// <summary>
     /// Gives the Specialist one turn on what was said to it, a matter salon told it of counting as a word of the
     /// person's does. False where there is nothing to answer. Refused, and recorded as that, where it may start no work.

@@ -402,9 +402,7 @@ public sealed class PauseMoves(
                 }
             }
 
-            // The folder of one Specialist, without its name, is where all of them are.
-            var specialists = Path.GetDirectoryName(SpecialistRoom.Folder(dataFolder, repositoryKey, "any"))!;
-            foreach (var folder in Folders(specialists))
+            foreach (var folder in SpecialistRoom.Folders(dataFolder, repositoryKey))
             {
                 yield return ($"the Specialist {Path.GetFileName(folder)}", folder);
             }

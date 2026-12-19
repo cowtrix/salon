@@ -1,6 +1,5 @@
 using Salon.Core;
 using Salon.Engine;
-using Salon.SourceControl;
 
 namespace Salon.Host;
 
@@ -26,9 +25,9 @@ public static class OpenTurns
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>One repository's world with its open turns read now, for a reader that keeps no conversations. Writes nothing.</summary>
-    /// <exception cref="Exception">A conversation or the list of Specialists cannot be read.</exception>
+    /// <exception cref="IOException">A conversation cannot be read, or <see cref="UnauthorizedAccessException"/>.</exception>
     public static IReadOnlyList<WorldNode> Marked(
-        IReadOnlyList<WorldNode> nodes, string dataFolder, string key, IRepository repository, IEnumerable<RepositoryPlan> plans)
+        IReadOnlyList<WorldNode> nodes, string dataFolder, string key, IEnumerable<RepositoryPlan> plans)
     {
         var desks = new Dictionary<string, ConversationState> { [key] = ConversationHost.Read(DeskRoom.Folder(dataFolder, key)) };
         var owners = plans
@@ -36,9 +35,9 @@ public static class OpenTurns
             .Select(p => KeyValuePair.Create(WorldView.PlanNodeId(key, p.Plan.Address), ConversationHost.Read(OwnerRoom.Folder(dataFolder, key, p.Plan.Address))))
             .ToList();
         // A Specialist's node is not among the tasks' world, and its turn counts only where it is.
-        var specialists = new SpecialistActivations(dataFolder).Look(repository)
-            .Where(s => ConversationHost.Read(SpecialistRoom.Folder(dataFolder, key, s.Name)).OpenTurn is not null)
-            .Select(s => WorldView.SpecialistNode(key, new SpecialistPicture(s.Name, SpecialistPhase.Active) { Turning = true }))
+        var specialists = SpecialistRoom.Folders(dataFolder, key)
+            .Where(folder => ConversationHost.Read(folder).OpenTurn is not null)
+            .Select(folder => WorldView.SpecialistNode(key, new SpecialistPicture(Path.GetFileName(folder), SpecialistPhase.Active) { Turning = true }))
             .ToList();
         return WorldView.PausingOverTurns([.. nodes, .. specialists], Of(desks, owners, specialists.Select(s => s.Id)));
     }

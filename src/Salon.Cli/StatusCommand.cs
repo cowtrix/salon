@@ -112,9 +112,9 @@ internal sealed class StatusCommand(
         {
             try
             {
-                nodes = OpenTurns.Marked(nodes, dataFolder, listed.Key, opened, feed.Plans);
+                nodes = OpenTurns.Marked(nodes, dataFolder, listed.Key, feed.Plans);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException or SourceControlException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
                 pauseProblem = $"Whether an agent is taking a turn could not be read: {e.Message}";
             }
@@ -328,7 +328,7 @@ internal sealed class StatusCommand(
         }
 
         Out.WriteLine(Line(task, EscalationOf(task, read.Plans), read.Node(task)));
-        if (task.Problem is not null || read.PauseProblem is not null)
+        if (task.Problem is not null)
         {
             return Program.SetupFailed;
         }
@@ -338,7 +338,7 @@ internal sealed class StatusCommand(
             Out.WriteLine($"  {Format.Day(e.At)}  {Said(e)}");
         }
 
-        return Program.Ok;
+        return read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
     }
 
     /// <summary>An event by the name its log gives it, with the step it is of where it is of one.</summary>
