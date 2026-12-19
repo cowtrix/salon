@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Salon.Install;
 
+using var utf8 = Utf8Console.Use();
 var version = SalonHome.Current();
 if (version is null)
 {

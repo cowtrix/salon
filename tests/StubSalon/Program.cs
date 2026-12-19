@@ -3,7 +3,11 @@
 // As the program a launcher starts, `--stand-in <folder>` records what it was given, the files it names included, in a
 // new `launch-*.json` there, and answers as the files `says`, `complains`, `exits` and `holds` of that folder have it.
 // With no `says` it says that the task `stand-in` is being driven.
+using System.Text;
 using System.Text.Json;
+
+// As salon writes, which its launcher of tasks reads.
+Console.OutputEncoding = new UTF8Encoding(false);
 
 if (args is ["wait-for", var file])
 {

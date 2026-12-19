@@ -239,7 +239,12 @@ public sealed class Program
 
     private TextWriter Error => _terminal.Error;
 
-    public static Task<int> Main(string[] args) => Composition.RunAsync(Composition.Services(), args);
+    public static async Task<int> Main(string[] args)
+    {
+        // Before anything takes hold of Console.Out.
+        using var utf8 = Utf8Console.Use();
+        return await Composition.RunAsync(Composition.Services(), args);
+    }
 
     /// <summary>The commands the server starts with --detached in front; <see cref="TaskLauncher"/> may start no other so.</summary>
     internal static bool TakesDetached(string command) =>

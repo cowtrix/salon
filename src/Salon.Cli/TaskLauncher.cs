@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Salon.Core;
 using Salon.Engine;
 using Salon.UI;
@@ -449,6 +450,9 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // What salon writes, whatever this process's console reads.
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
             CreateNoWindow = true,
         };

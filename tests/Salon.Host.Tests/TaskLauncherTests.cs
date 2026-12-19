@@ -246,6 +246,18 @@ public class TaskLauncherTests
         StandIn.NeverDriving(output);
     }
 
+    // Only a started program's pipe shows which encoding its bytes are read in.
+    [Fact]
+    public async Task What_salon_says_beyond_ASCII_reaches_the_one_who_asked_unchanged()
+    {
+        using var launch = new SimulatedLaunch();
+        launch.StandIn.Says("", exitCode: 4, complains: "Merged · into é → …\n");
+
+        var outcome = await launch.Launcher.StartAsync("Do it", "direct", null);
+
+        Assert.Equal("Merged · into é → …", outcome.Message);
+    }
+
     [Fact]
     public async Task A_salon_that_cannot_be_started_is_reported()
     {

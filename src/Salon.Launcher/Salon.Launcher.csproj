@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Salon.Cli\SalonHome.cs" Link="SalonHome.cs" />
+    <Compile Include="..\Salon.Cli\Utf8Console.cs" Link="Utf8Console.cs" />
   </ItemGroup>
 </Project>
