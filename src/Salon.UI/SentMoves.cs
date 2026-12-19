@@ -18,7 +18,11 @@ public sealed record SentMove(object? What, CommandOutcome? Answer)
 public sealed record SentAnswer(string? Text);
 
 /// <summary>A message sent to a node, and how many times its conversation already held those words from the person.</summary>
-public sealed record SentMessage(string Text, int Before);
+public sealed record SentMessage(string Text, int Before)
+{
+    /// <summary>It asks about a quotation: a refusal of it is its draft's to show, not an ordinary message's.</summary>
+    public bool Question { get; init; }
+}
 
 /// <summary>
 /// The moves one person's page has sent, each under a key that names what it is on, held apart from whatever draws
@@ -124,7 +128,7 @@ public sealed class SentMoves
 
     /// <summary>Asks a repository's Desk about a quoted passage, as <see cref="SayAsync"/> sends it a message: one of either at a time.</summary>
     public Task<CommandOutcome?> AskAsync(ITaskCommands commands, Salon.Core.QuoteReference about, string question, Conversation? conversation) =>
-        SendAsync(MessageTo(Salon.Core.WorldView.DeskNodeId(about.Repository)), () => commands.AskDeskAsync(about, question), new SentMessage(question, TimesSaid(conversation, question)));
+        SendAsync(MessageTo(Salon.Core.WorldView.DeskNodeId(about.Repository)), () => commands.AskDeskAsync(about, question), new SentMessage(question, TimesSaid(conversation, question)) { Question = true });
 
     /// <summary>The message sent to a node that its conversation does not hold yet; null where there is none, or it was refused.</summary>
     public string? Unlisted(string nodeId, Conversation? conversation) =>

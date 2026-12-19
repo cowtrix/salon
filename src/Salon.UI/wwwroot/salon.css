@@ -143,10 +143,13 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-state.answering { color: var(--muted); }
 .bar-state.answering::after { content: "\2026"; }
 .bar-state.awaiting { color: var(--awaiting); font-weight: 700; }
-.bar-others { align-items: center; background: var(--bg); border: 0; display: flex; gap: 0.3rem; max-width: 40%; padding: 0.1rem 0.4rem; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); z-index: 1; }
+.bar-side { align-items: center; display: flex; gap: 0.3rem; justify-content: flex-end; max-width: 55%; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); z-index: 1; }
+.bar-others { align-items: center; background: var(--bg); border: 0; display: flex; gap: 0.3rem; min-width: 0; padding: 0.1rem 0.4rem; }
 .bar-others-name { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-wrap:has(.bar-others) .bar-fake { padding-right: 9rem; }
-@media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } }
+.bar-wrap:has(.bar-question) .bar-fake { padding-right: 8rem; }
+.bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 16rem; }
+@media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } .bar-wrap:has(.bar-question) .bar-fake { padding-right: 6rem; } .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 9rem; } }
 /* The panel opens over the stand-in, its box where the stand-in was. */
 .bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
@@ -181,6 +184,11 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-list .kind { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin-right: 0.4rem; text-transform: uppercase; }
 .bar-said { font-size: 0.9rem; margin: 0; }
 .bar-said.failed { color: var(--failed); }
+.bar-subject { display: flex; flex: none; flex-direction: column; font-size: 0.85rem; gap: 0.3rem; overflow-wrap: anywhere; }
+.bar-subject p { margin: 0; }
+.bar-source { border-left: 3px solid var(--line); color: var(--muted); padding-left: 0.6rem; }
+.bar-question { align-self: center; flex: none; font-size: 0.8rem; }
+.ask-desk { font-size: 0.8rem; margin-top: 0.3rem; }
 .repository { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repository-list { display: grid; gap: 0.4rem; list-style: none; margin: 0 0 0.8rem; padding: 0; }
 .repository-list li { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; }

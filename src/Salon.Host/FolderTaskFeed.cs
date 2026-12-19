@@ -361,7 +361,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     .ThenByDescending(v => v.TaskId, StringComparer.Ordinal)
                     .ThenBy(v => v.Repository, StringComparer.Ordinal)
                     .ToList();
-                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem }).ToList();
+                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem, Checkout = GateSources.CheckoutOf(w.Path) }).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
                     _problem,

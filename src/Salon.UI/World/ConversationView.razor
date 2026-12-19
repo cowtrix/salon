@@ -12,7 +12,7 @@
     var unlisted = Node is null ? null : Sent.Unlisted(Node.Id, conversation);
     var waits = sending is { Waiting: true };
     // A command that was done may still have something to say, such as that no turn could be taken.
-    var told = sending?.Answer?.Message is { Length: > 0 } words ? words : null;
+    var told = sending is not { AsSent: false, What: SentMessage { Question: true } } && sending?.Answer?.Message is { Length: > 0 } words ? words : null;
     var said = conversation?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var name = Node is null ? null : WorldSession.SpeakerName(Node);
@@ -197,7 +197,7 @@
     /// <summary>A message salon refused is put back in the box.</summary>
     private void Restore()
     {
-        if (Node is not null && Sent.On(SentMoves.MessageTo(Node.Id)) is { AsSent: false, What: SentMessage message } move && !ReferenceEquals(move, _restored))
+        if (Node is not null && Sent.On(SentMoves.MessageTo(Node.Id)) is { AsSent: false, What: SentMessage { Question: false } message } move && !ReferenceEquals(move, _restored))
         {
             _restored = move;
             if (_text.Length == 0)

@@ -32,6 +32,10 @@ public sealed class WorldSession
     private readonly HashSet<string> _historyFolded = new(StringComparer.Ordinal);
     private string? _focus;
 
+    public WorldSession() => Questions = new(this);
+
+    public QuestionDrafts Questions { get; }
+
     public WorldView World { get; private set; } = WorldView.Empty;
 
     public ViewMemory Views { get; } = new();

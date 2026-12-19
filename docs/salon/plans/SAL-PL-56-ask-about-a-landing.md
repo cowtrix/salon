@@ -123,7 +123,7 @@ Do not fetch more text from a path in a quotation.
   turn. Neither may deliver the question to the clone. Cover a paused Desk,
   a busy Desk, a read-only server and a duplicate
   submission in flight. Update `docs/salon/manual/server.md`.
-- [ ] [[c]] {after b} **Ask without leaving the landing.** Put Ask Desk by the
+- [x] [[c]] {after b; by SAL-TK-630} **Ask without leaving the landing.** Put Ask Desk by the
   quotation in the right-hand column, which keeps the selection and offers
   a way to the bar. Follow The command bar in layout.md. Only the header
   bar takes messages and names the listener before sending. Amend its line

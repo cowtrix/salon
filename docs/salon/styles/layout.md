@@ -46,7 +46,13 @@ page.
 
 - The header's bar is the one place a message is written.
 - A line that begins with `/` is a command. Any other line goes to the listener. Plain text
-  is never a search.
+  is never a search. The one exception: while a question with an attached quotation is being
+  composed, a leading `/` is plain text, and no command list, "Command" label or `/` key is
+  shown for it.
+- Such a question is for that repository's Desk, whatever is selected or listened to. Apart
+  from the box, the panel shows the Desk, the plan and gate, the short commit and the
+  quotation's source. The subject is fixed when "Ask Desk" is pressed. The question is held
+  apart from the ordinary line, and one left unsent is returned to from the header.
 - The bar names the listener before anything is sent, and only one that may be talked to.
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
@@ -70,6 +76,8 @@ page.
 ## The right-hand column
 
 - It shows the detail of what is selected, and a way to the bar.
+- Each found quotation of a landing that waits has "Ask Desk" beside it, which opens the
+  question in the bar and keeps the selection.
 - It leads with the person. From the top: title and state, the toolbar, a task's facts in
   one line, what waits on the person, then figures and findings, then what is folded away.
 - A plan's "Over estimate" list, one line for each step over its estimate with its letter,

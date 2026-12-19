@@ -14,6 +14,9 @@ public sealed record RepositoryView(string Key, string Path, bool Missing = fals
     /// <summary>Why the pauses could not be read; null where they were.</summary>
     public string? PauseProblem { get; init; }
 
+    /// <summary>Which checkout holds the key, as <see cref="Salon.Core.QuoteReference.Checkout"/>; null where the feed does not say.</summary>
+    public string? Checkout { get; init; }
+
     public Salon.Core.WorldRepository World => new(Key, Missing) { Paused = Paused, PauseProblem = PauseProblem };
 }
 

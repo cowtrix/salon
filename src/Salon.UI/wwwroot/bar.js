@@ -111,7 +111,8 @@ export function start(wrap) {
 
         e.preventDefault();
         open();
-        if (stroke && input.value.length === 0) {
+        // A question takes a stroke as words, so the key that leads to it writes none.
+        if (stroke && input.value.length === 0 && !input.hasAttribute('data-question')) {
             input.value = '/';
             input.dispatchEvent(new Event('input', { bubbles: true }));
         }
@@ -125,6 +126,25 @@ export function start(wrap) {
 
 export function open(wrap) {
     started.get(wrap)?.open();
+}
+
+/** Puts the focus on the first of these that is on the page, which closes a panel that is not pinned. */
+export function back(selectors) {
+    for (const selector of selectors) {
+        const at = document.querySelector(selector);
+        if (!at) {
+            continue;
+        }
+
+        if (!at.matches('button, [tabindex]')) {
+            at.tabIndex = -1;
+        }
+
+        at.focus();
+        if (document.activeElement === at) {
+            return;
+        }
+    }
 }
 
 export function stop(wrap) {
