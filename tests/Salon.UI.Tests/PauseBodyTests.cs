@@ -7,11 +7,12 @@ namespace Salon.UI.Tests;
 
 public class PauseBodyTests : BunitContext
 {
+    private readonly FakeFeed _feed = new();
+
     public PauseBodyTests()
     {
-        var feed = new FakeFeed();
-        Services.AddSingleton<ITaskFeed>(feed);
-        Services.AddWorld(feed);
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddWorld(_feed);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -32,6 +33,19 @@ public class PauseBodyTests : BunitContext
 
         Assert.Contains("Paused", body.Markup);
         Assert.DoesNotContain("Stalled", body.Markup);
+    }
+
+    [Fact]
+    public void A_repository_counts_a_held_task_over_budget_as_neither_waiting_nor_running()
+    {
+        var task = Samples.OverBudget();
+        _feed.With(task);
+        _feed.Repositories = [new(task.Repository, FakeFeed.DemoPath) { Paused = [PauseNode.Repository] }];
+
+        var detail = Render<Salon.UI.World.RepositoryDetail>(p => p.Add(x => x.Repository, task.Repository));
+
+        var counts = detail.FindAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
+        Assert.Equal(("0", "0"), (counts["Waiting on you"], counts["Running"]));
     }
 
     [Fact]

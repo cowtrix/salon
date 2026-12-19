@@ -323,7 +323,7 @@ public sealed class WorldView
         var ofListed = tasks.Where(t => listed.Contains(t.Repository)).ToList();
         var pauses = new Pauses(all, ofListed);
         // For the parts of split steps, which are no nodes: the tasks that will be marked as waiting.
-        var waitingIds = ofListed.Where(WaitRule.Task).Select(t => TaskNodeId(t.Repository, t.TaskId))
+        var waitingIds = ofListed.Where(pauses.Waits).Select(t => TaskNodeId(t.Repository, t.TaskId))
             .Concat((plans ?? []).SelectMany(p => p.Plan.Escalations
                 .Where(e => e.WaitsOnYou && e.TaskId is not null)
                 .Select(e => TaskNodeId(p.Repository, e.TaskId!))))
@@ -460,6 +460,12 @@ public sealed class WorldView
         public PauseHolds Holds(TaskView task) =>
             Of(task.Repository, PauseSubject.Task(task.TaskId, task.Plan, task.Specialist));
 
+        /// <summary>Whether the task itself waits on the person, by what holds it.</summary>
+        public bool Waits(TaskView task) => IsHeld(task, Holds(task)) ? WaitRule.HeldTask(task) : WaitRule.Task(task);
+
+        // An ended task is held by nothing, whatever is paused above it.
+        private static bool IsHeld(TaskView task, PauseHolds holds) => holds.Held && !task.Finished && !task.GivenUp && !Unread(task);
+
         public void Mark(List<WorldNode> nodes)
         {
             if (_paused.Count == 0)
@@ -469,7 +475,7 @@ public sealed class WorldView
 
             var held = tasks
                 .Select(t => (Task: t, Id: TaskNodeId(t.Repository, t.TaskId), Holds: Holds(t)))
-                .Where(t => t.Holds.Held && !t.Task.Finished && !t.Task.GivenUp && !Unread(t.Task))
+                .Where(t => IsHeld(t.Task, t.Holds))
                 .GroupBy(t => t.Id, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             // A driver that still runs a held task stops it at its next safe point; one that only waits its turn runs nothing.
@@ -502,8 +508,7 @@ public sealed class WorldView
                             : marked with { OwnerPausedBy = string.Join(", ", owner.Reasons) };
                         break;
                     case NodeKind.Task when held.TryGetValue(node.Id, out var task):
-                        var waits = node.WaitsOnHuman && (task.Task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated
-                            || task.Task.WaitsOnAnswers || task.Task.MergeWaits || node.Escalations.Any(e => e.WaitsOnYou));
+                        var waits = node.WaitsOnHuman && (WaitRule.HeldTask(task.Task) || node.Escalations.Any(e => e.WaitsOnYou));
                         nodes[i] = Marked(node with { WaitsOnHuman = waits, Stalled = false, WaitingFor = null }, task.Holds, pausing.Contains(node.Id));
                         break;
                     case NodeKind.Gate or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt

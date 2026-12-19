@@ -94,6 +94,20 @@ public class PauseViewTests
     }
 
     [Fact]
+    public void A_split_steps_part_says_nothing_waits_inside_for_a_paused_task_over_budget()
+    {
+        var over = Task(driven: false, [.. TaskViewTests.ToTheGate[..2], new BudgetExceeded { Used = 100, Budget = 100 }]);
+        var part = new PlanStepView { Letter = "a1", Text = "One.", State = PlanStepState.Running, TaskIds = [over.TaskId] };
+        var plan = PlanView with { Steps = [new PlanStepView { Letter = "a", Text = "One.", Parts = [part] }] };
+        PlanStepView Shown(params PauseNode[] paused) => Only(
+            WorldView.Of([new WorldRepository("demo") { Paused = paused }], [over], [new RepositoryPlan("demo", plan)]),
+            NodeKind.PlanStep).Parts[0];
+
+        Assert.True(Shown().WaitsInside);
+        Assert.False(Shown(PauseNode.Task(over.TaskId)).WaitsInside);
+    }
+
+    [Fact]
     public void A_paused_task_at_its_gate_still_shows_what_waits_on_you()
     {
         var task = Only(World(Task(driven: false, TaskViewTests.ToTheGate), PauseNode.Plan(Plan)), NodeKind.Task);
