@@ -229,6 +229,9 @@ public sealed class WorldView
 
     public IReadOnlyList<WorldLink> Links { get; }
 
+    /// <summary>The node ids of the Specialists with a task whose work still runs under a pause. Their nodes are made apart, by <see cref="SpecialistNode"/>.</summary>
+    public IReadOnlySet<string> PausingSpecialists { get; init; } = new HashSet<string>();
+
     public WorldNode? Find(string id) => _byId.GetValueOrDefault(id);
 
     public WorldLink? FindLink(string id) => id.Contains('>') ? Links.FirstOrDefault(l => l.Id == id) : null;
@@ -255,7 +258,8 @@ public sealed class WorldView
     /// A Specialist's node, a child of its repository's Desk. It may be talked to while it is active or paused,
     /// which is when salon would give it a turn.
     /// </summary>
-    public static WorldNode SpecialistNode(string repository, SpecialistPicture picture, IReadOnlyList<PauseNode>? paused = null)
+    /// <param name="pausing">The <see cref="PausingSpecialists"/> of the world the node joins.</param>
+    public static WorldNode SpecialistNode(string repository, SpecialistPicture picture, IReadOnlyList<PauseNode>? paused = null, IReadOnlySet<string>? pausing = null)
     {
         var node = Unheld(repository, picture);
         if (picture.Phase is not (SpecialistPhase.Active or SpecialistPhase.Paused))
@@ -267,7 +271,7 @@ public sealed class WorldView
             ? picture.Phase == SpecialistPhase.Paused
             : paused?.Contains(n) == true);
         return holds.Held
-            ? node with { PausedBy = string.Join(", ", holds.Reasons), State = picture.Turning ? NodeState.Pausing : NodeState.Paused }
+            ? node with { PausedBy = string.Join(", ", holds.Reasons), State = picture.Turning || pausing?.Contains(node.Id) == true ? NodeState.Pausing : NodeState.Paused }
             : node;
     }
 
@@ -445,8 +449,8 @@ public sealed class WorldView
         }
 
         Place(escalations, nodes);
-        pauses.Mark(nodes);
-        return new WorldView(WaitRule.Inside(nodes, covers), links);
+        var pausingSpecialists = pauses.Mark(nodes);
+        return new WorldView(WaitRule.Inside(nodes, covers), links) { PausingSpecialists = pausingSpecialists };
     }
 
     /// <summary>What the pauses of each repository make of its nodes.</summary>
@@ -466,11 +470,12 @@ public sealed class WorldView
         // An ended task is held by nothing, whatever is paused above it.
         private static bool IsHeld(TaskView task, PauseHolds holds) => holds.Held && !task.Finished && !task.GivenUp && !Unread(task);
 
-        public void Mark(List<WorldNode> nodes)
+        /// <returns>The node ids of the Specialists with a task that is Pausing: see <see cref="PausingSpecialists"/>.</returns>
+        public IReadOnlySet<string> Mark(List<WorldNode> nodes)
         {
             if (_paused.Count == 0)
             {
-                return;
+                return new HashSet<string>();
             }
 
             var held = tasks
@@ -480,7 +485,7 @@ public sealed class WorldView
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             // A driver that still runs a held task stops it at its next safe point; one that only waits its turn runs nothing.
             var pausing = held.Values
-                .Where(t => t.Task is { Outcome: TaskOutcome.Running, Stalled: false, WaitsToStart: false, WaitsOnAnswers: false })
+                .Where(t => t.Task is { Outcome: TaskOutcome.Running, Stalled: false, WaitsToStart: false, EndedAsking: false })
                 .Select(t => t.Id)
                 .ToHashSet(StringComparer.Ordinal);
             var working = held.Values.Where(t => pausing.Contains(t.Id)).Select(t => t.Task).ToList();
@@ -521,6 +526,10 @@ public sealed class WorldView
                         break;
                 }
             }
+
+            return working.Where(t => t.Specialist is not null)
+                .Select(t => SpecialistNodeId(t.Repository, t.Specialist!))
+                .ToHashSet(StringComparer.Ordinal);
         }
 
         private static WorldNode Marked(WorldNode node, PauseHolds holds, bool working)

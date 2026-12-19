@@ -79,7 +79,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
                 .SelectMany(p => p.Value.Pictures.Select(picture =>
-                    WorldView.SpecialistNode(p.Key, picture, _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused)))
+                    WorldView.SpecialistNode(p.Key, picture, _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused, inner.PausingSpecialists)))
                 .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
             var world = new WorldView([.. nodes, .. specialists], inner.Links);
             _mapped = (from, world);

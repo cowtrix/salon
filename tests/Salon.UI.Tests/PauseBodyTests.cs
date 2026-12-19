@@ -36,6 +36,31 @@ public class PauseBodyTests : BunitContext
     }
 
     [Fact]
+    public async Task The_column_of_a_pausing_task_with_a_question_still_says_it_waits_on_you()
+    {
+        const string Id = "20261219-0900-reviewed";
+        TaskEvent[] asking =
+        [
+            .. Samples.ToTheGate(Id)[..2],
+            new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Who reads it?", Blocks = "Step b" },
+        ];
+        var task = Samples.Build(Id, asking) with { DrivenBy = 1 };
+        _feed.With(task);
+        _feed.Repositories = [new(task.Repository, FakeFeed.DemoPath) { Paused = [PauseNode.Repository] }];
+        var page = Render<Salon.UI.Pages.TasksPage>();
+        var session = Services.GetRequiredService<WorldSession>();
+
+        await page.InvokeAsync(() => session.Select(WorldView.TaskNodeId(task.Repository, task.TaskId)));
+
+        page.WaitForAssertion(() =>
+        {
+            var header = page.Find("aside.column .column-head").TextContent;
+            Assert.Contains("pausing", header, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("waiting on you", header, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Fact]
     public void A_repository_counts_a_held_task_over_budget_as_neither_waiting_nor_running()
     {
         var task = Samples.OverBudget();

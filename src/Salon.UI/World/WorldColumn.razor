@@ -179,7 +179,7 @@
                     <StatusBadge Kind="waiting" Text="@($"⏳ {waitingFor}")" />
                 }
 
-                @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && !(task is not null && node.Kind == NodeKind.Task && Format.Label(task) == "Waiting on you"))
+                @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && !(task is not null && node.Kind == NodeKind.Task && node.State is not (NodeState.Paused or NodeState.Pausing) && Format.Label(task) == "Waiting on you"))
                 {
                     <StatusBadge Kind="awaiting" Text="waiting on you" />
                 }

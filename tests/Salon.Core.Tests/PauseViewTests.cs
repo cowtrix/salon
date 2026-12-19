@@ -135,4 +135,61 @@ public class PauseViewTests
         Assert.Contains("paused: its plan is paused", Desk.Line(held));
         Assert.Contains("paused: its plan is paused", Desk.Status(held, Workflows.WithLoops()));
     }
+
+    // A step that has put a question that blocks: still running, then ended for the answer.
+    private static readonly TaskEvent[] Asking =
+    [
+        TaskViewTests.ToTheGate[0],
+        new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+        new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Who reads it?", Blocks = "Step b" },
+        new StepFinished { StepId = "implement", Attempt = 1, Succeeded = false, Asking = true, Commit = "c1", Result = "a draft" },
+    ];
+
+    [Theory]
+    [InlineData(4, NodeState.Paused)]
+    [InlineData(3, NodeState.Pausing)]
+    public void A_held_task_with_a_question_is_pausing_only_while_its_step_still_runs(int events, NodeState expected)
+    {
+        var world = World(Task(driven: true, Asking[..events]), PauseNode.Plan(Plan));
+
+        var task = Only(world, NodeKind.Task);
+        Assert.Equal(expected, task.State);
+        Assert.True(task.WaitsOnHuman);
+        Assert.Equal(expected, Only(world, NodeKind.Plan).State);
+    }
+
+    [Fact]
+    public void A_paused_Specialist_is_pausing_while_a_step_of_its_task_still_runs()
+    {
+        PauseNode[] paused = [PauseNode.Specialist("exports")];
+        var world = World(Task(driven: true, Asking[..3]) with { Specialist = "exports" }, paused);
+
+        var node = WorldView.SpecialistNode("demo", new SpecialistPicture("exports", SpecialistPhase.Paused), paused, world.PausingSpecialists);
+
+        Assert.Equal(NodeState.Pausing, node.State);
+    }
+
+    [Theory]
+    [InlineData("escalated")]
+    [InlineData("asked")]
+    public void The_Desk_is_told_of_the_pause_beside_what_a_held_task_asks(string how)
+    {
+        TaskEvent[] events = how == "asked" ? Asking : [.. Asking[..2], new Escalated { StepId = "implement", Reason = "No way through." }];
+        var held = Task(driven: false, events) with { PausedBy = "its plan is paused" };
+
+        foreach (var told in new[] { Desk.Line(held), Desk.Status(held, Workflows.WithLoops()) })
+        {
+            Assert.Contains("waiting on the user", told);
+            Assert.Contains("paused: its plan is paused", told);
+        }
+    }
+
+    [Fact]
+    public void The_report_of_a_held_task_over_budget_says_that_it_is_paused()
+    {
+        var held = Task(driven: false, [.. TaskViewTests.ToTheGate[..2], new BudgetExceeded { Used = 100, Budget = 100 }])
+            with { PausedBy = "its plan is paused" };
+
+        Assert.Contains("stopped for budget, and paused: its plan is paused", Desk.Report(held));
+    }
 }
