@@ -160,7 +160,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   and a conflict inherited through a parent. Reverse declaration and requirement
   order. The same choices, explanations and refusals must result. Change only a
   dependency and show where the trace changes.
-- [ ] [[d]] {after c} **Compare the two workflows.** Apply the selected choices
+- [x] [[d]] {after c; by SAL-TK-624} **Compare the two workflows.** Apply the selected choices
   to a separate workflow copy through its step model choices. Bind and validate
   afresh. Compare the complete effective workflow and origins. Prove default
   agreement for all three paths from a, including a file sharing a built-in id.
