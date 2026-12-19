@@ -76,6 +76,12 @@ public static class QuoteSources
             return QuoteResolution.Refused(QuoteRefusal.Approved);
         }
 
+        // A landing that waits on a branch that cannot be read may wait still, so it is not said to be gone.
+        if (tip is null && state.Landing?.Gate == reference.Gate)
+        {
+            return QuoteResolution.Refused(QuoteRefusal.Unreadable);
+        }
+
         if (state.Landing is not { } shown || shown.Gate != reference.Gate || shown.Commit != tip)
         {
             return QuoteResolution.Refused(QuoteRefusal.NotShown);

@@ -61,7 +61,7 @@ public sealed class GateSources(IRepositorySource repositories, ISourceControl s
         }
     }
 
-    /// <summary>The commit the plan's branch is at; null where it cannot be told, so that no landing waits there.</summary>
+    /// <summary>The commit the plan's branch is at; null where it cannot be told.</summary>
     private string? Tip(string root, string? branch)
     {
         try

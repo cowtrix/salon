@@ -1508,6 +1508,14 @@ public sealed class DeskHostBuildTests : IDisposable
         Assert.True(with.Services.GetRequiredService<IWorldFeed>().World.Find(WorldView.DeskNodeId(key))!.MayBeTalkedTo);
         Assert.IsType<DeskFeed>(with.Services.GetRequiredService<IWorldFeed>());
     }
+
+    [Fact]
+    public async Task A_read_only_server_gives_the_page_nothing_to_send_a_question_through()
+    {
+        await using var app = HostApp.Build(Served.With(FixedRepositories.Of(_repo.Root, _repo.Source), _repo.Source, data: _data), 0);
+
+        Assert.Null(app.Services.GetService<ITaskCommands>());
+    }
 }
 
 [Trait("Tier", "process")]

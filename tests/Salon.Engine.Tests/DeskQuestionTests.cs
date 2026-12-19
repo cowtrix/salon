@@ -350,6 +350,30 @@ public sealed class DeskQuestionTests
         }
     }
 
+    [Theory]
+    [InlineData("branch")]
+    [InlineData("not json\n")]
+    [InlineData("{}\n")]
+    public async Task A_question_is_refused_as_unreadable_where_the_plans_branch_or_log_cannot_be_read(string broken)
+    {
+        using var world = await World.Shown();
+        world.Say("Before.");
+        var before = world.Raw;
+        if (broken == "branch")
+        {
+            Assert.True(world.Repo.Source.Open(world.Repo.Root, new("test", "test@localhost")).DeleteBranch(Branch, world.Tip));
+        }
+        else
+        {
+            File.AppendAllText(world.Log.File, broken);
+        }
+
+        var refused = world.Questions().Accept(world.Reference, Question);
+
+        Assert.Equal("Not sent. The plan's record or branch cannot be read.", refused);
+        Assert.Equal(before, world.Raw);
+    }
+
     [Fact]
     public async Task A_question_whose_plans_branch_cannot_be_read_is_told_with_its_standing_unknown()
     {

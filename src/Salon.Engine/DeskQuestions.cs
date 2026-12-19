@@ -74,18 +74,29 @@ public sealed class DeskQuestions(IRepositorySource repositories, ISourceControl
         }
 
         QuoteRefusal? refused = null;
-        new PlanLog(listed.Path, about.Plan).Append(time, state =>
+        var read = false;
+        try
         {
-            refused = QuoteSources.ForSending(state, Tip(listed.Path, state.Branch), about).Refusal;
-            if (refused is null)
+            new PlanLog(listed.Path, about.Plan).Append(time, state =>
             {
-                var desk = new ConversationSettings(DeskRoom.Folder(dataFolder, listed.Key), listed.Path, "", "");
-                new ConversationHost(provider: null, time).Say(desk, ConversationState.Human, question, about);
-            }
+                read = true;
+                refused = QuoteSources.ForSending(state, Tip(listed.Path, state.Branch), about).Refusal;
+                if (refused is null)
+                {
+                    var desk = new ConversationSettings(DeskRoom.Folder(dataFolder, listed.Key), listed.Path, "", "");
+                    new ConversationHost(provider: null, time).Say(desk, ConversationState.Human, question, about);
+                }
 
-            // The plan's log is held for the check, and nothing is written to it.
-            return null;
-        });
+                // The plan's log is held for the check, and nothing is written to it.
+                return null;
+            });
+        }
+        // A line that cannot be parsed, whose own message names neither the log nor the case.
+        catch (Exception e) when (!read && e is JsonException or NotSupportedException or ArgumentException)
+        {
+            refused = QuoteRefusal.Unreadable;
+        }
+
         return refused is { } why ? QuoteSources.NotSent(why) : null;
     }
 
