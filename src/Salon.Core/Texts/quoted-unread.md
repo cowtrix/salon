@@ -1,0 +1,1 @@
+The question above is about a passage that salon recorded, and salon cannot read that record now. Say that you have not seen the passage. Do not call that silence of the source, and do not fetch the passage from elsewhere.

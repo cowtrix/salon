@@ -358,6 +358,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = new Conversation([.. conversation.Items, .. EscalationWidgets.Items(repository, _shown.Plans, _escalations, Now)]);
             }
 
+            // A paused Desk takes no turn, so what was last said to it waits.
+            if (conversation is { Items: [.., { Message.Mine: true }] } && World.Find(id) is { Kind: NodeKind.Desk, Repository: { } waiting }
+                && _repositories.Any(r => r.Key == waiting && r.Paused.Contains(PauseNode.Repository)))
+            {
+                conversation = conversation with { Unanswered = true };
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
@@ -611,6 +618,98 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             : "Understood. This agent is made up, so nothing changes."));
         return new CommandOutcome(true, "");
     });
+
+    /// <summary>What each made-up question about a quotation was asked about, by its conversation and number.</summary>
+    private readonly Dictionary<(string Conversation, long Question), (QuoteReference About, QuoteResolution Read)> _asked = [];
+
+    private bool _quotesAgain;
+
+    public Task<CommandOutcome> AskDeskAsync(QuoteReference about, string question) => Later(SendsAnswerAfter, () =>
+    {
+        var desk = WorldView.DeskNodeId(about.Repository);
+        var at = _plans.FindIndex(p => p.Repository == about.Repository && p.Plan.Address == about.Plan);
+        if (at < 0 || _plans[at].Plan.Landing is not { Record: { } record } landing || !_talkable.Contains(desk))
+        {
+            return new CommandOutcome(false, QuoteSources.NotSent(QuoteRefusal.NotShown));
+        }
+
+        if (_quotesAgain)
+        {
+            _quotesAgain = false;
+            landing = landing with { Record = record with { Seq = record.Seq + 1 } };
+            _plans[at] = _plans[at] with { Plan = _plans[at].Plan with { Landing = landing } };
+            // A refusal publishes nothing of itself, and the page has to be shown the new quotation.
+            At(_elapsed, () => { });
+        }
+
+        if (landing.ReferenceTo(about.Repository, about.Plan, about.Position) != about)
+        {
+            return new CommandOutcome(false, QuoteSources.NotSent(QuoteRefusal.Replaced));
+        }
+
+        if (!landing.Quotes[about.Position].Found)
+        {
+            return new CommandOutcome(false, QuoteSources.NotSent(QuoteRefusal.NotFound));
+        }
+
+        var source = Question(about, question.Trim());
+        if (_repositories.Any(r => r.Key == about.Repository && r.Paused.Contains(PauseNode.Repository)))
+        {
+            return new CommandOutcome(true, "Said. The Desk has not taken its turn: it is paused.");
+        }
+
+        BeginTurn(desk);
+        At(_elapsed + BeatLength, () => Say(desk, "Desk", "This Desk is made up, so it says nothing about the passage you asked about.", sources: [source]));
+        return new CommandOutcome(true, "");
+    });
+
+    /// <summary>
+    /// The person's question about a quotation of a landing, said to the repository's Desk. Where <paramref name="refused"/>
+    /// is given, its source cannot be read back, for that reason.
+    /// </summary>
+    internal MessageSource Question(QuoteReference about, string words, QuoteRefusal? refused = null)
+    {
+        var desk = WorldView.DeskNodeId(about.Repository);
+        var landing = _plans.First(p => p.Repository == about.Repository && p.Plan.Address == about.Plan).Plan.Landing!;
+        var quote = landing.Quotes[about.Position];
+        var source = new MessageSource(Items(desk).Count + 1, words, quote.Source, about.Plan, about.Gate);
+        _asked[(desk, source.Question)] = (about, refused is { } why
+            ? QuoteResolution.Refused(why)
+            : new(new QuotedPassage(quote.Source, quote.Text, about.Commit, quote.Left, true), null));
+        Say(desk, "you", words, mine: true, sources: [source]);
+        return source;
+    }
+
+    public QuoteResolution? Source(string conversationId, long question)
+    {
+        lock (_gate)
+        {
+            if (!_asked.TryGetValue((conversationId, question), out var asked))
+            {
+                return null;
+            }
+
+            var current = _plans.Any(p => p.Repository == asked.About.Repository && p.Plan.Address == asked.About.Plan
+                && p.Plan.Landing?.Record?.Seq == asked.About.Seq);
+            return asked.Read.Passage is { } passage ? new(passage with { Current = current }, null) : asked.Read;
+        }
+    }
+
+    /// <summary>
+    /// The quotations of the last plan's landing may be asked about. With <paramref name="quotesAgain"/>, the landing is
+    /// quoted again as the first question is sent. Returns the reference to the quotation at a place in the landing.
+    /// </summary>
+    internal Func<int, QuoteReference> Askable(bool quotesAgain = false)
+    {
+        const string Checkout = "made-up";
+        var (repository, plan) = (_plans[^1].Repository, _plans[^1].Plan);
+        var landing = plan.Landing! with { Record = new QuoteRecord(1, plan.Landing!.Commit), Checkout = Checkout };
+        _plans[^1] = _plans[^1] with { Plan = plan with { Landing = landing } };
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { Checkout = Checkout };
+        _quotesAgain = quotesAgain;
+        return position => landing.ReferenceTo(repository, plan.Address, position)!;
+    }
 
     public Task<FolderListing> ListAsync(string? path)
     {
@@ -995,9 +1094,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null)
+    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null)
     {
-        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine, report), null);
+        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine, report) { Sources = sources }, null);
 
         // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
         if (!mine)
@@ -1117,7 +1216,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 ? n with { Address = codes[WorldView.TaskNodeId(n.Repository!, id)] + address[id.Length..], MayBeTalkedTo = _talkable.Contains(n.Id) || (n.Kind == NodeKind.Task && all.FirstOrDefault(t => t.Repository == n.Repository && t.TaskId == id) is { } asking && QuestionWidgets.Asks(asking)) }
                 : n.Kind == NodeKind.Plan && _talkable.Contains(n.Id) ? n with { MayBeTalkedTo = true }
                 : n),
-            .. _extras.Where(n => listed.Contains(n.Repository!)),
+            // A pause holds a Desk the scene made as it holds the plain one.
+            .. _extras.Where(n => listed.Contains(n.Repository!)).Select(n => n.Kind == NodeKind.Desk && mapped.Find(n.Id) is { PausedBy: { } by } held
+                ? n with { PausedBy = by, State = held.State }
+                : n),
         ];
         var world = new WorldView(nodes, [.. mapped.Links, .. _links]);
         var waiting = _said.Where(c => _talkable.Contains(c.Key) && c.Value.Any(i => i.Widget is { Open: true })).Select(c => c.Key).ToHashSet();

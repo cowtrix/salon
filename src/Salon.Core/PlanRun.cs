@@ -1132,9 +1132,13 @@ public sealed record PlanState
     /// <summary>The plan's document, as its branch has it, with what the owner added.</summary>
     public string WithAdded(string document) => Added.Count == 0 || Plan is null || Addresses.Parse(Plan) is not { } plan ? document : Plans.WithAdded(plan, document, Added);
 
-    private GateQuoted? ShownAt(PlanLanding landing) =>
+    /// <summary>The record behind <see cref="QuotesOf"/>; null where there is none.</summary>
+    public GateQuoted? ShownAt(PlanLanding landing) =>
         Quoted.LastOrDefault(q => q.Gate == landing.Gate && q.Commit == landing.Commit)
         ?? (Landing == landing ? null : Quoted.LastOrDefault(q => q.Gate == landing.Gate));
+
+    /// <summary>The landing shown to the person, the plan's branch being at <paramref name="tip"/>: the one that waits there, else the one approved.</summary>
+    public PlanLanding? DisplayedAt(string? tip) => Landing is { } shown && shown.Commit == tip ? shown : Approving;
 
     /// <summary>
     /// The last answer to each choice. A rejected landing's are not kept: those given at its gate, and those given

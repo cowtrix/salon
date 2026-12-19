@@ -69,6 +69,21 @@ A quotation keeps at most 4,000 characters, ends at a line and says how many wer
 A file, heading or item that is not there, a binary file, a step with no such task (as one
 ticked by hand, or the person's) and a record that cannot be read are shown as not found.
 
+Each quotation shown has an exact identity: the repository's key and checkout, the plan, the gate,
+the commit quoted, the number of the `gateQuoted` record in the plan's log and the place among its
+quotations. The caption is no identity, since two quotations may share one. The commit is the
+record's, which for an approval carried to a newer commit is not the landing's.
+
+A quotation is a **current source** while the landing that waits at the tip of the plan's branch,
+or is approved and not merged, quotes it from that record. It is an **earlier source** once the
+landing is quoted again, even at the same commit and in the same words, or is withdrawn and no
+longer shown, sent back, rejected, merged, or, not being approved, left behind by the branch. The
+earlier record stays in the plan's log and is read from there, by its number; salon never puts another quotation, the
+checkout or the branch in its place. Salon resolves a source to be sent only where it is current
+and its landing is shown and not approved, and to be read in either case. A reference made for one
+checkout resolves in no other that is later listed under the same key, a clone included; another
+checkout put in the same folder is not told apart.
+
 ## What the owner adds
 
 Where the server gives a plan an owner, a gate whose checks passed is held for one turn of the

@@ -1,0 +1,58 @@
+@namespace Salon.UI.World
+@using Salon.Core
+@inject IWorldFeed World
+
+@* One question's way to the passage it was about. The passage is read when the dialog opens and dropped when it closes. *@
+<div class="quote-source">
+    <LongText Title="Quoted source" ClosedLabel="@Label" Text="@(_read?.Passage?.Text ?? "")" OnOpenChanged="Opened">
+        <Above>
+            @if (_read?.Passage is { } passage)
+            {
+                <p class="bar-source">@Plain(passage.Source)</p>
+                <p>@Source.Plan gate @Source.Gate · <code>@passage.Commit[..Math.Min(12, passage.Commit.Length)]</code></p>
+                <p>
+                    @(passage.Current switch
+                    {
+                        true => "The landing still quotes this.",
+                        false => "Earlier source: the landing has changed since.",
+                        null => "Unknown whether the landing still quotes this.",
+                    })
+                </p>
+                @if (passage.Left > 0)
+                {
+                    <p>Cut: @passage.Left characters are left off the end.</p>
+                }
+            }
+            else
+            {
+                <p class="bar-source">@(Source.Source is { } unread ? Plain(unread) : null)</p>
+                <p>@Source.Plan gate @Source.Gate</p>
+                <p class="banner failed" role="alert">@(_read?.Refusal is { } why ? QuoteSources.NotRead(why) : "The quotation cannot be read.")</p>
+            }
+        </Above>
+    </LongText>
+</div>
+
+@code {
+    private QuoteResolution? _read;
+
+    /// <summary>The id of the conversation the question is in.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public MessageSource Source { get; set; } = default!;
+
+    /// <summary>Set where a reply answered several questions, to name each by its words as well.</summary>
+    [Parameter]
+    public bool Named { get; set; }
+
+    private string Label =>
+        $"Source: {(Source.Source is { } name ? $"{Format.Cut(Plain(name), 60)} · " : "")}{Source.Plan} gate {Source.Gate}"
+        + (Named ? $" · “{Format.Cut(Source.Words, 40)}”" : "");
+
+    // A caption is written in Markdown, which a label does not draw.
+    private static string Plain(string caption) => caption.Replace("`", "", StringComparison.Ordinal);
+
+    private void Opened(bool open) => _read = open ? World.Source(Id, Source.Question) : null;
+}

@@ -66,6 +66,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     public event Action? Changed;
 
+    /// <summary>Reads recorded quotations from the repositories listed now.</summary>
+    internal GateSources Sources => new(_source, _sourceControl);
+
     /// <summary>Reads what of a repository is paused. Returns whether that, or why it could not be read, has changed.</summary>
     private bool ReadPauses(Watched repository)
     {
@@ -361,7 +364,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     .ThenByDescending(v => v.TaskId, StringComparer.Ordinal)
                     .ThenBy(v => v.Repository, StringComparer.Ordinal)
                     .ToList();
-                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem }).ToList();
+                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem, Checkout = GateSources.CheckoutOf(w.Path) }).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
                     _problem,
@@ -658,6 +661,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var read = ReadPlan(plan, text);
                     var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
                     var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
+                    if (view.Landing is { } landing)
+                    {
+                        view = view with { Landing = landing with { Checkout = GateSources.CheckoutOf(path) } };
+                    }
+
                     view = PlanLandings.WithTicks(repository, tip, view);
                     view = activity.Tell(repository, view, read,RunningChecks.Standing(state), Met, tip, from, dataFolder, key);
                     // A tick by hand on the repository's branch moves neither the log nor the plan's tip.

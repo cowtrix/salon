@@ -9,25 +9,40 @@
 @inject SentMoves Sent
 
 @* One input for the whole page: a line that begins with a stroke is a command, any other a message to the listener. *@
+@* While a question about a quotation is composed, the box holds it in place of the ordinary line, and the bar is pointed
+   at the question's own Desk whatever is selected. Its words are never a command. *@
 @{
-    var line = Bar.Parse(_text);
-    var listener = Session.Listener;
-    var name = listener is null ? null : WorldSession.SpeakerName(listener);
-    _named = listener?.Id;
+    var question = Session.Questions.Composing;
+    var line = Bar.Parse(question is null ? _text : "");
+    var listener = question is null ? Session.Listener : Session.World.Find(WorldView.DeskNodeId(question.About.Repository));
+    var name = listener is not null ? WorldSession.SpeakerName(listener) : question is null ? null : "Desk";
+    _named = Session.Listener?.Id;
     var found = Found(line);
     var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var others = _feed is null ? null : OthersWaiting.Of(_feed, listener?.Id);
     var answering = !line.IsCommand && conversation is { Answering: true };
-    var placeholder = listener is null ? "/ for commands" : "Message…";
+    var placeholder = question is not null ? "Question…" : listener is null ? "/ for commands" : "Message…";
+    var typed = Words;
     // With no one to talk to, the prompt itself names the stroke.
-    var stroke = listener is not null && _text.Length == 0;
+    var stroke = question is null && listener is not null && _text.Length == 0;
+    var held = question is not null && (Sent.Waits(SentMoves.MessageTo(WorldView.DeskNodeId(question.About.Repository))) || Commands is null || string.IsNullOrWhiteSpace(question.Text));
+    var aside = Session.Questions.All.Where(one => one != question && Listed(one)).ToList();
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
     // What salon said of the last message to this listener, though it was answered while another was shown.
     var told = line.IsCommand || listener is null ? null : Sent.On(SentMoves.MessageTo(listener.Id));
-    var said = _said ?? (told?.Answer?.Message is { Length: > 0 } words ? words : null);
-    var failed = _said is null ? told is { AsSent: false } : _failed;
+    if (told is { AsSent: false, What: SentMessage { Question: true } })
+    {
+        told = null;
+    }
+
+    var said = question is not null ? question.Said?.Message : _said ?? (told?.Answer?.Message is { Length: > 0 } words ? words : null);
+    var failed = question is not null ? question.Said is { Done: false } : _said is null ? told is { AsSent: false } : _failed;
+    if (said is { Length: 0 })
+    {
+        said = null;
+    }
 }
 
 @* The panel is opened and closed by the script; the server only knows whether it is pinned. The box is in the panel; the header holds a stand-in that opens it. *@
@@ -45,6 +60,10 @@
         else
         {
             <text>To <b>@name</b>@(listener.Repository is { } repository && name != repository ? $" in {repository}" : "")</text>
+            @if (question is not null)
+            {
+                <text> · Question</text>
+            }
         }
     </span>
     @if (answering)
@@ -58,7 +77,7 @@
         <span class="bar-state awaiting" aria-label="@waiting waiting on you">@waiting</span>
     }
 
-    <span class="bar-fake-box @(_text.Length == 0 ? "blank" : "")">@(_text.Length > 0 ? _text : placeholder)</span>
+    <span class="bar-fake-box @(typed.Length == 0 ? "blank" : "")">@(typed.Length > 0 ? typed : placeholder)</span>
     @if (stroke)
     {
         <kbd class="bar-key" aria-hidden="true" @attributes='Tip.On("Commands")'>/</kbd>
@@ -66,25 +85,78 @@
     }
 </button>
 @* Outside the stand-in, which is a button itself. Pointing the bar elsewhere answers nothing and hides nothing: each item stays with the agent that put it. *@
+<div class="bar-side">
 @if (others is not null)
 {
     <button type="button" class="bar-others bar-state awaiting" aria-label="@others.Total waiting on you with @WorldSession.SpeakerName(others.First)"
             @attributes='Tip.On($"Talk to {WorldSession.SpeakerName(others.First)}")' @onclick="() => TalkTo(others.First)">+@others.Total <span class="bar-others-name">@WorldSession.SpeakerName(others.First)</span></button>
 }
+@foreach (var one in aside)
+{
+    <button type="button" class="bar-question" aria-label="Return to the question about @one.Source in @one.About.Repository"
+            @attributes='Tip.On("Unsent question")' @onclick="() => Return(one)">Question@(one.About.Repository == Session.Repository ? "" : $" in {one.About.Repository}")</button>
+}
+</div>
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <form class="bar" role="search" @onsubmit="SubmitAsync">
-        <textarea class="bar-input" rows="1" data-enter-sends aria-label="A message to @(name ?? "no one"), or a command beginning with a stroke"
+        <textarea class="bar-input" rows="1" data-enter-sends data-question="@(question is null ? null : "")"
+                  aria-label="@(question is null ? $"A message to {name ?? "no one"}, or a command beginning with a stroke" : $"A question to the Desk of {question.About.Repository}")"
                   placeholder="@placeholder" autocomplete="off" spellcheck="false"
                   @attributes='Tip.On("Enter sends. Shift+Enter makes a new line.")' @ref="_box"
-                  @bind="_text" @bind:event="oninput" @bind:after="() => _said = null" disabled="@answering"></textarea>
+                  @bind="Words" @bind:event="oninput" disabled="@(answering && question is null)"></textarea>
         @* Kept in place while something is typed, so that the box does not change width. *@
-        @if (listener is not null)
+        @if (listener is not null && question is null)
         {
             <kbd class="bar-key @(stroke ? "" : "typed")" aria-hidden="true" @attributes='Tip.On("Commands")'>/</kbd>
         }
-        <button type="submit" class="bar-send icon-button" aria-label="Send" @attributes='Tip.On("Send")' disabled="@answering"><Icon Name="corner-down-left" /></button>
+        <button type="submit" class="bar-send icon-button" aria-label="Send" @attributes='Tip.On("Send")' disabled="@(answering || held)"><Icon Name="corner-down-left" /></button>
     </form>
+    @if (question is not null)
+    {
+        var about = question.About;
+        <div class="bar-subject" role="group" aria-label="Asking about">
+            <p>To <b>@name</b> in @about.Repository · <button type="button" class="as-link" @attributes='Tip.On("Go to the landing")' @onclick="() => GoToLanding(question)">@about.Plan gate @about.Gate</button> · <code>@about.Commit[..Math.Min(12, about.Commit.Length)]</code></p>
+            <p class="bar-source">@question.Source</p>
+            @if (Sent.Waits(SentMoves.MessageTo(WorldView.DeskNodeId(about.Repository))))
+            {
+                <SentMark />
+            }
+            <div class="commands">
+                <button type="button" @attributes='Tip.On("Keeps what is written")' @onclick="() => CancelAsync(question)">Cancel</button>
+                @if (question.Text.Length > 0)
+                {
+                    <button type="button" class="danger" @onclick="() => DiscardAsync(question)">Discard</button>
+                }
+            </div>
+            @if (Moved(question))
+            {
+                <div class="commands">
+                    <span class="muted">The landing has changed.</span>
+                    <button type="button" @onclick="() => GoToLanding(question)">Go to the current landing</button>
+                </div>
+            }
+            @if (Session.Questions.Instead is { } instead && !question.Sending)
+            {
+                <div class="commands" role="group" aria-label="Unsent question">
+                    <span>This question is unsent.</span>
+                    <button type="button" @onclick="Session.Questions.Keep">Keep this question</button>
+                    <button type="button" class="danger" aria-label="Discard it and ask about @instead.Source" @onclick="Session.Questions.Replace">Discard it and ask anew</button>
+                </div>
+            }
+        </div>
+    }
+    @* The panel lies over the header's buttons, and a pinned one stays there. *@
+    @if (aside.Count > 0)
+    {
+        <div class="commands bar-kept">
+            @foreach (var one in aside)
+            {
+                <button type="button" aria-label="Return to the unsent question about @one.Source in @one.About.Repository"
+                        @onclick="() => Return(one)">Unsent question@(one.About.Repository == Session.Repository ? "" : $" in {one.About.Repository}")</button>
+            }
+        </div>
+    }
     <header class="bar-panel-head">
         <nav class="bar-target" aria-label="Who this is with">
             @if (line.IsCommand)
@@ -118,7 +190,7 @@
             }
         </nav>
         <div class="bar-chips" role="group" aria-label="Commands that apply">
-            @foreach (var command in Bar.Offered(task, Session.Selected is not null))
+            @foreach (var command in question is null ? Bar.Offered(task, Session.Selected is not null) : [])
             {
                 <button type="button" @key="command.Name" @attributes="Tip.On(command.About)" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
             }
@@ -179,6 +251,8 @@
     private bool _busy;
     private bool _pinned;
     private bool _disposed;
+    private bool _focusQuestion;
+    private string[]? _goTo;
     private ElementReference _wrap;
     private ElementReference _box;
     private IJSObjectReference? _module;
@@ -190,8 +264,27 @@
 
     private WorldView World => _feed?.World ?? Session.World;
 
+    /// <summary>What is in the box: the question being composed, or the ordinary line, which a question leaves as it was.</summary>
+    private string Words
+    {
+        get => Session.Questions.Composing?.Text ?? _text;
+        set
+        {
+            if (Session.Questions.Composing is { } question)
+            {
+                question.Text = value;
+            }
+            else
+            {
+                (_text, _said) = (value, null);
+            }
+        }
+    }
+
     protected override void OnInitialized()
     {
+        Session.Questions.Changed += OnChanged;
+        Session.Questions.Asked += OnQuestionAsked;
         Session.Changed += OnChanged;
         Sent.Changed += OnChanged;
         Session.TalkAsked += OnTalkAsked;
@@ -205,7 +298,25 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _disposed)
+        if (_disposed)
+        {
+            return;
+        }
+
+        // Focused once the box holds the question, which a box disabled for another listener would not take.
+        if (_focusQuestion && !firstRender)
+        {
+            _focusQuestion = false;
+            await FocusAsync();
+        }
+
+        if (_goTo is { } landing)
+        {
+            _goTo = null;
+            await BackAsync(landing);
+        }
+
+        if (!firstRender)
         {
             return;
         }
@@ -223,6 +334,8 @@
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        Session.Questions.Changed -= OnChanged;
+        Session.Questions.Asked -= OnQuestionAsked;
         Session.Changed -= OnChanged;
         Sent.Changed -= OnChanged;
         Session.TalkAsked -= OnTalkAsked;
@@ -251,7 +364,82 @@
         Session.Talk();
     }
 
-    private void OnTalkAsked() => _ = InvokeAsync(FocusAsync);
+    // Asking to write to someone puts a question aside: the box is for the listener again.
+    private void OnTalkAsked() => _ = InvokeAsync(() =>
+    {
+        if (Session.Questions.Composing is not null)
+        {
+            Session.Questions.PutAside();
+        }
+
+        return FocusAsync();
+    });
+
+    private void OnQuestionAsked() => _ = InvokeAsync(() =>
+    {
+        _focusQuestion = true;
+        StateHasChanged();
+    });
+
+    /// <summary>Whether the key still names the checkout the question was asked of.</summary>
+    private bool Listed(QuestionDraft question) =>
+        Tasks.Repositories.Any(r => r.Key == question.About.Repository && r.Checkout == question.About.Checkout);
+
+    /// <summary>Whether the landing no longer offers the quotation the question is about.</summary>
+    private bool Moved(QuestionDraft question)
+    {
+        var about = question.About;
+        var landing = Tasks.Plans.FirstOrDefault(p => p.Repository == about.Repository && p.Plan.Address == about.Plan)?.Plan.Landing;
+        return landing is not { Waits: true, Approved: false } || landing.ReferenceTo(about.Repository, about.Plan, about.Position) != about;
+    }
+
+    private void GoTo(QuestionDraft question) =>
+        Session.Select(question.From is { } from && Session.World.Find(from) is not null ? from : WorldView.PlanNodeId(question.About.Repository, question.About.Plan));
+
+    private void Return(QuestionDraft question)
+    {
+        GoTo(question);
+        Session.Questions.Resume(question);
+    }
+
+    // The focus moves after the render: until then the column may not show the landing that was selected.
+    private void GoToLanding(QuestionDraft question)
+    {
+        GoTo(question);
+        _goTo = [Landing(question), "aside.column h2"];
+    }
+
+    private Task CancelAsync(QuestionDraft question)
+    {
+        Session.Questions.Cancel(question);
+        return BackAsync(Asker(question), Landing(question), "aside.column h2");
+    }
+
+    private Task DiscardAsync(QuestionDraft question)
+    {
+        Session.Questions.Discard(question);
+        return BackAsync(Asker(question), Landing(question), "aside.column h2");
+    }
+
+    private static string Asker(QuestionDraft question) => $"[data-ask=\"{Quoted(QuestionDraft.Control(question.About))}\"]";
+
+    private static string Landing(QuestionDraft question) => $"[data-landing=\"{Quoted($"{question.About.Repository} {question.About.Plan} {question.About.Gate}")}\"]";
+
+    private static string Quoted(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+    private async Task BackAsync(params string[] selectors)
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("back", new object[] { selectors });
+            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
 
     private async Task FocusAsync()
     {
@@ -276,10 +464,18 @@
 
     private void OnChanged() => _ = InvokeAsync(() =>
     {
-        if (!_disposed)
+        if (_disposed)
         {
-            StateHasChanged();
+            return;
         }
+
+        // Going to another repository closes the composer; the question stays for its own.
+        if (Session.Questions is { Composing: { } question } questions && (Session.Repository != questions.At || !Listed(question)))
+        {
+            questions.PutAside();
+        }
+
+        StateHasChanged();
     });
 
     /// <summary>What a command that looks for something has found so far.</summary>
@@ -302,8 +498,73 @@
         return FocusAsync();
     }
 
+    private async Task AskAsync(QuestionDraft question)
+    {
+        var typed = question.Text;
+        var desk = WorldView.DeskNodeId(question.About.Repository);
+        if (string.IsNullOrWhiteSpace(typed) || Sent.Waits(SentMoves.MessageTo(desk)))
+        {
+            return;
+        }
+
+        if (Commands is not { } commands)
+        {
+            question.Said = new CommandOutcome(false, "Read-only server.");
+            return;
+        }
+
+        if (_feed?.Conversation(desk) is { Answering: true })
+        {
+            question.Said = new CommandOutcome(false, "Desk is still answering.");
+            return;
+        }
+
+        question.Said = null;
+        CommandOutcome? outcome;
+        question.Sending = true;
+        try
+        {
+            outcome = await Sent.AskAsync(commands, question.About, typed.Trim(), _feed?.Conversation(desk));
+        }
+        finally
+        {
+            question.Sending = false;
+        }
+
+        // A draft discarded while its words were on their way is left so.
+        if (outcome is null || !Session.Questions.Holds(question))
+        {
+            return;
+        }
+
+        question.Said = outcome;
+        // What was typed since is kept, as a question about the same passage.
+        if (outcome.Done && question.Text == typed)
+        {
+            var said = outcome.Message.Length > 0 ? outcome.Message
+                : Session.Listener?.Id != desk ? $"Asked the Desk in {question.About.Repository}."
+                : null;
+            (_said, _failed) = (said, false);
+            Session.Questions.Finish(question);
+        }
+        else if (!outcome.Done)
+        {
+            Session.Questions.Refused(question);
+        }
+        else
+        {
+            OnChanged();
+        }
+    }
+
     private async Task SubmitAsync()
     {
+        if (Session.Questions.Composing is { } question)
+        {
+            await AskAsync(question);
+            return;
+        }
+
         var line = Bar.Parse(_text);
         if (line is { IsCommand: false, Argument.Length: 0 })
         {

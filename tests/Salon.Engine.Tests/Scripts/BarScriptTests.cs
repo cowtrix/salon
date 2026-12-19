@@ -101,6 +101,24 @@ public sealed class BarScriptTests(ScriptFixture scripts)
         await BecomesAsync(tab, $"shut {id}");
     }
 
+    // Added here and not to the page, where they would come between the stand-in and the panel for the Tab key.
+    [Theory]
+    [InlineData("bar-others")]
+    [InlineData("bar-question")]
+    public Task A_button_that_lies_on_the_stand_in_takes_its_own_press(string name) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync($$"""
+            wrap.querySelector('.bar-fake').insertAdjacentHTML('afterend', '<div class="bar-side"><button type="button" class="{{name}}">Aside</button></div>');
+            window.presses = 0;
+            wrap.querySelector('.{{name}}').addEventListener('click', () => presses++);
+            """);
+
+        await tab.ClickAsync(PageTarget.Selected($".{name}"));
+
+        await tab.WaitUntilAsync("presses === 1", "the button's click");
+        await StaysAsync(tab, "shut body");
+    });
+
     [Fact]
     public Task The_panel_opens_when_the_focus_comes_from_outside_and_the_box_takes_it() => RunAsync(async tab =>
     {

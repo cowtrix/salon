@@ -137,6 +137,18 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the gate quotes, in the order it names them; none where it names nothing.</summary>
     public IReadOnlyList<GateQuote> Quotes { get; init; } = [];
 
+    /// <summary>The record <see cref="Quotes"/> are from; null where there is none.</summary>
+    public QuoteRecord? Record { get; init; }
+
+    /// <summary>Which checkout the plan was read from, as <see cref="QuoteReference.Checkout"/>. <see cref="PlanView.Of"/> leaves it to whoever read it.</summary>
+    public string? Checkout { get; init; }
+
+    /// <summary>Names the quotation at a place in <see cref="Quotes"/>; null where it cannot be named.</summary>
+    public QuoteReference? ReferenceTo(string repository, Address plan, int position) =>
+        Record is { } record && Checkout is { } checkout && position >= 0 && position < Quotes.Count
+            ? new QuoteReference(repository, checkout, plan, Gate, record.Commit, record.Seq, position)
+            : null;
+
     /// <summary>The choices the gate asks, in the order written.</summary>
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
@@ -446,18 +458,20 @@ public sealed record PlanView
 
     private static PlanLandingView? LandingOf(PlanDocument document, PlanState state, string? tip)
     {
-        var waits = state.Landing is { } shown && shown.Commit == tip;
-        if ((waits ? state.Landing : state.Approving) is not { } landing)
+        if (state.DisplayedAt(tip) is not { } landing)
         {
             return null;
         }
 
+        var waits = state.Landing is { } shown && shown.Commit == tip;
+        var record = state.ShownAt(landing);
         var open = waits && state.Approving?.Gate != landing.Gate;
         return new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
         {
             Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
             Refused = state.Approving == landing && state.Refusal is { } refusal && refusal.Gate == landing.Gate ? refusal : null,
-            Quotes = state.QuotesOf(landing),
+            Quotes = record?.Quotes ?? [],
+            Record = record is null ? null : new QuoteRecord(record.Seq, record.Commit),
             Findings = state.FindingsOf(landing),
             Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open)
             {

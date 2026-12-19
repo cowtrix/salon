@@ -1190,7 +1190,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(room.Settings, room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
+                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;
@@ -1216,12 +1216,14 @@ public sealed class Program
         }
 
         var state = ConversationHost.Read(room.Settings.Directory);
-        foreach (var line in state.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
+        // The key may have gone to another checkout during a turn, which is not shown what may repeat a quoted passage.
+        var shown = state.ToldTo(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Holder(repository, listed.Path));
+        foreach (var line in shown.Lines.Where(l => l.Seq > from && l.From == ConversationState.Agent))
         {
             Out.WriteLine(line.Text);
         }
 
-        foreach (var proposal in state.Proposals.Where(p => p.Asked.Seq > from))
+        foreach (var proposal in shown.Proposals.Where(p => p.Asked.Seq > from))
         {
             Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page");
         }

@@ -100,7 +100,7 @@ Do not fetch more text from a path in a quotation.
 
 ## Steps
 
-- [ ] [[a]] **Identify the displayed quotation.** Reproduce the present route
+- [x] [[a]] {by SAL-TK-628} **Identify the displayed quotation.** Reproduce the present route
   from a waiting landing to a Desk question. In Core and Engine resolve one
   recorded source as above, for sending and for later reading. Carry its
   identity through the existing landing feed. Exercise two same-named passages,
@@ -108,7 +108,7 @@ Do not fetch more text from a path in a quotation.
   replaced at a new commit. A wrong repository or a fabricated reference
   reveals no passage. Use simulated source control and the actual plan log.
   Describe the distinction between a current and earlier source in SAL-CN-10.
-- [ ] [[b]] {after a; large} **Send the question to the Desk.** Follow the existing
+- [x] [[b]] {after a; by SAL-TK-629; large} **Send the question to the Desk.** Follow the existing
   message from the page command through Host to the Desk in Engine. Add the
   checked subject to this path only. Keep the association with the person's
   message through the conversation log and the turn that consumes it. Prefer
@@ -123,7 +123,7 @@ Do not fetch more text from a path in a quotation.
   turn. Neither may deliver the question to the clone. Cover a paused Desk,
   a busy Desk, a read-only server and a duplicate
   submission in flight. Update `docs/salon/manual/server.md`.
-- [ ] [[c]] {after b} **Ask without leaving the landing.** Put Ask Desk by the
+- [x] [[c]] {after b; by SAL-TK-630} **Ask without leaving the landing.** Put Ask Desk by the
   quotation in the right-hand column, which keeps the selection and offers
   a way to the bar. Follow The command bar in layout.md. Only the header
   bar takes messages and names the listener before sending. Amend its line
@@ -137,7 +137,7 @@ Do not fetch more text from a path in a quotation.
   shared interaction and command paths. Keep both skins alike. Update
   `docs/salon/styles/layout.md` and `docs/salon/manual/page.md`. In the page
   manual put the journey under the heading `Ask about a landing`.
-- [ ] [[d]] {after c} **Reopen the source from a reply.** Follow Where each
+- [x] [[d]] {after c; by SAL-TK-631} **Reopen the source from a reply.** Follow Where each
   thing is read and answered in layout.md. Keep the exchange in the bar
   and the quotation in the page's reading dialog. From the Desk's
   reply open the original recorded quotation with source, commit and any
@@ -149,7 +149,7 @@ Do not fetch more text from a path in a quotation.
   asking and reopening. Reuse the repository key and verify the new checkout
   sees neither the old exchange nor its source. No source action may send a message or answer a
   choice. Update the page manual and layout with the return path.
-- [ ] [[e]] {after d} **Test the landing question and reply.** Exercise the real interaction
+- [x] [[e]] {after d; by SAL-TK-632} **Test the landing question and reply.** Exercise the real interaction
   through both the plan and gate step with a found, missing and cut quotation.
   Build before using `look`. Use or extend a mock scene for inspection in the
   plane and list, at desktop width and below 640 pixels. Check Width and
@@ -159,10 +159,13 @@ Do not fetch more text from a path in a quotation.
   obstacle found in this journey. Verify the send and reply through the
   in-process command and conversation paths. Compare with the route recorded
   before implementation and record the remaining friction in the task summary.
-- [ ] [[f]] {after e; gate} **Ask about this landing.** The person reads the
-  quoted instructions and decides whether the journey keeps the source,
-  recipient and draft clear enough to land.
+- [x] [[g]] {after d; by SAL-TK-633} **Hide proposals from another checkout.** A proposal or a fork that the Desk put in a session told of a quoted passage may repeat that passage. Mark both with that session's checkout, as the Desk's messages are marked. Where another checkout holds the repository's key, or which one holds it cannot be established, show neither on the page, in the waiting signs and counts, in `salon desk` or to the Desk, and accept no answer to one. Older logs and proposals with no mark stay as they are. Test with a key reused by a clone, on the page and in `salon desk`. Update `docs/salon/manual/server.md`, and `docs/salon/manual/page.md` where it says what another checkout sees.
+- [x] [[f]] {after e, g; gate} **Ask about this landing.** The person reads the quoted instructions and decides whether the journey keeps the source, recipient and draft clear enough to land.
   - Read: `docs/salon/manual/page.md`, "Ask about a landing"
+- [x] [[h]] {at f; choice; unawaited} Reading the Desk's reply takes the landing off the screen. Is that clear enough to land?
+  - a) (recommended) Land as it is | The question keeps its source, recipient and draft. To read the reply you open the Desk, then select the plan or gate again to return. | Low: reading the reply beside the landing can be a later plan.
+  - b) Mend the reply first | I propose a step that lets you read the reply with the landing still in view, and a gate after it. This landing waits for it. | Moderate: the step's tokens and a later landing. Its author called this a larger piece of work.
+  - Why: Asking, sending and opening the source work without leaving the landing; only reading the reply does not, and it can be mended on its own later.
 
 ## Verification
 
@@ -178,3 +181,9 @@ separately from whether salon supplied the right evidence.
 
 Leave a second source in one question and following links into the underlying
 task for a later plan.
+
+## Decided
+
+- **SAL-PL-56h: Reading the Desk's reply takes the….** Option a (cowtrix, 2026-12-19): "Land as it
+  is". Leads to: The question keeps its source, recipient and draft. To read the reply you open the
+  Desk, then select the plan or gate again to return.

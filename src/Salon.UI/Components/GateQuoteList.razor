@@ -4,6 +4,10 @@
 @{
     var rows = Quotes.Select(Row).ToList();
     var accounts = rows.Count > 0 && rows.All(row => row.Step is not null);
+    // Passages of one name are told apart by their place among those of that name.
+    var named = rows.Select((row, index) => rows.Count(one => one.Name == row.Name) is var of && of > 1
+        ? $"{row.Name} ({rows.Take(index + 1).Count(one => one.Name == row.Name)} of {of})"
+        : row.Name).ToList();
 }
 @if (accounts)
 {
@@ -45,6 +49,12 @@
         {
             <p class="muted">Cut: @quote.Left.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) more characters</p>
         }
+
+        @if (quote.Found && Reference?.Invoke(index) is { } about)
+        {
+            var source = named[index];
+            <button type="button" class="ask-desk" data-ask="@QuestionDraft.Control(about)" aria-label="Ask Desk about @source" @onclick="() => OnAsk?.Invoke(about, source)">Ask Desk</button>
+        }
     </div>
 }
 
@@ -62,6 +72,13 @@
 
     [Parameter, EditorRequired]
     public IReadOnlyList<GateQuote> Quotes { get; set; } = [];
+
+    /// <summary>Names the quotation at a place in <see cref="Quotes"/>; null where nothing may be asked about it.</summary>
+    [Parameter]
+    public Func<int, QuoteReference?>? Reference { get; set; }
+
+    [Parameter]
+    public Action<QuoteReference, string>? OnAsk { get; set; }
 
     private QuoteRow Row(GateQuote quote)
     {

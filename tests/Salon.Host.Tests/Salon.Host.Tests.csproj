@@ -3,6 +3,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="bunit" />
+    <!-- As in Salon.UI.Tests: held above the version bunit brings, which has a known vulnerability and fails the restore. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" VersionOverride="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />

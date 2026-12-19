@@ -56,6 +56,9 @@ public sealed class MachineFeedTests : IDisposable
 
     private Salon.SourceControl.ISourceControl Source => _repos[0].Source;
 
+    private static RepositoryView Listed(string key, string root, bool missing = false) =>
+        new(key, root, missing) { Checkout = GateSources.CheckoutOf(root) };
+
     public void Dispose()
     {
         foreach (var repo in Enumerable.Reverse(_repos))
@@ -100,7 +103,7 @@ public sealed class MachineFeedTests : IDisposable
         // A reading that gave up on no look has opened all three.
         Until.True(() => { feed.Refresh(); return feed.LastTimes.Wait < FolderTaskFeed.SeekPatience / 2; }, "every repository to be opened");
 
-        Assert.Equal([new("second", two.Root), new("empty", none.Root), new("first", one.Root)], feed.Repositories);
+        Assert.Equal([Listed("second", two.Root), Listed("empty", none.Root), Listed("first", one.Root)], feed.Repositories);
         Assert.Equal([("second", "b-run"), ("first", "a-run")], feed.Tasks.Select(r => (r.Repository, r.TaskId)));
         Assert.NotNull(feed.Find("first", "a-run"));
         Assert.Null(feed.Find("second", "a-run"));
@@ -236,7 +239,7 @@ public sealed class MachineFeedTests : IDisposable
             () => { feed.Refresh(); return feed.Tasks.Count == 1 && feed.Repositories[1].Missing; },
             "the one to be read and the other found missing");
 
-        Assert.Equal([new("here", here.Root), new("gone", away.Root, Missing: true)], feed.Repositories);
+        Assert.Equal([Listed("here", here.Root), Listed("gone", away.Root, missing: true)], feed.Repositories);
         Assert.Equal(["a-run"], feed.Tasks.Select(r => r.TaskId));
         Assert.Equal(1, looks);
 

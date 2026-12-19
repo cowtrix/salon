@@ -30,6 +30,7 @@ else
         <div class="modal text-modal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onclick:stopPropagation="true">
             <h2>@Title</h2>
             <div class="text-modal-body" tabindex="0" @ref="_body">
+                @Above
                 <MarkdownText Text="@Text" />
             </div>
             <div class="modal-foot">
@@ -72,6 +73,10 @@ else
     /// <summary>Told when the dialog opens and closes, so that what holds this can stay as it is meanwhile.</summary>
     [Parameter]
     public EventCallback<bool> OnOpenChanged { get; set; }
+
+    /// <summary>Drawn in the dialog above the text, apart from it, so that the text cannot pass for it.</summary>
+    [Parameter]
+    public RenderFragment? Above { get; set; }
 
     internal static bool IsShort(string text)
     {

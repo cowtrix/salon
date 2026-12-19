@@ -38,17 +38,17 @@ export function start(wrap) {
         }
     });
     wrap.addEventListener('input', reopen);
-    // The button for other agents lies on the stand-in: its press must not open the panel, which would cover it before the click.
-    const others = (e) => e.target instanceof Element && e.target.closest('.bar-others');
+    // Buttons that lie on the stand-in: their press must not open the panel, which would cover them before the click.
+    const aside = (e) => e.target instanceof Element && e.target.closest('.bar-others, .bar-question');
     wrap.addEventListener('pointerdown', (e) => {
-        if (!others(e)) {
+        if (!aside(e)) {
             reopen();
         }
     });
 
     // The open panel covers the stand-in before the press ends, so no click would reach it: open on the press.
     wrap.addEventListener('mousedown', (e) => {
-        if (others(e)) {
+        if (aside(e)) {
             e.preventDefault();
             return;
         }
@@ -111,7 +111,8 @@ export function start(wrap) {
 
         e.preventDefault();
         open();
-        if (stroke && input.value.length === 0) {
+        // A question takes a stroke as words, so the key that leads to it writes none.
+        if (stroke && input.value.length === 0 && !input.hasAttribute('data-question')) {
             input.value = '/';
             input.dispatchEvent(new Event('input', { bubbles: true }));
         }
@@ -125,6 +126,25 @@ export function start(wrap) {
 
 export function open(wrap) {
     started.get(wrap)?.open();
+}
+
+/** Puts the focus on the first of these that is on the page, which closes a panel that is not pinned. */
+export function back(selectors) {
+    for (const selector of selectors) {
+        const at = document.querySelector(selector);
+        if (!at) {
+            continue;
+        }
+
+        if (!at.matches('button, [tabindex]')) {
+            at.tabIndex = -1;
+        }
+
+        at.focus();
+        if (document.activeElement === at) {
+            return;
+        }
+    }
 }
 
 export function stop(wrap) {

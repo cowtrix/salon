@@ -180,6 +180,28 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
     }
 
+    public async Task<CommandOutcome> AskDeskAsync(QuoteReference about, string question)
+    {
+        if (dataFolder is null)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        // Every check is made under the locks the append takes, so none is made here.
+        if (new DeskQuestions(source, sourceControl, time, dataFolder).Accept(about, question) is { } why)
+        {
+            return new CommandOutcome(false, why);
+        }
+
+        if (Launcher(about.Repository, out var unstarted) is not { } launcher)
+        {
+            return new CommandOutcome(true, $"Said. The Desk has not taken its turn: {unstarted}");
+        }
+
+        var turn = await launcher.DeskTurnAsync(about.Repository);
+        return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
+    }
+
     /// <summary>The repository and plan whose node the id is. Null for any other id.</summary>
     private static (string Repository, Address Plan)? PlanOf(string nodeId) =>
         nodeId.Contains('/', StringComparison.Ordinal)
@@ -296,7 +318,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         await turn.WaitAsync();
         try
         {
-            var state = ConversationHost.Read(desk.Directory);
+            // Asked now, not taken from the page: what another checkout may not see it may not answer.
+            var state = ConversationHost.Read(desk.Directory)
+                .ToldTo(new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root));
             if (state.Forks.FirstOrDefault(f => f.Put.Id == itemId) is { } fork)
             {
                 return AnswerFork(desk, fork, option, text);
@@ -347,7 +371,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     try
                     {
-                        host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.");
+                        host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{Reference(launcher.Root, started.TaskId!)}`.", tells: asked.Id);
                     }
                     catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
@@ -357,7 +381,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     return new CommandOutcome(true, "", started.TaskId);
                 case Widgets.Decline:
                     host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
-                    host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+                    host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.", tells: asked.Id);
                     return new CommandOutcome(true, "");
                 default:
                     return new CommandOutcome(false, "A proposal is approved or turned down.");

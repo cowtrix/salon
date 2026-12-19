@@ -41,6 +41,9 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
     public Task<CommandOutcome> SendAsync(string nodeId, string text) =>
         desk?.Board(nodeId) is not null ? Task.Run(() => desk.Post(nodeId, text)) : Task.Run(() => inner.SendAsync(nodeId, text));
 
+    public Task<CommandOutcome> AskDeskAsync(Salon.Core.QuoteReference about, string question) =>
+        Task.Run(() => inner.AskDeskAsync(about, question));
+
     public Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) => desk is null
         ? Task.FromResult(new CommandOutcome(false, "This server cannot do that."))
         : Task.Run(() => desk.Withdraw(nodeId, post));

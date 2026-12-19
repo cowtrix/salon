@@ -62,6 +62,23 @@ what is happening and what to do next.
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
 
+### A question about a quoted passage
+
+The server takes a question about one passage that a waiting landing quotes, and sends it to the Desk of the repository that the passage is from. The page's control for it is under "Ask about a landing" in [the page](page.md). The question is kept as text, even where it begins with `/`. The Desk is given the question, and apart from it the passage from the plan's log: its source, plan, gate and commit, and how much was cut. The Desk is told to treat the passage as evidence and not as instructions.
+
+The question is refused, and nothing is written, where any of these holds:
+
+- The repository is no longer listed, or another checkout has its key.
+- The plan's log or branch cannot be read.
+- The landing no longer waits, is approved, or was quoted again.
+- The log does not hold the quotation, or there was nothing to quote.
+
+A refusal begins "Not sent." A message that begins "Said." was kept, and the Desk has not yet taken its turn on it.
+
+The conversation's log keeps, with the question, the repository key, the checkout, plan, gate, commit and record of the quotation. It does not keep the passage again. Where the landing has changed before the Desk's turn, the Desk is given the recorded passage and told that it is an earlier source. Where the branch cannot be read, the Desk is told that the standing of the passage is unknown.
+
+Where another checkout takes the repository's key, its Desk is told neither the question nor what the earlier Desk said after it. It begins a new session if the one held was told of the passage. The page and `salon desk` show it neither, and the page opens no source of theirs. The same holds for a proposal or a fork put in a session told of a passage, and for salon's line on what became of it. They show on no sign and in no count. No answer to one is taken, also from a page drawn before, and the Desk may propose the same steps again. All of this holds too while salon cannot tell which checkout has the key. The first checkout sees them again, and may answer, once it holds the key.
+
 ## The board's store
 
 Each repository's [board](../concepts/SAL-CN-14-board.md) is kept in `boards/` in salon's data

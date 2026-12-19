@@ -331,6 +331,34 @@ public class DeskProposalTests
         Assert.Equal("TST-PR-8", desk.State.Proposals[^1].Asked.Id);
     }
 
+    [Theory]
+    [InlineData(false, "Put to the user as proposal TST-PR-8.")]
+    [InlineData(true, "Refused: Proposal TST-PR-7, which waits on the user, builds TST-PL-3b.")]
+    public async Task Only_a_proposal_that_can_be_answered_here_holds_its_steps_back_and_no_address_is_given_twice(bool ours, string result)
+    {
+        using var desk = new DeskFixture();
+        desk.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        desk.Repo.Commit("A plan");
+        // Put in a session told of a passage, so it is for the checkout that was told.
+        var checkout = ours ? GateSources.CheckoutOf(desk.Repo.Root) : "another";
+        Directory.CreateDirectory(desk.Room.Settings.Directory);
+        var log = new EventStore(Path.Combine(desk.Room.Settings.Directory, ConversationHost.LogFile));
+        TaskEvent[] turn =
+        [
+            new TurnStarted { Turn = 1, SessionId = "s", Quoting = checkout },
+            new TaskProposed { Id = "TST-PR-7", Name = "Kept", Description = "d", Workflow = "direct", Builds = ["TST-PL-3b"] },
+            new TurnFinished { Turn = 1, Succeeded = true },
+        ];
+        foreach (var e in turn)
+        {
+            log.Append(e with { Seq = log.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
+        }
+
+        var proposed = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
+
+        Assert.StartsWith(result, proposed.Text);
+    }
+
     [Fact]
     public async Task A_task_started_after_proposals_were_made_takes_the_next_task_number()
     {

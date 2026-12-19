@@ -97,7 +97,7 @@
 
     @if (shownLanding is { } landing)
     {
-        <section class="plan-landing" aria-label="Landing">
+        <section class="plan-landing" aria-label="Landing" data-landing="@repository @address @landing.Gate">
             @if (whole)
             {
                 <h3>Landing at gate @landing.Gate @StepTitles.Of(landing.Text)</h3>
@@ -111,7 +111,9 @@
                 <h3>Landing</h3>
             }
 
-            <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' PlanAddress="address" Steps="plan.Steps" Quotes="landing.Quotes" />
+            <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' PlanAddress="address" Steps="plan.Steps" Quotes="landing.Quotes"
+                           Reference="Questions is not null && landing is { Waits: true, Approved: false } ? position => landing.ReferenceTo(repository, address, position) : null"
+                           OnAsk="(about, source) => Questions?.Ask(about, source, From)" />
 
             @if (landing.Findings.Count > 0)
             {
@@ -263,6 +265,14 @@
 
     [Parameter]
     public EventCallback OnMessage { get; set; }
+
+    /// <summary>Where a question about a quotation is written; null where the server takes no commands.</summary>
+    [Parameter]
+    public QuestionDrafts? Questions { get; set; }
+
+    /// <summary>The node these are drawn for, which a question asked here leads back to.</summary>
+    [Parameter]
+    public string? From { get; set; }
 
     protected override void OnParametersSet()
     {
