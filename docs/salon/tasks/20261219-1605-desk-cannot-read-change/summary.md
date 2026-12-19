@@ -33,4 +33,4 @@ without the text that would have changed it.
   since a proposed change lives only in the plan run's log. It then advised on a guess, and the
   guess ran against what the change does. The Desk should be able to read a plan's pending
   changes (text, why, difference, budget), and an escalation that names one should carry it.
-  Not yet tracked.
+  Tracked by SAL-TK-618 (`20261219-1607-reviewed`).
