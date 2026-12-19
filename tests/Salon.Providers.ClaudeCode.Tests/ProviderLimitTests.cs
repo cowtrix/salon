@@ -10,9 +10,10 @@ public sealed class ProviderLimitTests
 {
     private const string Message = "You've hit your 5-hour limit · resets 5:50am";
 
-    private static AgentFinished Ends(string text, bool isError = true, int exitCode = 1, string stderr = "", DateTimeOffset? now = null, bool verdict = false)
+    private static AgentFinished Ends(string text, bool isError = true, int exitCode = 1, string stderr = "", DateTimeOffset? now = null, bool verdict = false, TimeZoneInfo? local = null)
     {
-        var stream = new ClaudeStream(".", verdict, new Clock(now ?? new DateTimeOffset(2026, 3, 10, 2, 0, 0, TimeSpan.Zero)));
+        var clock = new Clock(now ?? new DateTimeOffset(2026, 3, 10, 2, 0, 0, TimeSpan.Zero), local ?? TimeZoneInfo.Utc);
+        var stream = new ClaudeStream(".", verdict, clock);
         stream.Read(JsonSerializer.Serialize(new { type = "result", subtype = "success", is_error = isError, result = text }));
         return stream.Finish(new ProcessEnd(exitCode, stderr, null)).OfType<AgentFinished>().Single();
     }
@@ -39,11 +40,25 @@ public sealed class ProviderLimitTests
         Assert.Equal(new DateTimeOffset(2026, 3, 11, 5, 50, 0, TimeSpan.Zero), finished.Limit!.ResetsAt);
     }
 
+    // Built as salon is, with invariant globalisation, under which Windows finds no zone by an IANA id. The
+    // machine's zone here is Sydney's in December, so the answer is the same where the named zone is found.
+    [Theory]
+    [InlineData("Australia/Sydney")]
+    [InlineData("Nowhere/Nothing")]
+    public void A_reset_that_names_a_zone_gives_a_time_whether_or_not_the_zone_can_be_found(string zone)
+    {
+        var finished = Ends(
+            $"You've hit your 5-hour limit · resets 7am ({zone})",
+            now: new DateTimeOffset(2026, 12, 18, 18, 30, 0, TimeSpan.Zero),
+            local: TimeZoneInfo.CreateCustomTimeZone("eleven", TimeSpan.FromHours(11), "eleven", "eleven"));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 19, 7, 0, 0, TimeSpan.FromHours(11)), finished.Limit!.ResetsAt);
+    }
+
     [Theory]
     [InlineData("You've hit your 5-hour limit")]
     [InlineData("You've hit your weekly limit · resets Oct 9, 5am")]
     [InlineData("You've hit your limit · resets soon")]
-    [InlineData("You've hit your limit · resets 5am (Nowhere/Nothing)")]
     public void A_limit_whose_reset_cannot_be_read_carries_no_time(string text) =>
         Assert.Equal(new ProviderLimit(), Ends(text).Limit);
 
@@ -68,10 +83,10 @@ public sealed class ProviderLimitTests
     public void A_verify_step_ended_by_the_limit_gives_no_verdict() =>
         Assert.NotNull(Ends(Message, verdict: true).Limit);
 
-    private sealed class Clock(DateTimeOffset now) : TimeProvider
+    private sealed class Clock(DateTimeOffset now, TimeZoneInfo local) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
 
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public override TimeZoneInfo LocalTimeZone => local;
     }
 }

@@ -452,7 +452,7 @@ public sealed class PlanCheck
             view = activity.Tell(repository, view, document,live, Met, tip, from, dataFolder, key);
             if (view.Doing is { } doing)
             {
-                output.WriteLine($"{doing.Said(since => $"since {since.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}")}{(doing.Tip is { } told ? $" ({told})" : "")}");
+                output.WriteLine($"{doing.Said(since => $"since {since.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}", resumes => resumes.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))}{(doing.Tip is { } told ? $" ({told})" : "")}");
             }
         }
 
