@@ -148,7 +148,7 @@ copy before rebinding. Preserve all other assignments and step choices.
   from the real driver and refusals with its setup failures. Cover a role default,
   an explicit step choice and an unmapped model. Keep this path independent of
   trial resolution.
-- [ ] [[b]] {after a} **Read a trial as data.** Implement the document above.
+- [x] [[b]] {after a; by SAL-TK-622} **Read a trial as data.** Implement the document above.
   Keep file reads in Engine and values in Core. Retain source locations and
   digests. Exercise the example, ambiguous and malformed documents, an unsupported
   version and an attempted executable contribution. Fail before resolving any
