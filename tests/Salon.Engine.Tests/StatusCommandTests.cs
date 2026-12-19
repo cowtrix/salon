@@ -41,8 +41,10 @@ public class StatusCommandTests : IDisposable
         }
     }
 
-    private Task<(int ExitCode, string Output)> Status(params string[] args) => InProcessSalon.RunAsync(
-        _repo.Root, _data.Path, _repo.Source, salon => salon.AddSingleton<TimeProvider>(new HardeningTests.FixedTime(Now)), ["status", .. args]);
+    private Task<(int ExitCode, string Output)> Status(params string[] args) => StatusIn(_repo.Root, args);
+
+    private Task<(int ExitCode, string Output)> StatusIn(string folder, params string[] args) => InProcessSalon.RunAsync(
+        folder, _data.Path, _repo.Source, salon => salon.AddSingleton<TimeProvider>(new HardeningTests.FixedTime(Now)), ["status", .. args]);
 
     private static string LineOf(string output, string holds) => output.ReplaceLineEndings("\n").Split('\n').Single(line => line.Contains(holds, StringComparison.Ordinal));
 
@@ -183,5 +185,17 @@ public class StatusCommandTests : IDisposable
         Assert.Contains("gateOpened approve", output);
         Assert.Equal(Program.SetupFailed, unknown);
         Assert.Contains("TST-TK-9", said);
+    }
+
+    [Fact]
+    public async Task A_task_asked_for_from_a_linked_working_copy_gives_the_events_of_the_main_checkout()
+    {
+        var (_, copy) = _repo.AddCopy();
+        Task("gate", 4, new GateOpened { StepId = "approve" });
+
+        var (exit, output) = await StatusIn(copy.Folder, "TST-TK-1");
+
+        Assert.Equal(Program.Ok, exit);
+        Assert.Contains("gateOpened approve", output);
     }
 }

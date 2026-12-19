@@ -78,8 +78,9 @@ internal sealed class StatusCommand(
         return DateTimeOffset.TryParse(given, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at) ? at : null;
     }
 
+    /// <param name="Root">The main checkout, where the tasks were read from, whichever working copy was asked in.</param>
     private sealed record Read(
-        IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans, string? Problem);
+        string Root, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans, string? Problem);
 
     private Read ReadHere()
     {
@@ -93,7 +94,7 @@ internal sealed class StatusCommand(
             new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending,
             archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
-        return new(feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)], feed.Problem);
+        return new(root, feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)], feed.Problem);
     }
 
     private int Overview(DateTimeOffset since)
@@ -273,7 +274,7 @@ internal sealed class StatusCommand(
             return Program.SetupFailed;
         }
 
-        foreach (var e in new TaskArchive(folder, sourceControl).Events(task.TaskId).ReadFrom(0).Events.TakeLast(LastEvents))
+        foreach (var e in new TaskArchive(read.Root, sourceControl).Events(task.TaskId).ReadFrom(0).Events.TakeLast(LastEvents))
         {
             Out.WriteLine($"  {Format.Day(e.At)}  {Said(e)}");
         }
