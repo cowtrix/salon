@@ -59,6 +59,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
 [JsonDerivedType(typeof(OutcomeRecorded), "outcomeRecorded")]
 [JsonDerivedType(typeof(Merged), "merged")]
+[JsonDerivedType(typeof(SquashMade), "squashMade")]
 [JsonDerivedType(typeof(MergeHeld), "mergeHeld")]
 [JsonDerivedType(typeof(BroughtUpToDate), "broughtUpToDate")]
 [JsonDerivedType(typeof(ConflictBegun), "conflictBegun")]
@@ -780,7 +781,21 @@ public sealed record Merged : TaskEvent
 {
     public required string Into { get; init; }
 
-    /// <summary>The commit <see cref="Into"/> was at once it held the task's branch.</summary>
+    /// <summary>The commit <see cref="Into"/> was at once it held the task's work.</summary>
+    public required string Commit { get; init; }
+
+    /// <summary>The work is in <see cref="Commit"/> as one commit of its own, and the task's branch is not behind it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Squashed { get; init; }
+}
+
+/// <summary>
+/// Salon made the one commit that holds the task's work, and is about to move <see cref="Into"/> to it. Written
+/// first because no ancestry shows a squash that was cut off before <see cref="Merged"/> was recorded.
+/// </summary>
+public sealed record SquashMade : TaskEvent
+{
+    public required string Into { get; init; }
     public required string Commit { get; init; }
 }
 

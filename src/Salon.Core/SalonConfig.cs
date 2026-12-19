@@ -174,6 +174,13 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> LandingChecks => Landing ?? OrdinaryChecks;
 
+    /// <summary>How an approved task of no plan lands on the repository's branch. Null when not given, which is <see cref="Merge"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LandAs { get; init; }
+
+    public const string Merge = "merge";
+    public const string Squash = "squash";
+
     /// <summary>What the agents above a task may do when it escalates. Null when not given.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public EscalationConfig? Escalation { get; init; }

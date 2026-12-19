@@ -1854,6 +1854,12 @@ public sealed class Driver
             var into = Repo.CheckedOutBranch();
             try
             {
+                if (_store.ReadAll().OfType<SquashMade>().LastOrDefault(made => Repo.IsAncestor(made.Commit, Repo.Head())) is { } landed)
+                {
+                    Append(new Merged { Into = landed.Into, Commit = landed.Commit, Squashed = true });
+                    return;
+                }
+
                 var tip = Repo.ResolveBranch(State.TaskBranch!);
                 if (into is null)
                 {
@@ -1883,21 +1889,26 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
+                else if (ConfigLoader.Load(Repo.RootFolder).LandAs == SalonConfig.Squash)
+                {
+                    Squash(into, tip);
+                }
                 else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
                 {
-                    Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
+                    HoldNotMerged(into, said);
                 }
                 else
                 {
                     RecordMergedOfNoPlan(into);
                 }
             }
-            catch (Exception e) when (e is GitException or SourceControlException)
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
             {
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
         }
 
+<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
         /// <summary>A plan's own task is merged by <see cref="MergeIntoPlan"/>, and the board is not told of it.</summary>
         private void RecordMergedOfNoPlan(string into)
         {
@@ -1912,6 +1923,42 @@ public sealed class Driver
             }
         }
 
+=======
+        /// <summary>
+        /// Lands the work at <paramref name="tip"/> as one commit on <paramref name="into"/>, whose files are those
+        /// merging it would give. Where they are the branch's own already, records it as merged with no commit.
+        /// </summary>
+        private void Squash(string into, string tip)
+        {
+            var head = Repo.Head();
+            if (Repo.MergeCommits(head, tip, TaskMessage(CommitKind.Merge, $"into {into}")) is not { } files)
+            {
+                HoldNotMerged(into, "the two could not be merged.");
+                return;
+            }
+
+            if (Repo.PathsChanged(head, files).Count == 0)
+            {
+                Append(new Merged { Into = into, Commit = head, Squashed = true });
+                return;
+            }
+
+            var commit = Repo.CommitAs(files, [head], TaskMessage(CommitKind.Change, TitleText()));
+            Append(new SquashMade { Into = into, Commit = commit });
+            if (Repo.FastForward(commit) is { } said)
+            {
+                HoldNotMerged(into, said);
+            }
+            else
+            {
+                Append(new Merged { Into = into, Commit = commit, Squashed = true });
+            }
+        }
+
+        private void HoldNotMerged(string into, string said) =>
+            Append(new MergeHeld { Into = into, Reason = $"git would not merge it: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}" });
+
+>>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
         private const int ConflictsResolved = 2;
 
@@ -2250,7 +2297,7 @@ public sealed class Driver
             string? held = null;
             try
             {
-                log.Append(driver._time, plan =>
+                log.AppendAfterLanding(Repo, driver._time, plan =>
                 {
                     into = plan.Branch;
                     if (plan is not { Approved: true, Branch: { } branch, Document: { } document })
@@ -2348,7 +2395,7 @@ public sealed class Driver
                     }
 
                     return null;
-                });
+                }, why => (into, held) = (log.State().Branch, why));
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {

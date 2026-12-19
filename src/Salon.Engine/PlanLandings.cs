@@ -15,7 +15,11 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
+<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
     TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, BoardPosts posts)
+=======
+    TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork)
+>>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -333,6 +337,13 @@ public sealed class PlanLandings(
 
         var at = repository.ResolveBranch(branch);
         var onto = repository.ResolveBranch(into);
+
+        // A squash on the branch has landed though no ancestry of the plan's branch shows it.
+        if (state.Squashing is { } squash && repository.IsAncestor(squash.Commit, onto))
+        {
+            throw Refused($"The landing of {plan} at gate {squash.Gate} was approved, and {into} holds it already.");
+        }
+
         if (state.Landing is not { } landing
             || (at != landing.Commit && !(setBack && !repository.IsAncestor(landing.Commit, at) && repository.IsAncestor(at, onto))))
         {
@@ -354,14 +365,29 @@ public sealed class PlanLandings(
     /// branch is moved to it and then the plan's, so a merge cut off is found by the plan's branch being behind.
     /// An approval is withdrawn where the plan's branch is no longer the commit it was for. The plan's last gate
     /// lands with the plan's summary in a commit of its own.
+    /// <para>
+    /// Where landings are squashed, the repository's branch instead takes one commit of those files, and the plan's
+    /// branch a join of the two. The log records all three before a branch moves (<see cref="LandingSquashed"/>),
+    /// and a landing cut off after the repository's branch moved is finished here.
+    /// </para>
     /// </summary>
     /// <param name="spending">What counts what the plan has used, for its summary.</param>
     public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending)
     {
         var landed = new Landed(null, null, true);
         (string Gate, string Reason, string From, string Tick)? refused = null;
+<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
         var recorded = log.Append(time, state =>
+=======
+        LandingSquashed? squashed = null;
+        log.Append(time, state =>
+>>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
         {
+            if (PlanSquashes.CutOff(repository, state))
+            {
+                return Finished(repository, log, state, ref landed);
+            }
+
             if (state is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into, Document: { } document, Approving: { Gate: var gate } approving })
             {
                 return null;
@@ -424,6 +450,20 @@ public sealed class PlanLandings(
                 return new LandingWithdrawn { Gate = gate, Reason = barred, Shown = true };
             }
 
+            var squash = ConfigLoader.Load(repository.MainRootFolder).LandAs == SalonConfig.Squash;
+            if (squash && checkedOut == into && repository.Head() != from)
+            {
+                return null;
+            }
+
+            // Commits recorded for this very landing are tried again, so that a refused move records nothing new.
+            if (squash && state.Squashing is { } made && made.Gate == gate && made.Approved == at && made.From == from
+                && state.Answers.All(answer => answer.Seq < made.Seq))
+            {
+                squashed = made;
+                return null;
+            }
+
             // With the gate's own go the choices answered away from a gate, which are only in the log until now.
             var onBranch = Plans.Read(log.Plan, text);
             var unmet = false;
@@ -440,6 +480,12 @@ public sealed class PlanLandings(
                 var summary = summaries.Text(repository, log, state, marked, spending,
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });
                 tick = Written(repository, log.Plan, tick, PlanSummary.PathOf(log.Plan), summary, PlanSummaries.Message(log.Plan, marked));
+            }
+
+            if (squash)
+            {
+                squashed = Squashed(repository, log.Plan, state, gate, marked, at, from, tick);
+                return squashed is null ? null : squashed with { NotTicked = notTicked.Count > 0 ? notTicked : null };
             }
 
             if (checkedOut != into)
@@ -463,9 +509,8 @@ public sealed class PlanLandings(
             }
             else if (repository.Merge(tick, CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = log.Plan }) is { } said)
             {
-                var reason = (said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ").Trim();
-                landed = new Landed(null, $"It was not merged into {into}: {reason}", false);
-                refused = (gate, reason, from, tick);
+                landed = NotMerged(into, said);
+                refused = (gate, Cut(said), from, tick);
                 return null;
             }
 
@@ -475,6 +520,33 @@ public sealed class PlanLandings(
             landed = new Landed(stands, null, false) { NotTicked = notTicked };
             return new LandingMerged { Gate = gate, Commit = stands, From = from, NotTicked = notTicked.Count > 0 ? notTicked : null };
         });
+
+        if (squashed is { } recorded)
+        {
+            // A second append: the record is in the log before a branch moves.
+            log.Append(time, state =>
+            {
+                if (state is not { Approved: true, Declined: null, Branch: { } branch, Into: { } into, Approving: { } approving, Squashing: { } made }
+                    || made.Commit != recorded.Commit || approving.Gate != made.Gate || approving.Commit != made.Approved
+                    || repository.ResolveBranch(branch) != made.Approved || repository.ResolveBranch(into) != made.From)
+                {
+                    return null;
+                }
+
+                if (repository.CheckedOutBranch() != into)
+                {
+                    repository.AdvanceBranch(into, made.Commit, made.From);
+                }
+                else if (repository.FastForward(made.Commit) is { } said)
+                {
+                    landed = NotMerged(into, said);
+                    refused = (made.Gate, Cut(said), made.From, made.Commit);
+                    return null;
+                }
+
+                return Finished(repository, log, state, ref landed);
+            });
+        }
 
         if (refused is { } refusal)
         {
@@ -487,6 +559,51 @@ public sealed class PlanLandings(
         }
 
         return landed;
+    }
+
+    private static string Cut(string said) => (said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ").Trim();
+
+    private static Landed NotMerged(string into, string said) => new(null, $"It was not merged into {into}: {Cut(said)}", false);
+
+    /// <summary>Finishes a squashed landing that is on the repository's branch, and says what became of it.</summary>
+    private static LandingMerged? Finished(IRepository repository, PlanLog log, PlanState state, ref Landed landed)
+    {
+        var merged = PlanSquashes.Finish(repository, log.Plan, state, out var blocked);
+        landed = merged is null
+            ? new Landed(null, blocked, false)
+            : new Landed(merged.Commit, null, false) { NotTicked = merged.NotTicked ?? [] };
+        return merged;
+    }
+
+    /// <summary>
+    /// The commits of a squashed landing of the stretch at <paramref name="tick"/>: one on top of
+    /// <paramref name="from"/> alone, and the join of the two for the plan's branch. No branch moves. Null where the
+    /// repository's branch, ahead by the catalogue, cannot be merged with the stretch.
+    /// </summary>
+    private LandingSquashed? Squashed(
+        IRepository repository, Address plan, PlanState state, string gate, string document, string at, string from, string tick)
+    {
+        var message = CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = plan };
+        var files = repository.IsAncestor(from, tick) ? tick : repository.MergeCommits(tick, from, message);
+        if (files is null)
+        {
+            return null;
+        }
+
+        var title = Plans.Read(plan, document).Find(gate) is { } step ? StepTitles.Of(step.Text) : "";
+        var isIn = landedWork.In(repository);
+        var carried = state.Tasks
+            .Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !isIn(merged, from))
+            .Select(task => task.Address.Length > 0 ? task.Address : task.TaskId)
+            .ToList();
+        // As many as the body of a commit has words for.
+        const int Named = CommitMessage.BodyWordLimit - 5;
+        var body = carried.Count == 0 ? null
+            : carried.Count <= Named ? string.Join('\n', carried)
+            : $"{string.Join('\n', carried.Take(Named))}\nand {carried.Count - Named} more";
+        var commit = repository.CommitAs(files, [from], CommitLines.Message(CommitKind.Land, $"{title}\ngate {gate}") with { Plan = plan, Body = body });
+        var join = repository.CommitAs(commit, [tick, commit], CommitLines.Message(CommitKind.Land, $"join gate {gate}") with { Plan = plan });
+        return new LandingSquashed { Gate = gate, Approved = at, Stretch = tick, Commit = commit, Join = join, From = from };
     }
 
     /// <summary>
@@ -510,10 +627,11 @@ public sealed class PlanLandings(
     /// <paramref name="at"/> and not yet in <paramref name="from"/>, is beyond its Specialist's authority now. Null
     /// when all of it may.
     /// </summary>
-    private static string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, string at, string from)
+    private string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, string at, string from)
     {
         var problems = new List<string>();
-        foreach (var task in state.Tasks.Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !repository.IsAncestor(merged, from)))
+        var isIn = landedWork.In(repository);
+        foreach (var task in state.Tasks.Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !isIn(merged, from)))
         {
             var folder = Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), task.TaskId);
             var done = TaskState.Fold(new EventStore(Path.Combine(folder, "events.jsonl")).ReadFrom(0).Events);

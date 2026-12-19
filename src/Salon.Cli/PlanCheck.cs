@@ -8,10 +8,10 @@ namespace Salon.Cli;
 public sealed class PlanCheckFactory(
     ISourceControl sourceControl, TaskArchiveFactory archives, PlanBranchesFactory branches,
     PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets, PlanChanges changes,
-    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
+    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork)
 {
     public PlanCheck For(string folder, TextWriter output) =>
-        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside);
+        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside, landedWork);
 }
 
 /// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
@@ -32,14 +32,16 @@ public sealed class PlanCheck
     private readonly PlanMarksDone marks;
     private readonly PlanTasks planTasks;
     private readonly OutsideMet outside;
+    private readonly LandedWork landedWork;
 
     /// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
     /// <param name="output">Where what a command says is written.</param>
     internal PlanCheck(
         string folder, TextWriter output, ISourceControl sourceControl, TaskArchiveFactory archives,
         PlanBranchesFactory branches, PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets,
-        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside)
+        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork)
     {
+        this.landedWork = landedWork;
         this.folder = folder;
         this.output = output;
         this.sourceControl = sourceControl;
@@ -181,7 +183,7 @@ public sealed class PlanCheck
             return Program.Invalid;
         }
 
-        var finished = PlanFinishing.Finish(folder, [.. plans.Select(plan => plan!.Value)], sourceControl);
+        var finished = PlanFinishing.Finish(folder, [.. plans.Select(plan => plan!.Value)], sourceControl, landedWork);
         if (finished.Commit is not { } commit)
         {
             foreach (var refusal in finished.Refusals)

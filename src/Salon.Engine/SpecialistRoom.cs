@@ -55,14 +55,20 @@ public sealed class SpecialistRoom
     private readonly SpecialistLaunching? _launching;
     private readonly SpendingLimit _spending;
     private readonly CatalogueFactory _catalogues;
+<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
     private readonly RoomBoard _board;
+=======
+    private readonly LandedWork _landedWork;
+>>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
-        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues)
+        TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
+        LandedWork landedWork)
     {
         _catalogues = catalogues;
+        _landedWork = landedWork;
         _dataFolder = dataFolder;
         _repositoryKey = repository;
         _config = config;
@@ -182,7 +188,7 @@ public sealed class SpecialistRoom
     /// <exception cref="SalonSetupException">A turn of this Specialist is already under way.</exception>
     public async Task<string?> TakeTurnAsync(ConversationHost host, bool retry = false, CancellationToken cancellationToken = default)
     {
-        var events = new SpecialistEvents(_dataFolder);
+        var events = new SpecialistEvents(_dataFolder, _landedWork);
         var scan = events.Rescan(_repository, Name);
         var paused = new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused;
         var before = ConversationHost.Read(Settings.Directory);

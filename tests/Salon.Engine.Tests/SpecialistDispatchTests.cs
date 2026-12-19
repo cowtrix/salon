@@ -163,7 +163,7 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.False(held.Merge!.Done);
     }
 
-    private SpecialistControls Controls() => new(_data.Path, Key);
+    private SpecialistControls Controls() => new(_data.Path, Key, TestEngine.Of<LandedWork>(_repo.Source));
 
     private IRepository Opened() => _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
 

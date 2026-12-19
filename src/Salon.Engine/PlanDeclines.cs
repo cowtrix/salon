@@ -56,12 +56,17 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     /// repository the steps that waited on what this one will now never land. A task of the plan whose start was
     /// cut off, or that ended with the plan's log not told, is given up there. Declining a plan already declined
     /// records nothing of the plan again and answers the same. Throws <see cref="SalonSetupException"/> when the
-    /// plan is not approved.
+    /// plan is not approved, or a cut-off landing of it cannot be finished.
     /// </summary>
     public PlanDeclineResult Decline(IRepository repository, Address plan, string? reason)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
+<<<<<<< ba2d571360938a3480450cb07250abcc859f91be
         var recorded = log.Append(time, state =>
+=======
+        // A squashed landing cut off before it was recorded has landed, and is recorded so before the decline.
+        log.AppendAfterLanding(repository, time, state =>
+>>>>>>> b52bb545622f128c3fcd79a68f83422fd9227e7c
         {
             if (state is not { Approved: true, Branch: { } branch })
             {
@@ -81,7 +86,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
                 Commit = tip,
                 Tag = repository.Tag($"{BranchTagged.Declined}{branch}", tip),
             };
-        });
+        }, why => throw new SalonSetupException(SetupError.NothingToActOn, why));
 
         if (recorded is PlanDeclined now)
         {

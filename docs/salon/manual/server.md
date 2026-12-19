@@ -298,8 +298,11 @@ the page's preview shows what a rescan would find.
   last look is matched by itself. A rename is both of its paths, so a file moved out of a watched
   path is heard. Uncommitted edits are never read.
 - **Its own tasks** are told of from salon's logs: started, landed, declined, needs help. What
-  such a task landed is not heard again as a change. Where one merge commit brings in that
-  landing along with another change to the same file, that file is left out.
+  such a task landed is not heard again as a change, whether it landed by a merge or a squash,
+  of the task or of a plan's branch that held it. No ancestry shows what a squash carried, so
+  salon reads it from the logs of tasks and plans. Where one merge or squash commit brings in
+  that landing along with another change to the same file, that file is left out. The other
+  files it changed are heard.
 - **A person's message**, given with `salon specialist say`, is kept in the Specialist's
   conversation and earns a turn.
 - **Looking again** at the same state adds nothing.
