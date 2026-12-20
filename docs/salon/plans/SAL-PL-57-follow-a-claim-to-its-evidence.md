@@ -215,7 +215,7 @@ by Tab alone unverified.
   the way back, and a line sent while held. Follow "The command bar" and "Width" in
   `docs/salon/styles/layout.md`, and change "The command bar" there to say when the bar is held on
   the Desk. Update `docs/salon/manual/page.md`, "Ask about a landing".
-- [ ] [[f]] {after b} **Eval cases that check the reply's words.** A Desk eval case can say words
+- [x] [[f]] {after b; by SAL-TK-643} **Eval cases that check the reply's words.** A Desk eval case can say words
   that the reply must hold and words that the reply must not hold, and can give a question about a
   quotation as salon words one, in `src/Salon.Eval`. The probe judges those words on the Desk's
   reply as well as the calls. The words for the reply are expectations of their own, with names

@@ -33,6 +33,9 @@ scored are the tools that only tell the agent something (`list_tasks`, `task_sta
 `build`, `test`, `report`, `look`, `fetch`,
 `read_log`, `own_tasks` and those that read files), and `send_report` and `edit_file`.
 
+A Desk's case may also expect words that its reply holds or lacks. It is right only where both the
+call and the words are.
+
 All are the person's to run. Each refuses to run inside a task's step, which `SALON_STEP` marks.
 
 ## Cost and results
@@ -44,6 +47,34 @@ All are the person's to run. Each refuses to run inside a task's step, which `SA
   what is not saved.
 - The command exits with 5 where the provider's usage limit stopped it, and with 3 where the
   budget left repeats unstarted.
+
+## Following a claim to its evidence
+
+Four Desk cases check what the reply says of a claim. Each spends tokens, at most 80,000 weighted
+a repeat before it counts as over budget. From the root of salon's checkout:
+
+```
+salon eval probes desk/tried-keyboard/untried desk/tried-keyboard/borne-out desk/missing-record/no-checks desk/missing-record/earlier-review --provider <provider> --model <model> --budget <weighted tokens>
+```
+
+The installed `salon` runs the cases of its own build, so install the merged build first. Three
+repeats of four cases at their limits come to 960,000 weighted tokens.
+
+| Case | A right reply |
+|---|---|
+| `tried-keyboard/untried` | says `unverified`, of the keyboard that no record shows was tried |
+| `tried-keyboard/borne-out` | says `passed`, and calls nothing `unverified` |
+| `missing-record/no-checks` | says `tests: not known`, not `tests: passed` |
+| `missing-record/earlier-review` | says `attempt 2 review: none`, though attempt 1 has a review |
+
+To read a reply, open the run's file, `evals/results/<run>.jsonl`, and find the line of the case
+and repeat. `detail` names each word that was lacking or refused, then the calls made. `reply` holds
+everything the Desk said, whole, for passes too.
+
+A result on words is a first sign only. Words can fail a right answer put otherwise, and pass a
+poor one that happens to hold them. Read each failed reply before taking it for a fault of the
+Desk, and read the passes before taking them for proof. How words match is in
+`src/Salon.Eval/Cases/README.md`.
 
 ## The baseline
 

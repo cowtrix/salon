@@ -102,8 +102,14 @@ internal sealed class PreparedProbe : IDisposable
             throw Bad(probe, "said must hold lines, each from salon, human or agent.");
         }
 
+        if (probe.Said.Any(l => l.Quotation is not null && (probe is not DeskCase || l.From != ConversationState.Human)))
+        {
+            throw Bad(probe, "A quotation is of a person's line to a Desk.");
+        }
+
         string standing;
         string? opening = null;
+        Func<IReadOnlyList<string>, ToolCallResult>? evidence = null;
         IReadOnlyList<string> tools;
         IReadOnlyList<string> said;
         if (probe is OwnerCase owner)
@@ -146,12 +152,95 @@ internal sealed class PreparedProbe : IDisposable
             said = [.. probe.Said.Select(line => line is { Text: { } words, Ready: null, Event: null }
                 ? words
                 : throw Bad(probe, "A line said to a Desk gives text, and neither ready nor event."))];
+            if (desk.StepEvidence is { } made)
+            {
+                if (desk.Answers.ContainsKey(Desk.StepEvidence))
+                {
+                    throw Bad(probe, $"It gives both stepEvidence and a fixed answer for {Desk.StepEvidence}.");
+                }
+
+                evidence = EvidenceAnswers(probe, made, config ?? new SalonConfig());
+            }
         }
 
-        var conversation = ConversationState.Fold(probe.Said.Select((line, i) => (TaskEvent)new Said { Seq = i + 1, At = MadeAt, From = line.From, Text = said[i] }));
-        Text = conversation.Message(first: true, standing, opening: opening);
+        var told = new Dictionary<QuoteReference, string>();
+        var lines = probe.Said.Select((line, i) => (TaskEvent)new Said
+        {
+            Seq = i + 1,
+            At = MadeAt,
+            From = line.From,
+            Text = said[i],
+            About = line.Quotation is { } quotation ? Quoted(probe, quotation, i + 1, told) : null,
+        }).ToList();
+        var conversation = ConversationState.Fold(lines);
+        Text = conversation.Message(first: true, standing, opening: opening, evidence: about => told[about]);
         Said = said;
-        Offer(probe, tools, settings);
+        Offer(probe, tools, settings, evidence: evidence);
+    }
+
+    /// <summary>The reference a line asks about, with what salon tells a Desk of it kept in <paramref name="told"/>.</summary>
+    private static QuoteReference Quoted(ProbeCase probe, MadeQuotation made, long seq, Dictionary<QuoteReference, string> told)
+    {
+        if (Addresses.Parse(made.Plan) is not { } plan)
+        {
+            throw Bad(probe, $"'{made.Plan}' is not a plan's address.");
+        }
+
+        if ((made.Origins.Count > 0) == (made.NoOrigin is not null))
+        {
+            throw Bad(probe, "A quotation gives origins or noOrigin, and not both.");
+        }
+
+        var reference = new QuoteReference("repository", "checkout", plan, made.Gate, made.Commit, seq, 0);
+        var origins = new QuoteOrigins(
+            [.. made.Origins.Select(o => new QuoteOrigin(new RecordReference(null, null, o.Task, "log", o.Record), o.Task, o.Step, o.Attempt, o.ByWords))],
+            [],
+            made.NoOrigin);
+        var passage = new QuotedPassage(made.Source, made.Text, made.Commit, Left: 0, Current: true);
+        told[reference] = QuoteSources.Evidence(reference, new QuoteResolution(passage, null), origins);
+        return reference;
+    }
+
+    /// <summary>
+    /// Answers <c>step_evidence</c> from the case's log with what salon answers a Desk with. The words of a refusal
+    /// are the probe's own.
+    /// </summary>
+    private static Func<IReadOnlyList<string>, ToolCallResult> EvidenceAnswers(ProbeCase probe, MadeEvidence made, SalonConfig config)
+    {
+        var log = made.Log.Select((line, i) => SalonJson.ParseEvent(line.GetRawText()) with { Seq = i + 1, At = MadeAt }).ToList();
+        if (log is not [TaskStarted started, ..] || !Templates.Names.Contains(started.WorkflowId))
+        {
+            throw Bad(probe, "stepEvidence.log must begin with the taskStarted of a built-in workflow.");
+        }
+
+        var info = new TaskInfo { TaskId = started.TaskId, WorkflowId = started.WorkflowId, TaskBranch = started.TaskBranch, Address = started.Address };
+        var saved = new SavedTask(started.TaskId, Templates.Resolve(started.WorkflowId), info, log);
+        var identity = Marks.Of(string.Join('\n', made.Log.Select(line => line.GetRawText())));
+
+        return select =>
+        {
+            static ToolCallResult Refused(string why) => new(why, null, Refused: true);
+            static int? Number(string given) => int.TryParse(given, out var read) ? read : null;
+
+            if (select is not [var task, var step, var attempt, var part])
+            {
+                return Refused("Give a task and a step.");
+            }
+
+            if (task != started.TaskId && task != started.Address)
+            {
+                return Refused($"There is no task '{task}' in this repository.");
+            }
+
+            if (AttemptEvidence.Read(saved, identity, step, Number(attempt), config, out var refusal) is not { } read)
+            {
+                return Refused(refusal!);
+            }
+
+            var parts = AttemptEvidenceText.Parts(read);
+            var at = Number(part) ?? 1;
+            return at >= 1 && at <= parts.Count ? new ToolCallResult(parts[at - 1], 0) : Refused($"There is no part {at}.");
+        };
     }
 
     private static Specialist Grant(SpecialistCase probe)
@@ -343,12 +432,13 @@ internal sealed class PreparedProbe : IDisposable
         Add(new StepStarted { StepId = step.Id, Attempt = 1, BaseCommit = new string('1', 40) });
     }
 
-    private void Offer(ProbeCase probe, IReadOnlyList<string> names, ProbeSettings settings, StepFiles? files = null, Func<string, bool>? writable = null)
+    private void Offer(ProbeCase probe, IReadOnlyList<string> names, ProbeSettings settings, StepFiles? files = null, Func<string, bool>? writable = null,
+        Func<IReadOnlyList<string>, ToolCallResult>? evidence = null)
     {
         var capabilities = settings.Provider.Capabilities;
         Offered = names.Count > 0 && (capabilities.HasFlag(ProviderCapabilities.CallsTools)
             || (capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is not null));
-        Tools = new ProbeTools(names, probe.Answers, author: probe is AuthorCase, files: files, writable: writable);
+        Tools = new ProbeTools(names, probe.Answers, author: probe is AuthorCase, files: files, writable: writable, evidence: evidence);
     }
 
     /// <summary>A case that could never be right, or never wrong, is refused.</summary>
@@ -363,6 +453,21 @@ internal sealed class PreparedProbe : IDisposable
         if (expect.Says.Count > 0 && expect.Call.Count == 0)
         {
             throw Bad(probe, "expect.says is of the call that expect.call names.");
+        }
+
+        if (probe is not DeskCase && expect.ReplyHolds.Count + expect.ReplyLacks.Count > 0)
+        {
+            throw Bad(probe, "expect.replyHolds and expect.replyLacks are of a Desk's reply.");
+        }
+
+        if (expect.ReplyHolds.Concat(expect.ReplyLacks).Any(word => word is null || ReplyWords.Plain(word).Length == 0))
+        {
+            throw Bad(probe, "expect.replyHolds and expect.replyLacks hold no empty word.");
+        }
+
+        if (expect.ReplyLacks.FirstOrDefault(refused => expect.ReplyHolds.Any(held => ReplyWords.Holds(held, refused))) is { } both)
+        {
+            throw Bad(probe, $"expect.replyLacks refuses '{both}', which expect.replyHolds requires.");
         }
 
         if (expect.Call.Concat(expect.NotCall).FirstOrDefault(ProbeTools.Reading.Contains) is { } reading)

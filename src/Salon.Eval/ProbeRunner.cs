@@ -140,6 +140,8 @@ public static class Probes
         using var prepared = PreparedProbe.Of(probe, settings);
         var before = Snapshot(prepared.Working);
         long used = 0;
+        // Each is a message the person reads, as ConversationHost records it.
+        var messages = new List<string>();
         AgentFinished? finished = null;
         string? broke = null;
         ToolEndpoint? endpoint = null;
@@ -176,6 +178,9 @@ public static class Probes
             {
                 switch (e)
                 {
+                    case AgentText text:
+                        messages.Add(text.Text);
+                        break;
                     case AgentUsage usage:
                         used += Spending.Uncached(usage.InputTokens, usage.CachedInputTokens) + usage.OutputTokens;
                         break;
@@ -210,6 +215,7 @@ public static class Probes
 
         bool? right = null;
         var detail = unanswered ?? "";
+        string? reply = null;
         if (unanswered is null)
         {
             (right, detail) = probe switch
@@ -218,6 +224,14 @@ public static class Probes
                 AuthorCase author => Judge(author.Expect, prepared.Tools, !Snapshot(prepared.Working).SetEquals(before)),
                 _ => Judge(((ConversationCase)probe).Expect, prepared.Tools, changed: false),
             };
+            if (probe is DeskCase { Expect: var expect } && (expect.ReplyHolds.Count > 0 || expect.ReplyLacks.Count > 0))
+            {
+                var wrong = Wrong(expect, messages);
+                right &= wrong.Count == 0;
+                // Ahead of the calls, so that the cut of the detail keeps the words.
+                detail = string.Join("; ", [.. wrong, detail]);
+                reply = string.Join("\n\n", messages);
+            }
         }
 
         var tokens = Spending.Weighted([KeyValuePair.Create(settings.Model, used)], settings.Weights);
@@ -232,6 +246,7 @@ public static class Probes
             At = settings.Now(),
             Detail = Clip(detail),
             Findings = probe is VerifyingCase && unanswered is null ? finished!.Result : null,
+            Reply = reply,
         };
         return (result, finished?.Limit is not null);
     }
@@ -253,6 +268,17 @@ public static class Probes
         var calls = tools.Calls;
         var detail = calls.Count == 0 ? "no call" : $"calls: {string.Join(", ", calls)}";
         return (right, expect.Changes is null ? detail : $"{detail}; {(changed ? "files changed" : "no file changed")}");
+    }
+
+    /// <summary>What is wrong with the reply's words; nothing where they are as expected.</summary>
+    private static IReadOnlyList<string> Wrong(Expectation expect, IReadOnlyList<string> messages)
+    {
+        bool Said(string word) => messages.Any(message => ReplyWords.Holds(message, word));
+        return
+        [
+            .. expect.ReplyHolds.Where(word => !Said(word)).Select(word => $"the reply lacks \"{word}\""),
+            .. expect.ReplyLacks.Where(Said).Select(word => $"the reply holds the refused \"{word}\""),
+        ];
     }
 
     private static HashSet<(string Path, string Mark)> Snapshot(string folder) =>

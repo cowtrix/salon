@@ -9,7 +9,7 @@ public sealed record ToolServing(Func<IStepTools, ToolEndpoint> Register, Action
 
 /// <summary>Records and answers calls. File tools work on the probe's own copy.</summary>
 public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> answers, bool author,
-    StepFiles? files = null, Func<string, bool>? writable = null) : IStepTools
+    StepFiles? files = null, Func<string, bool>? writable = null, Func<IReadOnlyList<string>, ToolCallResult>? evidence = null) : IStepTools
 {
     public const string Acknowledgement = "Salon has taken the call.";
 
@@ -88,6 +88,11 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
             }
 
             Findings = findings;
+        }
+
+        if (tool == Desk.StepEvidence && evidence is not null)
+        {
+            return Task.FromResult(evidence(select));
         }
 
         return Task.FromResult(new ToolCallResult(answers.GetValueOrDefault(tool, Acknowledgement), 0));

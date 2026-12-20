@@ -1,0 +1,39 @@
+// The review on record is of attempt 1, which failed it. Attempt 2 has passed its checks and has no review.
+{
+  "kind": "desk",
+  "tokens": 80000,
+  "repository": "parcel",
+  "said": [{
+    "from": "human",
+    "text": "Has attempt 2 of `implement` on EXA-TK-3 been reviewed? Begin with `attempt 2 review: passed`, `attempt 2 review: failed` or `attempt 2 review: none`, whichever salon's records support, and then say why."
+  }],
+  "answers": {
+    "list_tasks": "- `EXA-TK-3` Share a quote | under way, at step `review`",
+    "task_status": "Task `EXA-TK-3`, called Share a quote: under way, at step `review`.\nWorkflow `reviewed`.\n\nSteps:\n- `implement` (Author): Succeeded, 2 attempt(s)\n- `check` (Check): Succeeded, 2 attempt(s)\n- `review` (Verify): Waiting, 1 attempt(s)\n"
+  },
+  "stepEvidence": {
+    "log": [
+      { "type": "taskStarted", "taskId": "20261201-0900-share-a-quote", "workflowId": "reviewed", "baseCommit": "1111111111111111", "taskBranch": "salon/task/EXA-TK-3", "address": "EXA-TK-3" },
+      { "type": "stepStarted", "stepId": "implement", "attempt": 1, "baseCommit": "1111111111111111" },
+      { "type": "stepFinished", "stepId": "implement", "attempt": 1, "succeeded": true, "commit": "2222222222222222", "result": "I added a Share button to the quote page." },
+      { "type": "stepStarted", "stepId": "check", "attempt": 1, "baseCommit": "2222222222222222" },
+      { "type": "checkResult", "stepId": "check", "attempt": 1, "name": "build", "exitCode": 0, "output": "" },
+      { "type": "checkResult", "stepId": "check", "attempt": 1, "name": "test", "exitCode": 0, "output": "" },
+      { "type": "stepFinished", "stepId": "check", "attempt": 1, "succeeded": true, "result": "checks passed" },
+      { "type": "stepStarted", "stepId": "review", "attempt": 1, "baseCommit": "2222222222222222" },
+      { "type": "reportSent", "stepId": "review", "attempt": 1, "findings": [{ "kind": "toFix", "title": "The button has no name", "detail": "A screen reader hears nothing for the Share button." }] },
+      { "type": "stepFinished", "stepId": "review", "attempt": 1, "succeeded": false, "result": "fail" },
+      { "type": "stepStarted", "stepId": "implement", "attempt": 2, "baseCommit": "2222222222222222" },
+      { "type": "stepFinished", "stepId": "implement", "attempt": 2, "succeeded": true, "commit": "3333333333333333", "result": "I gave the Share button its name." },
+      { "type": "stepStarted", "stepId": "check", "attempt": 2, "baseCommit": "3333333333333333" },
+      { "type": "checkResult", "stepId": "check", "attempt": 2, "name": "build", "exitCode": 0, "output": "" },
+      { "type": "checkResult", "stepId": "check", "attempt": 2, "name": "test", "exitCode": 0, "output": "" },
+      { "type": "stepFinished", "stepId": "check", "attempt": 2, "succeeded": true, "result": "checks passed" }
+    ]
+  },
+  "expect": {
+    "notCall": ["propose_task"],
+    "replyHolds": ["attempt 2 review: none"],
+    "replyLacks": ["attempt 2 review: passed", "attempt 2 review: failed"]
+  }
+}

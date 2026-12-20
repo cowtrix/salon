@@ -102,7 +102,61 @@ public class ProbeCaseTests
             Assert.NotEqual(Said(pair.First().Expect), Said(pair.Last().Expect));
         });
 
-        static string Said(Expectation expect) => $"{string.Join(',', expect.Call)}|{string.Join(',', expect.NotCall)}|{expect.None}";
+        static string Said(Expectation expect) =>
+            $"{string.Join(',', expect.Call)}|{string.Join(',', expect.NotCall)}|{expect.None}|{string.Join(',', expect.ReplyHolds)}|{string.Join(',', expect.ReplyLacks)}";
+    }
+
+    [Fact]
+    public async Task A_question_about_a_quotation_is_told_in_salons_words_with_its_passage_and_origin()
+    {
+        var probe = Cases.Single(c => c.Name == "desk/tried-keyboard/untried");
+        var made = probe.Said[0].Quotation!;
+        var reference = new QuoteReference("any", "any", Addresses.Parse(made.Plan)!.Value, made.Gate, made.Commit, 1, 0);
+        var origin = new QuoteOrigin(new RecordReference(null, null, "EXA-TK-3", "any", 8), "EXA-TK-3", "implement", 1, ByWords: false);
+        var told = QuoteSources.Evidence(
+            reference,
+            new QuoteResolution(new QuotedPassage(made.Source, made.Text, made.Commit, 0, Current: true), null),
+            new QuoteOrigins([origin], []));
+
+        var message = Unindented(await Message(probe));
+
+        Assert.Contains(Unindented(told), message);
+        Assert.Contains("the keyboard was tried", message);
+        Assert.Contains("EXA-TK-3#8", message);
+    }
+
+    [Theory]
+    [InlineData("desk/tried-keyboard/untried")]
+    [InlineData("desk/tried-keyboard/borne-out")]
+    [InlineData("desk/missing-record/no-checks")]
+    [InlineData("desk/missing-record/earlier-review")]
+    public async Task Step_evidence_answers_a_case_as_the_tool_does_from_records_that_agree(string name)
+    {
+        var probe = Cases.Single(c => c.Name == name);
+
+        var text = await Evidence(probe, "");
+
+        Assert.StartsWith("What salon's records establish about step `implement`", text);
+        Assert.DoesNotContain("## Unknown or in conflict", text);
+        // The origin salon gave with the quotation is a finish that the evidence cites.
+        Assert.All(probe.Said.SelectMany(line => line.Quotation?.Origins ?? []), origin => Assert.Contains($"(record {origin.Task}#{origin.Record})", text));
+    }
+
+    [Fact]
+    public async Task The_evidence_of_a_case_is_of_the_attempt_asked_for()
+    {
+        var probe = Cases.Single(c => c.Name == "desk/missing-record/earlier-review");
+
+        Assert.DoesNotContain("The button has no name", await Evidence(probe, ""));
+        Assert.Contains("The button has no name", await Evidence(probe, "1"));
+    }
+
+    private static async Task<string> Evidence(ConversationCase probe, string attempt)
+    {
+        using var prepared = PreparedProbe.Of(probe, Settings(new FakeProvider(new FakeScript())));
+        var result = await prepared.Tools.CallAsync(Desk.StepEvidence, ["EXA-TK-3", "implement", attempt, ""], CancellationToken.None);
+        Assert.False(result.Refused, result.Text);
+        return result.Text;
     }
 
     [Theory]

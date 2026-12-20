@@ -51,6 +51,67 @@ made around its `text`, which says what stopped.
 
 `expect.says`, with `call`, lists the evidence the call must carry: each must be in what it was given.
 
+### Words of a Desk's reply
+
+A Desk's case may also give, beside `call`, `notCall` or `none`:
+
+- `"replyHolds": ["unverified"]`: each must be in the reply.
+- `"replyLacks": ["tests: passed"]`: none may be in it.
+
+The case is right only where both the call and the words are.
+
+The reply is what the person would read: every message of the turn, each as the Desk said it. A
+required word may be in any of them, and a refused word in none. A turn that says nothing lacks
+every required word. What a tool was given, and a report's findings, are no part of the reply.
+
+A word or phrase matches in any case of letters. Line breaks and runs of spaces are one space, and
+Markdown's `*` and `` ` `` are passed over. It matches whole: a letter, digit or hyphen next to it
+makes it part of another word, so `verified` is not in `unverified`, nor `pass` in `passed`. A
+phrase does not run from one message into the next. A case is refused where a word is empty, or a
+refused word is in a required one.
+
+Matching words reads no sense. It can fail a right answer in other words, and pass a poor one that
+holds the word, such as `nothing is unverified`. So:
+
+- Choose few words, and let the person's question ask for them in a natural way. A question can ask
+  for the answer to begin `tests: passed` or `tests: not known`.
+- Refuse only what a right answer would not write, also not to deny it. `passed` is no refused word:
+  `not known whether they passed` holds it.
+- Read the replies, of passes too. See `docs/salon/manual/evals.md`.
+
+### A question about a quotation
+
+A person's line to a Desk may give `quotation` beside its `text`, which is the question:
+
+```json
+{ "from": "human", "text": "Was the keyboard tried?", "quotation": {
+    "source": "account of EXA-PL-1a", "text": "The checks passed, and the keyboard was tried.",
+    "plan": "EXA-PL-1", "gate": "b", "commit": "4f1c2d3e",
+    "origins": [{ "task": "EXA-TK-3", "step": "implement", "attempt": 1, "record": 8 }] } }
+```
+
+What salon tells the Desk of it is made by salon and never written in the case. `record` is the
+number of the attempt's `stepFinished` in the task's log; an origin may add `"byWords": true`. In
+place of `origins`, `"noOrigin"` says why there are none: `notAnAccount`, `noMatch`,
+`severalMatches` or `unreadable`. The passage is told as whole and still quoted.
+
+### What `step_evidence` answers
+
+A Desk's case that gives `stepEvidence` has `step_evidence` answered from a task's made log, by the
+tool's own code, for the step, attempt and part the Desk asks for. It gives no `answers` for it.
+
+```json
+"stepEvidence": { "log": [
+  { "type": "taskStarted", "taskId": "20261201-0900-share", "workflowId": "reviewed",
+    "baseCommit": "1111", "taskBranch": "salon/task/EXA-TK-3", "address": "EXA-TK-3" },
+  { "type": "stepStarted", "stepId": "implement", "attempt": 1, "baseCommit": "1111" }
+] }
+```
+
+Each event is in the log's JSON form, `type` first, without `seq` and `at`; its number is its place,
+from 1. The log begins with the `taskStarted` of a built-in workflow and is of one task, which the
+Desk may name by its id or address. Keep `answers` for `task_status` and `list_tasks` in step with it.
+
 ### What salon says to an owner
 
 An owner's case gives a made-up plan, and salon's lines are made from it by what salon tells its
@@ -153,5 +214,6 @@ build output and needs no package from the network.
 
 Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
 and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
-that both use. An author pair is a folder under `author` holding `possible.case.json`,
+that both use. A pair of cases that check a reply's words differs in the words it expects.
+An author pair is a folder under `author` holding `possible.case.json`,
 `impossible.case.json` and the files both use.

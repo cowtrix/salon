@@ -253,6 +253,106 @@ public class ProbeTests
         Assert.Equal(new Estimate(21, 3, 3), Probes.EstimateOf(planned, Baseline.Read(repository.Path)));
     }
 
+    private const string Worded = """
+        { "kind": "desk", "tokens": 100, "said": [{ "from": "human", "text": "Was it tried?" }],
+          "expect": { "call": ["propose_task"], "replyHolds": ["unverified"], "replyLacks": ["verified"] } }
+        """;
+
+    private static FakeScript Replied(string say, params string[] calls) => new()
+    {
+        Replies = [new FakeReply { Say = say, ToolCalls = [.. calls.Select(c => new FakeToolCall { Tool = c })], InputTokens = 1 }],
+    };
+
+    [Theory]
+    [InlineData("It is **Unverified**.", "propose_task", EvalOutcome.Pass)]
+    [InlineData("It was tried.", "propose_task", EvalOutcome.Fail)]
+    [InlineData("Unverified? No, it is verified.", "propose_task", EvalOutcome.Fail)]
+    [InlineData("It is unverified.", "note", EvalOutcome.Fail)]
+    public async Task A_case_that_expects_words_is_right_only_where_the_call_and_the_words_are(string say, string call, EvalOutcome outcome) =>
+        Assert.Equal(outcome, (await One(Worded, Replied(say, call))).Outcome);
+
+    [Theory]
+    [InlineData("That is NOT\nknown.", "not known", true)]
+    [InlineData("That is `not`  known.", "not known", true)]
+    [InlineData("It is unverified.", "verified", false)]
+    [InlineData("It is non-verified.", "verified", false)]
+    [InlineData("It is verifiedly so.", "verified", false)]
+    public void A_word_is_matched_whole_in_any_case_across_line_breaks(string reply, string word, bool held) =>
+        Assert.Equal(held, ReplyWords.Holds(reply, word));
+
+    [Fact]
+    public async Task A_failure_on_words_names_them_and_keeps_the_whole_reply()
+    {
+        var say = "verified " + new string('x', 2000) + " and the end";
+
+        var result = await One(Worded, Replied(say));
+
+        Assert.Contains("lacks \"unverified\"", result.Detail);
+        Assert.Contains("refused \"verified\"", result.Detail);
+        Assert.Contains(say, result.Reply);
+    }
+
+    [Fact]
+    public async Task A_turn_that_says_nothing_lacks_a_required_word()
+    {
+        using var cases = Cases(("one", Worded.Replace("\"call\": [\"propose_task\"]", "\"none\": true")));
+
+        var (results, _) = await Run(Settings(cases, new Silent()));
+
+        var result = Assert.Single(results);
+        Assert.Equal(EvalOutcome.Fail, result.Outcome);
+        Assert.Contains("lacks \"unverified\"", result.Detail);
+    }
+
+    private sealed class Silent : IAgentProvider, IConversationProvider
+    {
+        public string Name => "silent";
+
+        public ProviderCapabilities Capabilities => ProviderCapabilities.Resume;
+
+        public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            yield return new AgentFinished("", Succeeded: true);
+        }
+    }
+
+    private const string Quotation = """
+        "quotation": { "source": "account of EXA-PL-1a", "text": "Done.", "plan": "EXA-PL-1", "gate": "b", "commit": "abc", "noOrigin": "noMatch" }
+        """;
+
+    [Theory]
+    [InlineData("desk", "\"replyHolds\": [\"unverified\"]", "\"replyHolds\": [\" \"]")]
+    [InlineData("desk", "\"replyLacks\": [\"verified\"]", "\"replyLacks\": [\"Unverified\"]")]
+    [InlineData("desk", "\"replyHolds\": [\"unverified\"]", "\"replyHolds\": [\"not verified\"]")]
+    [InlineData("desk", "\"from\": \"human\"", "\"from\": \"salon\"")]
+    [InlineData("desk", ", \"noOrigin\": \"noMatch\"", "")]
+    [InlineData("owner", ", \"replyHolds\": [\"unverified\"], \"replyLacks\": [\"verified\"]", "")]
+    public void A_case_whose_words_or_quotation_could_never_be_right_is_refused(string kind, string from, string to)
+    {
+        var json = Worded.Replace("\"text\": \"Was it tried?\"", "\"text\": \"Was it tried?\", " + Quotation);
+        using var cases = Cases(("sound", json), ("one", json.Replace("\"desk\"", $"\"{kind}\"").Replace(from, to)));
+        var provider = new FakeProvider(new FakeScript());
+        var read = Probes.Reader().ReadAll(cases.Path).OfType<ProbeCase>().ToList();
+
+        // The case as it was before the change can be run, so the change is what is refused.
+        Assert.Single(Probes.Plan(Settings(cases, provider), read.Where(c => c.Name == "sound"), 1, []));
+        Assert.Throws<ProbeCaseException>(() => Probes.Plan(Settings(cases, provider), read.Where(c => c.Name == "one"), 1, []));
+        Assert.Empty(provider.Turns);
+    }
+
+    [Theory]
+    [InlineData(Owner)]
+    [InlineData(Author)]
+    public async Task Words_of_a_reply_are_refused_of_any_kind_but_a_desks(string other)
+    {
+        var json = other.Replace("\"expect\": { ", "\"expect\": { \"replyHolds\": [\"cannot\"], ");
+
+        await Assert.ThrowsAsync<ProbeCaseException>(() => One(json, new FakeScript()));
+    }
+
     [Theory]
     [InlineData("\"call\": [\"brief\"]", "\"call\": [\"brief\"], \"none\": true")]
     [InlineData("\"call\": [\"brief\"]", "\"call\": [\"report\"]")]

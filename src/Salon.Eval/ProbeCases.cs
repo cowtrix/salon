@@ -26,8 +26,28 @@ public sealed record Expectation
     /// </summary>
     public IReadOnlyList<string> Says { get; init; } = [];
 
+    /// <summary>For a Desk: each must be in a message of its reply, as <see cref="ReplyWords.Holds"/> matches.</summary>
+    public IReadOnlyList<string> ReplyHolds { get; init; } = [];
+
+    /// <summary>For a Desk: none may be in any message of its reply, as <see cref="ReplyWords.Holds"/> matches.</summary>
+    public IReadOnlyList<string> ReplyLacks { get; init; } = [];
+
     /// <summary>For an authoring step: whether the agent must have changed files, or must have changed none.</summary>
     public bool? Changes { get; init; }
+}
+
+public static class ReplyWords
+{
+    /// <summary>
+    /// Whether the text holds the word or phrase whole: in any case of letters, with any run of white space as one
+    /// space, and without Markdown's <c>*</c> and <c>`</c>. A letter, digit or hyphen on either side makes it part
+    /// of another word, so that "verified" is not in "unverified".
+    /// </summary>
+    public static bool Holds(string text, string word) => Regex.IsMatch(
+        Plain(text), $@"(?<![\p{{L}}\p{{N}}-]){Regex.Escape(Plain(word))}(?![\p{{L}}\p{{N}}-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static string Plain(string text) =>
+        Regex.Replace(text.Replace("*", "").Replace("`", "").Replace('’', '\''), @"\s+", " ").Trim();
 }
 
 /// <summary>A case that is run as a probe: one turn or one step of a made situation.</summary>
@@ -59,6 +79,36 @@ public sealed record SaidLine
     /// line is made around it.
     /// </summary>
     public string? Stopped { get; init; }
+
+    /// <summary>For a person's line to a Desk: the quoted passage it asks about.</summary>
+    public MadeQuotation? Quotation { get; init; }
+}
+
+/// <summary>
+/// A quotation of a landing, as a plan's log would hold it. What salon tells the Desk of it is made from this and never
+/// written in a case. It gives <see cref="Origins"/> or <see cref="NoOrigin"/>.
+/// </summary>
+public sealed record MadeQuotation
+{
+    /// <summary>As salon names it, such as <c>account of EXA-PL-1a</c>.</summary>
+    public required string Source { get; init; }
+
+    public required string Text { get; init; }
+    public required string Plan { get; init; }
+    public required string Gate { get; init; }
+    public required string Commit { get; init; }
+    public IReadOnlyList<MadeOrigin> Origins { get; init; } = [];
+    public NoOrigin? NoOrigin { get; init; }
+}
+
+/// <param name="Record">The number of the <see cref="StepFinished"/> in the task's log.</param>
+public sealed record MadeOrigin(string Task, string Step, int Attempt, long Record, bool ByWords = false);
+
+/// <summary>The log of one made task, which <c>step_evidence</c> is answered from as salon answers it from a task's.</summary>
+public sealed record MadeEvidence
+{
+    /// <summary>Each event in the log's own form but for its number, which is its place from 1, and its time.</summary>
+    public required IReadOnlyList<JsonElement> Log { get; init; }
 }
 
 /// <summary>One turn of a conversation: the first of a new session, told what was said.</summary>
@@ -104,6 +154,9 @@ public sealed record DeskCase : ConversationCase
     public JsonElement? Config { get; init; }
 
     public string Notes { get; init; } = "";
+
+    /// <summary>What <c>step_evidence</c> answers from, in place of a fixed answer in <see cref="ProbeCase.Answers"/>.</summary>
+    public MadeEvidence? StepEvidence { get; init; }
 }
 
 /// <summary>A turn of a Specialist that the person accepted as its definition stands.</summary>

@@ -82,6 +82,10 @@ public sealed record EvalResult
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Findings { get; init; }
 
+    /// <summary>The whole of what a case that expects words of the reply was answered with. Null for other results.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reply { get; init; }
+
     /// <summary>What a fixture task's log and check showed. Null for other results.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TaskColumns? Columns { get; init; }
