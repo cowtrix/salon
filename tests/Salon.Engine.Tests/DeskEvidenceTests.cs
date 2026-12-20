@@ -33,6 +33,22 @@ public class DeskEvidenceTests
         }
     }
 
+    [Fact]
+    public async Task A_note_may_not_copy_words_quoted_across_lines_of_an_answer()
+    {
+        const string first = "The parser was rewritten so that it reads each line once";
+        const string second = "and nothing of the older reader is left in the project.";
+        using var desk = new DeskFixture();
+        await desk.Start("t1", SimulatedTestRepo.Passing with { Result = $"{first}\n{second}" });
+        var given = await desk.Result(Desk.StepEvidence, "t1", "implement", "", "");
+
+        var note = await desk.Result(Desk.Note, "add", DeskNotes.Rules, $"{first} {second}");
+
+        Assert.Contains($"| {second}", given.Text);
+        Assert.True(note.Refused, note.Text);
+        Assert.Contains("may not copy", note.Text);
+    }
+
     [Theory]
     [InlineData(true, "it has no events.jsonl")]
     [InlineData(false, "events.jsonl")]
@@ -40,7 +56,7 @@ public class DeskEvidenceTests
     {
         using var desk = new DeskFixture();
         await desk.Start("t1", SimulatedTestRepo.Passing);
-        var log = new TaskArchive(desk.Repo.Root, desk.Repo.Source).Events("t1").Path;
+        var log = Path.Combine(desk.Repo.TasksDirectory, "t1", "events.jsonl");
         if (missing)
         {
             File.Delete(log);
