@@ -1,6 +1,6 @@
 # The Desk follows a gate's quoted claim to the attempt behind it
 
-Territory: src/Salon.Core/**, src/Salon.Engine/**, src/Salon.Host/**, src/Salon.UI/**, src/Salon.Tools.Mcp/**, src/Salon.Mock/**, src/Salon.Cli/**, src/Salon.Eval/**, tests/**, docs/salon/manual/page.md, docs/salon/manual/server.md, docs/salon/manual/evals.md, docs/salon/styles/layout.md, docs/salon/concepts/SAL-CN-10-gate.md
+Territory: src/Salon.Core/**, src/Salon.Engine/**, src/Salon.Host/**, src/Salon.UI/**, src/Salon.Tools.Mcp/**, src/Salon.Mock/**, src/Salon.Cli/**, src/Salon.Eval/**, tests/**, docs/salon/manual/page.md, docs/salon/manual/server.md, docs/salon/manual/evals.md, docs/salon/styles/layout.md, docs/salon/concepts/SAL-CN-10-gate.md, docs/salon/concepts/SAL-CN-16-reference.md, docs/salon/README.md
 
 Second plan of [Deciding with the Desk](../desk-design.md), "Follow a claim to its evidence",
 extending SAL-PL-56. At a waiting gate the person reads a quoted account that says "the checks
@@ -45,6 +45,8 @@ by Tab alone unverified.
 - `QuoteReference`, `GateQuote`, `GateQuoted` and `QuoteSources` (Core) name and resolve one
   quotation. `GateSources` and `DeskQuestions` (Engine) check the checkout under the repository
   key, at sending and at reading.
+- A `QuoteReference` holds no identity of the plan's log, and `PlanLog` gives none. `GateQuoting`
+  writes `GateQuoted` into the repository's own plan log, with no repository key or checkout.
 - `StepSelection.Select` (Core) gives every start of one attempt with its events, calls and
   finish. `TaskArchive.Saved` and `TaskArchive.Identity` (Engine) read a task's records and tell a
   replaced log from a grown one. `salon explain` uses the first two. `StepExplanation` leaves out
@@ -61,6 +63,15 @@ by Tab alone unverified.
 
 ## Decided
 
+- **One form of reference.** The person sending the plan back (2026-12-20): "Before steps a to d,
+  settle one shared form of reference, and write it as a concept that extends SAL-CN-1. It names a
+  record as it stood: repository and checkout, the task or plan, the log's identity, the record's
+  number and any position within it. Say how it is written, how it resolves, and how it reports a
+  replaced, missing or unreadable record. Name the few kinds of link this plan records between
+  references, and their direction. QuoteReference must fit the form or be read as an older one.
+  Rework steps a to d to use it, with no reference type of their own. Plan no index: say only that
+  one could be rebuilt from the logs. Keep the person's four recorded choices." The concept is
+  [SAL-CN-16](../concepts/SAL-CN-16-reference.md).
 - **The Desk advises.** The request (2026-12-20): "The Desk advises. Nothing here answers a choice
   or decides a gate. Reading the evidence and deciding still work when the Desk is busy or paused."
 - **Choice 147 of SAL-TK-634: Where the reply is read.** Option a (cowtrix, 2026-12-20): "Mend it in
@@ -83,15 +94,20 @@ by Tab alone unverified.
 ## The author's choices
 
 - **Where a quotation leads.** Only an `account of` quotation leads to attempts. salon keeps, with
-  each account it quotes, the task, step, attempt and the number of the `StepFinished` it took the
-  words from. An older record has none: salon then names an attempt only where exactly one finish
-  of the step's tasks holds the recorded words, and says it matched them by their words. A step
-  built by several tasks gives one entry for each. A file passage, added lines, a manual or a
-  concept has no attempt: salon says so and offers no link.
-- **A new field is needed.** The gap is above: the words alone can belong to two attempts. The
-  field is optional, so older logs read as before.
-- **Which attempt and start.** A reference holds the repository key and checkout, the task, the
-  task log's identity, the step and the `Seq` of the `StepStarted`. All are existing identifiers.
+  each account it quotes, a reference (SAL-CN-16) to the `StepFinished` it took the words from.
+  The step and attempt are read from that record. An older quotation has none: salon then names an
+  attempt only where exactly one finish of the step's tasks holds the recorded words, and says it
+  matched them by their words. A step built by several tasks gives one reference for each. A file
+  passage, added lines, a manual or a concept has no attempt: salon says so and offers no link.
+- **What is new in the records.** The words alone can belong to two attempts, so a quotation
+  keeps where each account came from. A quotation reference also gains the plan log's identity.
+  Both fields are optional, so older logs read as before.
+- **Which attempt and start.** A start is the reference to its `StepStarted`. The form's parts are
+  existing identifiers: the repository key, `GateSources.CheckoutOf`, the plan's address or task's
+  id, the first-line hash of `TaskArchive.Identity`, and `Seq`.
+- **The form's choices.** The repository's own logs leave out repository key and checkout, since
+  the engine writes them knowing neither and a moved repository would make both stale. Text cites a
+  record as `SAL-TK-632#41`. The concept holds both rules.
 - **Which check and review belong to an attempt.** Those of check and review steps started after
   the attempt finished and before the next start of an author step. Each is shown with the commit
   it began from, and marked where that differs from the attempt's commit. A check or review of an
@@ -122,23 +138,32 @@ by Tab alone unverified.
 
 ## Steps
 
-- [ ] [[a]] **Keep where an account came from.** `GateQuoting` in `src/Salon.Engine` records with
-  each `account of` quotation the task, task log's identity, step, attempt and `StepFinished`
-  number of every account quoted, as an optional field of the quotation in `GateQuoted`
-  (`src/Salon.Core`). Core defines the resolver that the later steps use: a recorded origin, or for
-  an older record the one finish of the step's tasks whose recorded words match, marked as matched
-  by words; a cut passage is matched by its start. The resolver gives no attempt where two finishes
-  match or none does, for another kind of quotation, or where the recorded log was replaced or
-  cannot be read, and says which. A question about a quotation tells the Desk the origins, or why
-  there are none (`QuoteSources.Evidence` and its template). Tests: two attempts with the same
-  words, a step built by two tasks, an older log with no field, a replaced task log, and a later
-  attempt made after the quotation. Update `docs/salon/concepts/SAL-CN-10-gate.md` and "A question
-  about a quoted passage" in `docs/salon/manual/server.md`, which says what the Desk is given.
+- [ ] [[a]] {large} **Record references and account origins.** `src/Salon.Core` defines the one
+  reference of `docs/salon/concepts/SAL-CN-16-reference.md` and its reading from values, and
+  `src/Salon.Engine` reads a task's or plan's log for a reference, checking repository and checkout
+  as `GateSources` does. `PlanLog` gives its identity as `TaskArchive.Identity` does. A new
+  `QuoteReference` carries the plan log's identity, an older one is still read, and a replaced plan
+  log is refused in words apart from those for a landing quoted again. `GateQuoting` records, as an
+  optional field of each `account of` quotation in `GateQuoted`, a reference to the `StepFinished`
+  of every account quoted. Core also gives the origins of a quotation: the recorded references, or
+  for an older quotation the one finish of the step's tasks whose recorded words match, marked as
+  matched by words; a cut passage is matched by its start. No origin is given where two finishes
+  match or none does, for another kind of quotation, or where a reference does not resolve, and the
+  answer says which. A question about a quotation tells the Desk the origins, or why there are none
+  (`QuoteSources.Evidence` and its template). The step changes `src/Salon.Core`,
+  `src/Salon.Engine`, `src/Salon.Host` and `src/Salon.Mock`. Tests: a replaced, missing and unreadable record each
+  reported as such, an older quotation reference still read, two attempts with the same words, a
+  step built by two tasks, an older plan log with no origins, and a later attempt made after the
+  quotation. Update `docs/salon/concepts/SAL-CN-10-gate.md`, "A question about a quoted passage" in
+  `docs/salon/manual/server.md`, which says what the Desk is given, and
+  `docs/salon/concepts/SAL-CN-16-reference.md`, whose "Not built yet" line goes. Add SAL-CN-16 to
+  the table of `docs/salon/README.md`.
 - [ ] [[b]] {after a; large} **The step_evidence tool.** The Desk gets `step_evidence`, taking a
   task, a step and optionally an attempt and a part, in `src/Salon.Core/Desk.cs`, `DeskRoom`,
   `McpToolServer`, the Desk's standing text and `ProbeTools.Reading`. Core holds the evidence
   reader, built on `StepSelection` as `salon explain` is, and `src/Salon.Cli` output does not
-  change. The answer names every start under the attempt by its `StepStarted` number, and keeps
+  change. The reader reads the task's log with the reading `SAL-PL-57a` defines. The answer cites
+  every start under the attempt by its `StepStarted` record, as `SAL-CN-16` cites one, and keeps
   apart check results (passes, failures and skips), reviewers' verdicts and findings, author's
   claims and recorded tool use, as under "The author's choices". The answer holds nothing that
   "The author's choices" leaves out. Each part holds at most 12,000 characters and says how many
@@ -152,12 +177,14 @@ by Tab alone unverified.
   part. Update `docs/salon/manual/server.md`, and add `step_evidence` to the list of tools that are
   not scored under "Commands" in `docs/salon/manual/evals.md`.
 - [ ] [[c]] {after b; large} **Open the evidence from the reply.** salon records in the Desk's
-  conversation log which starts `step_evidence` gave during a turn, as references of repository
-  key, checkout, task, log identity, step and `StepStarted` number. The reply shows a button for
-  each, made from the record and never from the reply's words. The button opens the evidence in the
+  conversation log which starts `step_evidence` gave during a turn, as the `shown` link of
+  `SAL-CN-16`: a full reference, of the form `SAL-PL-57a` defines, to each `StepStarted`. The step
+  adds no reference type. The reply shows a button for each, made from the record and never from
+  the reply's words. The button opens the evidence in the
   page's reading dialog, drawn from the reader of `SAL-PL-57b`, and closing returns focus to the
-  button. The dialog, which `SAL-PL-57d` uses, says when the log was replaced or cannot be read,
-  and shows no other attempt in place of the one named. A session that was given evidence is marked
+  button. The dialog, which `SAL-PL-57d` uses, says when the record is replaced, missing or
+  unreadable, or the key names another checkout, and shows no other attempt in place of the one
+  named. A session that was given evidence is marked
   with its checkout, as a session told of a quoted passage is, so another checkout holding the key
   sees neither the replies, proposals, forks nor evidence. The step changes `src/Salon.Core`,
   `src/Salon.Engine`, `src/Salon.Host` and `src/Salon.UI`. Tests: the links after a restart and
@@ -168,8 +195,9 @@ by Tab alone unverified.
 - [ ] [[d]] {after c; small} **Evidence beside an account quotation.** An `account of` quotation of a
   waiting landing gets an "Evidence" button in the right-hand column, on the plan and on the gate's
   step (`GateQuoteList`, `src/Salon.Host`). The button opens the dialog of `SAL-PL-57c` on the
-  origins the resolver of `SAL-PL-57a` gives, one for each task, with no agent turn and no change
-  of selection. A quotation of another kind has no button. Where no attempt can be told, the dialog
+  origin references `SAL-PL-57a` gives, one for each task, each shown as the attempt that its
+  `StepFinished` ended, with no agent turn and no change of selection. The step adds no reference
+  type. A quotation of another kind has no button. Where no attempt can be told, the dialog
   says why. Tests: a paused Desk, a read-only server and a step built by two tasks. Keep "What the
   person reads or starts stays on the page" in `docs/salon/styles/layout.md`. Update that file and
   `docs/salon/manual/page.md`.
