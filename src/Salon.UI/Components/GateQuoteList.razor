@@ -50,10 +50,24 @@
             <p class="muted">Cut: @quote.Left.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) more characters</p>
         }
 
-        @if (quote.Found && Reference?.Invoke(index) is { } about)
+        @if (quote.Found)
         {
             var source = named[index];
-            <button type="button" class="ask-desk" data-ask="@QuestionDraft.Control(about)" aria-label="Ask Desk about @source" @onclick="() => OnAsk?.Invoke(about, source)">Ask Desk</button>
+            var about = Reference?.Invoke(index);
+            var evidence = row.Step is null ? null : Evidence;
+            if (about is not null || evidence is not null)
+            {
+                <div class="quote-acts">
+                    @if (about is not null)
+                    {
+                        <button type="button" class="ask-desk" data-ask="@QuestionDraft.Control(about)" aria-label="Ask Desk about @source" @onclick="() => OnAsk?.Invoke(about, source)">Ask Desk</button>
+                    }
+                    @if (evidence is not null)
+                    {
+                        <Salon.UI.World.QuoteEvidenceView Subject="@source" Read="() => evidence(index)" />
+                    }
+                </div>
+            }
         }
     </div>
 }
@@ -79,6 +93,10 @@
 
     [Parameter]
     public Action<QuoteReference, string>? OnAsk { get; set; }
+
+    /// <summary>Reads where the account at a place in <see cref="Quotes"/> came from; null where no evidence is offered.</summary>
+    [Parameter]
+    public Func<int, QuoteEvidence?>? Evidence { get; set; }
 
     private QuoteRow Row(GateQuote quote)
     {

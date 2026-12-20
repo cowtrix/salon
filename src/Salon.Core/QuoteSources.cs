@@ -165,25 +165,32 @@ public static class QuoteSources
 
         foreach (var lost in origins.Lost)
         {
-            yield return $"- Origin unknown: salon recorded {lost.Citation}, but " + lost.Why switch
-            {
-                ReferenceReport.Unreadable => "that task's log cannot be read.",
-                ReferenceReport.Replaced => "that task's log was replaced since.",
-                _ => "that record is not there.",
-            };
+            yield return "- Origin unknown: " + LostWhy(lost);
         }
 
         if (origins.Why is { } why)
         {
-            yield return "- Origin: none. " + why switch
-            {
-                NoOrigin.NotAnAccount => "This passage is not an account, so it has no attempt.",
-                NoOrigin.NoMatch => "Salon did not record it, and no attempt's closing words match this passage.",
-                NoOrigin.SeveralMatches => "Salon did not record it, and more than one attempt's closing words match this passage.",
-                _ => "Salon did not record it, and a task's log that it would be found in cannot be read.",
-            };
+            yield return "- Origin: none. " + NoneWhy(why);
         }
     }
+
+    /// <summary>Why a recorded origin does not resolve, in words the page and a Desk are given.</summary>
+    public static string LostWhy(LostOrigin lost) => $"salon recorded {lost.Citation}, but " + lost.Why switch
+    {
+        ReferenceReport.Unreadable => "that task's log cannot be read.",
+        ReferenceReport.Replaced => "that task's log was replaced since.",
+        _ => "that record is not there.",
+    };
+
+    /// <summary>Why a quotation has no origin, in words the page and a Desk are given.</summary>
+    public static string NoneWhy(NoOrigin why) => why switch
+    {
+        NoOrigin.NotAnAccount => "This passage is not an account, so it has no attempt.",
+        NoOrigin.NoMatch => "Salon did not record it, and no attempt's closing words match this passage.",
+        NoOrigin.SeveralMatches => "Salon did not record it, and more than one attempt's closing words match this passage.",
+        NoOrigin.Missing => "Salon did not record it, and a task's log that it would be found in is missing.",
+        _ => "Salon did not record it, and a task's log that it would be found in cannot be read.",
+    };
 
     /// <summary>Why a question is not sent, in words the page shows.</summary>
     public static string NotSent(QuoteRefusal why) => "Not sent. " + why switch

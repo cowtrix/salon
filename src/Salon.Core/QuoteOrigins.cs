@@ -28,6 +28,9 @@ public enum NoOrigin
 
     /// <summary>No reference was recorded, and a log it would be looked for in cannot be read.</summary>
     Unreadable,
+
+    /// <summary>No reference was recorded, and a task it would be looked for in has no log.</summary>
+    Missing,
 }
 
 /// <summary>Where a quotation came from: what resolved, what was recorded and does not, or why there is nothing.</summary>
@@ -84,10 +87,15 @@ public sealed record QuoteOrigins(IReadOnlyList<QuoteOrigin> Found, IReadOnlyLis
 
     private static QuoteOrigins Matched(GateQuote quote, IReadOnlyList<OriginLog> logs, string repository, string checkout)
     {
-        // A log that cannot be read may hold a second finish with these words.
-        if (logs.Any(l => l.Unreadable || l.Authors is null || l.Identity.Length == 0))
+        // A log that cannot be read, or that is gone, may hold a second finish with these words.
+        if (logs.Any(l => l.Unreadable || (l.Identity.Length > 0 && l.Authors is null)))
         {
             return None(NoOrigin.Unreadable);
+        }
+
+        if (logs.Any(l => l.Identity.Length == 0))
+        {
+            return None(NoOrigin.Missing);
         }
 
         var matches = logs

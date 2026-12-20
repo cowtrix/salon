@@ -342,6 +342,141 @@ public sealed class GateSourceTests
         Assert.Equal(report, Assert.Single(origins.Lost).Why);
     }
 
+    private static QuoteEvidence Evidence(SimulatedTestRepo repo) =>
+        new EvidenceReader(new Listed(repo.Root), repo.Source).Read(Reference(repo));
+
+    [Theory]
+    [InlineData("gone", NoOrigin.Missing)]
+    [InlineData("log", NoOrigin.Unreadable)]
+    [InlineData("workflow", NoOrigin.Unreadable)]
+    public async Task A_log_that_is_missing_or_cannot_be_read_leaves_a_match_by_words_with_no_origin(string broken, NoOrigin why)
+    {
+        using var repo = await Accounted();
+        Older(repo, "Built.");
+        Assert.Single(Origins(repo).Found);
+        var log = TaskLog(repo).Path;
+
+        if (broken == "gone")
+        {
+            File.Delete(log);
+        }
+        else if (broken == "log")
+        {
+            File.AppendAllText(log, "{}\n");
+        }
+        else
+        {
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(log)!, "workflow.json"), "no workflow");
+        }
+
+        Assert.Equal(why, Origins(repo).Why);
+        var shown = Evidence(repo);
+        Assert.Empty(shown.Origins);
+        Assert.Equal(QuoteSources.NoneWhy(why), shown.Why);
+        Assert.NotEqual(QuoteSources.NoneWhy(NoOrigin.Missing), QuoteSources.NoneWhy(NoOrigin.Unreadable));
+    }
+
+    [Fact]
+    public async Task An_older_quotation_of_a_step_of_another_plan_is_matched_to_its_task()
+    {
+        const string Other = "docs/salon/plans/TST-PL-2-another.md";
+        using var repo = await Accounted();
+        repo.Write(Other, "# Another\n\n- [ ] [[a]] One.\n- [ ] [[g]] {after a; gate} Land.\n");
+        repo.CommitPath(Other, "Another plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 2), 1000, ["src/**"], TimeProvider.System);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing with { Result = "Built elsewhere." })))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "elsewhere", Steps = ["TST-PL-2a"] });
+
+        Record(repo, new GateQuoted { Gate = "b", Commit = Tip(repo), Quotes = [new("account of TST-PL-2a", "Built elsewhere.", true)] });
+
+        var origin = Assert.Single(Origins(repo).Found);
+        Assert.Equal(("elsewhere", true), (origin.Finished.Holder, origin.ByWords));
+    }
+
+    [Fact]
+    public async Task An_attempt_started_twice_opens_on_the_start_that_its_finish_ended()
+    {
+        using var repo = await Accounted();
+        var reader = new EvidenceReader(new Listed(repo.Root), repo.Source);
+        var finish = Finish(repo);
+        var origin = Assert.Single(Origins(repo).Found);
+        var first = Assert.Single(Evidence(repo).Origins).Read.Start!;
+        var seq = TaskLog(repo).ReadAll()[^1].Seq;
+
+        TaskLog(repo).Append(new StepStarted { StepId = finish.StepId, Attempt = finish.Attempt, BaseCommit = "another", Seq = seq + 1 });
+        TaskLog(repo).Append(finish with { Seq = seq + 2, Result = "Built again." });
+
+        // The quotation was taken from the first finish, whatever was started after it.
+        Assert.Equal(first.Seq, Assert.Single(Evidence(repo).Origins).Read.Start!.Seq);
+        Assert.Equal(seq + 1, reader.ReadFinished(origin.Finished with { Record = seq + 2 }).Start!.Seq);
+    }
+
+    [Fact]
+    public async Task A_step_built_by_two_tasks_shows_both_and_one_that_is_lost_beside_the_one_found()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n  - [ ] [[a.1]] Half.\n  - [ ] [[a.2]] Rest.\n"
+            + $"- [ ] [[b]] {{after a; gate}} Land.\n  - Read: {Account}\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
+        foreach (var (task, step) in new[] { ("t", "TST-PL-1a.1"), ("u", "TST-PL-1a.2") })
+        {
+            var attempt = Passing with { Result = "Built." };
+            attempt.Files[$"src/{task}.md"] = task;
+            await repo.DriverWithChecks(new FakeProvider(Script(attempt)))
+                .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = task, Steps = [step] });
+        }
+
+        await Check(repo);
+
+        Assert.Equal(["t", "u"], Evidence(repo).Origins.Select(o => o.Origin.Finished.Holder).Order());
+        Assert.All(Evidence(repo).Origins, o => Assert.NotNull(o.Read.Evidence));
+
+        File.Delete(TaskLog(repo).Path);
+
+        var shown = Evidence(repo);
+        Assert.Equal("u", Assert.Single(shown.Origins).Origin.Finished.Holder);
+        Assert.Equal(ReferenceReport.Missing, Assert.Single(shown.Lost).Why);
+        Assert.Null(shown.Why);
+    }
+
+    [Fact]
+    public async Task A_change_to_where_a_quotation_was_taken_from_refreshes_the_page()
+    {
+        using var repo = await Accounted();
+        var landing = Landing(repo);
+        var quote = landing.Quotes[0];
+        var taken = quote.TakenFrom![0];
+
+        var reread = quote with { TakenFrom = [.. quote.TakenFrom] };
+        var moved = quote with { TakenFrom = [taken with { Record = taken.Record + 1 }] };
+
+        Assert.Equal(quote, reread);
+        Assert.True(landing.Same(landing with { Quotes = [reread] }));
+        Assert.False(landing.Same(landing with { Quotes = [moved] }));
+    }
+
+    private sealed class Unlisted : IRepositorySource
+    {
+        public IReadOnlyList<ListedRepository> Read() => throw new RepositoryListException("The list cannot be read.");
+    }
+
+    [Fact]
+    public async Task A_quotation_that_is_refused_says_why_and_gives_no_origin()
+    {
+        using var repo = await Accounted();
+        using var clone = new SimulatedTestRepo(beside: repo);
+        var reference = Reference(repo);
+
+        var unlisted = new EvidenceReader(new Unlisted(), repo.Source).Read(reference);
+        var cloned = new EvidenceReader(new Listed(clone.Root), repo.Source).Read(reference);
+
+        Assert.Empty(unlisted.Origins.Concat(cloned.Origins));
+        Assert.Equal(QuoteSources.NotRead(QuoteRefusal.Unreadable), unlisted.Why);
+        Assert.Equal(QuoteSources.NotRead(QuoteRefusal.OtherCheckout), cloned.Why);
+    }
+
     [Fact]
     public async Task A_reference_reports_its_first_failure_and_a_record_of_another_kind_or_place_is_missing()
     {

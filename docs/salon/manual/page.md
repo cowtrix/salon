@@ -510,7 +510,9 @@ The page reads a held snapshot, which the feed refreshes; a render does not read
 
 While a landing waits for you, you can ask the repository's Desk about one of its quotations
 without leaving it. Press "Ask Desk" beside the quotation, on the plan or on the gate's step. A
-quotation that was not found has none, nor has a landing already approved.
+quotation that was not found has none, nor has a landing already approved. An account also has
+an "Evidence" button, which opens its records without asking anyone (see "Follow a claim to its
+evidence").
 
 The bar in the header opens for your question. Beside the box it shows who gets it, the plan and
 gate, the commit and what the quotation is from. These stay as they are if you select something
@@ -571,3 +573,18 @@ repository is no longer listed, another checkout now has its key, or the task's 
 read, was replaced or no longer holds the start. No other start or attempt is put in its place.
 Closing it returns you to the button. Where another checkout takes a repository's key, the
 conversation shows none of the buttons, nor what the Desk said after it read the records.
+
+While a landing waits, each `account of` quotation that was found also has an "Evidence" button,
+on the plan and on the gate's step. It asks no agent, so it works where the repository is paused
+and on a server that only reads. It changes neither what is selected nor a draft.
+
+The dialog has a part for each attempt the account was taken from, headed by its task, step and
+attempt, so a step that two tasks built shows both. Each part shows the start that the quoted
+finish ended, as above, even where the attempt was started twice or a later attempt has run. For
+an older quotation, for which salon recorded no origin, a part says that it was matched by its
+words.
+
+A recorded origin that no longer resolves is named with its reason, beside those that do. Where
+no attempt can be told, the dialog says why: no finish holds the words, more than one does, a
+task's log that they would be looked for in is missing or cannot be read, or the quotation itself
+cannot be read.

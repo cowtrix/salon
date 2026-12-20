@@ -48,6 +48,10 @@ page.
 - The evidence a Desk read for a reply is reached from buttons on that reply, in the bar, and
   opens in the page's reading dialog, over the panel. Closing it returns to its button. The
   column draws no copy.
+- The evidence behind a quoted account is reached from an "Evidence" button beside the quotation,
+  on the plan and on the gate's step, and opens in the same dialog, a part for each attempt the
+  account was taken from. It asks no agent, so it needs no Desk and stands on a server that only
+  reads. Closing it returns to its button.
 - A task's page at full width also draws the conversation with the task's agent, in its Step
   tab, with no box to write in.
 

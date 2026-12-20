@@ -1,0 +1,52 @@
+@namespace Salon.UI.World
+@using Salon.Core
+
+@* The way from a quoted account to the attempts it was taken from, one part for each. It is read when the dialog opens
+   and dropped when it closes. *@
+<div class="evidence-source">
+    <LongText Title="Evidence" ClosedLabel="Evidence" ClosedName="@($"Evidence for {Subject}")" Text="" OnOpenChanged="Opened">
+        <Above>
+            <p class="bar-source">@Subject</p>
+            @if (_read is null)
+            {
+                <p class="banner failed" role="alert">The evidence cannot be read.</p>
+            }
+            else
+            {
+                @if (_read.Why is { } why)
+                {
+                    <p class="banner failed" role="alert">@why</p>
+                }
+                @foreach (var one in _read.Origins)
+                {
+                    var origin = one.Origin;
+                    <section class="evidence-origin evidence" @key="origin.Citation">
+                        <h3>Task @origin.Task, step <code>@origin.Step</code>, attempt @origin.Attempt</h3>
+                        @if (origin.ByWords)
+                        {
+                            <p><b>Matched by its words: salon did not record this origin.</b></p>
+                        }
+                        <EvidenceBody Read="one.Read" Headed="true" />
+                    </section>
+                }
+                @foreach (var lost in _read.Lost)
+                {
+                    <p class="banner failed" role="alert">Origin unknown: @QuoteSources.LostWhy(lost)</p>
+                }
+            }
+        </Above>
+    </LongText>
+</div>
+
+@code {
+    private QuoteEvidence? _read;
+
+    /// <summary>Which account the button is beside.</summary>
+    [Parameter, EditorRequired]
+    public string Subject { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public Func<QuoteEvidence?> Read { get; set; } = default!;
+
+    private void Opened(bool open) => _read = open ? Read() : null;
+}

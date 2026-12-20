@@ -194,7 +194,7 @@ by Tab alone unverified.
   read. Where the buttons stand follows "Where each thing is read and answered" in
   `docs/salon/styles/layout.md`; the step updates that rule, `docs/salon/manual/server.md` and, under
   a new heading `Follow a claim to its evidence`, `docs/salon/manual/page.md`.
-- [ ] [[d]] {after c; small} **Evidence beside an account quotation.** An `account of` quotation of a
+- [x] [[d]] {after c; by SAL-TK-644; small} **Evidence beside an account quotation.** An `account of` quotation of a
   waiting landing gets an "Evidence" button in the right-hand column, on the plan and on the gate's
   step (`GateQuoteList`, `src/Salon.Host`). The button opens the dialog of `SAL-PL-57c` on the
   origin references `SAL-PL-57a` gives, one for each task, each shown as the attempt that its

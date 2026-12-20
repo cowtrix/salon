@@ -31,6 +31,17 @@ internal sealed class ChattyFeed : IWorldFeed
 
     public Conversation? Conversation(string id) => Conversations.GetValueOrDefault(id);
 
+    /// <summary>What the feed answers for the origins of a quotation, and what it was asked about.</summary>
+    public QuoteEvidence? Came { get; set; }
+
+    public List<QuoteReference> Read { get; } = [];
+
+    public QuoteEvidence? Origins(QuoteReference about)
+    {
+        Read.Add(about);
+        return Came;
+    }
+
     public void Raise() => Changed?.Invoke();
 }
 

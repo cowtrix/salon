@@ -334,6 +334,12 @@ public interface IWorldFeed
     /// </summary>
     Salon.Core.StartEvidence? Evidence(string conversationId, long message, int link) => null;
 
+    /// <summary>
+    /// The attempts a quotation of a landing was taken from, with the evidence of each, read anew at each call, or why
+    /// none can be told. Null where the server cannot read it. Reading it writes nothing and gives no agent a turn.
+    /// </summary>
+    Salon.Core.QuoteEvidence? Origins(Salon.Core.QuoteReference about) => null;
+
     /// <summary>Raised on any thread after the world or a conversation changed.</summary>
     event Action? Changed;
 }

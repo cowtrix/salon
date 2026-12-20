@@ -536,6 +536,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return new MessageEvidence(line.Seq, link, task, start?.StepId, start?.Attempt, reference.Record);
     }).ToList();
 
+    public QuoteEvidence? Origins(QuoteReference about) => _tasks.Evidence.Read(about);
+
     public StartEvidence? Evidence(string conversationId, long message, int link)
     {
         // The whole conversation, so that a page left open from before is told why its evidence is refused.

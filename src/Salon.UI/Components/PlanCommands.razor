@@ -1,4 +1,5 @@
 @implements IDisposable
+@inject OptionalParts Parts
 
 @* A plan's toolbar, what the last move answered, and what the moves are about. Drawn for a step of the plan, it holds
    only what is the step's: a landing that waits there, and the step's completion. *@
@@ -113,7 +114,7 @@
 
             <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' PlanAddress="address" Steps="plan.Steps" Quotes="landing.Quotes"
                            Reference="Questions is not null && landing is { Waits: true, Approved: false } ? position => landing.ReferenceTo(repository, address, position) : null"
-                           OnAsk="(about, source) => Questions?.Ask(about, source, From)" />
+                           OnAsk="(about, source) => Questions?.Ask(about, source, From)" Evidence="EvidenceOf(landing)" />
 
             @if (landing.Findings.Count > 0)
             {
@@ -301,6 +302,17 @@
     }
 
     private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Evidence needs no Desk and no command, so it is offered wherever a landing waits.</summary>
+    private Func<int, QuoteEvidence?>? EvidenceOf(PlanLandingView landing)
+    {
+        var (repository, address) = (Plan.Repository, Plan.Plan.Address);
+        return landing.Waits && Parts.World is { } world
+            ? position => landing.ReferenceTo(repository, address, position) is { } about
+                ? world.Origins(about)
+                : new QuoteEvidence([], [], "Salon cannot name the record this quotation is from, so no attempt can be told.")
+            : null;
+    }
 
     private static string After(BranchFailure of) => of switch
     {

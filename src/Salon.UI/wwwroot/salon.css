@@ -191,10 +191,14 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-source { border-left: 3px solid var(--line); color: var(--muted); padding-left: 0.6rem; }
 .bar-question { align-self: center; flex: none; font-size: 0.8rem; }
 .ask-desk { font-size: 0.8rem; margin-top: 0.3rem; }
+.quote-acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 0.4rem; }
+.quote-acts > .evidence-source > .long-text > .long-open { font-size: 0.8rem; }
 .quote-source, .evidence-source { margin-top: 0.3rem; }
 .quote-source .long-open, .evidence-source .long-open { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: left; white-space: normal; }
 .evidence { overflow-wrap: anywhere; }
 .evidence h3 { font-size: 0.95rem; margin: 0.8rem 0 0.3rem; }
+.evidence h4 { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; }
+.evidence-origin + .evidence-origin { border-top: 1px solid var(--line); margin-top: 1rem; }
 .agent-words { border-left: 3px solid var(--line); margin: 0.3rem 0; padding-left: 0.7rem; white-space: pre-wrap; }
 .repository { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repository-list { display: grid; gap: 0.4rem; list-style: none; margin: 0 0 0.8rem; padding: 0; }

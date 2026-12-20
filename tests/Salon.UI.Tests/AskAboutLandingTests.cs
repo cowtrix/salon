@@ -120,13 +120,17 @@ public class AskAboutLandingTests : PlaneContext
         Session.Show(_world.World);
     }
 
-    private (IRenderedComponent<WorldColumn> Column, IRenderedComponent<CommandBar> Bar) Page(PlanLandingView? landing = null)
+    private (IRenderedComponent<WorldColumn> Column, IRenderedComponent<CommandBar> Bar) Page(PlanLandingView? landing = null, bool readOnly = false)
     {
         Open("quiet-task", show: false);
         Services.AddSingleton<ITaskFeed>(_feed);
         Services.AddSingleton<IWorldFeed>(_world);
         Services.AddSingleton<IPlanMoves>(new Moves());
-        WithCommands(_commands);
+        if (!readOnly)
+        {
+            WithCommands(_commands);
+        }
+
         Services.AddSingleton<IJSRuntime>(_calls);
         Show(landing ?? Landing());
         Session.Select(WorldView.PlanNodeId("r", Plan));
@@ -148,6 +152,69 @@ public class AskAboutLandingTests : PlaneContext
     private static string Subject(IRenderedComponent<CommandBar> bar) => bar.Find(".bar-subject").TextContent;
 
     private Task Select(IRenderedComponent<CommandBar> bar, string node) => bar.InvokeAsync(() => Session.Select(node));
+
+    private static readonly GateQuote[] Accounts =
+    [
+        new("account of TST-PL-1a", "Built.", true),
+        new("docs/a.md", "First.", true),
+        new("account of TST-PL-1b", "", false),
+    ];
+
+    private static IReadOnlyList<IElement> Evidence(IRenderedComponent<WorldColumn> column) => column.FindAll(".evidence-source button.long-open");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_a_found_account_has_evidence_on_the_plan_and_its_gate_also_where_the_page_only_reads(bool readOnly)
+    {
+        _world.Came = new([], [new("TST-TK-1#4", ReferenceReport.Missing)]);
+        var (column, bar) = Page(Landing(1, Accounts), readOnly);
+
+        Assert.Equal("Evidence for TST-PL-1a", Assert.Single(Evidence(column)).GetAttribute("aria-label"));
+        await column.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId("r", Plan, "d")));
+        column.Render();
+        Assert.Empty(_world.Read);
+        var selected = Session.Selected;
+
+        Evidence(column).Single().Click();
+
+        var dialog = column.Find("[role=dialog]").TextContent;
+        Assert.Contains("Origin unknown: ", dialog);
+        Assert.Contains("TST-TK-1#4", dialog);
+        column.Find("button.long-close").Click();
+        Assert.Empty(column.FindAll("[role=dialog]"));
+        Assert.Equal(new QuoteReference("r", "one", Plan, "d", "abcdef0123456789", 1, 0), Assert.Single(_world.Read));
+        Assert.Equal(selected, Session.Selected);
+        Assert.Empty(_commands.Asked);
+        Assert.Empty(_commands.Sent);
+    }
+
+    [Fact]
+    public void Opening_evidence_leaves_a_draft_and_the_selection_as_they_were()
+    {
+        _world.Came = new([], [], "No finish holds these words.");
+        var (column, bar) = Page(Landing(1, Accounts));
+        Type(bar, "for the desk");
+
+        Evidence(column).Single().Click();
+
+        Assert.Contains("No finish holds these words.", column.Find("[role=dialog]").TextContent);
+        column.Find("button.long-close").Click();
+        Assert.Equal("for the desk", Value(bar));
+        Assert.Equal(WorldView.PlanNodeId("r", Plan), Session.Selected);
+    }
+
+    [Theory]
+    [InlineData("unrecorded", "cannot name the record")]
+    [InlineData("unread", "The evidence cannot be read.")]
+    public void Where_nothing_can_be_read_the_dialog_says_so(string how, string said)
+    {
+        var (column, _) = Page(how == "unrecorded" ? Landing(1, Accounts) with { Record = null } : Landing(1, Accounts));
+
+        Evidence(column).Single().Click();
+
+        Assert.Contains(said, column.Find("[role=dialog]").TextContent);
+    }
 
     [Fact]
     public void Only_a_found_quotation_is_asked_about_and_passages_of_one_name_are_told_apart()

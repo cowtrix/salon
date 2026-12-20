@@ -5,7 +5,7 @@
 @if (ClosedLabel is not null)
 {
     <div class="long-text">
-        <button type="button" class="long-open" aria-haspopup="dialog" @ref="_opener" @onclick="OpenAsync">@ClosedLabel</button>
+        <button type="button" class="long-open" aria-haspopup="dialog" aria-label="@ClosedName" @ref="_opener" @onclick="OpenAsync">@ClosedLabel</button>
     </div>
 }
 else if (_short)
@@ -69,6 +69,10 @@ else
     /// <summary>Where given, none of the text is shown where it stands, only a button of this name that opens it.</summary>
     [Parameter]
     public string? ClosedLabel { get; set; }
+
+    /// <summary>The button's spoken name, where <see cref="ClosedLabel"/> alone does not say which it is.</summary>
+    [Parameter]
+    public string? ClosedName { get; set; }
 
     /// <summary>Told when the dialog opens and closes, so that what holds this can stay as it is meanwhile.</summary>
     [Parameter]
