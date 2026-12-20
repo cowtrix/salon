@@ -646,7 +646,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal([Opening, Opening], cut.FindAll(".first-line").Select(l => l.TextContent));
         Assert.Contains("Cut: 7 more characters", cut.Find(".plan-landing").TextContent);
 
-        cut.FindAll(".long-open")[1].Click();
+        cut.FindAll(".long-preview")[1].Click();
 
         var dialog = cut.Find("[role=dialog]");
         Assert.Equal("TST-PL-1g Plan results below the toolbar", dialog.GetAttribute("aria-label"));
@@ -665,7 +665,7 @@ public class PlanColumnTests : PlaneContext
         dialog.QuerySelector(".long-close")!.Click();
         Assert.Empty(cut.FindAll("[role=dialog]"));
 
-        cut.FindAll(".long-open")[0].Click();
+        cut.FindAll(".long-preview")[0].Click();
 
         dialog = cut.Find("[role=dialog]");
         Assert.Equal("TST-PL-1f Task facts beside the toolbar", dialog.GetAttribute("aria-label"));
@@ -688,7 +688,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["g · Plan results below the toolbar", "docs/a.md, \"Why\"", "TST-PL-1z", "TST-PL-2f", "added lines holding words"],
             cut.FindAll(".gate-quote .quote-source").Select(r => r.TextContent.Trim()));
 
-        cut.FindAll(".long-open")[2].Click();
+        cut.FindAll(".long-preview")[2].Click();
 
         Assert.Equal("TST-PL-1z", cut.Find("[role=dialog]").GetAttribute("aria-label"));
         cut.Find("[role=dialog]").QuerySelector(".long-close")!.Click();
