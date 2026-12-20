@@ -1464,6 +1464,16 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public void Without_a_desks_folder_the_origins_of_a_quotation_are_still_read()
+    {
+        var (tasks, _, key) = Feed();
+
+        var read = HostApp.TasksOnly(tasks).Origins(new QuoteReference(key, "checkout", new Address("TST", "PL", 1), "a", "abc", 1, 0));
+
+        Assert.NotNull(read);
+    }
+
+    [Fact]
     public void Without_a_desks_folder_the_world_is_as_before_and_no_desk_may_be_talked_to()
     {
         var (tasks, _, key) = Feed();

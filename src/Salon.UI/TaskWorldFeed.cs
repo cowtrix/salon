@@ -32,6 +32,11 @@ public sealed class TaskWorldFeed(ITaskFeed feed) : IWorldFeed
         }
     }
 
+    /// <summary>How a quotation's origins are read; null where the host reads none.</summary>
+    public Func<QuoteReference, QuoteEvidence?>? ReadOrigins { get; init; }
+
+    public QuoteEvidence? Origins(QuoteReference about) => ReadOrigins?.Invoke(about);
+
     public string? Notice => null;
 
     public DeskDetail? Desk(string nodeId) => null;

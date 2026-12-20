@@ -125,9 +125,10 @@ public class AskAboutLandingTests : PlaneContext
         Open("quiet-task", show: false);
         Services.AddSingleton<ITaskFeed>(_feed);
         Services.AddSingleton<IWorldFeed>(_world);
-        Services.AddSingleton<IPlanMoves>(new Moves());
+        // A server takes both or neither.
         if (!readOnly)
         {
+            Services.AddSingleton<IPlanMoves>(new Moves());
             WithCommands(_commands);
         }
 
@@ -187,6 +188,22 @@ public class AskAboutLandingTests : PlaneContext
         Assert.Equal(selected, Session.Selected);
         Assert.Empty(_commands.Asked);
         Assert.Empty(_commands.Sent);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_origin_matched_by_its_words_says_that_salon_did_not_record_it(bool byWords)
+    {
+        var origin = new QuoteOrigin(new RecordReference(null, null, "TST-TK-1", "log", 4), "TST-TK-1", "implement", 2, byWords);
+        _world.Came = new([new(origin, new StartEvidence(null, null, ReferenceReport.Missing))], []);
+        var (column, _) = Page(Landing(1, Accounts));
+
+        Evidence(column).Single().Click();
+
+        var dialog = column.Find("[role=dialog]").TextContent;
+        Assert.Contains("TST-TK-1, step implement, attempt 2", dialog);
+        Assert.Equal(byWords, dialog.Contains("Matched by its words: salon did not record this origin."));
     }
 
     [Fact]

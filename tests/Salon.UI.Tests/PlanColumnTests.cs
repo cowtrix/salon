@@ -1330,6 +1330,8 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(false, Running() with { Landing = Waiting, Change = Change });
 
         Assert.Contains("TST-PL-1", cut.Find(".column-head").TextContent);
-        Assert.Empty(cut.FindAll(".plan-moves"));
+        Assert.Empty(cut.FindAll(".plan-change"));
+        Assert.Empty(cut.FindAll(".plan-moves button:not(.long-open)"));
+        Assert.Single(cut.FindAll(".plan-landing"));
     }
 }

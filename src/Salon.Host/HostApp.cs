@@ -116,7 +116,7 @@ public static class HostApp
         services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
         if (!desk)
         {
-            services.AddSingleton<IWorldFeed>(provider => new TaskWorldFeed(provider.GetRequiredService<FolderTaskFeed>()));
+            services.AddSingleton<IWorldFeed>(provider => TasksOnly(provider.GetRequiredService<FolderTaskFeed>()));
         }
         else
         {
@@ -205,6 +205,9 @@ public static class HostApp
                 : new NoPlanMoves());
         }
     }
+
+    /// <summary>The world of a server with no Desk: evidence needs none, so it reads the origins of a quotation all the same.</summary>
+    internal static TaskWorldFeed TasksOnly(FolderTaskFeed tasks) => new(tasks) { ReadOrigins = about => tasks.Evidence.Read(about) };
 
     private static void AddHeld<T>(IServiceCollection services, Func<IServiceProvider, T> make)
         where T : HeldFeed
