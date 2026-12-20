@@ -27,8 +27,9 @@ by Tab alone unverified.
   of several tasks and attempts the account came from, it must guess.
 - `task_status` with a step (`Desk.StepStatus`) gives each attempt's closing words, failed,
   skipped and slow checks and a gate decision. It names no check that passed, no recorded use of a
-  tool and no author's report finding. `TaskView` holds one attempt for each number, so two starts
-  under one number are not told apart.
+  tool and no author's report finding. `TaskView` keeps two starts under one number apart, and
+  `task_status` prints both, but labels both with the same attempt number and gives no
+  `StepStarted` number, so a start cannot be named or referred to.
 - Nothing says which revision a check or review saw.
 - The Desk's file tools are `Read`, `Glob` and `Grep` over the checkout
   (`ClaudeCommand.ConversationTools`). They can open a task's `events.jsonl`, whole, with
@@ -54,7 +55,9 @@ by Tab alone unverified.
 - The page opens a recorded quotation in a reading dialog over the bar and returns focus on close.
   A conversation and the proposals made in a session told of a passage are withheld from another
   checkout that takes the key (SAL-PL-56b and SAL-PL-56g).
-- Desk eval cases score only which tool is called (`src/Salon.Eval/Cases/README.md`).
+- Desk eval cases judge which tool is called and, by `expect.says` with `expect.call`, what the
+  call was given (`Expectation` and `ProbeRunner.Judge`, `src/Salon.Eval/Cases/README.md`).
+  Nothing judges the words of the reply.
 
 ## Decided
 
@@ -129,7 +132,8 @@ by Tab alone unverified.
   cannot be read, and says which. A question about a quotation tells the Desk the origins, or why
   there are none (`QuoteSources.Evidence` and its template). Tests: two attempts with the same
   words, a step built by two tasks, an older log with no field, a replaced task log, and a later
-  attempt made after the quotation. Update `docs/salon/concepts/SAL-CN-10-gate.md`.
+  attempt made after the quotation. Update `docs/salon/concepts/SAL-CN-10-gate.md` and "A question
+  about a quoted passage" in `docs/salon/manual/server.md`, which says what the Desk is given.
 - [ ] [[b]] {after a; large} **The step_evidence tool.** The Desk gets `step_evidence`, taking a
   task, a step and optionally an attempt and a part, in `src/Salon.Core/Desk.cs`, `DeskRoom`,
   `McpToolServer`, the Desk's standing text and `ProbeTools.Reading`. Core holds the evidence
@@ -145,7 +149,8 @@ by Tab alone unverified.
   claim that nothing checked; an interrupted attempt with two starts; a review of an earlier
   attempt never offered for a later one; a check begun from another commit marked; a secret put in
   a call's arguments and a check's output absent from every part; and an answer longer than one
-  part. Update `docs/salon/manual/server.md`.
+  part. Update `docs/salon/manual/server.md`, and add `step_evidence` to the list of tools that are
+  not scored under "Commands" in `docs/salon/manual/evals.md`.
 - [ ] [[c]] {after b; large} **Open the evidence from the reply.** salon records in the Desk's
   conversation log which starts `step_evidence` gave during a turn, as references of repository
   key, checkout, task, log identity, step and `StepStarted` number. The reply shows a button for
@@ -154,7 +159,7 @@ by Tab alone unverified.
   button. The dialog, which `SAL-PL-57d` uses, says when the log was replaced or cannot be read,
   and shows no other attempt in place of the one named. A session that was given evidence is marked
   with its checkout, as a session told of a quoted passage is, so another checkout holding the key
-  sees neither the replies, proposals, forks nor evidence. Changes `src/Salon.Core`,
+  sees neither the replies, proposals, forks nor evidence. The step changes `src/Salon.Core`,
   `src/Salon.Engine`, `src/Salon.Host` and `src/Salon.UI`. Tests: the links after a restart and
   after a further attempt, a key reused by a clone, and a reply whose words name a task it never
   read. Where the buttons stand follows "Where each thing is read and answered" in
@@ -165,8 +170,8 @@ by Tab alone unverified.
   step (`GateQuoteList`, `src/Salon.Host`). The button opens the dialog of `SAL-PL-57c` on the
   origins the resolver of `SAL-PL-57a` gives, one for each task, with no agent turn and no change
   of selection. A quotation of another kind has no button. Where no attempt can be told, the dialog
-  says why. Tests: a paused Desk, a read-only server and a step built by two tasks. Keeps "What the
-  person reads or starts stays on the page" in `docs/salon/styles/layout.md`; updates that file and
+  says why. Tests: a paused Desk, a read-only server and a step built by two tasks. Keep "What the
+  person reads or starts stays on the page" in `docs/salon/styles/layout.md`. Update that file and
   `docs/salon/manual/page.md`.
 - [ ] [[e]] {after d} **Keep the landing beside the reply.** After a question about a
   quotation is sent, the selection stays and the command bar's panel is open on the repository's
@@ -175,15 +180,16 @@ by Tab alone unverified.
   selection turns the bar back too. A line typed while the bar is held on the Desk goes to the
   Desk. An ordinary draft written before is not in that box, and is there again when the bar turns
   back. At 640 pixels and below, the panel stays open after Send and closing the panel shows the
-  landing. A send that is refused behaves as today. Changes `src/Salon.UI` and `src/Salon.Mock`.
-  Tests through the shared interaction: the selection and both drafts after Send, the way back, and
-  a line sent while held. Follows "The command bar" and "Width" in `docs/salon/styles/layout.md`,
-  and changes "The command bar" there to say when the bar is held on the Desk. Updates
-  `docs/salon/manual/page.md`, "Ask about a landing".
+  landing. A send that is refused behaves as today. The step changes `src/Salon.UI` and
+  `src/Salon.Mock`. Tests through the shared interaction: the selection and both drafts after Send,
+  the way back, and a line sent while held. Follow "The command bar" and "Width" in
+  `docs/salon/styles/layout.md`, and change "The command bar" there to say when the bar is held on
+  the Desk. Update `docs/salon/manual/page.md`, "Ask about a landing".
 - [ ] [[f]] {after b} **Eval cases that check the reply's words.** A Desk eval case can say words
   that the reply must hold and words that the reply must not hold, and can give a question about a
   quotation as salon words one, in `src/Salon.Eval`. The probe judges those words on the Desk's
-  reply as well as the calls. Add small cases: a passing check with an untried keyboard, where the
+  reply as well as the calls. The words for the reply are expectations of their own, with names
+  apart from `expect.says`, which stays about what a call was given. Add small cases: a passing check with an untried keyboard, where the
   reply says unverified; a claim the records bear out; missing evidence; and a review of an earlier
   attempt only. First-tier tests in `tests/Salon.Eval.Tests` catch a case that passes although a
   required word is absent or a refused word is there; the tests spend nothing. Update
