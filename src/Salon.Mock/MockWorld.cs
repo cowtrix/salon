@@ -680,6 +680,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return source;
     }
 
+    private readonly Dictionary<(string Conversation, long Message, int Link), StartEvidence> _evidenceRead = [];
+
+    private readonly Dictionary<(string Repository, Address Plan, int Position), QuoteEvidence> _origins = [];
+
+    public StartEvidence? Evidence(string conversationId, long message, int link) =>
+        _evidenceRead.GetValueOrDefault((conversationId, message, link));
+
+    public QuoteEvidence? Origins(QuoteReference about) =>
+        _origins.GetValueOrDefault((about.Repository, about.Plan, about.Position));
+
+    /// <summary>What the landing's quotation at a place was taken from, as its "Evidence" button opens it.</summary>
+    internal void TakenFrom(QuoteReference about, QuoteEvidence read) => _origins[(about.Repository, about.Plan, about.Position)] = read;
+
     public QuoteResolution? Source(string conversationId, long question)
     {
         lock (_gate)
@@ -1094,9 +1107,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null)
+    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null)
     {
-        Append(id, $"m{Items(id).Count + 1}", new WorldMessage(from, text, Now, mine, report) { Sources = sources }, null);
+        var number = Items(id).Count + 1;
+        var links = evidence?.Select((read, link) =>
+        {
+            _evidenceRead[(id, number, link)] = read;
+            return new MessageEvidence(number, link, read.Evidence!.Task, read.Evidence.Step, read.Evidence.Attempt, read.Start!.Seq);
+        }).ToList();
+        Append(id, $"m{number}", new WorldMessage(from, text, Now, mine, report) { Sources = sources, Evidence = links }, null);
 
         // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
         if (!mine)

@@ -72,7 +72,7 @@
                 <b>@(review.Passed switch { true => "Passed", false => "Failed", _ => "No verdict is recorded" })</b>
                 @if (review.Finished is { } record)
                 {
-                    <span>(record @evidence.Cite(record))</span>
+                    <span> (record @evidence.Cite(record))</span>
                 }
             </p>
             @Findings(review.Findings)

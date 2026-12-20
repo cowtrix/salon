@@ -224,7 +224,7 @@ by Tab alone unverified.
   attempt only. First-tier tests in `tests/Salon.Eval.Tests` catch a case that passes although a
   required word is absent or a refused word is there; the tests spend nothing. Update
   `docs/salon/manual/evals.md` and `src/Salon.Eval/Cases/README.md`.
-- [ ] [[g]] {after e, f} **Walk from a claim to its evidence.** Extend a mock scene in
+- [x] [[g]] {after e, f; by SAL-TK-646} **Walk from a claim to its evidence.** Extend a mock scene in
   `src/Salon.Mock` with an account that claims the checks passed and the keyboard was tried, and
   with evidence that bears out only the first. Walk asking, reading the reply, opening the evidence
   and returning, in the plane and the list, at desktop width and below 640 pixels, and by keyboard.

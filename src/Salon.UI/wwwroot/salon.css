@@ -1018,6 +1018,8 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .conversation .said time { font-size: 0.75rem; }
 .conversation .said p { margin: 0.15rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .conversation .said .markdown p { white-space: normal; }
+/* The evidence dialog is drawn inside the reply that holds its button, and its markup is not a person's words. */
+.conversation .said .evidence p { white-space: normal; }
 .conversation .said .markdown p.plain, .markdown p.plain { white-space: pre-wrap; }
 .markdown > :first-child { margin-top: 0.15rem; }
 .markdown p, .markdown ul, .markdown ol, .markdown pre { margin: 0.45rem 0 0; overflow-wrap: anywhere; }
