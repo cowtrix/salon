@@ -1,0 +1,213 @@
+@namespace Salon.UI.World
+@using Salon.Core
+
+@* The way to the evidence of one recorded start, whatever holds the reference. It is read when the dialog opens and
+   dropped when it closes. Agents' words are drawn as plain text, never as markup. *@
+<div class="evidence-source">
+    <LongText Title="Evidence" ClosedLabel="@Label" Text="" OnOpenChanged="Opened">
+        <Above>
+            <p class="bar-source">@Label</p>
+            @if (_read is { Evidence: { } evidence, Start: { } start })
+            {
+                var doubts = evidence.Doubts.Concat(start.Doubts).ToList();
+                <div class="evidence">
+                    <p>Task @evidence.Task, step <code>@evidence.Step</code>@(evidence.Attempt is { } attempt ? $", attempt {attempt}" : "")</p>
+                    <p>Start @evidence.Cite(start.Seq): began from commit <code>@AttemptEvidenceText.Short(start.BaseCommit)</code>; @AttemptEvidenceText.Ended(evidence, start).</p>
+                    @if (doubts.Count > 0)
+                    {
+                        <h3>Unknown or in conflict</h3>
+                        <ul>
+                            @foreach (var doubt in doubts)
+                            {
+                                <li>@doubt</li>
+                            }
+                        </ul>
+                    }
+
+                    <h3>Check results</h3>
+                    <p class="muted">Salon ran these. A task's checks tell nothing of the commit a landing makes. A pass does not show what was tried.</p>
+                    @if (start.Checks.Count == 0)
+                    {
+                        <p>@AttemptEvidenceText.None(evidence, start, "check")</p>
+                    }
+                    @foreach (var run in start.Checks)
+                    {
+                        <p>
+                            Step <code>@run.Step</code>, attempt @run.Attempt, start @evidence.Cite(run.Seq), begun from commit <code>@AttemptEvidenceText.Short(run.BaseCommit)</code>
+                            @Matched(run.Commit)@(run.End is null ? " No end is recorded." : "")
+                        </p>
+                        <ul>
+                            @foreach (var check in run.Checks)
+                            {
+                                <li>
+                                    <code>@check.Name</code>: @AttemptEvidenceText.Result(check)
+                                    @if (check.Report is { } report)
+                                    {
+                                        <span>; report@(check.Rerun is null ? "" : check.ReportOfFirstRun ? " of the first run" : " of the second run"): @report</span>
+                                    }
+                                    (record @evidence.Cite(check.Seq))
+                                </li>
+                            }
+                            @foreach (var name in run.NotRecorded)
+                            {
+                                <li><code>@name</code>: no result is recorded, so it is not known to pass or to fail.</li>
+                            }
+                            @if (run.Checks.Count == 0 && run.NotRecorded.Count == 0)
+                            {
+                                <li>No result is recorded.</li>
+                            }
+                        </ul>
+                    }
+
+                    <h3>Reviewers' verdicts</h3>
+                    <p class="muted">Another agent's judgement.</p>
+                    @if (start.Reviews.Count == 0)
+                    {
+                        <p>@AttemptEvidenceText.None(evidence, start, "review")</p>
+                    }
+                    @foreach (var review in start.Reviews)
+                    {
+                        <p>
+                            Step <code>@review.Step</code>, attempt @review.Attempt, start @evidence.Cite(review.Seq), begun from commit <code>@AttemptEvidenceText.Short(review.BaseCommit)</code>
+                            @Matched(review.Commit)
+                            <b>@(review.Passed switch { true => "Passed", false => "Failed", _ => "No verdict is recorded" })</b>
+                            @if (review.Finished is { } record)
+                            {
+                                <span>(record @evidence.Cite(record))</span>
+                            }
+                        </p>
+                        @Findings(review.Findings)
+                        @if (review.Words is { } words)
+                        {
+                            <p>Closing words:</p>
+                            <blockquote class="agent-words">@words</blockquote>
+                        }
+                    }
+
+                    <h3>Author's claims</h3>
+                    @if (start.Claims is not { } claims)
+                    {
+                        <p>This step has no author, so it has no claims.</p>
+                    }
+                    else
+                    {
+                        <p class="muted">What the author says. Salon has not checked it.</p>
+                        @if (claims.Closing is { } closing)
+                        {
+                            <p>Closing words, as salon kept them (record @evidence.Cite(claims.ClosingRecord!.Value)):</p>
+                            <blockquote class="agent-words">@closing</blockquote>
+                        }
+                        else
+                        {
+                            <p>@(start.End switch
+                            {
+                                { Violated: true } => "Closing words: none shown, as salon recorded its own account of what the start wrote in their place.",
+                                { NoAnswer: true } => "Closing words: none, as the agent gave no answer.",
+                                _ => "Closing words: none recorded.",
+                            })</p>
+                        }
+                        @if (claims.Description is { } description)
+                        {
+                            <p>Change description (record @evidence.Cite(description.Seq)):</p>
+                            <blockquote class="agent-words">@description.Text</blockquote>
+                        }
+                        else
+                        {
+                            <p>Change description: none recorded.</p>
+                        }
+                        @if (claims.Report is { } report)
+                        {
+                            <p>Report (record @evidence.Cite(report.Seq)), its verdict: @(report.Verdict is { } verdict ? VerdictWords.Of(verdict).Word.ToLowerInvariant() : "none").</p>
+                            @Findings(report.Findings)
+                        }
+                        else
+                        {
+                            <p>Report: none recorded.</p>
+                        }
+                    }
+
+                    <h3>Recorded tool use</h3>
+                    <p class="muted">A recorded call shows that a tool was called, not what was tried. A tool not listed may have been used.</p>
+                    <ul>
+                        @foreach (var tool in start.Tools)
+                        {
+                            <li><code>@AttemptEvidenceText.Name(tool.Tool)</code>: @string.Join(", ", tool.Ended.Select(x => $"{x.Count} {x.How}"))</li>
+                        }
+                        @if (start.Tools.Count == 0)
+                        {
+                            <li>No call is recorded.</li>
+                        }
+                    </ul>
+                </div>
+            }
+            else
+            {
+                <p class="banner failed" role="alert">@Refusal(_read)</p>
+            }
+        </Above>
+    </LongText>
+</div>
+
+@code {
+    private StartEvidence? _read;
+
+    /// <summary>The name of the button, which also heads what the dialog holds.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    /// <summary>Reads the evidence; null where there is no such link.</summary>
+    [Parameter, EditorRequired]
+    public Func<StartEvidence?> Read { get; set; } = default!;
+
+    private void Opened(bool open) => _read = open ? Read() : null;
+
+    private static string Refusal(StartEvidence? read) => read switch
+    {
+        { Report: ReferenceReport.UnknownRepository } => "The repository is no longer listed.",
+        { Report: ReferenceReport.OtherCheckout } => "Another checkout now has this repository's key.",
+        { Report: ReferenceReport.Unreadable, Problem: var why } => $"The task's record cannot be read, so nothing is known of what it holds.{(why is null ? "" : " " + why)}",
+        { Report: ReferenceReport.Replaced } => "Replaced: another log stands where the recorded one stood.",
+        { Report: ReferenceReport.Missing } => "Missing: the recorded start is not in the task's log.",
+        { Problem: { } why } => why,
+        _ => "The evidence cannot be read.",
+    };
+
+    private static RenderFragment Matched(CommitMatch match) => builder =>
+    {
+        var words = match switch
+        {
+            CommitMatch.Same => "The attempt's commit.",
+            CommitMatch.Differs => "Differs from the attempt's commit.",
+            CommitMatch.Unknown => "Cannot be compared: the attempt recorded no commit.",
+            _ => null,
+        };
+        if (words is not null)
+        {
+            builder.OpenElement(0, match == CommitMatch.Same ? "span" : "b");
+            builder.AddContent(1, words);
+            builder.CloseElement();
+        }
+    };
+
+    private static RenderFragment Findings(IReadOnlyList<Finding>? findings) => builder =>
+    {
+        if (findings is not { Count: > 0 })
+        {
+            builder.OpenElement(0, "p");
+            builder.AddContent(1, findings is null ? "Findings: none recorded." : "Findings: none.");
+            builder.CloseElement();
+            return;
+        }
+
+        foreach (var finding in findings)
+        {
+            builder.OpenElement(2, "p");
+            builder.AddContent(3, "Finding, " + (finding.Kind switch { FindingKind.ToFix => "to fix", FindingKind.Unverified => "unverified", FindingKind.FollowUp => "follow-up", _ => "note" }) + ":");
+            builder.CloseElement();
+            builder.OpenElement(4, "blockquote");
+            builder.AddAttribute(5, "class", "agent-words");
+            builder.AddContent(6, finding.Detail.Length > 0 ? $"{finding.Title}\n{finding.Detail}" : finding.Title);
+            builder.CloseElement();
+        }
+    };
+}

@@ -45,6 +45,9 @@ page.
   The way back to the passage stands beside each such question and on the reply that answered
   it, and opens the recorded quotation in the page's reading dialog, over the panel. Closing it
   returns to the control that opened it. The column draws neither the exchange nor a copy.
+- The evidence a Desk read for a reply is reached from buttons on that reply, in the bar, and
+  opens in the page's reading dialog, over the panel. Closing it returns to its button. The
+  column draws no copy.
 - A task's page at full width also draws the conversation with the task's agent, in its Step
   tab, with no box to write in.
 

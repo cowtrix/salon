@@ -178,7 +178,7 @@ by Tab alone unverified.
   a call's arguments and a check's output absent from every part; and an answer longer than one
   part. Update `docs/salon/manual/server.md`, and add `step_evidence` to the list of tools that are
   not scored under "Commands" in `docs/salon/manual/evals.md`.
-- [ ] [[c]] {after b; large} **Open the evidence from the reply.** salon records in the Desk's
+- [x] [[c]] {after b; by SAL-TK-642; large} **Open the evidence from the reply.** salon records in the Desk's
   conversation log which starts `step_evidence` gave during a turn, as the `shown` link of
   `SAL-CN-16`: a full reference, of the form `SAL-PL-57a` defines, to each `StepStarted`. The step
   adds no reference type. The reply shows a button for each, made from the record and never from

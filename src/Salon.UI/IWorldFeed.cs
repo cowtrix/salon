@@ -10,7 +10,17 @@ public sealed record WorldMessage(string From, string Text, DateTimeOffset At, b
     /// questions a reply answered. Null for any other.
     /// </summary>
     public IReadOnlyList<MessageSource>? Sources { get; init; }
+
+    /// <summary>The starts whose evidence the agent was given in the turn this reply ended. Null for any other message.</summary>
+    public IReadOnlyList<MessageEvidence>? Evidence { get; init; }
 }
+
+/// <summary>
+/// One start a reply's turn was given the evidence of. <see cref="Message"/> and <see cref="Link"/> name the recorded
+/// link, by which it is opened; <see cref="Record"/> is the number of the start in the task's log. <see cref="Step"/>
+/// and <see cref="Attempt"/> are null where the record cannot be read.
+/// </summary>
+public sealed record MessageEvidence(long Message, int Link, string Task, string? Step, int? Attempt, long Record);
 
 /// <summary>
 /// The source of one question about a quoted passage. <see cref="Question"/> is the question's number, by which it is
@@ -316,6 +326,13 @@ public interface IWorldFeed
     /// the conversation has no such question. Reading it writes nothing.
     /// </summary>
     Salon.Core.QuoteResolution? Source(string conversationId, long question) => null;
+
+    /// <summary>
+    /// The evidence behind a link a conversation's record holds, read anew at each call, or why it cannot be shown.
+    /// The link is named by the message that holds it and its place there. Null where the conversation holds no such
+    /// link. Reading it writes nothing and gives no agent a turn.
+    /// </summary>
+    Salon.Core.StartEvidence? Evidence(string conversationId, long message, int link) => null;
 
     /// <summary>Raised on any thread after the world or a conversation changed.</summary>
     event Action? Changed;

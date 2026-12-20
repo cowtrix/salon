@@ -91,6 +91,52 @@ public class ConversationFoldTests
     private static string Titles(ConversationState state) =>
         string.Join(",", state.Lines.Select(l => l.Report?.Findings[0].Title ?? "-"));
 
+    private static EvidenceShown Shown(int turn, long record) =>
+        new() { Turn = turn, Records = [new RecordReference("atlas", "first", "t1", "log", record)] };
+
+    private static string Linked(ConversationState state) =>
+        string.Join(",", state.Lines.Select(l => l.Evidence is { } links ? string.Join("+", links.Select(r => r.Record)) : "-"));
+
+    [Fact]
+    public void Another_checkout_is_told_nothing_said_proposed_or_handed_over_after_evidence_was_read()
+    {
+        var state = Fold(
+            Human("a"), Begin(1, 1, fresh: true), Agent("before"), Shown(1, 2), Agent("after"),
+            new TaskProposed { Id = "p1", Name = "n", Description = "d", Workflow = "direct" },
+            new HandedOver { Turn = 1, Note = "kept" }, End(1));
+
+        var other = state.ToldTo("second");
+        var first = state.ToldTo("first");
+
+        // The turn's last reply was said after the evidence, so it goes with it.
+        Assert.Equal(["a", "before"], other.Lines.Select(l => l.Text));
+        Assert.Empty(other.Proposals);
+        Assert.Null(other.Handover);
+        Assert.Equal("-,-,2", Linked(first));
+        Assert.Single(first.Proposals);
+        Assert.Equal("kept", first.Handover);
+    }
+
+    [Fact]
+    public void Evidence_read_after_the_last_words_is_withheld_from_another_checkout_and_the_words_are_not()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("words"), Shown(1, 2), End(1));
+
+        Assert.Equal("-,2", Linked(state));
+        Assert.Equal("-,-", Linked(state.ToldTo("second")));
+    }
+
+    [Fact]
+    public void A_turn_that_fails_keeps_its_links_on_its_own_words_and_never_on_another_turns()
+    {
+        var state = Fold(
+            Human("a"), Begin(1, 1, fresh: true), Agent("broke off"), Shown(1, 2), End(1, ok: false),
+            Human("b"), Begin(2, 5), Shown(2, 3), End(2, ok: false),
+            Human("c"), Begin(3, 9), Agent("answered"), End(3));
+
+        Assert.Equal("-,2,-,-,-", Linked(state));
+    }
+
     [Fact]
     public void A_report_sent_after_its_message_belongs_to_that_message_and_not_to_the_next_turn()
     {

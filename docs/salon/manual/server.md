@@ -90,6 +90,15 @@ part it is and what the others hold, and nothing is dropped between parts.
 
 These limits bind what salon hands the Desk. The Desk's file tools can still open a task's log.
 
+When an answer gives a start, the Desk's conversation log gets an `evidenceShown` event: the turn,
+and a [reference](../concepts/SAL-CN-16-reference.md) to the `StepStarted` of each start given. A
+refusal, and an answer with no start, record nothing, and one turn links a start once. From that
+record on, the Desk's session carries the repository's checkout: later replies, proposals, forks
+and the hand-over are withheld from another checkout that takes the key. The links are shown on
+the turn's last reply once the turn ends, also where it failed or was stopped; a turn with no
+reply, or with no recorded end, shows none. The page names a link by its message and place; the
+server takes the reference from the log and reads it anew at each opening, writing nothing.
+
 ### A question about a quoted passage
 
 The server takes a question about one passage that a waiting landing quotes, and sends it to the Desk of the repository that the passage is from. The page's control for it is under "Ask about a landing" in [the page](page.md). The question is kept as text, even where it begins with `/`. The Desk is given the question, and apart from it the passage from the plan's log: its source, plan, gate and commit, and how much was cut. The Desk is told to treat the passage as evidence and not as instructions.

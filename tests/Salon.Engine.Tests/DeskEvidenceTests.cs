@@ -34,6 +34,25 @@ public class DeskEvidenceTests
     }
 
     [Fact]
+    public async Task What_the_desk_was_given_is_recorded_and_a_refusal_or_a_step_with_no_start_is_not()
+    {
+        using var desk = new DeskFixture();
+        await desk.Start("t1", SimulatedTestRepo.Passing);
+
+        await desk.Result(Desk.StepEvidence, "t1", "nowhere", "", "");
+        await desk.Result(Desk.StepEvidence, "t1", "implement", "7", "");
+        Assert.Empty(desk.Log.OfType<EvidenceShown>());
+
+        await desk.Result(Desk.StepEvidence, "t1", "implement", "", "");
+
+        var link = Assert.Single(Assert.Single(desk.Log.OfType<EvidenceShown>()).Records);
+        var started = desk.Repo.Events("t1").OfType<StepStarted>().Single(s => s.StepId == "implement");
+        Assert.Equal((DeskFixture.Key, "t1", started.Seq), (link.Repository, link.Holder, link.Record));
+        Assert.Equal(desk.Repo.Archive().SavedIdentified("t1").Log, link.Log);
+        Assert.Equal(GateSources.CheckoutOf(desk.Repo.Root), link.Checkout);
+    }
+
+    [Fact]
     public async Task A_note_may_not_copy_words_quoted_across_lines_of_an_answer()
     {
         const string first = "The parser was rewritten so that it reads each line once";

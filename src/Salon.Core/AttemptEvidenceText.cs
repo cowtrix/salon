@@ -262,7 +262,8 @@ public static class AttemptEvidenceText
         }
     }
 
-    private static string Result(EvidenceCheck check)
+    /// <summary>How a check came out, in words.</summary>
+    public static string Result(EvidenceCheck check)
     {
         if (check.ExitCode is not { } code)
         {
@@ -281,12 +282,14 @@ public static class AttemptEvidenceText
         return $"{(code == 0 ? "passed on a second run, exit code 0" : failed)}; {first}; salon ran {ran} again{second}";
     }
 
-    private static string None(AttemptEvidence e, EvidenceStart start, string what) =>
+    /// <summary>Why a start has no check or review, as <paramref name="what"/> names it.</summary>
+    public static string None(AttemptEvidence e, EvidenceStart start, string what) =>
         e.Kind != StepKind.Author ? $"A {(e.Kind == StepKind.Check ? "check" : "review")} step gives no {what} of this kind."
         : start.End is null ? $"None: this start records no finish, so no {what} belongs to it."
         : $"This attempt has none: no {what} step was started between this finish and the next author step's start. Nothing is known of what a {what} would find.";
 
-    private static string Ended(AttemptEvidence e, EvidenceStart start)
+    /// <summary>How a start ended, with the record that says so.</summary>
+    public static string Ended(AttemptEvidence e, EvidenceStart start)
     {
         if (start.End is not { } end)
         {
@@ -313,10 +316,11 @@ public static class AttemptEvidenceText
         _ => "",
     };
 
-    private static string Short(string commit) => commit.Length > 12 ? commit[..12] : commit;
+    /// <summary>A commit as evidence writes it.</summary>
+    public static string Short(string commit) => commit.Length > 12 ? commit[..12] : commit;
 
-    // An agent can call a tool by any name.
-    private static string Name(string tool)
+    /// <summary>A tool's name on one line and of bounded length, as an agent can call a tool by any name.</summary>
+    public static string Name(string tool)
     {
         var name = tool.ReplaceLineEndings(" ").Replace('`', '\'');
         return name.Length <= 60 ? name : name[..60] + "…";
@@ -353,6 +357,7 @@ public static class AttemptEvidenceText
         foreach (var line in lines)
         {
             var at = 0;
+            var written = false;
             do
             {
                 var lead = Lead(line);
@@ -378,13 +383,15 @@ public static class AttemptEvidenceText
                 }
 
                 last = line;
+                written = true;
                 at += take;
                 if (at < line.Text.Length)
                 {
                     Turn();
                 }
             }
-            while (at < line.Text.Length);
+            // An empty line that a full part turned away is still to be written.
+            while (!written || at < line.Text.Length);
         }
 
         if (text.Length > 0)

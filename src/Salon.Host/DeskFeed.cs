@@ -471,7 +471,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
-                new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions) })))
+                new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line) })))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent)))))
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent)))))
             .OrderBy(x => x.Seq)
@@ -519,6 +519,30 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return repository is not null && _desks.GetValueOrDefault(repository.Key)?.Lines.FirstOrDefault(l => l.Seq == question)?.About is { } about
             && about.Repository == repository.Key
                 ? _tasks.Sources.ForReading(about)
+                : null;
+    }
+
+    /// <summary>The step and attempt of the starts linked, which a record never changes; kept only where the record was read.</summary>
+    private readonly ConcurrentDictionary<RecordReference, StepStarted> _starts = new();
+
+    private IReadOnlyList<MessageEvidence>? EvidenceOf(Line line) => line.Evidence?.Select((reference, link) =>
+    {
+        if (!_starts.TryGetValue(reference, out var start) && _tasks.Records.OfTask<StepStarted>(reference).Record is { } read)
+        {
+            _starts[reference] = start = read;
+        }
+
+        var task = _tasks.Tasks.FirstOrDefault(t => t.Repository == reference.Repository && t.TaskId == reference.Holder)?.Reference ?? reference.Holder;
+        return new MessageEvidence(line.Seq, link, task, start?.StepId, start?.Attempt, reference.Record);
+    }).ToList();
+
+    public StartEvidence? Evidence(string conversationId, long message, int link)
+    {
+        // The whole conversation, so that a page left open from before is told why its evidence is refused.
+        var repository = _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == conversationId);
+        return repository is not null && _desks.GetValueOrDefault(repository.Key)?.Lines.FirstOrDefault(l => l.Seq == message)?.Evidence is { } links
+            && link >= 0 && link < links.Count && links[link].Repository == repository.Key
+                ? _tasks.Evidence.Read(links[link])
                 : null;
     }
 
