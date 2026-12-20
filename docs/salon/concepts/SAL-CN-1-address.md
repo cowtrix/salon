@@ -49,6 +49,9 @@ is addressed as a plan's step is, `SAL-PL-1m`.
 
 Files and symbols keep their paths and names, which are already single.
 
+An address names a thing, not what salon recorded of it at one time. One record of a task's or
+plan's log is named by a [reference](SAL-CN-16-reference.md).
+
 ## Rules
 
 - Addresses are issued by the Catalogue's allocator (`src/Salon.Engine/Catalogue.cs`), which
