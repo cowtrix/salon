@@ -18,16 +18,9 @@ namespace Salon.Host.Tests;
 /// </summary>
 public sealed class ClaimToEvidenceTests : Bunit.BunitContext
 {
-    private static readonly Address One = new("TST", "PL", 1);
-    private const string Claim = "The checks passed and the keyboard was tried.";
-    private const string Secret = "Build the secret record exactly as told.";
+    private static readonly Address One = ClaimLogs.One;
 
-    private readonly SimulatedDesk _world = new(new FakeReply
-    {
-        When = "keyboard",
-        Say = "I read the attempt.",
-        ToolCalls = [new FakeToolCall { Tool = Desk.StepEvidence, Select = ["t1", "implement", "", ""] }],
-    });
+    private readonly SimulatedDesk _world = new(ClaimLogs.Reply);
 
     protected override void Dispose(bool disposing)
     {
@@ -38,35 +31,7 @@ public sealed class ClaimToEvidenceTests : Bunit.BunitContext
         }
     }
 
-    private string TaskLog => Path.Combine(_world.Repo.TasksDirectory, "t1", "events.jsonl");
-
-    private async Task<QuoteReference> Landing()
-    {
-        const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-        var repo = _world.Repo;
-        repo.ConfigureUserName("test");
-        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
-        repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
-        var attempt = SimulatedTestRepo.Passing with { Result = Claim };
-        attempt.Files["src/record.md"] = "record";
-        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(attempt)))
-            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t1", Description = Secret, Steps = ["TST-PL-1a"] });
-
-        var log = new PlanLog(repo.Root, One);
-        var tip = repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
-        log.Append(TimeProvider.System, _ => new GateQuoted { Gate = "b", Commit = tip, Quotes = [new("account of TST-PL-1a", Claim, true)] });
-        log.Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = tip });
-        var record = Assert.Single(log.Read().OfType<GateQuoted>());
-        return new QuoteReference(_world.Key, GateSources.CheckoutOf(repo.Root), One, "b", tip, record.Seq, 0);
-    }
-
-    /// <summary>The attempt is started again, as one that was interrupted is.</summary>
-    private void Restart()
-    {
-        var store = new EventStore(TaskLog);
-        store.Append(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "another", Seq = store.ReadAll()[^1].Seq + 1 });
-    }
+    private Task<QuoteReference> Landing() => ClaimLogs.Landing(_world.Repo, _world.Key);
 
     private DeskFeed Feed(out FolderTaskFeed tasks)
     {
@@ -85,7 +50,7 @@ public sealed class ClaimToEvidenceTests : Bunit.BunitContext
     public async Task The_reply_and_the_landing_open_the_same_start_after_a_restart_and_the_desk_is_given_no_transcript()
     {
         var about = await Landing();
-        Restart();
+        ClaimLogs.Restart(_world.Repo);
         Assert.Null(new DeskQuestions(new RepositoryList(_world.Home, _world.Repo.Source), _world.Repo.Source, TimeProvider.System, _world.Home)
             .Accept(about, "Was the keyboard tried?"));
 
@@ -97,8 +62,7 @@ public sealed class ClaimToEvidenceTests : Bunit.BunitContext
         var answered = string.Join('\n', _world.State.Lines.Select(l => l.Text)) + output;
         Assert.Contains("step_evidence said: ", answered);
         Assert.Contains("Attempt 1", answered);
-        Assert.DoesNotContain(Secret, answered);
-        Assert.DoesNotContain("Select", answered);
+        ClaimLogs.AssertNothingLeaked(answered);
 
         // A new server on the same folders.
         var feed = Feed(out var tasks);
@@ -116,5 +80,82 @@ public sealed class ClaimToEvidenceTests : Bunit.BunitContext
         Assert.NotEqual("", fromReply);
         Assert.Equal(fromReply, fromLanding);
         Assert.DoesNotContain("began from commit another", reply.Find("[role=dialog]").TextContent);
+    }
+}
+
+/// <summary>What the claim-to-evidence tests record: a plan whose landing quotes the account of an attempt that was started twice.</summary>
+internal static class ClaimLogs
+{
+    public static readonly Address One = new("TST", "PL", 1);
+    public const string Claim = "The checks passed and the keyboard was tried.";
+
+    // What the attempt did, which the Desk is told of in counts and verdicts and never in these words.
+    private const string Secret = "Build the secret record exactly as told.";
+    private const string WrittenPath = "src/leak-path-9.md";
+    private const string WrittenContent = "LEAK-CONTENT-9";
+
+    public static FakeReply Reply { get; } = new()
+    {
+        When = "keyboard",
+        Say = "I read the attempt.",
+        ToolCalls = [new FakeToolCall { Tool = Desk.StepEvidence, Select = ["t1", "implement", "", ""] }],
+    };
+
+    public static async Task<QuoteReference> Landing(SimulatedTestRepo repo, string key)
+    {
+        const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
+        var attempt = SimulatedTestRepo.Passing with { Result = Claim };
+        attempt.Files[WrittenPath] = WrittenContent;
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(attempt)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t1", Description = Secret, Steps = ["TST-PL-1a"] });
+
+        var log = new PlanLog(repo.Root, One);
+        var tip = repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
+        log.Append(TimeProvider.System, _ => new GateQuoted { Gate = "b", Commit = tip, Quotes = [new("account of TST-PL-1a", Claim, true)] });
+        log.Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = tip });
+        var record = Assert.Single(log.Read().OfType<GateQuoted>());
+        return new QuoteReference(key, GateSources.CheckoutOf(repo.Root), One, "b", tip, record.Seq, 0);
+    }
+
+    /// <summary>The attempt is started again, as one that was interrupted is.</summary>
+    public static void Restart(SimulatedTestRepo repo)
+    {
+        var store = new EventStore(Path.Combine(repo.TasksDirectory, "t1", "events.jsonl"));
+        store.Append(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "another", Seq = store.ReadAll()[^1].Seq + 1 });
+    }
+
+    public static void AssertNothingLeaked(string answered)
+    {
+        Assert.DoesNotContain(Secret, answered);
+        Assert.DoesNotContain(WrittenPath, answered);
+        Assert.DoesNotContain(WrittenContent, answered);
+        Assert.DoesNotContain("Select", answered);
+    }
+}
+
+// The host's own ask starts the turn as a process: the repository is simulated, the stand-in is not.
+[Trait("Tier", "process")]
+public sealed class AskAboutQuotedAccountLaunchTests
+{
+    [Fact]
+    public async Task A_question_asked_through_the_host_gives_the_Desk_the_origins_and_step_evidence_gives_back_no_transcript()
+    {
+        using var world = new DeskWorld(ClaimLogs.Reply);
+        var about = await ClaimLogs.Landing(world.Repo, world.Key);
+        ClaimLogs.Restart(world.Repo);
+
+        var sent = await world.Machine.AskDeskAsync(about, "Was the keyboard tried?");
+        var (exit, output) = await world.RunLastAsync();
+
+        Assert.Equal((true, ""), (sent.Done, sent.Message));
+        Assert.True(exit == Program.Ok, output);
+        Assert.Contains(world.Sessioned, line => line.Contains("Origin: task", StringComparison.Ordinal) && line.Contains("step `implement`", StringComparison.Ordinal));
+        var answered = string.Join('\n', world.State.Lines.Select(l => l.Text)) + output;
+        Assert.Contains("step_evidence said: ", answered);
+        ClaimLogs.AssertNothingLeaked(answered);
     }
 }

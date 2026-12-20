@@ -2072,7 +2072,7 @@ public static class Scenes
     }
 
     /// <summary>A plan at a gate whose quotations may be asked about, with a Desk that has answered two questions at once.</summary>
-    private static void LandingAsk(MockWorld world, bool quotesAgain = false)
+    private static void LandingAsk(MockWorld world, bool quotesAgain = false, string account = "The build passed. The record is written after each batch.\n\nThe account says nothing of the keyboard.")
     {
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Idle.");
@@ -2083,7 +2083,7 @@ public static class Scenes
             new GateQuote("`docs/salon/manual/exports_and_their_records_after_a_restart.md`, \"What a record holds after an export has broken part way\"",
                 "A record names the export and the last row written.\n\nIt is written after each batch of 500 rows.", true),
             new GateQuote("account of DEM-PL-1z", "", false),
-            new GateQuote("account of DEM-PL-1a", "The build passed. The record is written after each batch.\n\nThe account says nothing of the keyboard.", true, 1_234));
+            new GateQuote("account of DEM-PL-1a", account, true, 1_234));
         world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1)));
         var about = world.Askable(quotesAgain);
         var first = world.Question(about(0), "What does a record hold?");
@@ -2098,7 +2098,7 @@ public static class Scenes
     /// </summary>
     private static void LandingEvidence(MockWorld world)
     {
-        LandingAsk(world);
+        LandingAsk(world, account: "The checks passed and the keyboard was tried.\n\nThe record is written after each batch.");
         var about = world.Askable()(2);
         const string Commit = "5f3a9c1e7b2d4a60918c3e5d7f1b2a4c6e8d0f12";
         const string Task = "DEM-TK-3";

@@ -52,10 +52,12 @@ public class AskAboutLandingTests : PlaneContext
             return Held?.Task ?? Task.FromResult(Reply);
         }
 
+        public TaskCompletionSource<CommandOutcome>? SendHeld { get; set; }
+
         public Task<CommandOutcome> SendAsync(string nodeId, string text)
         {
             Sent.Add((nodeId, text));
-            return Task.FromResult(Reply);
+            return SendHeld?.Task ?? Task.FromResult(Reply);
         }
 
         public IReadOnlyList<string> Workflows(string repository) => [];
@@ -649,6 +651,28 @@ public class AskAboutLandingTests : PlaneContext
 
         bar.WaitForAssertion(() => Assert.Equal(refused ? "Why?" : "", Value(bar)));
         Assert.DoesNotContain("The landing has changed.", Subject(bar));
+    }
+
+    [Fact]
+    public async Task A_line_to_the_held_Desk_that_fails_after_the_hold_ended_waits_in_the_box_of_the_next_hold()
+    {
+        _talk = true;
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, "Why?");
+        Enter(bar);
+        bar.WaitForAssertion(() => Assert.NotNull(Session.Held));
+        _commands.SendHeld = new TaskCompletionSource<CommandOutcome>();
+        Type(bar, "And the keyboard?");
+        Enter(bar);
+        Assert.Equal("", Value(bar));
+
+        await bar.InvokeAsync(Session.ReleaseHold);
+        await bar.InvokeAsync(() => _commands.SendHeld.SetResult(new CommandOutcome(false, "Not sent.")));
+        await bar.InvokeAsync(() => Session.HoldOnDesk("r"));
+
+        bar.WaitForAssertion(() => Assert.Equal("And the keyboard?", Value(bar)));
     }
 
     [Fact]
