@@ -106,8 +106,8 @@ by Tab alone unverified.
   existing identifiers: the repository key, `GateSources.CheckoutOf`, the plan's address or task's
   id, the first-line hash of `TaskArchive.Identity`, and `Seq`.
 - **The form's choices.** The repository's own logs leave out repository key and checkout, since
-  the engine writes them knowing neither and a moved repository would make both stale. Text cites a
-  record as `SAL-TK-632#41`. The concept holds both rules.
+  both are the machine's and would go stale in the repository's own records; `GateQuoting` is not
+  given the key. Text cites a record as `SAL-TK-632#41`. The concept holds both rules.
 - **Which check and review belong to an attempt.** Those of check and review steps started after
   the attempt finished and before the next start of an author step. Each is shown with the commit
   it began from, and marked where that differs from the attempt's commit. A check or review of an
@@ -155,9 +155,11 @@ by Tab alone unverified.
   reported as such, an older quotation reference still read, two attempts with the same words, a
   step built by two tasks, an older plan log with no origins, and a later attempt made after the
   quotation. Update `docs/salon/concepts/SAL-CN-10-gate.md`, "A question about a quoted passage" in
-  `docs/salon/manual/server.md`, which says what the Desk is given, and
-  `docs/salon/concepts/SAL-CN-16-reference.md`, whose "Not built yet" line goes. Add SAL-CN-16 to
-  the table of `docs/salon/README.md`.
+  `docs/salon/manual/server.md`, which says what the Desk is given,
+  `docs/salon/manual/page.md`, "Ask about a landing", whose reasons why a quotation cannot be read,
+  and when the question and the answer stay, gain the replaced plan log, and
+  `docs/salon/concepts/SAL-CN-16-reference.md`, whose "Not built yet" line goes. Add SAL-CN-16, and
+  the missing SAL-CN-15, to the table of concepts in `docs/salon/README.md`.
 - [ ] [[b]] {after a; large} **The step_evidence tool.** The Desk gets `step_evidence`, taking a
   task, a step and optionally an attempt and a part, in `src/Salon.Core/Desk.cs`, `DeskRoom`,
   `McpToolServer`, the Desk's standing text and `ProbeTools.Reading`. Core holds the evidence
