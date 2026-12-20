@@ -28,6 +28,7 @@ public sealed class GateSourceFeedTests
         feed.Open();
         var first = feed.Plans.Single().Plan.Landing!;
 
+        Assert.Equal(log.Identity(), first.ReferenceTo("atlas", One, 0)!.Log);
         Assert.Equal("It holds.", sources.ForSending(first.ReferenceTo("atlas", One, 0)!).Passage!.Text);
 
         Quote();

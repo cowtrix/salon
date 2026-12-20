@@ -74,6 +74,30 @@ public sealed class EventStore(string path)
             return new EventRead([], offset, null);
         }
 
+        return Parsed(bytes, offset);
+    }
+
+    /// <summary>The whole log as <see cref="ReadFrom"/> reads it, with the identity of the same bytes; empty where there is no log.</summary>
+    internal (string Identity, EventRead Read) ReadIdentified()
+    {
+        byte[] bytes;
+        try
+        {
+            using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var read = new MemoryStream();
+            stream.CopyTo(read);
+            bytes = read.ToArray();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return ("", new EventRead([], 0, null));
+        }
+
+        return (LogIdentity.Of(bytes), Parsed(bytes, 0));
+    }
+
+    private static EventRead Parsed(byte[] bytes, long offset)
+    {
         var events = new List<TaskEvent>();
         var start = 0;
         while (Array.IndexOf(bytes, (byte)'\n', start) is var end and >= 0)

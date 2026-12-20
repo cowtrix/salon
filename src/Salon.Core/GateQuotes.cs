@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Salon.Core;
@@ -12,6 +13,20 @@ public sealed record GateQuote(string Source, string Text, bool Found, int Left 
 {
     /// <summary>The most characters one quotation keeps.</summary>
     public const int Limit = 4_000;
+
+    /// <summary>
+    /// The records that finished the steps whose words an account holds, one for each task, without repository or
+    /// checkout. Null for another kind of quotation, and in a log from before these were recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RecordReference>? TakenFrom { get; init; }
+
+    /// <summary>By content: quotations read afresh from the same record are equal.</summary>
+    public bool Equals(GateQuote? other) =>
+        other is not null && Source == other.Source && Text == other.Text && Found == other.Found && Left == other.Left
+        && (TakenFrom ?? []).SequenceEqual(other.TakenFrom ?? []);
+
+    public override int GetHashCode() => HashCode.Combine(Source, Text, Found, Left);
 
     /// <summary>A quotation of what was found, cut at the end of a line where it is over <see cref="Limit"/>; null is not found.</summary>
     public static GateQuote Of(GateRead read, string? text)

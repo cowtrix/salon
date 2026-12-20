@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using Salon.Core;
 
@@ -191,33 +190,11 @@ public sealed class TaskArchive
     /// <summary>The folder the task's steps work in while it is driven. Nothing is looked at: it may not be there.</summary>
     public string Worktree(string taskId) => Driver.WorktreeRootOf(Root, taskId);
 
-    /// <summary>
-    /// A value that stays the same while a task's log only grows and changes when the log is replaced by another:
-    /// a hash of its first line. Empty until that line is complete.
-    /// </summary>
-    public string Identity(string taskId)
-    {
-        const int Limit = 65_536;
-        var buffer = new byte[Limit];
-        int length;
-        try
-        {
-            using var stream = new FileStream(Events(taskId).Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            length = stream.ReadAtLeast(buffer, Limit, throwOnEndOfStream: false);
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return "";
-        }
+    /// <inheritdoc cref="LogIdentity"/>
+    public string Identity(string taskId) => LogIdentity.OfFile(Events(taskId).Path);
 
-        var end = Array.IndexOf(buffer, (byte)'\n', 0, length);
-        if (end < 0 && length < Limit)
-        {
-            return "";
-        }
-
-        return Convert.ToHexString(SHA256.HashData(buffer.AsSpan(0, end < 0 ? length : end)));
-    }
+    /// <summary>The task's address, or its id where it has none that can be read.</summary>
+    internal string NameOf(string taskId) => AddressOf(taskId)?.ToString() ?? taskId;
 
     /// <summary>
     /// The text of summary.md or outcome.md: from the task folder when it is there, otherwise as committed at

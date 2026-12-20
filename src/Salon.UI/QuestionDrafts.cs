@@ -168,7 +168,7 @@ public sealed class QuestionDrafts(WorldSession session)
     public bool Holds(QuestionDraft draft) => _drafts.Contains(draft);
 
     private static bool QuotedAnew(QuoteReference old, QuoteReference now) =>
-        old.Plan == now.Plan && old.Gate == now.Gate && old.Seq != now.Seq;
+        old.Plan == now.Plan && old.Gate == now.Gate && (old.Seq != now.Seq || old.Log != now.Log);
 
     private void Open(QuestionDraft draft, QuestionDraft? instead = null)
     {

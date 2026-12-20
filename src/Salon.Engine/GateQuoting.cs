@@ -48,13 +48,21 @@ public sealed class GateQuoting(TimeProvider time)
 
     /// <param name="gate">The gate as its document has it: its own <c>Read:</c> lines are not quoted as holding their words.</param>
     internal static IReadOnlyList<GateQuote> Quote(IRepository repository, Address plan, PlanState state, IReadOnlyList<GateRead> reads, PlanStep gate, string commit) =>
-        [.. reads.Select(read => GateQuote.Of(read, read switch
+        [.. reads.Select(read =>
         {
-            PassageRead x => Passage(repository, commit, x),
-            AccountRead x => Account(repository, plan, state, x.Step, commit),
-            AddedRead x => Added(repository, state, gate, x.Words, commit),
-            _ => null,
-        }))];
+            if (read is AccountRead account)
+            {
+                var (words, takenFrom) = Account(repository, plan, state, account.Step, commit);
+                return GateQuote.Of(read, words) with { TakenFrom = takenFrom };
+            }
+
+            return GateQuote.Of(read, read switch
+            {
+                PassageRead x => Passage(repository, commit, x),
+                AddedRead x => Added(repository, state, gate, x.Words, commit),
+                _ => null,
+            });
+        })];
 
     private static string? Passage(IRepository repository, string commit, PassageRead read) =>
         Read(repository, commit, read.Path) is not { } text ? null
@@ -102,41 +110,45 @@ public sealed class GateQuoting(TimeProvider time)
             path => path.StartsWith("docs/salon/tasks/", StringComparison.Ordinal));
     }
 
-    /// <summary>What the author of each task of the step said at its end; null where no task has said anything.</summary>
-    private static string? Account(IRepository repository, Address plan, PlanState state, StepAddress step, string commit)
+    /// <summary>
+    /// What the author of each task of the step said at its end, and the record each was taken from; both null where
+    /// no task has said anything.
+    /// </summary>
+    private static (string? Words, IReadOnlyList<RecordReference>? TakenFrom) Account(IRepository repository, Address plan, PlanState state, StepAddress step, string commit)
     {
         var archive = TaskArchive.OfMain(repository);
-        List<(string Task, string Said)> said = [];
+        List<(string Task, string Said, RecordReference From)> said = [];
         try
         {
             var of = step.Plan == plan ? state : new PlanLog(repository.MainRootFolder, step.Plan).State();
             foreach (var (name, taskId) in TasksOf(repository, archive, of, step, commit))
             {
-                if (SaidBy(archive, taskId) is { } words)
+                if (SaidBy(archive, taskId) is var (words, from))
                 {
-                    said.Add((name, words));
+                    said.Add((name, words, from));
                 }
             }
         }
         // Json gives NotSupportedException for a line that names no kind of event.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
-            return null;
+            return (null, null);
         }
 
-        return said switch
+        var quoted = said switch
         {
             [] => null,
             [var only] => only.Said,
             _ => string.Join("\n\n", said.Select(s => $"**{s.Task}**\n\n{s.Said}")),
         };
+        return (quoted, said.Count == 0 ? null : [.. said.Select(s => s.From)]);
     }
 
     /// <summary>
     /// The tasks that built a step or its parts: those the plan's log has merged for them, and those their ticks in the
     /// plan's document name. Only the ticks name a task of no plan, and the task that built a part as it split the step.
     /// </summary>
-    private static IEnumerable<(string Name, string TaskId)> TasksOf(IRepository repository, TaskArchive archive, PlanState plan, StepAddress step, string commit)
+    internal static IEnumerable<(string Name, string TaskId)> TasksOf(IRepository repository, TaskArchive archive, PlanState plan, StepAddress step, string commit)
     {
         var logged = plan.Tasks
             .Where(t => t is { Merged: not null, Dropped: false, Discarded: false })
@@ -164,20 +176,23 @@ public sealed class GateQuoting(TimeProvider time)
         return paths is [var path] ? Read(repository, commit, path) ?? Read(repository, commit, PlanFiles.Finished(path)) : null;
     }
 
-    /// <summary>The last message of the last attempt of an author step of a task that succeeded; null where there is none.</summary>
-    private static string? SaidBy(TaskArchive archive, string taskId)
+    /// <summary>The last message of the last attempt of an author step of a task that succeeded, and its record; null where there is none.</summary>
+    private static (string Words, RecordReference From)? SaidBy(TaskArchive archive, string taskId)
     {
         try
         {
             var workflow = archive.Workflow(taskId);
-            if (archive.Events(taskId).ReadFrom(0) is not { Problem: null } read)
+            var (identity, read) = archive.Events(taskId).ReadIdentified();
+            if (read.Problem is not null)
             {
                 return null;
             }
 
             var last = read.Events.OfType<StepFinished>()
                 .LastOrDefault(e => e.Succeeded && workflow.FindStep(e.StepId) is { Kind: StepKind.Author });
-            return last?.Result is { } result && !string.IsNullOrWhiteSpace(result) && !result.Contains('\0') ? result.Trim() : null;
+            return last?.Result is { } result && !string.IsNullOrWhiteSpace(result) && !result.Contains('\0')
+                ? (result.Trim(), new RecordReference(null, null, taskId, identity, last.Seq))
+                : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
         {

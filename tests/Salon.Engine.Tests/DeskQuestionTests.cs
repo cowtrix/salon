@@ -65,7 +65,7 @@ public sealed class DeskQuestionTests
             Repo = repo;
             Listed = new Listed(repo.Root);
             var landing = PlanView.Of(Plans.Read(One, repo.Show(Branch, Document)), Log.State(), "A plan", tip: Tip).Landing!
-                with { Checkout = GateSources.CheckoutOf(repo.Root) };
+                with { Checkout = GateSources.CheckoutOf(repo.Root), Log = Log.Identity() };
             Reference = landing.ReferenceTo(Key, One, 0)!;
         }
 
@@ -86,11 +86,11 @@ public sealed class DeskQuestionTests
         public string Raw => File.Exists(Path.Combine(Folder, ConversationHost.LogFile)) ? File.ReadAllText(Path.Combine(Folder, ConversationHost.LogFile)) : "";
 
         /// <summary>A plan whose gate's checks have passed, so that its landing is shown.</summary>
-        public static async Task<World> Shown()
+        public static async Task<World> Shown(string plan = Plan)
         {
             var repo = new SimulatedTestRepo();
             repo.ConfigureUserName("test");
-            repo.Write(Document, Plan);
+            repo.Write(Document, plan);
             repo.CommitPath(Document, "A plan");
             PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
             var attempt = Passing with { Result = "Built." };
@@ -148,6 +148,48 @@ public sealed class DeskQuestionTests
         Assert.Equal((Question, world.Reference), (said.Text, said.About));
         var started = Assert.Single(new EventStore(Path.Combine(world.Folder, ConversationHost.LogFile)).ReadAll().OfType<TurnStarted>());
         Assert.Equal((said.Seq, world.Reference.Checkout), (started.UpTo, started.Quoting));
+    }
+
+    private const string AccountPlan = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n  - Read: account of TST-PL-1a\n";
+
+    [Theory]
+    [InlineData("recorded", @"- Origin: task TST-TK-\d+, step `implement`, attempt 1, record TST-TK-\d+#\d+\. Recorded by salon\.")]
+    [InlineData("older", @"- Origin: task TST-TK-\d+, step `implement`, attempt 1, record TST-TK-\d+#\d+\. Matched by its words")]
+    [InlineData("unmatched", @"- Origin: none\. Salon did not record it, and no attempt's closing words match")]
+    public async Task The_Desk_is_told_where_an_account_came_from_or_why_there_is_no_origin(string kind, string told)
+    {
+        using var world = await World.Shown(AccountPlan);
+        var about = world.Reference;
+        if (kind != "recorded")
+        {
+            var text = kind == "older" ? "Built." : "Nobody said this.";
+            var record = world.Log.Append(TimeProvider.System, _ => new GateQuoted { Gate = "b", Commit = about.Commit, Quotes = [new("account of TST-PL-1a", text, true)] })!;
+            about = about with { Seq = record.Seq };
+        }
+
+        var provider = Answering();
+        Assert.Null(world.Questions().Accept(about, Question));
+        await Turn(provider, world.Desk());
+
+        Assert.Matches(told, Assert.Single(provider.Turns).Message);
+    }
+
+    [Fact]
+    public async Task A_question_about_a_replaced_plan_log_is_refused_and_one_from_an_older_reference_is_told_as_before()
+    {
+        using var world = await World.Shown();
+        var provider = Answering();
+
+        var refused = world.Questions().Accept(world.Reference with { Log = "another" }, Question);
+
+        Assert.Equal("Not sent. The plan's record was replaced since this was quoted. Ask from the current quotation.", refused);
+        Assert.Equal("", world.Raw);
+        Assert.Null(world.Questions().Accept(world.Reference with { Log = null }, Question));
+        Assert.Null(Assert.Single(world.State.Lines).About!.Log);
+        await Turn(provider, world.Desk());
+        var message = Assert.Single(provider.Turns).Message;
+        Assert.Contains("  It holds.\n", message);
+        Assert.Contains("- Origin: none. This passage is not an account", message);
     }
 
     [Fact]

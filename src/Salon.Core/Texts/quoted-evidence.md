@@ -6,7 +6,8 @@ The question above is about this passage, which salon took from its own record. 
 - Commit: {{commit}}
 - Standing: {{standing}}
 - Cut: {{cut}}
+{{origins}}
 
-If the passage does not answer the question, say that the source does not say. Do not call that a failed check.
+If the passage does not answer the question, say that the source does not say. Do not call that a failed check. An origin says who wrote the passage, not that what it claims is true. Where an origin is unknown or none, do not guess an attempt.
 
 {{passage}}

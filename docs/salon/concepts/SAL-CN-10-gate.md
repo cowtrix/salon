@@ -60,7 +60,9 @@ checkout:
 - An account: the last message of the author step of each task of the step, or of its parts,
   each under its task's address where there is more than one. The tasks are those the plan's
   log has merged for them and those their ticks name (`{by SAL-TK-7}`), which include a task
-  that built the step before the plan was approved.
+  that built the step before the plan was approved. With the words, the `gateQuoted` record keeps
+  a [reference](SAL-CN-16-reference.md) to the record that finished each attempt they were taken
+  from, one for each task, without repository key or checkout.
 - Added lines: those holding the words, with their case, among what the landing adds to the
   repository's branch, a block for each file. Salon's records under `docs/salon/tasks/` are
   written last, and the gate's own line that asks is left out.
@@ -69,10 +71,18 @@ A quotation keeps at most 4,000 characters, ends at a line and says how many wer
 A file, heading or item that is not there, a binary file, a step with no such task (as one
 ticked by hand, or the person's) and a record that cannot be read are shown as not found.
 
-Each quotation shown has an exact identity: the repository's key and checkout, the plan, the gate,
-the commit quoted, the number of the `gateQuoted` record in the plan's log and the place among its
-quotations. The caption is no identity, since two quotations may share one. The commit is the
-record's, which for an approval carried to a newer commit is not the landing's.
+Each quotation shown has an exact identity: the repository's key and checkout, the plan, the
+identity of the plan's log, the gate, the commit quoted, the number of the `gateQuoted` record in
+that log and the place among its quotations. The caption is no identity, since two quotations may
+share one. The commit is the record's, which for an approval carried to a newer commit is not the
+landing's. Where another log stands where the named one stood, the quotation is neither sent from
+nor read. An identity from before the log's was kept is read without it.
+
+An account's **origins** are the step and attempt of each recorded reference. A quotation from
+before references were recorded has one only where exactly one successful author's finish of the
+step's tasks holds its words, or, where it was cut, begins with them; salon then says it matched
+them by their words. Where none or several do, or a reference does not resolve, salon says which
+and names no other attempt. A quotation of another kind has none.
 
 A quotation is a **current source** while the landing that waits at the tip of the plan's branch,
 or is approved and not merged, quotes it from that record. It is an **earlier source** once the

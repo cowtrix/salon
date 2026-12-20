@@ -38,7 +38,11 @@ public sealed class DeskQuestions(IRepositorySource repositories, ISourceControl
         return desk with
         {
             Checkout = () => Holder(repository, root),
-            Evidence = about => QuoteSources.Evidence(about, sources.ForReading(about)),
+            Evidence = about =>
+            {
+                var (read, origins) = sources.ForTelling(about);
+                return QuoteSources.Evidence(about, read, origins);
+            },
         };
     }
 
@@ -78,10 +82,14 @@ public sealed class DeskQuestions(IRepositorySource repositories, ISourceControl
         var read = false;
         try
         {
-            new PlanLog(listed.Path, about.Plan).Append(time, state =>
+            var log = new PlanLog(listed.Path, about.Plan);
+            log.Append(time, _ =>
             {
+                // Read again for the identity of the very events judged.
+                var (identity, events) = log.ReadIdentified();
+                var state = PlanState.Fold(events);
                 read = true;
-                refused = QuoteSources.ForSending(state, Tip(listed.Path, state.Branch), about).Refusal;
+                refused = QuoteSources.ForSending(state, identity, Tip(listed.Path, state.Branch), about).Refusal;
                 if (refused is null)
                 {
                     var desk = new ConversationSettings(DeskRoom.Folder(dataFolder, listed.Key), listed.Path, "", "");

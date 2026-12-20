@@ -6,7 +6,10 @@ namespace Salon.Core;
 /// <param name="Commit">The commit the record quotes, which a landing approved and carried on has left.</param>
 /// <param name="Seq">The number of the <see cref="GateQuoted"/> in the plan's log.</param>
 /// <param name="Position">The quotation's place in that record, from nought.</param>
-public sealed record QuoteReference(string Repository, string Checkout, Address Plan, string Gate, string Commit, long Seq, int Position);
+/// <param name="Log">The identity of the plan's log; null in an older reference.</param>
+public sealed record QuoteReference(
+    string Repository, string Checkout, Address Plan, string Gate, string Commit, long Seq, int Position,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Log = null);
 
 /// <summary>The record a landing's quotations are from.</summary>
 public sealed record QuoteRecord(long Seq, string Commit);
@@ -46,6 +49,9 @@ public enum QuoteRefusal
 
     /// <summary>What the gate named was not there to quote.</summary>
     NotFound,
+
+    /// <summary>Another log stands where the one the reference names stood.</summary>
+    LogReplaced,
 }
 
 /// <summary>A passage, or why there is none; never both.</summary>
@@ -64,8 +70,14 @@ public static class QuoteSources
     /// The passage a question about a waiting landing may be sent with: that of the record the landing shows at
     /// <paramref name="tip"/>, while it is not approved.
     /// </summary>
-    public static QuoteResolution ForSending(PlanState state, string? tip, QuoteReference reference)
+    /// <param name="identity">The identity of the log <paramref name="state"/> is folded from; empty where there is none.</param>
+    public static QuoteResolution ForSending(PlanState state, string identity, string? tip, QuoteReference reference)
     {
+        if (Replaced(identity, reference))
+        {
+            return QuoteResolution.Refused(QuoteRefusal.LogReplaced);
+        }
+
         if (state.Plan != reference.Plan.ToString())
         {
             return QuoteResolution.Refused(QuoteRefusal.NoRecord);
@@ -93,8 +105,13 @@ public static class QuoteSources
     }
 
     /// <summary>The passage a reference was made of, however the landing has changed since.</summary>
-    public static QuoteResolution ForReading(IReadOnlyList<PlanEvent> log, string? tip, QuoteReference reference)
+    public static QuoteResolution ForReading(IReadOnlyList<PlanEvent> log, string identity, string? tip, QuoteReference reference)
     {
+        if (Replaced(identity, reference))
+        {
+            return QuoteResolution.Refused(QuoteRefusal.LogReplaced);
+        }
+
         var state = PlanState.Fold(log);
         if (state.Plan != reference.Plan.ToString() || log.OfType<GateQuoted>().FirstOrDefault(q => q.Seq == reference.Seq) is not { } record)
         {
@@ -104,8 +121,13 @@ public static class QuoteSources
         return Passage(record, reference, current: tip is null ? null : state.DisplayedAt(tip) is { } landing && state.ShownAt(landing)?.Seq == record.Seq);
     }
 
+    /// <summary>A log that is not there is not another one: it lacks the record.</summary>
+    private static bool Replaced(string identity, QuoteReference reference) =>
+        reference.Log is { } named && identity.Length > 0 && named != identity;
+
     /// <summary>What a Desk is told of the recorded passage a question is about.</summary>
-    public static string Evidence(QuoteReference reference, QuoteResolution read)
+    /// <param name="origins">Where the passage came from; null where the passage was not read.</param>
+    public static string Evidence(QuoteReference reference, QuoteResolution read, QuoteOrigins? origins)
     {
         if (read.Passage is not { } passage)
         {
@@ -127,8 +149,40 @@ public static class QuoteSources
             ["cut"] = passage.Left == 0
                 ? "Nothing was cut."
                 : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Salon cut {passage.Left} characters from the end of this passage."),
+            ["origins"] = string.Join('\n', Told(origins ?? new([], [], NoOrigin.Unreadable))),
             ["passage"] = ConversationState.Fenced(passage.Text),
         });
+    }
+
+    private static IEnumerable<string> Told(QuoteOrigins origins)
+    {
+        foreach (var origin in origins.Found)
+        {
+            var how = origin.ByWords ? "Matched by its words, which salon did not record." : "Recorded by salon.";
+            yield return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"- Origin: task {origin.Task}, step `{origin.Step}`, attempt {origin.Attempt}, record {origin.Citation}. {how}");
+        }
+
+        foreach (var lost in origins.Lost)
+        {
+            yield return $"- Origin unknown: salon recorded {lost.Citation}, but " + lost.Why switch
+            {
+                ReferenceReport.Unreadable => "that task's log cannot be read.",
+                ReferenceReport.Replaced => "that task's log was replaced since.",
+                _ => "that record is not there.",
+            };
+        }
+
+        if (origins.Why is { } why)
+        {
+            yield return "- Origin: none. " + why switch
+            {
+                NoOrigin.NotAnAccount => "This passage is not an account, so it has no attempt.",
+                NoOrigin.NoMatch => "Salon did not record it, and no attempt's closing words match this passage.",
+                NoOrigin.SeveralMatches => "Salon did not record it, and more than one attempt's closing words match this passage.",
+                _ => "Salon did not record it, and a task's log that it would be found in cannot be read.",
+            };
+        }
     }
 
     /// <summary>Why a question is not sent, in words the page shows.</summary>
@@ -143,6 +197,7 @@ public static class QuoteSources
         QuoteRefusal.NoRecord => "The plan's log has no record of this quotation.",
         QuoteRefusal.Mismatch => "This quotation does not match the plan's record.",
         QuoteRefusal.NotFound => "There was nothing to quote there.",
+        QuoteRefusal.LogReplaced => "The plan's record was replaced since this was quoted. Ask from the current quotation.",
         _ => "The quotation cannot be checked.",
     };
 
@@ -155,6 +210,7 @@ public static class QuoteSources
         QuoteRefusal.NoRecord => "The plan's log has no record of this quotation.",
         QuoteRefusal.Mismatch => "This quotation does not match the plan's record.",
         QuoteRefusal.NotFound => "There was nothing to quote there.",
+        QuoteRefusal.LogReplaced => "The plan's record was replaced, and the new one is not what was quoted.",
         _ => "The quotation cannot be read.",
     };
 

@@ -34,6 +34,11 @@ public sealed class GateQuoteTests
 
     private static PlanLog Log(SimulatedTestRepo repo) => new(repo.Root, One);
 
+    private sealed class Checkout(string root) : IRepositorySource
+    {
+        public IReadOnlyList<ListedRepository> Read() => [new("atlas", root)];
+    }
+
     private static IRepository Opened(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
 
     private static async Task Reach(SimulatedTestRepo repo, SimulatedChecks checks)
@@ -171,6 +176,14 @@ public sealed class GateQuoteTests
             + "  account of TST-PL-2b:\n    Built two elsewhere\\.\n"
             + "  account of TST-PL-3a:\n    Built one of the third\\.$",
             quoted);
+
+        // One reference for each task whose words an account holds, to the finish they were taken from.
+        var reader = new RecordReader(new Checkout(repo.Root));
+        var both = Assert.Single(Log(repo).Read().OfType<GateQuoted>()).Quotes[1].TakenFrom!;
+        Assert.All(both, taken => Assert.Null(taken.Repository ?? taken.Checkout));
+        Assert.Equal(
+            ["Built the rest.", "Built the half."],
+            both.Select(taken => reader.OfTask<StepFinished>(taken with { Repository = "atlas", Checkout = GateSources.CheckoutOf(repo.Root) }).Record!.Result));
     }
 
     [Fact]

@@ -143,10 +143,13 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>Which checkout the plan was read from, as <see cref="QuoteReference.Checkout"/>. <see cref="PlanView.Of"/> leaves it to whoever read it.</summary>
     public string? Checkout { get; init; }
 
+    /// <summary>The identity of the plan's log the landing was read from, left to whoever read it as <see cref="Checkout"/> is.</summary>
+    public string? Log { get; init; }
+
     /// <summary>Names the quotation at a place in <see cref="Quotes"/>; null where it cannot be named.</summary>
     public QuoteReference? ReferenceTo(string repository, Address plan, int position) =>
         Record is { } record && Checkout is { } checkout && position >= 0 && position < Quotes.Count
-            ? new QuoteReference(repository, checkout, plan, Gate, record.Commit, record.Seq, position)
+            ? new QuoteReference(repository, checkout, plan, Gate, record.Commit, record.Seq, position, Log)
             : null;
 
     /// <summary>The choices the gate asks, in the order written.</summary>

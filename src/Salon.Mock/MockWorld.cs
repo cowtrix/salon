@@ -703,7 +703,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     {
         const string Checkout = "made-up";
         var (repository, plan) = (_plans[^1].Repository, _plans[^1].Plan);
-        var landing = plan.Landing! with { Record = new QuoteRecord(1, plan.Landing!.Commit), Checkout = Checkout };
+        var landing = plan.Landing! with { Record = new QuoteRecord(1, plan.Landing!.Commit), Checkout = Checkout, Log = "made-up" };
         _plans[^1] = _plans[^1] with { Plan = plan with { Landing = landing } };
         var at = _repositories.FindIndex(r => r.Key == repository);
         _repositories[at] = _repositories[at] with { Checkout = Checkout };

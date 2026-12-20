@@ -595,7 +595,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         _asked.Clear();
                     }
 
-                    var state = log.State();
+                    var (identity, events) = log.ReadIdentified();
+                    var state = PlanState.Fold(events);
                     if (state is not { Approved: true, Branch: { } branch, Document: { } document })
                     {
                         changed |= _read.Remove(name);
@@ -663,7 +664,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
                     if (view.Landing is { } landing)
                     {
-                        view = view with { Landing = landing with { Checkout = GateSources.CheckoutOf(path) } };
+                        view = view with { Landing = landing with { Checkout = GateSources.CheckoutOf(path), Log = identity } };
                     }
 
                     view = PlanLandings.WithTicks(repository, tip, view);

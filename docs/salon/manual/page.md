@@ -542,8 +542,8 @@ says whether the landing still quotes it, whether it is an earlier source, or th
 unknown. Closing it returns you to the button. Opening it sends nothing and answers nothing.
 
 Where the quotation cannot be read, the dialog says why: the repository is no longer listed,
-another checkout now has its key, or the plan's record cannot be read or does not match. Nothing
-else is shown in its place. Where the plan's record cannot be read or does not match, your
-question and the answer stay. Where another checkout takes a repository's key, the conversation
+another checkout now has its key, or the plan's record cannot be read, was replaced or does not
+match. Nothing else is shown in its place. Where the plan's record cannot be read, was replaced or
+does not match, your question and the answer stay. Where another checkout takes a repository's key, the conversation
 shows neither the earlier questions about quotations, nor what the Desk said about them, nor
 their sources, nor what the Desk proposed or asked you once it had been told of one.

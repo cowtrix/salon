@@ -2,8 +2,6 @@
 
 Kind `CN`: a project term with an agreed meaning.
 
-Not built yet: SAL-PL-57a builds the form and its reading.
-
 ## Definition
 
 A **reference** names one record as it stood, in the log of one task or one plan. An

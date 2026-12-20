@@ -37,6 +37,8 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | SAL-CN-12 | Plan owner | its note, its turns, `brief` |
 | SAL-CN-13 | Plan budget | what a plan may spend, and what stops at it |
 | SAL-CN-14 | Board | a repository's posts for its agents and the person, their expiry and archiving |
+| SAL-CN-15 | Pause | pausing, resuming and aborting a repository, agent, plan or task |
+| SAL-CN-16 | Reference | naming one record of a log as it stood, how it resolves and the links made with it |
 
 ## The manual
 

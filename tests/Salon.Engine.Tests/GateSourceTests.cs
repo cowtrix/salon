@@ -64,7 +64,7 @@ public sealed class GateSourceTests
     /// <summary>The landing as the page is given it.</summary>
     private static PlanLandingView Landing(SimulatedTestRepo repo) =>
         PlanView.Of(Plans.Read(One, repo.Show(Branch, Document)), Log(repo).State(), "A plan", tip: Tip(repo)).Landing!
-            with { Checkout = GateSources.CheckoutOf(repo.Root) };
+            with { Checkout = GateSources.CheckoutOf(repo.Root), Log = Log(repo).Identity() };
 
     private static QuoteReference Reference(SimulatedTestRepo repo, int position = 0) => Landing(repo).ReferenceTo(Key, One, position)!;
 
@@ -216,6 +216,174 @@ public sealed class GateSourceTests
         Refused(QuoteRefusal.OtherCheckout, sources.ForReading(reference));
         // The clone's log does hold the record, for a reference made for the clone.
         Assert.Equal("It holds.", sources.ForReading(reference with { Checkout = GateSources.CheckoutOf(clone.Root) }).Passage!.Text);
+    }
+
+    private const string Account = "account of TST-PL-1a";
+
+    /// <summary>A landing that quotes the account of the one task that built step a.</summary>
+    private static async Task<SimulatedTestRepo> Accounted(string said = "Built.")
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, $"# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {{after a; gate}} Land.\n  - Read: {Account}\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing with { Result = said })))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        await Check(repo);
+        return repo;
+    }
+
+    private static EventStore TaskLog(SimulatedTestRepo repo) => new(Path.Combine(repo.TasksDirectory, "t", "events.jsonl"));
+
+    private static StepFinished Finish(SimulatedTestRepo repo) =>
+        TaskLog(repo).ReadAll().OfType<StepFinished>().Last(e => e.Succeeded && e.StepId == "implement");
+
+    /// <summary>A further attempt of the same step, finished with these words.</summary>
+    private static void Again(SimulatedTestRepo repo, string said)
+    {
+        var first = Finish(repo);
+        TaskLog(repo).Append(first with { Seq = TaskLog(repo).ReadAll()[^1].Seq + 1, Attempt = first.Attempt + 1, Result = said });
+    }
+
+    /// <summary>The quotation as a log from before origins were recorded has it.</summary>
+    private static void Older(SimulatedTestRepo repo, string text, int left = 0) =>
+        Record(repo, new GateQuoted { Gate = "b", Commit = Tip(repo), Quotes = [new(Account, text, true, left)] });
+
+    private static QuoteOrigins Origins(SimulatedTestRepo repo) => Sources(repo).ForTelling(Reference(repo)).Origins!;
+
+    /// <summary>Puts another first line on a log, as a log written anew would have.</summary>
+    private static void Rewrite(string log, string from, string to)
+    {
+        var lines = File.ReadAllText(log).Split('\n');
+        Assert.Contains(from, lines[0]);
+        lines[0] = lines[0].Replace(from, to, StringComparison.Ordinal);
+        File.WriteAllText(log, string.Join('\n', lines));
+    }
+
+    [Fact]
+    public async Task A_recorded_origin_names_its_own_attempt_though_a_later_one_said_the_same_and_an_older_quotation_then_has_none()
+    {
+        using var repo = await Accounted();
+        var finish = Finish(repo);
+        Again(repo, "Built.");
+
+        var origin = Assert.Single(Origins(repo).Found);
+        Assert.Equal(("implement", finish.Attempt, finish.Seq, false), (origin.Step, origin.Attempt, origin.Finished.Record, origin.ByWords));
+        Assert.Equal((Key, GateSources.CheckoutOf(repo.Root), "t"), (origin.Finished.Repository, origin.Finished.Checkout, origin.Finished.Holder));
+        Assert.EndsWith($"#{finish.Seq}", origin.Citation);
+        Assert.StartsWith("TST-TK-", origin.Citation);
+
+        Older(repo, "Built.");
+
+        var older = Origins(repo);
+        Assert.Empty(older.Found);
+        Assert.Equal(NoOrigin.SeveralMatches, older.Why);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_older_quotation_is_matched_to_the_one_finish_that_holds_its_words_also_where_it_was_cut(bool cut)
+    {
+        var said = cut ? string.Join('\n', Enumerable.Repeat(new string('x', 99), 50)) : "Built.";
+        using var repo = await Accounted(said);
+        var quoted = Assert.Single(Log(repo).Read().OfType<GateQuoted>()).Quotes[0];
+        Again(repo, "Something else.");
+
+        Older(repo, quoted.Text, quoted.Left);
+
+        var origin = Assert.Single(Origins(repo).Found);
+        Assert.Equal((Finish(repo).Attempt - 1, true), (origin.Attempt, origin.ByWords));
+
+        Older(repo, "Nobody said this.");
+        Assert.Equal(NoOrigin.NoMatch, Origins(repo).Why);
+    }
+
+    [Fact]
+    public async Task A_quotation_of_another_kind_has_no_origin()
+    {
+        using var repo = await Reached();
+
+        var origins = Origins(repo);
+
+        Assert.Empty(origins.Found);
+        Assert.Equal(NoOrigin.NotAnAccount, origins.Why);
+    }
+
+    [Theory]
+    [InlineData("replaced", ReferenceReport.Replaced)]
+    [InlineData("unreadable", ReferenceReport.Unreadable)]
+    [InlineData("gone", ReferenceReport.Missing)]
+    public async Task A_recorded_origin_that_does_not_resolve_is_reported(string broken, ReferenceReport report)
+    {
+        using var repo = await Accounted();
+        var reference = Assert.Single(Origins(repo).Found).Finished;
+        var reader = new RecordReader(new Listed(repo.Root));
+        Assert.Equal("Built.", reader.OfTask<StepFinished>(reference).Record!.Result);
+
+        if (broken == "replaced")
+        {
+            // The same start, a century earlier.
+            Rewrite(TaskLog(repo).Path, "\"at\":\"20", "\"at\":\"19");
+        }
+        else if (broken == "unreadable")
+        {
+            File.AppendAllText(TaskLog(repo).Path, "{}\n");
+        }
+        else
+        {
+            File.Delete(TaskLog(repo).Path);
+        }
+
+        Assert.Equal(report, reader.OfTask<StepFinished>(reference).Report);
+        var origins = Origins(repo);
+        Assert.Empty(origins.Found);
+        Assert.Equal(report, Assert.Single(origins.Lost).Why);
+    }
+
+    [Fact]
+    public async Task A_reference_reports_its_first_failure_and_a_record_of_another_kind_or_place_is_missing()
+    {
+        using var repo = await Accounted();
+        var real = Assert.Single(Origins(repo).Found).Finished;
+        var reader = new RecordReader(new Listed(repo.Root));
+
+        (RecordReference Reference, ReferenceReport Report)[] made =
+        [
+            (real with { Repository = "other", Checkout = "x" }, ReferenceReport.UnknownRepository),
+            (real with { Checkout = "x", Log = "y" }, ReferenceReport.OtherCheckout),
+            (real with { Log = "y", Record = 999 }, ReferenceReport.Replaced),
+            (real with { Record = 999 }, ReferenceReport.Missing),
+            // The first record starts the task.
+            (real with { Record = 1 }, ReferenceReport.Missing),
+            (real with { Position = 0 }, ReferenceReport.Missing),
+            (real with { Holder = "none" }, ReferenceReport.Missing),
+            (real with { Holder = ".." }, ReferenceReport.Missing),
+        ];
+
+        Assert.All(made, one => Assert.Equal(one.Report, reader.OfTask<StepFinished>(one.Reference).Report));
+
+        var quoted = new RecordReference(real.Repository, real.Checkout, "TST-PL-1", Log(repo).Identity(), Assert.Single(Log(repo).Read().OfType<GateQuoted>()).Seq, 0);
+        Assert.NotNull(reader.OfPlan<GateQuoted>(quoted, q => q.Quotes.Count).Record);
+        Assert.Equal(ReferenceReport.Missing, reader.OfPlan<GateQuoted>(quoted with { Position = 1 }, q => q.Quotes.Count).Report);
+    }
+
+    [Fact]
+    public async Task A_replaced_plan_log_refuses_its_references_and_an_older_reference_reads_as_before()
+    {
+        using var repo = await Reached();
+        var reference = Reference(repo);
+        var sources = Sources(repo);
+        Assert.Equal(Log(repo).Identity(), reference.Log);
+
+        Rewrite(Log(repo).File, "\"budget\":1000", "\"budget\":1001");
+
+        Refused(QuoteRefusal.LogReplaced, sources.ForSending(reference));
+        Refused(QuoteRefusal.LogReplaced, sources.ForReading(reference));
+        Assert.NotEqual(QuoteSources.NotSent(QuoteRefusal.Replaced), QuoteSources.NotSent(QuoteRefusal.LogReplaced));
+        Assert.NotEqual(QuoteSources.NotRead(QuoteRefusal.Replaced), QuoteSources.NotRead(QuoteRefusal.LogReplaced));
+        Assert.Equal("It holds.", sources.ForReading(reference with { Log = null }).Passage!.Text);
     }
 
     [Fact]

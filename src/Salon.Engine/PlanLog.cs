@@ -28,7 +28,13 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
     /// The events on the log's complete lines. What follows the last line break was cut short and is left out.
     /// Never refused by a write under way.
     /// </summary>
-    public IReadOnlyList<PlanEvent> Read()
+    public IReadOnlyList<PlanEvent> Read() => ReadIdentified().Events;
+
+    /// <inheritdoc cref="LogIdentity"/>
+    public string Identity() => LogIdentity.OfFile(File);
+
+    /// <summary>The events as <see cref="Read"/> gives them, with the identity of the same bytes; empty where there is no log.</summary>
+    public (string Identity, IReadOnlyList<PlanEvent> Events) ReadIdentified()
     {
         byte[] bytes;
         try
@@ -41,13 +47,13 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return [];
+            return ("", []);
         }
 
-        return [.. Utf8.GetString(bytes, 0, Array.LastIndexOf(bytes, (byte)'\n') + 1)
+        return (LogIdentity.Of(bytes), [.. Utf8.GetString(bytes, 0, Array.LastIndexOf(bytes, (byte)'\n') + 1)
             .Split('\n')
             .Where(line => line.Trim().Length > 0)
-            .Select(SalonJson.ParsePlanEvent)];
+            .Select(SalonJson.ParsePlanEvent)]);
     }
 
     public PlanState State() => PlanState.Fold(Read());

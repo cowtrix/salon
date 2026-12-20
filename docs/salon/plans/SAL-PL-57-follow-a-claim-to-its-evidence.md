@@ -138,7 +138,7 @@ by Tab alone unverified.
 
 ## Steps
 
-- [ ] [[a]] {large} **Record references and account origins.** `src/Salon.Core` defines the one
+- [x] [[a]] {by SAL-TK-636; large} **Record references and account origins.** `src/Salon.Core` defines the one
   reference of `docs/salon/concepts/SAL-CN-16-reference.md` and its reading from values, and
   `src/Salon.Engine` reads a task's or plan's log for a reference, checking repository and checkout
   as `GateSources` does. `PlanLog` gives its identity as `TaskArchive.Identity` does. A new
