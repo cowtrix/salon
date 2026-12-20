@@ -13,12 +13,12 @@
    at the question's own Desk whatever is selected. Its words are never a command. *@
 @{
     var question = Session.Questions.Composing;
-    var line = Bar.Parse(question is null ? _text : "");
+    var line = Bar.Parse(question is null ? Ordinary : "");
     var listener = question is null ? Session.Listener : Session.World.Find(WorldView.DeskNodeId(question.About.Repository));
     var name = listener is not null ? WorldSession.SpeakerName(listener) : question is null ? null : "Desk";
     _named = Session.Listener?.Id;
     var found = Found(line);
-    var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(_text) : Bar.Commands) : [];
+    var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(Ordinary) : Bar.Commands) : [];
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var others = _feed is null ? null : OthersWaiting.Of(_feed, listener?.Id);
@@ -26,7 +26,7 @@
     var placeholder = question is not null ? "Question…" : listener is null ? "/ for commands" : "Message…";
     var typed = Words;
     // With no one to talk to, the prompt itself names the stroke.
-    var stroke = question is null && listener is not null && _text.Length == 0;
+    var stroke = question is null && listener is not null && Ordinary.Length == 0;
     var held = question is not null && (Sent.Waits(SentMoves.MessageTo(WorldView.DeskNodeId(question.About.Repository))) || Commands is null || string.IsNullOrWhiteSpace(question.Text));
     var aside = Session.Questions.All.Where(one => one != question && Listed(one)).ToList();
     var task = (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { TaskId: not null };
@@ -187,6 +187,10 @@
                     }
                     <li aria-current="true"><b>@name</b></li>
                 </ol>
+                @if (question is null && Session.Held is not null)
+                {
+                    <button type="button" class="bar-back" @attributes='Tip.On("Turn the bar back to the selection")' @onclick="Session.ReleaseHold">@(Session.Own is { } own ? $"Back to {WorldSession.SpeakerName(own)}" : "Back")</button>
+                }
             }
         </nav>
         <div class="bar-chips" role="group" aria-label="Commands that apply">
@@ -244,7 +248,7 @@
 </div>
 
 @code {
-    private string _text = "";
+    private string _own = "";
     private string? _named;
     private string? _said;
     private bool _failed;
@@ -264,10 +268,30 @@
 
     private WorldView World => _feed?.World ?? Session.World;
 
+    /// <summary>
+    /// The ordinary line. Held on the Desk, the box holds the words written to the Desk instead, and the line written
+    /// before stays as it was until the bar turns back.
+    /// </summary>
+    private string Ordinary
+    {
+        get => Session.Held is null ? _own : Session.HeldText;
+        set
+        {
+            if (Session.Held is null)
+            {
+                _own = value;
+            }
+            else
+            {
+                Session.HeldText = value;
+            }
+        }
+    }
+
     /// <summary>What is in the box: the question being composed, or the ordinary line, which a question leaves as it was.</summary>
     private string Words
     {
-        get => Session.Questions.Composing?.Text ?? _text;
+        get => Session.Questions.Composing?.Text ?? Ordinary;
         set
         {
             if (Session.Questions.Composing is { } question)
@@ -276,7 +300,7 @@
             }
             else
             {
-                (_text, _said) = (value, null);
+                (Ordinary, _said) = (value, null);
             }
         }
     }
@@ -488,7 +512,7 @@
 
     private void Take(BarCommand command)
     {
-        _text = $"/{command.Name} ";
+        Ordinary = $"/{command.Name} ";
         _said = null;
     }
 
@@ -541,11 +565,20 @@
         // What was typed since is kept, as a question about the same passage.
         if (outcome.Done && question.Text == typed)
         {
+            // A question put aside, or one asked for since, leaves the bar as it is.
+            var hold = Session.Questions is { Composing: { } composing, Instead: null } && composing == question;
             var said = outcome.Message.Length > 0 ? outcome.Message
-                : Session.Listener?.Id != desk ? $"Asked the Desk in {question.About.Repository}."
+                : !hold && Session.Listener?.Id != desk ? $"Asked the Desk in {question.About.Repository}."
                 : null;
             (_said, _failed) = (said, false);
             Session.Questions.Finish(question);
+            if (hold)
+            {
+                Session.HoldOnDesk(question.About.Repository);
+                // The panel stays open, or opens, on the Desk's conversation.
+                _focusQuestion = true;
+                StateHasChanged();
+            }
         }
         else if (!outcome.Done)
         {
@@ -565,7 +598,7 @@
             return;
         }
 
-        var line = Bar.Parse(_text);
+        var line = Bar.Parse(Ordinary);
         if (line is { IsCommand: false, Argument.Length: 0 })
         {
             return;
@@ -589,14 +622,14 @@
         }
 
         _busy = true;
-        var typed = _text;
+        var typed = Ordinary;
         try
         {
             var outcome = await RunAsync(line);
             Answered(outcome);
-            if (outcome.Done && _text == typed)
+            if (outcome.Done && Ordinary == typed)
             {
-                _text = "";
+                Ordinary = "";
             }
         }
         finally
@@ -631,17 +664,17 @@
         }
 
         // Held with the messages sent from a conversation, so that it is listed there at once and the box is free.
-        var typed = _text;
-        _text = "";
+        var typed = Ordinary;
+        Ordinary = "";
         var outcome = await Sent.SayAsync(commands, listener.Id, text, _feed?.Conversation(listener.Id));
         if (outcome is { Done: true })
         {
             return new CommandOutcome(true, "");
         }
 
-        if (_text.Length == 0 && Session.Listener?.Id == listener.Id)
+        if (Ordinary.Length == 0 && Session.Listener?.Id == listener.Id)
         {
-            _text = typed;
+            Ordinary = typed;
         }
 
         return new CommandOutcome(false, "");
@@ -698,7 +731,7 @@
     /// <summary>Goes to a found thing; under /unarchive, brings the archived task back instead.</summary>
     private async Task<CommandOutcome> PickAsync(BarLine line, Found one)
     {
-        var sent = _text;
+        var sent = Ordinary;
         CommandOutcome outcome;
         if (one is { Archived: true, Repository: { } repository, TaskId: { } taskId })
         {
@@ -724,9 +757,9 @@
         }
 
         (_said, _failed) = (outcome.Message.Length > 0 ? outcome.Message : null, !outcome.Done);
-        if (outcome.Done && _text == sent)
+        if (outcome.Done && Ordinary == sent)
         {
-            _text = "";
+            Ordinary = "";
         }
 
         return outcome;

@@ -172,6 +172,7 @@ public sealed class QuestionDrafts(WorldSession session)
 
     private void Open(QuestionDraft draft, QuestionDraft? instead = null)
     {
+        session.ReleaseHold();
         (Composing, Instead, At) = (draft, instead, session.Repository);
         Changed?.Invoke();
         Asked?.Invoke();

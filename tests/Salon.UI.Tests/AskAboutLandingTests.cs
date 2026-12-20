@@ -96,6 +96,7 @@ public class AskAboutLandingTests : PlaneContext
     private readonly ChattyFeed _world = new();
     private readonly Commands _commands = new();
     private readonly Calls _calls = new();
+    private bool _talk;
 
     private static PlanLandingView Landing(long seq = 1, params GateQuote[] quotes) => new("d", "The moves land.", "abcdef0123456789", Waits: true, Approved: false)
     {
@@ -116,7 +117,9 @@ public class AskAboutLandingTests : PlaneContext
     private void Show(PlanLandingView landing)
     {
         _feed.Plans = [new RepositoryPlan("r", With(landing))];
-        _world.World = WorldView.Of([new("r"), new("q")], [], _feed.Plans);
+        var world = WorldView.Of([new("r"), new("q")], [], _feed.Plans);
+        // As the server marks them: a Desk and a live plan's owner may be talked to.
+        _world.World = _talk ? new WorldView([.. world.Nodes.Select(n => n.Kind is NodeKind.Desk or NodeKind.Plan ? n with { MayBeTalkedTo = true } : n)], world.Links) : world;
         Session.Show(_world.World);
     }
 
@@ -257,6 +260,101 @@ public class AskAboutLandingTests : PlaneContext
         bar.WaitForAssertion(() => Assert.Equal([(new QuoteReference("r", "one", Plan, "d", "abcdef0123456789", 1, 1), "Why?")], _commands.Asked));
         Assert.Empty(bar.FindAll(".bar-subject"));
         Assert.Empty(_commands.Sent);
+    }
+
+    private static readonly string PlanNode = WorldView.PlanNodeId("r", Plan);
+
+    private const string DeskNode = "r/@desk";
+
+    private (IRenderedComponent<WorldColumn> Column, IRenderedComponent<CommandBar> Bar) Talking()
+    {
+        _talk = true;
+        return Page();
+    }
+
+    private void Ask(IRenderedComponent<WorldColumn> column, IRenderedComponent<CommandBar> bar, string words)
+    {
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, words);
+        Enter(bar);
+    }
+
+    [Fact]
+    public void A_sent_question_holds_the_bar_on_the_desk_and_a_line_typed_there_goes_to_the_desk_alone()
+    {
+        var (column, bar) = Talking();
+        Type(bar, "for the owner");
+        Assert.Equal(PlanNode, Session.Listener?.Id);
+        var opened = _calls.Made.Count(c => c.Name == "open");
+
+        Ask(column, bar, "Why?");
+
+        bar.WaitForAssertion(() => Assert.Equal(DeskNode, Session.Listener?.Id));
+        Assert.Empty(bar.FindAll(".bar-subject"));
+        Assert.Equal(PlanNode, Session.Selected);
+        Assert.Equal("", Value(bar));
+        Assert.Equal("To Desk in r", System.Text.RegularExpressions.Regex.Replace(bar.Find(".bar-to").TextContent.Trim(), @"\s+", " "));
+        bar.WaitForAssertion(() => Assert.True(_calls.Made.Count(c => c.Name == "open") > opened));
+
+        Type(bar, "And how?");
+        Enter(bar);
+
+        bar.WaitForAssertion(() => Assert.Equal([(DeskNode, "And how?")], _commands.Sent));
+        Assert.Single(_commands.Asked);
+
+        Button(bar, "Back to Owner of TST-PL-1").Click();
+
+        Assert.Equal(PlanNode, Session.Listener?.Id);
+        Assert.Equal(PlanNode, Session.Selected);
+        Assert.Equal("for the owner", Value(bar));
+        Enter(bar);
+        bar.WaitForAssertion(() => Assert.Equal([(DeskNode, "And how?"), (PlanNode, "for the owner")], _commands.Sent));
+    }
+
+    [Fact]
+    public async Task A_change_of_selection_turns_the_bar_back_and_unsent_words_to_the_desk_wait_for_the_next_hold()
+    {
+        var (column, bar) = Talking();
+        Type(bar, "for the owner");
+        Ask(column, bar, "Why?");
+        bar.WaitForAssertion(() => Assert.Equal(DeskNode, Session.Listener?.Id));
+        Type(bar, "half written");
+
+        await Select(bar, WorldView.PlanStepNodeId("r", Plan, "d"));
+        await Select(bar, PlanNode);
+
+        Assert.Equal(PlanNode, Session.Listener?.Id);
+        Assert.Equal("for the owner", Value(bar));
+        column.Render();
+        Ask(column, bar, "And?");
+        bar.WaitForAssertion(() => Assert.Equal("half written", Value(bar)));
+        Assert.Equal(DeskNode, Session.Listener?.Id);
+    }
+
+    [Fact]
+    public void A_refused_question_holds_nothing()
+    {
+        _commands.Reply = new CommandOutcome(false, "Not sent. This landing no longer waits.");
+        var (column, bar) = Talking();
+
+        Ask(column, bar, "Why?");
+
+        bar.WaitForAssertion(() => Assert.Equal("Not sent. This landing no longer waits.", bar.Find(".bar-said.failed").TextContent));
+        Assert.Equal(PlanNode, Session.Listener?.Id);
+        Assert.Equal("Why?", Value(bar));
+        Assert.Empty(bar.FindAll("button.bar-back"));
+    }
+
+    [Fact]
+    public void A_line_sent_with_nothing_held_goes_to_the_selections_listener()
+    {
+        var (_, bar) = Talking();
+
+        Type(bar, "for the owner");
+        Enter(bar);
+
+        bar.WaitForAssertion(() => Assert.Equal([(PlanNode, "for the owner")], _commands.Sent));
     }
 
     [Fact]

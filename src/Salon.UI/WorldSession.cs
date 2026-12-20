@@ -104,7 +104,10 @@ public sealed class WorldSession
     /// sits inside, and for a repository its Desk. So a plan's owner is who is talked to from its plan and from
     /// whatever sits beneath the plan with no agent of its own. A selected link counts as the node it starts from.
     /// </summary>
-    public WorldNode? Listener
+    public WorldNode? Listener => Held ?? Own;
+
+    /// <summary>Who is talked to as <see cref="Listener"/> says, with no hold on the Desk.</summary>
+    public WorldNode? Own
     {
         get
         {
@@ -125,6 +128,49 @@ public sealed class WorldSession
             }
 
             return null;
+        }
+    }
+
+    private (string Desk, string? Selected, string? Repository)? _held;
+
+    /// <summary>
+    /// The Desk the bar is held on after a question was sent, whatever is selected. It ends where the selection or the
+    /// repository changes, by <see cref="ReleaseHold"/>, or where a new question is asked for.
+    /// </summary>
+    public WorldNode? Held => _held is { } held && World.Find(held.Desk) is { MayBeTalkedTo: true } desk ? desk : null;
+
+    /// <summary>What was typed to the Desk while held and not sent. It stays for the next hold, and is never in the ordinary draft.</summary>
+    public string HeldText { get; set; } = "";
+
+    /// <summary>Holds the bar on a repository's Desk, with the selection as it is. Nothing is held where the Desk may not be talked to.</summary>
+    public void HoldOnDesk(string repository)
+    {
+        var desk = WorldView.DeskNodeId(repository);
+        if (World.Find(desk) is not { MayBeTalkedTo: true })
+        {
+            return;
+        }
+
+        _held = (desk, Selected, Repository);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Turns the bar back to the selection's own listener.</summary>
+    public void ReleaseHold()
+    {
+        if (_held is not null)
+        {
+            _held = null;
+            Changed?.Invoke();
+        }
+    }
+
+    // Any change of selection or of repository ends the hold.
+    private void EndHoldIfMoved()
+    {
+        if (_held is { } held && (held.Selected != Selected || held.Repository != Repository))
+        {
+            _held = null;
         }
     }
 
@@ -349,6 +395,7 @@ public sealed class WorldSession
         if (World.Find(id) is { } node)
         {
             Repository = RepositoryOf(node) ?? Repository;
+            EndHoldIfMoved();
             Changed?.Invoke();
             Wanted?.Invoke(id);
         }
@@ -360,6 +407,7 @@ public sealed class WorldSession
         if (repository != Repository && World.Find(repository) is { Kind: NodeKind.Repository })
         {
             Repository = repository;
+            EndHoldIfMoved();
             Changed?.Invoke();
         }
     }
@@ -577,6 +625,7 @@ public sealed class WorldSession
     // folded the finished plans.
     private void Tell()
     {
+        EndHoldIfMoved();
         var at = Focus is { } focus ? World.Find(focus) : null;
         for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
         {

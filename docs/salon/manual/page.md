@@ -519,14 +519,24 @@ gate, the commit and what the quotation is from. These stay as they are if you s
 else. A line beginning with `/` is part of the question, not a command. Sending it answers no
 choice and approves nothing.
 
-Your ordinary draft is kept apart, and is in the box again after you send or press Cancel.
+Your ordinary draft is kept apart, and is in the box again after you press Cancel, or once the bar turns back after you send.
 Cancel keeps what you wrote; Discard throws it away. A kept question is reached again from
 "Question" in the header, also from another repository, until the page is reloaded. While the
 bar's panel is open over the header, "Unsent question" inside the panel does the same. Pressing
 the plan and gate beside the box takes you to the landing. If you press "Ask Desk" on another
 passage while one is unsent, you choose which to keep.
 
-A question that is refused stays in the box with the reason. While the Desk is answering you can
+When a question is sent, the selection stays and the bar's panel stays open on the Desk. The bar
+names the Desk, and the panel shows your question, the reply when it comes and the reply's
+evidence buttons, so the reply is read beside the landing; at 640 pixels and below, closing the
+panel shows the landing as it was. A line you type now goes to the Desk. Your ordinary draft is
+not in the box; "Back to" the selection's own listener, or selecting anything else, turns the bar
+back and the draft is there again. So does "Ask Desk" on another passage, or going to another
+repository. Closing the panel does not turn it back. Words typed to the Desk and not sent are kept,
+and are in the box the next time the bar is held on the Desk. A question saved while the Desk is
+paused holds the bar too, and the panel shows it waiting.
+
+A question that is refused stays in the box with the reason, and holds nothing. While the Desk is answering you can
 write, and send once it has finished. If the landing has changed, "Go to the current landing"
 takes you to it; your words move to a new passage only when you press "Ask Desk" there. Words
 on their way are not copied into another question. If you press "Ask Desk" on the new quotation

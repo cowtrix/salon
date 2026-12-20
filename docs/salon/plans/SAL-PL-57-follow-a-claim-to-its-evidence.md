@@ -203,7 +203,7 @@ by Tab alone unverified.
   says why. Tests: a paused Desk, a read-only server and a step built by two tasks. Keep "What the
   person reads or starts stays on the page" in `docs/salon/styles/layout.md`. Update that file and
   `docs/salon/manual/page.md`.
-- [ ] [[e]] {after d} **Keep the landing beside the reply.** After a question about a
+- [x] [[e]] {after d; by SAL-TK-645} **Keep the landing beside the reply.** After a question about a
   quotation is sent, the selection stays and the command bar's panel is open on the repository's
   Desk, names the Desk as listener, and shows the question, the reply and the evidence buttons of
   `SAL-PL-57c`. The panel offers a way back to the selection's own listener, and a change of

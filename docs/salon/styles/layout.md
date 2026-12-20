@@ -66,6 +66,20 @@ page.
   from the box, the panel shows the Desk, the plan and gate, the short commit and the
   quotation's source. The subject is fixed when "Ask Desk" is pressed. The question is held
   apart from the ordinary line, and one left unsent is returned to from the header.
+- When such a question has been sent, the bar is held on that Desk, so that the reply stays
+  beside the landing. The selection does not change, and the panel is open on the Desk: it
+  names the Desk as listener and shows the question, the reply and the reply's evidence
+  buttons. A line typed while held goes to the Desk. The panel has "Back to" the selection's
+  own listener. Only a send that is done holds the bar: a refused one does not, and neither
+  does a question put aside or replaced while it was on its way. A question saved while the
+  Desk is paused holds it too, and the panel shows the question waiting for the Desk.
+- The hold ends by "Back to", by any change of selection, by going to another repository, or
+  by "Ask Desk" on a new quotation, which opens a question in its place. Closing the panel or
+  pressing Escape does not end it; the bar names the Desk until it ends. A page that only
+  reads sends nothing, so holds nothing.
+- Held, the ordinary draft written before is not in the box. It is there again, unchanged,
+  when the hold ends. Words typed while held and not sent are kept in the session apart from
+  it, and are in the box the next time the bar is held, until the page is reloaded.
 - The bar names the listener before anything is sent, and only one that may be talked to.
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
@@ -255,6 +269,9 @@ At 640 pixels and below:
   the Add repository dialog or the View switch.
 - With the machine shown, the header has two columns: the name and build, and the machine.
   The bar takes a line of its own.
+- A sent question leaves the bar's panel open on the Desk, over the selection's column, and
+  only that lies over the page. Closing the panel shows the column, with the same selection
+  and scroll. The evidence dialog opens over the panel, and closing it returns to its button.
 - The closed bar gives the recipient a line of its own. No name in the open panel is cut.
 - The skin has the whole width until something is selected. The Desk's detail is not drawn
   over it unasked.
