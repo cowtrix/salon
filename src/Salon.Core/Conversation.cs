@@ -262,6 +262,12 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     public QuoteReference? About { get; init; }
 
     /// <summary>
+    /// The checkout whose quoted passage or evidence <see cref="Report"/> may repeat, where it was sent after the line
+    /// was said and so may repeat more than the line. Null where it can repeat none.
+    /// </summary>
+    public string? ReportCheckout { get; init; }
+
+    /// <summary>
     /// On the last thing the agent said in a turn that has ended, well or not, the starts whose evidence the turn
     /// was given. Null on any other line. Each has its own checkout: the line may have been said before the
     /// evidence was given, and then has none.
@@ -358,20 +364,22 @@ public sealed record ConversationState
     private string? HandoverCheckout { get; init; }
 
     /// <summary>
-    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers, proposals,
-    /// forks, hand-over and links to evidence that another checkout's quoted passages or evidence reached, and with
-    /// a new session where the one held was told of them.
+    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers, reports,
+    /// proposals, forks, hand-over and links to evidence that another checkout's quoted passages or evidence reached,
+    /// and with a new session where the one held was told of them.
     /// </summary>
     /// <param name="checkout">The checkout that holds the repository's key now; null where that cannot be told, so that no quotation is told.</param>
     public ConversationState ToldTo(string? checkout)
     {
         bool Foreign(string? of) => of is not null && of != checkout;
         bool Linked(Line l) => l.Evidence?.Any(r => Foreign(r.Checkout)) == true;
+        bool Late(Line l) => l.Report is not null && Foreign(l.ReportCheckout);
         var told = this with
         {
-            Lines = Lines.Any(l => Foreign(l.Checkout) || Linked(l))
+            Lines = Lines.Any(l => Foreign(l.Checkout) || Linked(l) || Late(l))
                 ? Lines.Where(l => !Foreign(l.Checkout))
                     .Select(l => Linked(l) ? l with { Evidence = null } : l)
+                    .Select(l => Late(l) ? l with { Report = null } : l)
                     .ToImmutableList()
                 : Lines,
             Handover = Foreign(HandoverCheckout) ? null : Handover,
@@ -508,7 +516,7 @@ public sealed record ConversationState
                     ? this with
                     {
                         Unplaced = new MessageReport(x.Verdict, x.Findings),
-                        Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings) }),
+                        Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings), ReportCheckout = SessionCheckout }),
                     }
                     : this with { Unplaced = new MessageReport(x.Verdict, x.Findings) },
             TurnStarted x => this with

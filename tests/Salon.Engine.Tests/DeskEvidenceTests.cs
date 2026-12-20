@@ -41,6 +41,8 @@ public class DeskEvidenceTests
 
         await desk.Result(Desk.StepEvidence, "t1", "nowhere", "", "");
         await desk.Result(Desk.StepEvidence, "t1", "implement", "7", "");
+        var gate = await desk.Result(Desk.StepEvidence, "t1", "approve", "", "");
+        Assert.False(gate.Refused, gate.Text);
         Assert.Empty(desk.Log.OfType<EvidenceShown>());
 
         await desk.Result(Desk.StepEvidence, "t1", "implement", "", "");

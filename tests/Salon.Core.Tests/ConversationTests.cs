@@ -103,6 +103,7 @@ public class ConversationFoldTests
         var state = Fold(
             Human("a"), Begin(1, 1, fresh: true), Agent("before"), Shown(1, 2), Agent("after"),
             new TaskProposed { Id = "p1", Name = "n", Description = "d", Workflow = "direct" },
+            new ForkPut { Id = "f1", Fork = "which", Options = [] },
             new HandedOver { Turn = 1, Note = "kept" }, End(1));
 
         var other = state.ToldTo("second");
@@ -111,10 +112,24 @@ public class ConversationFoldTests
         // The turn's last reply was said after the evidence, so it goes with it.
         Assert.Equal(["a", "before"], other.Lines.Select(l => l.Text));
         Assert.Empty(other.Proposals);
+        Assert.Empty(other.Forks);
         Assert.Null(other.Handover);
         Assert.Equal("-,-,2", Linked(first));
         Assert.Single(first.Proposals);
+        Assert.Single(first.Forks);
         Assert.Equal("kept", first.Handover);
+    }
+
+    [Fact]
+    public void A_report_sent_after_evidence_is_withheld_from_another_checkout_and_the_words_before_it_are_not()
+    {
+        var state = Fold(Human("a"), Begin(1, 1, fresh: true), Agent("words"), Shown(1, 2), Reported(1, "found"), End(1));
+
+        var other = state.ToldTo("second");
+
+        Assert.Equal(["a", "words"], other.Lines.Select(l => l.Text));
+        Assert.Equal("-,-", Titles(other));
+        Assert.Equal("-,found", Titles(state.ToldTo("first")));
     }
 
     [Fact]

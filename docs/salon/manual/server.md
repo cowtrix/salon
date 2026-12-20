@@ -93,8 +93,9 @@ These limits bind what salon hands the Desk. The Desk's file tools can still ope
 When an answer gives a start, the Desk's conversation log gets an `evidenceShown` event: the turn,
 and a [reference](../concepts/SAL-CN-16-reference.md) to the `StepStarted` of each start given. A
 refusal, and an answer with no start, record nothing, and one turn links a start once. From that
-record on, the Desk's session carries the repository's checkout: later replies, proposals, forks
-and the hand-over are withheld from another checkout that takes the key. The links are shown on
+record on, the Desk's session carries the repository's checkout: later replies, reports,
+proposals, forks and the hand-over are withheld from another checkout that takes the key. A report
+sent after that record on words said before it is withheld, and the words are not. The links are shown on
 the turn's last reply once the turn ends, also where it failed or was stopped; a turn with no
 reply, or with no recorded end, shows none. The page names a link by its message and place; the
 server takes the reference from the log and reads it anew at each opening, writing nothing.
