@@ -39,6 +39,10 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
   - `plan` for a step that is a plan of its own
 - Where a step waits on nothing and has no mark, leave out the braces.
 - A `human` step may come after the plan's last gate. The person marks such a step done, and the plan is not finished until the person has marked the step done.
+- Where work of this plan must come after work of another plan, write the order as a wait in `after`. Where the work needs the other plan to have landed, wait on the gate at which the other plan lands, such as `SAL-PL-2c`.
+- Put a wait on another plan only on the first steps that need the other plan's work. The later steps wait through the first steps.
+- Never write a `human` step only to confirm that another plan or task has landed. A `human` step that has other work for the person may itself wait on the other plan.
+- Salon refuses a wait on a plan that is not in the repository. Where the other plan is not there yet, say in your last message which step is to wait on which plan. Say also that the wait must be added before the plan is approved.
 - A step is the work of one task. Say what the code does when the step is done. Use terms that a reviewer can check against the code:
   - what is defined, and where it is defined
   - what is refused
