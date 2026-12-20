@@ -155,6 +155,7 @@ public static class Desk
 
     public const string ListTasks = "list_tasks";
     public const string TaskStatus = "task_status";
+    public const string StepEvidence = "step_evidence";
     public const string TaskChanges = "task_changes";
     public const string ListFriction = "list_friction";
     public const string ProposeTask = "propose_task";
@@ -287,7 +288,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -384,6 +385,7 @@ public static class Desk
             ["assembling"] = Assembling(config),
             ["listTasks"] = ListTasks,
             ["taskStatus"] = TaskStatus,
+            ["stepEvidence"] = StepEvidence,
             ["listFriction"] = ListFriction,
             ["frictionListed"] = $"{FrictionListed}",
             ["taskChanges"] = TaskChanges,

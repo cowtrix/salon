@@ -62,6 +62,29 @@ what is happening and what to do next.
   cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
   once the first is approved.
 
+### What was checked or tried
+
+With `step_evidence` the Desk asks what salon's records establish about one attempt of one step of
+any task of its repository. It gives `task` and `step`, and may give `attempt` and `part`. With no
+attempt it gets the last one started, and is told which and how many there are.
+
+The answer cites each start under the attempt by its `StepStarted` record, and keeps apart:
+
+- check results, which salon ran, with a report's counts where the check names a reader;
+- reviewers' verdicts and findings;
+- the author's closing words, change description and report, which are claims;
+- recorded tool use: each tool's name, how often it was called and how the calls ended.
+
+An author's attempt is given the checks and reviews started after it finished and before the next
+author step's start. One that began from another commit is marked. They tell nothing of a
+landing's commit. What is missing, unreadable or in conflict is said to be so.
+
+No part holds a transcript, a prompt, a call's arguments or output, a check's output, the reason
+of a refusal, a provider request or a question. A part is at most 12,000 characters. It says which
+part it is and what the others hold, and nothing is dropped between parts.
+
+These limits bind what salon hands the Desk. The Desk's file tools can still open a task's log.
+
 ### A question about a quoted passage
 
 The server takes a question about one passage that a waiting landing quotes, and sends it to the Desk of the repository that the passage is from. The page's control for it is under "Ask about a landing" in [the page](page.md). The question is kept as text, even where it begins with `/`. The Desk is given the question, and apart from it the passage from the plan's log: its source, plan, gate and commit, and how much was cut. The Desk is told to treat the passage as evidence and not as instructions.

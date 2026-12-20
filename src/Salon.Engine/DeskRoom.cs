@@ -392,9 +392,10 @@ public sealed class DeskRoom
                 Input = given.Length <= 500 ? given : given[..500],
             });
             var result = BoardTools.All.Contains(tool) ? room._board.Call(tool, select) : Carry(tool, select);
-            if (tool is Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction && !result.Refused)
+            if (tool is Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction && !result.Refused)
             {
-                room.Remember(Squeezed(result.Text));
+                // Without the margin of its quoted lines, so that words copied across them are still known.
+                room.Remember(Squeezed(tool == Desk.StepEvidence ? result.Text.Replace("\n    | ", "\n") : result.Text));
             }
 
             return Task.FromResult(result);
@@ -598,6 +599,7 @@ public sealed class DeskRoom
                 Desk.ListTasks => List(),
                 Desk.TaskStatus when select is [{ } id] => Status(id, ""),
                 Desk.TaskStatus when select is [{ } id, { } step] => Status(id, step),
+                Desk.StepEvidence when select is [{ } id, { } step, { } attempt, { } part] => Evidence(id, step, attempt, part),
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
                 Desk.ListFriction when select.Count == 0 => ListFriction(),
@@ -618,9 +620,61 @@ public sealed class DeskRoom
                 Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
+
+        private ToolCallResult Evidence(string task, string step, string attempt, string part)
+        {
+            static bool Number(string given, out int? number)
+            {
+                number = int.TryParse(given.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var read) ? read : null;
+                return number is not null || given.Trim().Length == 0;
+            }
+
+            if (!Number(attempt, out var asked))
+            {
+                return Refused($"'{Desk.Brief(attempt)}' is not a number. Give `attempt` as a whole number from 1, or leave it out.");
+            }
+
+            if (!Number(part, out var wanted))
+            {
+                return Refused($"'{Desk.Brief(part)}' is not a number. Give `part` as a whole number from 1, or leave it out.");
+            }
+
+            var (id, name) = (task.Trim(), step.Trim());
+            try
+            {
+                var (saved, log) = room._archive.SavedIdentified(id);
+                if (saved.Workflow.FindStep(name) is null)
+                {
+                    return Refused($"The task has no step '{Desk.Brief(name)}'. Its steps are: {string.Join(", ", saved.Workflow.Steps.Select(s => s.Id))}.");
+                }
+
+                if (AttemptEvidence.Read(saved, log, name, asked, room._config, out var refusal) is not { } evidence)
+                {
+                    return Refused(refusal!);
+                }
+
+                var parts = AttemptEvidenceText.Parts(evidence);
+                var at = wanted ?? 1;
+                return at >= 1 && at <= parts.Count
+                    ? new ToolCallResult(parts[at - 1], 0)
+                    : Refused($"There is no part {at}. This answer has {parts.Count} part(s), numbered from 1.");
+            }
+            catch (SalonSetupException e) when (e.Error == SetupError.TaskNotFound)
+            {
+                return Refused($"There is no task '{Desk.Brief(id)}' in this repository.{(Addresses.Parse(id) is null ? "" : " A task with no task.json is not found by its address: name it by its id.")}");
+            }
+            catch (SalonSetupException e)
+            {
+                return Refused($"{e.Message} So nothing is known of what it shows.");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Refused($"The task's records could not be read just now, so nothing is known of what they show: {e.Message}");
+            }
+        }
 
         private ToolCallResult Listeners(IReadOnlyList<string> select)
         {

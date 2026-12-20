@@ -198,6 +198,19 @@ public static class ReportText
         return Short(line, LineLimit);
     }
 
+    /// <summary>
+    /// <see cref="Line"/> with counts alone: no name, message or reason, any of which can repeat what the command
+    /// printed.
+    /// </summary>
+    public static string Tally(CommandReport report) => report.End switch
+    {
+        ReportEnd.BrokenOff => "run broken off",
+        ReportEnd.Passed => Passed(report),
+        _ when report.Errors.Count == 0 && report.FailedTests.Count > 0 =>
+            $"{Count(Math.Max(report.FailedTests.Count, report.Projects.Sum(p => p.Failed)), "test")} failed",
+        _ => Failed(report with { FailedTests = [] }),
+    };
+
     private static string Heading(CommandReport report) => report.End switch
     {
         ReportEnd.BrokenOff => $"The run was broken off before it finished ({report.Reader}).",

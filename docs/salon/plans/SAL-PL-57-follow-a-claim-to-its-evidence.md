@@ -160,7 +160,7 @@ by Tab alone unverified.
   and when the question and the answer stay, gain the replaced plan log, and
   `docs/salon/concepts/SAL-CN-16-reference.md`, whose "Not built yet" line goes. Add SAL-CN-16, and
   the missing SAL-CN-15, to the table of concepts in `docs/salon/README.md`.
-- [ ] [[b]] {after a; large} **The step_evidence tool.** The Desk gets `step_evidence`, taking a
+- [x] [[b]] {after a; by SAL-TK-637; large} **The step_evidence tool.** The Desk gets `step_evidence`, taking a
   task, a step and optionally an attempt and a part, in `src/Salon.Core/Desk.cs`, `DeskRoom`,
   `McpToolServer`, the Desk's standing text and `ProbeTools.Reading`. Core holds the evidence
   reader, built on `StepSelection` as `salon explain` is, and `src/Salon.Cli` output does not

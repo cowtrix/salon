@@ -89,7 +89,10 @@ public sealed class TaskArchive
     /// repository's configuration. Throws <see cref="SalonSetupException"/> where there is no such task, or where its
     /// workflow or log is missing or a file of it cannot be read.
     /// </summary>
-    public SavedTask Saved(string task)
+    public SavedTask Saved(string task) => SavedIdentified(task).Task;
+
+    /// <summary><see cref="Saved(string)"/>, with the identity of the log its events came from, both of one read.</summary>
+    internal (SavedTask Task, string Log) SavedIdentified(string task)
     {
         var parsed = Addresses.Parse(task);
         // A folder short of a record is still found by its address, so that what it lacks can be said.
@@ -111,7 +114,7 @@ public sealed class TaskArchive
         var info = File.Exists(Path.Combine(directory, "task.json"))
             ? Saved(id, "task.json", () => TaskReading.Read(directory, id, "task.json", TaskInfoJson.Read))
             : null;
-        var log = Saved(id, "events.jsonl", () => Events(id).ReadFrom(0));
+        var (identity, log) = Saved(id, "events.jsonl", () => Events(id).ReadIdentified());
         if (log.Problem is { } problem)
         {
             throw TaskReading.Refusal(directory, id, "events.jsonl", problem);
@@ -124,7 +127,7 @@ public sealed class TaskArchive
         }
 
         return log.Events.OfType<TaskStarted>().Any()
-            ? new SavedTask(id, workflow, info, log.Events)
+            ? (new SavedTask(id, workflow, info, log.Events), identity)
             : throw Unreadable(id, "its events.jsonl records no start of the task");
     }
 

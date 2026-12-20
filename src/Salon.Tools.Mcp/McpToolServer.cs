@@ -546,6 +546,17 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.TaskStatus, string.IsNullOrWhiteSpace(step) ? [task] : [task, step], cancellationToken);
 
+    [McpServerTool(Name = Desk.StepEvidence)]
+    [Description("For a repository's Desk: what salon's records establish about one attempt of one step of a task, with check results, reviewers' verdicts, the author's claims and recorded tool use kept apart. A long answer comes in parts. Refused from anything else.")]
+    public static Task<string> StepEvidence(
+        IHttpContextAccessor accessor,
+        [Description("The task's id or address.")] string task,
+        [Description("One of the task's steps, by its id.")] string step,
+        [Description("The attempt's number, from 1. Leave out for the last one started.")] JsonElement? attempt = null,
+        [Description("The part of a long answer, from 1. Leave out for the first.")] JsonElement? part = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.StepEvidence, [task, step, Raw(attempt) ?? "", Raw(part) ?? ""], cancellationToken);
+
     [McpServerTool(Name = Desk.TaskChanges)]
     [Description("For a repository's Desk: what a task has written. Given the task alone, its changes as a diff; given a file as well, that file whole as the task left it. Refused from anything else.")]
     public static Task<string> TaskChanges(

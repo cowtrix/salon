@@ -158,7 +158,7 @@ public static class QuoteSources
     {
         foreach (var origin in origins.Found)
         {
-            var how = origin.ByWords ? "Matched by its words, which salon did not record." : "Recorded by salon.";
+            var how = origin.ByWords ? "Matched by its words: salon did not record this origin." : "Recorded by salon.";
             yield return string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"- Origin: task {origin.Task}, step `{origin.Step}`, attempt {origin.Attempt}, record {origin.Citation}. {how}");
         }
