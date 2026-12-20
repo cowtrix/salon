@@ -19,6 +19,7 @@
                  Label="@($"{Name ?? $"Choice from {choose.From}"}: {choose.Fork}")"
                  BadgeText="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })"
                  Said="@said"
+                 Told="@(Refused is null ? _refusal ?? Move?.Refusal : Refused())"
                  StateTip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")">
         <Actions>
             @if (open && CanAnswer && CanWithdraw)
@@ -167,11 +168,6 @@
                     }
                 </div>
             }
-        }
-
-        @if ((Refused is null ? _refusal ?? Move?.Refusal : Refused()) is { } refusal)
-        {
-            <p class="banner failed" role="alert">@refusal</p>
         }
         </ChildContent>
     </PendingItem>

@@ -152,7 +152,7 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Empty(cut.FindAll("p.answering, p.turn-failed"));
     }
 
-    private sealed class ChangingConversationFeed(Conversation first) : IWorldFeed
+    internal sealed class ChangingConversationFeed(Conversation first) : IWorldFeed
     {
         public event Action? Changed;
 
@@ -208,6 +208,24 @@ public class DoneMessageInConversationTests : PlaneContext
         Assert.Contains("Do not approve it again", cut.Markup);
         Assert.Equal([("r/@desk", "P1", "approve", "d")], _commands.Answers);
         Assert.Single(_commands.Answers);
+    }
+
+    [Fact]
+    public void A_done_answer_that_carries_a_message_still_shows_it_once_the_fork_is_shown_answered()
+    {
+        const string Message = "Answered. The Desk has not taken its turn: paused";
+        _commands.Reply = new CommandOutcome(true, Message);
+        var open = new ChooseWidget("Desk", Stamp, "Which way?", [new ChoiceOption("a", "Split it", "Two tasks", "Low")], null, "", "", false, ChooseState.Open, null, null);
+        var feed = new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([new ConversationItem("F1", Widget: open)]));
+        Services.AddSingleton<IWorldFeed>(feed);
+        var cut = Render<ConversationView>(p => p.Add(x => x.Id, DeskNode.Id).Add(x => x.Node, DeskNode).Add(x => x.Commands, _commands));
+
+        cut.Find("article.choose button[aria-label='Take the option Split it']").Click();
+        feed.Now = new Conversation([new ConversationItem("F1", Widget: open with { State = ChooseState.Chosen, Taken = "a" })]);
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal(Message, cut.Find("article.choose > p.banner[role=alert]").TextContent));
+        Assert.NotNull(cut.Find("article.choose > details.fold:not([open])"));
     }
 
     [Fact]

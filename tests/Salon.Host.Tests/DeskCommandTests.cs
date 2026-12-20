@@ -68,6 +68,37 @@ public class DeskForkTurnTests
     }
 
     [Fact]
+    public async Task A_Desk_at_the_spending_limit_keeps_the_answer_and_the_person_is_told()
+    {
+        using var world = new SimulatedDesk(new LimitConfig { Tokens = 1, Hours = 24 }, new FakeReply { When = "hello", Say = "Hi", InputTokens = 100 });
+        PutFork(world);
+        world.Say("hello");
+        await world.RunAsync("desk", "turn", world.Key);
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.StartsWith("Answered. The Desk has not taken its turn: ", outcome.Message);
+        Assert.Contains("salon allow", outcome.Message);
+        Assert.False(world.State.Forks.Single().Open);
+    }
+
+    [Fact]
+    public async Task A_Desk_held_at_the_providers_limit_keeps_the_answer_and_the_person_is_told()
+    {
+        using var world = new SimulatedDesk(new FakeReply { When = "hello", Limit = new FakeLimit { ResetsAt = DateTimeOffset.UtcNow.AddDays(1) } });
+        PutFork(world);
+        world.Say("hello");
+        await world.RunAsync("desk", "turn", world.Key);
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.StartsWith("Answered. The Desk has not taken its turn: It is held at the provider's usage limit ", outcome.Message);
+        Assert.False(world.State.Forks.Single().Open);
+    }
+
+    [Fact]
     public async Task A_Desk_with_a_failed_turn_waiting_keeps_the_answer_and_the_person_is_told()
     {
         using var world = new SimulatedDesk();
@@ -93,6 +124,11 @@ internal sealed class SimulatedDesk : IDisposable
     private readonly string _outside = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
 
     public SimulatedDesk(params FakeReply[] replies)
+        : this((LimitConfig?)null, replies)
+    {
+    }
+
+    public SimulatedDesk(LimitConfig? limit, params FakeReply[] replies)
     {
         Directory.CreateDirectory(_outside);
         Script = Path.Combine(_outside, "fake-script.json");
@@ -100,6 +136,7 @@ internal sealed class SimulatedDesk : IDisposable
         Repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with
         {
             Provider = "fake",
+            Limit = limit,
             ProviderOptions = new Dictionary<string, string> { ["script"] = Script },
         });
         Key = new RepositoryList(Home, Repo.Source).Add(Repo.Root).Key;
