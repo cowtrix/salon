@@ -82,6 +82,72 @@ public class AttemptEvidenceTests
         Assert.Contains("| Broken", earlier);
     }
 
+    // Each row is what a run of the check left: exit code, the faults, and how many tests were run again alone.
+    [Theory]
+    [InlineData(0, false, false, 1, "passed on a second run, exit code 0; the first run failed; salon ran 1 test(s) alone, not the whole check, again; report of the second run: 1 test passed")]
+    [InlineData(1, false, false, 1, "failed, exit code 1; the first run failed; salon ran 1 test(s) alone, not the whole check, again, which did not pass; report of the first run: ")]
+    [InlineData(0, true, false, 0, "passed on a second run, exit code 0; the first run was a fault; salon ran the whole check again; report of the second run: ")]
+    [InlineData(1, true, true, 0, "failed, exit code 1; the first run was a fault; salon ran the whole check again, which was a fault too")]
+    public void A_check_run_twice_says_how_each_run_went_and_which_the_report_is_of(int exit, bool fault, bool again, int tests, string said)
+    {
+        var output = $"Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 1 s - A.dll (net9.0)\n";
+        if (exit != 0)
+        {
+            output = "Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3, Duration: 1 s - A.dll (net9.0)\n";
+        }
+
+        var rerun = new CheckRerun
+        {
+            Check = "test",
+            Fault = fault ? Secret : null,
+            FaultAgain = again ? Secret : null,
+            Tests = [.. Enumerable.Repeat(Secret, tests)],
+            First = Secret,
+            Second = Secret,
+        };
+
+        var text = Whole(Read(
+        [
+            Started("implement", 1, "base"),
+            Finished("implement", 1, true, "aaa"),
+            Started("check", 1, "aaa"),
+            Check("test", exit, output) with { Rerun = rerun },
+            Finished("check", 1, exit == 0),
+        ]));
+
+        Assert.Contains(said, Section(text, "Check results"));
+        Assert.DoesNotContain(Secret, text);
+    }
+
+    [Fact]
+    public void A_review_that_sent_no_report_is_said_to_have_no_findings_recorded()
+    {
+        var text = Whole(Read(
+        [
+            Started("implement", 1, "base"),
+            Finished("implement", 1, true, "aaa"),
+            Started("review", 1, "aaa"),
+            Finished("review", 1, true, result: "pass"),
+        ]));
+
+        Assert.Contains("Findings: none recorded.", Section(text, "Reviewers' verdicts"));
+    }
+
+    [Fact]
+    public void An_unread_configuration_is_said_to_leave_out_the_reports()
+    {
+        var text = Whole(Read(
+        [
+            Started("implement", 1, "base"),
+            Finished("implement", 1, true, "aaa"),
+            Started("check", 1, "aaa"),
+            Check("test", 0),
+            Finished("check", 1, true),
+        ], configured: false));
+
+        Assert.Contains("configuration could not be read", Section(text, "Unknown or in conflict"));
+    }
+
     [Theory]
     [InlineData("aaa", "other", "DIFFERS from the attempt's commit")]
     [InlineData(null, "other", "cannot be compared")]
@@ -183,7 +249,7 @@ public class AttemptEvidenceTests
         new() { StepId = "check", Attempt = 1, Name = name, ExitCode = exit, Output = output };
 
     // The task's start is record 1, and the events given are numbered from 2.
-    private static AttemptEvidence Read(TaskEvent[] events, string step = "implement", int? attempt = null)
+    private static AttemptEvidence Read(TaskEvent[] events, string step = "implement", int? attempt = null, bool configured = true)
     {
         TaskEvent[] log =
         [
@@ -191,7 +257,7 @@ public class AttemptEvidenceTests
             .. events,
         ];
         var task = new SavedTask("t1", Reviewed, null, [.. log.Select((e, at) => e with { Seq = at + 1 })]);
-        var evidence = AttemptEvidence.Read(task, "log", step, attempt, Config, out var refusal);
+        var evidence = AttemptEvidence.Read(task, "log", step, attempt, configured ? Config : null, out var refusal);
         Assert.Null(refusal);
         return evidence!;
     }

@@ -133,15 +133,9 @@ public static class AttemptEvidenceText
                 Add(Checks, about, Number($"  Check step `{run.Step}`, attempt {run.Attempt}, start {e.Cite(run.Seq)}, begun from commit {Short(run.BaseCommit)}{Matched(run.Commit)}.{(run.End is null ? " No end is recorded." : "")}"));
                 foreach (var check in run.Checks)
                 {
-                    var how = check.ExitCode switch
-                    {
-                        null => $"skipped ({CheckSkipped.Why}), which is no pass",
-                        0 => "passed, exit code 0",
-                        var code => Number($"failed, exit code {code}"),
-                    };
-                    var again = check.RunAgain ? "; salon ran it a second time" : "";
-                    var report = check.Report is null ? "" : $"; report: {check.Report}";
-                    Add(Checks, about, $"  - `{check.Name}`: {how}{again}{report} (record {e.Cite(check.Seq)}).");
+                    var of = check.Rerun is null ? "" : check.ReportOfFirstRun ? " of the first run" : " of the second run";
+                    var report = check.Report is null ? "" : $"; report{of}: {check.Report}";
+                    Add(Checks, about, $"  - `{check.Name}`: {Result(check)}{report} (record {e.Cite(check.Seq)}).");
                 }
 
                 foreach (var name in run.NotRecorded)
@@ -250,6 +244,7 @@ public static class AttemptEvidenceText
         {
             if (findings is null)
             {
+                Add(section, about, "  Findings: none recorded.");
                 return;
             }
 
@@ -265,6 +260,25 @@ public static class AttemptEvidenceText
                 Quote(section, about, finding.Detail.Length > 0 ? $"{finding.Title}\n{finding.Detail}" : finding.Title);
             }
         }
+    }
+
+    private static string Result(EvidenceCheck check)
+    {
+        if (check.ExitCode is not { } code)
+        {
+            return $"skipped ({CheckSkipped.Why}), which is no pass";
+        }
+
+        var failed = Number($"failed, exit code {code}");
+        if (check.Rerun is not { } rerun)
+        {
+            return code == 0 ? "passed, exit code 0" : failed;
+        }
+
+        var first = rerun.FirstFault ? "the first run was a fault" : "the first run failed";
+        var ran = rerun.Tests == 0 ? "the whole check" : Number($"{rerun.Tests} test(s) alone, not the whole check,");
+        var second = code == 0 ? "" : rerun.SecondFault ? ", which was a fault too" : ", which did not pass";
+        return $"{(code == 0 ? "passed on a second run, exit code 0" : failed)}; {first}; salon ran {ran} again{second}";
     }
 
     private static string None(AttemptEvidence e, EvidenceStart start, string what) =>

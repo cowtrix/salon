@@ -76,9 +76,18 @@ public sealed record AttemptEvidence
             Gate = (selected.Record as GateRecord)?.Moves ?? [],
             Doubts = doubts,
         };
-        return record is null
-            ? evidence
-            : evidence with { Starts = [.. record.Starts.Select(start => evidence.Of(task, selected.Step, record.Attempt, start, config))] };
+        if (record is null)
+        {
+            return evidence;
+        }
+
+        evidence = evidence with { Starts = [.. record.Starts.Select(start => evidence.Of(task, selected.Step, record.Attempt, start, config))] };
+        if (config is null && evidence.Starts.Any(s => s.Checks.Any(run => run.Checks.Any(c => c.ExitCode is not null))))
+        {
+            doubts.Add("The repository's configuration could not be read, so no check's report is given.");
+        }
+
+        return evidence;
     }
 
     private EvidenceStart Of(SavedTask task, Step step, int attempt, StartRecord start, SalonConfig? config)
@@ -164,12 +173,14 @@ public sealed record AttemptEvidence
         {
             if (e is CheckSkipped skipped)
             {
-                checks.Add(new EvidenceCheck(skipped.Seq, skipped.Name, null, false, null));
+                checks.Add(new EvidenceCheck(skipped.Seq, skipped.Name, null, null, null));
             }
             else if (e is CheckResult result)
             {
                 var report = ReportText.Of(config, result.Name, result.Output);
-                checks.Add(new EvidenceCheck(result.Seq, result.Name, result.ExitCode, result.Rerun is not null, report is null ? null : ReportText.Tally(report)));
+                // The names of the tests run again and a fault's reason come from the output, so neither is carried.
+                var rerun = result.Rerun is { } twice ? new EvidenceRerun(twice.Fault is not null, twice.FaultAgain is not null, twice.Tests.Count) : null;
+                checks.Add(new EvidenceCheck(result.Seq, result.Name, result.ExitCode, rerun, report is null ? null : ReportText.Tally(report)));
                 if (report is { End: ReportEnd.Passed } && result.ExitCode != 0 || report is { End: ReportEnd.Failed } && result.ExitCode == 0)
                 {
                     doubts.Add($"The records of check `{result.Name}` ({Cite(result.Seq)}) disagree: exit code {result.ExitCode}, and its report reads as {(report.End == ReportEnd.Passed ? "passed" : "failed")}.");
@@ -288,8 +299,16 @@ public sealed record EvidenceRun(
     IReadOnlyList<string> NotRecorded);
 
 /// <param name="ExitCode">Null for a check that was skipped.</param>
+/// <param name="Rerun">Null where the check was run once. A check is run again only after its first run failed.</param>
 /// <param name="Report">The report's counts in a line; it repeats no text of the output.</param>
-public sealed record EvidenceCheck(long Seq, string Name, int? ExitCode, bool RunAgain, string? Report);
+public sealed record EvidenceCheck(long Seq, string Name, int? ExitCode, EvidenceRerun? Rerun, string? Report)
+{
+    /// <summary>A failure of tests run again alone keeps the first run's output; any other rerun keeps the second's.</summary>
+    public bool ReportOfFirstRun => Rerun is { Tests: > 0 } && ExitCode != 0;
+}
+
+/// <param name="Tests">How many tests were run again alone; 0 where the whole check was.</param>
+public sealed record EvidenceRerun(bool FirstFault, bool SecondFault, int Tests);
 
 /// <param name="Passed">Null where the log holds no verdict.</param>
 /// <param name="Words">The reviewer's closing words, where it reported no findings.</param>

@@ -70,8 +70,10 @@ attempt it gets the last one started, and is told which and how many there are.
 
 The answer cites each start under the attempt by its `StepStarted` record, and keeps apart:
 
-- check results, which salon ran, with a report's counts where the check names a reader;
-- reviewers' verdicts and findings;
+- check results, which salon ran, with a report's counts where the check names a reader. A check
+  run twice is told with how each run went and which run the counts are of. Tests run again alone
+  are counted, not named;
+- reviewers' verdicts and findings, or that no findings are recorded;
 - the author's closing words, change description and report, which are claims;
 - recorded tool use: each tool's name, how often it was called and how the calls ended.
 
