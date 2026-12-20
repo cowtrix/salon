@@ -359,16 +359,6 @@ public class DeskForkAnswerTests
         return world;
     }
 
-    /// <summary>What the Desk's next turn is told, and what the turn after that is told once the first has ended well.</summary>
-    private static (string Next, string After) TurnsTell(DeskWorld world)
-    {
-        var state = world.State;
-        var next = state.Message(first: false, "standing");
-        state = state.Apply(new TurnStarted { Turn = 1, SessionId = "s", UpTo = state.LastSeq } with { Seq = state.LastSeq + 1 });
-        state = state.Apply(new TurnFinished { Turn = 1, Succeeded = true } with { Seq = state.LastSeq + 1 });
-        return (next, state.Message(first: false, "standing"));
-    }
-
     [Fact]
     public async Task An_answer_to_a_fork_is_recorded_once_and_a_second_answer_is_refused_saying_it_is_answered()
     {
@@ -384,6 +374,7 @@ public class DeskForkAnswerTests
         Assert.False(world.State.Forks.Single().Open);
         Assert.Equal((false, "Fork TST-PR-1 is already answered."), (second.Done, second.Message));
         Assert.Equal(after, world.Log.Count);
+        Assert.Single(world.StandIn.Launches);
     }
 
     [Fact]
@@ -402,17 +393,19 @@ public class DeskForkAnswerTests
     }
 
     [Fact]
-    public async Task The_next_turn_of_the_desk_is_told_an_answer_to_a_fork_and_the_turn_after_is_not()
+    public async Task An_answer_to_a_fork_starts_one_turn_of_the_desk_that_is_told_it()
     {
         using var world = WithOpenFork();
 
-        await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "b", null);
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "b", null);
 
-        var (next, after) = TurnsTell(world);
-
-        Assert.Contains("option b (Keep it whole)", next);
-        Assert.DoesNotContain("Which way?", after);
-        Assert.False(world.State.Asked);
+        Assert.Equal((true, ""), (outcome.Done, outcome.Message));
+        Assert.Equal([TaskLauncher.Detached, "desk", "turn", world.Key], Assert.Single(world.StandIn.Launches).Arguments);
+        var (exitCode, output) = await world.RunLastAsync();
+        Assert.True(exitCode == Program.Ok, output);
+        Assert.Single(world.Log.OfType<TurnStarted>());
+        Assert.Contains("option b (Keep it whole)", Assert.Single(world.Sessioned, told => told.Contains("TST-PR-1", StringComparison.Ordinal)));
+        Assert.Empty(world.State.Pending);
     }
 
     [Fact]
@@ -422,7 +415,7 @@ public class DeskForkAnswerTests
 
         await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", null, "Neither: do it later");
 
-        Assert.Contains("answered in words, taking none of the options: Neither: do it later", TurnsTell(world).Next);
+        Assert.Contains("answered in words, taking none of the options: Neither: do it later", world.State.Message(first: false, "standing"));
         Assert.Null(world.Log.OfType<ForkAnswered>().Single().Option);
     }
 }

@@ -276,13 +276,16 @@ public sealed class DeskRoom
     /// Records that a pause holds a turn on what the person said, once for each such word. The server gives no turn
     /// on a word of the person's by itself, so without this it would wait for the next.
     /// </summary>
-    public void Waits(ConversationHost host)
+    public void Waits(ConversationHost host) => Waits(host, Settings);
+
+    /// <inheritdoc cref="Waits(ConversationHost)"/>
+    public static void Waits(ConversationHost host, ConversationSettings desk)
     {
-        var state = ConversationHost.Read(Settings.Directory);
+        var state = ConversationHost.Read(desk.Directory);
         if (state.Pending.LastOrDefault(line => line.From == ConversationState.Human) is { } said
             && !state.Told.ContainsKey($"{Escalations.HeldKeys}{said.Seq}"))
         {
-            host.Record(Settings, new OwnerTold { Key = $"{Escalations.HeldKeys}{said.Seq}", Line = said.Seq });
+            host.Record(desk, new OwnerTold { Key = $"{Escalations.HeldKeys}{said.Seq}", Line = said.Seq });
         }
     }
 
