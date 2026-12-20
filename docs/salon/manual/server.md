@@ -45,6 +45,9 @@ what is happening and what to do next.
   the person approves. Its conversation is apart from the conversations of a task's agents.
 - It reads tasks, their changes and their [friction](architecture.md#friction). It may put a
   fork to the person with `choose`.
+- An answer to a fork is told as a word of the person's, so it gives the Desk a turn. One given
+  during a turn is told at the next. Where the Desk is paused, at a limit or has a failed turn,
+  the answer is kept and the person is told why no turn was taken.
 - It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
   SAL-CN-3 says what goes up to it. It decides no gate.
 - A session grows with each turn. The Desk may end it with a note for the next one.

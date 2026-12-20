@@ -83,7 +83,7 @@ public sealed class AskDeskTests
     }
 
     /// <summary>The fake provider, with something done on the machine while its turn is under way.</summary>
-    private sealed class DuringTurn(FakeProvider inner, Action during) : IAgentProvider, IConversationProvider
+    internal sealed class DuringTurn(FakeProvider inner, Action during) : IAgentProvider, IConversationProvider
     {
         public string Name => inner.Name;
 

@@ -471,8 +471,8 @@
 - **A planning task's questions and choices** are items in a conversation with the task's
   agent in the bar; the task's `.waits` button points the bar at it. A question can be
   answered, followed up or withdrawn there, as `salon answer` does. A Desk's `choose` fork is
-  an item in the Desk's conversation, answered there, told to the Desk at its next turn, and
-  not withdrawn.
+  an item in the Desk's conversation, answered there, which gives the Desk a turn, and not
+  withdrawn.
 - **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
   `EscalationView`): a header with who put it and its kind, the body, the buttons that answer
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
