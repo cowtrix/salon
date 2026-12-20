@@ -96,6 +96,14 @@
                                         <QuoteSourceView @key="source.Question" Id="@Id" Source="source" Named="sources.Count > 1" />
                                     }
                                 }
+                                @if (message.Evidence is { } links)
+                                {
+                                    @foreach (var link in links)
+                                    {
+                                        <EvidenceView @key="(link.Message, link.Link)" Label="@EvidenceLabel(link, links)"
+                                                      Read="() => World.Evidence(Id, link.Message, link.Link)" />
+                                    }
+                                }
                                 @if (message.Report is { } report)
                                 {
                                     var (word, icon, css) = VerdictWords.Of(report.Verdict);
@@ -288,6 +296,13 @@
     }
 
     private static string AnswerKey(string node, string item) => $"answer {node} {item}";
+
+    /// <summary>Task, step and attempt, with the start's record where two links of a reply share all three.</summary>
+    private static string EvidenceLabel(MessageEvidence link, IReadOnlyList<MessageEvidence> links) =>
+        link.Step is null
+            ? $"Evidence: {link.Task}#{link.Record}"
+            : $"Evidence: {link.Task} {link.Step}{(link.Attempt is { } attempt ? $", attempt {attempt}" : "")}"
+                + (links.Count(o => (o.Task, o.Step, o.Attempt) == (link.Task, link.Step, link.Attempt)) > 1 ? $" · start #{link.Record}" : "");
 
     /// <summary>Opens a widget that waits and puts it in view, by giving it the focus.</summary>
     private async Task GoToAsync(string itemId)

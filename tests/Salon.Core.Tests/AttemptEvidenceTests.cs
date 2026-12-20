@@ -210,6 +210,22 @@ public class AttemptEvidenceTests
     }
 
     [Fact]
+    public void A_blank_line_at_the_end_of_a_part_is_not_lost()
+    {
+        const int blank = 6000;
+        var words = "first\n" + new string('\n', blank) + "last";
+
+        var parts = AttemptEvidenceText.Parts(Read(
+        [
+            Started("implement", 1, "base"),
+            Finished("implement", 1, true, "aaa", words),
+        ]));
+
+        Assert.True(parts.Count > 2);
+        Assert.Equal(blank, parts.Sum(part => part.Split('\n').Count(line => line == "    | ")));
+    }
+
+    [Fact]
     public void Records_that_disagree_or_say_nothing_are_said_to()
     {
         var disagreeing = Whole(Read(

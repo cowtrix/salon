@@ -661,9 +661,14 @@ public sealed class DeskRoom
 
                 var parts = AttemptEvidenceText.Parts(evidence);
                 var at = wanted ?? 1;
-                return at >= 1 && at <= parts.Count
-                    ? new ToolCallResult(parts[at - 1], 0)
-                    : Refused($"There is no part {at}. This answer has {parts.Count} part(s), numbered from 1.");
+                if (at < 1 || at > parts.Count)
+                {
+                    return Refused($"There is no part {at}. This answer has {parts.Count} part(s), numbered from 1.");
+                }
+
+                // Before the answer is given, so that no session holds evidence that is not marked with its checkout.
+                RecordShown(evidence);
+                return new ToolCallResult(parts[at - 1], 0);
             }
             catch (SalonSetupException e) when (e.Error == SetupError.TaskNotFound)
             {
@@ -677,6 +682,19 @@ public sealed class DeskRoom
             {
                 return Refused($"The task's records could not be read just now, so nothing is known of what they show: {e.Message}");
             }
+        }
+
+        private void RecordShown(AttemptEvidence evidence)
+        {
+            if (evidence.Starts.Count == 0)
+            {
+                return;
+            }
+
+            var checkout = GateSources.CheckoutOf(room._archive.Root);
+            RecordReference[] records = [.. evidence.Starts.Select(s => new RecordReference(room.Repository, checkout, evidence.TaskId, evidence.Log, s.Seq))];
+            var turn = ConversationHost.Read(room.Settings.Directory).OpenTurn ?? 0;
+            host.RecordIf(room.Settings, state => !state.HasGiven(records), new EvidenceShown { Turn = turn, Records = records });
         }
 
         private ToolCallResult Listeners(IReadOnlyList<string> select)

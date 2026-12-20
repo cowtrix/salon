@@ -547,3 +547,27 @@ match. Nothing else is shown in its place. Where the plan's record cannot be rea
 does not match, your question and the answer stay. Where another checkout takes a repository's key, the conversation
 shows neither the earlier questions about quotations, nor what the Desk said about them, nor
 their sources, nor what the Desk proposed or asked you once it had been told of one.
+
+## Follow a claim to its evidence
+
+Where the Desk read the records of a step while it answered you, its reply has a button for each
+start of an attempt it was given. The button begins "Evidence:" and names the task, step and
+attempt; where one attempt was started twice, each also names its start. The buttons come from
+what salon recorded, not from the reply's words, so a task the reply names without having read it
+has none. They show what the Desk was given, not that it used it well. They appear once the turn
+has ended, and stay on what a failed or stopped turn said. A turn that said nothing has none.
+
+A button opens the records as they are now, in the page's reading dialog, without asking the
+Desk, and also while it is busy or paused. It shows that start only:
+
+- check results, which salon ran;
+- reviewers' verdicts, another agent's judgement;
+- the author's claims, which salon has not checked;
+- recorded tool use.
+
+It shows the commit each check and review began from, marks one that differs from the attempt's,
+and says what is unknown or in conflict. Where the records cannot be shown, it says why: the
+repository is no longer listed, another checkout now has its key, or the task's log cannot be
+read, was replaced or no longer holds the start. No other start or attempt is put in its place.
+Closing it returns you to the button. Where another checkout takes a repository's key, the
+conversation shows none of the buttons, nor what the Desk said after it read the records.

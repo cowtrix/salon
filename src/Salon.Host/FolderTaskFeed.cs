@@ -69,6 +69,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>Reads recorded quotations from the repositories listed now.</summary>
     internal GateSources Sources => new(_source, _sourceControl);
 
+    internal RecordReader Records => new(_source);
+
+    internal EvidenceReader Evidence => new(_source, _sourceControl);
+
     /// <summary>Reads what of a repository is paused. Returns whether that, or why it could not be read, has changed.</summary>
     private bool ReadPauses(Watched repository)
     {

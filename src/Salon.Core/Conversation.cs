@@ -126,6 +126,16 @@ public sealed record HandedOver : TaskEvent
     public required string Note { get; init; }
 }
 
+/// <summary>
+/// A turn's agent was given the evidence of these starts: the <c>shown</c> link of a reference, each to a
+/// <see cref="StepStarted"/> of a task of the checkout that the reference names, whose checkout the session takes.
+/// </summary>
+public sealed record EvidenceShown : TaskEvent
+{
+    public required int Turn { get; init; }
+    public required IReadOnlyList<RecordReference> Records { get; init; }
+}
+
 /// <summary>The agent used one of its harness's own tools in a turn. Salon's tools record their own calls.</summary>
 public sealed record TurnToolCall : TaskEvent
 {
@@ -252,9 +262,22 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     public QuoteReference? About { get; init; }
 
     /// <summary>
-    /// The checkout whose quoted passage the line may repeat: that of <see cref="About"/>, for what the agent
-    /// said, that of the session which said it, or that of the proposal or fork the line tells of. Null where it
-    /// can repeat none.
+    /// The checkout whose quoted passage or evidence <see cref="Report"/> may repeat, where it was sent after the line
+    /// was said and so may repeat more than the line. Null where it can repeat none.
+    /// </summary>
+    public string? ReportCheckout { get; init; }
+
+    /// <summary>
+    /// On the last thing the agent said in a turn that has ended, well or not, the starts whose evidence the turn
+    /// was given. Null on any other line. Each has its own checkout: the line may have been said before the
+    /// evidence was given, and then has none.
+    /// </summary>
+    public IReadOnlyList<RecordReference>? Evidence { get; init; }
+
+    /// <summary>
+    /// The checkout whose quoted passage or evidence the line may repeat: that of <see cref="About"/>, for what the
+    /// agent said, that of the session which said it, or that of the proposal or fork the line tells of. Null where
+    /// it can repeat none.
     /// </summary>
     public string? Checkout { get; init; }
 
@@ -329,23 +352,36 @@ public sealed record ConversationState
     /// <summary>What the agent last wrote for its later sessions, when it ended one itself. Told to every session begun after.</summary>
     public string? Handover { get; init; }
 
-    /// <summary>The checkout whose quoted passages the session now held was told of. Null where it was told of none.</summary>
+    /// <summary>The starts whose evidence the turn under way has been given.</summary>
+    private ImmutableList<RecordReference> Given { get; init; } = [];
+
+    /// <summary>Whether the turn under way has already been given each of these.</summary>
+    public bool HasGiven(IReadOnlyList<RecordReference> records) => records.All(Given.Contains);
+
+    /// <summary>The checkout whose quoted passages or evidence the session now held was told of. Null where it was told of none.</summary>
     private string? SessionCheckout { get; init; }
 
     private string? HandoverCheckout { get; init; }
 
     /// <summary>
-    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers, proposals,
-    /// forks and hand-over that another checkout's quoted passages reached, and with a new session where the one
-    /// held was told of them.
+    /// The conversation as it may be told to a Desk of that checkout: without the questions, answers, reports,
+    /// proposals, forks, hand-over and links to evidence that another checkout's quoted passages or evidence reached,
+    /// and with a new session where the one held was told of them.
     /// </summary>
     /// <param name="checkout">The checkout that holds the repository's key now; null where that cannot be told, so that no quotation is told.</param>
     public ConversationState ToldTo(string? checkout)
     {
         bool Foreign(string? of) => of is not null && of != checkout;
+        bool Linked(Line l) => l.Evidence?.Any(r => Foreign(r.Checkout)) == true;
+        bool Late(Line l) => l.Report is not null && Foreign(l.ReportCheckout);
         var told = this with
         {
-            Lines = Lines.Any(l => Foreign(l.Checkout)) ? Lines.Where(l => !Foreign(l.Checkout)).ToImmutableList() : Lines,
+            Lines = Lines.Any(l => Foreign(l.Checkout) || Linked(l) || Late(l))
+                ? Lines.Where(l => !Foreign(l.Checkout))
+                    .Select(l => Linked(l) ? l with { Evidence = null } : l)
+                    .Select(l => Late(l) ? l with { Report = null } : l)
+                    .ToImmutableList()
+                : Lines,
             Handover = Foreign(HandoverCheckout) ? null : Handover,
             Proposals = Proposals.RemoveAll(p => Foreign(p.Checkout)),
             Forks = Forks.RemoveAll(f => Foreign(f.Checkout)),
@@ -480,7 +516,7 @@ public sealed record ConversationState
                     ? this with
                     {
                         Unplaced = new MessageReport(x.Verdict, x.Findings),
-                        Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings) }),
+                        Lines = Lines.SetItem(at, Lines[at] with { Report = new MessageReport(x.Verdict, x.Findings), ReportCheckout = SessionCheckout }),
                     }
                     : this with { Unplaced = new MessageReport(x.Verdict, x.Findings) },
             TurnStarted x => this with
@@ -503,6 +539,7 @@ public sealed record ConversationState
                 HandingOver = null,
                 Limited = null,
                 Cut = false,
+                Given = [],
             },
             // Neither answered nor failed. A session the cut turn began may never have been kept, so another is begun.
             TurnFinished x when x.Turn == OpenTurn && x.Aborted => this with
@@ -556,6 +593,12 @@ public sealed record ConversationState
                 HandingOver = null,
             },
             HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note) },
+            // The session holds the evidence from here on, whatever becomes of the turn.
+            EvidenceShown { Records.Count: > 0 } x => this with
+            {
+                SessionCheckout = x.Records[0].Checkout,
+                Given = x.Turn == OpenTurn ? Given.AddRange(x.Records.Where(r => !Given.Contains(r))) : Given,
+            },
             TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq, FailedUpTo = Math.Max(FailedUpTo, x.Seq) },
             OwnerTold x => this with { Told = Told.SetItem(x.Key, x.Line) },
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
@@ -603,6 +646,17 @@ public sealed record ConversationState
         if (e is TurnFinished { Succeeded: true, Aborted: false, AtLimit: false } ended && ended.Turn == OpenTurn)
         {
             next = next.Answered(AnsweredUpTo, OpenUpTo, OpenWithheld, OpenFrom);
+        }
+
+        // Not only a turn that succeeded: what it said before it failed or was cut had the evidence behind it.
+        if (e is TurnFinished finished && finished.Turn == OpenTurn && Given.Count > 0)
+        {
+            var reply = next.Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom);
+            next = next with
+            {
+                Lines = reply < 0 ? next.Lines : next.Lines.SetItem(reply, next.Lines[reply] with { Evidence = Given }),
+                Given = [],
+            };
         }
 
         return next with { LastSeq = e.Seq };
