@@ -77,12 +77,12 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             return Task.FromResult(new CommandOutcome(false, why));
         }
 
-        return HeldSpecialist(launcher.Root, name) is { } paused
+        return Held(launcher.Root, PauseSubject.Specialist(name)) is { } paused
             ? Task.FromResult(new CommandOutcome(false, paused.Why))
             : launcher.SpecialistRetryAsync(repository, name);
     }
 
-    private PauseHold? HeldSpecialist(string root, string name)
+    private PauseHold? Held(string root, PauseSubject subject)
     {
         if (Pauses is null)
         {
@@ -91,7 +91,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         try
         {
-            return PauseHold.At(Pauses, PlanLandings.Open(root, sourceControl), PauseSubject.Specialist(name));
+            return PauseHold.At(Pauses, PlanLandings.Open(root, sourceControl), subject);
         }
         catch (SalonSetupException e)
         {
@@ -290,7 +290,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             var limit = spending.Listed(data, repository, launcher.Root);
             withheld = SpecialistRoom.Withheld(
                 data, repository, opened, name,
-                () => HeldSpecialist(launcher.Root, name)?.Why ?? limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
+                () => Held(launcher.Root, PauseSubject.Specialist(name))?.Why ?? limit.NewWorkRefusal(ConfigLoader.Load(opened.MainRootFolder), name), time.GetUtcNow());
         }
         catch (Exception e)
         {
@@ -323,7 +323,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 .ToldTo(new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root));
             if (state.Forks.FirstOrDefault(f => f.Put.Id == itemId) is { } fork)
             {
-                return AnswerFork(desk, fork, option, text);
+                return await AnswerForkAsync(desk, launcher, Key(nodeId), fork, option, text);
             }
 
             if (state.Proposals.FirstOrDefault(p => p.Asked.Id == itemId && p.Open) is not { Asked: var asked })
@@ -473,11 +473,64 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         return given.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Answered. {name} has not taken its turn: {given.Message}");
     }
 
-    /// <summary>Records an answer to a fork the Desk put, and tells the Desk with its next turn. It gives the Desk no turn.</summary>
-    private CommandOutcome AnswerFork(ConversationSettings desk, Fork fork, string? option, string? text)
+    /// <summary>
+    /// Records the answer to a fork the Desk put, and tells it as the person's word, which gives the Desk a turn.
+    /// What was answered is kept whatever becomes of the turn.
+    /// </summary>
+    private async Task<CommandOutcome> AnswerForkAsync(ConversationSettings desk, TaskLauncher launcher, string repository, Fork fork, string? option, string? text)
     {
-        var (done, message) = ForkAnswers.Record(new ConversationHost(provider: null, time), desk, fork.Put.Id, option, text, ConversationState.Salon);
-        return new CommandOutcome(done, message);
+        var host = new ConversationHost(provider: null, time);
+        var (done, message) = ForkAnswers.Record(host, desk, fork.Put.Id, option, text, ConversationState.Human);
+        if (!done)
+        {
+            return new CommandOutcome(false, message);
+        }
+
+        // The detached command answers before it knows whether a turn is given, so what would keep one from it is asked here.
+        string? withheld;
+        try
+        {
+            withheld = DeskWithheld(host, desk, launcher.Root, repository);
+        }
+        catch (Exception e)
+        {
+            withheld = e.Message;
+        }
+
+        if (withheld is null)
+        {
+            var turn = await launcher.DeskTurnAsync(repository);
+            withheld = turn.Done ? null : turn.Message;
+        }
+
+        return new CommandOutcome(true, withheld is null ? "" : $"Answered. The Desk has not taken its turn: {withheld}");
+    }
+
+    /// <summary>Why the Desk would take no turn on what now waits for it, or null. A pause is recorded, so that the server gives the turn once it ends.</summary>
+    private string? DeskWithheld(ConversationHost host, ConversationSettings desk, string root, string repository)
+    {
+        if (Held(root, PauseSubject.Desk) is { } paused)
+        {
+            DeskRoom.Waits(host, desk);
+            return $"{paused.Why} Your answer is kept, and answered after Resume.";
+        }
+
+        // A turn under way takes up what is said during it, as it does a message.
+        if (TaskLock.Driver(desk.Directory) is not null)
+        {
+            return null;
+        }
+
+        var state = ConversationHost.Read(desk.Directory);
+
+        // A turn the provider's limit ended is not held against the Desk once the limit has passed.
+        if (state.Limited is null && state.Pending.Any(l => l.Seq <= state.FailedUpTo))
+        {
+            return "Its last turn failed or was refused. Send it a message to try again.";
+        }
+
+        return spending.Listed(dataFolder!, repository, root).Refusal(ConfigLoader.Load(root))
+            ?? (SpecialistTurnLine.HeldUntil(state, time.GetUtcNow()) is { } held ? $"It is held at the provider's usage limit {held}." : null);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);

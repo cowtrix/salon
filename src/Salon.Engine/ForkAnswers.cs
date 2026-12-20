@@ -99,7 +99,7 @@ public static class ForkAnswers
 
     /// <summary>
     /// Records the answer to an open fork and tells the agent of it, as the line <paramref name="saidBy"/> says it:
-    /// salon's line waits for the agent's next turn, and the person's gives it one.
+    /// salon's line waits for the agent's next turn, and the person's asks for one, which the caller has it take.
     /// </summary>
     public static (bool Done, string Message) Record(ConversationHost host, ConversationSettings settings, string id, string? option, string? text, string saidBy)
     {

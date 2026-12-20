@@ -25,6 +25,10 @@
             @ChildContent
         </details>
     }
+    @if (Told is { } told)
+    {
+        <p class="banner failed" role="alert">@told</p>
+    }
 </article>
 
 @code {
@@ -65,6 +69,10 @@
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>What the last move answered. It is never folded away, as the move may be what ended the thing.</summary>
+    [Parameter]
+    public string? Told { get; set; }
 
     private string Badge => BadgeKind ?? State switch { PendingState.Open => "awaiting", PendingState.Answered => "passed", _ => "waiting" };
 }

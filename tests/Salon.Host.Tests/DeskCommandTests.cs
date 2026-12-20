@@ -1,10 +1,118 @@
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
+using Salon.UI;
 
 namespace Salon.Host.Tests;
+
+/// <summary>An answer to a fork from the page, where the turn it asks for is taken inside the test or not at all.</summary>
+public class DeskForkTurnTests
+{
+    private static void PutFork(SimulatedDesk world)
+    {
+        Directory.CreateDirectory(world.Folder);
+        new ConversationHost(provider: null, TimeProvider.System).Record(new ConversationSettings(world.Folder, world.Repo.Root, "model-a", ""), new ForkPut
+        {
+            Id = "TST-PR-1",
+            Fork = "Which way?",
+            Options = [new ForkOption("a", "Split it", "Two tasks", "Low"), new ForkOption("b", "Keep it whole", "One task", "Medium")],
+        });
+    }
+
+    // The program named is not there, so no process is started: a turn asked for is reported as not taken.
+    private static Task<CommandOutcome> AnswerAsync(SimulatedDesk world) =>
+        new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(world.Repo.Source), "never-started", [], null, world.Home, new PauseFile(world.Home), TimeProvider.System)
+            .AnswerAsync(WorldView.DeskNodeId(world.Key), "TST-PR-1", "b", null);
+
+    [Fact]
+    public async Task An_answer_given_during_a_turn_is_told_to_the_next_one_after_that_turn_ends()
+    {
+        using var world = new SimulatedDesk();
+        PutFork(world);
+        world.Say("hello");
+        CommandOutcome? answered = null;
+
+        var (exit, output) = await InProcessSalon.RunAsync(world.Repo.Root, world.Home, world.Repo.Source,
+            salon => salon.AddSingleton<ProviderMaker>((_, _) => new AskDeskTests.DuringTurn(
+                new FakeProvider(FakeScript.Load(world.Script)), () => answered ??= AnswerAsync(world).GetAwaiter().GetResult())),
+            "desk", "turn", world.Key);
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.True(answered!.Done, answered.Message);
+        Assert.Equal(
+            [typeof(TurnStarted), typeof(ForkAnswered), typeof(TurnFinished), typeof(TurnStarted), typeof(TurnFinished)],
+            world.Log.Where(e => e is TurnStarted or ForkAnswered or TurnFinished).Select(e => e.GetType()));
+        Assert.Contains("option b (Keep it whole)", Assert.Single(world.Sessioned, told => told.Contains("TST-PR-1", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_paused_Desk_keeps_the_answer_and_the_person_is_told()
+    {
+        using var world = new SimulatedDesk();
+        PutFork(world);
+        Assert.True(new PauseFile(world.Home).Pause(world.Repo.Source.Open(world.Repo.Root, new("test", "test@localhost")), PauseNode.Repository));
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.StartsWith("Answered. The Desk has not taken its turn: ", outcome.Message);
+        Assert.Contains("after Resume", outcome.Message);
+        var said = Assert.Single(world.State.Pending);
+        Assert.False(world.State.Forks.Single().Open);
+        // The server gives the turn after Resume to a word it finds recorded as held.
+        Assert.Contains($"{Escalations.HeldKeys}{said.Seq}", world.State.Told.Keys);
+    }
+
+    [Fact]
+    public async Task A_Desk_at_the_spending_limit_keeps_the_answer_and_the_person_is_told()
+    {
+        using var world = new SimulatedDesk(new LimitConfig { Tokens = 1, Hours = 24 }, new FakeReply { When = "hello", Say = "Hi", InputTokens = 100 });
+        PutFork(world);
+        world.Say("hello");
+        await world.RunAsync("desk", "turn", world.Key);
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.StartsWith("Answered. The Desk has not taken its turn: ", outcome.Message);
+        Assert.Contains("salon allow", outcome.Message);
+        Assert.False(world.State.Forks.Single().Open);
+    }
+
+    [Fact]
+    public async Task A_Desk_held_at_the_providers_limit_keeps_the_answer_and_the_person_is_told()
+    {
+        using var world = new SimulatedDesk(new FakeReply { When = "hello", Limit = new FakeLimit { ResetsAt = DateTimeOffset.UtcNow.AddDays(1) } });
+        PutFork(world);
+        world.Say("hello");
+        await world.RunAsync("desk", "turn", world.Key);
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.StartsWith("Answered. The Desk has not taken its turn: It is held at the provider's usage limit ", outcome.Message);
+        Assert.False(world.State.Forks.Single().Open);
+    }
+
+    [Fact]
+    public async Task A_Desk_with_a_failed_turn_waiting_keeps_the_answer_and_the_person_is_told()
+    {
+        using var world = new SimulatedDesk();
+        PutFork(world);
+        world.Say("hello");
+        new ConversationHost(provider: null, TimeProvider.System).Refuse(new ConversationSettings(world.Folder, world.Repo.Root, "model-a", ""), "No.");
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal("Answered. The Desk has not taken its turn: Its last turn failed or was refused. Send it a message to try again.", outcome.Message);
+        Assert.False(world.State.Forks.Single().Open);
+    }
+}
 
 /// <summary>
 /// A simulated repository whose salon.json names the fake provider with a script for a Desk as well as for tasks,
@@ -16,6 +124,11 @@ internal sealed class SimulatedDesk : IDisposable
     private readonly string _outside = Path.Combine(Path.GetTempPath(), "salon-tests", "desk-" + Guid.NewGuid().ToString("N")[..12]);
 
     public SimulatedDesk(params FakeReply[] replies)
+        : this((LimitConfig?)null, replies)
+    {
+    }
+
+    public SimulatedDesk(LimitConfig? limit, params FakeReply[] replies)
     {
         Directory.CreateDirectory(_outside);
         Script = Path.Combine(_outside, "fake-script.json");
@@ -23,6 +136,7 @@ internal sealed class SimulatedDesk : IDisposable
         Repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with
         {
             Provider = "fake",
+            Limit = limit,
             ProviderOptions = new Dictionary<string, string> { ["script"] = Script },
         });
         Key = new RepositoryList(Home, Repo.Source).Add(Repo.Root).Key;
