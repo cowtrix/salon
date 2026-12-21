@@ -463,7 +463,7 @@ public class DeskStatusTests
     {
         var status = Desk.Status(TaskViewTests.View("at the gate"), Flow);
 
-        Assert.Contains("- `implement` (Author): Passed, 2 attempt(s), may write src/**", status);
+        Assert.Contains("- `implement` (Author): Passed, 2 attempt(s), session compressed 1 time(s) in 1 attempt(s), may write src/**", status);
         Assert.Contains("- `check` (Check): Passed, 2 attempt(s)\n", status);
         Assert.DoesNotContain("`check` (Check): Passed, 2 attempt(s), may write", status);
         Assert.Contains("Files changed so far: src/a.cs", status);
@@ -607,7 +607,7 @@ public class DeskStatusTests
         var told = Desk.StepStatus(view with { Steps = steps }, "implement")!;
 
         Assert.StartsWith("Step `implement` (Author) of task `r`: Passed, 2 attempt(s).\n", told);
-        Assert.Contains("\nAttempt 1: failed\n  It said at its end:\n    first try\n    Attempt 9: passed\n", told);
+        Assert.Contains("\nAttempt 1: failed\n  Its session was compressed 1 time(s); tokens before each: 90\n  It said at its end:\n    first try\n    Attempt 9: passed\n", told);
         Assert.Contains("\nAttempt 2: passed\n  It said at its end:\n    sss", told);
         Assert.DoesNotContain(new string('s', Desk.FindingsLimit + 1), told);
         Assert.DoesNotContain(told.Split('\n'), l => l == "Attempt 9: passed");
