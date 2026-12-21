@@ -39,6 +39,51 @@ public class SelectionFallsToWhatSurvivesTests
     }
 }
 
+public class HeldWordsTests
+{
+    private static WorldNode Desk(string repository) =>
+        new() { Id = WorldView.DeskNodeId(repository), Kind = NodeKind.Desk, Label = "Desk", Repository = repository, MayBeTalkedTo = true };
+
+    private static WorldSession Session()
+    {
+        var session = new WorldSession();
+        session.Show(new WorldView(
+            [new() { Id = "a", Kind = NodeKind.Repository, Label = "a", Repository = "a" }, Desk("a"), new() { Id = "b", Kind = NodeKind.Repository, Label = "b", Repository = "b" }, Desk("b")],
+            []));
+        return session;
+    }
+
+    [Fact]
+    public void Words_left_unsent_wait_for_the_Desk_they_were_typed_to_and_no_other()
+    {
+        var session = Session();
+        session.HoldOnDesk("a");
+        session.HeldText = "about a";
+        session.ReleaseHold();
+
+        session.HoldOnDesk("b");
+        Assert.Equal("", session.HeldText);
+        session.HeldText = "about b";
+        session.ReleaseHold();
+
+        session.HoldOnDesk("a");
+        Assert.Equal("about a", session.HeldText);
+    }
+
+    [Fact]
+    public void A_line_kept_after_its_hold_ended_comes_back_at_the_next_hold_on_that_Desk()
+    {
+        var session = Session();
+        session.HoldOnDesk("a");
+        session.ReleaseHold();
+
+        session.Keep(WorldView.DeskNodeId("a"), "lost on its way");
+        session.HoldOnDesk("a");
+
+        Assert.Equal("lost on its way", session.HeldText);
+    }
+}
+
 public class SurvivingSelectionTests
 {
     private static WorldNode Node(string id, string? parent, NodeKind kind = NodeKind.Task) =>

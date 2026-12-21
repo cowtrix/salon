@@ -665,6 +665,7 @@
 
         // Held with the messages sent from a conversation, so that it is listed there at once and the box is free.
         var typed = Ordinary;
+        var heldDesk = Session.Held?.Id;
         Ordinary = "";
         var outcome = await Sent.SayAsync(commands, listener.Id, text, _feed?.Conversation(listener.Id));
         if (outcome is { Done: true })
@@ -672,9 +673,14 @@
             return new CommandOutcome(true, "");
         }
 
-        if (Ordinary.Length == 0 && Session.Listener?.Id == listener.Id)
+        if (Ordinary.Length == 0 && Session.Listener?.Id == listener.Id && Session.Held?.Id == heldDesk)
         {
             Ordinary = typed;
+        }
+        else if (heldDesk is not null && Session.Held?.Id != heldDesk && Session.KeptFor(heldDesk).Length == 0)
+        {
+            // The hold ended while the line was on its way: it waits for the next hold on that Desk.
+            Session.Keep(heldDesk, typed);
         }
 
         return new CommandOutcome(false, "");

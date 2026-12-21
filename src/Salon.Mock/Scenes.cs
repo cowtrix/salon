@@ -200,6 +200,7 @@ public static class Scenes
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("landing-accounts", "a plan at a gate that quotes only accounts, three with one opening, and a plan whose gate mixes an account, a file passage with a wide table and a link, an account of another plan's step and one of a step it does not have", false), LandingAccounts),
         (new("landing-ask", "a plan at a gate that quotes a passage, names one that is not there and quotes a cut one, whose Desk has answered two questions about them in one reply, one source no longer readable", false), world => LandingAsk(world)),
+        (new("landing-evidence", "landing-ask, whose account claims that the checks passed and the keyboard was tried, behind which the evidence of a restarted attempt of two starts bears out the checks only, with a made-up Desk reply that links to what it read, and an account taken from two attempts", false), LandingEvidence),
         (new("landing-paused", "landing-ask with the repository paused, so that a question to the Desk is saved and waits", false), world =>
         {
             LandingAsk(world);
@@ -2071,7 +2072,7 @@ public static class Scenes
     }
 
     /// <summary>A plan at a gate whose quotations may be asked about, with a Desk that has answered two questions at once.</summary>
-    private static void LandingAsk(MockWorld world, bool quotesAgain = false)
+    private static void LandingAsk(MockWorld world, bool quotesAgain = false, string account = "The build passed. The record is written after each batch.\n\nThe account says nothing of the keyboard.")
     {
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Idle.");
@@ -2082,12 +2083,61 @@ public static class Scenes
             new GateQuote("`docs/salon/manual/exports_and_their_records_after_a_restart.md`, \"What a record holds after an export has broken part way\"",
                 "A record names the export and the last row written.\n\nIt is written after each batch of 500 rows.", true),
             new GateQuote("account of DEM-PL-1z", "", false),
-            new GateQuote("account of DEM-PL-1a", "The build passed. The record is written after each batch.\n\nThe account says nothing of the keyboard.", true, 1_234));
+            new GateQuote("account of DEM-PL-1a", account, true, 1_234));
         world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1)));
         var about = world.Askable(quotesAgain);
         var first = world.Question(about(0), "What does a record hold?");
         var second = world.Question(about(2), "Did the reviewer try the keyboard?", QuoteRefusal.Unreadable);
         world.Say(desk, "Desk", "This Desk is made up. It answers both questions at once.", sources: [first, second]);
+    }
+
+    /// <summary>
+    /// landing-ask, whose account of step a claims that the checks passed and that the keyboard was tried, behind which is
+    /// one restarted attempt, so that it has two starts, and a second task's attempt. The evidence bears out the checks
+    /// only: a review leaves the keyboard unverified, and no recorded tool use is a trial of it.
+    /// </summary>
+    private static void LandingEvidence(MockWorld world)
+    {
+        LandingAsk(world, account: "The checks passed and the keyboard was tried.\n\nThe record is written after each batch.");
+        var about = world.Askable()(2);
+        const string Commit = "5f3a9c1e7b2d4a60918c3e5d7f1b2a4c6e8d0f12";
+        const string Task = "DEM-TK-3";
+        const string Id = "20261220-1010-export";
+        const string Other = "DEM-TK-5";
+        const string OtherId = "20261220-1130-export";
+
+        EvidenceEnd End(long seq, bool succeeded, bool timedOut = false) =>
+            new(seq, succeeded, succeeded ? Commit : null, false, false, false, timedOut, false, false, false);
+        var first = new EvidenceStart(12, Commit[..8] + "0000", End(20, false, timedOut: true), false, [], [], new(null, null, null, null), [new("Read", [("completed with exit code 0", 9)])], []);
+        var second = new EvidenceStart(
+            31,
+            Commit,
+            End(40, true),
+            false,
+            [new("check", 1, 41, Commit, CommitMatch.Same, End(46, true),
+                [new(42, "build", 0, null, "Built, 0 warnings"), new(43, "test", 0, null, "412 passed, 0 failed")], [])],
+            [new("review", 1, 47, Commit, CommitMatch.Same, true, 50,
+                [new(FindingKind.Unverified, "The keyboard was not tried", "No page was looked at with the keyboard alone.")], null)],
+            new(40, "The checks passed and the keyboard was tried.", null, null),
+            [new("Edit", [("completed with exit code 0", 6)]), new("Read", [("completed with exit code 0", 14)]), new("Bash", [("completed with exit code 0", 2)])],
+            []);
+        AttemptEvidence Of(string task, string id, IReadOnlyList<EvidenceStart> starts, int attempts) => new()
+        {
+            Task = task, TaskId = id, Log = "made-up", Step = "implement", Kind = StepKind.Author, Attempt = 1, Attempts = attempts,
+            Latest = false, Starts = starts, Gate = [], Doubts = [],
+        };
+        var restarted = new StartEvidence(Of(Task, Id, [first, second], 1), second);
+        var other = new StartEvidence(Of(Other, OtherId, [second with { Seq = 7 }], 1), second with { Seq = 7 });
+
+        world.TakenFrom(about, new QuoteEvidence(
+            [
+                new(new QuoteOrigin(new("demo", "made-up", Id, "made-up", 40), Task, "implement", 1, false), restarted),
+                new(new QuoteOrigin(new("demo", "made-up", OtherId, "made-up", 12), Other, "implement", 1, true), other),
+            ],
+            []));
+        var desk = WorldView.DeskNodeId("demo");
+        var asked = world.Question(about, "Which attempt says the keyboard was tried?");
+        world.Say(desk, "Desk", "This Desk is made up. It read the start of the restarted attempt. These are links to what it read, not its judgement.", sources: [asked], evidence: [restarted]);
     }
 
     /// <summary>A running plan whose step a has a task that waits at its gate.</summary>

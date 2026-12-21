@@ -139,8 +139,39 @@ public sealed class WorldSession
     /// </summary>
     public WorldNode? Held => _held is { } held && World.Find(held.Desk) is { MayBeTalkedTo: true } desk ? desk : null;
 
-    /// <summary>What was typed to the Desk while held and not sent. It stays for the next hold, and is never in the ordinary draft.</summary>
-    public string HeldText { get; set; } = "";
+    private readonly Dictionary<string, string> _heldText = [];
+
+    /// <summary>
+    /// What was typed to the Desk the bar is held on and not sent; empty where none is held. Each Desk keeps its own: it
+    /// stays for the next hold on that Desk, and is never in the ordinary draft or another Desk's.
+    /// </summary>
+    public string HeldText
+    {
+        get => _held is { } held ? _heldText.GetValueOrDefault(held.Desk, "") : "";
+        set
+        {
+            if (_held is { } held)
+            {
+                Keep(held.Desk, value);
+            }
+        }
+    }
+
+    /// <summary>Keeps words for a Desk's next hold, as when a line sent while held comes back after the hold ended.</summary>
+    public void Keep(string desk, string text)
+    {
+        if (text.Length == 0)
+        {
+            _heldText.Remove(desk);
+        }
+        else
+        {
+            _heldText[desk] = text;
+        }
+    }
+
+    /// <summary>The words kept for a Desk's next hold.</summary>
+    public string KeptFor(string desk) => _heldText.GetValueOrDefault(desk, "");
 
     /// <summary>Holds the bar on a repository's Desk, with the selection as it is. Nothing is held where the Desk may not be talked to.</summary>
     public void HoldOnDesk(string repository)
