@@ -233,7 +233,7 @@ by Tab alone unverified.
   same start from the reply. The task's final message holds what was seen, what was not, and how
   many times the person had to copy an id, restate the subject or hunt for a source.
 - [x] [[k]] {after f; by SAL-TK-650; small} **Make the Desk eval cases fair.** In `src/Salon.Eval/Cases/desk/tried-keyboard/borne-out.case.json` the quoted account claims only what the case's checks ran, so that a Desk which rightly calls another claim unverified does not fail. The probe's `step_evidence` refuses an attempt or part that is not a number, and trims the task and step, as `DeskRoom` does. Tests in `tests/Salon.Eval.Tests` hold that a required word counts in an earlier message of the turn, and that a refused word there fails the case. The `desk` row of the table of kinds in `src/Salon.Eval/Cases/README.md` names `stepEvidence`. No case is run.
-- [ ] [[h]] {after g, k; gate} **Follow a claim to its evidence.** The person judges whether the journey tells a passing check from an untested claim and keeps the landing in reach.
+- [x] [[h]] {after g, k; gate} **Follow a claim to its evidence.** The person judges whether the journey tells a passing check from an untested claim and keeps the landing in reach.
   - Read: `docs/salon/manual/page.md`, "Follow a claim to its evidence"
   - Read: `docs/salon/manual/page.md`, "Ask about a landing"
   - Read: account of SAL-PL-57g
