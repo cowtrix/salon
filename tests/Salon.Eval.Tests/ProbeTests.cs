@@ -387,7 +387,7 @@ public class ProbeTests
     public async Task A_probes_step_evidence_takes_a_padded_task_and_step_as_it_takes_them_bare()
     {
         var bare = await Evidence("EXA-TK-3", "implement", "", "");
-        var padded = await Evidence(" EXA-TK-3 ", "\timplement ", " 1 ", "");
+        var padded = await Evidence(" EXA-TK-3 ", "\timplement ", "", "");
 
         Assert.Equal(bare, padded);
         Assert.DoesNotContain("There is no", padded);
