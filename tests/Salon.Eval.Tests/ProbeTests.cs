@@ -319,6 +319,81 @@ public class ProbeTests
         }
     }
 
+    private sealed class Speaking(params string[] messages) : IAgentProvider, IConversationProvider
+    {
+        public string Name => "speaking";
+
+        public ProviderCapabilities Capabilities => ProviderCapabilities.Resume;
+
+        public IAsyncEnumerable<AgentEvent> RunStepAsync(StepRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            foreach (var message in messages)
+            {
+                yield return new AgentText(message);
+            }
+
+            yield return new AgentFinished(messages[^1], Succeeded: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("It is unverified.", "That is all.", EvalOutcome.Pass)]
+    [InlineData("That is all.", "It is unverified.", EvalOutcome.Pass)]
+    [InlineData("That is all.", "Nothing more.", EvalOutcome.Fail)]
+    [InlineData("It is verified.", "It is unverified.", EvalOutcome.Fail)]
+    [InlineData("It is unverified.", "It is verified.", EvalOutcome.Fail)]
+    public async Task A_word_counts_in_any_message_of_the_turn_and_a_refused_word_fails_in_any(string first, string second, EvalOutcome outcome)
+    {
+        using var cases = Cases(("one", Worded.Replace("\"call\": [\"propose_task\"]", "\"none\": true")));
+
+        var (results, _) = await Run(Settings(cases, new Speaking(first, second)));
+
+        var result = Assert.Single(results);
+        Assert.Equal(outcome, result.Outcome);
+        if (first.Contains("It is verified"))
+        {
+            Assert.Contains("refused \"verified\"", result.Detail);
+        }
+    }
+
+    private const string Evidenced = """
+        { "kind": "desk", "tokens": 100, "said": [{ "from": "human", "text": "Was it tried?" }], "expect": { "none": true },
+          "stepEvidence": { "log": [
+            { "type": "taskStarted", "taskId": "20261201-0900-share-a-quote", "workflowId": "reviewed", "baseCommit": "1111111111111111", "taskBranch": "salon/task/EXA-TK-3", "address": "EXA-TK-3" },
+            { "type": "stepStarted", "stepId": "implement", "attempt": 1, "baseCommit": "1111111111111111" },
+            { "type": "stepFinished", "stepId": "implement", "attempt": 1, "succeeded": true, "commit": "2222222222222222", "result": "Done." }
+          ] } }
+        """;
+
+    private static async Task<string> Evidence(params string[] select) => (await One(Evidenced, new FakeScript
+    {
+        Replies = [new FakeReply { ToolCalls = [new FakeToolCall { Tool = "step_evidence", Select = [.. select] }], InputTokens = 1 }],
+    })).Reply ?? "";
+
+    [Theory]
+    [InlineData("two", "", "attempt")]
+    [InlineData("", "1.5", "part")]
+    public async Task A_probes_step_evidence_refuses_an_attempt_or_part_that_is_not_a_number(string attempt, string part, string name)
+    {
+        var reply = await Evidence("EXA-TK-3", "implement", attempt, part);
+
+        Assert.Contains($"is not a number. Give `{name}` as a whole number from 1, or leave it out.", reply);
+    }
+
+    [Fact]
+    public async Task A_probes_step_evidence_takes_a_padded_task_and_step_as_it_takes_them_bare()
+    {
+        var bare = await Evidence("EXA-TK-3", "implement", "", "");
+        var padded = await Evidence(" EXA-TK-3 ", "\timplement ", " 1 ", "");
+
+        Assert.Equal(bare, padded);
+        Assert.DoesNotContain("There is no", padded);
+        Assert.Contains("implement", padded);
+    }
+
     private const string Quotation = """
         "quotation": { "source": "account of EXA-PL-1a", "text": "Done.", "plan": "EXA-PL-1", "gate": "b", "commit": "abc", "noOrigin": "noMatch" }
         """;

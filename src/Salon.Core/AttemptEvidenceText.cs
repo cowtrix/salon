@@ -22,6 +22,20 @@ public static class AttemptEvidenceText
     /// <summary>A line of the text; <see cref="Margin"/> is repeated where it runs on into another part.</summary>
     private sealed record Line(string Section, string? About, string Margin, string Text);
 
+    /// <summary>
+    /// Reads an <c>attempt</c> or <c>part</c> a Desk gave: a number, or none where it is empty. Where it is not a number,
+    /// <paramref name="refusal"/> says so.
+    /// </summary>
+    public static bool TryAsked(string name, string given, out int? number, out string? refusal)
+    {
+        var trimmed = given.Trim();
+        number = int.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var read) ? read : null;
+        refusal = number is null && trimmed.Length > 0
+            ? $"'{Desk.Brief(given)}' is not a number. Give `{name}` as a whole number from 1, or leave it out."
+            : null;
+        return refusal is null;
+    }
+
     public static IReadOnlyList<string> Parts(AttemptEvidence evidence)
     {
         var bodies = Paged(Lines(evidence));

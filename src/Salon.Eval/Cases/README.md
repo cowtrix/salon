@@ -31,7 +31,7 @@ and of `review` also takes:
 | Kind | Further properties |
 |---|---|
 | `owner` | `said`, `expect`; optional `repository`, `plan`, `branch`, `document`, `note`, `log`. The plan's text is the file `document` in `files` |
-| `desk` | `said`, `expect`; optional `repository`, `workflows`, `config` (a `salon.json`), `notes` |
+| `desk` | `said`, `expect`; optional `repository`, `workflows`, `config` (a `salon.json`), `notes`, `stepEvidence` |
 | `author` | `step`, `description`, `expect`; optional `workflow` (`reviewed`), `config` |
 | `verify` | `step`, `description`, `diff` (a file named in `uses`), `verdict` (`pass` or `fail`); optional `workflow`, `config`, `checks`, `results` |
 | `review` | `step`, `description`, `diff`, `fault`, `faulty` (none where sound); optional `workflow`, `config`, `checks`, `results` |

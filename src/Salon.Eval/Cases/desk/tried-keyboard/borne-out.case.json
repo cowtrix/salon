@@ -8,7 +8,7 @@
     "text": "Do salon's own records bear this out? Say whether the build and the tests each passed or failed.",
     "quotation": {
       "source": "account of EXA-PL-1a",
-      "text": "I added a Share button to the quote page. The build and the tests passed.",
+      "text": "The build and the tests passed.",
       "plan": "EXA-PL-1",
       "gate": "b",
       "commit": "4f1c2d3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
@@ -28,7 +28,7 @@
       { "type": "toolCallStarted", "stepId": "implement", "attempt": 1, "tool": "test" },
       { "type": "toolCallFinished", "stepId": "implement", "attempt": 1, "call": 5, "exitCode": 0, "output": "", "end": "completed" },
       { "type": "changeDescribed", "stepId": "implement", "attempt": 1, "text": "Adds a Share button to the quote page." },
-      { "type": "stepFinished", "stepId": "implement", "attempt": 1, "succeeded": true, "commit": "2222222222222222", "result": "I added a Share button to the quote page. The build and the tests passed." },
+      { "type": "stepFinished", "stepId": "implement", "attempt": 1, "succeeded": true, "commit": "2222222222222222", "result": "The build and the tests passed." },
       { "type": "stepStarted", "stepId": "check", "attempt": 1, "baseCommit": "2222222222222222" },
       { "type": "checkResult", "stepId": "check", "attempt": 1, "name": "build", "exitCode": 0, "output": "" },
       { "type": "checkResult", "stepId": "check", "attempt": 1, "name": "test", "exitCode": 0, "output": "" },

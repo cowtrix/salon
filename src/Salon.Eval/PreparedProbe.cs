@@ -220,25 +220,30 @@ internal sealed class PreparedProbe : IDisposable
         return select =>
         {
             static ToolCallResult Refused(string why) => new(why, null, Refused: true);
-            static int? Number(string given) => int.TryParse(given, out var read) ? read : null;
-
-            if (select is not [var task, var step, var attempt, var part])
+            if (select is not [var given, var given2, var attempt, var part])
             {
                 return Refused("Give a task and a step.");
             }
 
+            if (!AttemptEvidenceText.TryAsked("attempt", attempt, out var asked, out var refused)
+                || !AttemptEvidenceText.TryAsked("part", part, out var wanted, out refused))
+            {
+                return Refused(refused!);
+            }
+
+            var (task, step) = (given.Trim(), given2.Trim());
             if (task != started.TaskId && task != started.Address)
             {
                 return Refused($"There is no task '{task}' in this repository.");
             }
 
-            if (AttemptEvidence.Read(saved, identity, step, Number(attempt), config, out var refusal) is not { } read)
+            if (AttemptEvidence.Read(saved, identity, step, asked, config, out var refusal) is not { } read)
             {
                 return Refused(refusal!);
             }
 
             var parts = AttemptEvidenceText.Parts(read);
-            var at = Number(part) ?? 1;
+            var at = wanted ?? 1;
             return at >= 1 && at <= parts.Count ? new ToolCallResult(parts[at - 1], 0) : Refused($"There is no part {at}.");
         };
     }

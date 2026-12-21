@@ -629,20 +629,10 @@ public sealed class DeskRoom
 
         private ToolCallResult Evidence(string task, string step, string attempt, string part)
         {
-            static bool Number(string given, out int? number)
+            if (!AttemptEvidenceText.TryAsked("attempt", attempt, out var asked, out var refused)
+                || !AttemptEvidenceText.TryAsked("part", part, out var wanted, out refused))
             {
-                number = int.TryParse(given.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var read) ? read : null;
-                return number is not null || given.Trim().Length == 0;
-            }
-
-            if (!Number(attempt, out var asked))
-            {
-                return Refused($"'{Desk.Brief(attempt)}' is not a number. Give `attempt` as a whole number from 1, or leave it out.");
-            }
-
-            if (!Number(part, out var wanted))
-            {
-                return Refused($"'{Desk.Brief(part)}' is not a number. Give `part` as a whole number from 1, or leave it out.");
+                return Refused(refused!);
             }
 
             var (id, name) = (task.Trim(), step.Trim());
