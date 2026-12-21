@@ -12,6 +12,54 @@ public class DeskFrictionTests
 
     private static UnchangedPass[] Passes => [new("demo", "test", "Some.Test", "1111111111", new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero), "r")];
 
+    private static SessionCompressed Squeezed(long before) => new() { StepId = "implement", Attempt = 1, Trigger = "auto", TokensBefore = before };
+
+    private static TaskView WithCompressions(params IReadOnlyList<SessionCompressed>[] perAttempt)
+    {
+        var view = TaskViewTests.View("at the gate");
+        var implement = view.Steps.First(s => s.Step.Id == "implement");
+        var attempts = perAttempt.Select((c, i) => implement.Attempts[0] with { Number = i + 1, Compressions = c }).ToList();
+        return view with { Steps = [.. view.Steps.Select(s => s.Step.Id == "implement" ? s with { Attempts = attempts } : s)] };
+    }
+
+    [Fact]
+    public void A_status_says_on_a_steps_line_how_often_its_session_was_compressed_and_in_how_many_attempts()
+    {
+        var told = Desk.Status(WithCompressions([Squeezed(1), Squeezed(2)], [], [Squeezed(3)]), Workflows.WithLoops());
+
+        Assert.Contains("3 attempt(s), session compressed 3 time(s) in 2 attempt(s)", told);
+    }
+
+    [Fact]
+    public void A_status_says_nothing_of_compression_where_there_was_none()
+    {
+        Assert.DoesNotContain("compressed", Desk.Status(WithCompressions([], []), Workflows.WithLoops()));
+        Assert.DoesNotContain("compressed", Desk.StepStatus(WithCompressions([], []), "implement"));
+    }
+
+    [Fact]
+    public void A_steps_status_gives_each_compressed_attempt_its_count_and_sizes()
+    {
+        var told = Desk.StepStatus(WithCompressions([Squeezed(90000), Squeezed(0)], []), "implement")!;
+
+        Assert.Equal(1, Regex.Count(told, "Its session was compressed"));
+        Assert.Contains("Attempt 1: ", told);
+        Assert.Contains("  Its session was compressed 2 time(s); tokens before each: 90000, unknown\n", told);
+    }
+
+    [Fact]
+    public void A_resumed_attempt_is_counted_once_with_its_compressions_before_and_after_the_resume()
+    {
+        var view = WithCompressions([Squeezed(90000)], [Squeezed(100000)]);
+        var steps = view.Steps.Select(s => s.Step.Id == "implement" ? s with { Attempts = [s.Attempts[0], s.Attempts[1] with { Number = 1 }] } : s).ToList();
+        view = view with { Steps = steps };
+
+        Assert.Contains("2 attempt(s), session compressed 2 time(s) in 1 attempt(s)", Desk.Status(view, Workflows.WithLoops()));
+        var told = Desk.StepStatus(view, "implement")!;
+        Assert.Equal(1, Regex.Count(told, "Its session was compressed 2 time"));
+        Assert.Contains("90000, 100000", told);
+    }
+
     [Fact]
     public void A_quotable_item_is_one_bounded_line_with_no_quotation_mark_of_its_own()
     {

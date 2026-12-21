@@ -82,7 +82,11 @@ Salon's standing texts are the files under `src/Salon.Core/Texts/`.
 ## A compressed session
 
 A provider may compress a long session. Salon records each time, and the task's summary counts
-them by step and attempt. `compressAt` in `salon.json`, or on a step, sets the size at which a
+them by step and attempt. A Desk's `task_status` says on a step's line how many times its
+session was compressed and in how many attempts, and `task_status` given a step says it on each attempt
+with the size in tokens before each compression. A resumed attempt keeps its number, so both
+count what came before and after the resume together. Twice or more in one attempt is friction.
+`compressAt` in `salon.json`, or on a step, sets the size at which a
 provider is asked to compress. A Desk whose session was compressed is given its standing text
 again.
 
@@ -194,6 +198,7 @@ Friction is what got in a task's way. Salon works it out from the log:
 | waited | 5 minutes or more in all, waiting to start and for resources; and how long each escalation or budget stop stood |
 | stopped | an escalation, a budget stop, a step or check stopped at its time, or a write outside the step's scope |
 | review finding | what a review that passed said beyond its verdict |
+| compressed | an attempt whose session was compressed twice or more, listed at the second compression, with the count and the size in tokens before each where the record gives it. One compression is not listed. A resumed attempt keeps its number, and its compressions before and after the resume count together |
 | said | what an agent reported with `report_friction` |
 
 A step may report friction twice an attempt, at most 600 characters each. A summary keeps what
