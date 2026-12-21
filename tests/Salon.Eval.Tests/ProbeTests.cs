@@ -360,7 +360,7 @@ public class ProbeTests
     }
 
     private const string Evidenced = """
-        { "kind": "desk", "tokens": 100, "said": [{ "from": "human", "text": "Was it tried?" }], "expect": { "none": true },
+        { "kind": "desk", "tokens": 100, "said": [{ "from": "human", "text": "Was it tried?" }], "expect": { "none": true, "replyHolds": ["said"] },
           "stepEvidence": { "log": [
             { "type": "taskStarted", "taskId": "20261201-0900-share-a-quote", "workflowId": "reviewed", "baseCommit": "1111111111111111", "taskBranch": "salon/task/EXA-TK-3", "address": "EXA-TK-3" },
             { "type": "stepStarted", "stepId": "implement", "attempt": 1, "baseCommit": "1111111111111111" },
