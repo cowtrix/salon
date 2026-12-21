@@ -43,6 +43,40 @@ public class FrictionTests
 
     private static LoopIteration Loop => new() { From = "review", BackTo = "implement", Count = 1 };
 
+    private static SessionCompressed Squeezed(int attempt, long before = 0) => new() { StepId = "implement", Attempt = attempt, Trigger = "auto", TokensBefore = before };
+
+    [Fact]
+    public void A_session_compressed_twice_in_one_attempt_is_one_item_at_the_second_with_the_sizes()
+    {
+        var item = Assert.Single(Of(FrictionKind.Compressed, Squeezed(1, 90000), Squeezed(1, 120000), Squeezed(1, 150000)));
+
+        Assert.Equal(("implement", 1, 3, Began.AddMinutes(2)), (item.StepId, item.Attempt!.Value, item.Count!.Value, item.At));
+        Assert.Contains("90000, 120000, 150000", item.What);
+    }
+
+    [Fact]
+    public void A_session_compressed_once_in_each_of_two_attempts_is_not_friction()
+    {
+        Assert.Empty(Of(FrictionKind.Compressed, Squeezed(1, 90000), Started("implement", 2), Squeezed(2, 90000)));
+        Assert.Empty(Of(FrictionKind.Compressed));
+    }
+
+    [Fact]
+    public void A_size_the_record_does_not_give_is_said_unknown()
+    {
+        var item = Assert.Single(Of(FrictionKind.Compressed, Squeezed(1), Squeezed(1, 100000)));
+
+        Assert.Contains("unknown, 100000", item.What);
+    }
+
+    [Fact]
+    public void A_resumed_attempt_counts_its_compressions_before_and_after_the_resume_together()
+    {
+        var item = Assert.Single(Of(FrictionKind.Compressed, Started("implement"), Squeezed(1, 90000), Started("implement"), Squeezed(1, 100000)));
+
+        Assert.Equal((1, 2), (item.Attempt!.Value, item.Count!.Value));
+    }
+
     [Fact]
     public void Refused_calls_are_one_item_for_each_attempt_and_tool_with_the_count_and_first_reason()
     {

@@ -15,6 +15,9 @@ public enum FrictionKind
     Stopped,
     ReviewFinding,
 
+    /// <summary>A step's session was compressed <see cref="Friction.CompressedTimes"/> times or more in one attempt.</summary>
+    Compressed,
+
     /// <summary>What a step's agent said got in its way. Salon counted nothing here.</summary>
     Said,
 }
@@ -45,7 +48,7 @@ public sealed record FrictionItem
     /// <summary>The tool, salon's or the harness's, of a call refused, broken off or repeated.</summary>
     public string? Tool { get; init; }
 
-    /// <summary>How many times: calls refused or repeated, or the most attempts that a step which went round reached by being run again.</summary>
+    /// <summary>How many times: calls refused or repeated, compressions of an attempt's session, or the most attempts that a step which went round reached by being run again.</summary>
     public int? Count { get; init; }
 
     /// <summary>The check that passed unchanged, or that was stopped at its time.</summary>
@@ -66,6 +69,9 @@ public static class Friction
 
     /// <summary>The attempt by which a step that is run again has gone round.</summary>
     public const int RoundsAttempt = 4;
+
+    /// <summary>How many times one attempt's session is compressed before it is listed. A resumed attempt keeps its number, so its compressions before and after the resume count together.</summary>
+    public const int CompressedTimes = 2;
 
     /// <summary>The least a task's waits to start and for resources come to before they are listed.</summary>
     public static readonly TimeSpan LongWait = TimeSpan.FromMinutes(5);
@@ -89,6 +95,7 @@ public static class Friction
         FrictionKind.Waited => "waited",
         FrictionKind.Stopped => "stopped",
         FrictionKind.ReviewFinding => "review finding",
+        FrictionKind.Compressed => "compressed",
         FrictionKind.Said => "said",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
@@ -128,6 +135,7 @@ public static class Friction
             .Concat(StoppedAtTime(reading))
             .Concat(OutsideScope(reading))
             .Concat(ReviewFindings(reading))
+            .Concat(Compressed(reading))
             .Concat(Reports(reading))
             .OrderBy(found => found.Seq)
             .Select(found => found.Item)
@@ -445,6 +453,18 @@ public static class Friction
             .Where(f => f.Succeeded && f.Result.Trim() is not ("" or "pass") && reading.Workflow.FindStep(f.StepId) is { Kind: StepKind.Verify })
             .Select(f => reading.Item(FrictionKind.ReviewFinding, f, f.StepId, f.Attempt, "passed with findings",
                 item => item with { Quote = f.Result }));
+
+    /// <summary>The sizes in tokens before each compression, in order, with "unknown" where the record gives none.</summary>
+    public static string CompressionSizes(IEnumerable<SessionCompressed> compressions) =>
+        string.Join(", ", compressions.Select(c => c.TokensBefore > 0 ? c.TokensBefore.ToString(CultureInfo.InvariantCulture) : "unknown"));
+
+    private static IEnumerable<Found> Compressed(Reading reading) =>
+        reading.Log.OfType<SessionCompressed>()
+            .GroupBy(c => (c.StepId, c.Attempt))
+            .Where(g => g.Count() >= CompressedTimes)
+            .Select(g => reading.Item(FrictionKind.Compressed, g.ElementAt(CompressedTimes - 1), g.Key.StepId, g.Key.Attempt,
+                $"session compressed {Times(g.Count())}; tokens before each: {CompressionSizes(g)}",
+                item => item with { Count = g.Count() }));
 
     private static IEnumerable<Found> Reports(Reading reading) =>
         reading.Log.OfType<FrictionReported>()

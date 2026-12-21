@@ -810,7 +810,9 @@ public static class Desk
         foreach (var step in task.Steps)
         {
             var scope = workflow?.FindStep(step.Step.Id)?.WithinTerritory(task.Territory).WriteScope is { Count: > 0 } patterns ? $", may write {string.Join(", ", patterns)}" : "";
-            sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {(task.Stalled && step.Status == Salon.Core.StepStatus.Running ? "Stalled" : step.Status.ToString())}, {step.Attempts.Count} attempt(s){scope}\n");
+            var compressed = CompressionsByAttempt(step).Values.Where(c => c.Count > 0).ToList();
+            var squeezed = compressed.Count > 0 ? $", session compressed {compressed.Sum(c => c.Count)} time(s) in {compressed.Count} attempt(s)" : "";
+            sb.Append($"- `{step.Step.Id}` ({step.Step.Kind}): {(task.Stalled && step.Status == Salon.Core.StepStatus.Running ? "Stalled" : step.Status.ToString())}, {step.Attempts.Count} attempt(s){squeezed}{scope}\n");
             if (step.Attempts.LastOrDefault() is not { } last)
             {
                 continue;
@@ -939,14 +941,26 @@ public static class Desk
 
         var sb = new StringBuilder();
         sb.Append($"Step `{step.Step.Id}` ({step.Step.Kind}) of task `{task.Reference}`: {(task.Stalled && step.Status == Salon.Core.StepStatus.Running ? "Stalled" : step.Status.ToString())}, {step.Attempts.Count} attempt(s).\n");
+        var compressions = CompressionsByAttempt(step);
+        var told = new HashSet<int>();
         foreach (var attempt in step.Attempts.Reverse())
         {
             sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Asked ? "asked" : attempt.Interrupted ? "interrupted" : task.Stalled ? "stalled" : "under way" }}\n");
+            // A resumed attempt keeps its number and is listed twice: its compressions are said once, on the later.
+            if (compressions[attempt.Number] is { Count: > 0 } squeezed && told.Add(attempt.Number))
+            {
+                sb.Append($"  Its session was compressed {squeezed.Count} time(s); tokens before each: {Friction.CompressionSizes(squeezed)}\n");
+            }
+
             Said(sb, attempt, FindingsLimit);
         }
 
         return Cut(sb.ToString(), StatusLimit, "The latest attempts come first, so the earliest are what is left out.");
     }
+
+    /// <summary>The compressions of each attempt number of a step. A resumed attempt keeps its number, so those before and after the resume are together, as <see cref="Friction"/> counts them.</summary>
+    private static Dictionary<int, List<SessionCompressed>> CompressionsByAttempt(StepView step) =>
+        step.Attempts.GroupBy(a => a.Number).ToDictionary(g => g.Key, g => g.SelectMany(a => a.Compressions).ToList());
 
     /// <summary>What one attempt left to be told: its failed checks, what it wrote out of bounds, what a gate was told, and its closing words.</summary>
     private static void Said(StringBuilder sb, AttemptView attempt, int limit)
