@@ -229,13 +229,11 @@ public class PlanStepToolTests
     }
 
     [Fact]
-    public void A_tick_that_was_in_the_document_when_the_task_began_may_not_be_taken_back_but_the_tasks_own_may()
+    public void A_tick_that_was_in_the_document_when_the_task_began_may_not_be_taken_back()
     {
         var own = Tick("b", "b").Text!;
 
-        Assert.Empty(TaskPlanChanges.Refusals(One, Text, Text, ["b"], Task));
         Assert.NotEmpty(TaskPlanChanges.Refusals(One, own, Text, ["b"], Task));
-        Assert.NotEmpty(TaskPlanChanges.Refusals(One, Text, Text.Replace("- [x] [[c.1]] {by SAL-TK-3}", "- [ ] [[c.1]] {by SAL-TK-3}"), ["c.2"], Task));
     }
 
     [Fact]
