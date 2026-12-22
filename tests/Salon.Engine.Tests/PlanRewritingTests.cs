@@ -211,6 +211,33 @@ public class PlanRewritingTests
     }
 
     [Fact]
+    public async Task A_declined_plan_is_not_rewritten_and_nothing_is_left()
+    {
+        using var repo = Written();
+        repo.Write("docs/salon/plans/declined/TST-PL-6-turned-down.md", Text);
+        repo.Commit("A declined plan");
+
+        await Refused(repo, "TST-PL-6", "Plan TST-PL-6 was declined, and no task builds or rewrites a declined plan.");
+    }
+
+    [Fact]
+    public async Task Unfinished_names_the_tasks_that_rewrite_or_build_a_plan_and_not_a_finished_one_or_another_plans()
+    {
+        using var repo = WrittenTwo();
+        var direct = Templates.Load("direct");
+        var provider = new FakeProvider(Script(Passing));
+        await Rewrite(repo, "rewrites", Writes(Rewritten));
+        await repo.DriverWithChecks(provider).StartAsync(direct, new TaskOptions { TaskId = "builds", Builds = ["TST-PL-3c"] });
+        await repo.DriverWithChecks(provider).StartAsync(direct, new TaskOptions { TaskId = "given-up", Builds = ["TST-PL-3b.2"] });
+        await repo.DriverWithChecks(provider).GiveUpAsync("given-up");
+        await repo.DriverWithChecks(provider).StartAsync(direct, new TaskOptions { TaskId = "other", Builds = ["TST-PL-4c"] });
+
+        var names = PlanTasks.Unfinished(new TaskArchive(repo.Root, repo.Source), Three);
+
+        Assert.Equal(["TST-TK-1", "TST-TK-2"], names.Order());
+    }
+
+    [Fact]
     public async Task A_desk_proposes_a_rewrite_and_is_refused_where_a_start_would_be()
     {
         using var repo = Written();

@@ -92,11 +92,12 @@ public static class PlanFinishing
     {
         path = "";
         var documents = PlanFiles.PathsOf(main, plan);
-        var open = documents.Where(d => !PlanFiles.IsFinished(d)).ToList();
+        var open = documents.Where(d => !PlanFiles.IsFinished(d) && !PlanFiles.IsDeclined(d)).ToList();
         if (open is not [var found])
         {
             return open.Count > 1 ? $"{string.Join(" and ", open)} both have its address. Keep one."
-                : documents is [var done, ..] ? $"it is finished already: {done}. Leave it out."
+                : documents.FirstOrDefault(PlanFiles.IsDeclined) is { } declined ? $"it was declined: {declined}. Leave it out."
+                 : documents is [var done, ..] ? $"it is finished already: {done}. Leave it out."
                 : $"no document in {Plans.Folder}/ has this address. `salon plan check` lists the plans there are.";
         }
 

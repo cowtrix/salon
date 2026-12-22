@@ -292,6 +292,11 @@ public sealed class PlanApprovals(ISourceControl sourceControl, TimeProvider tim
         {
             throw Refused($"Plan {plan} is finished, and a finished plan is not approved. Its document is {finished}.");
         }
+
+        if (PlanFiles.PathsOf(root, plan).FirstOrDefault(PlanFiles.IsDeclined) is { } declined)
+        {
+            throw Refused($"Plan {plan} was declined, and a declined plan is not approved. Its document is {declined}.");
+        }
     }
 
     private static bool Same(string? committed, string onDisk) =>

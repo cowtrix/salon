@@ -212,6 +212,11 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
                 throw Refused($"This repository has no plan {address}.");
             }
 
+            if (PlanFiles.PathsOf(repository.RootFolder, address).Any(path => PlanFiles.IsDeclined(path) && repository.ReadFileAt(head, path) is not null))
+            {
+                throw Refused($"Plan {address} was declined, and no task builds or rewrites a declined plan.");
+            }
+
             if (!plans.Contains(address.ToString()))
             {
                 plans.Add(address.ToString());
@@ -237,6 +242,20 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
 
         return null;
     }
+
+    /// <summary>
+    /// The unfinished tasks that write <paramref name="plan"/>, rewrite it, or build a step of it, each by its
+    /// address or else its id.
+    /// </summary>
+    public static IReadOnlyList<string> Unfinished(TaskArchive archive, Address plan) =>
+    [
+        .. Unfinished(archive)
+            .Where(task => Addresses.Parse(task.State.WritesPlan) == plan
+                || task.State.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == plan)
+                || (task.State.RewrittenDocument is not null && Addresses.Parse(task.State.WritesPlan) == plan)
+                || (task.State.Plan is null && task.State.PlanSteps.Any(s => Addresses.ParseStep(s)?.Plan == plan)))
+            .Select(task => task.Name)
+    ];
 
     /// <summary>The tasks of a repository that have not finished, each by its address or else its id. A log that cannot be read is passed over.</summary>
     private static IEnumerable<(string Name, TaskState State)> Unfinished(TaskArchive archive)
@@ -292,7 +311,9 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
 
         return PlanFiles.IsFinished(path)
             ? throw Refused($"Plan {plan} is finished, and no task builds or rewrites a finished plan.")
-            : (path, text!);
+            : PlanFiles.IsDeclined(path)
+                ? throw Refused($"Plan {plan} was declined, and no task builds or rewrites a declined plan.")
+                : (path, text!);
     }
 
     /// <summary>Whether two steps, each as <c>SAL-PL-3b</c> or <c>SAL-PL-3b.2</c>, are one, or one is a part of the other.</summary>

@@ -79,6 +79,7 @@ public sealed class PlanFinishingTests : IDisposable
     [Theory]
     [InlineData("TST-PL-1: no document in docs/salon/plans/ has this address.")]
     [InlineData("it is finished already", Done + "TST-PL-1-first.md")]
+    [InlineData("it was declined: docs/salon/plans/declined/TST-PL-1-first.md. Leave it out.", "docs/salon/plans/declined/TST-PL-1-first.md")]
     [InlineData("both have its address", First, "docs/salon/plans/TST-PL-1-again.md")]
     public void A_plan_without_just_one_document_to_move_is_refused(string says, params string[] documents)
     {

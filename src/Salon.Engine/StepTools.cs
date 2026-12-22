@@ -1228,6 +1228,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(PlanNotes.Tool, given, $"Plan {plan} is finished, and a finished plan takes no note.");
         }
 
+        if (documents.Any(PlanFiles.IsDeclined))
+        {
+            return Refuse(PlanNotes.Tool, given, $"Plan {plan} was declined, and a declined plan takes no note.");
+        }
+
         try
         {
             if (new PlanLog(_repository.MainRootFolder, plan).State().Approved)
