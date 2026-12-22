@@ -495,7 +495,6 @@ public static class Scenes
         ]);
     }
 
-    /// <summary>One Specialist that has put an open question and an open fork, each citing sources, in its conversation.</summary>
     /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>
     private static void DeskDrafts(MockWorld world)
     {
@@ -539,6 +538,7 @@ public static class Scenes
             proceedsMeanwhile: false);
     }
 
+    /// <summary>One Specialist that has put an open question and an open fork, each citing sources, in its conversation.</summary>
     private static void SpecialistAsks(MockWorld world)
     {
         world.AddRepository("demo");
