@@ -206,7 +206,6 @@ public sealed class Program
         ProviderRegistrations providerList)
     {
         _providerList = providerList;
-        ConfigLoader.Register(providerList.ForCore);
         _pauses = pauses;
         _pauseMoves = pauseMoves;
         _spending = spending;
