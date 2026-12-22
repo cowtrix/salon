@@ -109,7 +109,7 @@ public class StepLibraryTests
     {
         var workflow = SalonJson.ParseWorkflow($$"""{ "id": "w", "steps": [ { "id": "r", "step": "review", "title": "{{title}}", "model": "verifier" } ] }""");
 
-        Assert.Contains(Validator.Validate(workflow), v => v.StepId == "r" && v.Message.Contains("Step 'r' has the title"));
+        Assert.Contains(TestProviders.Validate(workflow), v => v.StepId == "r" && v.Message.Contains("Step 'r' has the title"));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class StepLibraryTests
         var workflow = SalonJson.ParseWorkflow("""{ "id": "w", "steps": [ { "id": "a", "step": "implement", "title": null, "model": "strong" }, { "id": "approve", "step": "approve" } ] }""");
 
         Assert.Null(workflow.Steps[0].Title);
-        Assert.DoesNotContain(Validator.Validate(workflow), v => v.Code == Validator.Structure);
+        Assert.DoesNotContain(TestProviders.Validate(workflow), v => v.Code == Validator.Structure);
     }
 
     [Fact]

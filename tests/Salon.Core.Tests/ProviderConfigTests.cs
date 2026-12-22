@@ -14,13 +14,24 @@ public class ProviderConfigTests
         });
 
     [Fact]
-    public void A_configuration_that_names_no_provider_uses_claude_code_with_no_options()
+    public void A_configuration_that_names_no_provider_loads_and_its_models_serve_no_one()
     {
         var config = SalonJson.ParseConfig("""{ "models": { "cheap": "a" }, "checks": { "build": "b" } }""");
 
-        // A salon.json that names no provider relies on this one running its tasks.
-        Assert.Equal("claude-code", config.Provider);
+        Assert.Null(config.Provider);
         Assert.Empty(config.ProviderOptions);
+        Assert.Empty(config.SelectedModels);
+        Assert.Null(ModelSelection.ConversationModel(config, "desk"));
+    }
+
+    [Fact]
+    public void The_refusal_for_no_provider_says_what_to_add_and_lists_the_registered_names()
+    {
+        var refusal = SalonJson.ParseConfig("{}", TestProviders.Registered).NoProvider();
+
+        Assert.Contains("\"provider\"", refusal);
+        Assert.Contains("claude-code, codex, fake", refusal);
+        Assert.Null(SalonJson.ParseConfig("""{ "provider": "fake" }""", TestProviders.Registered).NoProvider());
     }
 
     [Fact]

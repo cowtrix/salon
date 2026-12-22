@@ -29,7 +29,8 @@ public sealed record SalonConfig
     public IReadOnlyDictionary<string, string> RoleModels { get; init; } = new Dictionary<string, string>();
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyDictionary<string, string> SelectedModels => Providers.GetValueOrDefault(Provider)?.Models ?? Models;
+    public IReadOnlyDictionary<string, string> SelectedModels =>
+        Provider is null ? new Dictionary<string, string>() : Providers.GetValueOrDefault(Provider)?.Models ?? Models;
 
     /// <summary>What the repository may spend in each period, in weighted tokens. Null means cost is not minded.</summary>
     public LimitConfig? Limit { get; init; }
@@ -79,8 +80,22 @@ public sealed record SalonConfig
     public ICommandReader? ReaderOf(string check) =>
         CheckReaders.TryGetValue(check, out var name) ? CommandReaders.Find(name) : null;
 
-    /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/>; cannot remove from it.</summary>
+    /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/> and the registered harness folders; cannot remove from them.</summary>
     public IReadOnlyList<string> ProtectedPaths { get; init; } = [];
+
+    /// <summary>
+    /// The providers the program registers, which the program hands to whatever loads the configuration: their harness folders
+    /// are protected in every run. Not part of the document. A configuration made without them has no protected paths to read.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The providers were never given.</exception>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RegisteredProviders Registered
+    {
+        get => _registered ?? throw new InvalidOperationException("The configuration was made without the registered providers: give Registered.");
+        init => _registered = value;
+    }
+
+    private readonly RegisteredProviders? _registered;
 
     /// <summary>
     /// The repository's named territories, by name: where work may be given to write. Each may hold narrower ones.
@@ -139,8 +154,20 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public TimeSpan TakeInInterval => TimeSpan.FromMinutes(TakeInIntervalMinutes ?? DefaultTakeInIntervalMinutes);
 
-    /// <summary>The provider of a task that is started without one being named, as from the page.</summary>
-    public string Provider { get; init; } = "claude-code";
+    /// <summary>
+    /// The provider of a task that is started without one being named, as from the page, and of the Desk, owners and Specialists.
+      /// Null where the document names none: nothing then runs on a provider by default, and <see cref="NoProviderRefusal"/> says so.
+    /// </summary>
+    public string? Provider { get; init; }
+
+    /// <summary>What a refusal says where <see cref="Provider"/> is not named, with the registered names listed.</summary>
+    public string NoProviderRefusal() => NoProviderRefusal(Registered);
+
+    public static string NoProviderRefusal(RegisteredProviders registered) =>
+        $"No provider is named in salon.json. Add \"provider\": \"<name>\" to docs/salon/salon.json. The registered providers are {string.Join(", ", registered.All.Select(p => p.Name))}.";
+
+    /// <summary>The refusal where no provider is named, or null where one is.</summary>
+    public string? NoProvider() => Provider is null ? NoProviderRefusal() : null;
 
     /// <summary>What a task is told by salon itself, and so never by a provider option of the same name.</summary>
     public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "default-provider", "budget", "description", "description-file", "task-id", "steps"];
@@ -312,6 +339,7 @@ public sealed record SearchConfig
 
 public static class Policy
 {
+    /// <summary>Salon's own paths. The harness folders come from the registered providers.</summary>
     public static IReadOnlyList<string> BuiltInProtectedPaths { get; } =
     [
         "docs/salon/salon.json",
@@ -321,11 +349,14 @@ public static class Policy
         "docs/salon/tasks/**",
         "docs/salon/plan-runs/**",
         SpecialistDrafting.Protected,
-        ".claude/**",
     ];
 
-    public static IReadOnlyList<string> ProtectedPaths(SalonConfig? config) =>
-        config is null ? BuiltInProtectedPaths : [.. BuiltInProtectedPaths, .. config.ProtectedPaths];
+    /// <summary>Where no configuration could be read: salon's own paths and the harness folder of every registered provider.</summary>
+    public static IReadOnlyList<string> ProtectedPaths(RegisteredProviders registered) =>
+        [.. BuiltInProtectedPaths.Concat(registered.HarnessFolders).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    public static IReadOnlyList<string> ProtectedPaths(SalonConfig config) =>
+        [.. ProtectedPaths(config.Registered), .. config.ProtectedPaths];
 
     public static bool IsProtected(IReadOnlyList<string> protectedPaths, string path) =>
         Globs.MatchesAny(protectedPaths, path, ignoreCase: true);

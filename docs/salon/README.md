@@ -52,6 +52,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/page.md` | the page's paths, its three layers, the plane, the bar, archiving, `serve --mock` and its scenes |
 | `manual/installing.md` | `salon install`, versions, the launcher, API keys |
 | `manual/architecture.md` | the projects, processes and providers, where a step may write, the task's records, friction |
+| `manual/providers.md` | what an adapter does: its registration, the duties of a step and of a conversation, adding one, a provider without conversations |
 | `manual/evals.md` | `salon eval`: cases, calibration, results, the baseline |
 
 The concepts and the manual say what is built, and change with the code; `design.md` maps what

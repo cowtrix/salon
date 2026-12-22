@@ -10,6 +10,11 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - Salon is an orchestrator for the machine, not for a project. `salon serve` starts in any
   folder and shows the tasks of every listed repository. Tasks are started and gates decided
   on its page; each task is still its own process in its own repository.
+- **A repository names its provider.** Salon has no default. Where `salon.json` has no
+  `provider`, the page's task starts, the Desk, plan owners and Specialists of that repository
+  are refused, with advice to add `"provider": "<name>"`, until it is added. A refused turn is
+  recorded and keeps what the person said. Tasks that carry their own provider, and the
+  resumption of earlier tasks, are not affected.
 - **One server per machine.** It holds `salon/serve.lock` in the data folder, and a second
   `salon serve` is refused and told the address of the first.
 - A repository is on the list only because someone added it. A task started with `salon task`

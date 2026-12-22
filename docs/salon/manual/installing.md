@@ -38,3 +38,10 @@ For Codex, install the Codex CLI and sign in with `codex login`. Check with
 `CODEX_API_KEY` and `OPENAI_BASE_URL` from its environment. It uses the CLI's
 existing sign-in. The adapter was tried with `0.178.0-alpha.5` on Windows.
 It needs JSON events, structured output, ephemeral runs and HTTP MCP tools.
+
+Each adapter declares how to install its harness or sign in to it, and salon says so, after the
+error, where the harness cannot be started. For Claude Code it says "Install Claude Code and sign
+in by running 'claude' once, or give --claude-path <executable>."; for Codex, "Install Codex and
+sign in by running 'codex login', or give --codex-path <executable>."
+The adapter declares its own path option too (`--claude-path`, `--codex-path`); see
+[commands](commands.md#tasks).

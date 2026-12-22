@@ -106,7 +106,7 @@ internal sealed class ProfileCommand(string working, Func<string> repositoryRoot
         SalonConfig config;
         try
         {
-            config = SalonJson.ParseConfig(File.ReadAllText(path));
+            config = SalonJson.ParseConfig(File.ReadAllText(path), ConfigLoader.Registered);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -115,6 +115,11 @@ internal sealed class ProfileCommand(string working, Func<string> repositoryRoot
         catch (Exception e)
         {
             return Fail(Program.SetupFailed, $"{path} is not valid{Place(e)}.");
+        }
+
+        if (config.NoProvider() is { } noProvider)
+        {
+            return Fail(Program.SetupFailed, noProvider);
         }
 
         var comparison = ProfilePreview.Compare(workflow, source, config, resolved.Resolution!);

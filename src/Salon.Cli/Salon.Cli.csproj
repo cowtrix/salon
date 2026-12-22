@@ -8,6 +8,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="SalonVersion" Value="$(SalonVersion)" />
     <InternalsVisibleTo Include="Salon.Engine.Tests" />
+    <InternalsVisibleTo Include="Salon.Eval.Tests" />
     <InternalsVisibleTo Include="Salon.Host.Tests" />
   </ItemGroup>
   <!-- The commit git can tell of at build time, which the page shows for a build of the source tree. Without git there is none. -->

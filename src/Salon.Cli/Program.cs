@@ -23,15 +23,11 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "reshapes", "mend"];
-
-    private const string Usage = """
+    private const string UsageTemplate = """
         salon validate <workflow>
-        salon task <workflow> --provider fake --script <script.json> [--budget <weighted tokens>]
-                  [--description <text> | --description-file <path>] [--task-id <id>]
-        salon task <workflow> --provider claude-code|codex --description <text> | --description-file <path>
+        {task-providers}
         salon task <workflow> --default-provider <provider> --description <text>
-                  [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+                  [--budget <weighted tokens>] {provider-options} [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan>[,<plan>...] --provider <provider> --description <text> | --description-file <path>
         salon task <workflow> ... --specialist <name> [--task-id <id>] [--new-address CN]
         A task is named by its id or by its address, such as SAL-TK-7.
@@ -55,7 +51,7 @@ public sealed class Program
         salon explain <task-id> <step-id> [--attempt <number>] [--role]
         salon profile preview <workflow> [--file <trial.json> --profile <name>]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
+                  [--repeats <number>] [--resume <run>] {provider-options}
         salon eval review [<case>...], with the options of probes
         salon eval pin <run>
         salon eval reviews
@@ -156,6 +152,7 @@ public sealed class Program
         It runs in any folder: the repository is the one --from names, else the current folder's, else the last install's.
         """;
 
+    private readonly ProviderRegistrations _providerList;
     private readonly ISourceControl _sourceControl;
     private readonly TimeProvider _clock;
     private readonly string _data;
@@ -207,8 +204,10 @@ public sealed class Program
         TaskEvals evals,
         PausesMaker pauses,
         PauseMovesFactory pauseMoves,
-        ProgramRegistrations registered)
+        ProgramRegistrations registered,
+        ProviderRegistrations providerList)
     {
+        _providerList = providerList;
         _pauses = pauses;
         _pauseMoves = pauseMoves;
         _spending = spending;
@@ -235,6 +234,10 @@ public sealed class Program
         _toolServers = toolServers;
         _salon = salon;
     }
+
+    private string Usage => UsageTemplate
+        .Replace("{task-providers}", _providerList.TaskUsage(), StringComparison.Ordinal)
+        .Replace("{provider-options}", _providerList.OptionsUsage(), StringComparison.Ordinal);
 
     // Read at each write, since Detach turns them to another place part-way through a command.
     private TextWriter Out => _terminal.Out;
@@ -420,6 +423,19 @@ public sealed class Program
         return command.Run(workflow, file, profile);
     }
 
+    /// <summary>The provider a Desk, owner or Specialist turn runs on, with the repository's options; null where it names no provider.</summary>
+    private IAgentProvider? RoleProvider(SalonConfig config, string role) =>
+        ModelSelection.ConversationProvider(config, role) is { } name ? _providers(name, FullOptions(config.ProviderOptions)) : null;
+
+    /// <summary>The registered providers that can hold a conversation, for a refusal of <paramref name="provider"/> where it cannot; null where it can.</summary>
+    private IReadOnlyList<string>? ThatHold(SalonConfig config, IAgentProvider? provider) =>
+        provider is null || Holds(provider)
+            ? null
+            : [.. _providerList.Names.Where(n => ProviderToAsk(n, config.ProviderOptions) is { } asked && Holds(asked))];
+
+    private static bool Holds(IAgentProvider provider) =>
+        provider is IConversationProvider && provider.Capabilities.HasFlag(ProviderCapabilities.Resume);
+
     /// <summary>A provider made only to be asked what it can do; null where this salon cannot make it.</summary>
     private IAgentProvider? ProviderToAsk(string name, IReadOnlyDictionary<string, string> options)
     {
@@ -445,6 +461,7 @@ public sealed class Program
         Out = Out,
         Error = Error,
         Variable = name => _variables(name),
+        Providers = _providerList,
         Provider = (name, options) =>
         {
             var provider = _providers(name, FullOptions(options));
@@ -760,25 +777,7 @@ public sealed class Program
     private string Full(string path) => Path.GetFullPath(path, _working);
 
     /// <summary>Provider options with their paths made whole. A bare program name is left to be looked up on the path.</summary>
-    private Dictionary<string, string> FullOptions(IReadOnlyDictionary<string, string> options)
-    {
-        var full = options.ToDictionary(o => o.Key, o => o.Value);
-        if (full.TryGetValue("script", out var script))
-        {
-            full["script"] = Full(script);
-        }
-
-        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
-        foreach (var key in new[] { "claude-path", "codex-path" })
-        {
-            if (full.TryGetValue(key, out var executable) && executable.IndexOfAny(['/', '\\']) >= 0)
-            {
-                full[key] = Full(executable);
-            }
-        }
-
-        return full;
-    }
+    private Dictionary<string, string> FullOptions(IReadOnlyDictionary<string, string> options) => _providerList.Whole(options, Full);
 
     private async Task<Driver> NewDriver(IAgentProvider provider, IReadOnlyList<IAgentProvider> others)
     {
@@ -868,7 +867,7 @@ public sealed class Program
 
     private int Validate(string nameOrPath)
     {
-        var violations = Validator.Validate(LoadWorkflow(nameOrPath));
+        var violations = Validator.Validate(LoadWorkflow(nameOrPath), Policy.ProtectedPaths(_providerList.ForCore));
         foreach (var v in violations)
         {
             Error.WriteLine($"{v.Code} {v.Message}");
@@ -887,13 +886,18 @@ public sealed class Program
     private async Task<int> TaskAsync(string nameOrPath, string[] rest)
     {
         var flags = ParseFlags(rest);
-        if (flags is null || flags.ContainsKey("provider") == flags.ContainsKey("default-provider") || flags.Keys.Any(k => !KnownFlags.Contains(k)))
+        if (flags is null || flags.ContainsKey("provider") == flags.ContainsKey("default-provider") || flags.Keys.Any(k => !SalonFlags.Task.Contains(k) && !_providerList.OptionNames.Contains(k)))
         {
             return Fail(Invalid, Usage);
         }
 
         var pinned = flags.ContainsKey("provider");
         var providerName = flags[pinned ? "provider" : "default-provider"];
+        if (!_providerList.IsRegistered(providerName))
+        {
+            return Fail(Invalid, $"Unknown provider '{providerName}'. The registered providers are: {string.Join(", ", _providerList.Names)}.");
+        }
+
         long? budget = null;
         if (flags.TryGetValue("budget", out var budgetText))
         {
@@ -911,12 +915,12 @@ public sealed class Program
         }
 
         var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(Full(descriptionFile)) : flags.GetValueOrDefault("description", "");
-        if (string.IsNullOrWhiteSpace(description) && providerName != "fake")
+        if (string.IsNullOrWhiteSpace(description) && _providerList.NeedsDescription(providerName))
         {
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "reshapes" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => !SalonFlags.Task.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
@@ -1075,25 +1079,27 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "owner") is not { Id: var model })
+        var noProvider = config.NoProvider();
+        var model = ModelSelection.ConversationModel(config, "owner")?.Id;
+        if (model is null && noProvider is null)
         {
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
 
-        var room = _ownerRooms.For(_data, listed.Key, listed.Path, plan, model, config);
+        var room = _ownerRooms.For(_data, listed.Key, listed.Path, plan, model ?? "", config);
         if (room.Ended() is { } ended)
         {
             return Fail(SetupFailed, ended);
         }
 
-        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        var provider = RoleProvider(config, "owner");
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, _clock, _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer, ThatHold(config, provider));
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
@@ -1114,7 +1120,7 @@ public sealed class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "owner")!, "owner")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -1158,21 +1164,23 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "desk") is not { Id: var model })
+        var noProvider = config.NoProvider();
+        var model = ModelSelection.ConversationModel(config, "desk")?.Id;
+        if (model is null && noProvider is null)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
-        var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model, config);
-        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model ?? "", config);
+        var provider = RoleProvider(config, "desk");
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, _clock, _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer, ThatHold(config, provider));
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
@@ -1207,7 +1215,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => _spending.OfFolder(listed.Path, _data).Refusal(config))
+                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "desk")!, "desk")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;
@@ -1266,21 +1274,22 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "specialist") is not { Id: var model })
+        var model = ModelSelection.ConversationModel(config, "specialist")?.Id;
+        if (model is null && config.NoProvider() is null)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Specialists to use.");
         }
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
-        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model, config, launcher.Specialists);
-        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model ?? "", config, launcher.Specialists);
+        var provider = RoleProvider(config, "specialist");
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, _clock, _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer, ThatHold(config, provider));
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         Directory.CreateDirectory(room.Settings.Directory);
         if (say is not null)

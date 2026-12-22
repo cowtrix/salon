@@ -10,15 +10,15 @@ public class StepRightsTests
         "scopes": { "docs": { "paths": ["docs/guide/**"] } }
         """;
 
-    private static readonly SalonConfig Offering = SalonJson.ParseConfig($$"""
+    private static readonly SalonConfig Offering = TestProviders.Parse($$"""
         { {{Base}}, "rights": { "web-read": { "hosts": ["github.com", "docs.example.com"] }, "search": { "provider": "brave" } } }
         """);
 
-    private static readonly SalonConfig OfferingAny = SalonJson.ParseConfig($$"""
+    private static readonly SalonConfig OfferingAny = TestProviders.Parse($$"""
         { {{Base}}, "rights": { "web-read": { "hosts": ["github.com"], "any": true } } }
         """);
 
-    private static readonly SalonConfig OfferingNothing =SalonJson.ParseConfig($"{{ {Base} }}");
+    private static readonly SalonConfig OfferingNothing = TestProviders.Parse($"{{ {Base} }}");
 
     private static string Doc(string rights, string kind = "write", string territories = """["docs"]""") =>
         $$"""
@@ -178,10 +178,10 @@ public class StepRightsTests
             ],
         };
 
-        var violations = Validator.Validate(workflow).Where(v => v.Code == Validator.RightOnNonProviderStep).ToList();
+        var violations = TestProviders.Validate(workflow).Where(v => v.Code == Validator.RightOnNonProviderStep).ToList();
 
         Assert.Equal(["c", "g"], violations.Select(v => v.StepId));
-        Assert.DoesNotContain(Validator.Validate(workflow with { Steps = [.. workflow.Steps.Select(s => s with { Rights = null })] }),
+        Assert.DoesNotContain(TestProviders.Validate(workflow with { Steps = [.. workflow.Steps.Select(s => s with { Rights = null })] }),
             v => v.Code == Validator.RightOnNonProviderStep);
     }
 }

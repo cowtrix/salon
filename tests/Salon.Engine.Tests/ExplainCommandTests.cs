@@ -110,6 +110,18 @@ public sealed class ExplainCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Where_salon_json_names_no_provider_the_explanation_says_so_and_shows_no_provider()
+    {
+        await Run(Passing);
+        _repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Provider = null });
+
+        var output = await Explained("t", "implement");
+
+        Assert.Contains("No provider is named in salon.json", output);
+        Assert.Contains("\"provider\"", output);
+    }
+
+    [Fact]
     public async Task With_a_broken_salon_json_the_records_are_shown_and_what_needs_it_is_left_undecided()
     {
         await Run(Passing);
