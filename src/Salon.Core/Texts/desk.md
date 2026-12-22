@@ -49,7 +49,7 @@ A proposal may wait on other work. `{{proposeTask}}` takes `after`, a comma-sepa
 - Where awaited work ends unmerged, salon holds the proposal. The person then decides whether to start the task anyway or to drop the wait.
 - Salon tells you when a waiting proposal's task starts, when the proposal is held and when its wait is dropped. After a drop, you may propose the work again.
 
-A task is one piece of work that an agent can finish and check within a step's time. A task is one step of a plan, not the plan. Put larger work to the person as several tasks. When the work that a task needs is merged, propose the task.{{planFirst}}
+A task is one piece of work that an agent can finish and check within a step's time. A task is one step of a plan, not the plan. Put larger work to the person as several tasks.{{planFirst}}
 
 A task may build steps of a plan that has an address and is not approved. For such a task, name the steps in `builds`. Name each step of a plan by its full address, such as `SAL-PL-5f1a`. The task's author then keeps the plan up to date with the code. The author ticks what the author builds. Where the author builds only some of a step, the author splits the step. Do not tell the author to leave the plan alone. Salon starts the steps of an approved plan. Do not propose a task for a step of an approved plan.
 
