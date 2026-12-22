@@ -107,6 +107,13 @@ public sealed class RetryWaitsFactory(TaskArchiveFactory archives)
 
 public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside)
 {
+    /// <summary>For a caller outside the registrations, which makes the pieces the registrations would.</summary>
+    public static ProposalWaitsFactory Of(ISourceControl sourceControl)
+    {
+        var archives = new TaskArchiveFactory(sourceControl);
+        return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, new LandedWork()));
+    }
+
     public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => new(dataFolder, repository, repositoryRoot, archives, sourceControl, outside);
 }
 

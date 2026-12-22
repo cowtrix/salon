@@ -76,8 +76,9 @@ plan's log is named by a [reference](SAL-CN-16-reference.md).
 - A task is named by its address or by its dated id. Its `TK` address is given when it starts,
   and is its only one; it keeps its dated id as the name of its folder and branch.
 - A Desk's proposal has a `PR` address, given when the Desk proposes it. The task that comes
-  of it is given its own `TK` address when it starts. A proposal cannot be named in `after`:
-  chaining is not built, and the Desk proposes a dependent task once the first is approved.
+  of it is given its own `TK` address when it starts. A proposal may name tasks,
+  proposals, and plan steps or gates in its `after`. Once approved it waits until they have
+  merged, and its task is given its `TK` address only when it starts.
 - A task from before the Catalogue has no address, and its id serves.
 - A repository and its Desk have no address. A link has none and is named by its ends.
 

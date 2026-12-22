@@ -61,9 +61,9 @@ what is happening and what to do next.
   node. `notes.json`, in the Desk's folder in salon's data folder, may be edited by hand, and
   the Desk is told of a change at its next run. `notes.log.jsonl` beside it records each change.
 - Where a proposal is approved, the Desk's log records its `PR` address (`ProposalDecided.Id`)
-  beside the task started (`TaskId`). The task is given its `TK` address only then. A proposal
-  cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
-  once the first is approved.
+  beside the task started (`TaskId`). The task is given its `TK` address only then. Where
+  the proposal's `after` names work not yet done, the approval records the proposal as waiting,
+  with no task, and tells the Desk what it waits on.
 - With `withdraw_proposal`, given a proposal's `PR` address, the Desk takes back a proposal of its
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the

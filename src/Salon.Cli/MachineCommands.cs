@@ -17,6 +17,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     /// <summary>What is paused on this machine; null without a data folder.</summary>
     internal IPauses? Pauses { get; } = pauses;
 
+    private readonly ProposalWaitsFactory _waits = ProposalWaitsFactory.Of(sourceControl);
+
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
 
@@ -486,6 +488,33 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     if (!ProposalAnswers.Claim(host, desk, asked.Id))
                     {
                         return new CommandOutcome(false, "That is not a proposal that waits on you.");
+                    }
+
+                    var waits = _waits.For(dataFolder!, Key(nodeId), launcher.Root);
+                    var notDone = (asked.After ?? []).Distinct(StringComparer.Ordinal).Where(a => waits.StateOf(a).Standing != AwaitedStanding.Done).ToList();
+                    if (notDone.Count > 0)
+                    {
+                        var on = string.Join(", ", notDone);
+                        try
+                        {
+                            host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = true, Waiting = true, TaskId = null, Description = changed ? description : null });
+                        }
+                        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                        {
+                            ProposalAnswers.Release(host, desk, asked.Id);
+                            return new CommandOutcome(false, $"The Desk's conversation could not be written to, so the proposal still shows as waiting on you. {e.Message}");
+                        }
+
+                        try
+                        {
+                            host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It waits on {on}.", tells: asked.Id);
+                        }
+                        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                        {
+                            return new CommandOutcome(true, $"Proposal {asked.Id} waits on {on}. The Desk could not be told so: {e.Message}");
+                        }
+
+                        return new CommandOutcome(true, $"Proposal {asked.Id} waits on {on}.");
                     }
 
                     CommandOutcome started;
