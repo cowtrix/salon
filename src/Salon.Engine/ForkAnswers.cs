@@ -9,6 +9,43 @@ public sealed record ProposalStarted(bool Done, string Message, string? TaskId, 
 /// <summary>The person's decision on a task a Specialist proposed.</summary>
 public static class ProposalAnswers
 {
+    private static bool IsOpen(ConversationState state, string id) => state.Proposals.Any(p => p.Asked.Id == id && p.Open);
+
+    /// <summary>
+    /// Takes back an open proposal, unless the person has decided it first. The check and the write are one act under
+    /// the log's lock, so a decision in another process cannot come between them. It changes nothing but the log.
+    /// </summary>
+    /// <param name="checkout">The checkout whose Desk this is; a proposal another checkout's Desk put is not this one's to take back.</param>
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    {
+        id = id.Trim();
+        while (true)
+        {
+            var state = ConversationHost.Read(settings.Directory);
+            if (state.ToldTo(checkout).Proposals.FirstOrDefault(p => p.Asked.Id == id) is not { } proposal)
+            {
+                return (false, state.Proposals.Any(p => p.Asked.Id == id)
+                    ? $"Proposal {Desk.Brief(id)} was put by another checkout's Desk, and is not yours to withdraw."
+                    : $"There is no proposal {Desk.Brief(id)} in this conversation.");
+            }
+
+            if (proposal.Withdrawn)
+            {
+                return (false, $"{proposal.Asked.Id} was withdrawn already.");
+            }
+
+            if (proposal.Decided is { } decided)
+            {
+                return (false, $"{proposal.Asked.Id} was {(decided.Approved ? "approved" : "turned down")} by the user, and a decided one is not withdrawn.");
+            }
+
+            if (host.RecordIf(settings, s => IsOpen(s, proposal.Asked.Id), new ProposalWithdrawn { Id = proposal.Asked.Id }))
+            {
+                return (true, "");
+            }
+        }
+    }
+
     /// <summary>
     /// Approves the proposal, as it was or with the brief the person gives, which starts its task through <paramref name="start"/>; or turns it
     /// down. The Specialist is told as the person's word, which gives it a turn. The caller lets one decision of a conversation run at a time,

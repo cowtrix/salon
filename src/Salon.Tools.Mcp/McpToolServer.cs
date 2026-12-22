@@ -596,6 +596,14 @@ internal sealed class StepToolCalls
         return Call(accessor, Desk.ProposeTask, [.. select, .. optional[..given]], cancellationToken);
     }
 
+    [McpServerTool(Name = Desk.WithdrawProposal)]
+    [Description("For a repository's Desk: takes back a proposal of yours that the user has not decided, so that it no longer waits on them. It starts and changes nothing else. Refused for one decided or withdrawn already, and from anything else.")]
+    public static Task<string> WithdrawProposal(
+        IHttpContextAccessor accessor,
+        [Description("The proposal's address, such as SAL-PR-3.")] string proposal,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.WithdrawProposal, [proposal], cancellationToken);
+
     [McpServerTool(Name = Desk.HandOver)]
     [Description("For a repository's Desk: ends this session when the turn ends, so that the next turn begins a new one that is told the note given here. Refused from anything else.")]
     public static Task<string> HandOver(

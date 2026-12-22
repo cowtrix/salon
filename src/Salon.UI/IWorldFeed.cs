@@ -144,7 +144,7 @@ public sealed record ChooseWidget(
     public override string Summary => Fork;
 }
 
-public enum ProposalState { Open, Approved, Declined }
+public enum ProposalState { Open, Approved, Declined, Withdrawn }
 
 /// <summary>
 /// A preview of a task an agent would have started. It starts only when the human approves it, as it is or with
@@ -170,7 +170,12 @@ public sealed record ProposalWidget(
     string? Rewrites = null,
     string? Address = null) : Widget(Widgets.Propose, From, At)
 {
-    public override PendingState Pending => State == ProposalState.Open ? PendingState.Open : PendingState.Answered;
+    public override PendingState Pending => State switch
+    {
+        ProposalState.Open => PendingState.Open,
+        ProposalState.Withdrawn => PendingState.Ended,
+        _ => PendingState.Answered,
+    };
 
     public override string Label => "Proposed task";
 

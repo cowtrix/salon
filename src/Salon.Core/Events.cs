@@ -83,6 +83,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ForkAnswered), "forkAnswered")]
 [JsonDerivedType(typeof(ForkWithdrawn), "forkWithdrawn")]
 [JsonDerivedType(typeof(ProposalDecided), "proposalDecided")]
+[JsonDerivedType(typeof(ProposalWithdrawn), "proposalWithdrawn")]
 [JsonDerivedType(typeof(TaskReported), "taskReported")]
 [JsonDerivedType(typeof(TurnCompressed), "turnCompressed")]
 [JsonDerivedType(typeof(HandedOver), "handedOver")]
