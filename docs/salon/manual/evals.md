@@ -14,8 +14,10 @@ salon eval pin <run>
 salon eval reviews
 ```
 
-The runs also take `--repeats <number>` (3 where left out), `--resume <run>`, `--script`, and
-`--claude-path` or `--codex-path`.
+The runs also take `--repeats <number>` (3 where left out), `--resume <run>`, and the options
+the provider's adapter declares, such as `--script`, `--claude-path` or `--codex-path`. They are
+built from the same list of adapters as `salon task`'s ([commands](commands.md#tasks)), which also
+refuses an unknown provider and adds an adapter's sign-in advice where its program cannot be started.
 
 - `probes` asks an agent one thing and scores what it does: cases of an owner, a Desk, an
   author, a verifying step and a Specialist.

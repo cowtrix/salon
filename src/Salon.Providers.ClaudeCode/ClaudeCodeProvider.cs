@@ -96,13 +96,18 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         {
             started = Process.Start(info);
         }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            Remove(mcpDirectory);
+            throw new System.ComponentModel.Win32Exception(e.NativeErrorCode, $"{e.Message} {ClaudeCodeRegistration.SignInAdvice}");
+        }
         catch
         {
             Remove(mcpDirectory);
             throw;
         }
 
-        using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'.");
+        using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'. {ClaudeCodeRegistration.SignInAdvice}");
         await using var deadline = new StepDeadline(timeout, waits, cancellationToken);
         var timedOut = false;
         try

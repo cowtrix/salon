@@ -15,6 +15,24 @@ salon task direct --provider codex --description "Simplify the dispatch function
 Use `--codex-path <executable>` if `codex` is not on the path. The same option
 works with `salon eval`. The task keeps the path for later attempts.
 
+Each adapter declares its own options, and the command line is built from the list of adapters
+that `src/Salon.Cli/ProviderRegistrations.cs` holds: the flags `task` and `eval` accept, the
+provider lines of their usage text, how paths are made whole, and which providers need a
+description. An adapter declares its name, its options, its sign-in advice, whether a task
+needs a description, and how it is made. `--script <script.json>` (the fake provider's, a file
+that is always made whole), `--claude-path` and `--codex-path` (programs: a bare name is looked
+up on the path, one with a directory in it is made whole) come from the fake, Claude Code and
+Codex adapters.
+
+Salon refuses:
+
+- an unknown provider name, naming the registered providers;
+- a list in which two adapters declare one option, or an adapter declares a flag salon takes
+  itself (such as `--budget`), naming the option and the adapters, before any command runs;
+- a program that cannot be started, with the adapter's sign-in advice added to the error: how
+  to install the harness or sign in to it. The advice is part of the error's message, so it
+  shows wherever that does.
+
 For a repository that already names Claude models under `models`, add the
 `providers` member from [the Codex example](codex-models.json) to `salon.json`.
 Keep `claude-code` as the default `provider` for Desk and plan owner conversations.

@@ -6,9 +6,6 @@ using Salon.Eval;
 using Salon.Host;
 using Salon.Install;
 using Salon.Providers;
-using Salon.Providers.ClaudeCode;
-using Salon.Providers.Codex;
-using Salon.Providers.Fake;
 using Salon.SourceControl;
 using Salon.Tools.Mcp;
 
@@ -76,10 +73,12 @@ internal static class Composition
             var clock = services.GetRequiredService<TimeProvider>();
             return dataFolder => NewQueue(dataFolder, clock);
         })
+        .AddSingleton(ProviderRegistrations.Shipped)
         .AddSingleton<ProviderMaker>(services =>
         {
             var clock = services.GetRequiredService<TimeProvider>();
-            return (name, options) => NewProvider(name, options, clock);
+            var providers = services.GetRequiredService<ProviderRegistrations>();
+            return (name, options) => providers.Make(name, options, clock);
         })
         .AddSingleton<ToolServerMaker>(() => McpToolServer.StartAsync())
         .AddSingleton(_ => ThisSalon())
@@ -121,7 +120,8 @@ internal static class Composition
             services.GetRequiredService<TaskEvals>(),
             services.GetRequiredService<PausesMaker>(),
             services.GetRequiredService<PauseMovesFactory>(),
-            services.GetRequiredService<ProgramRegistrations>()));
+            services.GetRequiredService<ProgramRegistrations>(),
+            services.GetRequiredService<ProviderRegistrations>()));
 
     /// <summary>
     /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the
@@ -168,15 +168,6 @@ internal static class Composition
             throw new SalonSetupException(SetupError.ConfigInvalid, e.Message);
         }
     }
-
-    private static IAgentProvider NewProvider(string name, IReadOnlyDictionary<string, string> options, TimeProvider time) => name switch
-    {
-        "fake" when options.TryGetValue("script", out var script) => new FakeProvider(FakeScript.Load(script)),
-        "fake" => throw new ArgumentException("The fake provider needs --script <script.json>."),
-        ClaudeCodeProvider.ProviderName => new ClaudeCodeProvider(time, options.GetValueOrDefault("claude-path", "claude")),
-        CodexProvider.ProviderName => new CodexProvider(options.GetValueOrDefault("codex-path", "codex")),
-        _ => throw new ArgumentException($"Unknown provider '{name}'."),
-    };
 
     /// <summary>This same build, for commands that are to go on after this process.</summary>
     private static OtherSalon ThisSalon()

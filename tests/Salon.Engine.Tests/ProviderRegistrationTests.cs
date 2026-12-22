@@ -1,0 +1,118 @@
+using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Cli;
+using Salon.Providers;
+using Salon.Providers.ClaudeCode;
+using Salon.Providers.Codex;
+using Salon.Providers.Fake;
+
+namespace Salon.Engine.Tests;
+
+public class ProviderRegistrationTests
+{
+    private static ProviderRegistration MadeUp(string name, string option, Func<IReadOnlyDictionary<string, string>, IAgentProvider>? make = null) => new(
+        name,
+        [new ProviderOption(option, "thing", ProviderOptionKind.File)],
+        "Sign in to the made-up harness.",
+        NeedsDescription: false,
+        (options, _) => (make ?? (_ => throw new InvalidOperationException("Not made.")))(options));
+
+    [Fact]
+    public async Task A_provider_that_is_registered_is_taken_by_the_command_line_with_its_name_and_option()
+    {
+        using var commanded = new CommandedRepo();
+        string? given = null;
+        var made = MadeUp("made-up", "made-option", options =>
+        {
+            given = options["made-option"];
+            return new FakeProvider(SimulatedTestRepo.Script(CommandedRepo.Passing));
+        });
+
+        var (exitCode, output) = await commanded.Salon(
+            salon => salon.AddSingleton(new ProviderRegistrations([made])),
+            "task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "made-up", "--made-option", "thing.txt");
+
+        Assert.Equal(0, exitCode);
+        Assert.True(Path.IsPathRooted(given), $"The file option is made whole: {given}. {output}");
+        Assert.EndsWith("thing.txt", given);
+    }
+
+    [Fact]
+    public async Task A_provider_that_is_not_registered_is_refused_with_the_names_that_are()
+    {
+        using var commanded = new CommandedRepo();
+
+        var (exitCode, output) = await commanded.Salon(
+            salon => salon.AddSingleton(new ProviderRegistrations([MadeUp("made-up", "made-option"), MadeUp("other", "other-option")])),
+            "task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "nope", "--description", "words");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("Unknown provider 'nope'", output);
+        Assert.Contains("made-up, other", output);
+    }
+
+    [Fact]
+    public void Two_providers_that_declare_one_option_are_refused_naming_both()
+    {
+        var e = Assert.Throws<InvalidOperationException>(() => new ProviderRegistrations([MadeUp("one", "shared"), MadeUp("two", "shared")]));
+
+        Assert.Contains("--shared", e.Message);
+        Assert.Contains("'one'", e.Message);
+        Assert.Contains("'two'", e.Message);
+    }
+
+    [Theory]
+    [InlineData("budget")]
+    [InlineData("task-id")]
+    [InlineData("model")]
+    [InlineData("resume")]
+    public void A_provider_that_declares_an_option_salon_uses_is_refused_naming_it(string option)
+    {
+        var e = Assert.Throws<InvalidOperationException>(() => new ProviderRegistrations([MadeUp("greedy", option)]));
+
+        Assert.Contains($"--{option}", e.Message);
+        Assert.Contains("'greedy'", e.Message);
+    }
+
+    [Fact]
+    public async Task A_harness_that_cannot_be_started_is_reported_with_its_providers_sign_in_advice()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "salon-tests", "no-such-" + Guid.NewGuid().ToString("N")[..8], "harness");
+        var folder = Directory.CreateTempSubdirectory("salon-advice-");
+        try
+        {
+            foreach (var (registration, option, model) in new[]
+            {
+                (ClaudeCodeRegistration.Registration, "claude-path", "claude-x"),
+                (CodexRegistration.Registration, "codex-path", "gpt-x"),
+            })
+            {
+                var provider = registration.Make(new Dictionary<string, string> { [option] = missing }, TimeProvider.System);
+                var request = new StepRequest
+                {
+                    TaskId = "t",
+                    StepId = "implement",
+                    Attempt = 1,
+                    Role = "author",
+                    Prompt = "go",
+                    Model = model,
+                    WorkingDirectory = folder.FullName,
+                    ScratchDirectory = folder.FullName,
+                };
+
+                var e = await Assert.ThrowsAsync<Win32Exception>(async () =>
+                {
+                    await foreach (var _ in provider.RunStepAsync(request, CancellationToken.None))
+                    {
+                    }
+                });
+
+                Assert.Contains(registration.SignInAdvice, e.Message);
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+}

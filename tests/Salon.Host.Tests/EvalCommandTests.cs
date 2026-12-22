@@ -45,6 +45,7 @@ public sealed class EvalCommandTests : IDisposable
         Out = _out,
         Error = _error,
         Variable = _environment.GetValueOrDefault,
+        Providers = ProviderRegistrations.Shipped,
         Provider = (_, _) =>
         {
             _providers++;

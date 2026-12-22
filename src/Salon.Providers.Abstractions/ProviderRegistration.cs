@@ -1,0 +1,27 @@
+namespace Salon.Providers;
+
+/// <summary>What a path option names, which decides how the command line makes it whole.</summary>
+public enum ProviderOptionKind
+{
+    /// <summary>A program. A bare name is looked up on the path each time; one with a directory in it is made whole.</summary>
+    Executable,
+
+    /// <summary>A file, always made whole.</summary>
+    File,
+}
+
+/// <summary>An option a provider takes on the command line, as <c>--</c><paramref name="Name"/>.</summary>
+/// <param name="Placeholder">What the usage text shows for its value, as <c>executable</c> in <c>--claude-path &lt;executable&gt;</c>.</param>
+/// <param name="Required">The provider cannot be made without it.</param>
+public sealed record ProviderOption(string Name, string Placeholder, ProviderOptionKind Kind, bool Required = false);
+
+/// <summary>What an adapter declares of itself, from which the command line is built.</summary>
+/// <param name="SignInAdvice">How to install the harness or sign in to it, said to the person when it cannot be started.</param>
+/// <param name="NeedsDescription">A task started with the provider is given a description.</param>
+/// <param name="Make">Makes the provider from the values given for its options, by option name.</param>
+public sealed record ProviderRegistration(
+    string Name,
+    IReadOnlyList<ProviderOption> Options,
+    string SignInAdvice,
+    bool NeedsDescription,
+    Func<IReadOnlyDictionary<string, string>, TimeProvider, IAgentProvider> Make);

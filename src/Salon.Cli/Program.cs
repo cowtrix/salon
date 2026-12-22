@@ -23,15 +23,11 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
-    private static readonly string[] KnownFlags = ["provider", "default-provider", "script", "budget", "description", "description-file", "claude-path", "codex-path", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "reshapes", "mend"];
-
-    private const string Usage = """
+    private const string UsageTemplate = """
         salon validate <workflow>
-        salon task <workflow> --provider fake --script <script.json> [--budget <weighted tokens>]
-                  [--description <text> | --description-file <path>] [--task-id <id>]
-        salon task <workflow> --provider claude-code|codex --description <text> | --description-file <path>
+        {task-providers}
         salon task <workflow> --default-provider <provider> --description <text>
-                  [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+                  [--budget <weighted tokens>] {provider-options} [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
         salon task <workflow> ... --specialist <name> [--task-id <id>] [--new-address CN]
         A task is named by its id or by its address, such as SAL-TK-7.
@@ -55,7 +51,7 @@ public sealed class Program
         salon explain <task-id> <step-id> [--attempt <number>] [--role]
         salon profile preview <workflow> [--file <trial.json> --profile <name>]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
+                  [--repeats <number>] [--resume <run>] {provider-options}
         salon eval review [<case>...], with the options of probes
         salon eval pin <run>
         salon eval reviews
@@ -154,6 +150,7 @@ public sealed class Program
         It runs in any folder: the repository is the one --from names, else the current folder's, else the last install's.
         """;
 
+    private readonly ProviderRegistrations _providerList;
     private readonly ISourceControl _sourceControl;
     private readonly TimeProvider _clock;
     private readonly string _data;
@@ -205,8 +202,10 @@ public sealed class Program
         TaskEvals evals,
         PausesMaker pauses,
         PauseMovesFactory pauseMoves,
-        ProgramRegistrations registered)
+        ProgramRegistrations registered,
+        ProviderRegistrations providerList)
     {
+        _providerList = providerList;
         _pauses = pauses;
         _pauseMoves = pauseMoves;
         _spending = spending;
@@ -233,6 +232,10 @@ public sealed class Program
         _toolServers = toolServers;
         _salon = salon;
     }
+
+    private string Usage => UsageTemplate
+        .Replace("{task-providers}", _providerList.TaskUsage(), StringComparison.Ordinal)
+        .Replace("{provider-options}", _providerList.OptionsUsage(), StringComparison.Ordinal);
 
     // Read at each write, since Detach turns them to another place part-way through a command.
     private TextWriter Out => _terminal.Out;
@@ -443,6 +446,7 @@ public sealed class Program
         Out = Out,
         Error = Error,
         Variable = name => _variables(name),
+        Providers = _providerList,
         Provider = (name, options) =>
         {
             var provider = _providers(name, FullOptions(options));
@@ -758,25 +762,7 @@ public sealed class Program
     private string Full(string path) => Path.GetFullPath(path, _working);
 
     /// <summary>Provider options with their paths made whole. A bare program name is left to be looked up on the path.</summary>
-    private Dictionary<string, string> FullOptions(IReadOnlyDictionary<string, string> options)
-    {
-        var full = options.ToDictionary(o => o.Key, o => o.Value);
-        if (full.TryGetValue("script", out var script))
-        {
-            full["script"] = Full(script);
-        }
-
-        // A bare name is looked up on the path each time; anything with a directory in it is pinned now.
-        foreach (var key in new[] { "claude-path", "codex-path" })
-        {
-            if (full.TryGetValue(key, out var executable) && executable.IndexOfAny(['/', '\\']) >= 0)
-            {
-                full[key] = Full(executable);
-            }
-        }
-
-        return full;
-    }
+    private Dictionary<string, string> FullOptions(IReadOnlyDictionary<string, string> options) => _providerList.Whole(options, Full);
 
     private async Task<Driver> NewDriver(IAgentProvider provider, IReadOnlyList<IAgentProvider> others)
     {
@@ -885,7 +871,7 @@ public sealed class Program
     private async Task<int> TaskAsync(string nameOrPath, string[] rest)
     {
         var flags = ParseFlags(rest);
-        if (flags is null || flags.ContainsKey("provider") == flags.ContainsKey("default-provider") || flags.Keys.Any(k => !KnownFlags.Contains(k)))
+        if (flags is null || flags.ContainsKey("provider") == flags.ContainsKey("default-provider") || flags.Keys.Any(k => !SalonFlags.Task.Contains(k) && !_providerList.OptionNames.Contains(k)))
         {
             return Fail(Invalid, Usage);
         }
@@ -909,12 +895,12 @@ public sealed class Program
         }
 
         var description = flags.TryGetValue("description-file", out var descriptionFile) ? File.ReadAllText(Full(descriptionFile)) : flags.GetValueOrDefault("description", "");
-        if (string.IsNullOrWhiteSpace(description) && providerName != "fake")
+        if (string.IsNullOrWhiteSpace(description) && _providerList.NeedsDescription(providerName))
         {
             return Fail(Invalid, $"Provider '{providerName}' needs a description: give --description <text> or --description-file <path>.");
         }
 
-        var providerOptions = FullOptions(flags.Where(f => f.Key is not ("provider" or "default-provider" or "budget" or "description" or "description-file" or "task-id" or "dispatched-by" or "specialist" or "new-address" or "steps" or "builds" or "rewrites" or "reshapes" or "mend")).ToDictionary(f => f.Key, f => f.Value));
+        var providerOptions = FullOptions(flags.Where(f => !SalonFlags.Task.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value));
 
         var steps = flags.GetValueOrDefault("steps", "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (flags.ContainsKey("steps") && steps.Length == 0)
