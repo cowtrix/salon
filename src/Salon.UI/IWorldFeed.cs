@@ -41,6 +41,10 @@ public static class Widgets
     public const string Approve = "approve";
     public const string Decline = "decline";
 
+    /// <summary>The options a proposal that waits is answered with.</summary>
+    public const string StartNow = "start-now";
+    public const string DropWait = "drop-wait";
+
     /// <summary>The option a question or choices are withdrawn with.</summary>
     public const string Withdraw = "withdraw";
 }

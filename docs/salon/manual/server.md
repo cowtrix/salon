@@ -69,6 +69,14 @@ what is happening and what to do next.
   alone does not. Where awaited work ended unmerged, the follower holds the proposal
   (`ProposalHeld`) and tells the Desk which work ended and how; the proposal then waits on the
   person. A start that fails releases the proposal and is tried again after a while.
+  The person may answer a waiting proposal, held or not, with "start-now" or "drop-wait", from
+  the same answer path as approve and decline. "start-now" starts its task at once from the
+  repository's last commit, whether or not the awaited work is done, records
+  `WaitingProposalStarted` with `Anyway`, and tells the Desk that the user started it before
+  what it waited on had merged. "drop-wait" ends the wait with no task, records
+  `ProposalDropped` and tells the Desk, which may propose again. Both are refused for a proposal
+  that is not waiting or is already being started; approve and decline are refused for a
+  waiting one.
 - With `withdraw_proposal`, given a proposal's `PR` address, the Desk takes back a proposal of its
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
