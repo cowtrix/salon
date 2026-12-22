@@ -63,6 +63,40 @@ public sealed class ServerTests : IAsyncLifetime
         return response.StatusCode;
     }
 
+    [Theory]
+    [InlineData("A.B")]
+    [InlineData("""["A.B","C"]""")]
+    public async Task A_list_of_names_given_as_text_reaches_the_tool(string select)
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = select });
+
+        Assert.Equal("ran test " + (select == "A.B" ? "A.B" : "A.B,C"), Text(tested));
+    }
+
+    [Fact]
+    public async Task A_number_for_a_list_is_refused_with_the_form_wanted_and_does_not_reach_the_tool()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = 7 });
+
+        Assert.Contains("list of strings", Text(tested));
+        Assert.DoesNotContain("test", _tools.Calls);
+    }
+
+    [Fact]
+    public async Task An_argument_that_cannot_be_bound_is_answered_with_the_tool_named()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var tested = await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A" }, ["everyTier"] = "maybe" });
+
+        Assert.Contains("The tool test could not read its arguments", Text(tested));
+        Assert.DoesNotContain("test", _tools.Calls);
+    }
+
     [Fact]
     public async Task A_client_with_the_token_lists_the_tools_and_calls_each()
     {
