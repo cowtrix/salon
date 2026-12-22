@@ -11,14 +11,15 @@ namespace Salon.Host.Tests;
 /// SAL-CN-12: where an owner's turn cannot be given, the server starts the ready step with its line and shows the gate.
 /// The owner's turn is the real command, in the test, on a provider that holds no conversations.
 /// </summary>
+// Nothing here starts a process: the repository is simulated and the owner command runs in the test. TestTierTests marks a class
+// as one that does where what its tests share (Approved, Commands) uses a helper type that makes a Driver: TestEngine, and
+// DriverWithChecks through TestRepo.Driver. Marked for the class, not for each test, because it is the shared code it finds.
+[Trait("Tier", "process")]
 public sealed class OwnerWithoutConversationsTests
 {
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
     private static readonly Address One = new("TST", "PL", 1);
 
-    // Nothing here starts a process: the repository is simulated and the owner command runs in the test. TestTierTests
-    // reads the Driver these tests make through its helpers as one that does, so they stay out of the first tier.
-    [Trait("Tier", "process")]
     [Fact]
     public async Task An_approved_plan_whose_owner_is_on_a_provider_without_conversations_starts_its_ready_step_with_its_line()
     {
@@ -38,8 +39,6 @@ public sealed class OwnerWithoutConversationsTests
         Assert.StartsWith("Two.\n\nThis is step TST-PL-1b", world.Repo.Events("s1").OfType<TaskStarted>().Single().Description);
     }
 
-    // As above: the scan's reading of the Driver, not a process.
-    [Trait("Tier", "process")]
     [Fact]
     public async Task An_approved_plan_whose_owner_is_on_a_provider_without_conversations_shows_its_gate()
     {
