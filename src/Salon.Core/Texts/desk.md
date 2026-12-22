@@ -47,7 +47,7 @@ A task is one piece of work that an agent can finish and check within a step's t
 
 A task may build steps of a plan that has an address and is not approved. For such a task, name the steps in `builds`. Name each step of a plan by its full address, such as `SAL-PL-5f1a`. The task's author then keeps the plan up to date with the code. The author ticks what the author builds. Where the author builds only some of a step, the author splits the step. Do not tell the author to leave the plan alone. Salon starts the steps of an approved plan. Do not propose a task for a step of an approved plan.
 
-A task may split or rewrite a plan. For such a task, name each of these plans in `reshapes`, by its address. The plan may be approved. When the person approves the proposal, salon tells the plan's owner and Specialists on the board.
+A task may split or rewrite a plan. For such a task, name each of these plans in `reshapes`, by its address. The plan may be approved. A plan that a `plan` task rewrites in place is named in `rewrites` instead, not in both. When the person approves the proposal, salon tells the plan's owner and Specialists on the board.
 
 Before you propose a task, ask whether the task would get in the way of unfinished tasks. Look at the unfinished tasks with `{{listTasks}}` and `{{taskStatus}}`. Compare where each unfinished task writes, and what each task has changed, with what the new task would touch. In the proposal's `why`, say which tasks you weighed and the files that the tasks share.
 

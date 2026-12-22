@@ -249,6 +249,75 @@ public class PlanRewritingTests
         }
     }
 
+    private static async Task<(ToolCallResult Result, IReadOnlyList<Proposal> Proposals)> DeskProposes(SimulatedTestRepo repo, string rewrites)
+    {
+        var data = Path.Combine(Path.GetTempPath(), "salon-tests", "rewrite-" + Guid.NewGuid().ToString("N")[..12]);
+        try
+        {
+            var room = TestEngine.DeskRoom(data, "atlas", repo.Root, [Plans.Workflow], "model-a", sourceControl: repo.Source);
+
+            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask, ["Rewrite them", "Plan them again", Plans.Workflow, "0", "", "", "", rewrites], CancellationToken.None);
+
+            return (result, ConversationHost.Read(room.Settings.Directory).Proposals);
+        }
+        finally
+        {
+            if (Directory.Exists(data))
+            {
+                Directory.Delete(data, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_desk_proposes_two_plans_to_rewrite_as_one_proposal_naming_both_in_order()
+    {
+        using var repo = WrittenTwo();
+
+        var (result, proposals) = await DeskProposes(repo, "TST-PL-3, tst-pl-4");
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Equal("TST-PL-3, TST-PL-4", Assert.Single(proposals).Asked.Rewrites);
+    }
+
+    [Fact]
+    public async Task A_desk_is_refused_two_plans_where_the_second_is_approved()
+    {
+        using var repo = WrittenTwo();
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 4), 1000, ["src/**"], TimeProvider.System);
+
+        var (result, proposals) = await DeskProposes(repo, "TST-PL-3, TST-PL-4");
+
+        Assert.Equal("Refused: Plan TST-PL-4 is approved, and an approved plan is not rewritten.", result.Text);
+        Assert.Empty(proposals);
+    }
+
+    [Fact]
+    public async Task A_desk_is_refused_two_plans_that_an_unfinished_task_rewrites()
+    {
+        using var repo = WrittenTwo();
+        await Rewrite(repo, "t", WritesBoth((Rewritten, Rewritten)), "TST-PL-3, TST-PL-4");
+
+        var (result, proposals) = await DeskProposes(repo, "TST-PL-3, TST-PL-4");
+
+        Assert.Equal("Refused: Plan TST-PL-3 is being rewritten by TST-TK-1.", result.Text);
+        Assert.Empty(proposals);
+    }
+
+    [Fact]
+    public async Task A_desk_is_refused_two_plans_where_only_the_second_is_being_rewritten()
+    {
+        using var repo = WrittenTwo();
+        repo.Write("docs/salon/plans/TST-PL-5-third.md", Text);
+        repo.Commit("A third plan");
+        await Rewrite(repo, "t", WritesBoth((Rewritten, Rewritten)), "TST-PL-3, TST-PL-4");
+
+        var (result, proposals) = await DeskProposes(repo, "TST-PL-5, TST-PL-4");
+
+        Assert.Equal("Refused: Plan TST-PL-4 is being rewritten by TST-TK-1.", result.Text);
+        Assert.Empty(proposals);
+    }
+
     [Fact]
     public async Task A_desk_is_refused_a_rewrite_of_a_plan_an_unfinished_task_rewrites()
     {

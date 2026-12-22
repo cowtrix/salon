@@ -872,7 +872,7 @@ public sealed class DeskRoom
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
-        /// <param name="rewrites">The plan, not approved, that the task rewrites in place; empty for none.</param>
+        /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead; empty for none. Any plan refused refuses the proposal.</param>
         /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
         private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "")
         {
@@ -984,7 +984,7 @@ public sealed class DeskRoom
 
                     if (!string.IsNullOrWhiteSpace(rewrites))
                     {
-                        rewriting = PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive)[0].Plan.ToString();
+                        rewriting = string.Join(", ", PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive).Select(r => r.Plan.ToString()));
                     }
 
                     if (reshaped.Length > 0)
