@@ -64,6 +64,8 @@ what is done stand in documents in the repository, changed together with the cod
 
 ## Where to read on
 
+- [The roadmap](roadmap.md) says which outcomes come next and why, in tracks, and which plan is
+  to finish each.
 - [Deciding with the Desk](desk-design.md) proposes the next work on evidence,
   decisions in place and what needs the person's attention.
 - [Composing salon with plugins](plugin-design.md) is deferred after SAL-PL-55.
