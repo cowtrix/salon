@@ -17,10 +17,10 @@ Two plans were written at the same time, and neither planner could see the other
 ## The author's choices
 
 - `SAL-PL-60c` waits on `SAL-PL-61n`, not `SAL-PL-61m`. The comparison exists only once the person accepts it at the gate, and `SAL-PL-61n` waits on `SAL-PL-61m`.
-- `SAL-PL-60f` has no written wait on `SAL-PL-61g`, since the plan check refuses a wait already covered through `SAL-PL-60c`. The text of `SAL-PL-60f` names the PL-61 steps it builds on.
+- `SAL-PL-60f` also waits on `SAL-PL-61g`, where `salon measure`, `StepSelection`, `ReadPassage` and `CompressionMeasure` land. `SAL-PL-60c` covers the wait already, but the plan check refuses only redundant waits on letters of the plan's own address, and the request asks for the dependency to be explicit.
 - `SAL-PL-60b`, `SAL-PL-60d` and `SAL-PL-60e` take nothing from `SAL-PL-61` and keep no cross-plan wait.
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-61n; gate} **Order of SAL-PL-60 and SAL-PL-61 landed.** The two plans are merged with `SAL-PL-60c` waiting on `SAL-PL-61n`, and the prose of both plans says the same.
+- [ ] [[a]] {gate} **Order of SAL-PL-60 and SAL-PL-61 landed.** The two plans are merged with `SAL-PL-60c` waiting on `SAL-PL-61n` and `SAL-PL-60f` on `SAL-PL-61g`, and the prose of both plans says the same.
   - Read: `docs/salon/plans/SAL-PL-60-file-overviews-in-read-file.md`, "The author's choices"
