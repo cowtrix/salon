@@ -376,11 +376,11 @@ public class PlanTaskTests
     {
         using var repo = Approved();
 
-        await Start(repo, "t", Building(PlanStep("tick", "c"), PlanStep("untick", "b")), "TST-PL-1b");
+        await Start(repo, "t", Building(PlanStep("tick", "c"), PlanStep("remove", "b")), "TST-PL-1b");
         await repo.DriverWithChecks(new FakeProvider(Script(Building(PlanStep("tick", "TST-PL-1b"))))).StartAsync(Direct, new TaskOptions { TaskId = "free" });
 
         Assert.Equal(
-            ["Step c is not this task's. This task builds TST-PL-1b, and their parts.", "Give the action, tick or split, and the step or part."],
+            ["Step c is not this task's. This task builds TST-PL-1b, and their parts.", "Give the action, tick, split or untick, and the step or part."],
             repo.Events("t").OfType<ToolCallRefused>().Select(r => r.Reason));
         Assert.Equal(["This step builds no step of a plan."], repo.Events("free").OfType<ToolCallRefused>().Select(r => r.Reason));
         Assert.False(Plans.Read(One, repo.Show("tst/pl-1", Document)).Find("c")!.Ticked);
@@ -398,7 +398,7 @@ public class PlanTaskTests
         var refused = repo.Events("t").OfType<ToolCallRefused>().Select(r => r.Reason).ToList();
         Assert.Equal(2, refused.Count);
         Assert.StartsWith($"{Document} holds changes since the task began that it may not keep: The plan's document is changed outside step b.", refused[0]);
-        Assert.Equal("Give the action, tick or split, and the step or part.", refused[1]);
+        Assert.Equal("Give the action, tick, split or untick, and the step or part.", refused[1]);
         Assert.NotEmpty(repo.Events("t").OfType<ScopeViolation>());
     }
 

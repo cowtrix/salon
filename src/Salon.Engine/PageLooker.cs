@@ -19,6 +19,9 @@ internal sealed record LookedPage(string Path, IReadOnlyList<string> Files, stri
 {
     /// <summary>The step that could not be done, and why; null where every step was.</summary>
     public string? Undone { get; init; }
+
+    /// <summary>What held focus, each as a line: at each <c>focus</c> step, and last, at the end.</summary>
+    public IReadOnlyList<string> Focus { get; init; } = [];
 }
 
 /// <param name="Failure">Why no page was looked at; null when each page has its own outcome.</param>
@@ -155,6 +158,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
 
         await Task.Delay(TimeSpan.FromSeconds(request.Settle), token);
         var title = "";
+        var focus = new List<string>();
         string? undone = null;
         if (request.Steps.Count == 0)
         {
@@ -174,8 +178,17 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             }
         }
 
+        try
+        {
+            focus.Add($"Focus at the end: {await tab.FocusAsync()}");
+        }
+        catch (Exception e) when (e is InvalidOperationException or WebSocketException)
+        {
+            focus.Add($"Focus at the end could not be told: {e.Message.ReplaceLineEndings(" ")}");
+        }
+
         var unfinished = files.Count > 0 && !tab.Loaded ? "The page had not finished loading when its picture was taken." : null;
-        return new LookedPage(path, files, title, tab.Errors, unfinished) { Undone = undone };
+        return new LookedPage(path, files, title, tab.Errors, unfinished) { Undone = undone, Focus = focus };
 
         async Task PictureAsync(string file)
         {
@@ -207,6 +220,10 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
                 {
                     await PictureAsync($"{stem}-{files.Count + 1}.png");
                 }
+                else if (step.Do == LookStep.Focus)
+                {
+                    focus.Add($"Focus at step {number}: {await tab.FocusAsync()}");
+                }
                 else
                 {
                     await ActAsync(tab, step);
@@ -225,7 +242,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         }
     }
 
-    private static Task ActAsync(BrowserTab tab, LookStep step)
+    private static async Task ActAsync(BrowserTab tab, LookStep step)
     {
         var target = step.Target switch
         {
@@ -233,16 +250,24 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             { Css: { } css } => PageTarget.Selected(css),
             var named => PageTarget.Named(named.Name!, named.Role),
         };
-        return step.Do switch
+        await (step.Do switch
         {
             LookStep.Click => tab.ClickAsync(target!),
             LookStep.Hover => tab.HoverAsync(target!),
             LookStep.Type => tab.TypeAsync(step.Text, target),
-            LookStep.Press => tab.PressAsync(step.Key),
+            LookStep.Press => PressAsync(),
             LookStep.Wheel => tab.WheelAsync(target!, step.By.X, step.By.Y),
             LookStep.Drag => tab.DragAsync(target!, step.By.X, step.By.Y),
             _ => throw new InvalidOperationException($"\"{step.Do}\" is not something a step does."),
-        };
+        });
+
+        async Task PressAsync()
+        {
+            for (var i = 0; i < step.Times; i++)
+            {
+                await tab.PressAsync(step.Key);
+            }
+        }
     }
 
     private static string Said(int number, LookStep step, string why) => $"Step {number} ({step.Do}): {why.ReplaceLineEndings(" ")}";

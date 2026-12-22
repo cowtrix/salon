@@ -208,6 +208,13 @@ both. Give `read_file` the full path returned by `look` to see a picture.
 A call may give the window's width, 320 to 3840 pixels, and its height, 240 to 2160. A whole
 number outside its range is taken as the nearest bound, and the answer says which size was
 used.
+A `press` step may give `times`, a whole number from 1 to 100, and the key is pressed that
+often, one stroke after another: thirty Tabs are one step. A `focus` step records what holds
+focus at that point, and each path's answer ends with what holds focus after its last step.
+It is named by its role and accessible name, as a target is, then its tag and where it is
+(its id, or its place among its parents), and says where it lies in an iframe or an open
+shadow root. Where focus is on the page's body, the answer says so and that nothing is
+focused.
 Only the review diffs and pictures from this attempt are available from scratch.
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and

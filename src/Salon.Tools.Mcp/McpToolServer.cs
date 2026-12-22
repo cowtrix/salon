@@ -237,7 +237,7 @@ internal sealed class StepToolCalls
         [Description("True for the page as it is shown to someone who asks for dark pages.")] bool dark = false,
         [Description("The width of the browser's window in pixels, 320 to 3840. 1440 where left out.")] int? width = null,
         [Description("The height of the browser's window in pixels, 240 to 2160. 900 where left out.")] int? height = null,
-        [Description("What to do on each path before and between pictures, in order: a list of objects, each with `do` and what that needs. `click` and `hover` need a target; `type` needs `text`, and types into a target or, with none, what has the focus; `press` needs `key`, such as Enter; `wheel` and `drag` need a target and `by` as [x, y]; `wait` needs `ms`, 1 to 10000; `picture` needs nothing and takes a picture. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position. Example: [{\"do\":\"click\",\"name\":\"Notes\",\"role\":\"button\"},{\"do\":\"picture\"}]")] JsonElement? steps = null,
+        [Description("What to do on each path before and between pictures, in order: a list of objects, each with `do` and what that needs. `click` and `hover` need a target; `type` needs `text`, and types into a target or, with none, what has the focus; `press` needs `key`, such as Enter, and may give `times`, 1 to 100, to press it that often one stroke after another (30 Tabs in one step); `focus` needs nothing and records what holds focus: its role, name, tag and where it is, in iframes and open shadow roots too, or that focus is on the page's body, so nothing is focused (every answer also ends with this for after the last step); `wheel` and `drag` need a target and `by` as [x, y]; `wait` needs `ms`, 1 to 10000; `picture` needs nothing and takes a picture. Name a thing by its spoken `name`, with `role` if wanted, or by a `css` selector, never by position. Example: [{\"do\":\"click\",\"name\":\"Notes\",\"role\":\"button\"},{\"do\":\"picture\"}]")] JsonElement? steps = null,
         CancellationToken cancellationToken = default)
     {
         string[] after = Raw(steps) is { } given ? [ToolCommands.StepsPrefix + given] : [];
@@ -338,10 +338,10 @@ internal sealed class StepToolCalls
         Call(accessor, PlanNotes.Tool, [plan, text], cancellationToken);
 
     [McpServerTool(Name = PlanStepTool.Tool)]
-    [Description("Keeps the plan in step with the code: ticks a step or part of the plan that this task built, or splits one into parts where the task built only some of it. Salon writes it into the plan's document. A step already split is ticked through its parts. Only an author whose task builds steps of a plan may call it, and only for that task's steps.")]
+    [Description("Keeps the plan in step with the code: ticks a step or part of the plan that this task built, splits one into parts where the task built only some of it, or unticks one that the task ticked and did not build whole, so it can be split. Salon writes it into the plan's document. A step already split is ticked through its parts. Only an author whose task builds steps of a plan may call it, and only for that task's steps.")]
     public static Task<string> PlanStep(
         IHttpContextAccessor accessor,
-        [Description("tick, or split.")] string action,
+        [Description("tick, split, or untick.")] string action,
         [Description("The step or part, by its letter or its address, like c, c.2 or SAL-PL-1c.")] string step,
         [Description("For split: the parts, 2 to 9, as an array of { \"text\", \"built\", \"after\" }, each text one line. Together they say what the step said and nothing more; built is true for what this task built; after lists the steps a part left for later must wait on, where known.")] JsonElement? parts = null,
         CancellationToken cancellationToken = default) =>
