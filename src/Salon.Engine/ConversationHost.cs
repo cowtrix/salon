@@ -186,11 +186,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// </param>
     public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null)
     {
-        if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
-        {
-            throw new SalonSetupException(SetupError.ConfigInvalid, $"The provider '{provider?.Name ?? "none"}' cannot hold a conversation.");
-        }
-
+        var conversations = provider as IConversationProvider;
+        var holds = conversations is not null && provider!.Capabilities.HasFlag(ProviderCapabilities.Resume);
         Directory.CreateDirectory(settings.Directory);
         using var held = HoldTurn(settings.Directory);
         var store = Store(settings.Directory);
@@ -232,6 +229,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return false;
         }
 
+        // A host without a provider only records what is refused: a caller that has none gives a refusal.
+        if (!holds)
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, $"The provider '{provider?.Name ?? "none"}' cannot hold a conversation.");
+        }
+
         first?.Invoke();
         if (!ConversationState.Fold(All(store)).ToldTo(settings.Checkout?.Invoke()).Pending.Any())
         {
@@ -252,12 +255,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Disposed of before the turn is let go of, which is declared above and so ends after.
         using var ready = prepared;
-        var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
+        var succeeded = await TurnAsync(conversations!, settings, store, tools, cancellationToken);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
         if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
-            await TurnAsync(conversations, settings, store, tools, cancellationToken);
+            await TurnAsync(conversations!, settings, store, tools, cancellationToken);
         }
 
         return true;

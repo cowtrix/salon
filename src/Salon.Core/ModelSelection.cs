@@ -58,9 +58,9 @@ public static class ModelSelection
 
     public static ModelChoice? Find(SalonConfig config, string name)
     {
-        if (config.SelectedModels.TryGetValue(name, out var local))
+        if (config.Provider is { } named && config.SelectedModels.TryGetValue(name, out var local))
         {
-            return new(name, config.Provider, local, config.WeightOf(local));
+            return new(name, named, local, config.WeightOf(local));
         }
 
         var slash = name.IndexOf('/');

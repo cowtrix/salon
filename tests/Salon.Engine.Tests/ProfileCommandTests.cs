@@ -60,6 +60,19 @@ public sealed class ProfileCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Where_salon_json_names_no_provider_the_preview_says_so_and_how_to_name_one()
+    {
+        _repo.WriteConfig(Configured with { Provider = null });
+
+        var (exitCode, output) = await Preview("direct");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("No provider is named in salon.json", output);
+        Assert.Contains("\"provider\"", output);
+        Assert.Contains("claude-code", output);
+    }
+
+    [Fact]
     public async Task A_trial_shows_the_changed_review_its_author_the_models_and_the_chain()
     {
         _repo.Write("trial.json", Trial);

@@ -1060,20 +1060,22 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "owner") is not { Id: var model })
+        var noProvider = config.NoProvider();
+        var model = ModelSelection.ConversationModel(config, "owner")?.Id;
+        if (model is null && noProvider is null)
         {
             return Fail(SetupFailed, "The repository names no model in its salon.json for a plan's owner to use.");
         }
 
-        var room = _ownerRooms.For(_data, listed.Key, listed.Path, plan, model, config);
+        var room = _ownerRooms.For(_data, listed.Key, listed.Path, plan, model ?? "", config);
         if (room.Ended() is { } ended)
         {
             return Fail(SetupFailed, ended);
         }
 
-        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        var provider = config.Provider is { } named ? _providers(named, FullOptions(config.ProviderOptions)) : null;
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
@@ -1099,7 +1101,7 @@ public sealed class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider, "owner")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider!, "owner")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -1143,16 +1145,18 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "desk") is not { Id: var model })
+        var noProvider = config.NoProvider();
+        var model = ModelSelection.ConversationModel(config, "desk")?.Id;
+        if (model is null && noProvider is null)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Desk to use.");
         }
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
-        var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model, config);
-        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model ?? "", config);
+        var provider = config.Provider is { } named ? _providers(named, FullOptions(config.ProviderOptions)) : null;
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
@@ -1192,7 +1196,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider, "desk")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config))
+                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider!, "desk")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;
@@ -1251,16 +1255,17 @@ public sealed class Program
         }
 
         var config = ConfigLoader.Load(listed.Path);
-        if (ModelSelection.ConversationModel(config, "specialist") is not { Id: var model })
+        var model = ModelSelection.ConversationModel(config, "specialist")?.Id;
+        if (model is null && config.NoProvider() is null)
         {
             return Fail(SetupFailed, $"The repository '{repository}' names no model in its salon.json for its Specialists to use.");
         }
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
-        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model, config, launcher.Specialists);
-        var provider = _providers(config.Provider, FullOptions(config.ProviderOptions));
+        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model ?? "", config, launcher.Specialists);
+        var provider = config.Provider is { } named ? _providers(named, FullOptions(config.ProviderOptions)) : null;
         _process.EndChildrenWithIt();
-        if (provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer))
+        if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }

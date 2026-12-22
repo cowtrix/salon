@@ -73,6 +73,16 @@ public class ProbeTests
         return Assert.Single(results);
     }
 
+    [Fact]
+    public async Task A_probe_whose_own_config_names_no_provider_runs_on_the_eval_provider()
+    {
+        var withConfig = Desk.Replace("\"expect\"", "\"config\": { \"protectedPaths\": [\"docs/**\"] }, \"expect\"");
+
+        var result = await One(withConfig, Said(10, "list_tasks"));
+
+        Assert.Equal(EvalOutcome.Pass, result.Outcome);
+    }
+
     [Theory]
     [InlineData(10, "brief", EvalOutcome.Pass)]
     [InlineData(101, "brief", EvalOutcome.OverBudget)]

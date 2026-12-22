@@ -7,6 +7,7 @@ public class ConversationModelSelectionTests
     /// <summary>The heaviest model is listed neither first nor last, and others are named as the roles are.</summary>
     private static SalonConfig Config(string roleModels = "{}") => SalonJson.ParseConfig($$"""
         {
+          "provider": "claude-code",
           "models": {
             "desk": { "id": "m-light", "weight": 0.05 },
             "big": { "id": "m-heavy", "weight": 4 },

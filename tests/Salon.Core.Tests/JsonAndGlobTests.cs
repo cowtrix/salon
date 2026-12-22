@@ -101,6 +101,7 @@ public class ConfigTests
         var workflow = Workflows.Valid();
         var good = new SalonConfig
         {
+            Provider = "claude-code",
             Models = new Dictionary<string, string> { ["strong"] = "a", ["verifier"] = "b", ["cheap"] = "a" },
             Checks = new Dictionary<string, string> { ["build"] = "x" },
         };
