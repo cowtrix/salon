@@ -495,6 +495,25 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     }
                 }
 
+                string? uncounted = null;
+                if (plan.Listing is { } listing && plan.Limit is { } limit)
+                {
+                    var listed = await _runner.RunAsync(
+                        new CommandRequest(listing, _worktree.Folder, _timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                        stop.Token);
+                    var count = listed.End == ToolProcessEnd.Completed && listed.ExitCode == 0 ? ToolCommands.Counted(_config, listed.Output) : null;
+                    if (count is { } counted && ToolCommands.OverLimit(counted, limit) is { } over)
+                    {
+                        _append(Finished(started, -1, over, ToolCallFinished.Failed));
+                        return new ToolCallResult($"Refused: {over}", null, Refused: true);
+                    }
+
+                    if (count is null)
+                    {
+                        uncounted = "The tests this selection matches could not be counted, because the listing command failed or its output was not understood. The selection was run without a count; a failed build is reported by the run itself.";
+                    }
+                }
+
                 var result = look is null
                     ? Bounded(tool, await _runner.RunAsync(
                         new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
@@ -532,7 +551,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     _calls.Add(new RecordedCall(number, tool, result.Output, report));
                 }
 
-                return new ToolCallResult(Describe(tool, result, changed, report, number, ToolCommands.Filtered(_config, tool, select)), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+                var note = string.Join("\n\n", new[] { ToolCommands.Filtered(_config, tool, select), uncounted }.OfType<string>());
+                return new ToolCallResult(Describe(tool, result, changed, report, number, note.Length > 0 ? note : null), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
             {
