@@ -16,10 +16,44 @@ public sealed class OwnerWithoutConversationsTests
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
     private static readonly Address One = new("TST", "PL", 1);
 
+    [Trait("Tier", "process")]
     [Fact]
-    public async Task An_approved_plan_whose_owner_is_on_a_provider_without_conversations_starts_its_ready_step_with_its_line_and_shows_its_gate()
+    public async Task An_approved_plan_whose_owner_is_on_a_provider_without_conversations_starts_its_ready_step_with_its_line()
     {
         using var world = new SimulatedDesk();
+        var (commands, runner) = Approved(world, "- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+
+        Assert.Equal(0, await runner.RunOnceAsync());
+        Assert.Equal(1, commands.Turns);
+        // The server's own note of the failed turn follows the command's refusal as the last problem.
+        var refused = new EventStore(Path.Combine(OwnerRoom.Folder(world.Home, world.Key, One), ConversationHost.LogFile)).ReadAll()
+            .OfType<TurnRefused>().Select(r => r.Problem).First();
+        Assert.Contains("cannot hold a conversation", refused);
+        Assert.Contains("fake", refused);
+
+        Assert.Equal(1, await runner.RunOnceAsync());
+        Assert.Equal(["TST-PL-1b"], commands.Started);
+        Assert.StartsWith("Two.\n\nThis is step TST-PL-1b", world.Repo.Events("s1").OfType<TaskStarted>().Single().Description);
+    }
+
+    [Trait("Tier", "process")]
+    [Fact]
+    public async Task An_approved_plan_whose_owner_is_on_a_provider_without_conversations_shows_its_gate()
+    {
+        using var world = new SimulatedDesk();
+        var (_, runner) = Approved(world, "- [ ] [[a]] One.\n- [ ] [[c]] {after a; gate} Land.\n");
+
+        for (var pass = 0; pass < 8; pass++)
+        {
+            await runner.RunOnceAsync();
+            await runner.Checks;
+        }
+
+        Assert.Equal(new PlanLanding("c", world.Repo.Rev("tst/pl-1")), new PlanLog(world.Repo.Root, One).State().Landing);
+    }
+
+    private static (Commands Commands, PlanRunner Runner) Approved(SimulatedDesk world, string steps)
+    {
         world.Repo.WriteConfig(SimulatedTestRepo.DefaultConfig with
         {
             Provider = "fake",
@@ -30,8 +64,9 @@ public sealed class OwnerWithoutConversationsTests
             },
             RoleModels = new Dictionary<string, string> { ["owner"] = "codex/small" },
         });
+        world.Repo.CommitPath(SalonConfig.RelativePath, "A second provider");
         world.Repo.ConfigureUserName("test");
-        world.Repo.Write(Document, "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        world.Repo.Write(Document, "# A plan\n\n" + steps);
         world.Repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(world.Repo.Root, world.Repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         var commands = new Commands(world);
@@ -41,21 +76,7 @@ public sealed class OwnerWithoutConversationsTests
             world.Repo.Source,
             dataFolder: world.Home,
             owners: _ => TestEngine.OwnerNews(world.Home, world.Key, world.Repo.Root, world.Repo.Source));
-
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal(1, commands.Turns);
-        var conversation = ConversationHost.Read(OwnerRoom.Folder(world.Home, world.Key, One));
-        Assert.Contains("cannot hold a conversation", conversation.LastProblem);
-        Assert.Contains("fake", conversation.LastProblem);
-
-        Assert.Equal(1, await runner.RunOnceAsync());
-        Assert.Equal(["TST-PL-1b"], commands.Started);
-        Assert.StartsWith("Two.\n\nThe step's line, as the user approved it: Two.", world.Repo.Events("s1").OfType<TaskStarted>().Single().Description);
-
-        await runner.RunOnceAsync();
-        await runner.Checks;
-        var log = new PlanLog(world.Repo.Root, One);
-        Assert.Equal(new PlanLanding("c", world.Repo.Rev("tst/pl-1")), log.State().Landing);
+        return (commands, runner);
     }
 
     /// <summary>Gives the owner its turn as the command does, and starts each step's task to its end.</summary>
