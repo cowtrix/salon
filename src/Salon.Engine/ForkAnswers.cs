@@ -9,14 +9,41 @@ public sealed record ProposalStarted(bool Done, string Message, string? TaskId, 
 /// <summary>The person's decision on a task a Specialist proposed.</summary>
 public static class ProposalAnswers
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
+
     private static bool IsOpen(ConversationState state, string id) => state.Proposals.Any(p => p.Asked.Id == id && p.Open);
 
     /// <summary>
-    /// Takes back an open proposal, unless the person has decided it first. The check and the write are one act under
-    /// the log's lock, so a decision in another process cannot come between them. It changes nothing but the log.
+    /// The gate of a conversation's decisions. An approval holds it from the check of the proposal until its decision is
+    /// recorded, which includes starting the task, and a withdrawal takes it too, so that a task is never started for a
+    /// proposal that is withdrawn while it starts.
+    /// </summary>
+    public static SemaphoreSlim Gate(string directory) => Gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
+
+    /// <summary>
+    /// Takes back an open proposal, unless the person has decided it first. It waits for a decision under way in this process;
+    /// the check and the write are one act under the log's lock, so a decision in another process cannot come between them.
+    /// It changes nothing but the log.
+    /// </summary>
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    {
+        var gate = Gate(settings.Directory);
+        gate.Wait();
+        try
+        {
+            return WithdrawOpen(host, settings, checkout, id);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Takes back an open proposal.
     /// </summary>
     /// <param name="checkout">The checkout whose Desk this is; a proposal another checkout's Desk put is not this one's to take back.</param>
-    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    private static (bool Done, string Message) WithdrawOpen(ConversationHost host, ConversationSettings settings, string? checkout, string id)
     {
         id = id.Trim();
         while (true)

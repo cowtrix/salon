@@ -332,6 +332,26 @@ public class DeskWithdrawalTests
     }
 
     [Fact]
+    public async Task A_withdrawal_arriving_while_an_approval_starts_the_task_waits_and_is_then_refused()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+        var gate = ProposalAnswers.Gate(desk.Room.Settings.Directory);
+        await gate.WaitAsync();
+        var withdrawing = Task.Run(() => desk.Result(Desk.WithdrawProposal, "TST-PR-1"));
+
+        await Task.Delay(200);
+        Assert.False(withdrawing.IsCompleted);
+        desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = true, TaskId = "TST-TK-1" });
+        gate.Release();
+        var result = await withdrawing;
+
+        Assert.True(result.Refused);
+        var proposal = Assert.Single(desk.State.Proposals);
+        Assert.Equal((false, "TST-TK-1"), (proposal.Withdrawn, proposal.Decided?.TaskId));
+    }
+
+    [Fact]
     public async Task A_proposal_another_checkouts_desk_put_is_not_withdrawn()
     {
         using var desk = new DeskFixture();
