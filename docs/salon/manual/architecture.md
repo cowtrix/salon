@@ -122,8 +122,12 @@ which rights a step can be granted.
 ## Sharing the machine
 
 Claims, the queue and admission are in SAL-CN-6. The queue is a file in salon's data folder,
-with no service, so a task started while no server runs still waits its turn. It is strictly
-first in, first out. With nothing held, the first in line starts whatever memory is free. A claim
+with no service, so a task started while no server runs still waits its turn. Short commands
+go first: each waiter's turn is when it asked plus four times the time its command is expected
+to take, at most ten minutes, and ten minutes where it was never measured. Lowest goes first, and
+ties go in the order asked. The first in that order that does not fit still holds the rest. The
+file lists waiters in the order asked; whoever reads it works out the order. With nothing held,
+the first in line starts whatever memory is free. A claim
 decides when a command may start and sets no limit on what it then takes, so a command in
 `salon.json` caps its own parallel work, as `-m` does for `dotnet`. An agent's model turns claim
 nothing.

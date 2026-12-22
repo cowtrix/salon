@@ -11,7 +11,11 @@ wait in one queue for the whole machine.
 
 A build, test or look an agent calls, and each check, claims memory and processors before it
 begins. It waits in one queue with every salon process on the machine until it is first and its
-claim fits, and shows "waiting for resources". The claim is measured, on Windows: the largest
+claim fits, and shows "waiting for resources". The queue puts short commands first: a waiter's
+turn is when it asked plus four times the time its command is expected to take, at most ten
+minutes, and ten minutes where that was never measured. Lowest goes first, ties in the order
+asked. The first in that order that does not fit still holds the rest, however small they are.
+The place an agent is told, the time it is told and the page's list follow this order. The claim is measured, on Windows: the largest
 of the last five runs of that kind of command in the repository, and a quarter more. A kind
 never measured claims a third of the budget, as does a look and every command off Windows.
 Memory is admitted against what the machine has free, less a tenth, less what the commands

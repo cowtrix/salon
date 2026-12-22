@@ -25,13 +25,14 @@ public sealed record QueueEntry(
     long? TakesMs = null,
     string? Command = null);
 
-/// <summary>What the queue's file holds: the claims now held, and the waiters in the order they asked.</summary>
+/// <summary>What the queue's file holds: the claims now held, and the waiters, written in the order they asked; <see cref="QueueOrder"/> gives the order they start in.</summary>
 public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadOnlyList<QueueEntry> Waiters);
 
 /// <summary>
 /// The machine's memory and processors, lent to commands one claim at a time, across every process on the
 /// machine. State is one small file in salon's data folder, beside <c>archived.json</c>, changed under a short lock
-/// of its own. Strictly first in, first out. A claim or a waiter whose process has gone is dropped by whoever next
+/// of its own. Waiters are taken in the order of <see cref="QueueOrder"/>, short commands first, and the first in that
+/// order that does not fit holds the rest. A claim or a waiter whose process has gone is dropped by whoever next
 /// reads the file.
 /// </summary>
 public sealed class ResourceQueue : IResourceQueue
@@ -87,8 +88,15 @@ public sealed class ResourceQueue : IResourceQueue
     /// <summary>The runs kept beside the queue, from which a claim not declared is estimated.</summary>
     public CommandRuns Runs { get; }
 
-    /// <summary>The claims and the waiters now, without those whose processes have gone. Empty when there is no file yet.</summary>
-    public ResourceQueueState Read() => Clean(ReadState());
+    /// <summary>
+    /// The claims and the waiters now, without those whose processes have gone, the waiters in the order they will
+    /// start. Empty when there is no file yet.
+    /// </summary>
+    public ResourceQueueState Read()
+    {
+        var state = Clean(ReadState());
+        return state with { Waiters = Ordered(state.Waiters) };
+    }
 
     /// <summary>
     /// How big the file is and when it was last written, or null when there is none: a cheap look, without opening it,
@@ -133,24 +141,25 @@ public sealed class ResourceQueue : IResourceQueue
                 {
                     granted = Change(state =>
                     {
-                        var place = state.Waiters.FindIndex(w => w.Id == id);
-                        if (place < 0)
+                        if (!state.Waiters.Any(w => w.Id == id))
                         {
                             // Not in the line yet, or dropped as though its process had gone: it asks from the back.
-                            place = state.Waiters.Count;
                             state.Waiters.Add(entry);
                             joined = true;
                         }
 
+                        // The file keeps the order asked; the order they start in is worked out here.
+                        var ordered = Ordered(state.Waiters);
+                        var place = ordered.FindIndex(w => w.Id == id);
                         var held = state.Claims.Select(c => new HeldClaim(c.Claim, looked.Holds.GetValueOrDefault(c.Id))).ToList();
-                        var admitted = Budget.Admitted(held, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), looked.Memory);
+                        var admitted = Budget.Admitted(held, ordered.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), looked.Memory);
                         if (!admitted.Contains(place))
                         {
-                            seen = new QueuePlace(place + 1, state.Waiters.Count, Until(state, place, admitted));
+                            seen = new QueuePlace(place + 1, ordered.Count, Until(state.Claims, ordered, place, admitted));
                             return false;
                         }
 
-                        state.Waiters.RemoveAt(place);
+                        state.Waiters.RemoveAll(w => w.Id == id);
                         state.Claims.Add(entry with { At = _time.GetUtcNow() });
                         return true;
                     }, looked.Wanted);
@@ -196,23 +205,27 @@ public sealed class ResourceQueue : IResourceQueue
 
     /// <summary>About how long until the waiter at <paramref name="place"/> is granted, to the second above; null where that cannot be told.</summary>
     /// <param name="admitted">The places the queue would grant now.</param>
-    private TimeSpan? Until(Working state, int place, IReadOnlyList<int> admitted)
+    /// <param name="ordered">The waiters in the order they start, as <see cref="Ordered"/> gives them.</param>
+    private TimeSpan? Until(IReadOnlyList<QueueEntry> claims, IReadOnlyList<QueueEntry> ordered, int place, IReadOnlyList<int> admitted)
     {
         // The forecast knows the budget alone. Where the machine's free memory keeps back what the budget would admit,
         // when that memory will be free is not known.
-        var byBudget = Budget.Admitted(state.Claims.Select(c => c.Claim), state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList());
+        var byBudget = Budget.Admitted(claims.Select(c => c.Claim), ordered.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList());
         if (byBudget.Any(i => i <= place && !admitted.Contains(i)))
         {
             return null;
         }
 
         var now = _time.GetUtcNow();
-        var held = state.Claims
+        var held = claims
             .Select(c => new RunningClaim(c.Claim, c.TakesMs is { } ms && c.At + TimeSpan.FromMilliseconds(ms) > now ? c.At + TimeSpan.FromMilliseconds(ms) - now : null))
             .ToList();
-        var waiters = state.Waiters.Select(w => new WaitingClaim(w.Claim, w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null)).ToList();
+        var waiters = ordered.Select(w => new WaitingClaim(w.Claim, w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null)).ToList();
         return QueueForecast.Until(Budget, held, waiters, place) is { } until ? TimeSpan.FromSeconds(Math.Ceiling(until.TotalSeconds)) : null;
     }
+
+    private static List<QueueEntry> Ordered(IEnumerable<QueueEntry> waiters) =>
+        QueueOrder.Sort(waiters, w => w.At, w => w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null);
 
     async Task<IResourceClaim> IResourceQueue.ClaimAsync(ResourceRequest request, CancellationToken cancel, Action<QueuePlace>? queued) =>
         await ClaimAsync(request, cancel, queued).ConfigureAwait(false);
