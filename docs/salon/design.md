@@ -47,9 +47,6 @@ there is one, and in the end to the person.
 **The record is what salon knows.** A task's state is worked out from its log. The summaries,
 the page and what got in a task's way come from the same record.
 
-**No provider is built in.** Salon reaches a model only through an adapter, so the models of a
-step and of its reviewer are a matter of configuration.
-
 **The person's attention is costly.** The page shows state and controls first and explains when
 asked. Names are short, and agents report in short fields rather than long prose.
 
@@ -61,6 +58,33 @@ no evidence and carries no authority, and a reviewer shares no board with the au
 
 **The plan is the memory between tasks.** Each task starts fresh. What is meant to be done and
 what is done stand in documents in the repository, changed together with the code.
+
+## Providers
+
+No provider is built in. Salon reaches a model only through an adapter, so the models of a step
+and of its reviewer are a matter of configuration.
+
+Salon may assume of a provider only what its adapter declares: its registration and its
+`ProviderCapabilities`. It assumes no provider's name, model ids, folders, options or default.
+
+To be a provider, an adapter:
+
+- runs a step in the directory given, with no tools but those granted;
+- reports text, tool calls, changed files and usage, each token once;
+- ends with one `AgentFinished` that tells a verdict from no answer;
+- reports a usage limit;
+- obeys cancellation and the timeout;
+- writes no secret into its events.
+
+Conversations are an ability, not a condition. A provider that holds them implements
+`IConversationProvider`, declares `Resume`, and reports a lost session. Where a provider lacks an
+ability, salon refuses and says so. It does not fall back to another provider.
+[providers.md](manual/providers.md) says what an adapter does, and how one is added.
+
+A **weighted token** is a fixed reference price that belongs to no provider. Each model's weight
+converts its tokens into this unit, so that a limit, a budget and a count of spending mean the
+same whichever provider ran the work. [SAL-CN-4](concepts/SAL-CN-4-limit.md) says how weights
+apply.
 
 ## Where to read on
 
