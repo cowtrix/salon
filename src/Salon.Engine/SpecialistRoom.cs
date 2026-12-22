@@ -85,7 +85,7 @@ public sealed class SpecialistRoom
         var folder = Folder(dataFolder, repository, Name);
         var head = opened.Head();
         var plans = opened.ListFilesAt(head, Plans.Folder)
-            .Where(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !PlanFiles.IsFinished(path))
+            .Where(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !PlanFiles.IsFinished(path) && !PlanFiles.IsDeclined(path))
             .Where(path => SpecialistAgent.Holds(opened.ReadFileAt(head, path)?.TrimStart('﻿') ?? "", Name))
             .Order(StringComparer.Ordinal)
             .ToList();

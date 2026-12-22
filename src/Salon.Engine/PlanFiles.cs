@@ -5,11 +5,13 @@ namespace Salon.Engine;
 
 /// <summary>
 /// The plans of a repository that have an address, as their documents stand in a checkout: those in the plans folder
-/// and the finished ones in its <c>done/</c>.
+/// the finished ones in its <c>done/</c> and the declined ones in its <c>declined/</c>.
 /// </summary>
 public static class PlanFiles
 {
     public const string DoneFolder = Plans.Folder + "/done";
+
+    public const string DeclinedFolder = Plans.Folder + "/declined";
 
     /// <summary>The documents that are a plan, as paths from the top of the checkout with forward slashes.</summary>
     public static IReadOnlyList<string> PathsOf(string checkout, Address plan) =>
@@ -44,7 +46,7 @@ public static class PlanFiles
         [.. Documents(checkout)
             .Select(path => (path, address: Plans.AddressOf(Path.GetFileName(path))!.Value))
             .OrderBy(file => file.address.Prefix, StringComparer.Ordinal).ThenBy(file => file.address.Number).ThenBy(file => file.path, StringComparer.Ordinal)
-            .Select(file => WithNamed(checkout, Plans.Read(file.address, File.ReadAllText(Path.Combine(checkout, file.path))) with { Finished = IsFinished(file.path) }))];
+            .Select(file => WithNamed(checkout, Plans.Read(file.address, File.ReadAllText(Path.Combine(checkout, file.path))) with { Finished = IsFinished(file.path), Declined = IsDeclined(file.path) }))];
 
     /// <summary>A plan with the text of the files its <c>Does:</c> lines name, as a checkout has them. None is read from outside it.</summary>
     public static PlanDocument WithNamed(string checkout, PlanDocument plan) => Plans.WithNamed(plan, path =>
@@ -57,6 +59,9 @@ public static class PlanFiles
     /// <summary>Whether a document's path is of one in <c>done/</c>.</summary>
     public static bool IsFinished(string path) => path.StartsWith($"{DoneFolder}/", StringComparison.Ordinal);
 
+    /// <summary>Whether a document's path is of one in <c>declined/</c>.</summary>
+    public static bool IsDeclined(string path) => path.StartsWith($"{DeclinedFolder}/", StringComparison.Ordinal);
+
     /// <summary>
     /// A plan's document as a commit has it, at <paramref name="path"/> or, where it has been finished since, in
     /// <c>done/</c>; null where it is in neither place.
@@ -67,8 +72,11 @@ public static class PlanFiles
     /// <summary>Where a plan's document goes once finished.</summary>
     public static string Finished(string path) => $"{DoneFolder}/{path[(path.LastIndexOf('/') + 1)..]}";
 
+    /// <summary>Where a plan's document goes once declined.</summary>
+    public static string Declined(string path) => $"{DeclinedFolder}/{path[(path.LastIndexOf('/') + 1)..]}";
+
     private static IEnumerable<string> Documents(string checkout) =>
-        new[] { Plans.Folder, DoneFolder }
+        new[] { Plans.Folder, DoneFolder, DeclinedFolder }
             .Where(folder => Directory.Exists(Path.Combine(checkout, folder)))
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(checkout, folder), "*.md")
                 .Select(Path.GetFileName)

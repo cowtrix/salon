@@ -76,6 +76,21 @@ public class PlanApprovalTests
     }
 
     [Fact]
+    public void A_declined_plan_is_not_approved_and_nothing_is_changed()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write("docs/salon/plans/declined/TST-PL-1-first.md", Steps);
+        repo.Commit("A declined plan");
+        var head = repo.Head();
+
+        var said = Refused(repo);
+
+        Assert.Equal("Plan TST-PL-1 was declined, and a declined plan is not approved. Its document is docs/salon/plans/declined/TST-PL-1-first.md.", said);
+        Assert.Equal(head, repo.Head());
+    }
+
+    [Fact]
     public void A_plan_is_approved_once()
     {
         using var repo = Repo();
