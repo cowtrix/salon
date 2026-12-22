@@ -177,6 +177,24 @@ public sealed class ProfileCommandTests : IDisposable
         Assert.DoesNotContain("SECRET", output);
     }
 
+    [Theory]
+    [InlineData(".claude/settings.json")]
+    [InlineData(".codex/settings.json")]
+    public async Task A_workflow_that_may_write_a_harness_folder_is_refused_by_the_preview(string path)
+    {
+        var direct = Templates.Load("direct");
+        _repo.Write("mine.json", SalonJson.Serialize(direct with
+        {
+            Steps = [.. direct.Steps.Select(s => s.Id == "implement" ? s with { WriteScope = [path] } : s)],
+        }));
+
+        var (exitCode, output) = await Preview("mine.json");
+
+        Assert.Equal(4, exitCode);
+        Assert.Contains("The ordinary side is refused", output);
+        Assert.Contains($"overlaps protected path '{path.Split('/')[0]}/**'", output);
+    }
+
     [Fact]
     public async Task A_newline_in_a_step_name_forges_no_line_of_a_conflict()
     {
