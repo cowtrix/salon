@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Salon.Core;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -22,7 +24,8 @@ public sealed record ProposalToHold(string Id, string Awaited, string Why);
 /// The waits of one repository's approved Desk proposals, read from the Desk's log and the tasks' logs alone.
 /// It writes nothing and starts nothing.
 /// </summary>
-public sealed class ProposalWaits(string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives)
+public sealed class ProposalWaits(
+    string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside)
 {
     private readonly TaskStates _tasks = new(repositoryRoot, archives);
 
@@ -59,12 +62,66 @@ public sealed class ProposalWaits(string dataFolder, string repository, string r
     private IReadOnlyList<Proposal> Read() =>
         ConversationHost.Read(DeskRoom.Folder(dataFolder, repository)).Proposals;
 
-    private AwaitedState StateOf(string address, IReadOnlyList<Proposal> proposals) => Addresses.Parse(address) switch
+    private AwaitedState StateOf(string address, IReadOnlyList<Proposal> proposals) =>
+        Addresses.ParseAfter(address) is { Thing.Kind: Addresses.Plan } plan ? OfPlan(plan) : Addresses.Parse(address) switch
+        {
+            { Kind: Addresses.Task } task => OfTask(task),
+            { Kind: Addresses.Proposal } proposal => OfProposal(proposal, proposals),
+            _ => new AwaitedState(AwaitedStanding.Unknown, $"{address} is not work salon can read yet."),
+        };
+
+    /// <summary>A plan's step or gate, by the plan run's own rule for what a step of another plan waits on, against the main branch's last commit.</summary>
+    private AwaitedState OfPlan(After after)
     {
-        { Kind: Addresses.Task } task => OfTask(task),
-        { Kind: Addresses.Proposal } proposal => OfProposal(proposal, proposals),
-        _ => new AwaitedState(AwaitedStanding.Unknown, $"{address} is not work salon can read yet."),
-    };
+        if (after.Letter is not { } letter)
+        {
+            return Unknown($"{after.Thing} is a whole plan, not one of its steps. Name a step, such as {after.Thing}a.");
+        }
+
+        try
+        {
+            var state = new PlanLog(repositoryRoot, after.Thing).State();
+            if (state.Declined is not null)
+            {
+                return new AwaitedState(AwaitedStanding.EndedUnmerged, $"{after.Thing} was declined.");
+            }
+
+            var repo = SourceRepositories.Open(sourceControl, repositoryRoot);
+            var tip = repo.Head();
+            if (OutsideMet.TextAt(repo, tip, after.Thing) is not { } text)
+            {
+                return state.Plan is null ? Unknown($"No plan {after.Thing} is found.") : new AwaitedState(AwaitedStanding.NotDone, $"{after.Thing} is not approved yet.");
+            }
+
+            var document = Plans.Read(after.Thing, text);
+            if (document.Find(letter) is not { } step)
+            {
+                return Unknown($"Plan {after.Thing} has no step {letter}.");
+            }
+
+            var tickedAtApproval = state.Steps.Any(s => s.Letter == letter && s.Ticked);
+            if (!state.Approved)
+            {
+                return new AwaitedState(AwaitedStanding.NotDone, $"{after.Thing} is not approved yet.");
+            }
+
+            if (!tickedAtApproval && document.GateCarrying(letter) is null && !(step.Ticked && HumanSteps.IsHuman(document, step)))
+            {
+                return Unknown($"{after} is carried by no gate of its plan, so nothing marks it done.");
+            }
+
+            var unmet = false;
+            return outside.Holds(repo, tip, after, ref unmet)
+                ? new AwaitedState(AwaitedStanding.Done, $"{after} is done.")
+                : new AwaitedState(AwaitedStanding.NotDone, $"{after} is not done yet.");
+        }
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            return Unknown($"{after} cannot be read: {e.Message}");
+        }
+    }
+
+    private static AwaitedState Unknown(string reason) => new(AwaitedStanding.Unknown, reason);
 
     private AwaitedState OfTask(Address address)
     {

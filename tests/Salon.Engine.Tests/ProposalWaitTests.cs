@@ -151,6 +151,121 @@ public class ProposalWaitTests
         Say(repo, new ProposalDropped { Id = "TST-PR-3" });
     }
 
+    private static readonly Address Plan = new("TST", "PL", 1);
+    private const string PlanFile = "docs/salon/plans/TST-PL-1-waited-on.md";
+
+    private const string PlanText =
+        "Territory: src/**\n\n- [x] [[e]] Done before approval.\n- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n- [ ] [[d]] {human} By hand.\n";
+
+    /// <summary>A repository holding plan TST-PL-1, approved or not. Step c is its only gate, which carries a and b; d is the person's and no gate waits on it.</summary>
+    private static SimulatedTestRepo WithPlan(bool approved)
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(PlanFile, PlanText);
+        repo.Commit("Plan");
+        if (approved)
+        {
+            repo.CreateBranch(Plan.Branch);
+            new PlanLog(repo.Root, Plan).Append(TimeProvider.System, _ => new PlanApproved
+            {
+                Plan = Plan.ToString(),
+                Branch = Plan.Branch,
+                Document = PlanFile,
+                Base = repo.Head(),
+                Into = repo.CheckedOutBranch()!,
+                Steps = [.. Plans.Read(Plan, PlanText).Steps.Select(ApprovedStep.Of)],
+                Budget = 100_000,
+                Territory = ["src/**"],
+            });
+        }
+
+        return repo;
+    }
+
+    private static void Land(SimulatedTestRepo repo, string gate)
+    {
+        var before = repo.Head();
+        repo.Write("src/landed.txt", gate);
+        repo.Commit("Landed");
+        new PlanLog(repo.Root, Plan).Append(TimeProvider.System, _ => new LandingMerged { Gate = gate, Commit = repo.Head(), From = before });
+    }
+
+    private static AwaitedState Of(SimulatedTestRepo repo, string address) => Waits(repo).StateOf(address);
+
+    [Fact]
+    public void A_proposal_waiting_on_a_gate_is_due_once_the_gate_lands()
+    {
+        using var repo = WithPlan(approved: true);
+        Say(repo, Waiting("TST-PR-1", "TST-PL-1c"));
+
+        Assert.Empty(Due(repo));
+        Assert.Empty(Waits(repo).Held());
+
+        Land(repo, "c");
+
+        Assert.Equal(["TST-PR-1"], Due(repo));
+    }
+
+    [Fact]
+    public void A_step_a_gate_carries_is_not_done_until_that_gate_lands()
+    {
+        using var repo = WithPlan(approved: true);
+
+        Assert.Equal(AwaitedStanding.NotDone, Of(repo, "TST-PL-1a").Standing);
+        Assert.Equal(AwaitedStanding.NotDone, Of(repo, "TST-PL-1b").Standing);
+
+        Land(repo, "c");
+
+        Assert.Equal(AwaitedStanding.Done, Of(repo, "TST-PL-1a").Standing);
+        Assert.Equal(AwaitedStanding.Done, Of(repo, "TST-PL-1b").Standing);
+    }
+
+    [Fact]
+    public void A_step_ticked_before_approval_is_done_at_once()
+    {
+        using var repo = WithPlan(approved: true);
+
+        Assert.Equal(AwaitedStanding.Done, Of(repo, "TST-PL-1e").Standing);
+    }
+
+    [Fact]
+    public void A_step_of_a_plan_not_yet_approved_is_not_done()
+    {
+        using var repo = WithPlan(approved: false);
+
+        Assert.Equal(AwaitedStanding.NotDone, Of(repo, "TST-PL-1a").Standing);
+    }
+
+    [Fact]
+    public void A_proposal_waiting_on_a_step_of_a_declined_plan_is_held()
+    {
+        using var repo = WithPlan(approved: true);
+        new PlanLog(repo.Root, Plan).Append(TimeProvider.System, _ => new PlanDeclined { Commit = repo.Head(), Tag = "declined" });
+        Say(repo, Waiting("TST-PR-1", "TST-PL-1c"));
+
+        var held = Assert.Single(Waits(repo).Held());
+
+        Assert.Equal(("TST-PR-1", "TST-PL-1c"), (held.Id, held.Awaited));
+        Assert.Contains("TST-PL-1", held.Why);
+        Assert.Empty(Due(repo));
+    }
+
+    [Theory]
+    [InlineData("TST-PL-9a", "No plan TST-PL-9")]
+    [InlineData("TST-PL-1x", "no step x")]
+    [InlineData("TST-PL-1d", "carried by no gate")]
+    [InlineData("TST-PL-1", "whole plan")]
+    public void A_plan_address_that_names_no_step_salon_can_wait_on_is_unknown_and_says_why(string address, string reason)
+    {
+        using var repo = WithPlan(approved: true);
+
+        var state = Of(repo, address);
+
+        Assert.Equal(AwaitedStanding.Unknown, state.Standing);
+        Assert.Contains(reason, state.Reason);
+    }
+
     [Fact]
     public async Task An_address_that_is_not_found_or_not_read_yet_makes_a_proposal_neither_due_nor_held()
     {
