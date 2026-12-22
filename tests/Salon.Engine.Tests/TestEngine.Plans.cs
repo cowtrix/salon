@@ -103,8 +103,8 @@ internal static class TestPlanCalls
         public static IReadOnlyList<PlanStep> Asked(IRepository repository, ISourceControl sourceControl, PlanState state, PlanDocument onBranch) =>
             Of<PlanLandings>(sourceControl).Asked(repository, state, onBranch);
 
-        public static LandingRevision Revise(IRepository repository, Address plan, string note, TimeProvider time) =>
-            Of<PlanLandings>(time: time).Revise(repository, plan, note);
+        public static LandingRevision Revise(IRepository repository, Address plan, string note, TimeProvider time, DraftActs.Send? draft = null) =>
+            Of<PlanLandings>(time: time).Revise(repository, plan, note, draft);
 
         public static LandingRejection Reject(IRepository repository, Address plan, string? reason, TimeProvider time) =>
             Of<PlanLandings>(time: time).Reject(repository, plan, reason);

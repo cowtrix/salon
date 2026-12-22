@@ -131,6 +131,28 @@ public sealed class PlanGateMovesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_landing_sent_from_a_draft_records_its_id_and_edit_and_a_draft_for_another_commit_or_gate_is_refused_with_the_log_unchanged()
+    {
+        var (repo, _, _, shown) = await Shown();
+        using var _1 = repo;
+        const string Several = "First line.\nSecond line.\n\nFourth line.";
+
+        foreach (var subject in new[] { DraftActs.LandingSubject(shown.Gate, "0000000"), DraftActs.LandingSubject("d", shown.Commit) })
+        {
+            var refused = Assert.Throws<SalonSetupException>(() => PlanLandings.Revise(Source(repo), One, Several, TimeProvider.System, new DraftActs.Send(subject, "TST-DR-1", false)));
+            Assert.Contains("not the one the draft was written for", refused.Message);
+        }
+
+        Assert.Empty(Log(repo).Read().OfType<LandingRevised>());
+
+        PlanLandings.Revise(Source(repo), One, Several, TimeProvider.System, new DraftActs.Send(DraftActs.LandingSubject(shown.Gate, shown.Commit), "TST-DR-1", true));
+
+        var revised = Assert.Single(Log(repo).Read().OfType<LandingRevised>());
+        Assert.Equal((Several, "TST-DR-1", true), (revised.Note, revised.Draft, revised.Edited));
+        Assert.Equal(Several, State(repo).Revising!.Note);
+    }
+
+    [Fact]
     public async Task A_landing_is_sent_back_only_with_a_note_and_only_where_a_gate_is_shown()
     {
         var (repo, _, _, _) = await Shown();

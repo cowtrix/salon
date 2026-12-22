@@ -122,8 +122,9 @@ plan, the repository or its Specialist is paused, it is refused and says which. 
 of that task lifts its own pause: a resume by the server, by a Specialist's dispatch or of
 something above the task does not (salon gives those `--keep-pause`). A send back or retry that the server makes from a Desk's
 draft also takes `--subject <text> --draft <id>`, and `--edited` where the person changed the text:
-internal options, not for the person. The command is refused where the gate or escalation that waits is
-not the one the subject names, or where its log holds the draft's id. A gate's
+internal options, not for the person. The landing's send back takes the same options:
+`salon plan decide <plan> revise --reason <text> --subject <text> --draft <id> [--edited]`. The command is refused where the gate,
+escalation or landing that waits is not the one the subject names, or where its log holds the draft's id. A gate's
 approval still merges. A retry, a send back, an answer or an added budget is recorded, and the
 next step runs after the resume. A paused task can be declined, and must be before it is
 archived.
