@@ -232,7 +232,7 @@ public class PlanRewritingTests
         await repo.DriverWithChecks(provider).GiveUpAsync("given-up");
         await repo.DriverWithChecks(provider).StartAsync(direct, new TaskOptions { TaskId = "other", Builds = ["TST-PL-4c"] });
 
-        var names = PlanTasks.Unfinished(new TaskArchive(repo.Root, repo.Source), Three);
+        var names = PlanTasks.Unfinished(repo.Archive(), Three);
 
         Assert.Equal(["TST-TK-1", "TST-TK-2"], names.Order());
     }
