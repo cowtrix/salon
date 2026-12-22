@@ -49,6 +49,11 @@ the workflow uses. For `direct`, give `strong` and `verifier` different ids.
 A task keeps the ids it started with when it resumes. For a probe, `--model`
 takes a level from the chosen map or a concrete id.
 
+A task is refused at its start where a model id it would use belongs, by its prefix, to another
+registered provider than the one that would run it. The message names the id and both providers:
+`claude-opus-4` on `codex` is refused, because Claude Code claims the prefix `claude-`. The
+provider is not called and nothing is recorded or spent. The match ignores case.
+
 The example includes extra levels for trying Terra and Astra in evals.
 The [trial weights](../plans/codex_adapter_plan.md) are estimates.
 SAL-CN-4 explains how the same weights apply across providers.

@@ -65,7 +65,9 @@ public class ProviderRegistrationTests
     [InlineData("codex", "claude-opus-4", "claude-code")]
     [InlineData("claude-code", "gpt-5", null)]
     [InlineData("claude-code", "opus", null)]
+    [InlineData("codex", "Claude-Opus-4", "claude-code")]
     [InlineData("codex", "gpt-5", null)]
+    [InlineData("codex", "gpt-5-codex", null)]
     [InlineData("fake", "claude-opus-4", null)]
     public void A_model_id_is_unfit_for_a_provider_where_only_another_claims_its_prefix(string provider, string id, string? claimedBy)
     {

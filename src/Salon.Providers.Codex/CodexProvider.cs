@@ -25,12 +25,6 @@ public sealed class CodexProvider(string executable) : IAgentProvider
             yield break;
         }
 
-        if (request.Model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return new AgentFinished("Choose Codex model ids for the workflow in salon.json.", false, NoAnswer: true);
-            yield break;
-        }
-
         cancellationToken.ThrowIfCancellationRequested();
         await using var timer = new StepDeadline(request.Timeout, request.Waits, cancellationToken);
         var token = timer.Token;

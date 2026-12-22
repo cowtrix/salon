@@ -19,6 +19,11 @@ the provider's adapter declares, such as `--script`, `--claude-path` or `--codex
 built from the same list of adapters as `salon task`'s ([commands](commands.md#tasks)), which also
 refuses an unknown provider and adds an adapter's sign-in advice where its program cannot be started.
 
+An eval is refused before it runs, and the provider is not called, where a model id it would use
+belongs, by its prefix, to another registered provider than the one that would run it. The
+message names the id and both providers: `claude-opus-4` on `codex` is refused, because Claude
+Code claims the prefix `claude-`. Nothing is recorded or spent.
+
 - `probes` asks an agent one thing and scores what it does: cases of an owner, a Desk, an
   author, a verifying step and a Specialist.
 - `review` calibrates the reviewer on changes with one planted fault and on sound ones, and

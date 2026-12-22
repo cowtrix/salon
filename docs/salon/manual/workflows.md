@@ -83,6 +83,12 @@ an explicit `model` on a repository workflow step, then the project's role
 default. The built-in workflows fall back to their original levels.
 An author and its reviewer must use different concrete models.
 
+Salon refuses to start a run where a model id it would use, at any level or role, belongs by its
+prefix to another registered provider than the one that would run it. The message names the id
+and both providers: `claude-opus-4` on `codex` is refused, because Claude Code claims the prefix
+`claude-`. The provider is not called and nothing is recorded or spent. A conversation turn is
+refused the same way.
+
 Use `provider/name` to choose a model from another provider's map, for
 example `"review-plan": "codex/astra-6.3"`. Each step uses its provider's
 tools. A usage limit stops the task at that step. On resumption the same

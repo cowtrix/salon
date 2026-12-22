@@ -32,5 +32,5 @@ public sealed record RegisteredProviders(IReadOnlyList<RegisteredProvider> All)
     }
 
     private static bool Claims(RegisteredProvider provider, string modelId) =>
-        provider.ClaimedModelPrefixes.Any(prefix => modelId.StartsWith(prefix, StringComparison.Ordinal));
+        provider.ClaimedModelPrefixes.Any(prefix => modelId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 }
