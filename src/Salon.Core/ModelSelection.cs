@@ -18,8 +18,8 @@ public sealed record UnfitModel(string Id, string Provider, string ClaimedBy)
 public static class ModelSelection
 {
     /// <summary>
-    /// The model ids an agent step of <paramref name="workflow"/> could run on that the provider that will run them is unfit for,
-    /// by <see cref="RegisteredProviders.ClaimedAgainst"/>. A step whose level names another configured provider is checked against that one.
+    /// The model ids a run of <paramref name="workflow"/> could use that the provider that will run them is unfit for,
+    /// by <see cref="RegisteredProviders.ClaimedAgainst"/>: every level of the run's provider and every agent step's. A step whose level names another configured provider is checked against that one.
     /// </summary>
     /// <param name="provider">The provider of the run.</param>
     public static IReadOnlyList<UnfitModel> Unfit(SalonConfig config, string provider, Workflow workflow)
@@ -34,7 +34,7 @@ public static class ModelSelection
             }
         }
 
-        return Fit(config, chosen.Select(c => (c.Provider, c.Id)));
+        return Fit(config, run.SelectedModels.Values.Select(id => (provider, id)).Concat(chosen.Select(c => (c.Provider, c.Id))));
     }
 
     /// <summary>The same for the model a Desk, owner or Specialist turn runs on, by its role.</summary>

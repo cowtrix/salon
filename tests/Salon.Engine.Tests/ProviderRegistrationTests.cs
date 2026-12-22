@@ -121,6 +121,16 @@ public class ProviderRegistrationTests
         Assert.Equal(("claude-x", "codex", "claude-code"), (one.Id, one.Provider, one.ClaimedBy));
     }
 
+    [Fact]
+    public void A_level_that_no_step_names_is_still_checked_against_the_provider_of_the_run()
+    {
+        var config = Mapped("codex", ("cheap", "gpt-5"), ("strong", "gpt-5"), ("verifier", "gpt-5"), ("spare", "claude-x"));
+
+        var one = Assert.Single(ModelSelection.Unfit(config, "codex", CommandedRepo.Unchecked));
+
+        Assert.Equal(("claude-x", "codex", "claude-code"), (one.Id, one.Provider, one.ClaimedBy));
+    }
+
     [Theory]
     [InlineData("codex", "claude-opus-4", 1)]
     [InlineData("claude-code", "gpt-5", 0)]

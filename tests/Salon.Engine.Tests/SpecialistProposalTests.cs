@@ -88,6 +88,28 @@ public sealed class SpecialistProposalTests : IDisposable
             .CallAsync(SpecialistAgent.ProposePlan, ["Move the concepts", "Move every concept document.", "", "", ""], CancellationToken.None);
 
     [Fact]
+    public async Task A_turn_of_a_codex_specialist_whose_model_is_a_claude_id_is_refused_and_the_message_is_kept()
+    {
+        var config = SalonJson.ParseConfig("""
+            { "prefix": "TST", "provider": "codex", "models": { "strong": "claude-opus-4" }, "roleModels": { "specialist": "strong" } }
+            """) with { Registered = ConfigLoader.Registered };
+        var room = TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "claude-opus-4", _repo.Source, config: config);
+        var host = TestEngine.Conversations(_provider);
+        host.Say(room.Settings, ConversationState.Human, "hello");
+
+        await room.RunTurnAsync(host);
+
+        Assert.Empty(_provider.Turns);
+        var log = new EventStore(Path.Combine(room.Settings.Directory, ConversationHost.LogFile)).ReadAll();
+        Assert.DoesNotContain(log, e => e is TurnStarted);
+        var problem = Assert.Single(log.OfType<TurnRefused>()).Problem;
+        Assert.Contains("claude-opus-4", problem);
+        Assert.Contains("'codex'", problem);
+        Assert.Contains("'claude-code'", problem);
+        Assert.Equal(["hello"], ConversationHost.Read(room.Settings.Directory).Pending.Select(l => l.Text));
+    }
+
+    [Fact]
     public async Task A_proposal_holds_the_bound_models_of_the_plan_workflow_as_the_desks_does()
     {
         var result = await ProposeWith(Models("fable"));
