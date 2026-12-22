@@ -225,7 +225,11 @@ public sealed class PlanMoves(
                 {
                     string[] stranded = [.. declined.Stranded.Select(s => $"{s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")];
                     said = string.Join(' ', [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.", .. stranded]);
-                    facts.Add(new("Tag", declined.Tag, "The plan's branch as it stood"));
+                    if (declined.Tag is { } tag)
+                    {
+                        facts.Add(new("Tag", tag, "The plan's branch as it stood"));
+                    }
+
                     warnings.AddRange(stranded);
                 });
             if (done.Left is { Count: > 0 } left)

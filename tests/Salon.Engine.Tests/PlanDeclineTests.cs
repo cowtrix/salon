@@ -38,6 +38,157 @@ public class PlanDeclineTests
     private static Task<TaskResult> Start(SimulatedTestRepo repo, string id, string step, FakeAttempt? attempt = null) =>
         repo.DriverWithChecks(new FakeProvider(Script(attempt ?? Passing))).StartAsync(Direct, new TaskOptions { TaskId = id, Steps = [step] });
 
+    private const string Unapproved = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] Three.\n- [ ] [[d]] {after c; gate} Land.\n";
+    private const string DeclinedDocument = "docs/salon/plans/declined/TST-PL-1-a-plan.md";
+
+    private static SimulatedTestRepo Written(string other = "# Another\n\n- [ ] [[a]] First.\n- [ ] [[b]] {gate} Land.\n")
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Unapproved);
+        repo.Write(Other, other);
+        repo.Commit("Plans");
+        return repo;
+    }
+
+    private static Task<PlanDeclineEnd> Decline(SimulatedTestRepo repo, string? reason = null, Func<string, string, Task<bool>>? end = null) =>
+        PlanDeclines.DeclineAndEndAsync(Source(repo), One, reason, end ?? ((_, _) => Task.FromResult(true)), TimeProvider.System, repo.Source);
+
+    private static Task<TaskResult> Rewrite(SimulatedTestRepo repo, string id) =>
+        repo.DriverWithChecks(new FakeProvider(new FakeScript { Steps = { ["plan"] = [new FakeAttempt { Files = { [Document] = Unapproved.Replace("Three.", "Three, otherwise.") } }] } }))
+            .StartAsync(Templates.Load(Plans.Workflow), new TaskOptions { TaskId = id, Rewrites = "TST-PL-1" });
+
+    private static Task<TaskResult> Build(SimulatedTestRepo repo, string id, string step) =>
+        repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = id, Builds = [step] });
+
+    [Fact]
+    public async Task A_plan_not_approved_is_declined_by_moving_its_document_in_one_commit_that_names_it_and_holds_the_reason()
+    {
+        using var repo = Written("# Another\n\n- [ ] [[a]] First.\n- [ ] [[b]] {after TST-PL-1} Second.\n- [ ] [[c]] {gate} Land.\n");
+        var before = Source(repo).Head();
+        Assert.DoesNotContain(Plans.CheckTogether(PlanFiles.Read(repo.Root)).Problems, p => p.Code == PlanProblemCode.DeclinedPlan);
+
+        var done = await Decline(repo, " not wanted ");
+
+        var head = Source(repo).Head();
+        Assert.Equal(head, done.MovedCommit);
+        Assert.Equal([before], Source(repo).Describe(head).Parents);
+        Assert.True(Source(repo).Carries(head, new Salon.SourceControl.CommitMessage(Salon.SourceControl.CommitKind.Plan, "Declined: moved to plans/declined") { Plan = One, Body = "not wanted" }));
+        Assert.False(File.Exists(Path.Combine(repo.Root, Document)));
+        Assert.Equal(Unapproved, File.ReadAllText(Path.Combine(repo.Root, DeclinedDocument)));
+        Assert.Null(done.SummaryCommit);
+        Assert.Empty(done.Left);
+        Assert.False(Directory.Exists(Path.Combine(repo.Root, PlanRuns.FolderOf(One))));
+        var refused = Assert.Single(Plans.CheckTogether(PlanFiles.Read(repo.Root)).Problems, p => p.Code == PlanProblemCode.DeclinedPlan);
+        Assert.Contains("Step b on line", refused.Message);
+        Assert.Contains("comes after TST-PL-1, which was declined.", refused.Message);
+    }
+
+    [Fact]
+    public async Task Declining_ends_the_tasks_that_rewrite_or_build_the_plan_and_no_task_of_another_plan()
+    {
+        using var repo = Written();
+        await Rewrite(repo, "rewrites");
+        await Build(repo, "builds", "TST-PL-1c");
+        await Build(repo, "other", "TST-PL-2a");
+        var ended = new List<(string Task, string Reason)>();
+
+        await Decline(repo, null, (task, reason) =>
+        {
+            ended.Add((task, reason));
+            return Task.FromResult(true);
+        });
+
+        Assert.Equal(["TST-TK-1", "TST-TK-2"], ended.Select(e => e.Task).Order());
+        Assert.All(ended, e => Assert.Equal("Plan TST-PL-1 was declined.", e.Reason));
+    }
+
+    [Fact]
+    public async Task An_approved_plans_unticked_step_that_comes_after_the_declined_plan_is_recorded_stranded()
+    {
+        using var repo = Written("# Another\n\n- [ ] [[a]] {after TST-PL-1a} Build on it.\n- [ ] [[b]] Alone.\n- [ ] [[c]] {gate} Land.\n");
+        PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
+
+        var done = await Decline(repo);
+
+        var (plan, steps) = Assert.Single(done.Declined.Stranded);
+        Assert.Equal(Two, plan);
+        Assert.Equal(["a"], steps);
+        Assert.Equal([new StrandedStep("a", "TST-PL-1")], Log(repo, Two).State().Stranded);
+    }
+
+    [Fact]
+    public async Task Declining_again_ends_a_task_left_and_makes_no_second_commit()
+    {
+        using var repo = Written();
+        await Build(repo, "builds", "TST-PL-1c");
+        var first = await Decline(repo, "not wanted", (_, _) => Task.FromResult(false));
+        Assert.Equal(["TST-TK-1"], first.Left);
+        var head = Source(repo).Head();
+        var ended = new List<string>();
+
+        var again = await Decline(repo, "not wanted", (task, _) =>
+        {
+            ended.Add(task);
+            return Task.FromResult(true);
+        });
+
+        Assert.Equal(["TST-TK-1"], ended);
+        Assert.Empty(again.Left);
+        Assert.Null(again.MovedCommit);
+        Assert.Equal(head, Source(repo).Head());
+    }
+
+    [Fact]
+    public async Task Declining_again_with_no_task_left_is_refused()
+    {
+        using var repo = Written();
+        await Decline(repo);
+        var head = Source(repo).Head();
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Decline(repo));
+
+        Assert.Contains("TST-PL-1 is declined already.", refused.Message);
+        Assert.Equal(head, Source(repo).Head());
+    }
+
+    [Theory]
+    [InlineData("uncommitted", "has changes that are not committed")]
+    [InlineData("detached", "is on no branch")]
+    [InlineData("merging", "under way")]
+    public async Task A_plan_is_not_declined_where_its_document_or_the_repository_is_not_ready(string state, string says)
+    {
+        using var repo = Written();
+        await Build(repo, "builds", "TST-PL-1c");
+        switch (state)
+        {
+            case "uncommitted":
+                repo.Write(Document, Unapproved + "\nOne more word.\n");
+                break;
+            case "detached":
+                repo.DetachHead();
+                break;
+            default:
+                repo.MarkUnderWay("a merge");
+                break;
+        }
+
+        var head = Source(repo).Head();
+        var ended = new List<string>();
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Decline(repo, "no", (task, _) =>
+        {
+            ended.Add(task);
+            return Task.FromResult(true);
+        }));
+
+        Assert.Contains(says, refused.Message);
+        Assert.Equal(head, Source(repo).Head());
+        Assert.True(File.Exists(Path.Combine(repo.Root, Document)));
+        Assert.False(File.Exists(Path.Combine(repo.Root, DeclinedDocument)));
+        Assert.Empty(ended);
+    }
+
     [Fact]
     public async Task A_declined_plan_is_tagged_where_its_branch_stood_and_starts_takes_in_and_lands_nothing()
     {

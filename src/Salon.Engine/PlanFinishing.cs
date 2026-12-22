@@ -16,14 +16,9 @@ public static class PlanFinishing
         var opened = PlanLandings.Open(folder, sourceControl);
         var main = opened.MainRootFolder;
         var repository = PlanLandings.Open(main, sourceControl);
-        if (repository.CheckedOutBranch() is not { } branch)
+        if (PlanDocumentMoves.Refusal(repository, out var branch) is { } unready)
         {
-            return Refused("The repository is on no branch, so the move cannot be committed. Switch to the repository's branch.");
-        }
-
-        if (repository.UnderWay() is { } under)
-        {
-            return Refused($"The repository has {under} under way, so the move cannot be committed. Conclude or abort that first.");
+            return Refused(unready);
         }
 
         var head = repository.Head();
@@ -61,30 +56,8 @@ public static class PlanFinishing
                 ? CommitLines.Message(CommitKind.Plan, line)
                 : CommitLines.Message(CommitKind.Plan, $"Finished: {moves.Count} plans moved to plans/done") with { Body = named };
 
-        var copies = Path.Combine(Driver.WorktreeRootOf(main, $"{moves[0].Plan}-finish"), $"move-{Guid.NewGuid():N}"[..13]);
-        var copy = repository.AddWorkingCopy(copies, head);
-        string commit;
-        try
-        {
-            foreach (var (_, from, to) in moves)
-            {
-                var target = Path.Combine(copy.Folder, to);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Move(Path.Combine(copy.Folder, from), target);
-            }
-
-            commit = repository.CommitAll(copy, message)!;
-        }
-        finally
-        {
-            repository.RemoveWorkingCopy(copy.Folder);
-        }
-
-        // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
-        var moved = ConfigLoader.Load(main).LandAs == SalonConfig.Squash ? repository.FastForward(commit) : repository.Merge(commit, message);
-        return moved is { } said
-            ? Refused($"Nothing is moved: the move could not be merged into {branch}: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}")
-            : new([.. moves.Select(m => m.To)], repository.Head(), []);
+        var (moved, notMoved) = PlanDocumentMoves.Move(repository, branch, $"{moves[0].Plan}-finish", [.. moves.Select(m => (m.From, m.To))], message);
+        return notMoved is not null ? Refused(notMoved) : new([.. moves.Select(m => m.To)], moved, []);
     }
 
     /// <summary>Why a plan may not be finished; null, with its document's path, where it may.</summary>
@@ -97,7 +70,7 @@ public static class PlanFinishing
         {
             return open.Count > 1 ? $"{string.Join(" and ", open)} both have its address. Keep one."
                 : documents.FirstOrDefault(PlanFiles.IsDeclined) is { } declined ? $"it was declined: {declined}. Leave it out."
-                 : documents is [var done, ..] ? $"it is finished already: {done}. Leave it out."
+                : documents is [var done, ..] ? $"it is finished already: {done}. Leave it out."
                 : $"no document in {Plans.Folder}/ has this address. `salon plan check` lists the plans there are.";
         }
 
@@ -124,9 +97,9 @@ public static class PlanFinishing
 
         var file = Path.Combine(main, found);
         var text = File.ReadAllText(file);
-        if (repository.ReadFileAt(head, found) is not { } committed || Plain(committed) != Plain(text))
+        if (PlanDocumentMoves.Uncommitted(repository, head, found, text) is { } uncommitted)
         {
-            return $"{found} has changes that are not committed. Commit or undo them.";
+            return uncommitted;
         }
 
         var document = Plans.Read(plan, text);
@@ -168,8 +141,6 @@ public static class PlanFinishing
             ? $"its branch, {own}, holds work that is not on {branch}. Land the plan, or switch to the branch it landed in."
             : null;
     }
-
-    private static string Plain(string text) => text.TrimStart('﻿').ReplaceLineEndings("\n");
 
     private static PlansFinished Refused(params string[] refusals) => new([], null, refusals);
 }
