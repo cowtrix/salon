@@ -126,15 +126,29 @@ public class ProposalWaitTests
     public async Task Open_started_and_dropped_proposals_are_never_returned()
     {
         using var repo = await WithTask();
+        SayOpenStartedAndDropped(repo);
+
+        await DriverOf(repo).DecideAsync("other", approve: true);
+        Assert.Empty(Due(repo));
+    }
+
+    [Fact]
+    public async Task Open_started_and_dropped_proposals_are_never_held()
+    {
+        using var repo = await WithTask();
+        SayOpenStartedAndDropped(repo);
+
         await DriverOf(repo).DecideAsync("other", approve: false);
+        Assert.Empty(Waits(repo).Held());
+    }
+
+    private static void SayOpenStartedAndDropped(SimulatedTestRepo repo)
+    {
         Say(repo, new TaskProposed { Id = "TST-PR-1", Name = "n", Description = "d", Workflow = "reviewed", After = ["TST-TK-1"] });
         Say(repo, Waiting("TST-PR-2", "TST-TK-1"));
         Say(repo, new WaitingProposalStarted { Id = "TST-PR-2", TaskId = "other" });
         Say(repo, Waiting("TST-PR-3", "TST-TK-1"));
         Say(repo, new ProposalDropped { Id = "TST-PR-3" });
-
-        Assert.Empty(Waits(repo).Held());
-        Assert.Empty(Due(repo));
     }
 
     [Fact]
