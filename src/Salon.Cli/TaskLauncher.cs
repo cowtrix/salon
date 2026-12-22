@@ -99,6 +99,24 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             ? (await LaunchAsync(["update", taskId], ends: [Program.Ok])).Outcome
             : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
+    /// <summary>
+    /// Why the process this would start refuses the workflow's models, or null. A workflow that cannot be read or bound is
+    /// left to that process to refuse.
+    /// </summary>
+    private string? UnfitModelsOf(Workflow? assembled, string name, SalonConfig config)
+    {
+        try
+        {
+            var workflow = assembled ?? Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(WorkflowFolder, name));
+            var bound = ModelSelection.Bind(workflow, config, out var refusal);
+            return refusal is null ? UnfitModel.Refusal(ModelSelection.Unfit(config, config.Provider, bound)) : null;
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Records that an escalated task waits for the task at <paramref name="after"/> to be merged. Done when it is recorded; nothing is run.</summary>
     public async Task<CommandOutcome> RetryAfterAsync(string taskId, string after, string note)
     {
@@ -171,6 +189,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             {
                 return new CommandOutcome(false, refusal);
             }
+        }
+
+        if (UnfitModelsOf(assembled, workflow, config) is { } unfit)
+        {
+            return new CommandOutcome(false, unfit);
         }
 
         // The description goes in a file, so that no command line carries its text; an assembled workflow beside it.

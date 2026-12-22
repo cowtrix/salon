@@ -219,6 +219,16 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             return Fail(Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
+        var ids = tasks
+            ? TaskEvals.Levels(world.CasesFolder, all.OfType<TaskCase>())
+                .Select(level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels.GetValueOrDefault(level))
+                .OfType<string>()
+            : [model];
+        if (UnfitModel.Refusal(ModelSelection.UnfitIds(config, providerName, ids)) is { } unfit)
+        {
+            return Fail(Program.SetupFailed, unfit);
+        }
+
         // With no names, probes leaves the review cases to their own command, so that running both pays for them once.
         var cases = all.Where(c => names.Count == 0 ? tasks || review || c is not ReviewCase : names.Contains(c.Name)).ToList();
         if (cases.Count == 0)

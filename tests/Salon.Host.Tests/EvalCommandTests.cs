@@ -114,6 +114,19 @@ public sealed class EvalCommandTests : IDisposable
     private bool Wrote => Directory.Exists(Path.Combine(_root, "evals"));
 
     [Fact]
+    public async Task An_eval_of_a_model_the_provider_is_unfit_for_is_refused_before_a_provider_is_made_or_anything_saved()
+    {
+        Assert.Equal(Program.SetupFailed, await Eval("probes", "--provider", "codex", "--model", "claude-opus-4", "--budget", "1000"));
+
+        var said = _error.ToString();
+        Assert.Contains("claude-opus-4", said);
+        Assert.Contains("'codex'", said);
+        Assert.Contains("'claude-code'", said);
+        Assert.Equal(0, _providers);
+        Assert.False(Wrote);
+    }
+
+    [Fact]
     public async Task Probes_print_the_estimate_save_each_result_and_stop_at_the_cap()
     {
         Assert.Equal(Program.BudgetExceeded, await Eval(Probe("--budget", "100")));

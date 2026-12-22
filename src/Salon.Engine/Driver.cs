@@ -281,6 +281,12 @@ public sealed class Driver
         {
             ProviderFor(step);
         }
+
+        if (UnfitModel.Refusal(ModelSelection.Unfit(config, _provider.Name, workflow)) is { } unfit)
+        {
+            throw new SalonSetupException(SetupError.UnmappedModel, unfit);
+        }
+
         if (plan is not null)
         {
             workflow = workflow.WithoutLastUsersGate();

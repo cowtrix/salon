@@ -5,8 +5,57 @@ public sealed record ModelChoice(string Name, string Provider, string Id, double
 /// <summary>The model a lasting agent runs on. <paramref name="ByDefault"/> says the repository set none for its role.</summary>
 public sealed record AgentModel(string Id, bool ByDefault);
 
+/// <summary>A model id that <paramref name="Provider"/> is unfit to run, and the provider whose registration claims its prefix.</summary>
+public sealed record UnfitModel(string Id, string Provider, string ClaimedBy)
+{
+    public string Message => $"The model '{Id}' would run on the provider '{Provider}', which does not run it. The provider '{ClaimedBy}' claims its prefix.";
+
+    /// <summary>The messages of all the unfit models joined, or null where there are none.</summary>
+    public static string? Refusal(IReadOnlyList<UnfitModel> unfit) =>
+        unfit.Count == 0 ? null : string.Join(" ", unfit.Select(u => u.Message));
+}
+
 public static class ModelSelection
 {
+    /// <summary>
+    /// The model ids an agent step of <paramref name="workflow"/> could run on that the provider that will run them is unfit for,
+    /// by <see cref="RegisteredProviders.ClaimedAgainst"/>. A step whose level names another configured provider is checked against that one.
+    /// </summary>
+    /// <param name="provider">The provider of the run.</param>
+    public static IReadOnlyList<UnfitModel> Unfit(SalonConfig config, string provider, Workflow workflow)
+    {
+        var run = config with { Provider = provider };
+        List<ModelChoice> chosen = [];
+        foreach (var step in workflow.Steps.Where(s => s.RunsOnProvider))
+        {
+            if ((step.Assignment ?? Find(run, Chosen(workflow, step, run).Name)) is { } choice)
+            {
+                chosen.Add(choice);
+            }
+        }
+
+        return Fit(config, chosen.Select(c => (c.Provider, c.Id)));
+    }
+
+    /// <summary>The same for the model a Desk, owner or Specialist turn runs on, by its role.</summary>
+    public static IReadOnlyList<UnfitModel> UnfitForRole(SalonConfig config, string provider, string role)
+    {
+        var run = config with { Provider = provider };
+        if (run.RoleModels.TryGetValue(role, out var named))
+        {
+            return Find(run, named) is { } choice ? Fit(config, [(choice.Provider, choice.Id)]) : [];
+        }
+
+        return ConversationModel(run, role) is { } model ? Fit(config, [(provider, model.Id)]) : [];
+    }
+
+    /// <summary>The same for model ids given by hand, each to run on <paramref name="provider"/>.</summary>
+    public static IReadOnlyList<UnfitModel> UnfitIds(SalonConfig config, string provider, IEnumerable<string> ids) =>
+        Fit(config, ids.Select(id => (provider, id)));
+
+    private static IReadOnlyList<UnfitModel> Fit(SalonConfig config, IEnumerable<(string Provider, string Id)> used) =>
+        [.. used.Distinct().Select(u => config.Registered.ClaimedAgainst(u.Provider, u.Id) is { } claims ? new UnfitModel(u.Id, u.Provider, claims.Name) : null).OfType<UnfitModel>()];
+
     public static ModelChoice? Find(SalonConfig config, string name)
     {
         if (config.SelectedModels.TryGetValue(name, out var local))

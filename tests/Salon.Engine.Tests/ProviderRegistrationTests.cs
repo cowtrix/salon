@@ -74,6 +74,66 @@ public class ProviderRegistrationTests
         Assert.Equal(claimedBy, claimed?.Name);
     }
 
+    private static SalonConfig Mapped(string provider, params (string Level, string Id)[] levels) => new()
+    {
+        Provider = provider,
+        Models = levels.ToDictionary(l => l.Level, l => l.Id),
+        Registered = ProviderRegistrations.Shipped.ForCore,
+    };
+
+    [Fact]
+    public async Task A_codex_task_started_with_a_claude_model_id_is_refused_and_nothing_is_recorded()
+    {
+        using var commanded = new CommandedRepo();
+        commanded.Repo.WriteConfig(SimulatedTestRepo.DefaultConfig with
+        {
+            Models = new Dictionary<string, string> { ["cheap"] = "claude-haiku", ["strong"] = "claude-opus-4", ["verifier"] = "claude-sonnet" },
+        });
+
+        var (exitCode, output) = await commanded.Salon("task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "codex", "--description", "words");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("claude-opus-4", output);
+        Assert.Contains("'codex'", output);
+        Assert.Contains("'claude-code'", output);
+        Assert.False(Directory.Exists(commanded.Repo.TasksDirectory) && Directory.GetFileSystemEntries(commanded.Repo.TasksDirectory).Length > 0);
+    }
+
+    [Fact]
+    public void A_step_whose_level_names_another_provider_is_checked_against_that_provider()
+    {
+        var config = Mapped("claude-code", ("strong", "opus")) with
+        {
+            Providers = new Dictionary<string, ProviderModels>
+            {
+                ["claude-code"] = new(new Dictionary<string, string> { ["strong"] = "opus", ["cheap"] = "opus", ["verifier"] = "opus" }, new Dictionary<string, double>()),
+                ["codex"] = new(new Dictionary<string, string> { ["strong"] = "claude-x" }, new Dictionary<string, double>()),
+            },
+        };
+        var workflow = CommandedRepo.Unchecked with
+        {
+            Steps = [.. CommandedRepo.Unchecked.Steps.Select(s => s.RunsOnProvider ? s with { Model = "codex/strong" } : s)],
+        };
+
+        var unfit = ModelSelection.Unfit(config, "claude-code", workflow);
+
+        var one = Assert.Single(unfit);
+        Assert.Equal(("claude-x", "codex", "claude-code"), (one.Id, one.Provider, one.ClaimedBy));
+    }
+
+    [Theory]
+    [InlineData("codex", "claude-opus-4", 1)]
+    [InlineData("claude-code", "gpt-5", 0)]
+    [InlineData("claude-code", "opus", 0)]
+    [InlineData("fake", "claude-opus-4", 0)]
+    public void A_conversation_role_is_unfit_where_its_model_is_claimed_by_another_provider(string provider, string id, int unfit)
+    {
+        var config = Mapped(provider, ("strong", id)) with { RoleModels = new Dictionary<string, string> { ["desk"] = "strong" } };
+
+        Assert.Equal(unfit, ModelSelection.UnfitForRole(config, provider, "desk").Count);
+        Assert.Equal(unfit, ModelSelection.UnfitForRole(config with { RoleModels = new Dictionary<string, string>() }, provider, "desk").Count);
+    }
+
     [Fact]
     public async Task A_provider_that_is_registered_is_taken_by_the_command_line_with_its_name_and_option()
     {
