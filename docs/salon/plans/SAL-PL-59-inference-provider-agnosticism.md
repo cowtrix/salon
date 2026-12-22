@@ -84,7 +84,7 @@ Nothing is open.
 - [x] [[q]] {after g; small} **Close gaps in the scan and providers.md.** In `docs/salon/manual/providers.md`, "The steps to add an adapter" gains the step of adding the adapter's product name to `ProductNames` in `tests/Salon.Engine.Tests/ConversationArchitectureTests.cs`, and the page says plainly that no shared test holds the duties of a conversation yet. In `docs/salon/concepts/SAL-CN-4-limit.md`, "the default provider" becomes "the repository's provider". In `ConversationArchitectureTests`, the fake provider's names are forbidden in the other adapters' projects as they are in `Salon.Core` and `Salon.Engine`, so that no adapter names another provider.
   - [x] [[q.1]] {by SAL-TK-708} Edit providers.md and SAL-CN-4-limit.md as the step says, and forbid the fake provider's names in the other adapters' projects in ConversationArchitectureTests.
   - [x] [[q.2]] {by SAL-TK-708} Show by planting FakeProvider in an adapter project that the scan fails.
-- [ ] [[j]] {after g, h, n, p, q; gate} **No provider stands above another.** The person judges the principle, what an adapter must do, and what the tests hold.
+- [x] [[j]] {after g, h, n, p, q; gate} **No provider stands above another.** The person judges the principle, what an adapter must do, and what the tests hold.
   - Read: `docs/salon/design.md`, "Providers"
   - Read: `docs/salon/manual/providers.md`, "What an adapter does"
   - Read: account of SAL-PL-59e
