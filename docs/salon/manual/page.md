@@ -555,6 +555,13 @@ the plan, the gate and the commit, and how many characters were left off where i
 says whether the landing still quotes it, whether it is an earlier source, or that this is
 unknown. Closing it returns you to the button. Opening it sends nothing and answers nothing.
 
+Where the quotation cannot be read, the dialog says why: the repository is no longer listed,
+another checkout now has its key, or the plan's record cannot be read, was replaced or does not
+match. Nothing else is shown in its place. Where the plan's record cannot be read, was replaced or
+does not match, your question and the answer stay. Where another checkout takes a repository's key, the conversation
+shows neither the earlier questions about quotations, nor what the Desk said about them, nor
+their sources, nor what the Desk proposed or asked you once it had been told of one.
+
 ## Send a Desk's draft
 
 When the Desk drafts a send back, a retry with a note or a message, the draft is an item in the
@@ -569,8 +576,10 @@ The item has three buttons, each reached by keyboard:
   message. It sends the text as it stands in the box.
 - "Dismiss" drops the draft without sending it.
 
-Each of these is recorded with the draft's id, your text and who acted. A draft sent folds to one line.
-A refusal is shown on the item, and your text stays as you edited it.
+A send records the words sent in the Desk's conversation, and the target's log records the draft's id
+and whether your text differs from the Desk's. A dismissal records the draft's id. A return reaches the
+Desk as your message naming the draft. A draft sent folds to one line. A refusal is shown on the item,
+and your text stays as you edited it.
 
 An item ends, with no buttons, when a later draft replaces it, or when what it was for has moved on, by
 any act, including one from the toolbar. It keeps your text, so you can copy it. A new draft that replaces
@@ -583,13 +592,6 @@ Edits not yet sent are kept in the browser for each repository, checkout and dra
 reply from the Desk and a reload keep them. They are removed once the draft is sent or dismissed. Another
 checkout shows neither your drafts nor your edits. At 640 pixels and below the item takes the panel's
 width and its buttons wrap.
-
-Where the quotation cannot be read, the dialog says why: the repository is no longer listed,
-another checkout now has its key, or the plan's record cannot be read, was replaced or does not
-match. Nothing else is shown in its place. Where the plan's record cannot be read, was replaced or
-does not match, your question and the answer stay. Where another checkout takes a repository's key, the conversation
-shows neither the earlier questions about quotations, nor what the Desk said about them, nor
-their sources, nor what the Desk proposed or asked you once it had been told of one.
 
 ## Follow a claim to its evidence
 
