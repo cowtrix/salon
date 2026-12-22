@@ -103,6 +103,40 @@ public class PlanResultTests
         Assert.Contains("Approve again once that is mended.", result.Warnings);
     }
 
+    private sealed class Ending : IPlanTaskEnding
+    {
+        public List<string> Ended { get; } = [];
+
+        public Task<bool> EndTaskAsync(string repository, string taskId, string reason)
+        {
+            Ended.Add(taskId);
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact]
+    public async Task Declining_a_plan_not_approved_says_where_its_document_went_and_ends_its_tasks()
+    {
+        using var repo = Committed(Text);
+        Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, "writing"));
+        File.WriteAllText(Path.Combine(repo.TasksDirectory, "writing", "workflow.json"), "{}");
+        new EventStore(Path.Combine(repo.TasksDirectory, "writing", "events.jsonl")).Append(
+            new TaskStarted { TaskId = "writing", WorkflowId = "plan", BaseCommit = "c", TaskBranch = "salon/writing", WritesPlan = "TST-PL-1", Seq = 1 });
+        var ending = new Ending();
+        var moves = new PlanMoves(new FixedRepositories(new ListedRepository("repo", repo.Root)), ending, repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
+            TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
+
+        var outcome = await moves.DeclineAsync("repo", One, "not wanted");
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Contains("TST-PL-1 declined. Its document is moved to docs/salon/plans/declined/.", outcome.Message);
+        Assert.Equal("docs/salon/plans/declined/TST-PL-1-a-plan.md", Fact(outcome.Plan!, "Document"));
+        Assert.DoesNotContain(outcome.Plan!.Facts, f => f.Name == "Tag");
+        Assert.Equal(["writing"], ending.Ended);
+    }
+
     [Fact]
     public async Task A_decline_that_could_not_end_a_task_says_to_decline_again()
     {

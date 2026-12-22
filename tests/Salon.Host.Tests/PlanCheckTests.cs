@@ -34,6 +34,19 @@ public sealed class PlanCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task A_plan_declined_before_approval_gets_no_budget_or_approval_lines()
+    {
+        Plan("declined/SAL-PL-1-first.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        Plan("SAL-PL-2-second.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+
+        var (_, said) = await Salon("plan", "check");
+
+        Assert.Contains("SAL-PL-2 names no territory", said);
+        Assert.DoesNotContain("SAL-PL-1 names no territory", said);
+        Assert.DoesNotContain("SAL-PL-1, budget worked out", said);
+    }
+
+    [Fact]
     public async Task What_is_refused_is_printed_with_its_plan_and_the_command_fails()
     {
         Plan("SAL-PL-1-first.md", "- [ ] [[a]] {after c} One.\n- [ ] [[b]] {after SAL-PL-7a} Two.\n");

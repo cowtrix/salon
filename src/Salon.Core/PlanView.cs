@@ -425,7 +425,7 @@ public sealed record PlanView
     /// <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
     /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
-    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null)
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null, int tasksUnderWay = 0)
     {
         var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
         if (uncommitted)
@@ -436,6 +436,7 @@ public sealed record PlanView
         return Of(document, PlanState.Initial, title) with
         {
             Unapproved = true,
+            TasksUnderWay = tasksUnderWay,
             Refusals = refusals,
             Budget = document.Budget,
             WorkedOut = workedOut,

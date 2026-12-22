@@ -736,7 +736,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? Ask("Head", "", () => repository.Head()) : "";
                 _clock!.Head += Stopwatch.GetTimestamp() - headAt;
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
-                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches]);
+                // The tasks under way of an unapproved plan are counted from the tasks' logs, which move as a task does.
+                var tasks = _tasks ??= new TaskArchive(repository.MainRootFolder, sourceControl);
+                var taskLogs = tasks.TaskIds().Select(id => new FileInfo(tasks.Events(id).Path))
+                    .Select(file => file.Exists ? $"{file.FullName}:{file.Length}" : "").Order(StringComparer.Ordinal);
+                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. taskLogs]);
                 // A file that was only held open reads again with its stamp unmoved.
                 if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
                 {
@@ -755,7 +759,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     guarded = Policy.BuiltInProtectedPaths;
                 }
 
-                var unapproved = current.Plans.Where(r => !r.Document.Finished && !logged.Contains(r.Document.Address)).ToList();
+                var unapproved = current.Plans.Where(r => !r.Document.Finished && !r.Document.Declined && !logged.Contains(r.Document.Address)).ToList();
                 const string figures = "worked-out budgets";
                 PlanPricing? pricing = null;
                 _unpriced = false;
@@ -778,7 +782,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved);
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(tasks, r.Document.Address).Count);
                     return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;

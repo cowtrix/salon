@@ -224,10 +224,17 @@ public sealed class PlanMoves(
                 declined =>
                 {
                     string[] stranded = [.. declined.Stranded.Select(s => $"{s.Plan}: {(s.Steps.Count == 1 ? "step" : "steps")} {string.Join(", ", s.Steps)} can no longer be met.")];
-                    said = string.Join(' ', [$"{plan} declined. Its branch as it stood is tagged {declined.Tag}.", .. stranded]);
+                    var first = declined.Tag is null
+                        ? $"{plan} declined. Its document is moved to {PlanFiles.DeclinedFolder}/."
+                        : $"{plan} declined. Its branch as it stood is tagged {declined.Tag}.";
+                    said = string.Join(' ', [first, .. stranded]);
                     if (declined.Tag is { } tag)
                     {
                         facts.Add(new("Tag", tag, "The plan's branch as it stood"));
+                    }
+                    else if (PlanFiles.PathsOf(opened.MainRootFolder, plan).FirstOrDefault(PlanFiles.IsDeclined) is { } moved)
+                    {
+                        facts.Add(new("Document", moved, "Moved out of the plans to approve"));
                     }
 
                     warnings.AddRange(stranded);
