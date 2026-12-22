@@ -42,6 +42,30 @@ public sealed class WaitingProposalFollowTests : IDisposable
         Gone = _ => true,
     };
 
+    /// <summary>Counts what the runner asks of the real commands, and forwards it.</summary>
+    private sealed class Following(MachineCommands inner) : IPlanCommands
+    {
+        public MachineCommands Inner => inner;
+
+        public List<string> Started { get; } = [];
+
+        public List<string> Held { get; } = [];
+
+        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => inner.StartStepAsync(repository, step);
+
+        public Task<CommandOutcome> StartWaitingProposalAsync(string repository, string proposalId)
+        {
+            Started.Add(proposalId);
+            return inner.StartWaitingProposalAsync(repository, proposalId);
+        }
+
+        public Task<CommandOutcome> HoldWaitingProposalAsync(string repository, string proposalId, string awaited, string why)
+        {
+            Held.Add(proposalId);
+            return inner.HoldWaitingProposalAsync(repository, proposalId, awaited, why);
+        }
+    }
+
     /// <summary>TST-TK-1 is "other", which waits at its gate until it is decided; TST-PR-1 waits on it.</summary>
     private async Task<Driver> ProposeAndApproveWaitingAsync()
     {
@@ -158,29 +182,5 @@ public sealed class WaitingProposalFollowTests : IDisposable
         var started = new EventStore(Path.Combine(_world.Repo.TasksDirectory, taskId, "events.jsonl")).ReadAll().OfType<TaskStarted>().Single();
         var repository = _world.Repo.Source.Open(_world.Repo.Root, new("test", "test@localhost"));
         Assert.True(repository.IsAncestor(merged.Commit, started.BaseCommit));
-    }
-
-    /// <summary>Counts what the runner asks of the real commands, and forwards it.</summary>
-    private sealed class Following(MachineCommands inner) : IPlanCommands
-    {
-        public MachineCommands Inner => inner;
-
-        public List<string> Started { get; } = [];
-
-        public List<string> Held { get; } = [];
-
-        public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => inner.StartStepAsync(repository, step);
-
-        public Task<CommandOutcome> StartWaitingProposalAsync(string repository, string proposalId)
-        {
-            Started.Add(proposalId);
-            return inner.StartWaitingProposalAsync(repository, proposalId);
-        }
-
-        public Task<CommandOutcome> HoldWaitingProposalAsync(string repository, string proposalId, string awaited, string why)
-        {
-            Held.Add(proposalId);
-            return inner.HoldWaitingProposalAsync(repository, proposalId, awaited, why);
-        }
     }
 }
