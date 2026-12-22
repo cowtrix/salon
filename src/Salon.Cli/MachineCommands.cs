@@ -484,14 +484,16 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         assembled = now;
                     }
 
+                    // Read before the claim, so that a failed read leaves the proposal unclaimed.
+                    var waits = _waits.For(dataFolder!, Key(nodeId), launcher.Root);
+                    var notDone = (asked.After ?? []).Distinct(StringComparer.Ordinal).Where(a => waits.StateOf(a).Standing != AwaitedStanding.Done).ToList();
+
                     // Marked in the log, which the Desk's turn in its own process reads: it may not withdraw the proposal while the task starts.
                     if (!ProposalAnswers.Claim(host, desk, asked.Id))
                     {
                         return new CommandOutcome(false, "That is not a proposal that waits on you.");
                     }
 
-                    var waits = _waits.For(dataFolder!, Key(nodeId), launcher.Root);
-                    var notDone = (asked.After ?? []).Distinct(StringComparer.Ordinal).Where(a => waits.StateOf(a).Standing != AwaitedStanding.Done).ToList();
                     if (notDone.Count > 0)
                     {
                         var on = string.Join(", ", notDone);
