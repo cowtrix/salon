@@ -476,6 +476,68 @@ public sealed class ConversationHostRunTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_provider_without_conversations_is_refused_with_the_registered_ones_that_have_them_and_a_cut_off_turn_is_left_as_it_was()
+    {
+        var host = TestEngine.Conversations(new Talk.WithoutConversations(), thatHold: ["claude-code", "fake"]);
+        host.Say(Settings, ConversationState.Human, "hello");
+        Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = 1, Provider = "plain" });
+        var before = File.ReadAllBytes(LogPath);
+
+        var refused = await Assert.ThrowsAsync<SalonSetupException>(() => host.RunTurnAsync(Settings));
+
+        Assert.Contains("'plain' cannot hold a conversation", refused.Message);
+        Assert.Contains("claude-code, fake", refused.Message);
+        Assert.Equal(before, File.ReadAllBytes(LogPath));
+    }
+
+    [Fact]
+    public async Task A_session_is_not_given_to_another_provider_when_the_role_moves_and_a_new_one_begins_there()
+    {
+        var first = new Talk.Scripted(_ => Talk.Events(new AgentText("one"), new AgentFinished("", true)), name: "a");
+        var second = new Talk.Scripted(_ => Talk.Events(new AgentText("two"), new AgentFinished("", true)), name: "b");
+        var host = TestEngine.Conversations(first);
+        host.Say(Settings, ConversationState.Human, "first question");
+        await host.RunTurnAsync(Settings);
+        var old = State().SessionId!;
+        host.Say(Settings, ConversationState.Human, "second question");
+
+        await TestEngine.Conversations(second).RunTurnAsync(Settings);
+
+        var turn = second.Turns.Single();
+        Assert.True(turn.First);
+        Assert.NotEqual(old, turn.SessionId);
+        Assert.Contains("first question", turn.Message);
+        var lost = Log().OfType<SessionLost>().Single();
+        Assert.Equal((old, "b"), (lost.SessionId, lost.MovedTo));
+        Assert.Equal(turn.SessionId, State().SessionId);
+
+        host.Say(Settings, ConversationState.Human, "third question");
+        await TestEngine.Conversations(second).RunTurnAsync(Settings);
+
+        Assert.Equal([true, false], second.Turns.Select(t => t.First));
+        Assert.Single(Log().OfType<SessionLost>());
+    }
+
+    [Fact]
+    public async Task A_session_whose_turns_name_no_provider_goes_on_under_whichever_provider_the_role_has()
+    {
+        var older = new Talk.Scripted(_ => Talk.Events(new AgentText("one"), new AgentFinished("", true)), name: "");
+        var host = TestEngine.Conversations(older);
+        host.Say(Settings, ConversationState.Human, "first question");
+        await host.RunTurnAsync(Settings);
+        var kept = State().SessionId!;
+        host.Say(Settings, ConversationState.Human, "second question");
+        var current = new Talk.Scripted(_ => Talk.Events(new AgentText("two"), new AgentFinished("", true)), name: "b");
+
+        await TestEngine.Conversations(current).RunTurnAsync(Settings);
+
+        var turn = current.Turns.Single();
+        Assert.False(turn.First);
+        Assert.Equal(kept, turn.SessionId);
+        Assert.Empty(Log().OfType<SessionLost>());
+    }
+
     [Theory]
     [InlineData("agent")]
     [InlineData("Human")]

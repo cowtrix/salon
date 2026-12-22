@@ -73,6 +73,46 @@ public class NoProviderCommandTests
         Assert.DoesNotContain(world.Log, e => e is TurnStarted);
     }
 
+    private static void MapDesk(SimulatedDesk world, string provider, string model, string id) =>
+        world.Repo.WriteConfig(SimulatedTestRepo.DefaultConfig with
+        {
+            Provider = "claude-code",
+            ProviderOptions = new Dictionary<string, string> { ["script"] = world.Script },
+            Providers = new Dictionary<string, ProviderModels>
+            {
+                [provider] = new(new Dictionary<string, string> { [model] = id }, new Dictionary<string, double>()),
+            },
+            RoleModels = new Dictionary<string, string> { ["desk"] = $"{provider}/{model}" },
+        });
+
+    [Fact]
+    public async Task A_Desk_whose_role_names_a_model_of_another_configured_provider_runs_its_turn_on_that_provider()
+    {
+        using var world = new SimulatedDesk(new FakeReply { When = "hello", Say = "Hi" });
+        MapDesk(world, "fake", "small", "fake-small");
+
+        var (exit, output) = await world.RunAsync("desk", "say", world.Key, "hello there");
+
+        Assert.True(exit == Program.Ok, output);
+        Assert.Equal("fake", Assert.Single(world.Log.OfType<TurnStarted>()).Provider);
+    }
+
+    [Fact]
+    public async Task A_Desk_whose_role_names_a_provider_without_conversations_is_refused_naming_those_that_can_and_the_person_is_kept()
+    {
+        using var world = new SimulatedDesk();
+        MapDesk(world, "codex", "small", "gpt-small");
+
+        var (exit, output) = await world.RunAsync("desk", "say", world.Key, "hello there");
+
+        Assert.Equal(Program.SetupFailed, exit);
+        Assert.Contains("'codex' cannot hold a conversation", output);
+        Assert.Contains("claude-code", output);
+        Assert.Contains("fake", output);
+        Assert.Equal([(ConversationState.Human, "hello there")], world.State.Lines.Select(l => (l.From, l.Text)));
+        Assert.DoesNotContain(world.Log, e => e is TurnStarted or TurnFinished);
+    }
+
     [Fact]
     public async Task A_task_started_with_its_own_provider_runs_where_salon_json_names_none()
     {
