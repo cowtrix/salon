@@ -268,7 +268,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Unapproved(5_000));
 
-        Assert.Equal(["Approve", "Other budget"], Buttons(cut));
+        Assert.Equal(["Approve", "Other budget", "Decline"], Buttons(cut));
         Assert.Contains("src/**", cut.Find(".plan-asks").TextContent);
         Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
         Assert.Empty(cut.FindAll(".plan-refusals"));
