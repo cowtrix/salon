@@ -3,6 +3,8 @@ using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
+// Each test here starts the stand-in.
+[Trait("Tier", "process")]
 public class TaskLauncherRefusalTests
 {
     [Fact]
