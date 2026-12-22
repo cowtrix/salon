@@ -11,7 +11,7 @@ public static class ProposalAnswers
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsOpen(ConversationState state, string id) => state.Proposals.Any(p => p.Asked.Id == id && p.Open);
+    private static bool CanClaim(ConversationState state, string id) => state.Proposals.Any(p => p.Asked.Id == id && (p.Open || p.Waiting));
 
     /// <summary>The gate of a conversation's decisions in this process: one approval runs at a time, so that two cannot both start one proposal.</summary>
     public static SemaphoreSlim Gate(string directory) => Gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
@@ -22,11 +22,11 @@ public static class ProposalAnswers
     /// no longer open.
     /// </summary>
     public static bool Claim(ConversationHost host, ConversationSettings settings, string id) =>
-        host.RecordIf(settings, s => IsOpen(s, id), new ProposalClaimed { Id = id });
+        host.RecordIf(settings, s => CanClaim(s, id), new ProposalClaimed { Id = id });
 
     /// <summary>Gives up the mark of <see cref="Claim"/>, because the task did not start.</summary>
     public static void Release(ConversationHost host, ConversationSettings settings, string id) =>
-        host.RecordIf(settings, s => IsOpen(s, id), new ProposalClaimed { Id = id, Released = true });
+        host.RecordIf(settings, s => CanClaim(s, id), new ProposalClaimed { Id = id, Released = true });
 
     /// <summary>
     /// Takes back an open proposal, unless the person has decided it first or an approval is starting its task. The check and the

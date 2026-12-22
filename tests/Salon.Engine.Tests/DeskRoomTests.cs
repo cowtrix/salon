@@ -363,6 +363,27 @@ public class DeskWithdrawalTests
     }
 
     [Fact]
+    public async Task A_waiting_proposal_is_claimed_and_released_and_a_started_or_dropped_one_is_not()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose("One"));
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose("Two"));
+        desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = true, Waiting = true });
+        desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-2", Approved = true, Waiting = true });
+
+        Assert.True(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+        Assert.True(desk.State.Proposals[0].Claimed);
+        ProposalAnswers.Release(desk.Host, desk.Room.Settings, "TST-PR-1");
+        Assert.False(desk.State.Proposals[0].Claimed);
+
+        desk.Host.Record(desk.Room.Settings, new WaitingProposalStarted { Id = "TST-PR-1", TaskId = "TST-TK-1" });
+        desk.Host.Record(desk.Room.Settings, new ProposalDropped { Id = "TST-PR-2" });
+
+        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-2"));
+    }
+
+    [Fact]
     public async Task A_proposal_another_checkouts_desk_put_is_not_withdrawn()
     {
         using var desk = new DeskFixture();
