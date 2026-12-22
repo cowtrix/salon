@@ -17,7 +17,7 @@ Territory: src/**, tests/**, docs/salon/manual/**, docs/salon/plans/SAL-PL-61-co
 - `src/Salon.Cli/ExplainCommand.cs` is `salon explain`: it reads one step's records through `StepSelection` and `StepExplanation` in `src/Salon.Core`, and writes nothing. `docs/salon/manual/commands.md`, "Explaining a step", describes it.
 - Briefs are told in `src/Salon.Core/Texts/desk.md`, `owner-tool-brief.md` and `owner-tool-mend.md`. The planner's text is `plan.md`. `specialist.md` also speaks of briefs and is not in this plan. `docs/salon/manual/page.md` says a task's brief is its description and its plan step's line.
 - SAL-PL-57 is approved and under way. SAL-PL-58 and SAL-PL-59 are written and not approved. Their steps change `src/Salon.Engine/Driver.cs`, `StepTools.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Core/Texts/desk.md` and `docs/salon/manual/architecture.md`, which steps here change too. SAL-PL-59j is the last gate of that chain, so the first step here waits on it.
-- A companion plan, for file overviews in `read_file`, is proposed with this one. It was not in `docs/salon/plans/` when this plan was written. An overview given is not a passage read.
+- `SAL-PL-60`, file overviews in `read_file`, is written beside this plan. It comes after this plan: `SAL-PL-60c` waits on `SAL-PL-61n`. An overview given is not a passage read.
 
 ## Decided
 
@@ -45,7 +45,7 @@ Territory: src/**, tests/**, docs/salon/manual/**, docs/salon/plans/SAL-PL-61-co
 - **Observation periods.** Use at least 20 completed first implement attempts of `reviewed` tasks per period, counting failed attempts too. Show unfinished attempts separately. Report each size band's count and flag fewer than 20 as weak evidence. Compare the note alone with the baseline, then the note and brief rule with the note alone. These comparisons show associations. Record which briefs predate the rule where known.
 - **Which build ran.** Group by `StepStarted.BuildVersion` on the first implement attempt. Record the actual build ids used in each period and which changes each contains. A landing date or the build running the command cannot establish that. Print per-build counts and combined totals for explicitly selected builds. Count repeated starts of attempt one once. Show missing, unidentifiable and mixed-build attempts separately and exclude them from comparisons. Use dates only to bound the records searched, with an inclusive start and exclusive end.
 - **Proportion.** One command, no store: it reads the task archive as `salon explain` does and writes text to the terminal. The reading of an attempt's records and the selection of the first implement attempt are shared with `salon explain` through `StepSelection`; the counting is a pure class in `src/Salon.Core`.
-- **Shared measurement.** SAL-PL-61 owns `salon measure`, attempt selection, build grouping, read classification and the baseline. SAL-PL-60 extends the same command and note after SAL-PL-61m. Until then report overview consumption as unrecorded. Once available, overviews count towards total characters given, separately from text reads. They establish no passage read and never appear in the note's list of passages.
+- **Shared measurement and order.** This plan lands first and owns `salon measure`, attempt selection, build grouping, read classification and the baseline. `SAL-PL-60c` waits on `SAL-PL-61n`, so the baseline and the measurements of `SAL-PL-61h` and `SAL-PL-61m` are taken before overviews change what `read_file` returns; `SAL-PL-60f` extends the same command afterwards. No step here waits on `SAL-PL-60`. Until overviews land, report overview consumption as unrecorded. Once available, overviews count towards total characters given, separately from text reads. They establish no passage read and never appear in the note's list of passages.
 
 ## Open
 
@@ -70,7 +70,7 @@ Territory: src/**, tests/**, docs/salon/manual/**, docs/salon/plans/SAL-PL-61-co
 - [ ] [[k]] {after j; gate} **Brief rule landed.** The person looks at the rule as the Desk, an owner and the planner are given it.
   - Read: added lines holding `brief-rule`
 - [ ] [[m]] {after k; human} **Measure the change to briefs.** Before integrating overviews, collect at least 20 eligible attempts on builds containing SAL-PL-61k with the note and brief rule. Run `salon measure` on those builds and record the same evidence as SAL-PL-61h under "Note and brief rule" in `docs/salon/manual/compression-baseline.md` on the plan's branch. Compare with the note alone and the baseline by size band. Distinguish a build that can write a new brief from evidence that the task received one. Record limitations and associations before ticking this step.
-- [ ] [[n]] {after m; gate} **Brief comparison before overviews.** The person checks the sample and its limitations and lands the comparison that SAL-PL-60c waits for.
+- [ ] [[n]] {after m; gate} **Brief comparison before overviews.** The person checks the sample and its limitations and lands the comparison that `SAL-PL-60c` waits for with `after SAL-PL-61n`.
   - Read: `docs/salon/manual/compression-baseline.md`, "Note and brief rule"
 
 ## Verification
