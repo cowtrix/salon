@@ -246,7 +246,11 @@ public sealed class SpecialistRoom
         return null;
     }
 
-    private string? Refusal() => _spending.NewWorkRefusal(_config ?? ConfigLoader.Load(_repository.MainRootFolder), Name);
+    private string? Refusal()
+    {
+        var config = _config ?? ConfigLoader.Load(_repository.MainRootFolder);
+        return UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider, "specialist")) ?? _spending.NewWorkRefusal(config, Name);
+    }
 
     /// <summary>Drops the batch that a successful turn has answered, also where salon stopped before it could.</summary>
     private void Settle(SpecialistEvents events, ConversationState conversation, IReadOnlyList<SpecialistReason> reasons)
