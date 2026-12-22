@@ -67,6 +67,10 @@ A provider that holds conversations also implements `IConversationProvider`, dec
   sessions by the directory it runs in, it runs in `TurnRequest.HomeDirectory`, so that the
   person's own sessions in the working directory cannot continue the conversation unseen.
 
+No shared test holds these duties yet. Nothing shared checks that an adapter keeps the session
+under salon's session id, reports `AgentSessionLost`, or verifies isolation before it offers
+`Resume`.
+
 A role that moves to another provider begins a new session there, as after a lost session. The
 old session is never given to the new provider ([workflows.md](workflows.md#which-model-runs-a-step)).
 
@@ -78,13 +82,16 @@ old session is never given to the new provider ([workflows.md](workflows.md#whic
 3. Add its registration to the list in `src/Salon.Cli/ProviderRegistrations.cs`.
 4. Add one `ProjectReference` to `src/Salon.Cli/Salon.Cli.csproj`.
 5. Add the project, and its tests, to `Salon.slnx`.
+6. Add the adapter's product name to `ProductNames` in
+   `tests/Salon.Engine.Tests/ConversationArchitectureTests.cs`, so that the scan looks for it. No
+   assembly gives the name, so the scan cannot find it alone.
 
 Nothing else changes: not Core, the engine, the page, nor the command line's lists of flags.
 `ConversationArchitectureTests` refuses any file of `src` that names the provider outside its
 adapter, `ProviderRegistrations.cs` and the `ProjectReference` lines of `Salon.Cli.csproj`. It
 looks for the name and its options as quoted or flag text, the adapter's assembly and types,
 its harness folders, its claimed prefixes and its product's name. The fake provider may be named by
-the page's made-up worlds and the tests, but not by Core or the engine. It also refuses
+the page's made-up worlds and the tests, but not by Core, the engine or another adapter's project. It also refuses
 `Salon.Core` and `Salon.Engine` any reference to a provider's project but the abstractions.
 
 ### No conversations

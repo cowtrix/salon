@@ -39,7 +39,10 @@ public class ConversationArchitectureTests
         Assert.DoesNotContain(typeof(ConversationState).Assembly.GetReferencedAssemblies(), a => a.Name!.StartsWith("Salon", StringComparison.Ordinal));
     }
 
-    /// <summary>The fake provider, which the page's made-up worlds and the tests may name; Core and the engine may not.</summary>
+    /// <summary>
+    /// The fake provider, which the page's made-up worlds and the tests may name; Core, the engine and the other adapters'
+    /// projects may not.
+    /// </summary>
     private const string Fake = "fake";
 
     /// <summary>
@@ -137,8 +140,8 @@ public class ConversationArchitectureTests
 
                 foreach (var name in names.Where(n => n.Adapter != project && n.Pattern.IsMatch(lines[i])))
                 {
-                    var inCoreOrEngine = project is "Salon.Core" or "Salon.Engine";
-                    if (name.Provider != Fake || inCoreOrEngine)
+                    var fakeIsForbidden = project is "Salon.Core" or "Salon.Engine" || project.StartsWith("Salon.Providers.", StringComparison.Ordinal);
+                    if (name.Provider != Fake || fakeIsForbidden)
                     {
                         found.Add($"{relative}:{i + 1} names '{name.Provider}' ({name.Pattern})");
                     }
