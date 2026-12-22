@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "provider": "claude-code",
   "models": {
     "cheap": { "id": "claude-haiku-5-5", "weight": 0.05 },
     "strong": { "id": "claude-sonnet-5-5", "weight": 1 },
