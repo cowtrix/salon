@@ -984,7 +984,7 @@ public sealed class DeskRoom
 
                     if (!string.IsNullOrWhiteSpace(rewrites))
                     {
-                        rewriting = PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive).Plan.ToString();
+                        rewriting = PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive)[0].Plan.ToString();
                     }
 
                     if (reshaped.Length > 0)

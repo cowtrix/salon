@@ -33,7 +33,7 @@ public sealed record TaskOptions
     /// </summary>
     public IReadOnlyList<string> Builds { get; init; } = [];
 
-    /// <summary>The plan, not approved, that a task of the <c>plan</c> workflow rewrites in place, as it was given. Null for any other task.</summary>
+    /// <summary>The plan, not approved, that a task of the <c>plan</c> workflow rewrites in place, or several as a comma-separated list, the first the lead, as given. Null for any other task.</summary>
     public string? Rewrites { get; init; }
 
     /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. The person was told of them; they change nothing else.</summary>
@@ -327,7 +327,7 @@ public sealed class Driver
         }
 
         // Before anything is made or numbered: a request the workflow does not allow spends nothing.
-        var plansAnew = workflow.Id == Plans.Workflow && plan is null && options.Rewrites is null;
+        var plansAnew = workflow.Id == Plans.Workflow && plan is null && Plans.Named(options.Rewrites).Count == 0;
         if (options.NewAddress is { } asked
             && AddressRequests.Refusal(
                 asked,
@@ -341,7 +341,8 @@ public sealed class Driver
 
         var head = plan?.Tip ?? _repo.Head();
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
-        (Address Plan, string Document)? rewrite = options.Rewrites is { } rewritten ? PlanTasks.ForRewriting(_repo, rewritten, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        IReadOnlyList<(Address Plan, string Document)>? rewrites = options.Rewrites is not null ? PlanTasks.ForRewriting(_repo, options.Rewrites, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
+        (Address Plan, string Document)? rewrite = rewrites?[0];
         // Read before this task holds a file of its own among the past tasks' folders.
         var expectedCost = plan is null ? null : ExpectedCost(plan, head);
         Directory.CreateDirectory(task.Directory);
@@ -474,6 +475,7 @@ public sealed class Driver
                 WritesPlan = writes?.ToString(),
                 Concept = concept?.ToString(),
                 RewrittenDocument = rewrite?.Document,
+                RewrittenPlans = rewrites?.Select(r => new RewrittenPlanStart(r.Plan.ToString(), r.Document)).ToList(),
                 Reshapes = options.Reshapes.Count > 0 ? options.Reshapes : null,
                 CatalogueUncommitted = uncommitted,
                 Models = ModelSelection.Ids(workflow, config),
@@ -3515,7 +3517,9 @@ public sealed class Driver
 
             if (kind == Addresses.Plan)
             {
-                return ($"The plan this task writes is {State.WritesPlan}.", false);
+                return (State.RewrittenPlans.Count > 1
+                    ? $"The plans this task rewrites are {string.Join(", ", State.RewrittenPlans.Select(p => p.Plan))}. The first, {State.RewrittenPlans[0].Plan}, is the lead."
+                    : $"The plan this task writes is {State.WritesPlan}.", false);
             }
 
             if (State.Concept is null)

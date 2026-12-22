@@ -131,48 +131,65 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
     }
 
     /// <summary>
-    /// Reads the plan a task is to rewrite in place, and gives its address and its document as committed at
-    /// <paramref name="head"/>. Throws <see cref="SalonSetupException"/> when the task may not be started to rewrite it.
+    /// Reads the plans a task is to rewrite in place, and gives each one's address and its document as committed at
+    /// <paramref name="head"/>, in the order given. Throws <see cref="SalonSetupException"/> when the task may not be
+    /// started to rewrite them: the first plan that fails refuses the whole batch.
     /// </summary>
+    /// <param name="given">The plans' addresses as a comma-separated list, as <see cref="Plans.Named"/> reads it. It is read here, not by the caller, so that a refusal quotes the text as it was given.</param>
     /// <param name="workflow">The id of the workflow the task is to run.</param>
     /// <param name="archive">The repository's tasks: a plan one of them writes or builds and has not finished is refused.</param>
-    public static (Address Plan, string Document) ForRewriting(IRepository repository, string given, string workflow, string prefix, string head, TaskArchive archive)
+    public static IReadOnlyList<(Address Plan, string Document)> ForRewriting(IRepository repository, string given, string workflow, string prefix, string head, TaskArchive archive)
     {
         if (workflow != Plans.Workflow)
         {
             throw Refused($"A plan is rewritten by a task of the `{Plans.Workflow}` workflow, and this one runs `{workflow}`.");
         }
 
-        if (Addresses.Parse(given.Trim().ToUpperInvariant()) is not { Kind: Addresses.Plan } address)
+        var named = Plans.Named(given);
+        if (named.Count == 0)
         {
             throw Refused($"'{Desk.Brief(given)}' is not the address of a plan. A plan's address is like SAL-PL-1.");
         }
 
-        if (address.Prefix != prefix)
+        var plans = new List<(Address Plan, string Document)>();
+        foreach (var text in named)
         {
-            throw Refused($"This repository has no plan {address}.");
-        }
-
-        if (IsApproved(repository, address))
-        {
-            throw Refused($"Plan {address} is approved, and an approved plan is not rewritten.");
-        }
-
-        var (document, _) = Committed(repository, address, head);
-        foreach (var (name, state) in Unfinished(archive))
-        {
-            if (Addresses.Parse(state.WritesPlan) == address)
+            if (Addresses.Parse(text) is not { Kind: Addresses.Plan } address)
             {
-                throw Refused($"Plan {address} is being {(state.RewrittenDocument is null ? "written" : "rewritten")} by {name}.");
+                var asked = given.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .FirstOrDefault(g => string.Equals(g, text, StringComparison.OrdinalIgnoreCase)) ?? text;
+                throw Refused($"'{Desk.Brief(asked)}' is not the address of a plan. A plan's address is like SAL-PL-1.");
             }
 
-            if (state.Plan is null && state.PlanSteps.FirstOrDefault(s => Addresses.ParseStep(s)?.Plan == address) is { } held)
+            if (address.Prefix != prefix)
             {
-                throw Refused($"{held} is being built by {name}.");
+                throw Refused($"This repository has no plan {address}.");
             }
+
+            if (IsApproved(repository, address))
+            {
+                throw Refused($"Plan {address} is approved, and an approved plan is not rewritten.");
+            }
+
+            var (document, _) = Committed(repository, address, head);
+            foreach (var (name, state) in Unfinished(archive))
+            {
+                if (Addresses.Parse(state.WritesPlan) == address || state.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == address))
+                {
+                    var rewrites = state.RewrittenPlans.Count > 0 || state.RewrittenDocument is not null;
+                    throw Refused($"Plan {address} is being {(rewrites ? "rewritten" : "written")} by {name}.");
+                }
+
+                if (state.Plan is null && state.PlanSteps.FirstOrDefault(s => Addresses.ParseStep(s)?.Plan == address) is { } held)
+                {
+                    throw Refused($"{held} is being built by {name}.");
+                }
+            }
+
+            plans.Add((address, document));
         }
 
-        return (address, document);
+        return plans;
     }
 
     /// <summary>
