@@ -309,6 +309,15 @@ public static partial class Plans
     /// <summary>Salon's own check, which a check step may name with no command in <c>salon.json</c>: what <c>salon plan check</c> says of a worktree's plans.</summary>
     public const string CheckName = "plans";
 
+    /// <summary>
+    /// The parts of a comma-separated list, each trimmed and upper-cased, with empty parts and repeats dropped, in the order
+    /// first seen. A part is not checked to be a plan's address.
+    /// </summary>
+    public static IReadOnlyList<string> Named(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? []
+            : [.. text.Split(',').Select(part => part.Trim().ToUpperInvariant()).Where(part => part.Length > 0).Distinct(StringComparer.Ordinal)];
+
     public static IReadOnlyList<string> Marks { get; } = ["human", "spends", "gate", "plan", "dropped", "small", "large", "choice", "unawaited"];
 
     [GeneratedRegex(@"^([A-Z0-9]{3}-PL-[0-9]+)(?:-.+)?\.md$")]

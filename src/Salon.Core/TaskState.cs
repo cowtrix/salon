@@ -61,6 +61,9 @@ public sealed record TaskState
     /// <summary>The document of the plan the task rewrites in place. Null for a task that rewrites none.</summary>
     public string? RewrittenDocument { get; init; }
 
+    /// <summary>Every plan the task rewrites in place, the lead first: <see cref="WritesPlan"/>. Empty for a task that rewrites none.</summary>
+    public IReadOnlyList<RewrittenPlanStart> RewrittenPlans { get; init; } = [];
+
     /// <summary>The plans the task splits or rewrites. Empty for most tasks.</summary>
     public IReadOnlyList<string> Reshapes { get; init; } = [];
 
@@ -355,6 +358,8 @@ public sealed record TaskState
                 WritesPlan = x.WritesPlan,
                 Concept = x.Concept,
                 RewrittenDocument = x.RewrittenDocument,
+                RewrittenPlans = x.RewrittenPlans
+                    ?? (x.WritesPlan is { } written && x.RewrittenDocument is { } document ? [new RewrittenPlanStart(written, document)] : []),
                 Reshapes = x.Reshapes ?? [],
                 CatalogueUncommitted = x.CatalogueUncommitted,
                 Budget = x.Budget,
