@@ -133,7 +133,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
                     break;
                 }
 
-                foreach (var e in stream.Read(line))
+                foreach (var e in stream.Read(Redact(line, endpoint)))
                 {
                     yield return e;
                 }
@@ -158,7 +158,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             }
 
             await written;
-            var end = new ProcessEnd(process.ExitCode, await errors, timedOut ? timeout : null);
+            var end = new ProcessEnd(process.ExitCode, Redact(await errors, endpoint), timedOut ? timeout : null);
             foreach (var e in stream.Finish(end))
             {
                 yield return e;
@@ -174,6 +174,9 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             Remove(mcpDirectory);
         }
     }
+
+    private static string Redact(string text, ToolEndpoint? endpoint) =>
+        endpoint is { Token.Length: > 0 } ? text.Replace(endpoint.Token, "[removed]", StringComparison.Ordinal) : text;
 
     private static void Remove(string? directory)
     {

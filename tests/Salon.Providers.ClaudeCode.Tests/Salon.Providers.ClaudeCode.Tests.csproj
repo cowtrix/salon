@@ -15,6 +15,9 @@
     <ProjectReference Include="..\StubClaude\StubClaude.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\AdapterContractTests.cs" Link="AdapterContractTests.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
