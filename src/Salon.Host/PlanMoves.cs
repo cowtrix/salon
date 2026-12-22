@@ -239,6 +239,17 @@ public sealed class PlanMoves(
 
                     warnings.AddRange(stranded);
                 });
+            var ended = done.Declined.Tasks.Count - (done.Left?.Count ?? 0);
+            if (ended > 0)
+            {
+                said += $" {ended} {(ended == 1 ? "task" : "tasks")} ended.";
+                facts.Add(new("Ended", ended.ToString(CultureInfo.InvariantCulture), "Tasks of the plan that were ended"));
+            }
+            else if (done.Declined.Tasks.Count > 0)
+            {
+                said += " No task ended.";
+            }
+
             if (done.Left is { Count: > 0 } left)
             {
                 var notEnded = $"Not ended: {string.Join(", ", left)}.";

@@ -1,4 +1,6 @@
 using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
 using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
@@ -44,6 +46,25 @@ public sealed class PlanCheckTests : IDisposable
         Assert.Contains("SAL-PL-2 names no territory", said);
         Assert.DoesNotContain("SAL-PL-1 names no territory", said);
         Assert.DoesNotContain("SAL-PL-1, budget worked out", said);
+    }
+
+    [Fact]
+    public async Task Declining_a_plan_not_approved_prints_its_new_path_the_commit_of_the_move_and_the_tasks_ended()
+    {
+        Plan("SAL-PL-1-first.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repository.Commit("A plan");
+        var writing = Path.Combine(_repository.TasksDirectory, "writing");
+        Directory.CreateDirectory(writing);
+        File.WriteAllText(Path.Combine(writing, "workflow.json"), "{}");
+        new EventStore(Path.Combine(writing, "events.jsonl")).Append(
+            new TaskStarted { TaskId = "writing", WorkflowId = "plan", BaseCommit = "c", TaskBranch = "salon/writing", WritesPlan = "SAL-PL-1", Seq = 1 });
+
+        var (code, said) = await Salon("plan", "decline", "SAL-PL-1", "--reason", "not wanted");
+
+        Assert.Equal(Program.Ok, code);
+        Assert.Contains("SAL-PL-1 declined. Its document is moved to docs/salon/plans/declined/SAL-PL-1-first.md.", said);
+        Assert.Matches("The move is committed at [0-9a-f]{12}\\.", said);
+        Assert.Contains("1 task ended.", said);
     }
 
     [Fact]

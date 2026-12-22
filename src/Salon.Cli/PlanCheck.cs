@@ -882,6 +882,16 @@ public sealed class PlanCheck
             output.WriteLine($"The move is committed at {Short(ended.MovedCommit)}.");
         }
 
+        var endedCount = ended.Declined.Tasks.Count - (ended.Left?.Count ?? 0);
+        if (endedCount > 0)
+        {
+            output.WriteLine($"{endedCount} {(endedCount == 1 ? "task" : "tasks")} ended.");
+        }
+        else if (ended.Declined.Tasks.Count > 0)
+        {
+            output.WriteLine("No task ended.");
+        }
+
         if (ended.Left is { Count: > 0 } left)
         {
             output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan}");
