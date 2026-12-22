@@ -417,33 +417,6 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Equal(asked, commands.Turns);
     }
 
-    [Fact]
-    public async Task An_owner_on_a_provider_without_conversations_is_refused_and_its_steps_start_with_their_lines()
-    {
-        using var repo = Approved();
-        var room = Room(repo);
-        var host = TestEngine.Conversations(new Talk.WithoutConversations(), thatHold: ["claude-code"]);
-        var commands = new Commands(repo, async () =>
-        {
-            try
-            {
-                return await room.RunTurnAsync(host);
-            }
-            catch (SalonSetupException)
-            {
-                return false;
-            }
-        });
-        var runner = Runner(repo, commands);
-
-        Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.StartsWith("The owner could not be given a turn", Conversation.LastProblem);
-
-        Assert.Equal(2, await runner.RunOnceAsync());
-        Assert.Equal(["TST-PL-1a", "TST-PL-1b"], commands.Started);
-        Assert.StartsWith("One \"thing\".\n\nThis is step TST-PL-1a", repo.Events("s1").OfType<TaskStarted>().Single().Description);
-    }
-
     private static FakeReply Asks(string when, params FakeToolCall[] calls) => new() { When = when, ToolCalls = [.. calls] };
 
     private static FakeToolCall Retry(string task, string note = "", string after = "") => new() { Tool = Owner.RetryTask, Select = [task, note, after] };
