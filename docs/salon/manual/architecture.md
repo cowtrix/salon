@@ -287,7 +287,10 @@ The build that started the task, which `task.json` holds, is not part of the acc
 - The list of workflows that carry the saved id today matches built-ins by name and repository
   files by the id they declare (`Templates.Today`). It is not how a name or path resolves. A file
   that cannot be read is left out.
-- Where `salon.json` cannot be read, the protected paths are this build's built-in ones only.
+- Where `salon.json` cannot be read, the protected paths are this build's built-in ones and the
+  harness folders of every registered adapter (`.claude/**`, `.codex/**`). Each adapter's registration
+  declares its folders; the program hands them to Core as plain data, and they are protected in
+  every run, whichever provider it uses.
   Tools that only the configuration can turn on are undecided, and a delegated task's files are not
   judged.
 - The list of files refused today is not the driver's whole decision. It leaves out the drafting

@@ -7,6 +7,9 @@ public static class FakeRegistration
         [new ProviderOption("script", "script.json", ProviderOptionKind.File, Required: true)],
         "The fake provider runs no program: give --script <script.json>.",
         NeedsDescription: false,
+        HarnessFolders: [],
+        ClaimedModelPrefixes: [],
+        TakesAnyModelId: true,
         (options, _) => options.TryGetValue("script", out var script)
             ? new FakeProvider(FakeScript.Load(script))
             : throw new ArgumentException("The fake provider needs --script <script.json>."));

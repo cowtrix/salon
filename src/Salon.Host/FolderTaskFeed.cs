@@ -752,7 +752,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
                 catch (SalonSetupException)
                 {
-                    guarded = Policy.BuiltInProtectedPaths;
+                    guarded = Policy.ProtectedPaths(ConfigLoader.Registered);
                 }
 
                 var unapproved = current.Plans.Where(r => !r.Document.Finished && !logged.Contains(r.Document.Address)).ToList();

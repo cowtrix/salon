@@ -145,7 +145,7 @@ internal sealed class PreparedProbe : IDisposable
         {
             var desk = (DeskCase)probe;
             var workflows = desk.Workflows ?? Templates.Names;
-            var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : null;
+            var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) with { Registered = ConfigLoader.Registered } : null;
             var (writes, shapes) = DeskRoom.Known(Working, workflows, config);
             tools = Desk.Tools;
             standing = Desk.Standing(desk.Repository, Working, workflows, writes, config, shapes, desk.Notes);
@@ -253,7 +253,7 @@ internal sealed class PreparedProbe : IDisposable
         var name = probe.Definition.TryGetProperty("name", out var given) ? given.GetString() : null;
         var set = Specialists.Resolve(
             [($"{SpecialistDefinition.Folder}/{name}.json", probe.Definition.GetRawText())],
-            SalonJson.ParseConfig(probe.Config.GetRawText()), null, Templates.Names);
+            SalonJson.ParseConfig(probe.Config.GetRawText()) with { Registered = ConfigLoader.Registered }, null, Templates.Names);
         return set.Loaded.Count == 1 ? set.Loaded[0] : throw Bad(probe, string.Join(" ", set.Broken.SelectMany(broken => broken.Problems)));
     }
 
@@ -340,7 +340,7 @@ internal sealed class PreparedProbe : IDisposable
         }
 
         const string task = "20260101-1200-probe";
-        var config = probe.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) : new SalonConfig();
+        var config = probe.Config is { } json ? SalonJson.ParseConfig(json.GetRawText()) with { Registered = ConfigLoader.Registered } : new SalonConfig { Registered = ConfigLoader.Registered };
         var prefix = Addresses.PrefixFor(config.Prefix, "example");
         var address = new Address(prefix, Addresses.Task, 1);
         var writes = workflow.Id == Plans.Workflow ? new Address(prefix, Addresses.Plan, 1).ToString() : null;

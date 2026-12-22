@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
+using Salon.Core;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 using Salon.Providers.Codex;
@@ -15,7 +16,63 @@ public class ProviderRegistrationTests
         [new ProviderOption(option, "thing", ProviderOptionKind.File)],
         "Sign in to the made-up harness.",
         NeedsDescription: false,
+        HarnessFolders: [],
+        ClaimedModelPrefixes: [],
+        TakesAnyModelId: false,
         (options, _) => (make ?? (_ => throw new InvalidOperationException("Not made.")))(options));
+
+    [Theory]
+    [InlineData("fake", ".codex/config.toml")]
+    [InlineData("codex", ".codex/config.toml")]
+    [InlineData("claude-code", ".codex/config.toml")]
+    [InlineData("fake", ".claude/settings.json")]
+    [InlineData("codex", ".claude/settings.json")]
+    public void An_author_on_any_provider_cannot_change_the_harness_folder_of_another(string provider, string path)
+    {
+        var config = new SalonConfig { Provider = provider, Registered = ProviderRegistrations.Shipped.ForCore };
+        var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
+
+        Assert.Equal([path], WriteDecision.OutsideScope(step, Policy.ProtectedPaths(config), [path, "src/fine.cs"]));
+    }
+
+    [Fact]
+    public void Harness_folders_stay_protected_where_salon_json_cannot_be_read()
+    {
+        var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
+        var guarded = Policy.ProtectedPaths(ProviderRegistrations.Shipped.ForCore);
+
+        Assert.Equal([".codex/a", ".claude/b"], WriteDecision.OutsideScope(step, guarded, [".codex/a", ".claude/b", "src/fine.cs"]));
+    }
+
+    [Fact]
+    public void A_configuration_that_is_loaded_protects_the_harness_folders_of_the_registered_providers()
+    {
+        var root = Directory.CreateTempSubdirectory("salon-config-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, "docs", "salon"));
+            File.WriteAllText(Path.Combine(root.FullName, SalonConfig.RelativePath), "{}");
+
+            Assert.True(Policy.IsProtected(Policy.ProtectedPaths(ConfigLoader.Load(root.FullName)), ".codex/config.toml"));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("codex", "claude-opus-4", "claude-code")]
+    [InlineData("claude-code", "gpt-5", null)]
+    [InlineData("claude-code", "opus", null)]
+    [InlineData("codex", "gpt-5", null)]
+    [InlineData("fake", "claude-opus-4", null)]
+    public void A_model_id_is_unfit_for_a_provider_where_only_another_claims_its_prefix(string provider, string id, string? claimedBy)
+    {
+        var claimed = ProviderRegistrations.Shipped.ForCore.ClaimedAgainst(provider, id);
+
+        Assert.Equal(claimedBy, claimed?.Name);
+    }
 
     [Fact]
     public async Task A_provider_that_is_registered_is_taken_by_the_command_line_with_its_name_and_option()

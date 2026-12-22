@@ -52,6 +52,7 @@ internal static class Composition
     /// <summary>The registrations of <c>salon</c> as it is started from a shell. A later registration replaces one of these.</summary>
     public static IServiceCollection Services()
     {
+        ConfigLoader.Register(ProviderRegistrations.Shipped.ForCore);
         var registrations = new ServiceCollection();
         return Register(registrations.AddSingleton(new ProgramRegistrations(registrations)));
     }

@@ -83,6 +83,13 @@ public sealed record SalonConfig
     public IReadOnlyList<string> ProtectedPaths { get; init; } = [];
 
     /// <summary>
+    /// The providers the program registers, which the program hands to whatever loads the configuration: their harness folders
+    /// are protected in every run. Not part of the document. A configuration made without them protects no harness folder.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RegisteredProviders Registered { get; init; } = new([]);
+
+    /// <summary>
     /// The repository's named territories, by name: where work may be given to write. Each may hold narrower ones.
     /// A name is used once in the whole tree.
     /// </summary>
@@ -324,8 +331,12 @@ public static class Policy
         ".claude/**",
     ];
 
-    public static IReadOnlyList<string> ProtectedPaths(SalonConfig? config) =>
-        config is null ? BuiltInProtectedPaths : [.. BuiltInProtectedPaths, .. config.ProtectedPaths];
+    /// <summary>Where no configuration could be read: salon's own paths and the harness folder of every registered provider.</summary>
+    public static IReadOnlyList<string> ProtectedPaths(RegisteredProviders registered) =>
+        [.. BuiltInProtectedPaths.Concat(registered.HarnessFolders).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    public static IReadOnlyList<string> ProtectedPaths(SalonConfig config) =>
+        [.. ProtectedPaths(config.Registered), .. config.ProtectedPaths];
 
     public static bool IsProtected(IReadOnlyList<string> protectedPaths, string path) =>
         Globs.MatchesAny(protectedPaths, path, ignoreCase: true);

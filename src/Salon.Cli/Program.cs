@@ -852,7 +852,7 @@ public sealed class Program
 
     private int Validate(string nameOrPath)
     {
-        var violations = Validator.Validate(LoadWorkflow(nameOrPath));
+        var violations = Validator.Validate(LoadWorkflow(nameOrPath), Policy.ProtectedPaths(_providerList.ForCore));
         foreach (var v in violations)
         {
             Error.WriteLine($"{v.Code} {v.Message}");

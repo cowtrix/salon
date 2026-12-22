@@ -67,7 +67,7 @@ public class ConfigTests
         var paths = Policy.ProtectedPaths(new SalonConfig { ProtectedPaths = ["secrets/**"] });
 
         Assert.Equal([.. Policy.BuiltInProtectedPaths, "secrets/**"], paths);
-        Assert.Equal(Policy.BuiltInProtectedPaths, Policy.ProtectedPaths(null));
+        Assert.Equal(Policy.BuiltInProtectedPaths, Policy.ProtectedPaths(new RegisteredProviders([])));
         Assert.Contains("docs/salon/salon.json", Policy.BuiltInProtectedPaths);
         Assert.Contains("docs/salon/catalogue.json", Policy.BuiltInProtectedPaths);
         Assert.Contains("docs/salon/workflows/**", Policy.BuiltInProtectedPaths);

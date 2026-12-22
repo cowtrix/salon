@@ -9,5 +9,8 @@ public static class CodexRegistration
         [new ProviderOption("codex-path", "executable", ProviderOptionKind.Executable)],
         SignInAdvice,
         NeedsDescription: true,
+        HarnessFolders: [".codex/**"],
+        ClaimedModelPrefixes: [],
+        TakesAnyModelId: false,
         (options, _) => new CodexProvider(options.GetValueOrDefault("codex-path", "codex")));
 }

@@ -68,7 +68,7 @@ public static class SpecialistLoader
         {
             try
             {
-                config = SalonJson.ParseConfig(text.TrimStart('﻿'));
+                config = SalonJson.ParseConfig(text.TrimStart('﻿')) with { Registered = ConfigLoader.Registered };
             }
             catch (JsonException e)
             {
