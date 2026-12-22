@@ -57,6 +57,8 @@ internal sealed class ProviderRegistrations
         }
     }
 
+    public IReadOnlyList<ProviderRegistration> All => _all;
+
     public IReadOnlyList<string> Names => [.. _all.Select(r => r.Name)];
 
     /// <summary>What Core is given of the registrations: every folder and claim, whichever provider a run uses.</summary>

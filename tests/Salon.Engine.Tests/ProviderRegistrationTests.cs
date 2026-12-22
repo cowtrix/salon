@@ -166,6 +166,38 @@ public class ProviderRegistrationTests
         Assert.EndsWith("thing.txt", given);
     }
 
+    private static ProviderRegistration Third() => new(
+        "third-harness",
+        [new ProviderOption("third-path", "executable", ProviderOptionKind.File)],
+        "Sign in to the third harness.",
+        NeedsDescription: false,
+        HarnessFolders: [".third/**"],
+        ClaimedModelPrefixes: ["third-"],
+        TakesAnyModelId: false,
+        (options, _) => new FakeProvider(SimulatedTestRepo.Script(CommandedRepo.Passing)));
+
+    private static ProviderRegistrations WithThird() =>
+        new([FakeRegistration.Registration, ClaudeCodeRegistration.Registration, CodexRegistration.Registration, Third()]);
+
+    [Fact]
+    public async Task A_third_adapter_is_taken_by_the_command_line_the_protected_paths_and_the_model_ids_with_no_other_change()
+    {
+        using var commanded = new CommandedRepo();
+        var (exitCode, output) = await commanded.Salon(
+            salon => salon.AddSingleton(WithThird()),
+            "task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "third-harness", "--third-path", "thing.txt");
+        Assert.True(exitCode == 0, output);
+
+        var config = SalonJson.ParseConfig("{}", WithThird().ForCore) with { Provider = "claude-code" };
+        var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
+        Assert.Equal([".third/x"], WriteDecision.OutsideScope(step, Policy.ProtectedPaths(config), [".third/x", "src/fine.cs"]));
+
+        Assert.Equal("third-harness", WithThird().ForCore.ClaimedAgainst("codex", "third-model")?.Name);
+        Assert.Equal("third-harness", WithThird().ForCore.ClaimedAgainst("claude-code", "third-model")?.Name);
+        Assert.Null(WithThird().ForCore.ClaimedAgainst("third-harness", "third-model"));
+        Assert.Equal("claude-code", WithThird().ForCore.ClaimedAgainst("third-harness", "claude-opus-4")?.Name);
+    }
+
     [Fact]
     public async Task A_provider_that_is_not_registered_is_refused_before_the_description_is_asked_for()
     {

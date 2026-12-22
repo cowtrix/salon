@@ -13,7 +13,7 @@ public enum ProviderOptionKind
 }
 
 /// <summary>An option a provider takes on the command line, as <c>--</c><paramref name="Name"/>.</summary>
-/// <param name="Placeholder">What the usage text shows for its value, as <c>executable</c> in <c>--claude-path &lt;executable&gt;</c>.</param>
+/// <param name="Placeholder">What the usage text shows for its value, as <c>executable</c> in <c>--tool-path &lt;executable&gt;</c>.</param>
 /// <param name="Required">The provider cannot be made without it.</param>
 public sealed record ProviderOption(string Name, string Placeholder, ProviderOptionKind Kind, bool Required = false);
 
