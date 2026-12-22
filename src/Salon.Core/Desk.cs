@@ -120,6 +120,61 @@ public sealed record TaskReported : TaskEvent
     public int Attempts { get; init; }
 }
 
+/// <summary>
+/// The Desk wrote a text for one act on one target, for the person to send. Nothing is sent by recording it.
+/// A later draft for the same target and act replaces it.
+/// </summary>
+public sealed record DraftMade : TaskEvent
+{
+    /// <summary>The draft's address, minted as a fork's is.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>One of <see cref="DraftActs.Acts"/>.</summary>
+    public required string Act { get; init; }
+
+    /// <summary>The task, plan or Specialist the act is on, as the Desk named it.</summary>
+    public required string Target { get; init; }
+
+    /// <summary>What the draft was written for, from the target's state when it was made; see <see cref="DraftActs"/>.</summary>
+    public required string Subject { get; init; }
+    public required string Text { get; init; }
+
+    /// <summary>The checkout the draft was made in.</summary>
+    public required string Checkout { get; init; }
+}
+
+/// <summary>A draft as a conversation's log holds it. <paramref name="Replaced"/> is true once a later draft for the same target and act came.</summary>
+public sealed record Draft(DraftMade Made, bool Replaced = false)
+{
+    public bool Current => !Replaced;
+}
+
+/// <summary>The acts a Desk may draft a text for, and the words that name what a draft was written for.</summary>
+public static class DraftActs
+{
+    public const string Tool = "draft_act";
+
+    public const string SendBack = "send_back";
+    public const string Retry = "retry_with_note";
+    public const string SendBackLanding = "send_back_landing";
+    public const string Message = "message";
+
+    public static IReadOnlyList<string> Acts { get; } = [SendBack, Retry, SendBackLanding, Message];
+
+    /// <summary>The longest a draft's text may be, in characters.</summary>
+    public const int TextLimit = 2_000;
+
+    /// <summary>The gate a task waits at, and the record of its log that opened it.</summary>
+    public static string GateSubject(string step, long record) => $"gate {step} opened by record {record}";
+
+    /// <summary>The record of a task's log that opened the escalation that waits.</summary>
+    public static string EscalationSubject(long record) => $"escalation opened by record {record}";
+
+    public static string LandingSubject(string gate, string commit) => $"landing at gate {gate}, commit {commit}";
+
+    public static string RecipientSubject(string recipient) => $"message to {recipient}";
+}
+
 /// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
 public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
 {
@@ -164,6 +219,7 @@ public static class Desk
     public const string RepositoryState = "repository_state";
     public const string PassUp = Escalations.Tool;
     public const string ReadPlanChanges = "plan_changes";
+    public const string DraftAct = DraftActs.Tool;
 
     /// <summary>
     /// What a Desk is given of the change to a plan that waits on the person. The step lines come last, so that a
@@ -288,7 +344,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -400,6 +456,8 @@ public static class Desk
             ["suggestion"] = Escalations.Suggesting(),
             ["addPlanBudget"] = AddPlanBudget,
             ["planChanges"] = ReadPlanChanges,
+            ["draftAct"] = DraftAct,
+            ["draftLimit"] = $"{DraftActs.TextLimit}",
             ["listeners"] = SpecialistListening.Tool,
             ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
             ["conditions"] = Conditions(config),

@@ -385,6 +385,7 @@ public sealed record ConversationState
             Handover = Foreign(HandoverCheckout) ? null : Handover,
             Proposals = Proposals.RemoveAll(p => Foreign(p.Checkout)),
             Forks = Forks.RemoveAll(f => Foreign(f.Checkout)),
+            Drafts = Drafts.RemoveAll(d => Foreign(d.Made.Checkout)),
         };
         return Foreign(SessionCheckout) ? told with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false } : told;
     }
@@ -409,6 +410,9 @@ public sealed record ConversationState
 
     /// <summary>The forks the agent has put to the human, oldest first, each with its answer.</summary>
     public ImmutableList<Fork> Forks { get; init; } = [];
+
+    /// <summary>The drafts the Desk has made, oldest first, those a later draft replaced among them.</summary>
+    public ImmutableList<Draft> Drafts { get; init; } = [];
 
     /// <summary>The tasks the agent has been told of, each with how it then stood and how many attempts it had made.</summary>
     public ImmutableHashSet<(string TaskId, string Standing, int Attempts)> Reported { get; init; } = [];
@@ -631,6 +635,13 @@ public sealed record ConversationState
             TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true, SessionTokens = 0 },
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null) { Checkout = SessionCheckout }) },
             ForkPut x => this with { Forks = Forks.Add(new Fork(x, null) { Checkout = SessionCheckout }) },
+            DraftMade x => this with
+            {
+                Drafts = Drafts
+                    .Select(d => d.Current && d.Made.Target == x.Target && d.Made.Act == x.Act ? d with { Replaced = true } : d)
+                    .Append(new Draft(x))
+                    .ToImmutableList(),
+            },
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with { Forks = Forks.SetItem(at, Forks[at] with { Answer = x }) },
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Salon.Core;
 using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -321,7 +322,7 @@ public sealed class DeskRoom
     internal static (Address Address, string? Uncommitted) MintProposalAddress(CatalogueFactory catalogues, string main, SalonConfig? config, ConversationState state)
     {
         var prefix = Addresses.PrefixFor((config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
-        var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id))
+        var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id)).Concat(state.Drafts.Select(d => d.Made.Id))
             .Select(id => Addresses.Parse(id))
             .OfType<Address>()
             .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
@@ -621,9 +622,10 @@ public sealed class DeskRoom
                 Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
+                Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -1051,6 +1053,150 @@ public sealed class DeskRoom
 
             host.Record(room.Settings, new ForkPut { Id = id, Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake });
             return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+        }
+
+        private ToolCallResult DraftAct(string act, string target, string text)
+        {
+            if (!DraftActs.Acts.Contains(act))
+            {
+                return Refused(act is "decline" or "revert"
+                    ? $"You may not draft a {act}: the user decides it without your words."
+                    : $"'{Desk.Brief(act)}' is not an act you may draft. The acts are {string.Join(", ", DraftActs.Acts)}.");
+            }
+
+            text = text.ReplaceLineEndings("\n").Trim();
+            if (text.Length == 0)
+            {
+                return Refused("Give the words of the draft: an empty text cannot be sent.");
+            }
+
+            if (text.Length > DraftActs.TextLimit)
+            {
+                return Refused($"The text is {text.Length} characters, and may be at most {DraftActs.TextLimit}.");
+            }
+
+            if (target.Length == 0)
+            {
+                return Refused("Give `target` the task, the plan or the Specialist.");
+            }
+
+            string id;
+            string? uncommitted;
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(repository.MainRootFolder)).Prefix, Path.GetFileName(repository.MainRootFolder));
+                var address = Addresses.Parse(target);
+                if (address is { } named && named.Prefix != prefix)
+                {
+                    return Refused($"'{Desk.Brief(target)}' is not in this repository, whose addresses begin {prefix}. You may draft only for this repository.");
+                }
+
+                var (subject, why) = act switch
+                {
+                    DraftActs.SendBack => GateSubject(target, address),
+                    DraftActs.Retry => EscalationSubject(target, address),
+                    DraftActs.SendBackLanding => LandingSubject(repository, target, address),
+                    _ => RecipientSubject(repository, target, address),
+                };
+                if (subject is null)
+                {
+                    return Refused(why!);
+                }
+
+                (var minted, uncommitted) = MintProposalAddress();
+                id = minted.ToString();
+                host.Record(room.Settings, new DraftMade { Id = id, Act = act, Target = target, Subject = subject, Text = text, Checkout = GateSources.CheckoutOf(room._archive.Root) });
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The draft could not be recorded: {e.Message}");
+            }
+
+            return new ToolCallResult($"Recorded as draft {id}. The user reads it, may edit it, and sends it; nothing is sent until they do. A new draft for {target} and {act} replaces it.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+        }
+
+        /// <summary>The task's log and what it folds to, or why neither can be had.</summary>
+        private (string? Why, IReadOnlyList<TaskEvent> Events, TaskState? State) TaskOf(string target, Address? address)
+        {
+            var id = address is { Kind: Addresses.Task } task ? room._archive.TaskIdOf(task) : room._archive.TaskIds().FirstOrDefault(i => i == target);
+            if (id is null)
+            {
+                return ($"There is no task '{Desk.Brief(target)}' in this repository.", [], null);
+            }
+
+            var read = room._archive.Events(id).ReadFrom(0);
+            return read.Problem is not null
+                ? ($"The task's log could not be read just now, so nothing is known of what waits: {read.Problem}", [], null)
+                : (null, read.Events, TaskState.Fold(read.Events));
+        }
+
+        private (string? Subject, string? Why) GateSubject(string target, Address? address)
+        {
+            var (why, events, state) = TaskOf(target, address);
+            if (state is null)
+            {
+                return (null, why);
+            }
+
+            return state is { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate } && events.OfType<GateOpened>().LastOrDefault(g => g.StepId == gate) is { } opened
+                ? (DraftActs.GateSubject(gate, opened.Seq), null)
+                : (null, $"Task '{Desk.Brief(target)}' waits at no gate, so it cannot be sent back.");
+        }
+
+        private (string? Subject, string? Why) EscalationSubject(string target, Address? address)
+        {
+            var (why, events, state) = TaskOf(target, address);
+            if (state is null)
+            {
+                return (null, why);
+            }
+
+            return state is { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false } && events.OfType<Escalated>().LastOrDefault() is { } escalated
+                ? (DraftActs.EscalationSubject(escalated.Seq), null)
+                : (null, $"Task '{Desk.Brief(target)}' is not waiting after escalating, so it cannot be retried.");
+        }
+
+        private (string? Subject, string? Why) LandingSubject(IRepository repository, string target, Address? address)
+        {
+            if (address is not { Kind: Addresses.Plan } plan)
+            {
+                return (null, "A landing is sent back by the plan's address, such as SAL-PL-2.");
+            }
+
+            var (landing, why) = PlanLandings.WaitingNow(repository, plan, new PlanLog(room._archive.Root, plan).State());
+            return landing is null ? (null, why) : (DraftActs.LandingSubject(landing.Gate, landing.Commit), null);
+        }
+
+        private (string? Subject, string? Why) RecipientSubject(IRepository repository, string target, Address? address)
+        {
+            if (address is { Kind: Addresses.Task } || (address is null && room._archive.TaskIds().Contains(target)))
+            {
+                return (null, "A task's agent cannot be messaged. Message the plan's owner or a Specialist.");
+            }
+
+            if (address is { Kind: Addresses.Plan } plan)
+            {
+                var state = new PlanLog(room._archive.Root, plan).State();
+                PlanDocument? document = null;
+                try
+                {
+                    document = state is { Branch: { } branch, Document: { } path } && repository.ReadFileAt(repository.ResolveBranch(branch), path) is { } text ? Plans.Read(plan, text) : null;
+                }
+                catch (Salon.SourceControl.SourceControlException)
+                {
+                }
+
+                return Owner.Ended(plan, state, document) is { } ended ? (null, ended) : (DraftActs.RecipientSubject(plan.ToString()), null);
+            }
+
+            if (address is not null)
+            {
+                return (null, $"'{Desk.Brief(target)}' is neither a plan nor a Specialist, so it cannot be messaged.");
+            }
+
+            var standing = new SpecialistActivations(room._dataFolder).Look(repository, target);
+            return standing.Effective is null ? (null, SpecialistRoom.NothingRuns(standing)) : (DraftActs.RecipientSubject(target), null);
         }
 
         /// <summary>The next proposal address of the repository's catalogue, above those of the Desk's proposals and forks. It spends no task number.</summary>

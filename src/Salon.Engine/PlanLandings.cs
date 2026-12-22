@@ -307,6 +307,19 @@ public sealed class PlanLandings(
         return log.State().Rejected!;
     }
 
+    /// <summary>The landing that waits on the person now, or null with why none does.</summary>
+    public static (PlanLanding? Landing, string? Why) WaitingNow(IRepository repository, Address plan, PlanState state)
+    {
+        try
+        {
+            return (Waiting(repository, plan, state), null);
+        }
+        catch (SalonSetupException e)
+        {
+            return (null, e.Message);
+        }
+    }
+
     /// <summary>
     /// The landing that waits on the person, the plan's branch standing where the gate showed it; throws when
     /// none does.

@@ -119,7 +119,10 @@ again when the user sends a landing or a merged task back.
 a `title` of at most 60 characters and a suggested act as JSON, `{ "act", "amount", "reason" }`.
 The act is under the rules of a report's suggested act: never decline or revert, an
 amount more than zero and no more than the budget, a reason of at most 120 characters. The
-words of an escalation do not tell the person to run a command. Calls with only `about` and
+words of an escalation do not tell the person to run a command. A suggested act carries no
+agent's words. A Desk's draft (`draft_act`, in the manual's server page under "A draft from the
+Desk") is the one exception: a text the Desk wrote for a retry with a note, a send back or a
+message, which the person reads, may edit and sends; nothing is sent without their press. Calls with only `about` and
 `line`, and escalations and logs from before the title, still work and are drawn as they were.
 The person answers in the command bar: an escalation that waits on the person is a pending
 item in the conversation of the one who passed it up, with its title, the reason and the

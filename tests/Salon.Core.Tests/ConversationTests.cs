@@ -120,6 +120,38 @@ public class ConversationFoldTests
         Assert.Equal("kept", first.Handover);
     }
 
+    private static DraftMade Draft(string id, string checkout, string text = "t", string target = "SAL-TK-1", string act = "send_back") =>
+        new() { Id = id, Act = act, Target = target, Subject = "s", Text = text, Checkout = checkout };
+
+    [Fact]
+    public void A_draft_is_told_to_the_checkout_it_was_made_in_and_to_no_other_nor_to_an_unknown_holder()
+    {
+        var state = Fold(Draft("SAL-PR-1", "first"));
+
+        Assert.Single(state.ToldTo("first").Drafts);
+        Assert.Empty(state.ToldTo("second").Drafts);
+        Assert.Empty(state.ToldTo(null).Drafts);
+    }
+
+    [Fact]
+    public void A_later_draft_for_the_same_target_and_act_shows_the_earlier_as_replaced()
+    {
+        var state = Fold(Draft("SAL-PR-1", "first", "one"), Draft("SAL-PR-2", "first", "two", act: "retry_with_note"), Draft("SAL-PR-3", "first", "three"));
+
+        Assert.Equal(["one:True", "two:False", "three:False"], state.Drafts.Select(d => $"{d.Made.Text}:{d.Replaced}"));
+    }
+
+    [Fact]
+    public void A_log_with_no_draft_event_folds_with_no_drafts_and_as_before()
+    {
+        var older = Fold(Human("a"), new TaskProposed { Id = "p1", Name = "n", Description = "d", Workflow = "direct" });
+
+        Assert.Empty(older.Drafts);
+        Assert.Single(older.Proposals);
+        Assert.Empty(older.ToldTo(null).Drafts);
+        Assert.Single(older.ToldTo("first").Proposals);
+    }
+
     [Fact]
     public void A_report_sent_after_evidence_is_withheld_from_another_checkout_and_the_words_before_it_are_not()
     {

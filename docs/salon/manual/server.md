@@ -120,6 +120,39 @@ The conversation's log keeps, with the question, the repository key, the checkou
 
 Where another checkout takes the repository's key, its Desk is told neither the question nor what the earlier Desk said after it. It begins a new session if the one held was told of the passage. The page and `salon desk` show it neither, and the page opens no source of theirs. The same holds for a proposal or a fork put in a session told of a passage, and for salon's line on what became of it. They show on no sign and in no count. No answer to one is taken, also from a page drawn before, and the Desk may propose the same steps again. All of this holds too while salon cannot tell which checkout has the key. The first checkout sees them again, and may answer, once it holds the key.
 
+## A draft from the Desk
+
+A draft is a text the Desk wrote for one act on one target, so that the person can send it
+later with one press. The Desk records it with `draft_act`, which only the Desk has: no owner,
+Specialist or task step is offered it. Recording a draft sends nothing, and this step draws
+and sends nothing: the sending, the dismissing and the page come later.
+
+The acts are send back at a task gate (`send_back`), retry with a note (`retry_with_note`),
+send back a plan's landing (`send_back_landing`) and a message to a plan's owner or a
+Specialist (`message`). Decline and revert are refused, as is any other act.
+
+A draft holds an id minted as a fork's is, the act, the target, the subject, the text and the
+checkout it was made in. The subject is taken from the target's state when the Desk calls the
+tool:
+
+- for a send back, the record of the task's log that opened the gate;
+- for a retry with a note, the record that opened the escalation;
+- for a landing's send back, the landing's gate and commit;
+- for a message, the recipient.
+
+The call is refused, with a reason the Desk can act on, for a target of another repository;
+for a task with no gate waiting, no escalation waiting or no landing waiting; for a message
+to a task's agent, to a plan that has no owner now or to a Specialist that does not run; for
+an empty or whitespace text; and for a text of more than 2,000 characters, the limit of a
+note at a plan's gate and to an owner. A text of several lines is allowed.
+
+A new draft for the same target and act replaces the earlier one. The conversation's log keeps
+both, and the earlier shows as replaced.
+
+A draft is told only to the checkout it was made in, as a proposal is. Another checkout that
+holds the repository's key, and a key whose holder cannot be established, is told of no draft.
+A log written before drafts reads as it did.
+
 ## The board's store
 
 Each repository's [board](../concepts/SAL-CN-14-board.md) is kept in `boards/` in salon's data

@@ -316,7 +316,7 @@ internal sealed class StepToolCalls
         IHttpContextAccessor accessor,
         [Description("The findings, as an array of { \"kind\", \"title\", \"detail\" }. kind is to fix, unverified or follow-up; title is at most 60 characters; detail may be any length.")] JsonElement findings,
         [Description("How an author's step went: done, partly done or needs you. A reviewer leaves it out, and gives pass or fail in its answer.")] string? verdict = null,
-        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the budget as it stands. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act.")] JsonElement? suggest = null,
+        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the budget as it stands. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act, except that a Desk's text recorded with draft_act is the one text the person may send.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, AgentReports.Tool, Raw(suggest) is { } act ? [Raw(findings) ?? "", verdict ?? "", act] : string.IsNullOrEmpty(verdict) ? [Raw(findings) ?? ""] : [Raw(findings) ?? "", verdict], cancellationToken);
 
@@ -495,7 +495,7 @@ internal sealed class StepToolCalls
         [Description("What waits, named as salon named it. A Specialist leaves it empty to raise a matter of its own, with no task behind it.")] string about,
         [Description("One line saying why it could not be settled here, or, for a matter of a Specialist's own, what it is.")] string line,
         [Description("What to call it, at most 60 characters. Leave out where the line says it.")] string? title = null,
-        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the plan's budget. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act. Never write a command for the person to run.")] JsonElement? suggest = null,
+        [Description("One act you suggest to the person, as { \"act\", \"amount\", \"reason\" }, or leave it out. act is approve, send back, retry, retry with a note, add budget, merge, resume, archive or message; never decline or revert. amount is for add budget only, above zero and no more than the plan's budget. reason is at most 120 characters and says only what differs this time. The person presses the button; nothing you write goes to the act, except that a Desk's text recorded with draft_act is the one text the person may send. Never write a command for the person to run.")] JsonElement? suggest = null,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Escalations.Tool, string.IsNullOrWhiteSpace(title) && Raw(suggest) is null ? [about, line] : [about, line, title ?? "", Raw(suggest) ?? ""], cancellationToken);
 
@@ -515,6 +515,16 @@ internal sealed class StepToolCalls
         [Description("The plan, by its address.")] string plan,
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.ReadPlanChanges, [plan], cancellationToken);
+
+    [McpServerTool(Name = Desk.DraftAct)]
+    [Description("For a repository's Desk: records a text you wrote for one act on one target, so that the user can read, edit and send it with one press. The acts are send_back (a task that waits at a gate), retry_with_note (a task that escalated), send_back_landing (a plan's landing that waits) and message (a plan's owner or a Specialist). The text is at most 2000 characters. A new draft for the same target and act replaces the earlier one. Nothing is sent until the user sends it. Refused from anything else.")]
+    public static Task<string> DraftAct(
+        IHttpContextAccessor accessor,
+        [Description("send_back, retry_with_note, send_back_landing or message.")] string act,
+        [Description("The task by its address or id, the plan by its address, or the Specialist by its name.")] string target,
+        [Description("The words for the user to send, at most 2000 characters.")] string text,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.DraftAct, [act, target, text], cancellationToken);
 
     [McpServerTool(Name = SpecialistAgent.StartTask)]
     [Description("For a Specialist: starts a task of your own within your grant, without asking anyone. The task lands only when a person approves it. Refused from anything else.")]
