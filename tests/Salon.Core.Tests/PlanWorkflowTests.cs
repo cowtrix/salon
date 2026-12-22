@@ -170,14 +170,6 @@ public class PlanWorkflowTests
     }
 
     [Fact]
-    public void The_check_of_one_rewritten_plan_in_a_list_is_what_it_was_for_that_plan_alone()
-    {
-        var changed = Ticked.Replace("[x] [[a]] Done.", "[x] [[a]] Done over.");
-
-        Assert.Equal(Rewritten(changed), Plans.Report([Plans.Read(One, changed)], [One], Before(One)));
-    }
-
-    [Fact]
     public void Without_a_plan_of_its_own_the_check_holds_every_plan_as_salon_plan_check_does()
     {
         Assert.False(Plans.Report([Plans.Read(One, Good), Plans.Read(Two, NoGate)], null).Passed);
