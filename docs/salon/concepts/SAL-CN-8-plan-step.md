@@ -55,8 +55,15 @@ after a gate until that landing is merged, and one after another plan's step, or
 whole plan, until the landing that carries the step, or the plan's last, is merged and its
 own plan's branch has taken that in. A step of another plan that was ticked when that plan
 was approved is met once that plan is approved, its own plan's branch taking in the commit
-that plan was approved at. The
-server looks every five seconds and starts a `reviewed` task for each ready step, its
+that plan was approved at.
+
+The plan's branch takes the repository's branch in before a step starts (SAL-CN-9), unless it
+did so less than `takeInIntervalMinutes` ago, 30 unless `salon.json` says otherwise. It does
+so however recent the last was where only the repository's branch holds what the step comes
+after. What a ticked `human` step before it, or a part of one, comes after counts too, as such
+a step can be marked done while only the repository's branch holds that (SAL-CN-7).
+
+The server looks every five seconds and starts a `reviewed` task for each ready step, its
 description the step's line and a sentence naming the step and the plan, as far as
 `running` leaves room, once the plan's owner has had its turn on the step (below). It starts a step once: a step whose task was declined or ended
 unmerged is started again only with `salon task --steps`. Nothing is started while the
