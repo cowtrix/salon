@@ -22,5 +22,5 @@ Two plans were written at the same time, and neither planner could see the other
 
 ## Steps
 
-- [ ] [[a]] {gate} **Order of SAL-PL-60 and SAL-PL-61 landed.** The two plans are merged with `SAL-PL-60c` waiting on `SAL-PL-61n` and `SAL-PL-60f` on `SAL-PL-61g`, and the prose of both plans says the same.
+- [x] [[a]] {gate} **Order of SAL-PL-60 and SAL-PL-61 landed.** The two plans are merged with `SAL-PL-60c` waiting on `SAL-PL-61n` and `SAL-PL-60f` on `SAL-PL-61g`, and the prose of both plans says the same.
   - Read: `docs/salon/plans/SAL-PL-60-file-overviews-in-read-file.md`, "The author's choices"
