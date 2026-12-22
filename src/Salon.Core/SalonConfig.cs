@@ -79,15 +79,22 @@ public sealed record SalonConfig
     public ICommandReader? ReaderOf(string check) =>
         CheckReaders.TryGetValue(check, out var name) ? CommandReaders.Find(name) : null;
 
-    /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/>; cannot remove from it.</summary>
+    /// <summary>Added to <see cref="Policy.BuiltInProtectedPaths"/> and the registered harness folders; cannot remove from them.</summary>
     public IReadOnlyList<string> ProtectedPaths { get; init; } = [];
 
     /// <summary>
     /// The providers the program registers, which the program hands to whatever loads the configuration: their harness folders
-    /// are protected in every run. Not part of the document. A configuration made without them protects no harness folder.
+    /// are protected in every run. Not part of the document. A configuration made without them has no protected paths to read.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The providers were never given.</exception>
     [System.Text.Json.Serialization.JsonIgnore]
-    public RegisteredProviders Registered { get; init; } = new([]);
+    public RegisteredProviders Registered
+    {
+        get => _registered ?? throw new InvalidOperationException("The configuration was made without the registered providers: give Registered.");
+        init => _registered = value;
+    }
+
+    private readonly RegisteredProviders? _registered;
 
     /// <summary>
     /// The repository's named territories, by name: where work may be given to write. Each may hold narrower ones.
@@ -319,6 +326,7 @@ public sealed record SearchConfig
 
 public static class Policy
 {
+    /// <summary>Salon's own paths. The harness folders come from the registered providers.</summary>
     public static IReadOnlyList<string> BuiltInProtectedPaths { get; } =
     [
         "docs/salon/salon.json",
@@ -328,7 +336,6 @@ public static class Policy
         "docs/salon/tasks/**",
         "docs/salon/plan-runs/**",
         SpecialistDrafting.Protected,
-        ".claude/**",
     ];
 
     /// <summary>Where no configuration could be read: salon's own paths and the harness folder of every registered provider.</summary>

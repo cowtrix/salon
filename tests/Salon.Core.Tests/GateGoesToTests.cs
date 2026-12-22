@@ -25,7 +25,7 @@ public class GateGoesToTests
 
         Assert.Null(workflow.FindStep("look")!.GoesTo);
         Assert.False(workflow.FindStep("look")!.GoesToDesk);
-        Assert.Empty(Validator.Validate(workflow));
+        Assert.Empty(TestProviders.Validate(workflow));
         Assert.DoesNotContain("goesTo", SalonJson.Serialize(workflow));
     }
 
@@ -38,7 +38,7 @@ public class GateGoesToTests
 
         Assert.Equal(who, workflow.FindStep("look")!.GoesTo);
         Assert.Equal(who == "desk", workflow.FindStep("look")!.GoesToDesk);
-        Assert.Empty(Validator.Validate(workflow));
+        Assert.Empty(TestProviders.Validate(workflow));
         var again = SalonJson.ParseWorkflow(SalonJson.Serialize(workflow));
         Assert.Equal(who, again.FindStep("look")!.GoesTo);
         Assert.Null(again.FindStep("approve")!.GoesTo);
@@ -47,7 +47,7 @@ public class GateGoesToTests
     [Fact]
     public void A_value_that_is_neither_the_user_nor_the_desk_is_refused()
     {
-        var violations = Validator.Validate(SalonJson.ParseWorkflow(Json("robot")));
+        var violations = TestProviders.Validate(SalonJson.ParseWorkflow(Json("robot")));
 
         var violation = Assert.Single(violations);
         Assert.Equal(Validator.Structure, violation.Code);
@@ -58,7 +58,7 @@ public class GateGoesToTests
     [Fact]
     public void The_last_gate_going_to_the_desk_is_refused_and_the_error_says_it_is_the_users()
     {
-        var violation = Assert.Single(Validator.Validate(SalonJson.ParseWorkflow(Json(null, "desk"))));
+        var violation = Assert.Single(TestProviders.Validate(SalonJson.ParseWorkflow(Json(null, "desk"))));
 
         Assert.Equal(Validator.LastGateNotTheUsers, violation.Code);
         Assert.Equal("approve", violation.StepId);
@@ -70,7 +70,7 @@ public class GateGoesToTests
     {
         var json = Json(null).Replace("\"kind\": \"Check\"", "\"kind\": \"Check\", \"goesTo\": \"desk\"");
 
-        var violation = Assert.Single(Validator.Validate(SalonJson.ParseWorkflow(json)));
+        var violation = Assert.Single(TestProviders.Validate(SalonJson.ParseWorkflow(json)));
 
         Assert.Equal(Validator.Structure, violation.Code);
         Assert.Equal("check", violation.StepId);

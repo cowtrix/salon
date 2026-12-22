@@ -398,7 +398,7 @@ public class AssembledProposalViewTests : BunitContext
           "checks": { "build": "make", "test": "make test" },
           "scopes": { "code": { "paths": ["src/**", "tests/**"] }, "docs": { "paths": ["notes/**"] } }
         }
-        """);
+        """, new RegisteredProviders([]));
 
     private static Workflow Built(string id = Assembly.Id) => Assembly.Build("""
         { "steps": [

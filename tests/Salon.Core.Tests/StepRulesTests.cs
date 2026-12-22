@@ -8,7 +8,7 @@ public class StepRulesTests
 
     private static readonly Step Review = new() { Id = "review", Kind = StepKind.Verify, Role = "Review the change.", Verifies = ["implement"] };
 
-    private static readonly SalonConfig Config = new() { StepTimeoutMinutes = 45, ToolTimeoutMinutes = 7, ProtectedPaths = ["secrets/**"] };
+    private static readonly SalonConfig Config = new() { Registered = TestProviders.Registered, StepTimeoutMinutes = 45, ToolTimeoutMinutes = 7, ProtectedPaths = ["secrets/**"] };
 
     private static readonly TaskState Alone = new() { TaskId = "t", Description = "Do it." };
 

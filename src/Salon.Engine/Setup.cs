@@ -56,7 +56,7 @@ public static class ConfigLoader
 
         try
         {
-            return SalonJson.ParseConfig(File.ReadAllText(path)) with { Registered = Registered };
+            return SalonJson.ParseConfig(File.ReadAllText(path), Registered);
         }
         catch (JsonException e)
         {

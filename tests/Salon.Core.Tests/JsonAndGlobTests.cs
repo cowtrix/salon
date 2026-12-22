@@ -64,10 +64,9 @@ public class ConfigTests
     [Fact]
     public void Configured_protected_paths_add_to_the_built_in_list()
     {
-        var paths = Policy.ProtectedPaths(new SalonConfig { ProtectedPaths = ["secrets/**"] });
+        var paths = Policy.ProtectedPaths(new SalonConfig { ProtectedPaths = ["secrets/**"], Registered = new RegisteredProviders([]) });
 
         Assert.Equal([.. Policy.BuiltInProtectedPaths, "secrets/**"], paths);
-        Assert.Equal(Policy.BuiltInProtectedPaths, Policy.ProtectedPaths(new RegisteredProviders([])));
         Assert.Contains("docs/salon/salon.json", Policy.BuiltInProtectedPaths);
         Assert.Contains("docs/salon/catalogue.json", Policy.BuiltInProtectedPaths);
         Assert.Contains("docs/salon/workflows/**", Policy.BuiltInProtectedPaths);
@@ -147,6 +146,31 @@ public class GlobTests
     public void Matching(string pattern, string path, bool expected)
     {
         Assert.Equal(expected, Globs.Matches(pattern, path));
+    }
+
+    [Fact]
+    public void A_configuration_made_without_the_registered_providers_fails_where_protected_paths_are_read()
+    {
+        var e = Assert.Throws<InvalidOperationException>(() => Policy.ProtectedPaths(new SalonConfig()));
+        Assert.Contains("Registered", e.Message);
+        Assert.Throws<InvalidOperationException>(() => Policy.ProtectedPaths(SalonJson.ParseConfig("{}")));
+    }
+
+    [Theory]
+    [InlineData(".claude/settings.json")]
+    [InlineData(".codex/config.toml")]
+    public void The_harness_folder_of_every_registered_provider_is_protected_in_a_parsed_configuration(string path)
+    {
+        var config = TestProviders.Parse("{}");
+
+        Assert.True(Policy.IsProtected(Policy.ProtectedPaths(config), path));
+        Assert.True(Policy.IsProtected(Policy.ProtectedPaths(config.Registered), path));
+    }
+
+    [Fact]
+    public void No_static_list_of_the_policy_names_a_harness_folder()
+    {
+        Assert.DoesNotContain(Policy.BuiltInProtectedPaths, path => path.StartsWith(".claude", StringComparison.Ordinal) || path.StartsWith(".codex", StringComparison.Ordinal));
     }
 
     [Fact]

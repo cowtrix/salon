@@ -25,10 +25,10 @@ public static partial class Validator
     /// <paramref name="inPlan"/> holds the workflow to what a task of a plan runs: no gate of the user's, since its
     /// work is merged into the plan's branch once reviewed, and so a review of its own.
     /// </summary>
-    public static IReadOnlyList<Violation> Validate(Workflow workflow, IReadOnlyList<string>? protectedPaths = null, bool inPlan = false)
+    public static IReadOnlyList<Violation> Validate(Workflow workflow, IReadOnlyList<string> protectedPaths, bool inPlan = false)
     {
         // A plan's task runs without the person's gate, so it is never the drafting workflow.
-        protectedPaths = SpecialistDrafting.Guarding(protectedPaths ?? Policy.BuiltInProtectedPaths, !inPlan && SpecialistDrafting.Is(workflow));
+        protectedPaths = SpecialistDrafting.Guarding(protectedPaths, !inPlan && SpecialistDrafting.Is(workflow));
 
         var structural = CheckStructure(workflow);
         if (structural.Count > 0)

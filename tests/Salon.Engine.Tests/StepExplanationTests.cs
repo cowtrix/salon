@@ -12,7 +12,7 @@ public sealed class StepExplanationTests : IDisposable
     /// <summary>What bears on writing, which these tests ask nothing of.</summary>
     private static readonly TodaysBounds Unread = new(Policy.BuiltInProtectedPaths, TodaysInput.Build, null);
 
-    private static readonly TodaysToolInputs NoTools = new(null, null, null);
+    private static readonly TodaysToolInputs NoTools = new(null, null, null, Salon.Cli.ProviderRegistrations.Shipped.ForCore);
 
     private readonly CommandedRepo _commanded = new();
 

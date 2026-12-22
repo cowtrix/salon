@@ -240,7 +240,7 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
         json.Remove("roleModels");
         json["models"] = models;
         var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        return (text, SalonJson.ParseConfig(text));
+        return (text, SalonJson.ParseConfig(text, ConfigLoader.Registered));
     }
 
     private async Task<(bool Passed, string Said)> AnswerAsync(TaskSettings settings, TaskCase task, string repository, string checkout, string branch, CancellationToken cancellationToken)

@@ -29,5 +29,6 @@ public static class TodaysTools
             provider is null ? null : StepFiles.Serves(provider.Capabilities),
             provider is null
                 ? null
-                : ToolTransport.Carries(provider.Capabilities, ToolTransport.Serves(provider.Capabilities, toolServer)));
+                : ToolTransport.Carries(provider.Capabilities, ToolTransport.Serves(provider.Capabilities, toolServer)),
+            ConfigLoader.Registered);
 }

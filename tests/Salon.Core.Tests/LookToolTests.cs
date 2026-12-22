@@ -11,7 +11,7 @@ public class LookToolTests
         }
         """;
 
-    private static SalonConfig Config(string json = Served) => SalonJson.ParseConfig(json);
+    private static SalonConfig Config(string json = Served) => TestProviders.Parse(json);
 
     private static string Look(string settings) => $$"""{ "tools": { "look": {{settings}} } }""";
 

@@ -145,7 +145,16 @@ public static class SalonJson
 
     public static string Serialize(Workflow workflow) => JsonSerializer.Serialize(workflow, Indented);
 
-    public static SalonConfig ParseConfig(string json)
+    /// <summary>
+    /// The configuration without the registered providers: reading its protected paths throws, and its scopes are checked against
+    /// salon's own paths and the configuration's alone. A program reading a repository's configuration gives the providers.
+    /// </summary>
+    public static SalonConfig ParseConfig(string json) => Parse(json, null);
+
+    /// <summary>The configuration carrying the registered providers, whose harness folders its scopes may not take.</summary>
+    public static SalonConfig ParseConfig(string json, RegisteredProviders registered) => Parse(json, registered);
+
+    private static SalonConfig Parse(string json, RegisteredProviders? registered)
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = In("models", () => Weights(document));
@@ -166,6 +175,11 @@ public static class SalonJson
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
         config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
+        if (registered is not null)
+        {
+            config = config with { Registered = registered };
+        }
+
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw Bad("limit", "limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -294,7 +308,7 @@ public static class SalonJson
 
         In("scopes", () =>
         {
-            CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            CheckScopes(config.Scopes, null, null, registered is null ? [.. Policy.BuiltInProtectedPaths, .. config.ProtectedPaths] : Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             return true;
         });
         In("rights", () => { CheckRights(config.Rights); return true; });

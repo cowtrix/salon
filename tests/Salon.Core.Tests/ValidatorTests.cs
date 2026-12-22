@@ -8,8 +8,8 @@ public class ValidatorTests
     [Fact]
     public void A_valid_workflow_has_no_violations()
     {
-        Assert.Empty(Validator.Validate(Valid()));
-        Assert.Empty(Validator.Validate(WithLoops()));
+        Assert.Empty(TestProviders.Validate(Valid()));
+        Assert.Empty(TestProviders.Validate(WithLoops()));
     }
 
     [Fact]
@@ -23,7 +23,7 @@ public class ValidatorTests
     public void SAL001_does_not_apply_to_a_read_only_author()
     {
         var readOnly = Author() with { WriteScope = [] };
-        Assert.Empty(Validator.Validate(new Workflow { Id = "t", Steps = [readOnly, Gate()] }));
+        Assert.Empty(TestProviders.Validate(new Workflow { Id = "t", Steps = [readOnly, Gate()] }));
     }
 
     [Fact]
@@ -51,6 +51,15 @@ public class ValidatorTests
         Assert.Equal([Validator.ScopeOverlapsProtectedPath], Codes(Validator.Validate(Valid(), ["src/generated/**"])));
     }
 
+    [Theory]
+    [InlineData(".claude/settings.json")]
+    [InlineData(".codex/config.toml")]
+    public void SAL003_the_harness_folder_of_every_registered_provider_is_protected(string scope)
+    {
+        var workflow = new Workflow { Id = "t", Steps = [Author(scope: scope), Check(), Verify(), Gate()] };
+        AssertOnly(Validator.ScopeOverlapsProtectedPath, workflow);
+    }
+
     [Fact]
     public void SAL004_verifier_with_a_write_scope()
     {
@@ -74,8 +83,8 @@ public class ValidatorTests
         var withoutCheck = new Workflow { Id = "t", Steps = [Author(scope: DocsPlans), Verify(), Gate()] };
         var withCheck = new Workflow { Id = "t", Steps = [Author(scope: DocsPlans), Check(), Verify(), Gate()] };
 
-        Assert.Empty(Validator.Validate(withoutCheck));
-        Assert.Empty(Validator.Validate(withCheck));
+        Assert.Empty(TestProviders.Validate(withoutCheck));
+        Assert.Empty(TestProviders.Validate(withCheck));
     }
 
     [Fact]
@@ -93,12 +102,12 @@ public class ValidatorTests
         var code = Author("code-author");
         var verify = Verify(verifies: ["docs-author", "code-author"]);
 
-        var violations = Validator.Validate(new Workflow { Id = "t", Steps = [docs, code, verify, Gate()] });
+        var violations = TestProviders.Validate(new Workflow { Id = "t", Steps = [docs, code, verify, Gate()] });
 
         var only = Assert.Single(violations);
         Assert.Equal(Validator.NoCheckBeforeVerify, only.Code);
         Assert.Contains("code-author", only.Message);
-        Assert.Empty(Validator.Validate(new Workflow { Id = "t", Steps = [docs, code, Check(), verify, Gate()] }));
+        Assert.Empty(TestProviders.Validate(new Workflow { Id = "t", Steps = [docs, code, Check(), verify, Gate()] }));
     }
 
     [Theory]
@@ -200,7 +209,7 @@ public class ValidatorTests
 
     private static void AssertOnly(string code, Workflow workflow)
     {
-        var codes = Codes(Validator.Validate(workflow));
+        var codes = Codes(TestProviders.Validate(workflow));
         Assert.NotEmpty(codes);
         Assert.All(codes, c => Assert.Equal(code, c));
     }
