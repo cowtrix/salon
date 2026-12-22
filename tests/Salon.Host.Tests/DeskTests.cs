@@ -846,6 +846,24 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
+    public async Task A_withdrawn_proposal_cannot_be_approved_or_turned_down_and_starts_nothing()
+    {
+        var (world, id) = await WithOpenProposal();
+        using var _ = world;
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new ProposalWithdrawn { Id = id });
+        var before = world.Log.Count;
+
+        var approved = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
+        var declined = await world.Machine.AnswerAsync(world.NodeId, id, "decline", null);
+
+        Assert.Equal((false, "That is not a proposal that waits on you."), (approved.Done, approved.Message));
+        Assert.False(declined.Done);
+        Assert.Equal(before, world.Log.Count);
+        Assert.Null(Assert.Single(world.State.Proposals).Decided);
+        Assert.Single(world.StandIn.Launches);
+    }
+
+    [Fact]
     public async Task An_answer_to_something_that_is_not_a_desk_is_refused()
     {
         var (world, id) = await WithOpenProposal();

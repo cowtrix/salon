@@ -1238,7 +1238,7 @@ public sealed class Program
             Out.WriteLine(line.Text);
         }
 
-        foreach (var proposal in shown.Proposals.Where(p => p.Asked.Seq > from))
+        foreach (var proposal in shown.Proposals.Where(p => p.Asked.Seq > from && p.Open))
         {
             Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page");
         }

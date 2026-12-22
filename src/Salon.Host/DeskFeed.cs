@@ -954,6 +954,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Asked.Why,
         proposal.Decided switch
         {
+            null when proposal.Withdrawn => ProposalState.Withdrawn,
             null => ProposalState.Open,
             { Approved: true } => ProposalState.Approved,
             _ => ProposalState.Declined,

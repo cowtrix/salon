@@ -8,7 +8,7 @@
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")"
                  BadgeKind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                 BadgeText="@(open ? "Waiting on you" : proposal.State == ProposalState.Approved ? "Approved" : "Declined")"
+                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", _ => "Declined" })"
                  Said="@(proposal.TaskId is { } started ? started : null)">
         <ChildContent>
         <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
