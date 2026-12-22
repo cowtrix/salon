@@ -12,7 +12,7 @@ public sealed class WaitingProposalFollowTests : IDisposable
 {
     private readonly SimulatedDesk _world = new();
     private readonly ListedRepository _listed;
-    private readonly Following _commands;
+    private Following _commands;
 
     public WaitingProposalFollowTests()
     {
@@ -126,6 +126,38 @@ public sealed class WaitingProposalFollowTests : IDisposable
         Assert.True(pauses.Pause(repository, PauseNode.Desk));
         await Server().RunOnceAsync();
         Assert.Equal(["TST-PR-1"], _commands.Started);
+    }
+
+    /// <summary>
+    /// A process test: the start hands over to the stand-in program, which is the one thing the simulated repository
+    /// cannot do inside the test, and the test then does what was asked in process.
+    /// </summary>
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_task_that_merges_starts_the_waiting_proposals_task_once_from_a_commit_that_holds_the_merge()
+    {
+        using var standIn = new StandIn();
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
+        var driver = await ProposeAndApproveWaitingAsync();
+        await driver.DecideAsync("other", approve: true);
+        var server = Server();
+
+        await server.RunOnceAsync();
+        await server.RunOnceAsync();
+
+        Assert.Single(standIn.Launches);
+        var proposal = Assert.Single(_world.State.Proposals);
+        Assert.False(proposal.Waiting);
+        var (_, output) = await standIn.RunAsync(standIn.Launches[^1], _world.Home, _world.Repo.Source);
+        var taskId = SimulatedLaunch.Driven(output);
+        // The stand-in names the task it pretends to have started; the task the test then runs has its own id.
+        var told = Assert.Single(_world.Log.OfType<WaitingProposalStarted>()).TaskId;
+        Assert.Contains(_world.State.Lines, l => l.Text.Contains("started as task", StringComparison.Ordinal) && l.Text.Contains(told, StringComparison.Ordinal));
+        var merged = new EventStore(Path.Combine(_world.Repo.TasksDirectory, "other", "events.jsonl")).ReadAll().OfType<Merged>().Single();
+        var started = new EventStore(Path.Combine(_world.Repo.TasksDirectory, taskId, "events.jsonl")).ReadAll().OfType<TaskStarted>().Single();
+        var repository = _world.Repo.Source.Open(_world.Repo.Root, new("test", "test@localhost"));
+        Assert.True(repository.IsAncestor(merged.Commit, started.BaseCommit));
     }
 
     /// <summary>Counts what the runner asks of the real commands, and forwards it.</summary>
