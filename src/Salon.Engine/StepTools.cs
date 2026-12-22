@@ -609,6 +609,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 text.Append($"  {page.Failure}\n");
             }
 
+            foreach (var focus in page.Focus)
+            {
+                text.Append($"  {focus}\n");
+            }
+
             foreach (var error in page.Errors)
             {
                 text.Append($"  Error on its console: {error.ReplaceLineEndings(" ")}\n");
