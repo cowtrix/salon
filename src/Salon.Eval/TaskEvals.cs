@@ -223,7 +223,7 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
         settings.Fixtures.Make(repository);
     }
 
-    private static (string Text, SalonConfig Config) Configured(TaskSettings settings, string held)
+    internal static (string Text, SalonConfig Config) Configured(TaskSettings settings, string held)
     {
         var json = JsonNode.Parse(held, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
         var models = new JsonObject();
