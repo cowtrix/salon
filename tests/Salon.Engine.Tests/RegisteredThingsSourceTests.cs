@@ -34,7 +34,9 @@ public class RegisteredThingsSourceTests
     /// <summary>The files that may, each with what it may do there and why.</summary>
     private static readonly Dictionary<string, (string[] May, string Why)> Excepted = new()
     {
-        ["Salon.Cli/Composition.cs"] = ([Clock, Provider, Queue, DataFolder], "the command line program's registrations"),
+        ["Salon.Cli/Composition.cs"] = ([Clock, Queue, DataFolder], "the command line program's registrations"),
+        ["Salon.Providers.ClaudeCode/ClaudeCodeRegistration.cs"] = ([Provider], "the adapter's registration, whose factory makes its provider"),
+        ["Salon.Providers.Fake/FakeRegistration.cs"] = ([Provider], "the adapter's registration, whose factory makes its provider"),
         ["Salon.Engine/EngineServices.cs"] = ([Runner], "the engine's registrations, which every program adds"),
         ["Salon.Engine/Factories.cs"] = ([Limit], "the registered factory of spending limits: it makes one from what was registered"),
         ["Salon.Host/HostApp.cs"] = ([Queue, Services], "the server's registrations"),
