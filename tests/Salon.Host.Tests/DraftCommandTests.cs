@@ -43,7 +43,7 @@ public sealed class DraftCommandTests : IDisposable
     private string Node => WorldView.DeskNodeId(_world.Key);
 
     // The program named is not there, so no process is started: a turn asked for is reported as not taken.
-    private MachineCommands Commands() =>
+    private MachineCommands Machine() =>
         new(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
 
@@ -64,7 +64,7 @@ public sealed class DraftCommandTests : IDisposable
     {
         Draft();
 
-        var sent = await Commands().SendDraftAsync(Node, Id, Several);
+        var sent = await Machine().SendDraftAsync(Node, Id, Several);
 
         Assert.True(sent.Done, sent.Message);
         var said = Assert.Single(Heard());
@@ -82,8 +82,8 @@ public sealed class DraftCommandTests : IDisposable
     {
         Draft();
 
-        var first = await Commands().SendDraftAsync(Node, Id, Several);
-        var second = await Commands().SendDraftAsync(Node, Id, Several);
+        var first = await Machine().SendDraftAsync(Node, Id, Several);
+        var second = await Machine().SendDraftAsync(Node, Id, Several);
 
         Assert.True(first.Done, first.Message);
         Assert.False(second.Done);
@@ -97,8 +97,8 @@ public sealed class DraftCommandTests : IDisposable
         Draft("TST-DR-2");
         Draft("TST-DR-3", checkout: "elsewhere");
 
-        Assert.False((await Commands().SendDraftAsync(Node, Id, Several)).Done);
-        Assert.False((await Commands().SendDraftAsync(Node, "TST-DR-3", Several)).Done);
+        Assert.False((await Machine().SendDraftAsync(Node, Id, Several)).Done);
+        Assert.False((await Machine().SendDraftAsync(Node, "TST-DR-3", Several)).Done);
 
         Assert.False(File.Exists(Path.Combine(Specialist.Directory, ConversationHost.LogFile)));
     }
@@ -110,7 +110,7 @@ public sealed class DraftCommandTests : IDisposable
         _host.SayDrafted(Specialist, Several, new DraftActs.Send(DraftActs.RecipientSubject(Name), Id, false));
         _host.Record(Desk, new DraftClaimed { Id = Id, Holder = GateSources.CheckoutOf(_world.Repo.Root), Text = Several, Process = int.MaxValue });
 
-        var again = await Commands().SendDraftAsync(Node, Id, Several);
+        var again = await Machine().SendDraftAsync(Node, Id, Several);
 
         Assert.False(again.Done);
         Assert.Equal(Several, Held().Sent!.Text);
@@ -123,7 +123,7 @@ public sealed class DraftCommandTests : IDisposable
         Draft();
         _host.Record(Desk, new DraftClaimed { Id = Id, Holder = GateSources.CheckoutOf(_world.Repo.Root), Text = Several, Process = int.MaxValue });
 
-        var again = await Commands().SendDraftAsync(Node, Id, Several);
+        var again = await Machine().SendDraftAsync(Node, Id, Several);
 
         Assert.True(again.Done, again.Message);
         Assert.Equal(Several, Assert.Single(Heard()).Text);
@@ -135,10 +135,10 @@ public sealed class DraftCommandTests : IDisposable
     {
         Draft();
 
-        Assert.True((await Commands().DismissDraftAsync(Node, Id)).Done);
+        Assert.True((await Machine().DismissDraftAsync(Node, Id)).Done);
 
-        Assert.False((await Commands().SendDraftAsync(Node, Id, Several)).Done);
-        Assert.False((await Commands().DismissDraftAsync(Node, Id)).Done);
+        Assert.False((await Machine().SendDraftAsync(Node, Id, Several)).Done);
+        Assert.False((await Machine().DismissDraftAsync(Node, Id)).Done);
         Assert.False(File.Exists(Path.Combine(Specialist.Directory, ConversationHost.LogFile)));
     }
 
@@ -147,13 +147,13 @@ public sealed class DraftCommandTests : IDisposable
     {
         Draft(text: "Original.");
 
-        Assert.False((await Commands().ReturnDraftAsync(Node, Id, "Original.")).Done);
-        Assert.True((await Commands().ReturnDraftAsync(Node, Id, Several)).Done);
+        Assert.False((await Machine().ReturnDraftAsync(Node, Id, "Original.")).Done);
+        Assert.True((await Machine().ReturnDraftAsync(Node, Id, Several)).Done);
         Assert.True(Held().Sendable);
         Assert.Contains(Id, Assert.Single(ConversationHost.Read(_world.Folder).Pending).Text);
 
-        Assert.True((await Commands().SendDraftAsync(Node, Id, Several)).Done);
+        Assert.True((await Machine().SendDraftAsync(Node, Id, Several)).Done);
 
-        Assert.False((await Commands().ReturnDraftAsync(Node, Id, "Again.")).Done);
+        Assert.False((await Machine().ReturnDraftAsync(Node, Id, "Again.")).Done);
     }
 }
