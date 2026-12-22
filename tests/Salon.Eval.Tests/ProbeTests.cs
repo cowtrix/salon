@@ -76,11 +76,15 @@ public class ProbeTests
     [Fact]
     public async Task A_probe_whose_own_config_names_no_provider_runs_on_the_eval_provider()
     {
-        var withConfig = Desk.Replace("\"expect\"", "\"config\": { \"protectedPaths\": [\"docs/**\"] }, \"expect\"");
+        // The levels in `models` serve the provider the config names, and no one where it names none.
+        var withConfig = Desk.Replace("\"expect\"", "\"config\": { \"models\": { \"strong\": \"model-x\" } }, \"expect\"");
+        using var cases = Cases(("one", withConfig));
+        var provider = new FakeProvider(Said(10, "list_tasks"));
 
-        var result = await One(withConfig, Said(10, "list_tasks"));
+        var (results, _) = await Run(Settings(cases, provider));
 
-        Assert.Equal(EvalOutcome.Pass, result.Outcome);
+        Assert.Equal(EvalOutcome.Pass, Assert.Single(results).Outcome);
+        Assert.Contains("`strong` (model-x)", Assert.Single(provider.Turns).Message);
     }
 
     [Theory]

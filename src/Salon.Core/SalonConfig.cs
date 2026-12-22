@@ -156,7 +156,7 @@ public sealed record SalonConfig
 
     /// <summary>
     /// The provider of a task that is started without one being named, as from the page, and of the Desk, owners and Specialists.
-    /// Null where the document names none: nothing then runs on a provider by default, and <see cref="NoProviderRefusal"/> says so.
+      /// Null where the document names none: nothing then runs on a provider by default, and <see cref="NoProviderRefusal"/> says so.
     /// </summary>
     public string? Provider { get; init; }
 
