@@ -323,6 +323,7 @@ public sealed class DeskRoom
     {
         var prefix = Addresses.PrefixFor((config ?? ConfigLoader.Load(main)).Prefix, Path.GetFileName(main));
         var proposed = state.Proposals.Select(p => p.Asked.Id).Concat(state.Forks.Select(f => f.Put.Id)).Concat(state.Drafts.Select(d => d.Made.Id))
+            .Concat(state.Forks.SelectMany(f => f.Put.Options.Select(o => o.Draft?.Id).OfType<string>()))
             .Select(id => Addresses.Parse(id))
             .OfType<Address>()
             .Where(a => a.Prefix == prefix && a.Kind == Addresses.Proposal)
@@ -1033,10 +1034,29 @@ public sealed class DeskRoom
             static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
             (fork, why, stake) = (Clean(fork), Clean(why), Clean(stake));
             var lifted = Clean(elevated).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
-            var (taken, refusal) = Questions.Fork(fork, options, lifted, why, stake);
+            var (taken, refusal) = Questions.Fork(fork, options, lifted, why, stake, mayDraft: true);
             if (taken is null)
             {
                 return Refused(refusal!);
+            }
+
+            // Each draft is checked as draft_act checks it, and its subject taken now: the option does not refresh it.
+            var checkedOptions = new List<(ForkOption Option, OptionDraft? Draft)>();
+            foreach (var option in taken)
+            {
+                if (option.Draft is not { } offered)
+                {
+                    checkedOptions.Add((option, null));
+                    continue;
+                }
+
+                var (draft, unfit) = CheckDraft(offered.Act.Trim(), offered.Target.Trim(), offered.Text);
+                if (draft is null)
+                {
+                    return Refused($"The draft of option {option.Id} is refused. {unfit}");
+                }
+
+                checkedOptions.Add((option, draft));
             }
 
             string id;
@@ -1045,6 +1065,14 @@ public sealed class DeskRoom
             {
                 (var minted, uncommitted) = MintProposalAddress();
                 id = minted.ToString();
+                // The catalogue keeps what it minted, so each address is above the ones before it, though the log holds none yet.
+                var withIds = new List<ForkOption>();
+                foreach (var (option, draft) in checkedOptions)
+                {
+                    withIds.Add(draft is null ? option : option with { Draft = draft with { Id = MintProposalAddress().Address.ToString() } });
+                }
+
+                taken = withIds;
             }
             catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -1055,11 +1083,15 @@ public sealed class DeskRoom
             return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
-        private ToolCallResult DraftAct(string act, string target, string text)
+        /// <summary>
+        /// Every refusal of a draft, for <see cref="DraftAct"/> and for an option of a fork alike: the draft with the target as the fold
+        /// holds it, the text cleaned and the subject taken now; or why it is refused.
+        /// </summary>
+        private (OptionDraft? Draft, string? Refusal) CheckDraft(string act, string target, string text)
         {
             if (!DraftActs.Acts.Contains(act))
             {
-                return Refused(act is "decline" or "revert"
+                return (null, act is "decline" or "revert"
                     ? $"You may not draft a {act}: the user decides it without your words."
                     : $"'{Desk.Brief(act)}' is not an act you may draft. The acts are {string.Join(", ", DraftActs.Acts)}.");
             }
@@ -1067,21 +1099,19 @@ public sealed class DeskRoom
             text = text.ReplaceLineEndings("\n").Trim();
             if (text.Length == 0)
             {
-                return Refused("Give the words of the draft: an empty text cannot be sent.");
+                return (null, "Give the words of the draft: an empty text cannot be sent.");
             }
 
             if (text.Length > DraftActs.TextLimit)
             {
-                return Refused($"The text is {text.Length} characters, and may be at most {DraftActs.TextLimit}.");
+                return (null, $"The text is {text.Length} characters, and may be at most {DraftActs.TextLimit}.");
             }
 
             if (target.Length == 0)
             {
-                return Refused("Give `target` the task, the plan or the Specialist.");
+                return (null, "Give `target` the task, the plan or the Specialist.");
             }
 
-            string id;
-            string? uncommitted;
             try
             {
                 var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
@@ -1089,7 +1119,7 @@ public sealed class DeskRoom
                 var address = Addresses.Parse(target);
                 if (address is { } named && named.Prefix != prefix)
                 {
-                    return Refused($"'{Desk.Brief(target)}' is not in this repository, whose addresses begin {prefix}. You may draft only for this repository.");
+                    return (null, $"'{Desk.Brief(target)}' is not in this repository, whose addresses begin {prefix}. You may draft only for this repository.");
                 }
 
                 var (subject, why) = act switch
@@ -1101,7 +1131,7 @@ public sealed class DeskRoom
                 };
                 if (subject is null)
                 {
-                    return Refused(why!);
+                    return (null, why!);
                 }
 
                 if (act is DraftActs.SendBack or DraftActs.Retry)
@@ -1111,15 +1141,36 @@ public sealed class DeskRoom
                     target = taskId is null ? target : room._archive.AddressOf(taskId)?.ToString() ?? target;
                 }
 
+                return (new OptionDraft(act, target, text) { Subject = subject, Checkout = GateSources.CheckoutOf(room._archive.Root) }, null);
+            }
+            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return (null, $"The draft could not be recorded: {e.Message}");
+            }
+        }
+
+        private ToolCallResult DraftAct(string act, string target, string text)
+        {
+            var (draft, refusal) = CheckDraft(act, target, text);
+            if (draft is null)
+            {
+                return Refused(refusal!);
+            }
+
+            string id;
+            string? uncommitted;
+            try
+            {
                 (var minted, uncommitted) = MintProposalAddress();
                 id = minted.ToString();
-                host.Record(room.Settings, new DraftMade { Id = id, Act = act, Target = target, Subject = subject, Text = text, Checkout = GateSources.CheckoutOf(room._archive.Root) });
+                host.Record(room.Settings, new DraftMade { Id = id, Act = draft.Act, Target = draft.Target, Subject = draft.Subject, Text = draft.Text, Checkout = draft.Checkout });
             }
             catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
                 return Refused($"The draft could not be recorded: {e.Message}");
             }
 
+            (act, target) = (draft.Act, draft.Target);
             return new ToolCallResult($"Recorded as draft {id}. The user reads it, may edit it, and sends it; nothing is sent until they do. A new draft for {target} and {act} replaces it.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 

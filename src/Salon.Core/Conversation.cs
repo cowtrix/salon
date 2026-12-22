@@ -635,15 +635,16 @@ public sealed record ConversationState
             TurnCompressed => this with { Compressions = Compressions + 1, Shortened = true, SessionTokens = 0 },
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null) { Checkout = SessionCheckout }) },
             ForkPut x => this with { Forks = Forks.Add(new Fork(x, null) { Checkout = SessionCheckout }) },
-            DraftMade x => this with
-            {
-                Drafts = Drafts
-                    .Select(d => d.Current && d.Made.Target == x.Target && d.Made.Act == x.Act ? d with { Replaced = true } : d)
-                    .Append(new Draft(x))
-                    .ToImmutableList(),
-            },
+            DraftMade x => this with { Drafts = Drafted(x) },
+            // The option's draft goes live with the answer, with the subject and checkout it took when the fork was put.
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
-                this with { Forks = Forks.SetItem(at, Forks[at] with { Answer = x }) },
+                this with
+                {
+                    Forks = Forks.SetItem(at, Forks[at] with { Answer = x }),
+                    Drafts = Forks[at].Put.Options.FirstOrDefault(o => o.Id == x.Option)?.Draft is { } offered
+                        ? Drafted(new DraftMade { Seq = x.Seq, At = x.At, Id = offered.Id, Act = offered.Act, Target = offered.Target, Subject = offered.Subject, Text = offered.Text, Checkout = offered.Checkout })
+                        : Drafts,
+                },
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
@@ -672,6 +673,12 @@ public sealed record ConversationState
 
         return next with { LastSeq = e.Seq };
     }
+
+    /// <summary>The drafts with <paramref name="made"/> added, and a live draft for the same target and act replaced.</summary>
+    private ImmutableList<Draft> Drafted(DraftMade made) => Drafts
+        .Select(d => d.Current && d.Made.Target == made.Target && d.Made.Act == made.Act ? d with { Replaced = true } : d)
+        .Append(new Draft(made))
+        .ToImmutableList();
 
     /// <summary>The checkout of the proposal or fork of that id; null where it has none, or there is no such one.</summary>
     private string? CheckoutOf(string? id) => id is null

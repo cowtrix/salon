@@ -3,7 +3,23 @@ using System.Text.Json;
 namespace Salon.Core;
 
 /// <summary>One of the ways a fork may be taken, by its letter: what it leads to and what it costs to undo.</summary>
-public sealed record ForkOption(string Id, string Label, string LeadsTo, string CostToUndo);
+public sealed record ForkOption(string Id, string Label, string LeadsTo, string CostToUndo)
+{
+    /// <summary>A draft the Desk wrote for the option. It is live only once the person takes the option; null for none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OptionDraft? Draft { get; init; }
+}
+
+/// <summary>
+/// The draft of an option of a Desk's fork: what <see cref="DraftMade"/> holds, with the subject and checkout taken when the fork was put.
+/// <see cref="Id"/>, <see cref="Subject"/> and <see cref="Checkout"/> are set by the engine once the draft is checked.
+/// </summary>
+public sealed record OptionDraft(string Act, string Target, string Text)
+{
+    public string Id { get; init; } = "";
+    public string Subject { get; init; } = "";
+    public string Checkout { get; init; } = "";
+}
 
 /// <summary>A question put, with the person's replies to it and their withdrawal of it, if they withdrew it.</summary>
 public sealed record QuestionThread(QuestionPut Put, IReadOnlyList<QuestionReplied> Replies, QuestionWithdrawn? Withdrawn)
@@ -55,7 +71,7 @@ public static class Questions
     /// The options of a fork, given as a JSON array of objects with <c>label</c>, <c>leadsTo</c> and <c>costToUndo</c>,
     /// lettered a, b and on; or why they and the rest of the fork are not taken.
     /// </summary>
-    public static (IReadOnlyList<ForkOption>? Options, string? Refusal) Fork(string fork, string options, string? elevated, string why, string stake)
+    public static (IReadOnlyList<ForkOption>? Options, string? Refusal) Fork(string fork, string options, string? elevated, string why, string stake, bool mayDraft = false)
     {
         if (fork.Length == 0)
         {
@@ -74,6 +90,11 @@ public static class Questions
 
         foreach (var o in parsed)
         {
+            if (o.Draft is not null && !mayDraft)
+            {
+                return (null, $"Option {o.Id} carries a draft. Only the Desk's fork may; give the option no draft.");
+            }
+
             if (o.Label.Length == 0 || o.LeadsTo.Length == 0 || o.CostToUndo.Length == 0)
             {
                 return (null, $"Option {o.Id} needs a label, what it leads to and what it costs to undo.");
@@ -207,7 +228,11 @@ public static class Questions
                     return null;
                 }
 
-                parsed.Add(new ForkOption(((char)('a' + parsed.Count)).ToString(), Text(item, "label"), Text(item, "leadsTo"), Text(item, "costToUndo")));
+                // A draft that is not an object is kept empty, so that the checks of its act refuse it.
+                var draft = item.TryGetProperty("draft", out var given) && given.ValueKind != JsonValueKind.Null
+                    ? given.ValueKind == JsonValueKind.Object ? new OptionDraft(Text(given, "act"), Text(given, "target"), Text(given, "text")) : new OptionDraft("", "", "")
+                    : null;
+                parsed.Add(new ForkOption(((char)('a' + parsed.Count)).ToString(), Text(item, "label"), Text(item, "leadsTo"), Text(item, "costToUndo")) { Draft = draft });
             }
 
             return parsed;

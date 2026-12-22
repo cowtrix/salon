@@ -149,6 +149,13 @@ note at a plan's gate and to an owner. A text of several lines is allowed.
 A new draft for the same target and act replaces the earlier one. The conversation's log keeps
 both, and the earlier shows as replaced.
 
+An option of the Desk's fork put with `choose` may carry a draft: an act, a target and a text,
+refused for every reason above. A Specialist's or a planning task's option that carries one is
+refused. The draft takes its subject when the fork is put, and is not live while the fork is
+open. It opens, with the subject it took, only when the person takes that option on the page,
+and replaces a live draft for the same target and act. An answer in words alone, or another
+option, opens none.
+
 A draft is told only to the checkout it was made in, as a proposal is. Another checkout that
 holds the repository's key, and a key whose holder cannot be established, is told of no draft.
 A log written before drafts reads as it did.

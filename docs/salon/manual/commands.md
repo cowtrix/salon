@@ -2,7 +2,7 @@
 
 What salon's command does, by what it acts on. What each term means is in `docs/salon/concepts/`.
 
-Where a person answers what an agent asks is the command bar's chat: a plan's choice in its owner's conversation, a planning task's question in the task's, a Desk's fork (put with its `choose` tool) in the Desk's. `salon answer` and `salon plan answer` below are the terminal's way and change the same record. A fork's answer gives the Desk a turn, which is told it.
+Where a person answers what an agent asks is the command bar's chat: a plan's choice in its owner's conversation, a planning task's question in the task's, a Desk's fork (put with its `choose` tool) in the Desk's. `salon answer` and `salon plan answer` below are the terminal's way for the others and change the same record. Neither answers a Desk's fork, which is answered on the page only. An option of a Desk's fork may open a draft. A fork's answer gives the Desk a turn, which is told it.
 
 ## Tasks
 
