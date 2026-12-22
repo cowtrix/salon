@@ -627,11 +627,7 @@ public sealed class DeskRoom
                 Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-<<<<<<< b66fc17b686a18002b1e5f54301c53741a37d383
-                SpecialistListening.Tool or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
-=======
-                SpecialistListening.Tool or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
->>>>>>> 6b3cf5a84d7027aade15bceefa3ce92b1cd94ca0
+                SpecialistListening.Tool or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 

@@ -432,11 +432,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-<<<<<<< b66fc17b686a18002b1e5f54301c53741a37d383
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
-=======
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
->>>>>>> 6b3cf5a84d7027aade15bceefa3ce92b1cd94ca0
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;

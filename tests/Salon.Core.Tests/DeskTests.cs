@@ -122,11 +122,7 @@ public class DeskStandingTests
     public void The_desk_has_exactly_its_tools_and_none_starts_a_task_by_itself()
     {
         // The Desk's agent calls these by name, and one more here is one more thing it may do.
-<<<<<<< b66fc17b686a18002b1e5f54301c53741a37d383
-        Assert.Equal(["list_tasks", "task_status", "step_evidence", "task_changes", "list_friction", "propose_task", "choose", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget", "plan_changes", "draft_act", "listeners", "send_report", "post", "read_board", "withdraw_post"], Desk.Tools);
-=======
-        Assert.Equal(["list_tasks", "task_status", "step_evidence", "task_changes", "list_friction", "propose_task", "withdraw_proposal", "choose", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget", "plan_changes", "listeners", "send_report", "post", "read_board", "withdraw_post"], Desk.Tools);
->>>>>>> 6b3cf5a84d7027aade15bceefa3ce92b1cd94ca0
+        Assert.Equal(["list_tasks", "task_status", "step_evidence", "task_changes", "list_friction", "propose_task", "withdraw_proposal", "choose", "hand_over", "note", "repository_state", "pass_up", "add_plan_budget", "plan_changes", "draft_act", "listeners", "send_report", "post", "read_board", "withdraw_post"], Desk.Tools);
         Assert.DoesNotContain(Desk.Tools, t => t.Contains("start", StringComparison.Ordinal));
     }
 
