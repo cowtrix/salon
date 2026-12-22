@@ -310,6 +310,54 @@ internal sealed class BrowserTab : IAsyncDisposable
         }
         """;
 
+    // The element with focus, through iframes and open shadow roots; null where it is the body.
+    private const string Focused = """
+        (() => {
+            let e = document.activeElement;
+            for (;;) {
+                let inner = null;
+                if (e?.shadowRoot) {
+                    inner = e.shadowRoot.activeElement;
+                } else if (e?.localName === 'iframe' || e?.localName === 'frame') {
+                    try { inner = e.contentDocument?.activeElement; } catch { }
+                }
+                if (!inner || inner === inner.ownerDocument.body || inner === inner.ownerDocument.documentElement) {
+                    break;
+                }
+                e = inner;
+            }
+            return !e || e === e.ownerDocument.body || e === e.ownerDocument.documentElement ? null : e;
+        })()
+        """;
+
+    // Tells the focused element's tag, and where it is: from its nearest ancestor with an id, or from the top of its tree.
+    private const string Whereabouts = """
+        function () {
+            const segments = [];
+            let n = this;
+            for (; n && n.nodeType === 1; n = n.parentElement) {
+                if (n.id) {
+                    segments.push('#' + n.id);
+                    break;
+                }
+                if (n.localName === 'body' || n.localName === 'html') {
+                    segments.push(n.localName);
+                    break;
+                }
+                const same = n.parentElement ? [...n.parentElement.children].filter(c => c.localName === n.localName) : [n];
+                segments.push(same.length > 1 ? `${n.localName}:nth-of-type(${same.indexOf(n) + 1})` : n.localName);
+            }
+            let within = '';
+            const root = this.getRootNode();
+            if (root.host) {
+                within = `, in the shadow root of <${root.host.localName}>`;
+            } else if (this.ownerDocument.defaultView?.frameElement) {
+                within = ', in an iframe';
+            }
+            return { tag: this.localName, path: segments.reverse().join(' > '), within };
+        }
+        """;
+
     private static readonly Dictionary<string, (string Key, string Code, int Number, string? Text)> NamedKeys = new(StringComparer.Ordinal)
     {
         ["Enter"] = ("Enter", "Enter", 13, "\r"),
@@ -564,6 +612,37 @@ internal sealed class BrowserTab : IAsyncDisposable
 
         // With Alt, Control or Meta held, a key writes nothing.
         await KeyAsync(pressed.Key, pressed.Code, pressed.Number, (held & 7) != 0 ? null : pressed.Text, held);
+    }
+
+    /// <summary>
+    /// What holds focus, as a person would find it: its role and accessible name as the browser's accessibility tree gives them,
+    /// its tag, and where it is. Focus is followed into iframes of the page's own origin and open shadow roots.
+    /// </summary>
+    public async Task<string> FocusAsync()
+    {
+        var held = (await SendAsync("Runtime.evaluate", new JsonObject { ["expression"] = Focused, ["returnByValue"] = false }))?["result"];
+        if (held?["objectId"]?.GetValue<string>() is not { } element)
+        {
+            return "nothing is focused: focus is on the page's body.";
+        }
+
+        var where = (await SendAsync("Runtime.callFunctionOn", new JsonObject { ["objectId"] = element, ["functionDeclaration"] = Whereabouts, ["returnByValue"] = true }))
+            ?["result"]?["value"] ?? throw new InvalidOperationException("What holds focus could not be looked at.");
+        string? role = null, name = null;
+        try
+        {
+            var node = (await SendAsync("Accessibility.getPartialAXTree", new JsonObject { ["objectId"] = element, ["fetchRelatives"] = false }))?["nodes"]?[0];
+            role = node?["role"]?["value"]?.ToString();
+            name = node?["name"]?["value"]?.ToString();
+        }
+        catch (InvalidOperationException)
+        {
+            // The tag and place still say what it is.
+        }
+
+        var called = string.IsNullOrEmpty(name) ? "" : $" \"{name}\"";
+        var its = string.IsNullOrEmpty(role) ? "an element" : role;
+        return $"{its}{called} (<{where["tag"]}>, {where["path"]}{where["within"]}).";
     }
 
     /// <summary>Turns the wheel over the target, in pixels.</summary>

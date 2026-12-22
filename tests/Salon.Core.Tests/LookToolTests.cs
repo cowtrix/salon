@@ -98,7 +98,8 @@ public class LookToolTests
         var request = Stepping("""
             [{"do":"click","name":"Pin","role":"button"},{"do":"hover","css":"#a"},{"do":"type","text":"hi"},
              {"do":"type","text":"","name":"Words"},{"do":"press","key":"Shift+Tab"},{"do":"wheel","css":"#a","by":[0,-120.5]},
-             {"do":"drag","name":"Pin","by":[30,4]},{"do":"wait","ms":10000},{"do":"picture"}]
+             {"do":"drag","name":"Pin","by":[30,4]},{"do":"wait","ms":10000},{"do":"picture"},
+             {"do":"press","key":"Tab","times":1},{"do":"press","key":"Tab","times":100},{"do":"focus"}]
             """, "/a", "/b").Request!;
 
         Assert.Equal(["/a", "/b"], request.Paths);
@@ -113,6 +114,9 @@ public class LookToolTests
                 new LookStep("drag") { Target = new LookTarget("Pin", null, null), By = (30, 4) },
                 new LookStep("wait") { Ms = 10000 },
                 new LookStep("picture"),
+                new LookStep("press") { Key = "Tab" },
+                new LookStep("press") { Key = "Tab", Times = 100 },
+                new LookStep("focus"),
             ],
             request.Steps);
     }
@@ -156,6 +160,12 @@ public class LookToolTests
     [InlineData("""[{"do":"wait","ms":10001}]""", "from 1 to 10000")]
     [InlineData("""[{"do":"wait","ms":1.5}]""", "from 1 to 10000")]
     [InlineData("""[{"do":"picture","name":"a"}]""", "`picture` takes no `name`")]
+    [InlineData("""[{"do":"press","key":"Tab","times":0}]""", "`times` is a whole number from 1 to 100")]
+    [InlineData("""[{"do":"press","key":"Tab","times":101}]""", "`times` is a whole number from 1 to 100")]
+    [InlineData("""[{"do":"press","key":"Tab","times":2.5}]""", "`times` is a whole number from 1 to 100")]
+    [InlineData("""[{"do":"press","key":"Tab","times":"3"}]""", "`times` is a whole number from 1 to 100")]
+    [InlineData("""[{"do":"click","name":"a","times":2}]""", "`click` takes no `times`")]
+    [InlineData("""[{"do":"focus","name":"a"}]""", "`focus` takes no `name`")]
     public void Steps_that_are_not_well_made_are_refused_with_the_reason(string steps, string reason)
     {
         var plan = Stepping(steps);

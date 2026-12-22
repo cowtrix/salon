@@ -16,6 +16,7 @@ public sealed record LookStep(string Do)
     public const string Drag = "drag";
     public const string Wait = "wait";
     public const string Picture = "picture";
+    public const string Focus = "focus";
 
     /// <summary>Null for a step that takes none, and for typing into what has the focus.</summary>
     public LookTarget? Target { get; init; }
@@ -28,13 +29,16 @@ public sealed record LookStep(string Do)
     public (double X, double Y) By { get; init; }
 
     public int Ms { get; init; }
+
+    /// <summary>How many times a key is pressed, one stroke after another.</summary>
+    public int Times { get; init; } = 1;
 }
 
 /// <summary>Reads the steps of a call to <c>look</c> from the JSON they are given as.</summary>
 internal static class LookSteps
 {
     private static readonly string[] Actions =
-        [LookStep.Click, LookStep.Hover, LookStep.Type, LookStep.Press, LookStep.Wheel, LookStep.Drag, LookStep.Wait, LookStep.Picture];
+        [LookStep.Click, LookStep.Hover, LookStep.Type, LookStep.Press, LookStep.Wheel, LookStep.Drag, LookStep.Wait, LookStep.Picture, LookStep.Focus];
 
     private sealed class Refused(string reason) : Exception(reason);
 
@@ -117,6 +121,13 @@ internal static class LookSteps
                 break;
             case LookStep.Press:
                 step = step with { Key = Words(Needed("key"), "key") };
+                if (fields.Remove("times", out var times))
+                {
+                    step = times.ValueKind == JsonValueKind.Number && times.TryGetInt32(out var presses) && presses is >= 1 and <= ToolCommands.MostPresses
+                        ? step with { Times = presses }
+                        : throw new Refused($"`times` is a whole number from 1 to {ToolCommands.MostPresses}.");
+                }
+
                 break;
             case LookStep.Wheel or LookStep.Drag:
                 step = step with { Target = Target(fields, action) ?? throw NoTarget(action), By = Distance(Needed("by")) };

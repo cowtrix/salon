@@ -45,6 +45,12 @@ public sealed class PageLookerTests : IDisposable
         </body></html>
         """;
 
+    private const string Buttons = """
+        <!doctype html><html><head><title>b</title></head><body>
+          <script>for (let i = 1; i <= 40; i++) { document.body.append(Object.assign(document.createElement('button'), { textContent: 'Button ' + i })); }</script>
+        </body></html>
+        """;
+
     private static readonly Salon.SourceControl.Simulated.SimulatedSourceControl Source = new();
     private readonly string _folder = Directory.CreateTempSubdirectory("salon-looker-").FullName;
     private readonly HttpListener _listener = new();
@@ -76,7 +82,7 @@ public sealed class PageLookerTests : IDisposable
             while (true)
             {
                 var context = await _listener.GetContextAsync();
-                var body = Encoding.UTF8.GetBytes(context.Request.Url?.AbsolutePath == "/act" ? Acted : Page);
+                var body = Encoding.UTF8.GetBytes(context.Request.Url?.AbsolutePath switch { "/act" => Acted, "/buttons" => Buttons, _ => Page });
                 context.Response.ContentType = "text/html; charset=utf-8";
                 await context.Response.OutputStream.WriteAsync(body);
                 context.Response.Close();
@@ -212,6 +218,23 @@ public sealed class PageLookerTests : IDisposable
         Assert.NotEqual(pictures[0], pictures[1]);
         Assert.NotEqual(pictures[1], pictures[2]);
         Assert.All(result.Pages, p => Assert.Equal("clicked typed:hi entered hovered wheeled dragged", p.Title));
+    }
+
+    [Fact]
+    public async Task Tab_pressed_many_times_in_one_step_leaves_focus_on_the_button_that_many_along_and_the_answer_says_which()
+    {
+        var request = Stepping(
+            """[{"do":"focus"},{"do":"press","key":"Tab","times":3},{"do":"focus"},{"do":"press","key":"Tab","times":27},{"do":"press","key":"Shift+Tab"}]""",
+            "/buttons");
+
+        var result = await new PageLooker(Source, () => _port).LookAsync(request, CancellationToken.None);
+
+        var page = Assert.Single(result.Pages);
+        Assert.Null(page.Undone);
+        Assert.Equal(3, page.Focus.Count);
+        Assert.Equal("Focus at step 1: nothing is focused: focus is on the page's body.", page.Focus[0]);
+        Assert.StartsWith("Focus at step 3: button \"Button 3\" (<button>, ", page.Focus[1], StringComparison.Ordinal);
+        Assert.StartsWith("Focus at the end: button \"Button 29\" (<button>, body > button:nth-of-type(29)", page.Focus[2], StringComparison.Ordinal);
     }
 
     [Fact]

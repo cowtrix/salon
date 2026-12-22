@@ -111,6 +111,7 @@ public static class ToolCommands
     public const int MostSteps = 20;
     public const int MostPictures = 12;
     public const int LongestWait = 10000;
+    public const int MostPresses = 100;
 
     /// <summary>Opens the string that carries the steps of a call to <c>look</c>, as JSON, after its paths. No path begins so.</summary>
     public const string StepsPrefix = "steps:";
