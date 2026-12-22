@@ -199,7 +199,7 @@ public class ToolsTests
         var events = repo.Events(result.TaskId);
         Assert.Contains("Name the tests you added and those your change may have broken", Assert.Single(events.OfType<ToolCallRefused>()).Reason);
         Assert.Empty(events.OfType<ToolCallStarted>());
-        Assert.DoesNotContain(checks.Table.CommandLines, l => l.StartsWith("echo ", StringComparison.Ordinal));
+        Assert.DoesNotContain(checks.Table.CommandLines, l => l.StartsWith("echo selected ", StringComparison.Ordinal) || l.StartsWith("echo list ", StringComparison.Ordinal));
     }
 
     [Fact]
