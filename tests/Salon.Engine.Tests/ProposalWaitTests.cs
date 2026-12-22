@@ -211,6 +211,9 @@ public class ProposalWaitTests
     public void A_step_a_gate_carries_is_not_done_until_that_gate_lands()
     {
         using var repo = WithPlan(approved: true);
+        var log = new PlanLog(repo.Root, Plan);
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "t", Address = "TST-TK-1", Steps = ["a"] });
+        log.Append(TimeProvider.System, _ => new TaskMerged { TaskId = "t", Commit = repo.Head() });
 
         Assert.Equal(AwaitedStanding.NotDone, Of(repo, "TST-PL-1a").Standing);
         Assert.Equal(AwaitedStanding.NotDone, Of(repo, "TST-PL-1b").Standing);
