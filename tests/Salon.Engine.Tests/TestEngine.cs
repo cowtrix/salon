@@ -49,6 +49,9 @@ internal static partial class TestEngine
 
     public static RetryWaits RetryWaits(string repositoryRoot, ISourceControl sourceControl) => Of<RetryWaitsFactory>(sourceControl).For(repositoryRoot);
 
+    public static ProposalWaits ProposalWaits(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl) =>
+        Of<ProposalWaitsFactory>(sourceControl).For(dataFolder, repository, repositoryRoot);
+
     public static LimitResets LimitResets(string repositoryRoot, ISourceControl sourceControl) => Of<LimitResetsFactory>(sourceControl).For(repositoryRoot);
 
     public static SpendingLimit Spending(string folder, string? dataFolder, ISourceControl sourceControl) =>

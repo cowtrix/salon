@@ -105,6 +105,11 @@ public sealed class RetryWaitsFactory(TaskArchiveFactory archives)
     public RetryWaits For(string repositoryRoot) => new(repositoryRoot, archives);
 }
 
+public sealed class ProposalWaitsFactory(TaskArchiveFactory archives)
+{
+    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => new(dataFolder, repository, repositoryRoot, archives);
+}
+
 public sealed class LimitResetsFactory(TaskArchiveFactory archives)
 {
     public LimitResets For(string repositoryRoot) => new(repositoryRoot, archives);
