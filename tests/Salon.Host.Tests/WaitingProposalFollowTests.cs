@@ -183,4 +183,27 @@ public sealed class WaitingProposalFollowTests : IDisposable
         var repository = _world.Repo.Source.Open(_world.Repo.Root, new("test", "test@localhost"));
         Assert.True(repository.IsAncestor(merged.Commit, started.BaseCommit));
     }
+
+    /// <summary>
+    /// A process test: the start hands over to the stand-in program, as in the test above. The awaited task is still
+    /// at its gate and its wait is held, and the person starts the proposal now.
+    /// </summary>
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_held_proposal_started_now_makes_its_task_and_records_that_it_started_anyway()
+    {
+        using var standIn = new StandIn();
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
+        await ProposeAndApproveWaitingAsync();
+        new ConversationHost(provider: null, TimeProvider.System).Record(Desk, new ProposalHeld { Id = "TST-PR-1", Awaited = "TST-TK-1", Why = "It was declined." });
+
+        var outcome = await _commands.Inner.AnswerAsync(WorldView.DeskNodeId(_world.Key), "TST-PR-1", Widgets.StartNow, null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Single(standIn.Launches);
+        Assert.True(Assert.Single(_world.Log.OfType<WaitingProposalStarted>()).Anyway);
+        Assert.False(Assert.Single(_world.State.Proposals).Waiting);
+        Assert.Contains(_world.State.Lines, l => l.Text.Contains("started proposal TST-PR-1 now", StringComparison.Ordinal));
+    }
 }
