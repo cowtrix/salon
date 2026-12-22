@@ -332,23 +332,34 @@ public class DeskWithdrawalTests
     }
 
     [Fact]
-    public async Task A_withdrawal_arriving_while_an_approval_starts_the_task_waits_and_is_then_refused()
+    public async Task A_proposal_whose_task_is_starting_is_not_withdrawn_and_is_again_once_the_start_is_given_up()
     {
         using var desk = new DeskFixture();
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
-        var gate = ProposalAnswers.Gate(desk.Room.Settings.Directory);
-        await gate.WaitAsync();
-        var withdrawing = Task.Run(() => desk.Result(Desk.WithdrawProposal, "TST-PR-1"));
+        Assert.True(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
 
-        await Task.Delay(200);
-        Assert.False(withdrawing.IsCompleted);
-        desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = true, TaskId = "TST-TK-1" });
-        gate.Release();
-        var result = await withdrawing;
+        var refused = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
 
-        Assert.True(result.Refused);
+        Assert.True(refused.Refused);
+        Assert.Contains("being approved", refused.Text);
         var proposal = Assert.Single(desk.State.Proposals);
-        Assert.Equal((false, "TST-TK-1"), (proposal.Withdrawn, proposal.Decided?.TaskId));
+        Assert.Equal((true, false), (proposal.Open, proposal.Withdrawn));
+
+        ProposalAnswers.Release(desk.Host, desk.Room.Settings, "TST-PR-1");
+        var taken = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
+
+        Assert.False(taken.Refused);
+        Assert.True(Assert.Single(desk.State.Proposals).Withdrawn);
+    }
+
+    [Fact]
+    public async Task A_withdrawn_proposal_is_not_claimed_by_an_approval()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+        await desk.Call(Desk.WithdrawProposal, "TST-PR-1");
+
+        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
     }
 
     [Fact]

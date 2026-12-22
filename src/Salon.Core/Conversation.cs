@@ -637,7 +637,9 @@ public sealed record ConversationState
                 this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
-            ProposalWithdrawn x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
+            ProposalClaimed x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Claimed = !x.Released }) },
+            ProposalWithdrawn x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Withdrawable) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Withdrawn = true }) },
             // Older logs hold the word that standing had, and the task is not to be told of again.
             TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing == "rejected" ? "declined" : x.Standing, x.Attempts)) },

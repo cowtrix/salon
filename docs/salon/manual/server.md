@@ -67,8 +67,10 @@ what is happening and what to do next.
 - With `withdraw_proposal`, given a proposal's `PR` address, the Desk takes back a proposal of its
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
-  log's lock, and it waits for an approval under way in the server, so a task is not started for a
-  proposal withdrawn while it starts. It changes no task, plan or branch.
+  log's lock. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
+  with `Released` if the task does not start; a claimed proposal is refused a withdrawal, in
+  whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
+  it starts. It changes no task, plan or branch.
   The call is refused for an address that is unknown or not in this Desk's conversation (a
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as

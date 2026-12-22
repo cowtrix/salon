@@ -351,9 +351,26 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         assembled = now;
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+                    // Marked in the log, which the Desk's turn in its own process reads: it may not withdraw the proposal while the task starts.
+                    if (!ProposalAnswers.Claim(host, desk, asked.Id))
+                    {
+                        return new CommandOutcome(false, "That is not a proposal that waits on you.");
+                    }
+
+                    CommandOutcome started;
+                    try
+                    {
+                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+                    }
+                    catch
+                    {
+                        ProposalAnswers.Release(host, desk, asked.Id);
+                        throw;
+                    }
+
                     if (!started.Done)
                     {
+                        ProposalAnswers.Release(host, desk, asked.Id);
                         return started;
                     }
 

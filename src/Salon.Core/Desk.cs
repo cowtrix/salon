@@ -86,6 +86,18 @@ public sealed record ProposalWithdrawn : TaskEvent
     public required string Id { get; init; }
 }
 
+/// <summary>
+/// An approval began to start a proposal's task, or gave that up. While it is held the proposal is not withdrawn, in whichever
+/// process the Desk's turn runs, since the log's lock is the only thing both share.
+/// </summary>
+public sealed record ProposalClaimed : TaskEvent
+{
+    public required string Id { get; init; }
+
+    /// <summary>The task did not start, and the proposal waits on the person again.</summary>
+    public bool Released { get; init; }
+}
+
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
 public sealed record ProposalDecided : TaskEvent
 {
@@ -127,9 +139,12 @@ public sealed record TaskReported : TaskEvent
 }
 
 /// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
-public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false)
+public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false, bool Claimed = false)
 {
     public bool Open => Decided is null && !Withdrawn;
+
+    /// <summary>Open, and no approval is starting its task.</summary>
+    public bool Withdrawable => Open && !Claimed;
 
     /// <summary>The checkout whose quoted passage it may repeat: that of the session which put it. Null where it can repeat none.</summary>
     public string? Checkout { get; init; }
