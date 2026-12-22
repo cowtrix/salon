@@ -215,6 +215,25 @@ public sealed class BoardPostsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_proposal_that_rewrites_two_plans_is_posted_for_each()
+    {
+        _repo.Write("docs/salon/plans/TST-PL-2-another.md", Text);
+        _repo.Commit("Another plan");
+        var settings = new ConversationSettings(Path.Combine(_data.Path, "talk"), _repo.Root, "model-a", "");
+        var host = TestEngine.Conversations();
+        host.Record(settings, new TaskProposed { Id = "TST-PR-1", Name = "Plan", Description = "Plan again.", Workflow = "plan", Rewrites = "TST-PL-1, TST-PL-2" });
+
+        var (done, message) = await ProposalAnswers.DecideAsync(host, settings, "docs", "TST-PR-1", true, null,
+            (_, _) => Task.FromResult(new ProposalStarted(true, "", "t", "TST-TK-1")), new BoardPosts(_data.Path, _repo.Source, TimeProvider.System));
+
+        Assert.True(done, message);
+        var post = Assert.Single(Posts(), p => p.Text.Contains("being split or rewritten", StringComparison.Ordinal));
+        Assert.Equal("Plans TST-PL-1, TST-PL-2 are being split or rewritten by task TST-TK-1.", post.Text);
+        Assert.Equal(["TST-PL-1", "TST-PL-2"], post.Plans);
+        Assert.Contains(BoardAgent.Owner("TST-PL-2"), post.Tags);
+    }
+
+    [Fact]
     public async Task A_declined_proposal_posts_nothing()
     {
         await Decide(approve: false);

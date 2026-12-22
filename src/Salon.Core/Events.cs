@@ -113,6 +113,9 @@ public abstract record TaskEvent
     public DateTimeOffset At { get; init; }
 }
 
+/// <summary>A plan a task rewrites in place, and its document as a path in the repository.</summary>
+public sealed record RewrittenPlanStart(string Plan, string Document);
+
 public sealed record TaskStarted : TaskEvent
 {
     public required string TaskId { get; init; }
@@ -146,7 +149,10 @@ public sealed record TaskStarted : TaskEvent
     /// <summary>The task's address, as the repository's catalogue gave it. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
-    /// <summary>For a task of the <c>plan</c> workflow, the address the catalogue gave the plan it writes. Null for any other task.</summary>
+    /// <summary>
+    /// For a task of the <c>plan</c> workflow, the address the catalogue gave the plan it writes. Null for any other task.
+    /// For a rewrite of several plans, the lead plan: the first one named.
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WritesPlan { get; init; }
 
@@ -156,10 +162,17 @@ public sealed record TaskStarted : TaskEvent
 
     /// <summary>
     /// For a task that rewrites the plan it writes: that plan's document, as a path in the repository, which was there
-    /// where the task began. Null for any other task.
+    /// where the task began. Null for any other task. For a rewrite of several plans, the lead plan's document.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RewrittenDocument { get; init; }
+
+    /// <summary>
+    /// Every plan the task rewrites in place, the lead first. Null where the task rewrites none or one, and in a log
+    /// written before several could be rewritten: <see cref="WritesPlan"/> and <see cref="RewrittenDocument"/> then say it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RewrittenPlanStart>? RewrittenPlans { get; init; }
 
     /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. Null for none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

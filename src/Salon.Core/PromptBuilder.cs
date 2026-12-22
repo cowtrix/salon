@@ -71,7 +71,16 @@ public static class PromptBuilder
         if (step.Kind == StepKind.Author && state.WritesPlan is { } plan)
         {
             sb.Append("\n## The plan's address\n\n");
-            if (state.RewrittenDocument is { } document)
+            if (state.RewrittenPlans.Count >= 2)
+            {
+                sb.Append("The plans this task rewrites are ");
+                sb.Append(string.Join(", ", state.RewrittenPlans.Select(p => $"`{p.Plan}`, whose document is `{p.Document}`")));
+                sb.Append($". They are there already. The first, `{plan}`, is the lead: the questions of this task are listed in its document. ");
+                sb.Append("Rewrite each plan where it is, not as a new plan: two documents of one address fail the plan check. ");
+                sb.Append("Keep each plan's ticked steps and parts as they are, with their letters. ");
+                sb.Append("Give no other plan an address, and change no other plan.\n");
+            }
+            else if (state.RewrittenDocument is { } document)
             {
                 sb.Append($"The plan this task writes is `{plan}`, which is there already, and its document is `{document}`. It is to be rewritten where it is, not written as a new one: two documents of one address fail the plan check. ");
                 sb.Append("Its ticked steps and parts are kept as they are, with their letters. ");
@@ -81,7 +90,10 @@ public static class PromptBuilder
                 sb.Append($"The plan this task writes is `{plan}`, and its document is `{Plans.Folder}/{plan}-<a few words>.md`, the words lower case and joined by hyphens. ");
             }
 
-            sb.Append($"Its steps are `{plan}a`, `{plan}b` and on. Give no other plan an address.\n");
+            if (state.RewrittenPlans.Count < 2)
+            {
+                sb.Append($"Its steps are `{plan}a`, `{plan}b` and on. Give no other plan an address.\n");
+            }
         }
 
         if (step.Kind == StepKind.Author && state.Concept is { } concept)
@@ -433,6 +445,7 @@ public static class PromptBuilder
         var plans = state.PlanSteps.Select(s => Addresses.ParseStep(s)?.Plan.ToString())
             .Append(state.Plan)
             .Append(state.WritesPlan)
+            .Concat(state.RewrittenPlans.Select(p => p.Plan))
             .Concat(state.Reshapes)
             .OfType<string>()
             .ToList();
