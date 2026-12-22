@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
+using Salon.Core;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 using Salon.Providers.Codex;
@@ -20,13 +21,44 @@ public class ProviderRegistrationTests
         TakesAnyModelId: false,
         (options, _) => (make ?? (_ => throw new InvalidOperationException("Not made.")))(options));
 
-    [Fact]
-    public void The_shipped_providers_protect_the_folder_of_every_harness()
+    [Theory]
+    [InlineData("fake", ".codex/config.toml")]
+    [InlineData("codex", ".codex/config.toml")]
+    [InlineData("claude-code", ".codex/config.toml")]
+    [InlineData("fake", ".claude/settings.json")]
+    [InlineData("codex", ".claude/settings.json")]
+    public void An_author_on_any_provider_cannot_change_the_harness_folder_of_another(string provider, string path)
     {
-        var folders = ProviderRegistrations.Shipped.ForCore.HarnessFolders;
+        var config = new SalonConfig { Provider = provider, Registered = ProviderRegistrations.Shipped.ForCore };
+        var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
 
-        Assert.Contains(".claude/**", folders);
-        Assert.Contains(".codex/**", folders);
+        Assert.Equal([path], WriteDecision.OutsideScope(step, Policy.ProtectedPaths(config), [path, "src/fine.cs"]));
+    }
+
+    [Fact]
+    public void Harness_folders_stay_protected_where_salon_json_cannot_be_read()
+    {
+        var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
+        var guarded = Policy.ProtectedPaths(ProviderRegistrations.Shipped.ForCore);
+
+        Assert.Equal([".codex/a", ".claude/b"], WriteDecision.OutsideScope(step, guarded, [".codex/a", ".claude/b", "src/fine.cs"]));
+    }
+
+    [Fact]
+    public void A_configuration_that_is_loaded_protects_the_harness_folders_of_the_registered_providers()
+    {
+        var root = Directory.CreateTempSubdirectory("salon-config-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, "docs", "salon"));
+            File.WriteAllText(Path.Combine(root.FullName, SalonConfig.RelativePath), "{}");
+
+            Assert.True(Policy.IsProtected(Policy.ProtectedPaths(ConfigLoader.Load(root.FullName)), ".codex/config.toml"));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Theory]
