@@ -70,7 +70,7 @@ public sealed class ProposalWaits(
             _ => new AwaitedState(AwaitedStanding.Unknown, $"{address} is not work salon can read yet."),
         };
 
-    /// <summary>A plan's step or gate, by the plan run's own rule for what a step of another plan waits on, against the main branch's last commit.</summary>
+    /// <summary>A plan's step or gate, by the plan run's own rule for what a step of another plan waits on, against the last commit of the branch the plan lands into.</summary>
     private AwaitedState OfPlan(After after)
     {
         if (after.Letter is not { } letter)
@@ -87,10 +87,12 @@ public sealed class ProposalWaits(
             }
 
             var repo = SourceRepositories.Open(sourceControl, repositoryRoot);
-            var tip = repo.Head();
+            var tip = state.Into is { } into && repo.BranchExists(into) ? repo.ResolveBranch(into) : repo.Head();
             if (OutsideMet.TextAt(repo, tip, after.Thing) is not { } text)
             {
-                return state.Plan is null ? Unknown($"No plan {after.Thing} is found.") : new AwaitedState(AwaitedStanding.NotDone, $"{after.Thing} is not approved yet.");
+                return state.Plan is null ? Unknown($"No plan {after.Thing} is found.")
+                    : state.Approved ? new AwaitedState(AwaitedStanding.NotDone, $"The document of {after.Thing} cannot be read.")
+                    : new AwaitedState(AwaitedStanding.NotDone, $"{after.Thing} is not approved yet.");
             }
 
             var document = Plans.Read(after.Thing, text);

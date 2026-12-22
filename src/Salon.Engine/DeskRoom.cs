@@ -20,6 +20,7 @@ public sealed class DeskRoom
     private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
     private readonly LandedWork _landedWork;
+    private readonly ProposalWaits _waits;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly string _dataFolder;
@@ -30,8 +31,9 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, SalonConfig? config)
     {
+        _waits = waits;
         _pauses = pauses(dataFolder);
         _landedWork = landedWork;
         _time = time;
@@ -614,6 +616,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, steps, builds, rewrites),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes, after),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
@@ -874,7 +877,8 @@ public sealed class DeskRoom
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
         /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead; empty for none. Any plan refused refuses the proposal.</param>
         /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "")
+        /// <param name="after">The tasks, proposals and plan steps or gates that the proposal waits on once approved, separated by commas; empty for none. Any refused refuses the proposal.</param>
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -1002,9 +1006,54 @@ public sealed class DeskRoom
                 }
 
                 // One another checkout's Desk left open cannot be answered here, so it holds no step back.
-                if (building is not null && ConversationHost.Read(room.Settings.Directory).ToldTo(GateSources.CheckoutOf(room._archive.Root)).Proposals.Where(p => p.Open).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
+                if (building is not null && ConversationHost.Read(room.Settings.Directory).ToldTo(GateSources.CheckoutOf(room._archive.Root)).Proposals.Where(p => p.Open || p.Waiting).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
                 {
-                    return Refused($"Proposal {open.Asked.Id}, which waits on the user, builds {string.Join(", ", open.Asked.Builds!)}.");
+                    return Refused($"Proposal {open.Asked.Id}, which waits on the user or on other work, builds {string.Join(", ", open.Asked.Builds!)}.");
+                }
+            }
+
+            var awaiting = new List<string>();
+            foreach (var item in after.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (Addresses.ParseAfter(item) is not { Thing.Kind: Addresses.Task or Addresses.Proposal or Addresses.Plan } read)
+                {
+                    return Refused($"'{Desk.Brief(item)}' cannot be waited on. Give a task (SAL-TK-n), a proposal (SAL-PR-n) or a plan's step or gate (SAL-PL-63f).");
+                }
+
+                var address = read.ToString();
+                if (!awaiting.Contains(address, StringComparer.Ordinal))
+                {
+                    awaiting.Add(address);
+                }
+            }
+
+            foreach (var address in awaiting)
+            {
+                var state = room._waits.StateOf(address);
+                if (state.Standing == AwaitedStanding.Unknown)
+                {
+                    return Refused($"The proposal cannot wait on {address}. {state.Reason}");
+                }
+
+                if (Addresses.Parse(address) is { Kind: Addresses.Proposal } proposal
+                    && !ConversationHost.Read(room.Settings.Directory).ToldTo(GateSources.CheckoutOf(room._archive.Root)).Proposals.Any(p => Addresses.Parse(p.Asked.Id) == proposal))
+                {
+                    return Refused($"The proposal cannot wait on {address}: it is a proposal of another checkout's Desk, which this Desk cannot see.");
+                }
+
+                if (state.Standing == AwaitedStanding.Done)
+                {
+                    return Refused($"The proposal cannot wait on {address}: it is done already. {state.Reason}");
+                }
+
+                if (state.Standing == AwaitedStanding.EndedUnmerged)
+                {
+                    return Refused($"The proposal cannot wait on {address}: it ended without being merged. {state.Reason}");
+                }
+
+                if (Addresses.ParseAfter(address) is { Letter: not null } && building?.FirstOrDefault(step => PlanTasks.Overlaps(step, address)) is { } built)
+                {
+                    return Refused($"The proposal cannot wait on {address}: it builds {built} itself.");
                 }
             }
 
@@ -1021,9 +1070,10 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping };
+            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting };
             host.Record(room.Settings, proposed);
-            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started. You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+            var waits = awaiting.Count == 0 ? "" : $" Once approved, it waits on {string.Join(", ", awaiting)} and is made when all have merged.";
+            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
         /// <summary>

@@ -158,12 +158,17 @@ public class ProposalWaitTests
         "Territory: src/**\n\n- [x] [[e]] Done before approval.\n- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n- [ ] [[d]] {human} By hand.\n";
 
     /// <summary>A repository holding plan TST-PL-1, approved or not. Step c is its only gate, which carries a and b; d is the person's and no gate waits on it.</summary>
-    private static SimulatedTestRepo WithPlan(bool approved)
+    private static SimulatedTestRepo WithPlan(bool approved, string? into = null)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
         repo.Write(PlanFile, PlanText);
         repo.Commit("Plan");
+        if (into is not null)
+        {
+            repo.CreateBranch(into);
+        }
+
         if (approved)
         {
             repo.CreateBranch(Plan.Branch);
@@ -173,7 +178,7 @@ public class ProposalWaitTests
                 Branch = Plan.Branch,
                 Document = PlanFile,
                 Base = repo.Head(),
-                Into = repo.CheckedOutBranch()!,
+                Into = into ?? repo.CheckedOutBranch()!,
                 Steps = [.. Plans.Read(Plan, PlanText).Steps.Select(ApprovedStep.Of)],
                 Budget = 100_000,
                 Territory = ["src/**"],
@@ -222,6 +227,19 @@ public class ProposalWaitTests
 
         Assert.Equal(AwaitedStanding.Done, Of(repo, "TST-PL-1a").Standing);
         Assert.Equal(AwaitedStanding.Done, Of(repo, "TST-PL-1b").Standing);
+    }
+
+    [Fact]
+    public void A_landed_gate_is_read_against_the_branch_the_plan_lands_into_whatever_the_main_checkout_holds()
+    {
+        using var repo = WithPlan(approved: true, into: "integration");
+        Land(repo, "c");
+
+        Assert.Equal(AwaitedStanding.NotDone, Of(repo, "TST-PL-1c").Standing);
+
+        repo.MoveBranch("integration", repo.Head());
+
+        Assert.Equal(AwaitedStanding.Done, Of(repo, "TST-PL-1c").Standing);
     }
 
     [Fact]

@@ -461,7 +461,7 @@ public class DeskProposalTests
 
     [Theory]
     [InlineData(false, "Put to the user as proposal TST-PR-8.")]
-    [InlineData(true, "Refused: Proposal TST-PR-7, which waits on the user, builds TST-PL-3b.")]
+    [InlineData(true, "Refused: Proposal TST-PR-7, which waits on the user or on other work, builds TST-PL-3b.")]
     public async Task Only_a_proposal_that_can_be_answered_here_holds_its_steps_back_and_no_address_is_given_twice(bool ours, string result)
     {
         using var desk = new DeskFixture();
@@ -527,7 +527,7 @@ public class DeskProposalTests
         { [], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
         { [.. DeskFixture.Propose(workflow: ""), "{}"], "No workflow can be assembled here" },
-        { [.. DeskFixture.Propose(), "seven", "eight", "nine", "ten", "eleven", "twelve"], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen"], "That is not how this tool is called." },
         { [.. DeskFixture.Propose(), "", "", "TST-PL-9"], "A plan is rewritten by a task of the `plan` workflow, and this one runs `direct`." },
         { [.. DeskFixture.Propose(), "", "TST-PL-9a"], "There is not one document of plan TST-PL-9 in docs/salon/plans as committed." },
         { [.. DeskFixture.Propose(), "", "nothing"], "'nothing' is not a step of a plan." },
@@ -548,8 +548,92 @@ public class DeskProposalTests
         Assert.Contains("TST-PL-3a is done already.", ticked.Text);
 
         var twice = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
-        Assert.Equal("Refused: Proposal TST-PR-1, which waits on the user, builds TST-PL-3b.", twice.Text);
+        Assert.Equal("Refused: Proposal TST-PR-1, which waits on the user or on other work, builds TST-PL-3b.", twice.Text);
         Assert.Single(desk.State.Proposals);
+    }
+
+    /// <summary>Puts events in a session told of this checkout's passage, so they are for the checkout that was told.</summary>
+    private static void InSession(DeskFixture desk, string checkout, params TaskEvent[] events)
+    {
+        Directory.CreateDirectory(desk.Room.Settings.Directory);
+        var log = new EventStore(Path.Combine(desk.Room.Settings.Directory, ConversationHost.LogFile));
+        TaskEvent[] turn = [new TurnStarted { Turn = 1, SessionId = "s", Quoting = checkout }, .. events, new TurnFinished { Turn = 1, Succeeded = true }];
+        foreach (var e in turn)
+        {
+            log.Append(e with { Seq = log.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
+        }
+    }
+
+    private static string[] Awaiting(string after, string builds = "") => [.. DeskFixture.Propose(), "", builds, "", "", "", after];
+
+    /// <summary>TST-TK-1 is merged, TST-TK-2 declined and TST-TK-3 waits at its gate.</summary>
+    private static async Task<DeskFixture> WithTasks()
+    {
+        var desk = new DeskFixture();
+        var driver = desk.Repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        await desk.Start("merged", Passing);
+        await desk.Start("declined", Passing);
+        await desk.Start("running", Passing);
+        await driver.DecideAsync("merged", approve: true);
+        await driver.DecideAsync("declined", approve: false);
+        InSession(desk, GateSources.CheckoutOf(desk.Repo.Root),
+            new TaskProposed { Id = "TST-PR-5", Name = "Turned down", Description = "d", Workflow = "direct" },
+            new ProposalDecided { Id = "TST-PR-5", Approved = false });
+        InSession(desk, "another", new TaskProposed { Id = "TST-PR-6", Name = "Theirs", Description = "d", Workflow = "direct" });
+        return desk;
+    }
+
+    [Theory]
+    [InlineData("nonsense", "", "'nonsense' cannot be waited on")]
+    [InlineData("TST-PL-9", "", "TST-PL-9. ")]
+    [InlineData("TST-TK-9", "", "cannot wait on TST-TK-9. No task TST-TK-9 is found")]
+    [InlineData("TST-PR-9", "", "cannot wait on TST-PR-9. No proposal TST-PR-9 is found")]
+    [InlineData("TST-TK-1", "", "cannot wait on TST-TK-1: it is done already")]
+    [InlineData("TST-TK-2", "", "cannot wait on TST-TK-2: it ended without being merged")]
+    [InlineData("TST-PR-5", "", "cannot wait on TST-PR-5: it ended without being merged. TST-PR-5 was declined")]
+    [InlineData("TST-PR-6", "", "cannot wait on TST-PR-6: it is a proposal of another checkout's Desk")]
+    [InlineData("TST-PL-3b", "TST-PL-3b", "cannot wait on TST-PL-3b: it builds TST-PL-3b itself")]
+    public async Task A_proposal_that_cannot_wait_on_what_it_names_is_refused_with_the_address_and_why_and_no_address_is_given(string after, string builds, string why)
+    {
+        using var desk = await WithTasks();
+        desk.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        desk.Repo.Commit("A plan");
+        var catalogue = File.ReadAllText(Path.Combine(desk.Repo.Root, Catalogue.RelativePath));
+
+        var result = await desk.Result(Desk.ProposeTask, Awaiting(after, builds));
+
+        Assert.True(result.Refused);
+        Assert.Contains(why, result.Text);
+        Assert.DoesNotContain(desk.State.Proposals, p => p.Asked.Id == "TST-PR-1");
+        Assert.Equal(catalogue, File.ReadAllText(Path.Combine(desk.Repo.Root, Catalogue.RelativePath)));
+    }
+
+    [Fact]
+    public async Task A_proposal_may_wait_on_work_that_is_not_done_and_says_what_it_waits_on_once_approved()
+    {
+        using var desk = await WithTasks();
+        InSession(desk, GateSources.CheckoutOf(desk.Repo.Root), new TaskProposed { Id = "TST-PR-7", Name = "Ours", Description = "d", Workflow = "direct" });
+
+        var result = await desk.Result(Desk.ProposeTask, Awaiting(" tst-tk-3, TST-PR-7,,TST-TK-3 "));
+
+        Assert.False(result.Refused);
+        Assert.Contains("Once approved, it waits on TST-TK-3, TST-PR-7", result.Text);
+        Assert.Equal(["TST-TK-3", "TST-PR-7"], desk.State.Proposals.Single(p => p.Asked.Name == "Fix it").Asked.After);
+    }
+
+    [Fact]
+    public async Task A_step_that_a_waiting_proposal_builds_is_refused_to_another_proposal()
+    {
+        using var desk = new DeskFixture();
+        desk.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        desk.Repo.Commit("A plan");
+        InSession(desk, GateSources.CheckoutOf(desk.Repo.Root),
+            new TaskProposed { Id = "TST-PR-7", Name = "Kept", Description = "d", Workflow = "direct", Builds = ["TST-PL-3b"], After = ["TST-TK-3"] },
+            new ProposalDecided { Id = "TST-PR-7", Approved = true, Waiting = true });
+
+        var result = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
+
+        Assert.Equal("Refused: Proposal TST-PR-7, which waits on the user or on other work, builds TST-PL-3b.", result.Text);
     }
 
     [Theory]
