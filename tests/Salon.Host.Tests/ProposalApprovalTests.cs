@@ -25,9 +25,7 @@ public sealed class ProposalApprovalTests : IDisposable
     {
         Directory.CreateDirectory(_world.Folder);
         var host = new ConversationHost(provider: null, TimeProvider.System);
-        host.Record(Desk, new TurnStarted { Turn = 1, SessionId = "s" });
         host.Record(Desk, new TaskProposed { Id = id, Name = "n", Description = "d", Workflow = "reviewed", After = after });
-        host.Record(Desk, new TurnFinished { Turn = 1, Succeeded = true });
     }
 
     /// <summary>TST-TK-1 is "other", which waits at its gate until it is decided.</summary>
@@ -73,11 +71,11 @@ public sealed class ProposalApprovalTests : IDisposable
     }
 
     [Fact]
-    public async Task A_proposal_already_claimed_is_refused_and_nothing_is_recorded()
+    public async Task A_proposal_already_decided_is_refused_and_nothing_is_recorded()
     {
         await RunOtherAsync(merge: false);
         Propose("TST-PR-1", "TST-TK-1");
-        Assert.True(ProposalAnswers.Claim(new ConversationHost(provider: null, TimeProvider.System), Desk, "TST-PR-1"));
+        new ConversationHost(provider: null, TimeProvider.System).Record(Desk, new ProposalDecided { Id = "TST-PR-1", Approved = false });
         var written = File.ReadAllBytes(Path.Combine(_world.Folder, ConversationHost.LogFile));
 
         var outcome = await ApproveAsync("TST-PR-1");
