@@ -7,8 +7,8 @@
     "verifier": { "id": "claude-opus-5-5", "weight": 2 }
   },
   "checks": {
-    "build": { "run": "dotnet build -m:6", "reads": "dotnet-build", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
-    "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/README.md", "docs/salon/catalogue.json"] }
+    "build": { "run": "dotnet build -m:6", "reads": "dotnet-build", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/roadmap.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
+    "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/roadmap.md", "docs/salon/README.md", "docs/salon/catalogue.json"] }
   },
   "scopes": {
     "code": { "paths": ["src/**", "tests/**"] },
