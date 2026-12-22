@@ -11,6 +11,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Salon.Cli\Salon.Cli.csproj" />
     <ProjectReference Include="..\..\src\Salon.Eval\Salon.Eval.csproj" />
     <ProjectReference Include="..\..\src\Salon.Providers.Fake\Salon.Providers.Fake.csproj" />
     <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />
