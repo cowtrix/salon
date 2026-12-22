@@ -738,9 +738,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
                 // The tasks under way of an unapproved plan are counted from the tasks' logs, which move as a task does.
                 var tasks = _tasks ??= new TaskArchive(repository.MainRootFolder, sourceControl);
-                var taskLogs = tasks.TaskIds().Select(id => new FileInfo(tasks.Events(id).Path))
-                    .Select(file => file.Exists ? $"{file.FullName}:{file.Length}" : "").Order(StringComparer.Ordinal);
-                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. taskLogs]);
+                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. PlanTasks.LogStamps(tasks)]);
                 // A file that was only held open reads again with its stamp unmoved.
                 if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
                 {

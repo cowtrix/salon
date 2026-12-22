@@ -257,6 +257,11 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             .Select(task => task.Name)
     ];
 
+    /// <summary>What changes as a task's log grows: each log's path and length, in a fixed order.</summary>
+    public static IEnumerable<string> LogStamps(TaskArchive archive) =>
+        archive.TaskIds().Select(id => new FileInfo(archive.Events(id).Path))
+            .Select(file => file.Exists ? $"{file.FullName}:{file.Length}" : "").Order(StringComparer.Ordinal);
+
     /// <summary>The tasks of a repository that have not finished, each by its address or else its id. A log that cannot be read is passed over.</summary>
     private static IEnumerable<(string Name, TaskState State)> Unfinished(TaskArchive archive)
     {
