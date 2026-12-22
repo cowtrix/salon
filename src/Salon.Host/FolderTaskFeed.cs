@@ -539,6 +539,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private Salon.SourceControl.IRepository? _repository;
         private TaskArchive? _tasks;
+
+        private readonly UnfinishedTasks _underWay = new();
         private SpendingLimit? _spending;
 
         /// <summary>That of the reading under way, which the methods it calls add to.</summary>
@@ -720,8 +722,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// The plans with an address in the checkout that have no log, so were never approved, and are not finished,
         /// judged among the plans as <see cref="CurrentPlans"/> reads them. Read again only when a plan's
         /// document, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
-        /// branch or whether that plan has ended has changed, or <c>salon.json</c> can be read again; with no plan's
-        /// document, git is not asked.
+        /// branch or whether that plan has ended has changed, a task starts or ends, or <c>salon.json</c> can be read
+        /// again; with no plan's document, git is not asked. Each poll stats the task logs and folds only those that
+        /// have grown.
         /// </summary>
         private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
         {
@@ -736,9 +739,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var head = files.Contains(".md:", StringComparison.Ordinal) ? Ask("Head", "", () => repository.Head()) : "";
                 _clock!.Head += Stopwatch.GetTimestamp() - headAt;
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
-                // The tasks under way of an unapproved plan are counted from the tasks' logs, which move as a task does.
+                // The tasks under way are read once; the stamp holds what they are for, so it moves when one starts or ends, not as a log grows.
                 var tasks = _tasks ??= new TaskArchive(repository.MainRootFolder, sourceControl);
-                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. PlanTasks.LogStamps(tasks)]);
+                var underWay = _underWay.Read(tasks);
+                var working = underWay.Select(t => $"{t.Name}>{t.State.WritesPlan}>{t.State.Plan}>{string.Join(",", t.State.RewrittenPlans.Select(p => p.Plan))}>{string.Join(",", t.State.PlanSteps)}").Order(StringComparer.Ordinal);
+                var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. working]);
                 // A file that was only held open reads again with its stamp unmoved.
                 if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
                 {
@@ -780,7 +785,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(tasks, r.Document.Address).Count);
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(underWay, r.Document.Address).Count);
                     return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;

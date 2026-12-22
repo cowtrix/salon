@@ -18,6 +18,44 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
     public DateTimeOffset? TookInAt { get; init; }
 }
 
+/// <summary>
+/// The tasks of a repository that have not finished, read again cheaply: a finished task is never read again, and a
+/// log is folded again only when its length has changed.
+/// </summary>
+public sealed class UnfinishedTasks
+{
+    private readonly Dictionary<string, (long Length, TaskState? State)> _read = [];
+
+    /// <summary>The tasks that have not finished, each by its address or else its id.</summary>
+    public IReadOnlyList<(string Name, TaskState State)> Read(TaskArchive archive)
+    {
+        var unfinished = new List<(string Name, TaskState State)>();
+        foreach (var id in archive.TaskIds())
+        {
+            var seen = _read.TryGetValue(id, out var known);
+            if (seen && known.State is { Finished: true })
+            {
+                continue;
+            }
+
+            var file = new FileInfo(archive.Events(id).Path);
+            var length = file.Exists ? file.Length : -1;
+            if (!seen || known.Length != length)
+            {
+                known = (length, PlanTasks.Fold(archive, id));
+                _read[id] = known;
+            }
+
+            if (known.State is { Finished: false } state)
+            {
+                unfinished.Add((state.Address ?? id, state));
+            }
+        }
+
+        return unfinished;
+    }
+}
+
 /// <summary>A task of a plan: what it is started from, and what the plan's log says of it.</summary>
 public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchiveFactory archives, PlanBranchesFactory branches)
 {
@@ -247,9 +285,12 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
     /// The unfinished tasks that write <paramref name="plan"/>, rewrite it, or build a step of it, each by its
     /// address or else its id.
     /// </summary>
-    public static IReadOnlyList<string> Unfinished(TaskArchive archive, Address plan) =>
+    public static IReadOnlyList<string> Unfinished(TaskArchive archive, Address plan) => Unfinished(Unfinished(archive), plan);
+
+    /// <summary><see cref="Unfinished(TaskArchive, Address)"/> over tasks already read, as <see cref="UnfinishedTasks"/> reads them.</summary>
+    public static IReadOnlyList<string> Unfinished(IEnumerable<(string Name, TaskState State)> unfinished, Address plan) =>
     [
-        .. Unfinished(archive)
+        .. unfinished
             .Where(task => Addresses.Parse(task.State.WritesPlan) == plan
                 || task.State.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == plan)
                 || (task.State.RewrittenDocument is not null && Addresses.Parse(task.State.WritesPlan) == plan)
@@ -257,34 +298,33 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             .Select(task => task.Name)
     ];
 
-    /// <summary>What changes as a task's log grows: each log's path and length, in a fixed order.</summary>
-    public static IEnumerable<string> LogStamps(TaskArchive archive) =>
-        archive.TaskIds().Select(id => new FileInfo(archive.Events(id).Path))
-            .Select(file => file.Exists ? $"{file.FullName}:{file.Length}" : "").Order(StringComparer.Ordinal);
-
     /// <summary>The tasks of a repository that have not finished, each by its address or else its id. A log that cannot be read is passed over.</summary>
     private static IEnumerable<(string Name, TaskState State)> Unfinished(TaskArchive archive)
     {
         foreach (var id in archive.TaskIds())
         {
-            TaskState? state = null;
-            try
-            {
-                var read = archive.Events(id).ReadFrom(0);
-                if (read.Problem is null)
-                {
-                    state = TaskState.Fold(read.Events);
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-            {
-            }
-
-            if (state is { Finished: false })
+            if (Fold(archive, id) is { Finished: false } state)
             {
                 yield return (state.Address ?? id, state);
             }
         }
+    }
+
+    internal static TaskState? Fold(TaskArchive archive, string id)
+    {
+        try
+        {
+            var read = archive.Events(id).ReadFrom(0);
+            if (read.Problem is null)
+            {
+                return TaskState.Fold(read.Events);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        return null;
     }
 
     private static Func<Address, PlanDocument?> OtherAt(IRepository repository, string commit) =>
