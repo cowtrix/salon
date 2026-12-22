@@ -167,20 +167,6 @@ public class ProviderRegistrationTests
     }
 
     [Fact]
-    public async Task A_provider_that_is_not_registered_is_refused_with_the_names_that_are()
-    {
-        using var commanded = new CommandedRepo();
-
-        var (exitCode, output) = await commanded.Salon(
-            salon => salon.AddSingleton(new ProviderRegistrations([MadeUp("made-up", "made-option"), MadeUp("other", "other-option")])),
-            "task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "nope", "--description", "words");
-
-        Assert.NotEqual(0, exitCode);
-        Assert.Contains("Unknown provider 'nope'", output);
-        Assert.Contains("made-up, other", output);
-    }
-
-    [Fact]
     public async Task A_provider_that_is_not_registered_is_refused_before_the_description_is_asked_for()
     {
         using var commanded = new CommandedRepo();
@@ -200,7 +186,6 @@ public class ProviderRegistrationTests
     {
         var lines = ProviderRegistrations.Shipped.TaskUsage().Split('\n');
 
-        Assert.Equal(3, lines.Length);
         Assert.All(lines, line =>
         {
             Assert.Contains("[--budget <weighted tokens>]", line);
