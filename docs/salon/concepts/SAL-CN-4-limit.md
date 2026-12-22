@@ -7,6 +7,10 @@ Kind `CN`: a project term with an agreed meaning.
 The **limit** is what a repository may spend in each period, in weighted tokens, as
 `salon.json` sets it.
 
+A **weighted token** is a fixed reference price that belongs to no provider. A model's weight
+converts its tokens into this unit, so the limit is counted the same whichever provider ran
+the work.
+
 ## Rules
 
 `salon.json` may set a limit: `"limit": { "tokens": N, "hours": 8 }`, in weighted tokens for

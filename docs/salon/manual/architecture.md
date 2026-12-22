@@ -42,16 +42,12 @@ Two rules hold for state:
 
 ## Providers
 
-Salon reaches a model only through an adapter. An adapter runs one step, and says what it can
-do with capability flags: restrict tools, give structured output, resume a session, sandbox,
-compress sessions, take salon's tool server, call salon's tools and need salon's file tools.
-An adapter that holds a conversation also runs one turn, for the Desk, a plan's owner and a
-Specialist.
+Salon reaches a model only through an adapter. Each adapter is a project, `Salon.Providers.*`,
+that implements `IAgentProvider` from `Salon.Providers.Abstractions` and declares itself in a
+`ProviderRegistration`. The registrations that ship are listed in
+`src/Salon.Cli/ProviderRegistrations.cs`, the one place the program names its adapters.
+[providers.md](providers.md) says what an adapter does and how one is added.
 
-- The adapter reports what the agent did as events: text, tool calls, files changed, usage, the
-  models that ran, a session compressed or lost, and how it ended.
-- How it ended says whether the run succeeded, ran out of time, met the provider's usage limit
-  or gave no answer. What a harness writes on its error stream is never taken as the answer.
 - Where a provider cannot do what a step needs, salon refuses. It does not fall back to another
   provider or model.
 - `salon.json` maps role levels to models. The `verifier` level must name a model that differs
