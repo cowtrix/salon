@@ -75,7 +75,7 @@ public class ToolCommandTests
     public void Every_tier_without_a_selection_is_refused_only_where_the_project_filters_selections()
     {
         Assert.Contains("applies to a selection", Plan(Config(Within), "test", ToolCommands.EveryTier).Refusal);
-        Assert.Equal("dotnet test", Plan(Config(), "test", ToolCommands.EveryTier).CommandLine);
+        Assert.Equal("dotnet test", Plan(Config("""{ "checks": { "test": "dotnet test" } }"""), "test", ToolCommands.EveryTier).CommandLine);
     }
 
     [Theory]
