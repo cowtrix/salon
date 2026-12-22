@@ -24,7 +24,7 @@ goal belongs in the track whose purpose it serves.
 | `later` | Wanted, and not yet chosen |
 | `next` | Chosen, and not begun |
 | `now` | Work on it is under way |
-| `unverified` | The work is thought to be done, and nobody has checked the goal |
+| `unverified` | The work is thought to be done, and the goal is not yet checked and decided |
 | `met` | The goal was verified, and the person accepted it |
 
 Beneath a goal, `Met when` is what is checked. `Claimant` is the plan that will finish it,
@@ -32,34 +32,43 @@ Beneath a goal, `Met when` is what is checked. `Claimant` is the plan that will 
 
 ## Claiming a goal
 
-A plan that **claims** a goal promises that when the plan finishes, the goal is met. A plan that
+A plan that **claims** a goal promises that once the plan has landed, the goal is met. A plan that
 only helps is a contributor, which promises nothing.
 
 - A goal has at most one claimant at a time. A plan may claim more than one goal.
 - The claim is made before the plan is approved. Its steps cover every part of `Met when` that is
-  not already true, and the plan's reviewer checks that they do.
+  not already true, and the plan's reviewer checks that they do. Nothing else looks for a gap
+  before the plan lands.
 - A goal with no claimant is one that nobody has planned how to finish, however much is done.
-- The claim is released where the plan is declined, or ends with the goal not met. Another plan
-  may then claim it.
+- The claim is released where the plan is declined, or the goal is found not to be met. Another
+  plan may then claim it.
 
 ## How a goal is met
 
-1. An agent that wrote none of the work, on another model, checks each part of `Met when` and
-   gives evidence for it. A finished plan is not evidence. Unsure means not met. The agent is also
-   given the track's purpose, and says where a goal meets its `Met when` and still does not serve
-   the purpose. That does not fail the goal. It may call for a new goal, or a better `Met when`.
-2. The check is made at the claimant's last gate, before it lands, so that what is missing becomes
-   steps of the same plan. Where a goal needs real use to prove, the check is a step after that
-   gate, and the plan is not finished until it is done.
-3. The person accepts the result or turns it down. An accepted goal gets a `Verified:` line with
-   the date, the commit and where the evidence is.
+The check comes after the claimant has landed, and is no part of its plan. It holds back no landing.
 
-A goal found not to be met goes back to `now` or `next`, with what is missing. A goal that is met
-stays here as history. If it later stops being true, a new goal says so.
+1. The claimant's last landing makes the goal `unverified`. The check is of the repository's own
+   branch, at one commit that the report names.
+2. An agent that wrote none of the work, on another model, and that changes nothing, takes each
+   part of `Met when`. It finds the part met or not met, with evidence, or leaves it to the person.
+   A finished plan is not evidence. The agent is also given the track's purpose, and says where a
+   goal meets its `Met when` and still does not serve the purpose. That does not fail the goal. It
+   may call for a new goal, or a better `Met when`.
+3. The person makes the checks that the agent could not settle. Each says what to do and what
+   should be seen.
+4. A report takes in the person's answers. It says that the goal is achieved, or what in its
+   opinion is left to do.
+5. The person decides. An accepted goal becomes `met`, and gets a `Verified:` line with the date,
+   the commit and where the evidence is. Any other goes back to `next`, or to `now` where other
+   work on it is under way, with what is left under `Missing`. The next plan to claim the goal
+   starts from that report.
+
+A goal with no claimant can be checked in the same way at any time, and so can a `met` goal that is
+in doubt. A goal that is met stays here as history. If it later stops being true, a new goal says so.
 
 All of this is done by hand for now, and a claimant is recorded here and not in its plan. The
-`unverified` goals were read from finished plans on 2026-12-23. Those plans came before this rule
-and promised nothing, so they are contributors. Such a goal is checked without a claimant.
+`unverified` goals with no claimant were read from finished plans on 2026-12-23. Those plans came
+before this rule and promised nothing, so they are contributors.
 
 ## Core: running work
 
@@ -131,8 +140,11 @@ Purpose: Work too large for one task gets done in the right order, and the perso
   - Missing: a finished plan that moves itself, which is A3 of `observed_fixes_plan.md`.
 - [planning/roadmap] {next; after planning/run-plans, desk/proposals} The roadmap keeps itself true.
   - Why: plans are the highest view salon has, and none says where the project is going.
-  - Met when: a plan can claim a goal, salon has the goal checked at the plan's last gate, the person
-    decides it on the page, and agents that plan are given the short form.
+  - Met when: a plan can claim a goal. The claimant's last landing starts a workflow of its own, in
+    which an agent checks the goal, the person makes the checks left to them, and a report says that
+    the goal is achieved or what is left. The person decides it on the page, and salon records the
+    decision here. The same workflow can be started for any goal. Agents that plan are given the
+    short form.
   - Claimant: none
 
 ## Desk: the agents that last
@@ -146,10 +158,11 @@ Purpose: The person can direct a whole repository by talking to agents that know
   - Met when: a Specialist follows changes in its area, commissions work and is told what others
     do to its plans.
   - Contributors: SAL-PL-44, SAL-PL-47, SAL-PL-51
-- [desk/evidence] {now; after desk/proposals, planning/gates} The Desk answers from the evidence the person is looking at.
+- [desk/evidence] {unverified; after desk/proposals, planning/gates} The Desk answers from the evidence the person is looking at.
   - Met when: a question about a quoted claim is answered with the right attempt, and what is
     unknown is said to be unknown.
-  - Claimant: SAL-PL-57, which waits only on SAL-PL-57j, a step for the person
+  - Claimant: SAL-PL-57, which has landed. Its step SAL-PL-57j, running the eval cases, is one of the
+    person's checks.
   - Contributors: SAL-PL-54, SAL-PL-56, SAL-PL-58
 - [desk/return] {next; after desk/evidence} A person decides on a revised landing without losing their place.
   - Met when: revisions can be compared, the blocking choice found, and an item replaced in

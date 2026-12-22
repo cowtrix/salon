@@ -8,6 +8,7 @@ the work touches, not all of it.
 | `concepts/` | salon's terms, one a file, `SAL-CN-<n>-<term>.md`: what each means and how salon treats it. Listed below | Yes |
 | `manual/` | what is not a term: commands, workflows, the server, the page, installing. Listed below | Yes |
 | `design.md` | a short map of what salon is for and intends. Before designing anything | Yes |
+| `roadmap.md` | the outcomes salon is working towards, in tracks, and which plan is to finish each. Before proposing or writing a plan; it gives a command that prints it in brief | Yes |
 | `styles/` | how the page looks (`visual.md`), how salon's words read (`language.md`), how a view is audited (`audit.md`) | Yes |
 | `plans/` | active plans: `SAL-PL-<n>-<name>.md` with an address, `<feature>_plan.md` without | Yes |
 | `plans/done/` | plans whose required steps are all verified | Yes |
