@@ -51,6 +51,18 @@ public sealed class PlanFinishingTests : IDisposable
     }
 
     [Fact]
+    public void A_declined_plan_is_read_as_declined_and_its_address_is_not_given_again()
+    {
+        Committed("docs/salon/plans/declined/TST-PL-3-third.md", Unfinished);
+
+        Assert.Equal(["docs/salon/plans/declined/TST-PL-3-third.md"], PlanFiles.PathsOf(_repo.Root, new Address("TST", Addresses.Plan, 3)));
+        var plan = Assert.Single(PlanFiles.Read(_repo.Root));
+        Assert.True(plan.Declined);
+        Assert.False(plan.Finished);
+        Assert.Equal(3, PlanFiles.HighestNumber(_repo.Root, "TST"));
+    }
+
+    [Fact]
     public void A_plan_landed_by_a_squash_whose_branch_is_at_the_join_is_finished()
     {
         _repo.ConfigureUserName("test");
@@ -67,6 +79,7 @@ public sealed class PlanFinishingTests : IDisposable
     [Theory]
     [InlineData("TST-PL-1: no document in docs/salon/plans/ has this address.")]
     [InlineData("it is finished already", Done + "TST-PL-1-first.md")]
+    [InlineData("it was declined: docs/salon/plans/declined/TST-PL-1-first.md. Leave it out.", "docs/salon/plans/declined/TST-PL-1-first.md")]
     [InlineData("both have its address", First, "docs/salon/plans/TST-PL-1-again.md")]
     public void A_plan_without_just_one_document_to_move_is_refused(string says, params string[] documents)
     {

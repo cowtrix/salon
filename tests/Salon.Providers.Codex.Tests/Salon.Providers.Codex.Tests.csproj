@@ -8,5 +8,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Salon.Providers.Codex\Salon.Providers.Codex.csproj" />
+    <ProjectReference Include="..\StubClaude\StubClaude.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="..\Shared\AdapterContractTests.cs" Link="AdapterContractTests.cs" />
   </ItemGroup>
 </Project>

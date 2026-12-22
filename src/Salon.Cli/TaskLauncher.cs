@@ -99,6 +99,24 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             ? (await LaunchAsync(["update", taskId], ends: [Program.Ok])).Outcome
             : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
+    /// <summary>
+    /// Why the process this would start refuses the workflow's models, or null. A workflow that cannot be read or bound is
+    /// left to that process to refuse.
+    /// </summary>
+    private string? UnfitModelsOf(Workflow? assembled, string name, SalonConfig config, string provider)
+    {
+        try
+        {
+            var workflow = assembled ?? Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(WorkflowFolder, name));
+            var bound = ModelSelection.Bind(workflow, config, out var refusal);
+            return refusal is null ? UnfitModel.Refusal(ModelSelection.Unfit(config, provider, bound)) : null;
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Records that an escalated task waits for the task at <paramref name="after"/> to be merged. Done when it is recorded; nothing is run.</summary>
     public async Task<CommandOutcome> RetryAfterAsync(string taskId, string after, string note)
     {
@@ -164,6 +182,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             return new CommandOutcome(false, e.Message);
         }
 
+        if (config.Provider is not { } provider)
+        {
+            return new CommandOutcome(false, config.NoProviderRefusal());
+        }
+
         if (assembled is not null && assembled.Steps.Any(s => s.Assignment is not null))
         {
             assembled = ModelSelection.Bind(assembled, config, out var refusal);
@@ -171,6 +194,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             {
                 return new CommandOutcome(false, refusal);
             }
+        }
+
+        if (UnfitModelsOf(assembled, workflow, config, provider) is { } unfit)
+        {
+            return new CommandOutcome(false, unfit);
         }
 
         // The description goes in a file, so that no command line carries its text; an assembled workflow beside it.
@@ -190,7 +218,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             List<string> arguments =
             [
                 Detached, "task", assembled is not null ? workflowFile : Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
-                config.Providers.Count > 0 ? "--default-provider" : "--provider", config.Provider, "--description-file", descriptionFile,
+                config.Providers.Count > 0 ? "--default-provider" : "--provider", provider, "--description-file", descriptionFile,
             ];
             if (budget is { } tokens)
             {

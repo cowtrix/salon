@@ -145,7 +145,16 @@ public static class SalonJson
 
     public static string Serialize(Workflow workflow) => JsonSerializer.Serialize(workflow, Indented);
 
-    public static SalonConfig ParseConfig(string json)
+    /// <summary>
+    /// The configuration without the registered providers: reading its protected paths throws, and its scopes are checked against
+    /// salon's own paths and the configuration's alone. A program reading a repository's configuration gives the providers.
+    /// </summary>
+    public static SalonConfig ParseConfig(string json) => Parse(json, null);
+
+    /// <summary>The configuration carrying the registered providers, whose harness folders its scopes may not take.</summary>
+    public static SalonConfig ParseConfig(string json, RegisteredProviders registered) => Parse(json, registered);
+
+    private static SalonConfig Parse(string json, RegisteredProviders? registered)
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
         var weights = In("models", () => Weights(document));
@@ -166,6 +175,11 @@ public static class SalonJson
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
         config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
+        if (registered is not null)
+        {
+            config = config with { Registered = registered };
+        }
+
         if (config.Limit is { Tokens: <= 0 } or { Hours: < 1 or > 24 })
         {
             throw Bad("limit", "limit must have tokens greater than zero, and hours from 1 to 24.");
@@ -209,12 +223,13 @@ public static class SalonJson
             throw Bad("board.archiveDays", $"board.archiveDays is {config.Board.ArchiveDays} and may not be less than board.maxActiveDays, which is {config.Board.MaxActiveDays}.");
         }
 
-        if (string.IsNullOrWhiteSpace(config.Provider) || config.ProviderOptions is null
+        var blankProvider = config.Provider is not null && string.IsNullOrWhiteSpace(config.Provider);
+        if (blankProvider || config.ProviderOptions is null
             || config.ProviderOptions.Any(o => o.Value is null || !o.Key.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || o.Key.Length == 0 || o.Key.StartsWith('-')))
         {
             throw Bad(
-                string.IsNullOrWhiteSpace(config.Provider) ? "provider" : "providerOptions",
-                "provider must be named, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
+                blankProvider ? "provider" : "providerOptions",
+                "provider, where given, must be a name, and each of providerOptions must have a name of letters, digits and hyphens and a value.");
         }
 
         if (config.RoleModels is null)
@@ -229,10 +244,16 @@ public static class SalonJson
                 throw Bad("roleModels", $"The role '{role}' names an unknown model '{name}'.");
             }
 
-            if (role is "desk" or "owner" or "specialist" ? choice.Provider != config.Provider
-                : StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
+            if (role is "desk" or "owner" or "specialist")
             {
-                throw Bad("roleModels", $"Give '{role}' a library agent role, or use the default provider for desk, owner and specialist.");
+                if (config.Provider is null)
+                {
+                    throw Bad("roleModels", $"Name a provider in salon.json before giving '{role}' a model.");
+                }
+            }
+            else if (StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
+            {
+                throw Bad("roleModels", $"Give '{role}' a library agent role, or desk, owner or specialist.");
             }
         }
 
@@ -294,7 +315,7 @@ public static class SalonJson
 
         In("scopes", () =>
         {
-            CheckScopes(config.Scopes, null, null, Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            CheckScopes(config.Scopes, null, null, registered is null ? [.. Policy.BuiltInProtectedPaths, .. config.ProtectedPaths] : Policy.ProtectedPaths(config), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             return true;
         });
         In("rights", () => { CheckRights(config.Rights); return true; });

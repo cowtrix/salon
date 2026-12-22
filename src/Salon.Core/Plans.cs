@@ -74,6 +74,7 @@ public enum PlanProblemCode
     NoLastGate,
     PlanTwice,
     UnknownPlan,
+    DeclinedPlan,
     UnknownTask,
     NoGateAfter,
     BadAsking,
@@ -118,6 +119,9 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
 
     /// <summary>Whether its document is in <c>done/</c>, where <see cref="Plans.Binding"/> holds nothing against it either.</summary>
     public bool Finished { get; init; }
+
+    /// <summary>Whether its document is in <c>declined/</c>, where <see cref="Plans.Binding"/> holds nothing against it either.</summary>
+    public bool Declined { get; init; }
 
     /// <summary>
     /// The text of each file a <c>Does:</c> line names, null for one that is not there: see <see cref="Plans.WithNamed"/>.
@@ -932,7 +936,7 @@ public static partial class Plans
     /// What <see cref="Check"/> holds against a plan as it stands: nothing once it is approved or finished, so that a
     /// rule added since binds only new approvals and changes.
     /// </summary>
-    public static IReadOnlyList<PlanProblem> Binding(PlanDocument plan) => plan.Approved || plan.Finished ? [] : Check(plan);
+    public static IReadOnlyList<PlanProblem> Binding(PlanDocument plan) => plan.Approved || plan.Finished || plan.Declined ? [] : Check(plan);
 
     /// <summary>
     /// What <see cref="Check"/> says of a plan as changed that it did not say before, told apart by code and letter.
@@ -1130,6 +1134,16 @@ public static partial class Plans
                     if (!byAddress.TryGetValue(after.Thing, out var other))
                     {
                         problems.Add(new(PlanProblemCode.UnknownPlan, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, and there is no plan {after.Thing}."));
+                        continue;
+                    }
+
+                    if (other.Declined)
+                    {
+                        if (!step.Ticked)
+                        {
+                            problems.Add(new(PlanProblemCode.DeclinedPlan, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which was declined."));
+                        }
+
                         continue;
                     }
 

@@ -15,10 +15,39 @@ salon task direct --provider codex --description "Simplify the dispatch function
 Use `--codex-path <executable>` if `codex` is not on the path. The same option
 works with `salon eval`. The task keeps the path for later attempts.
 
+Each adapter declares its own options, and the command line is built from the list of adapters
+that `src/Salon.Cli/ProviderRegistrations.cs` holds: the flags `task` and `eval` accept, the
+provider lines of their usage text, how paths are made whole, and which providers need a
+description. An adapter declares its name, its options, its sign-in advice, whether a task
+needs a description, and how it is made. `--script <script.json>` (the fake provider's, a file
+that is always made whole), `--claude-path` and `--codex-path` (programs: a bare name is looked
+up on the path, one with a directory in it is made whole) come from the fake, Claude Code and
+Codex adapters.
+
+Salon refuses:
+
+- an unknown provider name, naming the registered providers;
+- a list in which two adapters declare one option, or an adapter declares a flag salon takes
+  itself (such as `--budget`), naming the option and the adapters, before any command runs;
+- a program that cannot be started, with the adapter's sign-in advice added to the error: how
+  to install the harness or sign in to it. The advice is part of the error's message, so it
+  shows wherever that does.
+
 For a repository that already names Claude models under `models`, add the
 `providers` member from [the Codex example](codex-models.json) to `salon.json`.
-Keep `claude-code` as the default `provider` for Desk and plan owner conversations.
-Codex runs steps only.
+Name the repository's `provider` in `salon.json`, for example `"provider": "claude-code"`.
+Codex runs steps only. `roleModels` may map `desk`, `owner` and `specialist` to a model of any
+provider configured under `providers`, written `provider/name`, and the turn runs on that provider;
+a role with no entry runs on the repository's `provider`. A provider that holds no conversations is
+refused for a turn, and the refusal names the registered providers that do.
+
+Salon has no default provider. Where `salon.json` names none, a task started from the page,
+a plan's scheduled start of a step, and a turn of the Desk, a plan owner or a Specialist are
+refused with advice to add `"provider": "<name>"` and a list of the registered names. Nothing
+is recorded or spent, and a refused turn keeps the person's message. `salon profile preview`
+and `salon explain` say the same. These carry their own provider and still run: `salon task
+<workflow> --provider <name>`, `--default-provider <name>`, `salon eval --provider <name>`,
+and the resumption of an earlier task, which reads its provider from its own `task.json`.
 
 For projects that choose agents by role, see [model selection](workflows.md#which-model-runs-a-step).
 Task evals still compare a single provider. For a catalogue without the
@@ -31,6 +60,11 @@ the workflow uses. For `direct`, give `strong` and `verifier` different ids.
 A task keeps the ids it started with when it resumes. For a probe, `--model`
 takes a level from the chosen map or a concrete id.
 
+A task is refused at its start where a model id it would use belongs, by its prefix, to another
+registered provider than the one that would run it. The message names the id and both providers:
+`claude-opus-4` on `codex` is refused, because Claude Code claims the prefix `claude-`. The
+provider is not called and nothing is recorded or spent. The match ignores case.
+
 The example includes extra levels for trying Terra and Astra in evals.
 The [trial weights](../plans/codex_adapter_plan.md) are estimates.
 SAL-CN-4 explains how the same weights apply across providers.
@@ -38,7 +72,7 @@ SAL-CN-4 explains how the same weights apply across providers.
 For a task with more than one provider, use `--default-provider claude-code`
 in place of `--provider claude-code`. The former chooses the provider for
 unqualified names. The latter pins the whole task and refuses a step that
-requires another provider. The page uses the repository's default.
+requires another provider. The page uses the repository's `provider`, and is refused where there is none.
 Give each executable its own option, such as `--codex-path` and `--claude-path`.
 On resumption salon uses the original providers, executable paths and model ids.
 
@@ -309,7 +343,7 @@ is done.
 salon plan check                                              reads every plan with an address and says what its steps are refused for
 salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
-salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished plan is refused
+salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished or declined plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
 salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
@@ -320,7 +354,7 @@ salon plan decide <address> revise --reason <text>            at a plan's gate: 
 salon plan decide <address> revert [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
 salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number
 salon plan change <address> decline <number> [--reason <text>] declines it, and the plan stays as approved
-salon plan decline <address> [--reason <text>]                ends an approved plan, and each of its tasks still under way
+salon plan decline <address> [--reason <text>]                ends an approved plan and each of its tasks under way; declines a plan not approved by moving its document to docs/salon/plans/declined/ and ending its tasks
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
 

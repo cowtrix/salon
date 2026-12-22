@@ -22,7 +22,7 @@ public sealed record RecordedTools(
 /// <param name="Config">The repository's configuration now; null where it cannot be read.</param>
 /// <param name="FileTools">Whether the step's provider now needs salon's file tools; null where there is no provider to ask.</param>
 /// <param name="Transport">Whether a request to it would carry salon's tools; null where there is no provider to ask.</param>
-public sealed record TodaysToolInputs(SalonConfig? Config, bool? FileTools, bool? Transport);
+public sealed record TodaysToolInputs(SalonConfig? Config, bool? FileTools, bool? Transport, RegisteredProviders Registered);
 
 /// <summary>Something that decides which tools a step is offered.</summary>
 public enum ToolCondition
@@ -135,7 +135,7 @@ public sealed record ToolsToday(
 
         // Each condition only ever adds tools, so the least and the most come from taking the unknown ones as false and as true.
         IReadOnlyList<string> Offered(bool otherwise) => Rights.ToolsOf(
-            config ?? new SalonConfig(), step, checks, naming ?? otherwise, asking, planSteps ?? otherwise, state?.Description ?? "",
+            config ?? new SalonConfig { Registered = today.Registered }, step, checks, naming ?? otherwise, asking, planSteps ?? otherwise, state?.Description ?? "",
             fileTools: today.FileTools ?? otherwise, drafting: drafting);
 
         var least = Offered(false).Where(tool => config is not null || tool != AddressRequests.Tool).ToList();

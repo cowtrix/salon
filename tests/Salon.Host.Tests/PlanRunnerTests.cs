@@ -31,6 +31,20 @@ public class PlanRunnerTests
         return launch;
     }
 
+    [Fact]
+    public async Task A_scheduled_start_is_refused_with_advice_where_salon_json_names_no_provider()
+    {
+        using var launch = Approved();
+        launch.Repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Provider = null });
+
+        var outcome = await Commands(launch).StartStepAsync("repo", new StepToStart(One, "b", "direct", "Two.") { Text = "Two." });
+
+        Assert.False(outcome.Done);
+        Assert.Contains("\"provider\"", outcome.Message);
+        Assert.Contains("claude-code", outcome.Message);
+        Assert.Empty(launch.StandIn.Launches);
+    }
+
     private static FixedRepositories Listed(SimulatedLaunch launch) => new(new ListedRepository("repo", launch.Repo.Root));
 
     private static MachineCommands Commands(SimulatedLaunch launch) =>
@@ -156,7 +170,7 @@ public class PlanRunnerTests
         var driver = TestEngine.Driver(launch.Repo.Root, new FakeProvider(SimulatedTestRepo.Script(limited)), launch.Repo.Source, clock);
         // What salon resume makes its provider from, which passes where the one that started the task stopped.
         var provider = ConfigLoader.Load(launch.Repo.Root);
-        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider, ProviderOptions = provider.ProviderOptions });
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "r", ProviderName = provider.Provider!, ProviderOptions = provider.ProviderOptions });
         var commands = new Recording(Commands(launch));
         var runner = Runner(launch, commands, clock);
         launch.StandIn.Says("driving r\n");

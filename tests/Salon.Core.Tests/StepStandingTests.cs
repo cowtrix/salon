@@ -19,6 +19,7 @@ public class StepStandingTests
 
     private static readonly SalonConfig Config = new()
     {
+        Registered = TestProviders.Registered,
         Models = new Dictionary<string, string> { ["strong"] = "a" },
         Checks = new Dictionary<string, string> { ["build"] = "make", ["test"] = "make test" },
     };
@@ -138,7 +139,7 @@ public class StepStandingTests
         Assert.Contains("It runs `make test`.", whole, StringComparison.Ordinal);
         Assert.DoesNotContain("`select`", whole, StringComparison.Ordinal);
 
-        var told = new SalonConfig { Models = Config.Models, Checks = Config.Checks, Tools = new ToolsConfig { Build = new ToolCommand { Command = "make all" } } };
+        var told = new SalonConfig { Registered = TestProviders.Registered, Models = Config.Models, Checks = Config.Checks, Tools = new ToolsConfig { Build = new ToolCommand { Command = "make all" } } };
         Assert.Contains("It runs `make all`.", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build"], config: told), StringComparison.Ordinal);
         Assert.DoesNotContain("It runs", PromptBuilder.Build(Implement, 1, FromDesk, [], tools: ["build", "test"]), StringComparison.Ordinal);
     }
@@ -148,6 +149,7 @@ public class StepStandingTests
     {
         var selecting = new SalonConfig
         {
+            Registered = TestProviders.Registered,
             Models = Config.Models,
             Checks = Config.Checks,
             Tools = new ToolsConfig { Test = new ToolCommand { Selected = "dotnet test --filter {selection}", Each = "FullyQualifiedName~{name}", Join = "|" } },

@@ -21,4 +21,10 @@ internal static class TestDataFolder
         File.WriteAllText(Path.Combine(home, MachineBudget.FileName), """{ "memoryMb": 300, "cpus": 48 }""");
         Environment.SetEnvironmentVariable(Variable, home);
     }
+
+    /// <summary>What the program gives the loader of configurations: the providers that ship.</summary>
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void RegisterTheShippedProviders() => ConfigLoader.Register(Salon.Cli.ProviderRegistrations.Shipped.ForCore);
 }

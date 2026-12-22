@@ -174,6 +174,7 @@ public sealed class PauseMoves(
         var state = new PlanLog(Root, plan).State();
         return state.Declined is not null ? $"Plan {plan} is declined."
             : documents.Any(PlanFiles.IsFinished) ? $"Plan {plan} is finished."
+             : documents.Any(PlanFiles.IsDeclined) ? $"Plan {plan} was declined."
             : state.Approved ? null
             : documents.Count == 0 ? $"No plan of this repository has the address {plan}."
             : $"Plan {plan} is not approved.";

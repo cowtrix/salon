@@ -82,7 +82,7 @@ public sealed class PlanCheck
             output.WriteLine(refusal);
         }
 
-        var unapproved = plans.Where(plan => !plan.Finished && !Approved(plan.Address)).ToList();
+        var unapproved = plans.Where(plan => !plan.Finished && !plan.Declined && !Approved(plan.Address)).ToList();
         foreach (var plan in unapproved.Where(plan => plan.Territory is null))
         {
             output.WriteLine($"{plan.Address} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
@@ -854,7 +854,7 @@ public sealed class PlanCheck
     }
 
     /// <summary>
-    /// <c>salon plan decline</c>: the person ends an approved plan. Each task of it still under way is ended by
+    /// <c>salon plan decline</c>: the person ends an approved plan, or declines one not approved by moving its document to <c>declined/</c>. Each task of it still under way is ended by
     /// <paramref name="end"/>, which answers whether it was.
     /// </summary>
     public async Task<int> DeclineAsync(string address, string? reason, Func<string, string, Task<bool>> end, SpendingLimit spending)
@@ -868,12 +868,29 @@ public sealed class PlanCheck
         var repository = PlanLandings.Open(folder, sourceControl);
         var ended = await declines.DeclineAndEndAsync(repository, plan, reason, end, spending, declined =>
         {
-            output.WriteLine($"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
+            output.WriteLine(declined.Tag is null
+                ? $"{plan} declined. Its document is moved to {PlanFiles.PathsOf(repository.MainRootFolder, plan).FirstOrDefault(PlanFiles.IsDeclined) ?? PlanFiles.DeclinedFolder + "/"}."
+                : $"{plan} declined. Its branch as it stood is tagged {declined.Tag}.");
             foreach (var (other, steps) in declined.Stranded)
             {
                 output.WriteLine($"{other}: {(steps.Count == 1 ? "step" : "steps")} {string.Join(", ", steps)} can no longer be met.");
             }
         });
+
+        if (ended.MovedCommit is not null)
+        {
+            output.WriteLine($"The move is committed at {Short(ended.MovedCommit)}.");
+        }
+
+        var endedCount = ended.Declined.Tasks.Count - (ended.Left?.Count ?? 0);
+        if (endedCount > 0)
+        {
+            output.WriteLine($"{endedCount} {(endedCount == 1 ? "task" : "tasks")} ended.");
+        }
+        else if (ended.Declined.Tasks.Count > 0)
+        {
+            output.WriteLine("No task ended.");
+        }
 
         if (ended.Left is { Count: > 0 } left)
         {

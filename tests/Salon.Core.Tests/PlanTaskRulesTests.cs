@@ -12,8 +12,8 @@ public class PlanTaskRulesTests
     {
         var workflow = new Workflow { Id = "t", Steps = [Author(), Check(), Verify()] };
 
-        Assert.Empty(Validator.Validate(workflow, inPlan: true));
-        Assert.Equal([Validator.NoFinalHumanGate], Validator.Validate(workflow).Select(v => v.Code));
+        Assert.Empty(TestProviders.Validate(workflow, inPlan: true));
+        Assert.Equal([Validator.NoFinalHumanGate], TestProviders.Validate(workflow).Select(v => v.Code));
     }
 
     [Fact]
@@ -22,9 +22,9 @@ public class PlanTaskRulesTests
         var last = new Workflow { Id = "t", Steps = [Author(), Check(), Verify(), Gate()] };
         var between = new Workflow { Id = "t", Steps = [Author(), Check(), Gate(), Verify()] };
 
-        Assert.Equal([Validator.UsersGateInPlan], Validator.Validate(last, inPlan: true).Select(v => v.Code));
-        Assert.Equal([Validator.UsersGateInPlan], Validator.Validate(between, inPlan: true).Select(v => v.Code));
-        Assert.Empty(Validator.Validate(last));
+        Assert.Equal([Validator.UsersGateInPlan], TestProviders.Validate(last, inPlan: true).Select(v => v.Code));
+        Assert.Equal([Validator.UsersGateInPlan], TestProviders.Validate(between, inPlan: true).Select(v => v.Code));
+        Assert.Empty(TestProviders.Validate(last));
     }
 
     [Fact]
@@ -33,8 +33,8 @@ public class PlanTaskRulesTests
         var readOnly = new Workflow { Id = "t", Steps = [Author() with { WriteScope = [] }] };
         var unreviewed = new Workflow { Id = "t", Steps = [Author(), Check()] };
 
-        Assert.Equal([Validator.NoReviewInPlan], Validator.Validate(readOnly, inPlan: true).Select(v => v.Code));
-        Assert.Equal([Validator.UnverifiedAuthor, Validator.NoReviewInPlan], Validator.Validate(unreviewed, inPlan: true).Select(v => v.Code));
+        Assert.Equal([Validator.NoReviewInPlan], TestProviders.Validate(readOnly, inPlan: true).Select(v => v.Code));
+        Assert.Equal([Validator.UnverifiedAuthor, Validator.NoReviewInPlan], TestProviders.Validate(unreviewed, inPlan: true).Select(v => v.Code));
     }
 
     [Theory]
@@ -65,8 +65,8 @@ public class PlanTaskRulesTests
         var sameModel = new Workflow { Id = "t", Steps = [Author(), Check(), Verify(model: "strong")] };
         var toDesk = new Workflow { Id = "t", Steps = [Author(), Check(), Verify(), Gate() with { GoesTo = GateTo.Desk }] };
 
-        Assert.Equal([Validator.VerifierSharesModelLevel], Validator.Validate(sameModel, inPlan: true).Select(v => v.Code));
-        Assert.Equal([Validator.LastGateNotTheUsers], Validator.Validate(toDesk, inPlan: true).Select(v => v.Code));
+        Assert.Equal([Validator.VerifierSharesModelLevel], TestProviders.Validate(sameModel, inPlan: true).Select(v => v.Code));
+        Assert.Equal([Validator.LastGateNotTheUsers], TestProviders.Validate(toDesk, inPlan: true).Select(v => v.Code));
     }
 
     [Fact]

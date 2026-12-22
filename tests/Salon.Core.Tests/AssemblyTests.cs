@@ -4,7 +4,7 @@ namespace Salon.Core.Tests;
 
 public class AssemblyTests
 {
-    private static readonly SalonConfig Config = SalonJson.ParseConfig("""
+    private static readonly SalonConfig Config = TestProviders.Parse("""
         {
           "models": { "cheap": "m-small", "strong": "m-mid", "verifier": "m-big", "twin": "m-mid" },
           "checks": { "build": "make", "test": "make test" },
@@ -45,7 +45,7 @@ public class AssemblyTests
         Assert.Null(workflow.Steps[2].Territories);
         Assert.True(workflow.Assembled);
         Assert.Empty(Assembly.Hold(workflow, Config));
-        Assert.Empty(Validator.Validate(workflow, Policy.ProtectedPaths(Config)));
+        Assert.Empty(Validator.Validate(workflow, TestProviders.Protected));
         Assert.Empty(Preflight.Check(workflow, Config));
     }
 
@@ -235,7 +235,7 @@ public class AssemblyTests
     [Fact]
     public void A_check_step_runs_no_check_that_is_for_landings_only()
     {
-        var config = SalonJson.ParseConfig("""
+        var config = TestProviders.Parse("""
             {
               "models": { "strong": "m", "verifier": "v" },
               "checks": { "build": "make", "process": { "run": "make slow", "landing": true }, "test": "make test" },
@@ -255,7 +255,7 @@ public class AssemblyTests
 
 public class AssembledForATaskTests
 {
-    private static readonly SalonConfig Config = SalonJson.ParseConfig("""
+    private static readonly SalonConfig Config = TestProviders.Parse("""
         {
           "models": { "cheap": "m-small", "strong": "m-mid", "verifier": "m-big", "desk": "m-big" },
           "checks": { "build": "make", "test": "make test" },
@@ -357,13 +357,13 @@ public class AssembledForATaskTests
     [Fact]
     public void A_desk_of_a_repository_with_no_territories_is_told_nothing_of_assembling()
     {
-        var none = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "checks": { "build": "make" } }""");
+        var none = TestProviders.Parse("""{ "models": { "strong": "m" }, "checks": { "build": "make" } }""");
 
         Assert.DoesNotContain("\"territories\"", Desk.Standing("atlas", "f", ["direct"], null, none));
         Assert.DoesNotContain("\"territories\"", Desk.Standing("atlas", "f", ["direct"]));
 
         // Nor of rights, even where the repository offers some.
-        var offering = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "rights": { "web-read": { "hosts": ["github.com"] } } }""");
+        var offering = TestProviders.Parse("""{ "models": { "strong": "m" }, "rights": { "web-read": { "hosts": ["github.com"] } } }""");
         Assert.DoesNotContain("web-read", Desk.Standing("atlas", "f", ["direct"], null, offering));
     }
 
@@ -393,7 +393,7 @@ public class AssembledForATaskTests
     [Fact]
     public void A_repository_with_no_checks_is_told_no_check_step_can_be_used()
     {
-        var bare = SalonJson.ParseConfig("""{ "models": { "strong": "m" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
+        var bare = TestProviders.Parse("""{ "models": { "strong": "m" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
 
         Assert.Contains(Texts.Template("desk-assembling-no-checks"), Desk.Standing("atlas", "f", [], null, bare));
     }

@@ -23,6 +23,9 @@ internal sealed record EvalWorld
     /// <summary>Reads a variable of the environment.</summary>
     public required Func<string, string?> Variable { get; init; }
 
+    /// <summary>The providers the command line knows, from which its options and usage are built.</summary>
+    public required ProviderRegistrations Providers { get; init; }
+
     public required Func<string, IReadOnlyDictionary<string, string>, IAgentProvider> Provider { get; init; }
 
     /// <summary>Starts what serves tools, for a provider whose agents call them over the tool endpoint.</summary>
@@ -51,15 +54,17 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 {
     private const int DefaultRepeats = Baseline.FewestRepeats;
 
-    public const string Usage = """
+    private const string UsageTemplate = """
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
+                  [--repeats <number>] [--resume <run>] {provider-options}
         salon eval review [<case>...], with the options of probes
         salon eval tasks [<case>...] --provider <provider> --budget <weighted tokens> [--model <level>=<model>]...
-                  [--repeats <number>] [--resume <run>] [--script <script.json>] [--claude-path <executable> | --codex-path <executable>]
+                  [--repeats <number>] [--resume <run>] {provider-options}
         salon eval pin <run>
         salon eval reviews
         """;
+
+    private string Usage => UsageTemplate.Replace("{provider-options}", world.Providers.OptionsUsage(), StringComparison.Ordinal);
 
     public async Task<int> RunAsync(IReadOnlyList<string> args)
     {
@@ -173,7 +178,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 continue;
             }
 
-            if (flag is not ("provider" or "model" or "budget" or "repeats" or "resume" or "script" or "claude-path" or "codex-path") || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
+            if ((!SalonFlags.Eval.Contains(flag) && !world.Providers.OptionNames.Contains(flag)) || i + 1 == args.Count || !flags.TryAdd(flag, args[++i]))
             {
                 return Fail(Program.Invalid, Usage);
             }
@@ -214,6 +219,16 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             return Fail(Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
+        var ids = tasks
+            ? TaskEvals.Levels(world.CasesFolder, all.OfType<TaskCase>())
+                .Select(level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels.GetValueOrDefault(level))
+                .OfType<string>()
+            : [model];
+        if (UnfitModel.Refusal(ModelSelection.UnfitIds(config, providerName, ids)) is { } unfit)
+        {
+            return Fail(Program.SetupFailed, unfit);
+        }
+
         // With no names, probes leaves the review cases to their own command, so that running both pays for them once.
         var cases = all.Where(c => names.Count == 0 ? tasks || review || c is not ReviewCase : names.Contains(c.Name)).ToList();
         if (cases.Count == 0)
@@ -230,7 +245,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
         var saved = results.Read();
         var baseline = Baseline.Read(root);
-        var options = flags.Where(f => f.Key is "script" or "claude-path" or "codex-path").ToDictionary(f => f.Key, f => f.Value);
+        var options = flags.Where(f => !SalonFlags.Eval.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value);
         var provider = world.Provider(providerName, options);
         var (commit, changed) = world.Salon(root);
         var serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null;

@@ -312,6 +312,6 @@ public class RecordsTests
             Steps = [.. Direct.Steps.Select(s => s.Id == "implement" ? s with { WriteScope = [".claude/**"] } : s)],
         };
 
-        Assert.Contains(Validator.Validate(workflow), v => v.Code == Validator.ScopeOverlapsProtectedPath);
+        Assert.Contains(Validator.Validate(workflow, Policy.ProtectedPaths(Salon.Cli.ProviderRegistrations.Shipped.ForCore)), v => v.Code == Validator.ScopeOverlapsProtectedPath);
     }
 }

@@ -181,7 +181,7 @@ public sealed class SpecialistDraftingTests
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => Drafter(repo, []).StartAsync(ordinary, new TaskOptions { TaskId = "t" }));
 
         Assert.Contains(refused.Violations, v => v.Code == Validator.ScopeOverlapsProtectedPath);
-        Assert.NotEmpty(Validator.Validate(drafting, inPlan: true));
+        Assert.NotEmpty(Validator.Validate(drafting, Policy.ProtectedPaths(Salon.Cli.ProviderRegistrations.Shipped.ForCore), inPlan: true));
     }
 
     [Fact]

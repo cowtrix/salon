@@ -16,8 +16,8 @@ note for the agent that will own a plan once it is approved: what was considered
 dropped, where trouble is expected, which code matters most. It names a plan whose document
 is in the step's worktree. The note is at most 4,000 characters, a longer one refused, and
 each call replaces it whole. It is kept for a repository on the machine's list only, and is
-not written again once the plan is approved. The note of a finished plan, one whose document
-is in `plans/done/`, is refused.
+not written again once the plan is approved. The note of a plan whose document
+is in `plans/done/` or `plans/declined/` is refused.
 
 ## Its turns
 

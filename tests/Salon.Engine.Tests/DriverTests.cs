@@ -88,7 +88,7 @@ public class DriverTests
     {
         var step = new Step { Id = "a", Kind = StepKind.Author, WriteScope = ["**"] };
 
-        Assert.Equal([path], WriteDecision.OutsideScope(step, Policy.BuiltInProtectedPaths, [path, "src/fine.cs"]));
+        Assert.Equal([path], WriteDecision.OutsideScope(step, Policy.ProtectedPaths(Salon.Cli.ProviderRegistrations.Shipped.ForCore), [path, "src/fine.cs"]));
     }
 
     [Fact]

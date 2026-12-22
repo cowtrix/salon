@@ -759,16 +759,17 @@ public class DeskMachineCommandsTests
     public async Task Approving_a_proposal_with_a_workflow_assembled_for_it_runs_that_workflow(string? text, string asked)
     {
         using var world = new DeskWorld();
-        var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
-        world.Repo.WriteConfig(ConfigLoader.Load(world.Repo.Root) with { Scopes = config.Scopes });
-        var assembled = Assembly.Build("""
+        var config = ConfigLoader.Load(world.Repo.Root) with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
+        world.Repo.WriteConfig(config);
+        var built = Assembly.Build("""
             { "steps": [
               { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
               { "id": "check", "step": "check" },
               { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
               { "id": "approve", "step": "approve" } ],
               "loops": [ { "from": "check", "backTo": "implement", "limit": 4 } ] }
-            """, config, Assembly.Id).Workflow!;
+            """, config, Assembly.Id);
+        var assembled = built.Workflow ?? throw new Xunit.Sdk.XunitException(string.Join(" ", built.Problems));
         new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new TaskProposed { Id = "P1", Name = "Fix it", Description = "Do the thing", Workflow = Assembly.Id, Assembled = assembled });
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", text);
@@ -1425,6 +1426,32 @@ public class DeskFeedTests : IDisposable
         Assert.Equal((ProposalState.Approved, "t-2", "kept"), (widgets[1].State, widgets[1].TaskId, widgets[1].Description));
         Assert.Equal((ProposalState.Declined, null, "third", "no thanks"), (widgets[2].State, widgets[2].TaskId, widgets[2].Description, widgets[2].Note));
         Assert.All(widgets, w => Assert.False(w.Open));
+    }
+
+    [Fact]
+    public void A_waiting_proposal_shows_what_it_awaits_a_held_one_shows_why_and_only_the_held_one_is_open()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        foreach (var id in new[] { "P1", "P2", "P3", "P4" })
+        {
+            host.Record(s, new TaskProposed { Id = id, Name = id, Description = "d", Workflow = "direct", After = ["SAL-TK-5", "SAL-PR-24"] });
+            host.Record(s, new ProposalDecided { Id = id, Approved = true, Waiting = true });
+        }
+
+        host.Record(s, new ProposalHeld { Id = "P2", Awaited = "SAL-TK-5", Why = "SAL-TK-5 was declined" });
+        host.Record(s, new WaitingProposalStarted { Id = "P3", TaskId = "t-3" });
+        host.Record(s, new ProposalDropped { Id = "P4" });
+        desks.Refresh();
+
+        var widgets = desks.Conversation(WorldView.DeskNodeId(key))!.Items.Select(i => (ProposalWidget)i.Widget!).ToList();
+
+        Assert.Equal((ProposalState.Waiting, PendingState.Answered), (widgets[0].State, widgets[0].Pending));
+        Assert.Equal(["SAL-TK-5", "SAL-PR-24"], widgets[0].Waits);
+        Assert.Equal((ProposalState.Held, "SAL-TK-5 was declined", PendingState.Open), (widgets[1].State, widgets[1].HeldWhy, widgets[1].Pending));
+        Assert.Equal((ProposalState.Approved, "t-3"), (widgets[2].State, widgets[2].TaskId));
+        Assert.Equal((ProposalState.Dropped, PendingState.Ended), (widgets[3].State, widgets[3].Pending));
     }
 
     [Fact]

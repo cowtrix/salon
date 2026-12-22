@@ -85,7 +85,7 @@ public sealed class SpecialistRoom
         var folder = Folder(dataFolder, repository, Name);
         var head = opened.Head();
         var plans = opened.ListFilesAt(head, Plans.Folder)
-            .Where(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !PlanFiles.IsFinished(path))
+            .Where(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !PlanFiles.IsFinished(path) && !PlanFiles.IsDeclined(path))
             .Where(path => SpecialistAgent.Holds(opened.ReadFileAt(head, path)?.TrimStart('﻿') ?? "", Name))
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -246,7 +246,11 @@ public sealed class SpecialistRoom
         return null;
     }
 
-    private string? Refusal() => _spending.NewWorkRefusal(_config ?? ConfigLoader.Load(_repository.MainRootFolder), Name);
+    private string? Refusal()
+    {
+        var config = _config ?? ConfigLoader.Load(_repository.MainRootFolder);
+        return config.NoProvider() ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "specialist")!, "specialist")) ?? _spending.NewWorkRefusal(config, Name);
+    }
 
     /// <summary>Drops the batch that a successful turn has answered, also where salon stopped before it could.</summary>
     private void Settle(SpecialistEvents events, ConversationState conversation, IReadOnlyList<SpecialistReason> reasons)

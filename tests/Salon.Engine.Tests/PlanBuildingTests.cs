@@ -84,6 +84,20 @@ public class PlanBuildingTests
     }
 
     [Fact]
+    public void A_declined_plan_has_no_steps_to_build()
+    {
+        using var repo = Written();
+        repo.Write("docs/salon/plans/declined/TST-PL-4-turned-down.md", "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
+        repo.Commit("A declined plan");
+        var head = repo.Head();
+
+        var refused = Assert.Throws<SalonSetupException>(() => PlanTasks.ForBuilding(Open(repo), ["TST-PL-4a"], "TST", head, Archive(repo)));
+
+        Assert.Equal("Plan TST-PL-4 was declined, and no task builds or rewrites a declined plan.", refused.Message);
+        Assert.Equal(head, repo.Head());
+    }
+
+    [Fact]
     public void Steps_of_an_approved_plan_are_not_built_apart_from_it()
     {
         using var repo = Written();

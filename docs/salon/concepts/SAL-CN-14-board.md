@@ -45,7 +45,8 @@ Salon posts, under its own name, a short line with the default expiry:
 - When a task **splits or rewrites plans**: the person approves its proposal and it starts, then it is merged, or it
   is declined. The proposal names those plans in `reshapes`, and the plans in `rewrites` count too. The post names
   the plans and the task, and tags each plan's owner and each Specialist that holds it. The post of its merge takes
-  the place of the post of a merged task. A proposal the person turns down posts nothing.
+  the place of the post of a merged task. A proposal the person turns down posts nothing. An approval that waits
+  on other work posts only when its task starts.
 
 A plan's own tasks, and the steps it lands, are not posted.
 

@@ -956,6 +956,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         {
             null when proposal.Withdrawn => ProposalState.Withdrawn,
             null => ProposalState.Open,
+            { Approved: true, Waiting: true, TaskId: null } when proposal.Dropped => ProposalState.Dropped,
+            { Approved: true, Waiting: true, TaskId: null } => proposal.Held ? ProposalState.Held : ProposalState.Waiting,
             { Approved: true } => ProposalState.Approved,
             _ => ProposalState.Declined,
         },
@@ -965,7 +967,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Asked.Named,
         proposal.Asked.Builds,
         proposal.Asked.Rewrites,
-        Addresses.Parse(proposal.Asked.Id) is { Kind: Addresses.Proposal } ? proposal.Asked.Id : null);
+        Addresses.Parse(proposal.Asked.Id) is { Kind: Addresses.Proposal } ? proposal.Asked.Id : null,
+        proposal.Waiting || proposal.Dropped ? proposal.Asked.After : null,
+        proposal.Waiting ? proposal.HeldFor?.Why : null);
 
     private static string Who(string from, string agent) => from switch
     {

@@ -230,7 +230,7 @@ public class PromptAndScratchTests
 
         var confirm = provider.Requests.Single(r => r.StepId == "confirm");
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
-        Assert.Empty(Validator.Validate(Templates.Load("light")));
+        Assert.Empty(Validator.Validate(Templates.Load("light"), Policy.ProtectedPaths(Salon.Cli.ProviderRegistrations.Shipped.ForCore)));
         Assert.Equal("model-a", provider.Requests.Single(r => r.StepId == "implement").Model);
         Assert.Equal("model-b", confirm.Model);
         Assert.Contains("> Fix the typo.", confirm.Prompt);

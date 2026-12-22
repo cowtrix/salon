@@ -155,6 +155,7 @@ public static class Scenes
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
+        (new("waiting-proposals", "a Desk with one proposal waiting on other work and one held", false), WaitingProposals),
         (new("questions", "threads and choices raised by agents", true), Questions),
         (new("desk-drafts", "the Desk's drafts: one open of each act, a replaced one, an ended one, and a fork whose option carries a draft", false), DeskDrafts),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
@@ -649,6 +650,7 @@ public static class Scenes
         world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
         world.ShownAs(Unapproved);
         world.RefusingApproval("docs/salon/plans/DEM-PL-2-reports.md has changes that are not committed. Commit them, or put them back, and approve again.");
+        world.ShownAs(plan => plan with { TasksUnderWay = 2 });
 
         world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
         world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
@@ -1006,6 +1008,16 @@ public static class Scenes
             "It needs you: the export's merge waits on your word, since the checkout moved.",
             report: new MessageReport(ReportVerdict.NeedsYou, [new Finding(FindingKind.Unverified, "The merge was not tried since the checkout moved", "")]));
         world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-1", Salon.UI.ProposalState.Approved, "DEM-TK-9");
+    }
+
+    private static void WaitingProposals(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Answering the person.", NodeState.Waiting);
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
+        world.Say(desk, "you", "Queue the retry work behind the export.", mine: true);
+        world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-1", Salon.UI.ProposalState.Waiting, waits: ["DEM-TK-5", "DEM-PR-2"]);
+        world.Propose(desk, "Desk", "Resume the export where it stopped", "DEM-PR-3", Salon.UI.ProposalState.Held, waits: ["DEM-TK-6"], heldWhy: "DEM-TK-6 was declined");
     }
 
     private static void Questions(MockWorld world)

@@ -151,7 +151,7 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
     {
         var head = repository.Head();
         return [.. repository.ListFilesAt(head, Plans.Folder)
-            .Where(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !PlanFiles.IsFinished(path))
+            .Where(path => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !PlanFiles.IsFinished(path) && !PlanFiles.IsDeclined(path))
             .Order(StringComparer.Ordinal)
             .Select(path => (Path.GetFileNameWithoutExtension(path), repository.ReadFileAt(head, path)?.TrimStart('﻿') ?? ""))];
     }

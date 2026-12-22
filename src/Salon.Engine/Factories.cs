@@ -100,9 +100,24 @@ public sealed class RunningTasksFactory(ISourceControl sourceControl, TaskArchiv
     public RunningTasks For(string repositoryRoot) => new(repositoryRoot, sourceControl, archives);
 }
 
-public sealed class RetryWaitsFactory(TaskArchiveFactory archives)
+public sealed class RetryWaitsFactory(TaskArchiveFactory archives, ProposalWaitsFactory proposals)
 {
+    /// <summary>The waits of approved Desk proposals, which the server follows beside the waits of tasks.</summary>
+    public ProposalWaitsFactory Proposals => proposals;
+
     public RetryWaits For(string repositoryRoot) => new(repositoryRoot, archives);
+}
+
+public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside)
+{
+    /// <summary>For a caller outside the registrations, which makes the pieces the registrations would.</summary>
+    public static ProposalWaitsFactory Of(ISourceControl sourceControl)
+    {
+        var archives = new TaskArchiveFactory(sourceControl);
+        return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, new LandedWork()));
+    }
+
+    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => new(dataFolder, repository, repositoryRoot, archives, sourceControl, outside);
 }
 
 public sealed class LimitResetsFactory(TaskArchiveFactory archives)
@@ -132,10 +147,10 @@ public sealed class PlanSchedulerFactory(
         new(folder, sourceControl, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaitsFactory waits)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, waits.For(dataFolder, repository, repositoryRoot), config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)

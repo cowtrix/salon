@@ -45,6 +45,27 @@ public class TaskCaseTests
         Assert.Equal(cases.Count, TaskEvals.Plan(settings, cases, 1, []).Count);
     }
 
+    [Fact]
+    public void The_configuration_a_task_eval_runs_under_protects_the_folder_of_every_registered_provider()
+    {
+        var settings = new TaskSettings
+        {
+            Now = () => DateTimeOffset.UtcNow,
+            Provider = new FakeProvider(new FakeScript()),
+            Models = new Dictionary<string, string> { ["cheap"] = "a" },
+            Weights = new SalonConfig(),
+            CasesFolder = CaseReader.BesideTheBuild,
+            Commit = "abc",
+            Changed = false,
+            Fixtures = null!,
+        };
+
+        var (_, config) = TaskEvals.Configured(settings, "{}");
+
+        Assert.Contains(".claude/**", Policy.ProtectedPaths(config));
+        Assert.Contains(".codex/**", Policy.ProtectedPaths(config));
+    }
+
     [Theory]
     [Trait("Tier", "process")]
     [MemberData(nameof(Names))]

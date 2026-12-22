@@ -10,6 +10,11 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - Salon is an orchestrator for the machine, not for a project. `salon serve` starts in any
   folder and shows the tasks of every listed repository. Tasks are started and gates decided
   on its page; each task is still its own process in its own repository.
+- **A repository names its provider.** Salon has no default. Where `salon.json` has no
+  `provider`, the page's task starts, the Desk, plan owners and Specialists of that repository
+  are refused, with advice to add `"provider": "<name>"`, until it is added. A refused turn is
+  recorded and keeps what the person said. Tasks that carry their own provider, and the
+  resumption of earlier tasks, are not affected.
 - **One server per machine.** It holds `salon/serve.lock` in the data folder, and a second
   `salon serve` is refused and told the address of the first.
 - A repository is on the list only because someone added it. A task started with `salon task`
@@ -61,9 +66,22 @@ what is happening and what to do next.
   node. `notes.json`, in the Desk's folder in salon's data folder, may be edited by hand, and
   the Desk is told of a change at its next run. `notes.log.jsonl` beside it records each change.
 - Where a proposal is approved, the Desk's log records its `PR` address (`ProposalDecided.Id`)
-  beside the task started (`TaskId`). The task is given its `TK` address only then. A proposal
-  cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
-  once the first is approved.
+  beside the task started (`TaskId`). The task is given its `TK` address only then. Where
+  the proposal's `after` names work not yet done, the approval records the proposal as waiting,
+  with no task, and tells the Desk what it waits on. The server's follower then starts the
+  waiting proposal's task, from the repository's last commit, once everything it waits on has
+  merged, and tells the Desk. A pause of the repository holds the start; a pause of the Desk
+  alone does not. Where awaited work ended unmerged, the follower holds the proposal
+  (`ProposalHeld`) and tells the Desk which work ended and how; the proposal then waits on the
+  person. A start that fails releases the proposal and is tried again after a while.
+  The person may answer a waiting proposal, held or not, with "start-now" or "drop-wait", from
+  the same answer path as approve and decline. "start-now" starts its task at once from the
+  repository's last commit, whether or not the awaited work is done, records
+  `WaitingProposalStarted` with `Anyway`, and tells the Desk that the user started it before
+  what it waited on had merged. "drop-wait" ends the wait with no task, records
+  `ProposalDropped` and tells the Desk, which may propose again. Both are refused for a proposal
+  that is not waiting or is already being started; approve and decline are refused for a
+  waiting one.
 - With `withdraw_proposal`, given a proposal's `PR` address, the Desk takes back a proposal of its
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
@@ -506,7 +524,7 @@ it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
 `Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
-plans of `docs/salon/plans/` that are not in `done/`.
+plans of `docs/salon/plans/` that are in neither `done/` nor `declined/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
 of those plans, its listeners in effect, its notes and its standing instructions: to survey a

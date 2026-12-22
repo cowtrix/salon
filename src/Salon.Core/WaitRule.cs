@@ -40,7 +40,7 @@ public static class WaitRule
 
     /// <summary>How many questions, choices and proposals of a conversation wait on the person.</summary>
     public static int OpenItems(ConversationState conversation) =>
-        conversation.Forks.Count(fork => fork.Open) + conversation.Proposals.Count(proposal => proposal.Open);
+        conversation.Forks.Count(fork => fork.Open) + conversation.Proposals.Count(proposal => proposal.Open || proposal is { Waiting: true, Held: true });
 
     /// <summary>
     /// The node of an agent that has an open item for the person; a plan's node stands for its owner. A Desk has no

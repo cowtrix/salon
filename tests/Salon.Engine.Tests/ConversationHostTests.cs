@@ -48,9 +48,9 @@ internal static class Talk
         }
     }
 
-    public sealed class Scripted(Func<TurnRequest, IAsyncEnumerable<AgentEvent>> turn, ProviderCapabilities capabilities = ProviderCapabilities.Resume) : IAgentProvider, IConversationProvider
+    public sealed class Scripted(Func<TurnRequest, IAsyncEnumerable<AgentEvent>> turn, ProviderCapabilities capabilities = ProviderCapabilities.Resume, string name = "scripted") : IAgentProvider, IConversationProvider
     {
-        public string Name => "scripted";
+        public string Name => name;
 
         public ProviderCapabilities Capabilities => capabilities;
 

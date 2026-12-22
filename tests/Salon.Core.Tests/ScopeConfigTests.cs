@@ -5,7 +5,7 @@ namespace Salon.Core.Tests;
 
 public class ScopeConfigTests
 {
-    private static SalonConfig Parse(string scopes) => SalonJson.ParseConfig($$"""{ "scopes": {{scopes}} }""");
+    private static SalonConfig Parse(string scopes) => TestProviders.Parse($$"""{ "scopes": {{scopes}} }""");
 
     private static string Refused(string scopes) => Assert.Throws<JsonException>(() => Parse(scopes)).Message;
 
@@ -49,6 +49,7 @@ public class ScopeConfigTests
     [InlineData("docs/salon/salon.json")]
     [InlineData("docs/salon/tasks/**")]
     [InlineData(".claude/skills/**")]
+    [InlineData(".codex/skills/**")]
     public void A_scope_that_takes_in_a_protected_path_is_refused(string path) =>
         Assert.Contains("overlaps the protected path", Refused($$"""{ "all": { "paths": ["{{path}}"] } }"""));
 

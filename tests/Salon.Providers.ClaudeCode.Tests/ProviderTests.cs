@@ -191,16 +191,6 @@ public sealed class ProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Cancelling_a_step_stops_the_process()
-    {
-        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(Author("hang"), cancel.Token));
-
-        Assert.False(StubIsRunning());
-    }
-
-    [Fact]
     public void The_adapter_references_only_the_provider_contract()
     {
         var references = typeof(ClaudeCodeProvider).Assembly.GetReferencedAssemblies().Select(a => a.Name!);

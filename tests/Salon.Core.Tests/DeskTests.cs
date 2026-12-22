@@ -172,7 +172,7 @@ public class DeskStandingTests
     [Fact]
     public void The_standing_gives_the_shape_of_each_workflow_it_was_given_one_for_and_the_levels_models()
     {
-        var config = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small", "strong": "m-mid" } }""");
+        var config = SalonJson.ParseConfig("""{ "provider": "claude-code", "models": { "cheap": "m-small", "strong": "m-mid" } }""");
         var shapes = new Dictionary<string, string> { ["direct"] = "`implement` by `strong`, `approve`" };
 
         var standing = Desk.Standing("a", "f", ["direct", "mystery"], null, config, shapes).ReplaceLineEndings("\n");
@@ -180,7 +180,7 @@ public class DeskStandingTests
         Assert.Contains("\n- `direct`: `implement` by `strong`, `approve`.\n", standing);
         Assert.DoesNotContain("- `mystery`", standing);
         Assert.Contains(Texts.Fill("desk-levels", new Dictionary<string, string> { ["levels"] = "`cheap` (m-small), `strong` (m-mid)" }), standing);
-        var assembling = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
+        var assembling = SalonJson.ParseConfig("""{ "provider": "claude-code", "models": { "cheap": "m-small" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(Desk.Standing("a", "f", ["direct"], null, assembling, shapes), @"`cheap` \(m-small\)"));
         Assert.DoesNotContain("\n- `direct`:", Desk.Standing("a", "f", ["direct"], null, config).ReplaceLineEndings("\n"));
     }
@@ -680,7 +680,104 @@ public class ProposalFoldTests
         { new ProposalDecided { Id = "P1", Approved = true, TaskId = "t-1", Description = "changed" }, "proposalDecided" },
         { new ProposalDecided { Id = "P1", Approved = false, Note = "no" }, "proposalDecided" },
         { new TaskReported { TaskId = "t-1", Standing = "approved" }, "taskReported" },
+        { new ProposalDecided { Id = "P1", Approved = true, Waiting = true }, "proposalDecided" },
+        { new WaitingProposalStarted { Id = "P1", TaskId = "t-1", Anyway = true }, "waitingProposalStarted" },
+        { new ProposalHeld { Id = "P1", Awaited = "SAL-TK-4", Why = "declined" }, "proposalHeld" },
+        { new ProposalDropped { Id = "P1" }, "proposalDropped" },
     };
+
+    [Fact]
+    public void A_proposals_after_list_comes_back_from_its_line()
+    {
+        var line = SalonJson.SerializeEvent(Proposed() with { After = ["SAL-TK-4", "SAL-PL-2a"], Seq = 1, At = DateTimeOffset.UnixEpoch });
+
+        Assert.Equal(["SAL-TK-4", "SAL-PL-2a"], ((TaskProposed)SalonJson.ParseEvent(line)).After);
+    }
+
+    private static readonly ProposalDecided Wait = new() { Id = "P1", Approved = true, Waiting = true };
+
+    [Fact]
+    public void A_proposal_approved_to_wait_is_waiting_and_not_open()
+    {
+        var one = Assert.Single(Fold(Proposed(), Wait).Proposals);
+
+        Assert.Equal((true, false, false, false), (one.Waiting, one.Open, one.Held, one.Dropped));
+    }
+
+    [Fact]
+    public void A_waiting_proposal_that_starts_has_its_task_and_no_claim()
+    {
+        var one = Assert.Single(Fold(Proposed(), Wait, new ProposalClaimed { Id = "P1" }, new WaitingProposalStarted { Id = "P1", TaskId = "t-2" }).Proposals);
+
+        Assert.Equal(("t-2", false, false), (one.Decided!.TaskId, one.Waiting, one.Claimed));
+        Assert.True(one.Decided.Waiting);
+    }
+
+    [Fact]
+    public void A_held_proposal_keeps_waiting()
+    {
+        var one = Assert.Single(Fold(Proposed(), Wait, new ProposalHeld { Id = "P1", Awaited = "SAL-TK-4", Why = "declined" }).Proposals);
+
+        Assert.Equal((true, true), (one.Waiting, one.Held));
+    }
+
+    [Fact]
+    public void A_held_proposal_waits_on_the_person_and_one_that_waits_unheld_does_not()
+    {
+        var held = new ProposalHeld { Id = "P1", Awaited = "SAL-TK-4", Why = "SAL-TK-4 was declined" };
+
+        Assert.Equal(1, WaitRule.OpenItems(Fold(Proposed(), Wait, held)));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait)));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait, held, new ProposalDropped { Id = "P1" })));
+    }
+
+    [Fact]
+    public void A_dropped_proposal_stops_waiting_and_loses_its_claim()
+    {
+        var one = Assert.Single(Fold(Proposed(), Wait, new ProposalClaimed { Id = "P1" }, new ProposalDropped { Id = "P1" }).Proposals);
+
+        Assert.Equal((false, true, false), (one.Waiting, one.Dropped, one.Claimed));
+    }
+
+    [Fact]
+    public void A_proposal_approved_to_wait_loses_the_claim_of_its_approval_and_can_be_claimed_again()
+    {
+        var one = Assert.Single(Fold(Proposed(), new ProposalClaimed { Id = "P1" }, Wait).Proposals);
+        Assert.False(one.Claimed);
+
+        var claimed = Assert.Single(Fold(Proposed(), Wait, new ProposalClaimed { Id = "P1" }).Proposals);
+        Assert.True(claimed.Claimed);
+    }
+
+    [Fact]
+    public void A_waiting_proposal_is_not_withdrawn_and_the_new_events_change_nothing_for_other_proposals()
+    {
+        var state = Fold(Proposed(), Wait, new ProposalWithdrawn { Id = "P1" },
+            new ProposalHeld { Id = "P9", Awaited = "a", Why = "w" }, new ProposalDropped { Id = "P9" }, new WaitingProposalStarted { Id = "P9", TaskId = "t" });
+
+        var one = Assert.Single(state.Proposals);
+        Assert.Equal((true, false, false), (one.Waiting, one.Withdrawn, one.Dropped));
+    }
+
+    [Fact]
+    public void A_start_or_drop_of_an_open_proposal_changes_nothing()
+    {
+        var one = Assert.Single(Fold(Proposed(), new WaitingProposalStarted { Id = "P1", TaskId = "t" }, new ProposalDropped { Id = "P1" }, new ProposalHeld { Id = "P1", Awaited = "a", Why = "w" }).Proposals);
+
+        Assert.Equal((true, false, false, null), (one.Open, one.Held, one.Dropped, one.Decided));
+    }
+
+    [Fact]
+    public void An_older_proposal_and_decision_without_after_or_waiting_read_as_before()
+    {
+        var asked = (TaskProposed)SalonJson.ParseEvent("""{"type":"taskProposed","seq":1,"at":"2026-01-01T00:00:00+00:00","id":"P1","name":"n","description":"d","workflow":"direct"}""");
+        var decided = (ProposalDecided)SalonJson.ParseEvent("""{"type":"proposalDecided","seq":2,"at":"2026-01-01T00:00:00+00:00","id":"P1","approved":true,"taskId":"t"}""");
+
+        Assert.Null(asked.After);
+        Assert.DoesNotContain("\"after\"", SalonJson.SerializeEvent(asked));
+        Assert.False(decided.Waiting);
+        Assert.False(Assert.Single(Fold(asked, decided).Proposals).Waiting);
+    }
 
     [Theory]
     [MemberData(nameof(Events))]

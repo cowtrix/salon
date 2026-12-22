@@ -25,12 +25,6 @@ public sealed class CodexProvider(string executable) : IAgentProvider
             yield break;
         }
 
-        if (request.Model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase))
-        {
-            yield return new AgentFinished("Choose Codex model ids for the workflow in salon.json.", false, NoAnswer: true);
-            yield break;
-        }
-
         cancellationToken.ThrowIfCancellationRequested();
         await using var timer = new StepDeadline(request.Timeout, request.Waits, cancellationToken);
         var token = timer.Token;
@@ -43,7 +37,7 @@ public sealed class CodexProvider(string executable) : IAgentProvider
                 await File.WriteAllTextAsync(Path.Combine(directory.FullName, "verdict.json"), Schema, cancellationToken);
             }
 
-            using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start Codex.");
+            using var process = Start(info);
             var stream = new CodexStream(request.Kind);
             try
             {
@@ -105,6 +99,18 @@ public sealed class CodexProvider(string executable) : IAgentProvider
         finally
         {
             directory.Delete(recursive: true);
+        }
+    }
+
+    private static Process Start(ProcessStartInfo info)
+    {
+        try
+        {
+            return Process.Start(info) ?? throw new InvalidOperationException($"Could not start Codex. {CodexRegistration.SignInAdvice}");
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new System.ComponentModel.Win32Exception(e.NativeErrorCode, $"{e.Message} {CodexRegistration.SignInAdvice}");
         }
     }
 
