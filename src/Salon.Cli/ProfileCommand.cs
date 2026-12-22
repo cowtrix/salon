@@ -117,6 +117,11 @@ internal sealed class ProfileCommand(string working, Func<string> repositoryRoot
             return Fail(Program.SetupFailed, $"{path} is not valid{Place(e)}.");
         }
 
+        if (config.NoProvider() is { } noProvider)
+        {
+            return Fail(Program.SetupFailed, noProvider);
+        }
+
         var comparison = ProfilePreview.Compare(workflow, source, config, resolved.Resolution!);
         if (comparison.Failure is { } failure)
         {

@@ -172,7 +172,7 @@ public class DeskStandingTests
     [Fact]
     public void The_standing_gives_the_shape_of_each_workflow_it_was_given_one_for_and_the_levels_models()
     {
-        var config = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small", "strong": "m-mid" } }""");
+        var config = SalonJson.ParseConfig("""{ "provider": "claude-code", "models": { "cheap": "m-small", "strong": "m-mid" } }""");
         var shapes = new Dictionary<string, string> { ["direct"] = "`implement` by `strong`, `approve`" };
 
         var standing = Desk.Standing("a", "f", ["direct", "mystery"], null, config, shapes).ReplaceLineEndings("\n");
@@ -180,7 +180,7 @@ public class DeskStandingTests
         Assert.Contains("\n- `direct`: `implement` by `strong`, `approve`.\n", standing);
         Assert.DoesNotContain("- `mystery`", standing);
         Assert.Contains(Texts.Fill("desk-levels", new Dictionary<string, string> { ["levels"] = "`cheap` (m-small), `strong` (m-mid)" }), standing);
-        var assembling = SalonJson.ParseConfig("""{ "models": { "cheap": "m-small" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
+        var assembling = SalonJson.ParseConfig("""{ "provider": "claude-code", "models": { "cheap": "m-small" }, "scopes": { "code": { "paths": ["src/**"] } } }""");
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(Desk.Standing("a", "f", ["direct"], null, assembling, shapes), @"`cheap` \(m-small\)"));
         Assert.DoesNotContain("\n- `direct`:", Desk.Standing("a", "f", ["direct"], null, config).ReplaceLineEndings("\n"));
     }

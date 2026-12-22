@@ -103,13 +103,13 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// Why the process this would start refuses the workflow's models, or null. A workflow that cannot be read or bound is
     /// left to that process to refuse.
     /// </summary>
-    private string? UnfitModelsOf(Workflow? assembled, string name, SalonConfig config)
+    private string? UnfitModelsOf(Workflow? assembled, string name, SalonConfig config, string provider)
     {
         try
         {
             var workflow = assembled ?? Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(WorkflowFolder, name));
             var bound = ModelSelection.Bind(workflow, config, out var refusal);
-            return refusal is null ? UnfitModel.Refusal(ModelSelection.Unfit(config, config.Provider, bound)) : null;
+            return refusal is null ? UnfitModel.Refusal(ModelSelection.Unfit(config, provider, bound)) : null;
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
         {
@@ -182,6 +182,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             return new CommandOutcome(false, e.Message);
         }
 
+        if (config.Provider is not { } provider)
+        {
+            return new CommandOutcome(false, config.NoProviderRefusal());
+        }
+
         if (assembled is not null && assembled.Steps.Any(s => s.Assignment is not null))
         {
             assembled = ModelSelection.Bind(assembled, config, out var refusal);
@@ -191,7 +196,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             }
         }
 
-        if (UnfitModelsOf(assembled, workflow, config) is { } unfit)
+        if (UnfitModelsOf(assembled, workflow, config, provider) is { } unfit)
         {
             return new CommandOutcome(false, unfit);
         }
@@ -213,7 +218,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             List<string> arguments =
             [
                 Detached, "task", assembled is not null ? workflowFile : Templates.Names.Contains(workflow) ? workflow : Path.Combine(WorkflowFolder, workflow),
-                config.Providers.Count > 0 ? "--default-provider" : "--provider", config.Provider, "--description-file", descriptionFile,
+                config.Providers.Count > 0 ? "--default-provider" : "--provider", provider, "--description-file", descriptionFile,
             ];
             if (budget is { } tokens)
             {

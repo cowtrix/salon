@@ -394,6 +394,7 @@ public class AssembledProposalViewTests : BunitContext
 
     private static readonly SalonConfig Config = SalonJson.ParseConfig("""
         {
+          "provider": "claude-code",
           "models": { "cheap": "m-small", "strong": "m-mid", "verifier": "m-big" },
           "checks": { "build": "make", "test": "make test" },
           "scopes": { "code": { "paths": ["src/**", "tests/**"] }, "docs": { "paths": ["notes/**"] } }

@@ -35,8 +35,16 @@ Salon refuses:
 
 For a repository that already names Claude models under `models`, add the
 `providers` member from [the Codex example](codex-models.json) to `salon.json`.
-Keep `claude-code` as the default `provider` for Desk and plan owner conversations.
-Codex runs steps only.
+Name the repository's `provider` in `salon.json`, for example `"provider": "claude-code"`.
+Codex runs steps only, so keep a provider that holds conversations for the Desk and plan owners.
+
+Salon has no default provider. Where `salon.json` names none, a task started from the page,
+a plan's scheduled start of a step, and a turn of the Desk, a plan owner or a Specialist are
+refused with advice to add `"provider": "<name>"` and a list of the registered names. Nothing
+is recorded or spent, and a refused turn keeps the person's message. `salon profile preview`
+and `salon explain` say the same. These carry their own provider and still run: `salon task
+<workflow> --provider <name>`, `--default-provider <name>`, `salon eval --provider <name>`,
+and the resumption of an earlier task, which reads its provider from its own `task.json`.
 
 For projects that choose agents by role, see [model selection](workflows.md#which-model-runs-a-step).
 Task evals still compare a single provider. For a catalogue without the
@@ -61,7 +69,7 @@ SAL-CN-4 explains how the same weights apply across providers.
 For a task with more than one provider, use `--default-provider claude-code`
 in place of `--provider claude-code`. The former chooses the provider for
 unqualified names. The latter pins the whole task and refuses a step that
-requires another provider. The page uses the repository's default.
+requires another provider. The page uses the repository's `provider`, and is refused where there is none.
 Give each executable its own option, such as `--codex-path` and `--claude-path`.
 On resumption salon uses the original providers, executable paths and model ids.
 

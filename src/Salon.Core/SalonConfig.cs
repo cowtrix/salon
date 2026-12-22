@@ -29,7 +29,8 @@ public sealed record SalonConfig
     public IReadOnlyDictionary<string, string> RoleModels { get; init; } = new Dictionary<string, string>();
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyDictionary<string, string> SelectedModels => Providers.GetValueOrDefault(Provider)?.Models ?? Models;
+    public IReadOnlyDictionary<string, string> SelectedModels =>
+        Provider is null ? new Dictionary<string, string>() : Providers.GetValueOrDefault(Provider)?.Models ?? Models;
 
     /// <summary>What the repository may spend in each period, in weighted tokens. Null means cost is not minded.</summary>
     public LimitConfig? Limit { get; init; }
@@ -153,8 +154,20 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public TimeSpan TakeInInterval => TimeSpan.FromMinutes(TakeInIntervalMinutes ?? DefaultTakeInIntervalMinutes);
 
-    /// <summary>The provider of a task that is started without one being named, as from the page.</summary>
-    public string Provider { get; init; } = "claude-code";
+    /// <summary>
+    /// The provider of a task that is started without one being named, as from the page, and of the Desk, owners and Specialists.
+      /// Null where the document names none: nothing then runs on a provider by default, and <see cref="NoProviderRefusal"/> says so.
+    /// </summary>
+    public string? Provider { get; init; }
+
+    /// <summary>What a refusal says where <see cref="Provider"/> is not named, with the registered names listed.</summary>
+    public string NoProviderRefusal() => NoProviderRefusal(Registered);
+
+    public static string NoProviderRefusal(RegisteredProviders registered) =>
+        $"No provider is named in salon.json. Add \"provider\": \"<name>\" to docs/salon/salon.json. The registered providers are {string.Join(", ", registered.All.Select(p => p.Name))}.";
+
+    /// <summary>The refusal where no provider is named, or null where one is.</summary>
+    public string? NoProvider() => Provider is null ? NoProviderRefusal() : null;
 
     /// <summary>What a task is told by salon itself, and so never by a provider option of the same name.</summary>
     public static IReadOnlyList<string> ReservedOptions { get; } = ["provider", "default-provider", "budget", "description", "description-file", "task-id", "steps"];

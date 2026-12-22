@@ -20,5 +20,7 @@ internal static class TestProviders
 
     internal static IReadOnlyList<Violation> Validate(Workflow workflow, bool inPlan = false) => Validator.Validate(workflow, Protected, inPlan);
 
-    internal static SalonConfig Parse(string json) => SalonJson.ParseConfig(json, Registered);
+    /// <summary>The configuration of a document that names no provider is of one that names claude-code, which the models then serve.</summary>
+    internal static SalonConfig Parse(string json) =>
+        SalonJson.ParseConfig(json, Registered) is { Provider: null } config ? config with { Provider = "claude-code" } : SalonJson.ParseConfig(json, Registered);
 }

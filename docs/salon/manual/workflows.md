@@ -69,7 +69,9 @@ The [example model catalogue and role defaults](model-roles.json) covers
 every built-in workflow. Copy its members into `salon.json` alongside the
 repository's checks and scopes. Keep the aliases that existing workflows
 name in the provider's own map. Set `desk` and `owner` to models of the
-default provider, which must support conversations.
+repository's `provider`, which must support conversations. Salon has no
+default provider: where `salon.json` names none, a page start, the Desk, owners and
+Specialists are refused until `provider` is added.
 
 In `salon.json`, give models names independent of their jobs. Map library
 steps to those names in `roleModels`. For example, a repository with

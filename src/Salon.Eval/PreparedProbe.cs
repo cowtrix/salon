@@ -145,7 +145,7 @@ internal sealed class PreparedProbe : IDisposable
         {
             var desk = (DeskCase)probe;
             var workflows = desk.Workflows ?? Templates.Names;
-            var config = desk.Config is { } json ? SalonJson.ParseConfig(json.GetRawText(), ConfigLoader.Registered) : null;
+            var config = desk.Config is { } json ? OfProbe(json, settings) : null;
             var (writes, shapes) = DeskRoom.Known(Working, workflows, config);
             tools = Desk.Tools;
             standing = Desk.Standing(desk.Repository, Working, workflows, writes, config, shapes, desk.Notes);
@@ -248,6 +248,13 @@ internal sealed class PreparedProbe : IDisposable
         };
     }
 
+    /// <summary>A probe's own configuration, which runs on the eval's provider where it names none.</summary>
+    private static SalonConfig OfProbe(System.Text.Json.JsonElement json, ProbeSettings settings)
+    {
+        var config = SalonJson.ParseConfig(json.GetRawText(), ConfigLoader.Registered);
+        return config.Provider is null ? config with { Provider = settings.Provider.Name } : config;
+    }
+
     private static Specialist Grant(SpecialistCase probe)
     {
         var name = probe.Definition.TryGetProperty("name", out var given) ? given.GetString() : null;
@@ -340,7 +347,7 @@ internal sealed class PreparedProbe : IDisposable
         }
 
         const string task = "20260101-1200-probe";
-        var config = probe.Config is { } json ? SalonJson.ParseConfig(json.GetRawText(), ConfigLoader.Registered) : new SalonConfig { Registered = ConfigLoader.Registered };
+        var config = probe.Config is { } json ? OfProbe(json, settings) : new SalonConfig { Registered = ConfigLoader.Registered };
         var prefix = Addresses.PrefixFor(config.Prefix, "example");
         var address = new Address(prefix, Addresses.Task, 1);
         var writes = workflow.Id == Plans.Workflow ? new Address(prefix, Addresses.Plan, 1).ToString() : null;
