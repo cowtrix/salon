@@ -299,6 +299,9 @@ public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool
 {
     public bool Open => Decided is null && !Withdrawn;
 
+    /// <summary>The hold that stops a waiting proposal: the address whose work ended unmerged, and why. Null where it is not held.</summary>
+    public ProposalHeld? HeldFor { get; init; }
+
     /// <summary>Approved, with no task made yet because awaited work is not done. A held proposal is still waiting.</summary>
     public bool Waiting => Decided is { Approved: true, Waiting: true, TaskId: null } && !Dropped;
 

@@ -670,7 +670,7 @@ public sealed record ConversationState
             WaitingProposalStarted x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = Proposals[at].Decided! with { TaskId = x.TaskId }, Claimed = false }) },
             ProposalHeld x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
-                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Held = true }) },
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Held = true, HeldFor = x }) },
             ProposalDropped x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Dropped = true, Claimed = false }) },
             ProposalWithdrawn x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Withdrawable) is >= 0 and var at =>

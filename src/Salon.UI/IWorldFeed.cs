@@ -152,7 +152,8 @@ public sealed record ChooseWidget(
     public override string Summary => Fork;
 }
 
-public enum ProposalState { Open, Approved, Declined, Withdrawn }
+/// <summary><see cref="Waiting"/>: approved, and its task starts when the work it awaits is done. <see cref="Held"/>: that work ended unmerged, and it waits on the person. <see cref="Dropped"/>: the wait was dropped.</summary>
+public enum ProposalState { Open, Approved, Declined, Withdrawn, Waiting, Held, Dropped }
 
 /// <summary>
 /// A preview of a task an agent would have started. It starts only when the human approves it, as it is or with
@@ -176,12 +177,14 @@ public sealed record ProposalWidget(
     Salon.Core.Workflow? Named = null,
     IReadOnlyList<string>? Builds = null,
     string? Rewrites = null,
-    string? Address = null) : Widget(Widgets.Propose, From, At)
+    string? Address = null,
+    IReadOnlyList<string>? Waits = null,
+    string? HeldWhy = null) : Widget(Widgets.Propose, From, At)
 {
     public override PendingState Pending => State switch
     {
-        ProposalState.Open => PendingState.Open,
-        ProposalState.Withdrawn => PendingState.Ended,
+        ProposalState.Open or ProposalState.Held => PendingState.Open,
+        ProposalState.Withdrawn or ProposalState.Dropped => PendingState.Ended,
         _ => PendingState.Answered,
     };
 

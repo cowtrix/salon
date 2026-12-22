@@ -722,6 +722,16 @@ public class ProposalFoldTests
     }
 
     [Fact]
+    public void A_held_proposal_waits_on_the_person_and_one_that_waits_unheld_does_not()
+    {
+        var held = new ProposalHeld { Id = "P1", Awaited = "SAL-TK-4", Why = "SAL-TK-4 was declined" };
+
+        Assert.Equal(1, WaitRule.OpenItems(Fold(Proposed(), Wait, held)));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait)));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait, held, new ProposalDropped { Id = "P1" })));
+    }
+
+    [Fact]
     public void A_dropped_proposal_stops_waiting_and_loses_its_claim()
     {
         var one = Assert.Single(Fold(Proposed(), Wait, new ProposalClaimed { Id = "P1" }, new ProposalDropped { Id = "P1" }).Proposals);

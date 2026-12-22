@@ -1428,6 +1428,32 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_waiting_proposal_shows_what_it_awaits_a_held_one_shows_why_and_only_the_held_one_is_open()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        foreach (var id in new[] { "P1", "P2", "P3", "P4" })
+        {
+            host.Record(s, new TaskProposed { Id = id, Name = id, Description = "d", Workflow = "direct", After = ["SAL-TK-5", "SAL-PR-24"] });
+            host.Record(s, new ProposalDecided { Id = id, Approved = true, Waiting = true });
+        }
+
+        host.Record(s, new ProposalHeld { Id = "P2", Awaited = "SAL-TK-5", Why = "SAL-TK-5 was declined" });
+        host.Record(s, new WaitingProposalStarted { Id = "P3", TaskId = "t-3" });
+        host.Record(s, new ProposalDropped { Id = "P4" });
+        desks.Refresh();
+
+        var widgets = desks.Conversation(WorldView.DeskNodeId(key))!.Items.Select(i => (ProposalWidget)i.Widget!).ToList();
+
+        Assert.Equal((ProposalState.Waiting, PendingState.Answered), (widgets[0].State, widgets[0].Pending));
+        Assert.Equal(["SAL-TK-5", "SAL-PR-24"], widgets[0].Waits);
+        Assert.Equal((ProposalState.Held, "SAL-TK-5 was declined", PendingState.Open), (widgets[1].State, widgets[1].HeldWhy, widgets[1].Pending));
+        Assert.Equal((ProposalState.Approved, "t-3"), (widgets[2].State, widgets[2].TaskId));
+        Assert.Equal((ProposalState.Dropped, PendingState.Ended), (widgets[3].State, widgets[3].Pending));
+    }
+
+    [Fact]
     public void A_fork_is_drawn_as_an_open_choice_until_it_is_answered_and_then_shows_the_answer()
     {
         var (_, desks, key) = Feed();
