@@ -17,6 +17,7 @@ public static class PlanStepTool
     public const string Tool = "plan_step";
     public const string Tick = "tick";
     public const string Split = "split";
+    public const string Untick = "untick";
     public const int FewestParts = 2;
     public const int MostParts = 9;
 
@@ -68,6 +69,48 @@ public static class PlanStepTool
 
         var whole = step.Of is { } of && Plans.Read(plan, written).Find(of) is { Ticked: true } ? $", and with it step {of}, every part of which is ticked" : "";
         return new(written, $"{Name(step)} is ticked, by {task}{whole}.");
+    }
+
+    /// <summary>
+    /// The document with the tick this task gave to one of its steps or parts taken back, and with it the box of the
+    /// step the part ticked with its last. A tick another task gave, or none, is refused; one not there changes nothing.
+    /// </summary>
+    public static PlanStepWrite Unticking(Address plan, string text, string given, IReadOnlyCollection<string> steps, Address task)
+    {
+        var read = Plans.Read(plan, text);
+        if (Mine(plan, read, given, steps) is not { } step)
+        {
+            return Refused(plan, read, given, steps);
+        }
+
+        if (read.PartsOf(step.Letter).Count > 0)
+        {
+            return new(null, $"Step {step.Letter} is split into parts. Untick the parts the task ticked; the step is unticked with the first.");
+        }
+
+        if (!step.Ticked)
+        {
+            return new(text, $"{Name(step)} is not ticked, so nothing is unticked.");
+        }
+
+        if (step.By != task)
+        {
+            return new(null, $"{Name(step)} is ticked, but not by {task}. A task unticks only what it ticked.");
+        }
+
+        var parent = step.Of is { } of && read.Find(of) is { Ticked: true } whole ? whole : null;
+        var written = Plans.UntickBy(plan, text, step.Letter);
+        if (parent is not null)
+        {
+            var lines = written.Split('\n');
+            var line = lines[parent.Line - 1];
+            var box = line.IndexOf('[');
+            lines[parent.Line - 1] = $"{line[..box]}[ ]{line[(box + 3)..]}";
+            written = string.Join('\n', lines);
+        }
+
+        // Whether the task may keep the change is for the document's rules, against the document where the task began.
+        return new(written, $"{Name(step)} is unticked{(parent is null ? "" : $", and with it step {parent.Letter}")}.");
     }
 
     /// <summary>

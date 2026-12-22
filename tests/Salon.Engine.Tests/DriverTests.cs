@@ -113,6 +113,20 @@ public class DriverTests
     }
 
     [Fact]
+    public void A_task_may_take_back_its_own_tick_in_its_worktree_but_not_one_the_plan_had_when_it_began()
+    {
+        const string path = "docs/salon/plans/SAL-PL-1-a.md";
+        const string before = "- [x] [[a]] {by SAL-TK-3} One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n";
+        var task = new Address("SAL", "TK", 7);
+        IReadOnlyList<string> Refusals(string after) => new PlanDocumentChange(new("SAL", "PL", 1), ["a", "b"], task, _ => before, _ => after).Refusals(path);
+
+        var ticked = Plans.TickBy(new("SAL", "PL", 1), before, ["b"], task);
+        Assert.Empty(Refusals(ticked));
+        Assert.Empty(Refusals(Plans.UntickBy(new("SAL", "PL", 1), ticked, "b")));
+        Assert.NotEmpty(Refusals(before.Replace("- [x] [[a]] {by SAL-TK-3}", "- [ ] [[a]]")));
+    }
+
+    [Fact]
     public void A_plans_document_new_where_the_task_began_or_taken_away_is_not_kept()
     {
         const string path = "docs/salon/plans/SAL-PL-1-a.md";

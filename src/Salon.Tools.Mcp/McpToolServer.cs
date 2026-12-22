@@ -338,10 +338,10 @@ internal sealed class StepToolCalls
         Call(accessor, PlanNotes.Tool, [plan, text], cancellationToken);
 
     [McpServerTool(Name = PlanStepTool.Tool)]
-    [Description("Keeps the plan in step with the code: ticks a step or part of the plan that this task built, or splits one into parts where the task built only some of it. Salon writes it into the plan's document. A step already split is ticked through its parts. Only an author whose task builds steps of a plan may call it, and only for that task's steps.")]
+    [Description("Keeps the plan in step with the code: ticks a step or part of the plan that this task built, splits one into parts where the task built only some of it, or unticks one that the task ticked and did not build whole, so it can be split. Salon writes it into the plan's document. A step already split is ticked through its parts. Only an author whose task builds steps of a plan may call it, and only for that task's steps.")]
     public static Task<string> PlanStep(
         IHttpContextAccessor accessor,
-        [Description("tick, or split.")] string action,
+        [Description("tick, split, or untick.")] string action,
         [Description("The step or part, by its letter or its address, like c, c.2 or SAL-PL-1c.")] string step,
         [Description("For split: the parts, 2 to 9, as an array of { \"text\", \"built\", \"after\" }, each text one line. Together they say what the step said and nothing more; built is true for what this task built; after lists the steps a part left for later must wait on, where known.")] JsonElement? parts = null,
         CancellationToken cancellationToken = default) =>

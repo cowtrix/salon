@@ -383,7 +383,8 @@ public static class PromptBuilder
                 sb.Append("\n## The plan's steps\n\n");
                 sb.Append($"The plan and the code change together: what this task builds, it says in the plan. Before you finish, call `{PlanStepTool.Tool}` with `{PlanStepTool.Tick}` for each step or part of this task's that you built whole. ");
                 sb.Append($"Where you built only some of one, call it with `{PlanStepTool.Split}`: give parts that together say what it said and nothing more, mark those you built, and give a part left for later what it waits on, where you know. ");
-                sb.Append("A split adds no work and rewords nothing. Salon writes the plan's document; do not edit it yourself. The reviewer holds what you tick to the code.\n");
+                sb.Append("A split adds no work and rewords nothing. ");
+                sb.Append($"Where an earlier attempt ticked what is not built whole, call `{PlanStepTool.Tool}` with `{PlanStepTool.Untick}` for it, then split it. You may untick only what this task ticked. Salon writes the plan's document; do not edit it yourself. The reviewer holds what you tick to the code.\n");
             }
 
             if (tools.Contains(SpecialistDrafting.CheckTool))

@@ -1273,9 +1273,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(PlanStepTool.Tool, given, "This step builds no step of a plan.");
         }
 
-        if (given is not [var action, var step, ..] || action is not (PlanStepTool.Tick or PlanStepTool.Split) || string.IsNullOrWhiteSpace(step))
+        if (given is not [var action, var step, ..] || action is not (PlanStepTool.Tick or PlanStepTool.Split or PlanStepTool.Untick) || string.IsNullOrWhiteSpace(step))
         {
-            return Refuse(PlanStepTool.Tool, given, $"Give the action, {PlanStepTool.Tick} or {PlanStepTool.Split}, and the step or part.");
+            return Refuse(PlanStepTool.Tool, given, $"Give the action, {PlanStepTool.Tick}, {PlanStepTool.Split} or {PlanStepTool.Untick}, and the step or part.");
         }
 
         if (PlanFiles.PathsOf(_worktree.Folder, document.Plan) is not [var path])
@@ -1296,6 +1296,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         var write = action == PlanStepTool.Tick
             ? PlanStepTool.Ticking(document.Plan, text, step, document.Steps, document.Task!.Value)
+            : action == PlanStepTool.Untick
+            ? PlanStepTool.Unticking(document.Plan, text, step, document.Steps, document.Task!.Value)
             : PlanStepTool.Splitting(document.Plan, text, step, given.Count > 2 ? given[2] ?? "" : "", document.Steps, document.Task!.Value);
         if (write.Text is null)
         {
