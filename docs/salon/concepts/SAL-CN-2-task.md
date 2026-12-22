@@ -16,8 +16,8 @@ summary.
 
 A task is not a proposal. The proposal it came from has a `PR` address (SAL-CN-1), which the
 Desk's log records beside the task's. A task is given no number before it starts. A proposal
-cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task once
-the first is approved.
+may name tasks, proposals, and plan steps or gates in its `after`. Once approved it waits until
+they have merged, and its task is given its `TK` address only when it starts.
 
 An approved task's branch is merged into the branch the repository is on, as the task's last
 act: a fast-forward or a merge commit. A merge that would conflict, or would overwrite

@@ -41,6 +41,10 @@ public sealed record TaskProposed : TaskEvent
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Reshapes { get; init; }
 
+    /// <summary>The addresses of tasks (<c>SAL-TK-n</c>), proposals (<c>SAL-PR-n</c>) or plan steps or gates (<c>SAL-PL-na</c>) that the proposal waits on; null for none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? After { get; init; }
+
     /// <summary>Every plan the task splits or rewrites: <see cref="Reshapes"/> and <see cref="Rewrites"/>, each once.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> Reshaped => [.. (Reshapes ?? []).Concat(Plans.Named(Rewrites)).Distinct(StringComparer.Ordinal)];
@@ -110,6 +114,37 @@ public sealed record ProposalDecided : TaskEvent
     /// <summary>What the task was asked in the end, where the human changed it.</summary>
     public string? Description { get; init; }
     public string Note { get; init; } = "";
+
+    /// <summary>Approved, and the task is not yet made because the work it waits on is not done.</summary>
+    public bool Waiting { get; init; }
+}
+
+/// <summary>A proposal that waited on other work had its task started, once the wait ended or because the person chose to start it before.</summary>
+public sealed record WaitingProposalStarted : TaskEvent
+{
+    public required string Id { get; init; }
+    public required string TaskId { get; init; }
+
+    /// <summary>True where the person started it before the wait ended.</summary>
+    public bool Anyway { get; init; }
+}
+
+/// <summary>Work that a waiting proposal waits on ended unmerged. The proposal keeps waiting, for the person to start or drop.</summary>
+public sealed record ProposalHeld : TaskEvent
+{
+    public required string Id { get; init; }
+
+    /// <summary>The address whose work ended unmerged.</summary>
+    public required string Awaited { get; init; }
+
+    /// <summary>How that work ended.</summary>
+    public required string Why { get; init; }
+}
+
+/// <summary>The person gave up a waiting proposal. Its task is never made.</summary>
+public sealed record ProposalDropped : TaskEvent
+{
+    public required string Id { get; init; }
 }
 
 /// <summary>
@@ -260,9 +295,15 @@ public static class DraftActs
 }
 
 /// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
-public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false, bool Claimed = false)
+public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false, bool Claimed = false, bool Held = false, bool Dropped = false)
 {
     public bool Open => Decided is null && !Withdrawn;
+
+    /// <summary>The hold that stops a waiting proposal: the address whose work ended unmerged, and why. Null where it is not held.</summary>
+    public ProposalHeld? HeldFor { get; init; }
+
+    /// <summary>Approved, with no task made yet because awaited work is not done. A held proposal is still waiting.</summary>
+    public bool Waiting => Decided is { Approved: true, Waiting: true, TaskId: null } && !Dropped;
 
     /// <summary>Open, and no approval is starting its task.</summary>
     public bool Withdrawable => Open && !Claimed;

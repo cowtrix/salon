@@ -4,11 +4,12 @@
 @if (Item.Widget is ProposalWidget proposal)
 {
     var open = proposal.State == ProposalState.Open;
+    var waits = proposal.State is ProposalState.Waiting or ProposalState.Held;
     var sent = _busy || Move is { AsSent: true };
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")"
-                 BadgeKind="@(open ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", _ => "Declined" })"
+                 BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
+                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {string.Join(", ", proposal.Waits ?? [])}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
                  Said="@(proposal.TaskId is { } started ? started : null)">
         <ChildContent>
         <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
@@ -152,6 +153,19 @@
         }
         else
         {
+            @* Not gated on CanAnswer: the conversation gives it only to an open widget, and a waiting one is not open. *@
+            @if (waits && Answer is not null)
+            {
+                <form class="say" @onsubmit:preventDefault>
+                    <button type="button" class="primary" @attributes='Tip.On("Start the task anyway")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.StartNow)">Start now</button>
+                    <button type="button" @attributes='Tip.On("End the wait; start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.DropWait)">Drop wait</button>
+                    @if (sent)
+                    {
+                        <SentMark />
+                    }
+                </form>
+            }
+
             <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
             @if (proposal.TaskId is { } task)
             {

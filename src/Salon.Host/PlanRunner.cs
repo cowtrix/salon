@@ -13,6 +13,14 @@ public interface IPlanCommands
     Task<CommandOutcome> FollowWaitAsync(string repository, string taskId, string after) =>
         Task.FromResult(new CommandOutcome(false, "No wait can be followed here."));
 
+    /// <summary>Starts the task of an approved Desk proposal whose awaited work has merged, in the listed repository of that key.</summary>
+    Task<CommandOutcome> StartWaitingProposalAsync(string repository, string proposalId) =>
+        Task.FromResult(new CommandOutcome(false, "No waiting proposal can be started here."));
+
+    /// <summary>Holds a waiting Desk proposal whose awaited work ended unmerged, and tells the Desk, in the listed repository of that key.</summary>
+    Task<CommandOutcome> HoldWaitingProposalAsync(string repository, string proposalId, string awaited, string why) =>
+        Task.FromResult(new CommandOutcome(false, "No waiting proposal can be held here."));
+
     /// <summary>Starts a task for a ready step of an approved plan, in the listed repository of that key.</summary>
     Task<CommandOutcome> StartStepAsync(string repository, StepToStart step);
 
@@ -92,6 +100,8 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, Core.Address Plan), Task> _checking = [];
     private readonly Dictionary<string, RetryWaits> _waits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
+    private readonly Dictionary<string, ProposalWaits> _proposalWaits = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, string Proposal), DateTimeOffset> _unstarted = [];
     private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
@@ -329,6 +339,91 @@ public sealed class PlanRunner(
             {
                 _unfollowed[(repository.Path, wait)] = time.GetUtcNow();
                 logger?.LogWarning("Task {Task} of {Repository} was not retried after {After}: {Why}", wait.TaskId, repository.Key, wait.After, outcome.Message);
+            }
+        }
+
+        await FollowProposalsAsync(repository);
+    }
+
+    /// <summary>
+    /// Starts the task of each waiting Desk proposal whose awaited work has merged, and holds one whose awaited work ended
+    /// unmerged. A pause of the repository holds this; a pause of the Desk alone does not.
+    /// </summary>
+    private async Task FollowProposalsAsync(ListedRepository repository)
+    {
+        if (dataFolder is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<Core.Proposal> due;
+        IReadOnlyList<ProposalToHold> held;
+        try
+        {
+            if (!_proposalWaits.TryGetValue(repository.Path, out var waits))
+            {
+                _proposalWaits[repository.Path] = waits = retryWaits.Proposals.For(dataFolder, repository.Key, repository.Path);
+            }
+
+            due = waits.Due();
+            held = waits.Held();
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The waiting proposals of {Repository} could not be read.", repository.Key);
+            return;
+        }
+
+        foreach (var proposal in due)
+        {
+            var key = (repository.Path, proposal.Asked.Id);
+            if (Paused(repository, Core.PauseSubject.Repository)
+                || _unstarted.TryGetValue(key, out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+            {
+                continue;
+            }
+
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await commands.StartWaitingProposalAsync(repository.Key, proposal.Asked.Id);
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            if (outcome.Done)
+            {
+                _unstarted.Remove(key);
+            }
+            else
+            {
+                _unstarted[key] = time.GetUtcNow();
+                logger?.LogWarning("No task was started for proposal {Proposal} of {Repository}: {Why}", proposal.Asked.Id, repository.Key, outcome.Message);
+            }
+        }
+
+        foreach (var hold in held)
+        {
+            if (Paused(repository, Core.PauseSubject.Repository))
+            {
+                continue;
+            }
+
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await commands.HoldWaitingProposalAsync(repository.Key, hold.Id, hold.Awaited, hold.Why);
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            if (!outcome.Done)
+            {
+                logger?.LogWarning("Proposal {Proposal} of {Repository} was not held: {Why}", hold.Id, repository.Key, outcome.Message);
             }
         }
     }
