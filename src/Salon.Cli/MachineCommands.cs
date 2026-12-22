@@ -313,8 +313,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             return new CommandOutcome(false, "That cannot be answered here.");
         }
 
-        // One answer at a time to a Desk's proposals, so that two approvals of one cannot both start it.
-        var turn = Answering.GetOrAdd(desk.Directory, _ => new SemaphoreSlim(1, 1));
+        // One answer at a time to a Desk's proposals, so that two approvals of one cannot both start it, and the Desk's withdrawal waits for it.
+        var turn = ProposalAnswers.Gate(desk.Directory);
         await turn.WaitAsync();
         try
         {
@@ -351,9 +351,26 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         assembled = now;
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+                    // Marked in the log, which the Desk's turn in its own process reads: it may not withdraw the proposal while the task starts.
+                    if (!ProposalAnswers.Claim(host, desk, asked.Id))
+                    {
+                        return new CommandOutcome(false, "That is not a proposal that waits on you.");
+                    }
+
+                    CommandOutcome started;
+                    try
+                    {
+                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+                    }
+                    catch
+                    {
+                        ProposalAnswers.Release(host, desk, asked.Id);
+                        throw;
+                    }
+
                     if (!started.Done)
                     {
+                        ProposalAnswers.Release(host, desk, asked.Id);
                         return started;
                     }
 
@@ -418,7 +435,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         }
 
         var settings = new ConversationSettings(SpecialistRoom.Folder(dataFolder, repository, name), launcher.Root, "", "");
-        var turn = Answering.GetOrAdd(settings.Directory, _ => new SemaphoreSlim(1, 1));
+        var turn = ProposalAnswers.Gate(settings.Directory);
         await turn.WaitAsync();
         try
         {
@@ -532,8 +549,6 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         return spending.Listed(dataFolder!, repository, root).Refusal(ConfigLoader.Load(root))
             ?? (SpecialistTurnLine.HeldUntil(state, time.GetUtcNow()) is { } held ? $"It is held at the provider's usage limit {held}." : null);
     }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Answering = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Tells the board of the plans an approved proposal's task reshapes, where the Desk proposed it.</summary>
     private void PostApproved(string root, TaskProposed asked, string taskId) =>

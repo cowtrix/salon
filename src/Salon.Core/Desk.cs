@@ -80,6 +80,24 @@ public sealed record ForkWithdrawn : TaskEvent
     public required string Id { get; init; }
 }
 
+/// <summary>The Desk took back a proposal the person had not decided. It no longer waits on the person, and starts nothing.</summary>
+public sealed record ProposalWithdrawn : TaskEvent
+{
+    public required string Id { get; init; }
+}
+
+/// <summary>
+/// An approval began to start a proposal's task, or gave that up. While it is held the proposal is not withdrawn, in whichever
+/// process the Desk's turn runs, since the log's lock is the only thing both share.
+/// </summary>
+public sealed record ProposalClaimed : TaskEvent
+{
+    public required string Id { get; init; }
+
+    /// <summary>The task did not start, and the proposal waits on the person again.</summary>
+    public bool Released { get; init; }
+}
+
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
 public sealed record ProposalDecided : TaskEvent
 {
@@ -121,9 +139,12 @@ public sealed record TaskReported : TaskEvent
 }
 
 /// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
-public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided)
+public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false, bool Claimed = false)
 {
-    public bool Open => Decided is null;
+    public bool Open => Decided is null && !Withdrawn;
+
+    /// <summary>Open, and no approval is starting its task.</summary>
+    public bool Withdrawable => Open && !Claimed;
 
     /// <summary>The checkout whose quoted passage it may repeat: that of the session which put it. Null where it can repeat none.</summary>
     public string? Checkout { get; init; }
@@ -159,6 +180,7 @@ public static class Desk
     public const string TaskChanges = "task_changes";
     public const string ListFriction = "list_friction";
     public const string ProposeTask = "propose_task";
+    public const string WithdrawProposal = "withdraw_proposal";
     public const string HandOver = "hand_over";
     public const string Note = "note";
     public const string RepositoryState = "repository_state";
@@ -288,7 +310,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -390,6 +412,7 @@ public static class Desk
             ["frictionListed"] = $"{FrictionListed}",
             ["taskChanges"] = TaskChanges,
             ["proposeTask"] = ProposeTask,
+            ["withdrawProposal"] = WithdrawProposal,
             ["choose"] = Questions.Choose,
             ["handOver"] = HandOver,
             ["note"] = Note,

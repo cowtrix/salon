@@ -9,6 +9,66 @@ public sealed record ProposalStarted(bool Done, string Message, string? TaskId, 
 /// <summary>The person's decision on a task a Specialist proposed.</summary>
 public static class ProposalAnswers
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsOpen(ConversationState state, string id) => state.Proposals.Any(p => p.Asked.Id == id && p.Open);
+
+    /// <summary>The gate of a conversation's decisions in this process: one approval runs at a time, so that two cannot both start one proposal.</summary>
+    public static SemaphoreSlim Gate(string directory) => Gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
+
+    /// <summary>
+    /// Marks an open proposal as being started, so that it is not withdrawn while its task starts. The Desk's turn runs in a process of
+    /// its own, so the mark is in the log, where the check and the write are one act under the log's lock. False where the proposal is
+    /// no longer open.
+    /// </summary>
+    public static bool Claim(ConversationHost host, ConversationSettings settings, string id) =>
+        host.RecordIf(settings, s => IsOpen(s, id), new ProposalClaimed { Id = id });
+
+    /// <summary>Gives up the mark of <see cref="Claim"/>, because the task did not start.</summary>
+    public static void Release(ConversationHost host, ConversationSettings settings, string id) =>
+        host.RecordIf(settings, s => IsOpen(s, id), new ProposalClaimed { Id = id, Released = true });
+
+    /// <summary>
+    /// Takes back an open proposal, unless the person has decided it first or an approval is starting its task. The check and the
+    /// write are one act under the log's lock, so neither can come between them, in whichever process it runs. It changes nothing
+    /// but the log.
+    /// </summary>
+    /// <param name="checkout">The checkout whose Desk this is; a proposal another checkout's Desk put is not this one's to take back.</param>
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    {
+        id = id.Trim();
+        while (true)
+        {
+            var state = ConversationHost.Read(settings.Directory);
+            if (state.ToldTo(checkout).Proposals.FirstOrDefault(p => p.Asked.Id == id) is not { } proposal)
+            {
+                return (false, state.Proposals.Any(p => p.Asked.Id == id)
+                    ? $"Proposal {Desk.Brief(id)} was put by another checkout's Desk, and is not yours to withdraw."
+                    : $"There is no proposal {Desk.Brief(id)} in this conversation.");
+            }
+
+            if (proposal.Withdrawn)
+            {
+                return (false, $"{proposal.Asked.Id} was withdrawn already.");
+            }
+
+            if (proposal.Decided is { } decided)
+            {
+                return (false, $"{proposal.Asked.Id} was {(decided.Approved ? "approved" : "turned down")} by the user, and a decided one is not withdrawn.");
+            }
+
+            if (proposal.Claimed)
+            {
+                return (false, $"{proposal.Asked.Id} is being approved, and its task is starting. It is not withdrawn now.");
+            }
+
+            if (host.RecordIf(settings, s => s.Proposals.Any(p => p.Asked.Id == proposal.Asked.Id && p.Withdrawable), new ProposalWithdrawn { Id = proposal.Asked.Id }))
+            {
+                return (true, "");
+            }
+        }
+    }
+
     /// <summary>
     /// Approves the proposal, as it was or with the brief the person gives, which starts its task through <paramref name="start"/>; or turns it
     /// down. The Specialist is told as the person's word, which gives it a turn. The caller lets one decision of a conversation run at a time,
@@ -35,9 +95,25 @@ public static class ProposalAnswers
 
         var changed = note.Length > 0 && note != asked.Description;
         var description = SpecialistAgent.WithLine(changed ? note : asked.Description, specialist);
-        var started = await start(description, asked);
+        if (!Claim(host, settings, asked.Id))
+        {
+            return (false, "That is not a proposal that waits on you.");
+        }
+
+        ProposalStarted started;
+        try
+        {
+            started = await start(description, asked);
+        }
+        catch
+        {
+            Release(host, settings, asked.Id);
+            throw;
+        }
+
         if (!started.Done)
         {
+            Release(host, settings, asked.Id);
             return (false, started.Message);
         }
 

@@ -279,6 +279,113 @@ public class DeskForkTests
     }
 }
 
+public class DeskWithdrawalTests
+{
+    [Fact]
+    public async Task An_open_proposal_is_withdrawn_and_nothing_else_changes()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+        var branches = desk.Repo.SalonBranches();
+        var status = desk.Repo.StatusBesidesCatalogue();
+
+        var result = await desk.Result(Desk.WithdrawProposal, " TST-PR-1 ");
+
+        Assert.False(result.Refused);
+        var proposal = Assert.Single(desk.State.Proposals);
+        Assert.Equal((true, false, null), (proposal.Withdrawn, proposal.Open, proposal.Decided));
+        Assert.Equal(branches, desk.Repo.SalonBranches());
+        Assert.Equal(status, desk.Repo.StatusBesidesCatalogue());
+    }
+
+    [Fact]
+    public async Task A_withdrawal_survives_a_reload_of_the_log()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+        await desk.Call(Desk.WithdrawProposal, "TST-PR-1");
+
+        var reloaded = ConversationHost.Read(desk.Room.Settings.Directory);
+
+        Assert.True(Assert.Single(reloaded.Proposals).Withdrawn);
+    }
+
+    [Fact]
+    public async Task A_proposal_that_is_decided_withdrawn_or_unknown_is_refused_with_a_reason()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose("One"));
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose("Two"));
+        desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = false });
+        await desk.Call(Desk.WithdrawProposal, "TST-PR-2");
+        var before = desk.State.Proposals;
+
+        var decided = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
+        var again = await desk.Result(Desk.WithdrawProposal, "TST-PR-2");
+        var unknown = await desk.Result(Desk.WithdrawProposal, "TST-PR-9");
+
+        Assert.Equal(("Refused: TST-PR-1 was turned down by the user, and a decided one is not withdrawn.", true), (decided.Text, decided.Refused));
+        Assert.Equal(("Refused: TST-PR-2 was withdrawn already.", true), (again.Text, again.Refused));
+        Assert.True(unknown.Refused);
+        Assert.Contains("no proposal TST-PR-9", unknown.Text);
+        Assert.Equal(before, desk.State.Proposals);
+    }
+
+    [Fact]
+    public async Task A_proposal_whose_task_is_starting_is_not_withdrawn_and_is_again_once_the_start_is_given_up()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+        Assert.True(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+
+        var refused = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
+
+        Assert.True(refused.Refused);
+        Assert.Contains("being approved", refused.Text);
+        var proposal = Assert.Single(desk.State.Proposals);
+        Assert.Equal((true, false), (proposal.Open, proposal.Withdrawn));
+
+        ProposalAnswers.Release(desk.Host, desk.Room.Settings, "TST-PR-1");
+        var taken = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
+
+        Assert.False(taken.Refused);
+        Assert.True(Assert.Single(desk.State.Proposals).Withdrawn);
+    }
+
+    [Fact]
+    public async Task A_withdrawn_proposal_is_not_claimed_by_an_approval()
+    {
+        using var desk = new DeskFixture();
+        await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
+        await desk.Call(Desk.WithdrawProposal, "TST-PR-1");
+
+        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+    }
+
+    [Fact]
+    public async Task A_proposal_another_checkouts_desk_put_is_not_withdrawn()
+    {
+        using var desk = new DeskFixture();
+        Directory.CreateDirectory(desk.Room.Settings.Directory);
+        var log = new EventStore(Path.Combine(desk.Room.Settings.Directory, ConversationHost.LogFile));
+        TaskEvent[] turn =
+        [
+            new TurnStarted { Turn = 1, SessionId = "s", Quoting = "another" },
+            new TaskProposed { Id = "TST-PR-7", Name = "Theirs", Description = "d", Workflow = "direct" },
+            new TurnFinished { Turn = 1, Succeeded = true },
+        ];
+        foreach (var e in turn)
+        {
+            log.Append(e with { Seq = log.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
+        }
+
+        var result = await desk.Result(Desk.WithdrawProposal, "TST-PR-7");
+
+        Assert.True(result.Refused);
+        Assert.True(Assert.Single(desk.State.Proposals).Open);
+    }
+}
+
 public class DeskProposalTests
 {
     [Fact]
