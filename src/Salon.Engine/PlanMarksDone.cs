@@ -57,7 +57,8 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside)
             var from = landed ? repository.ResolveBranch(into) : tip;
             var document = HumanSteps.Ticked(read, state, landed ? OnInto(repository, plan, state) : null);
             var unmet = false;
-            if (HumanSteps.Refusal(document, state, letter, after => outside.Holds(repository, from, after, ref unmet)) is { } why)
+            var main = repository.ResolveBranch(into);
+            if (HumanSteps.Refusal(document, state, letter, after => outside.Holds(repository, from, after, ref unmet) || outside.Holds(repository, main, after, ref unmet)) is { } why)
             {
                 throw Refused(why);
             }

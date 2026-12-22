@@ -80,6 +80,75 @@ public class PlanTakeInIntervalTests
         Assert.Equal(at, Assert.Single(Log(repo).Read().OfType<TaskDispatched>()).TookInAt);
     }
 
+    private static readonly Address Two = new("TST", "PL", 2);
+    private const string LaterDocument = "docs/salon/plans/TST-PL-2-a-later-plan.md";
+    private const string FirstText = "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+    private const string LaterText = "- [ ] [[a]] {after TST-PL-1a; human} Decide.\n- [ ] [[b]] {after a} Work.\n- [ ] [[c]] {after b; gate} Land.\n";
+
+    /// <summary>TST-PL-2 comes after a step of TST-PL-1, which has not landed.</summary>
+    private static SimulatedTestRepo TwoPlans()
+    {
+        var repo = new SimulatedTestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = "echo ok" } });
+        repo.ConfigureUserName("test");
+        repo.Write(Document, FirstText);
+        repo.Write(LaterDocument, LaterText);
+        repo.CommitPath(Document, "Plans");
+        repo.CommitPath(LaterDocument, "Plans");
+        foreach (var plan in new[] { One, Two })
+        {
+            PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        }
+
+        return repo;
+    }
+
+    private static StepMarkedDone MarkTwo(SimulatedTestRepo repo) =>
+        PlanMarksDone.Mark(PlanLandings.Open(repo.Root, repo.Source), repo.Source, Two, "a", PlanMarksDone.ByCommand, "", TimeProvider.System);
+
+    private static async Task LandOneAsync(SimulatedTestRepo repo, PlanScheduler scheduler)
+    {
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/one.txt", "one")))).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        scheduler.Next(DateTimeOffset.UtcNow);
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.NotNull(PlanLandings.Approve(PlanLandings.Open(repo.Root, repo.Source), One, TimeProvider.System, repo.Source).Commit);
+    }
+
+    [Fact]
+    public async Task A_human_step_after_another_plans_step_is_marked_once_that_has_landed_on_main_though_the_plans_branch_lacks_it()
+    {
+        using var repo = TwoPlans();
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
+        var events = new PlanLog(repo.Root, Two).Read().Count;
+        Assert.Contains("comes after what is not done: TST-PL-1a", Assert.Throws<SalonSetupException>(() => MarkTwo(repo)).Message);
+        Assert.Equal(events, new PlanLog(repo.Root, Two).Read().Count);
+
+        await LandOneAsync(repo, scheduler);
+        var marked = MarkTwo(repo);
+
+        Assert.Equal(Two.Branch, marked.Branch);
+        Assert.Equal("a", Assert.Single(new PlanLog(repo.Root, Two).State().Marked).Letter);
+    }
+
+    [Fact]
+    public async Task A_step_after_a_marked_human_step_takes_main_in_first_where_only_main_holds_what_that_waited_on()
+    {
+        using var repo = TwoPlans();
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
+        await LandOneAsync(repo, scheduler);
+        MarkTwo(repo);
+        var log = new PlanLog(repo.Root, Two);
+        var source = PlanLandings.Open(repo.Root, repo.Source);
+        // The branch was taken in a moment ago, before the landing.
+        log.Append(TimeProvider.System, _ => new BranchTookIn { At = DateTimeOffset.UtcNow, From = repo.Head(), Commit = source.ResolveBranch(Two.Branch) });
+        log.Append(TimeProvider.System, _ => new BranchChecked { Commit = source.ResolveBranch(Two.Branch) });
+        var before = log.Read().OfType<BranchTookIn>().Count();
+
+        var started = scheduler.Next(DateTimeOffset.UtcNow);
+
+        Assert.DoesNotContain("TST-PL-2b", started.Select(step => step.Step));
+        Assert.Equal(before + 1, log.Read().OfType<BranchTookIn>().Count());
+    }
+
     [Fact]
     public async Task A_landing_takes_main_in_however_recently_it_was_taken_in()
     {
