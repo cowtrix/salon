@@ -226,13 +226,13 @@ public static partial class Plans
                     problems.AddRange(HeldByDoes(plan, step, named, alone));
                 }
 
-                if (!plan.Approved && !plan.Finished && (does.Path is not null || does.Step?.Plan == plan.Address))
+                if (!plan.Approved && !plan.Finished && !plan.Declined && (does.Path is not null || does.Step?.Plan == plan.Address))
                 {
                     problems.AddRange(DoesRefusals(plan, step, does, alone));
                 }
             }
 
-            if (!plan.Approved && !plan.Finished && !step.Ticked && (step.After.Count > 0 || step.At is not null))
+            if (!plan.Approved && !plan.Finished && !plan.Declined && !step.Ticked && (step.After.Count > 0 || step.At is not null))
             {
                 var cross = false;
                 if (Stands(new StepAddress(plan.Address, step.Letter), alone, [], ref cross) && !cross)
@@ -264,7 +264,7 @@ public static partial class Plans
     {
         foreach (var plan in plans.Values)
         {
-            var held = !plan.Approved && !plan.Finished;
+            var held = !plan.Approved && !plan.Finished && !plan.Declined;
             foreach (var step in plan.Steps.Where(s => !s.Dropped))
             {
                 var at = new StepAddress(plan.Address, step.Letter);

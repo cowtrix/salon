@@ -51,6 +51,18 @@ public sealed class PlanFinishingTests : IDisposable
     }
 
     [Fact]
+    public void A_declined_plan_is_read_as_declined_and_its_address_is_not_given_again()
+    {
+        Committed("docs/salon/plans/declined/TST-PL-3-third.md", Unfinished);
+
+        Assert.Equal(["docs/salon/plans/declined/TST-PL-3-third.md"], PlanFiles.PathsOf(_repo.Root, new Address("TST", Addresses.Plan, 3)));
+        var plan = Assert.Single(PlanFiles.Read(_repo.Root));
+        Assert.True(plan.Declined);
+        Assert.False(plan.Finished);
+        Assert.Equal(3, PlanFiles.HighestNumber(_repo.Root, "TST"));
+    }
+
+    [Fact]
     public void A_plan_landed_by_a_squash_whose_branch_is_at_the_join_is_finished()
     {
         _repo.ConfigureUserName("test");
