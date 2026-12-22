@@ -153,16 +153,17 @@
         }
         else
         {
-            @if (waits && CanAnswer)
+            @* Not gated on CanAnswer: the conversation gives it only to an open widget, and a waiting one is not open. *@
+            @if (waits && Answer is not null)
             {
-                <div class="say">
+                <form class="say" @onsubmit:preventDefault>
                     <button type="button" class="primary" @attributes='Tip.On("Start the task anyway")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.StartNow)">Start now</button>
-                    <button type="button" @attributes='Tip.On("Start nothing; keep the proposal")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.DropWait)">Drop wait</button>
+                    <button type="button" @attributes='Tip.On("End the wait; start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.DropWait)">Drop wait</button>
                     @if (sent)
                     {
                         <SentMark />
                     }
-                </div>
+                </form>
             }
 
             <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
