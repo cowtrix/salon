@@ -61,10 +61,11 @@ public sealed class PlanCheckTests : IDisposable
 
         var (code, said) = await Salon("plan", "decline", "SAL-PL-1", "--reason", "not wanted");
 
-        Assert.Equal(Program.Ok, code);
+        Assert.Equal(Program.SetupFailed, code);
         Assert.Contains("SAL-PL-1 declined. Its document is moved to docs/salon/plans/declined/SAL-PL-1-first.md.", said);
         Assert.Matches("The move is committed at [0-9a-f]{12}\\.", said);
-        Assert.Contains("1 task ended.", said);
+        Assert.Contains("No task ended.", said);
+        Assert.Contains("Not ended: writing.", said);
     }
 
     [Fact]
