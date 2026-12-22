@@ -422,6 +422,19 @@ public sealed class Program
         return command.Run(workflow, file, profile);
     }
 
+    /// <summary>The provider a Desk, owner or Specialist turn runs on, with the repository's options; null where it names no provider.</summary>
+    private IAgentProvider? RoleProvider(SalonConfig config, string role) =>
+        ModelSelection.ConversationProvider(config, role) is { } name ? _providers(name, FullOptions(config.ProviderOptions)) : null;
+
+    /// <summary>The registered providers that can hold a conversation, for a refusal of <paramref name="provider"/> where it cannot; null where it can.</summary>
+    private IReadOnlyList<string>? ThatHold(SalonConfig config, IAgentProvider? provider) =>
+        provider is null || Holds(provider)
+            ? null
+            : [.. _providerList.Names.Where(n => ProviderToAsk(n, config.ProviderOptions) is { } asked && Holds(asked))];
+
+    private static bool Holds(IAgentProvider provider) =>
+        provider is IConversationProvider && provider.Capabilities.HasFlag(ProviderCapabilities.Resume);
+
     /// <summary>A provider made only to be asked what it can do; null where this salon cannot make it.</summary>
     private IAgentProvider? ProviderToAsk(string name, IReadOnlyDictionary<string, string> options)
     {
@@ -1073,14 +1086,14 @@ public sealed class Program
             return Fail(SetupFailed, ended);
         }
 
-        var provider = config.Provider is { } named ? _providers(named, FullOptions(config.ProviderOptions)) : null;
+        var provider = RoleProvider(config, "owner");
         _process.EndChildrenWithIt();
         if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, _clock, _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer, ThatHold(config, provider));
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
@@ -1101,7 +1114,7 @@ public sealed class Program
 
         try
         {
-            await room.RunTurnAsync(host, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider!, "owner")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config));
+            await room.RunTurnAsync(host, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "owner")!, "owner")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config));
         }
         catch (Exception e) when (_detachedAs is not null && e is not SalonSetupException { Error: SetupError.TaskBusy })
         {
@@ -1154,14 +1167,14 @@ public sealed class Program
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
         var room = _deskRooms.For(_data, repository, listed.Path, launcher.Workflows, model ?? "", config);
-        var provider = config.Provider is { } named ? _providers(named, FullOptions(config.ProviderOptions)) : null;
+        var provider = RoleProvider(config, "desk");
         _process.EndChildrenWithIt();
         if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, _clock, _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer, ThatHold(config, provider));
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         if (say is not null)
         {
@@ -1196,7 +1209,7 @@ public sealed class Program
             try
             {
                 // A turn that failed is not tried again by itself: what was said stays unanswered until the next is asked for.
-                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider!, "desk")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config))
+                if (!await host.RunTurnAsync(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Delivering(room.Settings, repository, listed.Path), room.Tools(host), first: () => room.ReportTasks(host), wakes: room.EscalationDue, refusal: () => noProvider ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "desk")!, "desk")) ?? _spending.OfFolder(listed.Path, _data).Refusal(config))
                     ||ConversationHost.Read(room.Settings.Directory).LastProblem is not null)
                 {
                     break;
@@ -1263,14 +1276,14 @@ public sealed class Program
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
         var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model ?? "", config, launcher.Specialists);
-        var provider = config.Provider is { } named ? _providers(named, FullOptions(config.ProviderOptions)) : null;
+        var provider = RoleProvider(config, "specialist");
         _process.EndChildrenWithIt();
         if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)
         {
             _toolServer = await _toolServers();
         }
 
-        var host = new ConversationHost(provider, _clock, _toolServer);
+        var host = new ConversationHost(provider, _clock, _toolServer, ThatHold(config, provider));
         var from = ConversationHost.Read(room.Settings.Directory).LastSeq;
         Directory.CreateDirectory(room.Settings.Directory);
         if (say is not null)

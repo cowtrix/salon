@@ -36,7 +36,10 @@ Salon refuses:
 For a repository that already names Claude models under `models`, add the
 `providers` member from [the Codex example](codex-models.json) to `salon.json`.
 Name the repository's `provider` in `salon.json`, for example `"provider": "claude-code"`.
-Codex runs steps only, so keep a provider that holds conversations for the Desk and plan owners.
+Codex runs steps only. `roleModels` may map `desk`, `owner` and `specialist` to a model of any
+provider configured under `providers`, written `provider/name`, and the turn runs on that provider;
+a role with no entry runs on the repository's `provider`. A provider that holds no conversations is
+refused for a turn, and the refusal names the registered providers that do.
 
 Salon has no default provider. Where `salon.json` names none, a task started from the page,
 a plan's scheduled start of a step, and a turn of the Desk, a plan owner or a Specialist are

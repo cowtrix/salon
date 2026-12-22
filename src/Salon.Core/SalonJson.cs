@@ -244,12 +244,16 @@ public static class SalonJson
                 throw Bad("roleModels", $"The role '{role}' names an unknown model '{name}'.");
             }
 
-            if (role is "desk" or "owner" or "specialist" ? choice.Provider != config.Provider
-                : StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
+            if (role is "desk" or "owner" or "specialist")
             {
-                throw Bad("roleModels", config.Provider is null && role is "desk" or "owner" or "specialist"
-                    ? $"Name a provider in salon.json before giving '{role}' a model."
-                    : $"Give '{role}' a library agent role, or use the default provider for desk, owner and specialist.");
+                if (config.Provider is null)
+                {
+                    throw Bad("roleModels", $"Name a provider in salon.json before giving '{role}' a model.");
+                }
+            }
+            else if (StepLibrary.Find(role)?.Kind is not (StepKind.Author or StepKind.Verify))
+            {
+                throw Bad("roleModels", $"Give '{role}' a library agent role, or desk, owner or specialist.");
             }
         }
 

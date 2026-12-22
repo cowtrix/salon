@@ -68,8 +68,11 @@ writes under "Decided" only what the person said.
 The [example model catalogue and role defaults](model-roles.json) covers
 every built-in workflow. Copy its members into `salon.json` alongside the
 repository's checks and scopes. Keep the aliases that existing workflows
-name in the provider's own map. Set `desk` and `owner` to models of the
-repository's `provider`, which must support conversations. Salon has no
+name in the provider's own map. Set `desk`, `owner` and `specialist` to models of any
+configured provider that supports conversations. A provider without them is refused, and the
+refusal names the registered providers that have them. A conversation whose role moves to
+another provider begins a new session there, as after a lost session: the old session is never
+given to the new provider. A log whose turns name no provider keeps its session. Salon has no
 default provider: where `salon.json` names none, a page start, the Desk, owners and
 Specialists are refused until `provider` is added.
 

@@ -249,7 +249,7 @@ public sealed class SpecialistRoom
     private string? Refusal()
     {
         var config = _config ?? ConfigLoader.Load(_repository.MainRootFolder);
-        return config.NoProvider() ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, config.Provider!, "specialist")) ?? _spending.NewWorkRefusal(config, Name);
+        return config.NoProvider() ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "specialist")!, "specialist")) ?? _spending.NewWorkRefusal(config, Name);
     }
 
     /// <summary>Drops the batch that a successful turn has answered, also where salon stopped before it could.</summary>

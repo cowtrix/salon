@@ -77,6 +77,15 @@ public static class ModelSelection
     }
 
     /// <summary>
+    /// The provider a Desk, a plan's owner or a Specialist turn runs on, by its role: that of the model its role names,
+    /// else the repository's. Null where the repository names no provider, which refuses every turn.
+    /// </summary>
+    public static string? ConversationProvider(SalonConfig config, string role) =>
+        config.Provider is null ? null
+        : config.RoleModels.TryGetValue(role, out var chosen) && Find(config, chosen) is { } named ? named.Provider
+        : config.Provider;
+
+    /// <summary>
     /// The model a Desk, a plan's owner or a Specialist runs on, by its role. Where the role is not set it is the
     /// default provider's heaviest, the first listed of those that weigh the same.
     /// </summary>
