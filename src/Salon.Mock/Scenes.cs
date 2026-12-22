@@ -1013,6 +1013,7 @@ public static class Scenes
     {
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Answering the person.", NodeState.Waiting);
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
         world.Say(desk, "you", "Queue the retry work behind the export.", mine: true);
         world.Propose(desk, "Desk", "Keep a retried charge's first id", "DEM-PR-1", Salon.UI.ProposalState.Waiting, waits: ["DEM-TK-5", "DEM-PR-2"]);
         world.Propose(desk, "Desk", "Resume the export where it stopped", "DEM-PR-3", Salon.UI.ProposalState.Held, waits: ["DEM-TK-6"], heldWhy: "DEM-TK-6 was declined");
