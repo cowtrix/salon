@@ -111,7 +111,10 @@ are run. All of it happens after Resume. A landing the person approved still mer
 
 `salon plan done <step> [--note <text>]`, or the page's Complete step, marks a `human` step
 done. No agent has a tool for it. It is refused for a step that is not `human`, is dropped or
-ticked, or comes after something not done. Until the plan's last gate has landed, the mark is
+ticked, or comes after something not done. A wait on another plan, a step of one or a task is
+met where the plan's branch or the repository's branch holds what it names. The mark does not
+take the repository's branch in; the server does, before it starts a step that comes after the
+one marked (SAL-CN-8). Until the plan's last gate has landed, the mark is
 a commit on the plan's branch, so a landing shown or approved is withdrawn and its checks run
 again; after that it is a commit on the repository's branch. A reverted landing drops the
 marks made since the last landing. A plan is **landed** once its last gate has landed, which
