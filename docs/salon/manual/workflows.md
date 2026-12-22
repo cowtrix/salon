@@ -346,7 +346,43 @@ a command of its own. A call has no report where `checks` has no check of its na
 
 `tools.test.within` filters every selection of tests: the selection is put where the filter
 says `{selection}`, so only tests that also match the filter run, and the answer says so. A call
-with `everyTier` leaves the filter out. A selection is at most 20 names.
+with `everyTier` leaves the filter out. A selection is at most 60 names.
+
+### Selecting tests, and the limit
+
+A `test` call from an agent names the tests to run in `select`. Where the project sets
+`tools.test.selected`, a call without names is refused, for every step an agent runs: the
+refusal tells the agent to name the tests it added and those its change may have broken, and
+leaves the rest to the workflow's check. A project without `tools.test.selected` keeps the
+call that runs every test. A workflow's checks, and salon's reruns of a check, do not go
+through the tool and are not refused.
+
+A name matches by part, so a short name can match the whole suite. A project may limit how many
+tests one call runs. Two settings under `tools.test` do it, and a limit without a listing is
+refused:
+
+- `listing`: a command line that lists the tests a selection matches. `{selection}` stands where
+  it does in `selected`, and is made the same way, inside `within` and with `everyTier` as the
+  run's is. It has no quote character.
+- `limit`: the most tests one call may run, from 1. Where unset, there is no limit.
+- `listed`: the line that opens a list in the output of `listing`. It is
+  `The following Tests are available:`, which `dotnet test --list-tests` prints, where unset.
+
+A test is each non-blank line indented beneath a line that opens a list; the first line that is
+not indented ends the list. Output with several lists is counted by all of them. A theory is
+counted as many times as the listing writes it: `dotnet test --list-tests` lists it once, not
+once for each case.
+
+Salon lists after the call has its place in the machine's queue, and runs the listing as it
+runs the call, holding the same claim, so the listing obeys the queue. The listing of
+`dotnet test` builds the project first, and the run builds again; the second build finds
+nothing to do. A project that wants one build may say `--no-build` in `selected`, when the
+listing has just built.
+
+A call over the limit is refused with the count and the limit, and nothing runs. Where the tests
+cannot be counted, because the listing failed (as a failed build does) or its output has no list,
+the selection is run and the answer says it was not counted: a failed build is reported by the
+run itself.
 
 ### Where there is no report
 

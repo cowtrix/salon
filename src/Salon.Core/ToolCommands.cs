@@ -19,6 +19,21 @@ public sealed record ToolCommand
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Within { get; init; }
 
+    /// <summary>
+    /// The command line that lists the tests a selection matches, where <c>{selection}</c> marks it as in <see cref="Selected"/>.
+    /// Null counts nothing.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Listing { get; init; }
+
+    /// <summary>The line that opens a list of tests in the output of <see cref="Listing"/>, each test an indented line beneath it. Null is <see cref="ToolCommands.DefaultListed"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Listed { get; init; }
+
+    /// <summary>The most tests one call with a selection may run. Null sets no limit. It needs <see cref="Listing"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Limit { get; init; }
+
     /// <summary>What a call claims of the machine. Null uses the claims of the check of the tool's name.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? Claims { get; init; }
@@ -82,7 +97,9 @@ public sealed record LookRequest(
 public sealed record LookPlan(LookRequest? Request, string? Refusal);
 
 /// <summary>What a tool call comes to: a command line to run, or the reason it is refused.</summary>
-public sealed record ToolPlan(string? CommandLine, string? Refusal);
+/// <param name="Listing">The command line that lists the tests the call would run, where the project limits them; else null.</param>
+/// <param name="Limit">The most tests the call may run, with <paramref name="Listing"/>.</param>
+public sealed record ToolPlan(string? CommandLine, string? Refusal, string? Listing = null, int? Limit = null);
 
 /// <summary>Turns a call to one of salon's tools into the project's command line. The caller never supplies one.</summary>
 public static class ToolCommands
@@ -306,8 +323,13 @@ public static class ToolCommands
         if (names.Count == 0)
         {
             // The whole command has a filter of its own, which everyTier does not reach.
-            return everyTier && settings.Within is not null
-                ? Refuse("everyTier applies to a selection. Give select with it, or leave it out.")
+            if (everyTier && settings.Within is not null)
+            {
+                return Refuse("everyTier applies to a selection. Give select with it, or leave it out.");
+            }
+
+            return tool == Test && settings.Selected is not null
+                ? Refuse("Give select. A call without names runs the whole suite, which the workflow's check runs after your step. Name the tests you added and those your change may have broken.")
                 : new ToolPlan(command, null);
         }
 
@@ -337,10 +359,49 @@ public static class ToolCommands
 
         var quoted = windowsShell ? $"\"{selection}\"" : $"'{selection}'";
         var line = settings.Selected.Replace(SelectionPlaceholder, quoted, StringComparison.Ordinal);
-        return line.Length > LongestCommandLine
-            ? Refuse($"The selection makes a command line of {line.Length} characters, and at most {LongestCommandLine} can be run. Select fewer names, or whole classes.")
-            : new ToolPlan(line, null);
+        var listing = settings is { Limit: not null, Listing: { } list } ? list.Replace(SelectionPlaceholder, quoted, StringComparison.Ordinal) : null;
+        return Math.Max(line.Length, listing?.Length ?? 0) is var longest && longest > LongestCommandLine
+            ? Refuse($"The selection makes a command line of {longest} characters, and at most {LongestCommandLine} can be run. Select fewer names, or whole classes.")
+            : new ToolPlan(line, null, listing, listing is null ? null : settings.Limit);
     }
+
+    /// <summary>The line under which a listing of tests is read when <see cref="ToolCommand.Listed"/> is not set. It is what <c>dotnet test --list-tests</c> prints.</summary>
+    public const string DefaultListed = "The following Tests are available:";
+
+    /// <summary>
+    /// How many tests the output of a listing command names: the indented lines beneath each line that opens a list,
+    /// one for each line. Null where no list is opened, as where the build failed or nothing matched.
+    /// </summary>
+    public static int? Counted(SalonConfig config, string output)
+    {
+        var opening = (config.Tools.Test.Listed ?? DefaultListed).Trim();
+        int? count = null;
+        var inList = false;
+        foreach (var line in output.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (line.Trim() == opening)
+            {
+                inList = true;
+                count ??= 0;
+            }
+            else if (inList && line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0)
+            {
+                count++;
+            }
+            else
+            {
+                inList = false;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>The refusal of a call that would run more tests than the project's limit, else null.</summary>
+    public static string? OverLimit(int count, int limit) =>
+        count > limit
+            ? $"This selection matches {count} tests, and one call may run at most {limit}. A name matches by part: give longer names, or names of single classes. Name the tests you added and those your change may have broken; the workflow's check runs the rest."
+            : null;
 
     /// <summary>The names a call to <c>test</c> selects, and whether it leaves <c>within</c> out.</summary>
     public static (IReadOnlyList<string> Names, bool EveryTier) Selection(IReadOnlyList<string> select) =>
@@ -422,6 +483,14 @@ public static class ToolCommands
                 return $"tools.test.selected must have a space before {SelectionPlaceholder}, and a space or nothing after it.";
             }
 
+            if (settings.Listing is not null || settings.Limit is not null || settings.Listed is not null)
+            {
+                if (LimitProblem(tool, settings) is { } limiting)
+                {
+                    return limiting;
+                }
+            }
+
             if (Count(settings.Each, NamePlaceholder) != 1)
             {
                 return $"tools.{tool}.each must contain {NamePlaceholder} exactly once.";
@@ -445,6 +514,46 @@ public static class ToolCommands
         }
 
         return null;
+    }
+
+    private static string? LimitProblem(string tool, ToolCommand settings)
+    {
+        if (tool != Test)
+        {
+            return "Only tools.test may have a listing, a listed or a limit.";
+        }
+
+        if (settings.Limit is < 1)
+        {
+            return "tools.test.limit is a number of tests from 1.";
+        }
+
+        if (settings.Limit is not null && settings.Listing is null)
+        {
+            return "tools.test.limit needs tools.test.listing, the command that counts what a selection matches.";
+        }
+
+        if (settings.Listed is { } listed && (string.IsNullOrWhiteSpace(listed) || listed.Any(char.IsControl)))
+        {
+            return "tools.test.listed is empty or has a control character.";
+        }
+
+        if (settings.Listing is not { } listing)
+        {
+            return settings.Listed is not null ? "tools.test.listed needs tools.test.listing." : null;
+        }
+
+        if (settings.Selected is null || Count(listing, SelectionPlaceholder) != 1)
+        {
+            return $"tools.test.listing needs tools.test.selected, and must contain {SelectionPlaceholder} exactly once.";
+        }
+
+        if (string.IsNullOrWhiteSpace(listing) || listing.Any(char.IsControl) || listing.IndexOfAny(['"', '\'', '`']) >= 0)
+        {
+            return "tools.test.listing is empty, or has a control character or a quote character. Salon quotes the selection itself.";
+        }
+
+        return StandsAlone(listing) ? null : $"tools.test.listing must have a space before {SelectionPlaceholder}, and a space or nothing after it.";
     }
 
     private static bool StandsAlone(string selected)
