@@ -89,6 +89,7 @@ public sealed class SpecialistFeedTests : IDisposable
     {
         void Configure(string roleModels) => _repo.Write(SalonConfig.RelativePath, $$"""
             {
+              "provider": "claude-code",
               "models": { "small": { "id": "m-small", "weight": 0.1 }, "big": { "id": "m-big", "weight": 3 } },
               "roleModels": {{roleModels}}
             }

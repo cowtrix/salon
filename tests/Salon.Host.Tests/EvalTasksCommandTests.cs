@@ -53,6 +53,7 @@ public abstract class EvalTasksCase : IDisposable
         Out = Out,
         Error = Error,
         Variable = Environment.GetValueOrDefault,
+        Providers = ProviderRegistrations.Shipped,
         Provider = (_, _) => new FakeProvider(new FakeScript { Steps = { ["implement"] = [Implement] } }),
         Serving = () => throw new InvalidOperationException("The fake needs nothing served."),
         Salon = _ => ("abc", false),

@@ -36,6 +36,16 @@ public sealed class SalonSetupException(SetupError error, string message, IReadO
 
 public static class ConfigLoader
 {
+    private static RegisteredProviders? _registered;
+
+    /// <summary>The providers the program registered, which every configuration loaded carries.</summary>
+    /// <exception cref="InvalidOperationException">The program has not registered them.</exception>
+    public static RegisteredProviders Registered =>
+        _registered ?? throw new InvalidOperationException("The registered providers were not given to ConfigLoader.Register.");
+
+    /// <summary>Gives the loader the providers the program registers. The composition calls it once, before anything loads.</summary>
+    public static void Register(RegisteredProviders registered) => _registered = registered;
+
     public static SalonConfig Load(string repositoryRoot)
     {
         var path = Path.Combine(repositoryRoot, SalonConfig.RelativePath);
@@ -46,7 +56,7 @@ public static class ConfigLoader
 
         try
         {
-            return SalonJson.ParseConfig(File.ReadAllText(path));
+            return SalonJson.ParseConfig(File.ReadAllText(path), Registered);
         }
         catch (JsonException e)
         {

@@ -158,7 +158,7 @@ public class PromptTests
         Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 12 s - Salon.Host.Tests.dll (net10.0)
         """;
 
-    private static readonly SalonConfig Reading = new() { CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test" } };
+    private static readonly SalonConfig Reading = new() { Registered = TestProviders.Registered, CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test" } };
 
     private static TaskState FailedCheck(string output) => State(
         "Do it.",
@@ -231,14 +231,14 @@ public class PromptTests
     {
         var state = FailedCheck(FailedRun);
         var unconfigured = PromptBuilder.Build(Implement, 2, state, []);
-        var plain = PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig());
+        var plain = PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { Registered = TestProviders.Registered });
 
         Assert.Contains("Check `test` exited with 1. What it printed:", unconfigured);
         Assert.Contains("Starting test execution", unconfigured);
         Assert.DoesNotContain("What its output said", unconfigured);
         Assert.Contains("Check `test` exited with 1. What it printed:", plain);
         Assert.DoesNotContain("What its output said", plain);
-        Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" } }));
+        Assert.Equal(plain, PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { Registered = TestProviders.Registered, CheckReaders = new Dictionary<string, string?> { ["build"] = "dotnet-build" } }));
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public class PromptTests
     {
         var state = FailedCheck("one\ntwo\n");
 
-        Assert.Equal(PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig()), PromptBuilder.Build(Implement, 2, state, [], config: Reading));
+        Assert.Equal(PromptBuilder.Build(Implement, 2, state, [], config: new SalonConfig { Registered = TestProviders.Registered }), PromptBuilder.Build(Implement, 2, state, [], config: Reading));
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public class PromptTests
             Checked("test", 0, "Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 12 s - T.dll (net10.0)"),
             Checked("other", 1, FailedRun),
             Finished("check", false, "check failed: other"));
-        var config = new SalonConfig { CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test", ["other"] = "dotnet-test" } };
+        var config = new SalonConfig { Registered = TestProviders.Registered, CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test", ["other"] = "dotnet-test" } };
 
         var prompt = PromptBuilder.Build(Review, 1, state, [], "S/change.diff", config: config);
 
@@ -499,7 +499,7 @@ public class PromptTests
               { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
               { "id": "approve", "step": "approve" } ] }
             """,
-            SalonJson.ParseConfig("""{ "models": { "strong": "m", "verifier": "n" }, "checks": { "build": "make" }, "scopes": { "code": { "paths": ["src/**"] } } }"""));
+            TestProviders.Parse("""{ "models": { "strong": "m", "verifier": "n" }, "checks": { "build": "make" }, "scopes": { "code": { "paths": ["src/**"] } } }"""));
 
         Assert.Empty(built.Problems);
         return built.Workflow!;

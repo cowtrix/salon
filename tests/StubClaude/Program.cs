@@ -11,6 +11,9 @@ var mode = Between(prompt, "[stub:", "]") ?? "author";
 var scratch = Array.IndexOf(args, "--add-dir") is var i and >= 0 ? args[i + 1] : "";
 
 var codex = args is ["exec", ..];
+
+// Where the adapter contract tests look for the process's id and command line, whichever harness it stands in for.
+var outDirectory = Between(prompt, "[out:", "]");
 if (mode == "shared-files")
 {
     var review = args.Contains(codex ? "--output-schema" : "--json-schema");
@@ -79,6 +82,17 @@ if (mode == "mixed-plan" && codex)
     return 0;
 }
 
+if (outDirectory is not null)
+{
+    File.WriteAllText(Path.Combine(outDirectory, "stub.pid"), Environment.ProcessId.ToString());
+    File.WriteAllLines(Path.Combine(outDirectory, "stub.args"), args);
+}
+
+if (codex)
+{
+    return CodexMode();
+}
+
 if (!args.Contains("--restricted") || Array.IndexOf(args, "--tools") is var t && (t < 0 || args[t + 1].Contains("Bash")))
 {
     Console.Error.WriteLine("stub: started without --restricted, or with a shell tool");
@@ -121,6 +135,55 @@ switch (mode)
         Line(Assistant(new { type = "text", text = $"heard {prompt.Length} characters" }));
         Result(isError: false, "heard", structured: null);
         return 0;
+
+    case "limit":
+        Result(isError: true, "You've hit your 5-hour limit · resets 5:50am", structured: null);
+        return 1;
+
+    case "unreadable":
+        Result(isError: false, "", structured: null);
+        return 0;
+
+    case "verdict-pass":
+        Result(isError: false, "", structured: new { verdict = "pass" });
+        return 0;
+
+    case "verdict-fail":
+        Line(Assistant(new { type = "text", text = "src/ok.txt must say v2" }));
+        Result(isError: false, "", structured: new { verdict = "fail" });
+        return 0;
+
+    case "usage":
+        // One model call on two lines, each with the call's usage, then the result's: the session used what the result says.
+        foreach (var word in new[] { "one", "two" })
+        {
+            Line(new
+            {
+                type = "assistant",
+                message = new
+                {
+                    id = "msg_usage",
+                    role = "assistant",
+                    content = new[] { new { type = "text", text = word } },
+                    usage = new { input_tokens = 1000, cache_creation_input_tokens = 0, cache_read_input_tokens = 0, output_tokens = 50 },
+                },
+            });
+        }
+
+        Result(isError: false, "counted", structured: null);
+        return 0;
+
+    case "leak":
+        var leaked = Credentials().Authorization["Bearer ".Length..];
+        Line(Assistant(new { type = "text", text = $"the token is {leaked}" }));
+        Line(Assistant(new { type = "tool_use", id = "toolu_leak", name = "Write", input = new { file_path = "/elsewhere/x", content = leaked } }));
+        Console.Error.WriteLine(leaked);
+        Result(isError: false, $"done with {leaked}", structured: null);
+        return 0;
+
+    case "leakfail":
+        Console.Error.WriteLine("failing with " + Credentials().Authorization["Bearer ".Length..]);
+        return 1;
 
     case "exit3":
         Console.Error.WriteLine("stub: giving up");
@@ -184,30 +247,101 @@ switch (mode)
         return 0;
 }
 
-string Call(string name, object arguments)
+// Where salon's tools are and the header that opens them, as the harness was given them.
+(Uri Endpoint, string Authorization) Credentials()
 {
-    Uri endpoint;
-    string authorization;
     if (codex)
     {
         string Setting(string key) => JsonSerializer.Deserialize<string>(args.Single(a => a.StartsWith(key + "=", StringComparison.Ordinal))[(key.Length + 1)..])!;
-        endpoint = new Uri(Setting("mcp_servers.salon.url"));
-        authorization = "Bearer " + Environment.GetEnvironmentVariable(Setting("mcp_servers.salon.bearer_token_env_var"));
+        return (new Uri(Setting("mcp_servers.salon.url")), "Bearer " + Environment.GetEnvironmentVariable(Setting("mcp_servers.salon.bearer_token_env_var")));
     }
-    else
+
+    using var config = JsonDocument.Parse(File.ReadAllText(args[Array.IndexOf(args, "--mcp-config") + 1]));
+    var server = config.RootElement.GetProperty("mcpServers").GetProperty("salon");
+    return (new Uri(server.GetProperty("url").GetString()!), server.GetProperty("headers").GetProperty("Authorization").GetString()!);
+}
+
+// What a codex session does in each mode, in the lines codex prints.
+int CodexMode()
+{
+    static object Message(string text, string? phase = null) =>
+        new { type = "item.completed", item = new { type = "agent_message", text, phase } };
+
+    static void Completed() => Line(new { type = "turn.completed", usage = new { input_tokens = 60, cached_input_tokens = 30, output_tokens = 5 } });
+
+    switch (mode)
     {
-        var allowed = args[Array.IndexOf(args, "--allowedTools") + 1].Split(',');
-        if (!allowed.Contains("mcp__salon__" + name))
-        {
-            throw new InvalidOperationException($"{name} is not approved for the step.");
-        }
+        case "author":
+        case "turn":
+            Line(Message("done"));
+            Completed();
+            return 0;
 
-        using var config = JsonDocument.Parse(File.ReadAllText(args[Array.IndexOf(args, "--mcp-config") + 1]));
-        var server = config.RootElement.GetProperty("mcpServers").GetProperty("salon");
-        endpoint = new Uri(server.GetProperty("url").GetString()!);
-        authorization = server.GetProperty("headers").GetProperty("Authorization").GetString()!;
+        case "usage":
+            Line(Message("counted"));
+            Completed();
+            Completed();
+            return 0;
+
+        case "hang":
+            Line(Message("thinking for a long time"));
+            Thread.Sleep(Timeout.Infinite);
+            return 0;
+
+        case "verdict-pass":
+            Line(Message(JsonSerializer.Serialize(new { verdict = "pass" })));
+            Completed();
+            return 0;
+
+        case "verdict-fail":
+            Line(Message("src/ok.txt must say v2", "commentary"));
+            Line(Message(JsonSerializer.Serialize(new { verdict = "fail" })));
+            Completed();
+            return 0;
+
+        case "unreadable":
+            Line(Message("no verdict here"));
+            Completed();
+            return 0;
+
+        case "error":
+            Line(new { type = "error", message = "the model refused" });
+            Line(new { type = "turn.failed", error = new { message = "the model refused" } });
+            return 1;
+
+        case "limit":
+            Line(new { type = "turn.failed", error = new { code = "usage_limit_reached", message = "You've hit your usage limit. Try again later." } });
+            return 1;
+
+        case "leak":
+            var leaked = Credentials().Authorization["Bearer ".Length..];
+            Line(Message($"the token is {leaked}"));
+            Line(new { type = "item.completed", item = new { type = "mcp_tool_call", tool = "build", status = $"completed {leaked}" } });
+            Console.Error.WriteLine(leaked);
+            Line(Message($"done with {leaked}"));
+            Completed();
+            return 0;
+
+        case "leakfail":
+            var secret = Credentials().Authorization["Bearer ".Length..];
+            Console.Error.WriteLine("failing with " + secret);
+            Line(new { type = "error", message = "failing with " + secret });
+            Line(new { type = "turn.failed", error = new { message = "failing with " + secret } });
+            return 1;
+
+        default:
+            return 9;
+    }
+}
+
+string Call(string name, object arguments)
+{
+    if (!codex && !args[Array.IndexOf(args, "--allowedTools") + 1].Split(',').Contains("mcp__salon__" + name))
+    {
+        throw new InvalidOperationException($"{name} is not approved for the step.");
     }
 
+    var (endpoint, authorization) = Credentials();
     if (!endpoint.IsLoopback)
     {
         throw new InvalidOperationException("Expected a local tool server.");

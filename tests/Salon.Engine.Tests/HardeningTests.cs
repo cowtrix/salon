@@ -63,6 +63,7 @@ public class HardeningTests
     {
         var config = SalonJson.ParseConfig("""
             {
+              "provider": "claude-code",
               "models": { "fast": "author", "deep": "reviewer", "usual": "ordinary" },
               "roleModels": { "implement": "fast", "review": "usual" }
             }

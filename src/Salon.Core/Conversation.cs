@@ -166,6 +166,9 @@ public sealed record TurnCompressed : TaskEvent
 public sealed record SessionLost : TaskEvent
 {
     public required string SessionId { get; init; }
+
+    /// <summary>The provider the conversation moved to, where the session was left because its role's provider changed. Empty where the provider lost it.</summary>
+    public string MovedTo { get; init; } = "";
 }
 
 /// <summary>The owner of a plan has been told of something that happened to the plan, so that it is told once.</summary>
@@ -312,6 +315,9 @@ public sealed record ConversationState
 
     /// <summary>The session the provider is thought to hold. Null before the first turn and after the session was lost.</summary>
     public string? SessionId { get; init; }
+
+    /// <summary>The provider that holds <see cref="SessionId"/>, by the last turn of the session that named one. Empty where no turn of it did, as in older logs.</summary>
+    public string SessionProvider { get; init; } = "";
 
     public int Turns { get; init; }
 
@@ -545,6 +551,7 @@ public sealed record ConversationState
                 Shortened = false,
                 Began = (x.Turn, x.Provider, x.Model),
                 SessionId = x.SessionId,
+                SessionProvider = x.Provider.Length > 0 ? x.Provider : x.Fresh ? "" : SessionProvider,
                 SessionCheckout = x.Fresh ? x.Quoting : x.Quoting ?? SessionCheckout,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
                 SessionTokens = x.Fresh ? 0 : SessionTokens,

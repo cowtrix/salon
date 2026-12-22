@@ -99,7 +99,9 @@ internal sealed class ExplainCommand(
             ?? (task.Info?.ProviderName is { Length: > 0 } saved ? saved : config?.Provider);
         if (name is null)
         {
-            unasked = "Neither task.json nor a readable salon.json names the step's provider.";
+            unasked = config?.NoProvider() is { } none
+                ? $"task.json does not name the step's provider. {none}"
+                : "Neither task.json nor a readable salon.json names the step's provider.";
             return null;
         }
 

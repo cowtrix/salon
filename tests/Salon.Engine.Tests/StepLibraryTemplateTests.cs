@@ -17,7 +17,7 @@ public class StepLibraryTemplateTests
                 var library = StepLibrary.Find(s.Library!)!;
                 Assert.Equal((library.Kind, library.Role), (s.Kind, s.Role));
             });
-            Assert.Empty(Validator.Validate(workflow));
+            Assert.Empty(Validator.Validate(workflow, Policy.ProtectedPaths(Salon.Cli.ProviderRegistrations.Shipped.ForCore)));
         }
     }
 }

@@ -20,6 +20,9 @@
     <ProjectReference Include="..\QueueProbe\QueueProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Salon.Core.Tests\TestProviders.cs" Link="Fixtures\TestProviders.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="Approved\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\salon\.gitignore" Link="Fixtures\salon.gitignore" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

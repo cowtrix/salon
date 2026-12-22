@@ -759,16 +759,17 @@ public class DeskMachineCommandsTests
     public async Task Approving_a_proposal_with_a_workflow_assembled_for_it_runs_that_workflow(string? text, string asked)
     {
         using var world = new DeskWorld();
-        var config = DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
-        world.Repo.WriteConfig(ConfigLoader.Load(world.Repo.Root) with { Scopes = config.Scopes });
-        var assembled = Assembly.Build("""
+        var config = ConfigLoader.Load(world.Repo.Root) with { Scopes = new Dictionary<string, ScopeConfig> { ["code"] = new() { Paths = ["src/**", "tests/**"] } } };
+        world.Repo.WriteConfig(config);
+        var built = Assembly.Build("""
             { "steps": [
               { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
               { "id": "check", "step": "check" },
               { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
               { "id": "approve", "step": "approve" } ],
               "loops": [ { "from": "check", "backTo": "implement", "limit": 4 } ] }
-            """, config, Assembly.Id).Workflow!;
+            """, config, Assembly.Id);
+        var assembled = built.Workflow ?? throw new Xunit.Sdk.XunitException(string.Join(" ", built.Problems));
         new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new TaskProposed { Id = "P1", Name = "Fix it", Description = "Do the thing", Workflow = Assembly.Id, Assembled = assembled });
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", text);

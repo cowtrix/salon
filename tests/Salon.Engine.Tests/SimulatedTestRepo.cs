@@ -68,6 +68,8 @@ internal sealed partial class SimulatedTestRepo : IDisposable
     /// </summary>
     public static SalonConfig DefaultConfig { get; } = new()
     {
+        Registered = Salon.Cli.ProviderRegistrations.Shipped.ForCore,
+        Provider = "claude-code",
         Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b", ["verifier"] = "model-c" },
         Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = PassingTest },
         Prefix = "TST",

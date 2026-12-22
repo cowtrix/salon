@@ -223,7 +223,7 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
         settings.Fixtures.Make(repository);
     }
 
-    private static (string Text, SalonConfig Config) Configured(TaskSettings settings, string held)
+    internal static (string Text, SalonConfig Config) Configured(TaskSettings settings, string held)
     {
         var json = JsonNode.Parse(held, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
         var models = new JsonObject();
@@ -239,8 +239,9 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
         json.Remove("providers");
         json.Remove("roleModels");
         json["models"] = models;
+        json["provider"] = settings.Provider.Name;
         var text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        return (text, SalonJson.ParseConfig(text));
+        return (text, SalonJson.ParseConfig(text, ConfigLoader.Registered));
     }
 
     private async Task<(bool Passed, string Said)> AnswerAsync(TaskSettings settings, TaskCase task, string repository, string checkout, string branch, CancellationToken cancellationToken)
