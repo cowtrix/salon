@@ -47,10 +47,10 @@ public sealed class DraftCommandTests : IDisposable
         new(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
 
-    private void Draft(string id = Id, string checkout = "", string text = "Original.") =>
+    private void Draft(string id = Id, string checkout = "", string text = "Original.", string target = Name) =>
         _host.Record(Desk, new DraftMade
         {
-            Id = id, Act = DraftActs.Message, Target = Name, Subject = DraftActs.RecipientSubject(Name), Text = text,
+            Id = id, Act = DraftActs.Message, Target = target, Subject = DraftActs.RecipientSubject(target), Text = text,
             Checkout = checkout.Length > 0 ? checkout : GateSources.CheckoutOf(_world.Repo.Root),
         });
 
@@ -75,6 +75,49 @@ public sealed class DraftCommandTests : IDisposable
         var told = Assert.Single(ConversationHost.Read(_world.Folder).Pending);
         Assert.Equal(ConversationState.Salon, told.From);
         Assert.Contains(Several, told.Text);
+    }
+
+    [Fact]
+    public async Task A_sent_draft_to_a_plans_owner_gives_the_owner_only_the_lines_and_a_second_send_is_refused()
+    {
+        var plan = new Address("TST", "PL", 1);
+        var document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        _world.Repo.Write(document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _world.Repo.CommitPath(document, "A plan");
+        PlanApprovals.Approve(_world.Repo.Root, _world.Repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        Draft(target: plan.ToString(), text: "Original.");
+        var log = Path.Combine(OwnerRoom.Folder(_world.Home, _world.Key, plan), ConversationHost.LogFile);
+
+        var sent = await Machine().SendDraftAsync(Node, Id, Several);
+        var again = await Machine().SendDraftAsync(Node, Id, Several);
+
+        Assert.True(sent.Done, sent.Message);
+        Assert.False(again.Done);
+        var said = Assert.Single(new EventStore(log).ReadAll().OfType<Said>());
+        Assert.Equal(Several, said.Text);
+        Assert.Equal((Id, true), (said.Draft, said.Edited));
+        Assert.DoesNotContain("Desk", said.Text);
+        Assert.Equal(Several, Held().Sent!.Text);
+    }
+
+    [Fact]
+    public async Task A_log_written_before_drafts_were_sent_folds_as_before_and_its_draft_can_be_sent()
+    {
+        Directory.CreateDirectory(_world.Folder);
+        var made = SalonJson.SerializeEvent(new DraftMade
+        {
+            Seq = 2, At = DateTimeOffset.Parse("2026-12-01T00:00:00+00:00"), Id = Id, Act = DraftActs.Message, Target = Name,
+            Subject = DraftActs.RecipientSubject(Name), Text = "Original.", Checkout = GateSources.CheckoutOf(_world.Repo.Root),
+        });
+        File.WriteAllText(Path.Combine(_world.Folder, ConversationHost.LogFile),
+            "{\"type\":\"said\",\"seq\":1,\"at\":\"2026-12-01T00:00:00+00:00\",\"from\":\"human\",\"text\":\"Old.\"}\n" + made + "\n");
+
+        var state = ConversationHost.Read(_world.Folder);
+
+        Assert.Equal("Old.", Assert.Single(state.Lines).Text);
+        Assert.True(Held().Sendable);
+        Assert.True((await Machine().SendDraftAsync(Node, Id, Several)).Done);
+        Assert.Equal(Several, Assert.Single(Heard()).Text);
     }
 
     [Fact]
