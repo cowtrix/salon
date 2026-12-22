@@ -91,8 +91,9 @@ Nothing else changes: not Core, the engine, the page, nor the command line's lis
 adapter, `ProviderRegistrations.cs` and the `ProjectReference` lines of `Salon.Cli.csproj`. It
 looks for the name and its options as quoted or flag text, the adapter's assembly and types,
 its harness folders, its claimed prefixes and its product's name. The fake provider may be named by
-the page's made-up worlds and the tests, but not by Core, the engine or another adapter's project. It also refuses
-`Salon.Core` and `Salon.Engine` any reference to a provider's project but the abstractions.
+the page's made-up worlds and the tests, but not by Core, the engine or another adapter's
+project. It also refuses `Salon.Core` and `Salon.Engine` any reference to a provider's project
+but the abstractions.
 
 ### No conversations
 
