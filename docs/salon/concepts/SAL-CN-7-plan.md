@@ -46,6 +46,14 @@ a task, and any path through one of these, are not counted. No wait is inferred 
 step and its parts, though a part's own waits are examined. Like any rule about one plan, it
 binds a plan not yet approved, and a change to an approved plan only for the waits it adds.
 
+## Rewriting plans
+
+A task of the `plan` workflow may rewrite one or more plans that are not approved, in place.
+It names them in `rewrites`, such as "SAL-PL-60, SAL-PL-61". Each plan keeps its address and
+its ticked steps and parts, and the task is given no new plan address. The first plan named
+is the one whose document lists the task's questions. A start or proposal is refused whole
+where any one of the plans may not be rewritten.
+
 ## Choices
 
 A **choice** is something the user decides, written in a plan as a step is, with a letter and
