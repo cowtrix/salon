@@ -11,8 +11,8 @@ internal static class CheckRuns
     /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
     /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
     /// <param name="granted">Called once the claim is held, waited for or not, with the claim.</param>
-    /// <param name="writes">The plan the task writes, which <see cref="Plans.CheckName"/> holds alone.</param>
-    /// <param name="rewritten">That plan as it stood before, where the task rewrites it.</param>
+    /// <param name="writes">The plans the task writes, which <see cref="Plans.CheckName"/> holds alone; the first leads.</param>
+    /// <param name="rewritten">Those plans as they stood before, where the task rewrites them.</param>
     /// <param name="selected">A command line that runs some of the check's tests, run in its place and not measured as a run of it.</param>
     /// <param name="asked">The address of the task that writes the plan and what it asked, which the plan's document is held to.</param>
     /// <param name="turn">Taken before the claim where the check takes turns, and left to the caller to let go, so that a rerun keeps it.</param>
@@ -30,15 +30,15 @@ internal static class CheckRuns
         Action<QueuePlace, IReadOnlyDictionary<string, int>>? queued,
         Action<IReadOnlyDictionary<string, int>>? granted,
         CancellationToken cancellationToken,
-        Address? writes = null,
-        RewrittenPlan? rewritten = null,
+        IReadOnlyList<Address>? writes = null,
+        IReadOnlyList<RewrittenPlan>? rewritten = null,
         string? selected = null,
         (Address Task, IReadOnlyList<QuestionThread> Threads)? asked = null,
         CheckTurn? turn = null)
     {
         if (name == Plans.CheckName)
         {
-            var listed = asked is var (task, threads) && writes is { } plan && PlanFiles.PathsOf(folder, plan) is [var path, ..]
+            var listed = asked is var (task, threads) && writes is [var plan, ..] && PlanFiles.PathsOf(folder, plan) is [var path, ..]
                 ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
                 : null;
             // Approval is recorded under the repository's root, which a worktree is not.

@@ -654,6 +654,31 @@ public class DeskMachineCommandsTests
     }
 
     [Fact]
+    public async Task Approving_a_proposal_to_rewrite_two_plans_starts_a_task_that_rewrites_both()
+    {
+        using var world = new DeskWorld(new FakeReply
+        {
+            When = "propose",
+            Say = "I have proposed it",
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite them", Plans.Workflow, "0", "", "", "", "TST-PL-3, TST-PL-4"] }],
+        });
+        const string Plan = "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n";
+        world.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", Plan);
+        world.Repo.Write("docs/salon/plans/TST-PL-4-another.md", Plan);
+        world.Repo.Commit("Two plans");
+        Assert.True((await SendAndWait(world, "please propose something")).Done);
+        Assert.Single(world.State.Proposals);
+
+        var outcome = await world.Machine.AnswerAsync(world.NodeId, "TST-PR-1", "approve", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal("TST-PL-3, TST-PL-4", world.StandIn.Launches[^1].After("--rewrites"));
+        await world.DoAsAskedAsync();
+        var started = Assert.IsType<TaskStarted>(world.Repo.Events(outcome.TaskId!)[0]);
+        Assert.Equal([("TST-PL-3", "docs/salon/plans/TST-PL-3-a-plan.md"), ("TST-PL-4", "docs/salon/plans/TST-PL-4-another.md")], TaskState.Fold(world.Repo.Events(outcome.TaskId!)).RewrittenPlans.Select(p => (p.Plan, p.Document)));
+    }
+
+    [Fact]
     public async Task When_the_decision_is_recorded_but_the_desk_cannot_be_told_the_message_says_so_and_not_that_the_proposal_still_waits()
     {
         var (world, id) = await WithOpenProposal();

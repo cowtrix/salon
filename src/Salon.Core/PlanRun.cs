@@ -1486,7 +1486,39 @@ public static class PlanSchedule
         }
 
         var held = Ready(state, onBranch, onTip).Select(step => step.Letter).ToHashSet();
-        return ready.All(step => held.Contains(step.Letter));
+        return ready.All(step => held.Contains(step.Letter) && HumanWaitsHeld(onBranch, step, onTip));
+    }
+
+    /// <summary>
+    /// Whether the plan's branch holds what the ticked human steps before <paramref name="step"/>, and their parts, come
+    /// after outside the plan: a mark was accepted where only the repository's branch held it.
+    /// </summary>
+    private static bool HumanWaitsHeld(PlanDocument onBranch, PlanStep step, Func<After, bool> onTip)
+    {
+        var seen = new HashSet<string>();
+        var pending = new Stack<PlanStep>([step]);
+        while (pending.TryPop(out var current))
+        {
+            foreach (var letter in onBranch.WaitsOn(current))
+            {
+                if (onBranch.Find(letter) is not { Ticked: true } before || !HumanSteps.IsHuman(onBranch, before) || !seen.Add(letter))
+                {
+                    continue;
+                }
+
+                foreach (var one in onBranch.PartsOf(letter).Prepend(before))
+                {
+                    if (!one.After.Where(after => after.Thing != onBranch.Address).All(onTip))
+                    {
+                        return false;
+                    }
+
+                    pending.Push(one);
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

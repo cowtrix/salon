@@ -27,8 +27,13 @@ public sealed class Program
         salon validate <workflow>
         {task-providers}
         salon task <workflow> --default-provider <provider> --description <text>
+<<<<<<< 545b432374b5abff6353af027b237dba1280e401
                   [--budget <weighted tokens>] {provider-options} [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
+=======
+                  [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
+        salon task plan --rewrites <plan>[,<plan>...] --provider <provider> --description <text> | --description-file <path>
+>>>>>>> 57880727ed59ff9902b3bbd91633f900a67af2a3
         salon task <workflow> ... --specialist <name> [--task-id <id>] [--new-address CN]
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
@@ -102,8 +107,9 @@ public sealed class Program
         --specialist starts the task as that Specialist's own, within its grant on this machine; it lands only when you approve
         it. It is how a Specialist's dispatch is started. Given again with the same --task-id, a start that was cut off before
         the task was recorded as started begins over; one that was recorded is continued with resume.
-        --rewrites names a plan that is not approved, such as SAL-PL-4, which a task of the plan workflow rewrites in place:
-        the plan keeps its address, and what is ticked in it stays as it is.
+        --rewrites names a plan that is not approved, such as SAL-PL-4, or several, separated by commas, such as
+        SAL-PL-4,SAL-PL-5, which a task of the plan workflow rewrites in place; the first is the lead. Each plan keeps its
+        address, and what is ticked in it stays as it is.
         --reshapes names the plans the task splits or rewrites, which the board is told of when it is merged or declined.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.

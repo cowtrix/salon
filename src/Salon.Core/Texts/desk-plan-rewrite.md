@@ -1,1 +1,1 @@
-Where a `{{plan}}` task is to rewrite a plan that is not approved, give the plan's address in `rewrites`. The plan then keeps its address. Do not name that plan in `reshapes` as well.
+Where a `{{plan}}` task is to edit plans that are not approved, name every one of them in `rewrites`, by address and separated by commas. The first is the lead. Each plan then keeps its address. Do not name these plans in `reshapes` as well.
