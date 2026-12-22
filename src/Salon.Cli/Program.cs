@@ -27,13 +27,8 @@ public sealed class Program
         salon validate <workflow>
         {task-providers}
         salon task <workflow> --default-provider <provider> --description <text>
-<<<<<<< 545b432374b5abff6353af027b237dba1280e401
                   [--budget <weighted tokens>] {provider-options} [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
-        salon task plan --rewrites <plan> --provider <provider> --description <text> | --description-file <path>
-=======
-                  [--budget <weighted tokens>] [--claude-path <executable> | --codex-path <executable>] [--task-id <id>] [--steps <step>,<step> | --builds <step>,<step> | --mend <plan>]
         salon task plan --rewrites <plan>[,<plan>...] --provider <provider> --description <text> | --description-file <path>
->>>>>>> 57880727ed59ff9902b3bbd91633f900a67af2a3
         salon task <workflow> ... --specialist <name> [--task-id <id>] [--new-address CN]
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
