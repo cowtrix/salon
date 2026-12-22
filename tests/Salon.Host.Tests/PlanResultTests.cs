@@ -137,6 +137,37 @@ public class PlanResultTests
         Assert.Equal(["writing"], ending.Ended);
     }
 
+    private sealed class EndingOnly(string taskId) : IPlanTaskEnding
+    {
+        public Task<bool> EndTaskAsync(string repository, string id, string reason) => Task.FromResult(id == taskId);
+    }
+
+    [Fact]
+    public async Task Declining_a_plan_not_approved_counts_the_tasks_ended_and_names_those_not()
+    {
+        using var repo = Committed(Text);
+        foreach (var id in new[] { "first", "second" })
+        {
+            Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, id));
+            File.WriteAllText(Path.Combine(repo.TasksDirectory, id, "workflow.json"), "{}");
+            new EventStore(Path.Combine(repo.TasksDirectory, id, "events.jsonl")).Append(
+                new TaskStarted { TaskId = id, WorkflowId = "plan", BaseCommit = "c", TaskBranch = $"salon/{id}", WritesPlan = "TST-PL-1", Seq = 1 });
+        }
+
+        var moves = new PlanMoves(new FixedRepositories(new ListedRepository("repo", repo.Root)), new EndingOnly("first"), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
+            TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
+
+        var outcome = await moves.DeclineAsync("repo", One, "not wanted");
+
+        Assert.False(outcome.Done);
+        Assert.Contains("1 task ended.", outcome.Message);
+        Assert.Contains("Not ended: second.", outcome.Message);
+        Assert.Equal("1", Fact(outcome.Plan!, "Ended"));
+        Assert.Equal("docs/salon/plans/declined/TST-PL-1-a-plan.md", Fact(outcome.Plan!, "Document"));
+    }
+
     [Fact]
     public async Task A_decline_that_could_not_end_a_task_says_to_decline_again()
     {
@@ -146,8 +177,10 @@ public class PlanResultTests
         Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, "running"));
         File.WriteAllText(Path.Combine(repo.TasksDirectory, "running", "events.jsonl"), "");
 
-        var result = (await Moves(repo).DeclineAsync("repo", One, "no")).Plan!;
+        var outcome = await Moves(repo).DeclineAsync("repo", One, "no");
+        var result = outcome.Plan!;
 
+        Assert.Contains("No task ended.", outcome.Message);
         Assert.Equal(PlanStanding.Failed, result.Standing);
         Assert.Contains("Not ended: running.", result.Warnings);
         Assert.Contains("Decline again to end it.", result.Warnings);
