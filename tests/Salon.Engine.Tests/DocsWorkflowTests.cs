@@ -34,7 +34,7 @@ public class DocsWorkflowTests
     {
         var workflow = Templates.Load(name);
 
-        Assert.Empty(Validator.Validate(workflow));
+        Assert.Empty(Validator.Validate(workflow, Policy.ProtectedPaths(Salon.Cli.ProviderRegistrations.Shipped.ForCore)));
         ConfigLoader.Require(workflow, ConfigLoader.Load(RepositoryRoot()));
     }
 

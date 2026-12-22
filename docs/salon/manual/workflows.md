@@ -68,8 +68,13 @@ writes under "Decided" only what the person said.
 The [example model catalogue and role defaults](model-roles.json) covers
 every built-in workflow. Copy its members into `salon.json` alongside the
 repository's checks and scopes. Keep the aliases that existing workflows
-name in the provider's own map. Set `desk` and `owner` to models of the
-default provider, which must support conversations.
+name in the provider's own map. Set `desk`, `owner` and `specialist` to models of any
+configured provider that supports conversations. A provider without them is refused, and the
+refusal names the registered providers that have them. A conversation whose role moves to
+another provider begins a new session there, as after a lost session: the old session is never
+given to the new provider. A log whose turns name no provider keeps its session. Salon has no
+default provider: where `salon.json` names none, a page start, the Desk, owners and
+Specialists are refused until `provider` is added.
 
 In `salon.json`, give models names independent of their jobs. Map library
 steps to those names in `roleModels`. For example, a repository with
@@ -82,6 +87,12 @@ The task's `stepModels` map takes precedence, keyed by step id. Next comes
 an explicit `model` on a repository workflow step, then the project's role
 default. The built-in workflows fall back to their original levels.
 An author and its reviewer must use different concrete models.
+
+Salon refuses to start a run where a model id it would use, at any level or role, belongs by its
+prefix to another registered provider than the one that would run it. The message names the id
+and both providers: `claude-opus-4` on `codex` is refused, because Claude Code claims the prefix
+`claude-`. The provider is not called and nothing is recorded or spent. A conversation turn is
+refused the same way.
 
 Use `provider/name` to choose a model from another provider's map, for
 example `"review-plan": "codex/astra-6.3"`. Each step uses its provider's

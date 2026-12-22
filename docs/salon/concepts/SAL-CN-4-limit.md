@@ -7,6 +7,10 @@ Kind `CN`: a project term with an agreed meaning.
 The **limit** is what a repository may spend in each period, in weighted tokens, as
 `salon.json` sets it.
 
+A **weighted token** is a fixed reference price that belongs to no provider. A model's weight
+converts its tokens into this unit, so the limit is counted the same whichever provider ran
+the work.
+
 ## Rules
 
 `salon.json` may set a limit: `"limit": { "tokens": N, "hours": 8 }`, in weighted tokens for
@@ -14,7 +18,7 @@ each period, the periods being fixed chunks from local midnight. A model given a
 `{ "id": ..., "weight": ... }` counts each of its tokens that many times. Salon looks up
 the concrete model id across `models` and every provider's map in the main checkout.
 The greatest explicit weight for that id applies. An id with no weight counts for 1.
-Changing the default provider leaves earlier spending counted at the rates now given.
+Changing the repository's provider leaves earlier spending counted at the rates now given.
 
 At the limit no task starts, a running task stops before its next agent step and waits,
 and no Desk turn is given, until the period ends or `salon allow` lets more be spent. With

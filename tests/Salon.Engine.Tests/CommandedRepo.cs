@@ -17,8 +17,11 @@ internal sealed class CommandedRepo : IDisposable
     public SimulatedTestRepo Repo { get; } = new();
 
     /// <summary>Runs a command line, and waits for a command that drives a task until the task stops.</summary>
-    public Task<(int ExitCode, string Output)> Salon(params string[] arguments) =>
-        InProcessSalon.RunAsync(Repo.Root, _beside, Repo.Source,
+    public Task<(int ExitCode, string Output)> Salon(params string[] arguments) => Salon(_ => { }, arguments);
+
+    /// <param name="register">Replaces what the run is made of.</param>
+    public Task<(int ExitCode, string Output)> Salon(Action<Microsoft.Extensions.DependencyInjection.IServiceCollection> register, params string[] arguments) =>
+        InProcessSalon.RunAsync(Repo.Root, _beside, Repo.Source, register,
             arguments is ["task" or "resume" or "retry" or "decide" or "budget" or "answer" or "merge", ..] ? [.. arguments, "--wait"] : arguments);
 
     public string File(string content, string extension = "json")

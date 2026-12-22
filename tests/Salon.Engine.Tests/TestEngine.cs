@@ -58,8 +58,8 @@ internal static partial class TestEngine
         Of<SpendingLimitFactory>(sourceControl).OfFolder(folder, dataFolder);
 
     /// <summary>A host of conversations, by the machine's clock unless a test hands it one.</summary>
-    public static ConversationHost Conversations(IAgentProvider? provider = null, TimeProvider? time = null, IToolServer? toolServer = null) =>
-        new(provider, time ?? TimeProvider.System, toolServer);
+    public static ConversationHost Conversations(IAgentProvider? provider = null, TimeProvider? time = null, IToolServer? toolServer = null, IReadOnlyList<string>? thatHold = null) =>
+        new(provider, time ?? TimeProvider.System, toolServer, thatHold);
 
     /// <summary>A limit that counts the repository's tasks alone.</summary>
     public static SpendingLimit Counting(string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>

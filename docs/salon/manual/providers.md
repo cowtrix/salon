@@ -1,0 +1,109 @@
+# Providers
+
+What an adapter does, and how one is added. The principle is in [design.md](../design.md#providers):
+salon may assume of a provider only what its adapter declares.
+
+## What an adapter does
+
+An adapter is a project under `src/Salon.Providers.*`. It implements `IAgentProvider`, and
+declares itself in a `ProviderRegistration`, both in `Salon.Providers.Abstractions`.
+
+### The registration
+
+The registration declares:
+
+- its **name**, as `salon.json` and `--provider` give it;
+- its **options**, each a flag of the command line with a placeholder for its value. An option is
+  an `Executable`, a program that a bare name finds on the path each time, or a `File`, a path
+  always made whole. An option may be `Required`;
+- its **sign-in advice**: how to install the harness or sign in to it, said to the person when
+  the program cannot be started;
+- whether a task started with it **needs a description**;
+- its **harness folders**, globs of the folders its harness keeps settings in. They are protected
+  in every run, whichever provider the run uses;
+- the **model-id prefixes** it claims, and whether it **takes any model id**;
+- its **factory**, which makes the provider from the values given for its options.
+
+Salon refuses, before any command runs, a list in which two adapters declare the same option or
+an adapter declares a flag salon takes itself, such as `--budget`. The message names the option
+and the adapters.
+
+A task is refused at its start where a model id it would use belongs, by prefix, to another
+registered provider than the one that runs it, unless the one that runs it takes any id. The
+match ignores case. [commands.md](commands.md) gives the message.
+
+### The duties of a step
+
+To run a step, an adapter:
+
+| Duty | Held by |
+|---|---|
+| runs the step in the directory given, with no tools but those granted | `Only_the_granted_tools_are_offered_to_the_harness` |
+| reports text, tool calls, changed files and usage, each token once | `Usage_is_counted_once` |
+| ends with one `AgentFinished` that tells a verdict from no answer | `A_pass_a_fail_and_an_unreadable_verdict_end_differently` |
+| reports a usage limit, and a plain error is not one | `A_usage_limit_is_reported_as_the_limit_and_a_plain_error_is_not` |
+| obeys cancellation, and leaves no process | `Cancelling_a_step_ends_the_run_and_leaves_no_process` |
+| obeys the timeout, ending as timed out | `A_step_that_outlives_its_timeout_ends_as_timed_out_and_leaves_no_process` |
+| writes no secret into its events | `The_tool_token_appears_in_no_event_and_no_result` |
+
+These tests are in `tests/Shared/AdapterContractTests.cs`. Each adapter's test project links the
+file, and runs it against `tests/StubClaude`, which stands in for the harness. The adapter's own
+tests hold the rest, such as how its harness's stream is read. They are in the process tier.
+
+No shared test holds the directory a step runs in, nor that text, tool calls and changed files are
+reported. Each adapter's own tests do.
+
+### The duties of a conversation
+
+A provider that holds conversations also implements `IConversationProvider`, declares
+`ProviderCapabilities.Resume` and runs one turn at a time. It:
+
+- keeps the session under salon's session id, the UUID in `TurnRequest.SessionId`. A first turn
+  begins the session. A later one continues it;
+- reports a lost session with `AgentSessionLost` when it no longer holds the one asked for, and
+  says nothing to the agent. The turn then ends as failed, and salon gives it again to a new
+  session once, begun again from the conversation's log;
+- verifies that the conversation is isolated before it offers `Resume`. Where a harness keeps
+  sessions by the directory it runs in, it runs in `TurnRequest.HomeDirectory`, so that the
+  person's own sessions in the working directory cannot continue the conversation unseen.
+
+No shared test holds these duties yet. Nothing shared checks that an adapter keeps the session
+under salon's session id, reports `AgentSessionLost`, or verifies isolation before it offers
+`Resume`.
+
+A role that moves to another provider begins a new session there, as after a lost session. The
+old session is never given to the new provider ([workflows.md](workflows.md#which-model-runs-a-step)).
+
+### The steps to add an adapter
+
+1. Make the project under `src/Salon.Providers.*`, with its registration.
+2. Make its test project under `tests/`, which links `tests/Shared/AdapterContractTests.cs` and
+   runs against `tests/StubClaude`.
+3. Add its registration to the list in `src/Salon.Cli/ProviderRegistrations.cs`.
+4. Add one `ProjectReference` to `src/Salon.Cli/Salon.Cli.csproj`.
+5. Add the project, and its tests, to `Salon.slnx`.
+6. Add the adapter's product name to `ProductNames` in
+   `tests/Salon.Engine.Tests/ConversationArchitectureTests.cs`, so that the scan looks for it. No
+   assembly gives the name, so the scan cannot find it alone.
+
+Nothing else changes: not Core, the engine, the page, nor the command line's lists of flags.
+`ConversationArchitectureTests` refuses any file of `src` that names the provider outside its
+adapter, `ProviderRegistrations.cs` and the `ProjectReference` lines of `Salon.Cli.csproj`. It
+looks for the name and its options as quoted or flag text, the adapter's assembly and types,
+its harness folders, its claimed prefixes and its product's name. The fake provider may be named by
+the page's made-up worlds and the tests, but not by Core, the engine or another adapter's
+project. It also refuses `Salon.Core` and `Salon.Engine` any reference to a provider's project
+but the abstractions.
+
+### No conversations
+
+Where a repository's provider holds no conversation, it has no Desk, plan owner or Specialist: a
+turn is refused, and the refusal names the registered providers that hold them. An approved plan
+goes on without its owner. A ready step starts with its approved line, and the gate shows what the
+plan's lines name. SAL-CN-12 says how the plan goes on where its owner gives no turn.
+
+### No provider named
+
+A repository with no `provider` in `salon.json` is refused where it needs one, with advice to add
+`"provider": "<name>"` and the registered names. [commands.md](commands.md) says which commands
+are refused and which carry a provider of their own.

@@ -28,7 +28,8 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
 /// been lost is begun again from the log.
 /// </summary>
 /// <param name="provider">Who the agent is run by. Null for a host that only records what is said and never gives a turn.</param>
-public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time, IToolServer? toolServer = null)
+/// <param name="thatHold">The names of the registered providers that can hold a conversation, which a refusal of one that cannot lists.</param>
+public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time, IToolServer? toolServer = null, IReadOnlyList<string>? thatHold = null)
 {
     public const string LogFile = "conversation.jsonl";
 
@@ -186,9 +187,13 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// </param>
     public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null)
     {
-        if (provider is not IConversationProvider conversations || !provider.Capabilities.HasFlag(ProviderCapabilities.Resume))
+        var conversations = provider as IConversationProvider;
+        var holds = conversations is not null && provider!.Capabilities.HasFlag(ProviderCapabilities.Resume);
+
+        // Before anything is recorded for the turn, so that what the person said is kept as said and nothing is closed or refused first.
+        if (provider is not null && !holds)
         {
-            throw new SalonSetupException(SetupError.ConfigInvalid, $"The provider '{provider?.Name ?? "none"}' cannot hold a conversation.");
+            throw Unable();
         }
 
         Directory.CreateDirectory(settings.Directory);
@@ -232,6 +237,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return false;
         }
 
+        // A host without a provider only records what is refused: a caller that has none gives a refusal.
+        if (!holds)
+        {
+            throw Unable();
+        }
+
         first?.Invoke();
         if (!ConversationState.Fold(All(store)).ToldTo(settings.Checkout?.Invoke()).Pending.Any())
         {
@@ -252,16 +263,21 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Disposed of before the turn is let go of, which is declared above and so ends after.
         using var ready = prepared;
-        var succeeded = await TurnAsync(conversations, settings, store, tools, cancellationToken);
+        var succeeded = await TurnAsync(conversations!, settings, store, tools, cancellationToken);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
         if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
-            await TurnAsync(conversations, settings, store, tools, cancellationToken);
+            await TurnAsync(conversations!, settings, store, tools, cancellationToken);
         }
 
         return true;
     }
+
+    private SalonSetupException Unable() => new(
+        SetupError.ConfigInvalid,
+        $"The provider '{provider?.Name ?? "none"}' cannot hold a conversation."
+            + (thatHold is { Count: > 0 } ? $" The registered providers that can are {string.Join(", ", thatHold)}." : ""));
 
     /// <summary>
     /// Records that an abort cut the turn under way, once the process that gave it is gone. False where no turn was
@@ -293,6 +309,13 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, CancellationToken cancellationToken)
     {
         var state = ConversationState.Fold(All(store));
+
+        // A session is the provider's own: where the role's provider is another, a new one begins there, as after a lost session.
+        if (state.SessionId is { } held && state.SessionProvider.Length > 0 && state.SessionProvider != provider!.Name)
+        {
+            state = Append(store, new SessionLost { SessionId = held, MovedTo = provider.Name });
+        }
+
         var checkout = settings.Checkout?.Invoke();
         var told = state.ToldTo(checkout);
 

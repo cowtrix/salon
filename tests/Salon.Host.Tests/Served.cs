@@ -15,7 +15,8 @@ internal static class PlanRunners
         ISourceControl sourceControl,
         TimeProvider? time = null,
         string? dataFolder = null,
-        Func<string, bool>? gone = null) => new(
+        Func<string, bool>? gone = null,
+        Func<ListedRepository, OwnerNews?>? owners = null) => new(
             repositories,
             commands,
             TestEngine.Of<PlanSchedulerFactory>(sourceControl, time),
@@ -26,7 +27,8 @@ internal static class PlanRunners
             TestEngine.Of<PauseChecksFactory>(sourceControl, time),
             time ?? TimeProvider.System,
             resources: null,
-            dataFolder)
+            owners: owners,
+            dataFolder: dataFolder)
         {
             Scheduling = scheduler => scheduler.AnswerChecks(),
             Gone = gone,

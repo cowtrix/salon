@@ -7,6 +7,7 @@ public sealed class SpecialistsTests
 {
     private static readonly SalonConfig Config = new()
     {
+        Registered = TestProviders.Registered,
         Scopes = new Dictionary<string, ScopeConfig> { ["docs"] = new() { Paths = ["notes/**"] } },
     };
 

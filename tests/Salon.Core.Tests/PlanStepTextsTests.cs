@@ -7,7 +7,7 @@ public class PlanStepTextsTests
 
     private static readonly Step Review = new() { Id = "review", Kind = StepKind.Verify, Role = "Review the change.", Verifies = ["implement"] };
 
-    private static readonly SalonConfig Config = new();
+    private static readonly SalonConfig Config = new() { Registered = TestProviders.Registered };
 
     private static readonly TaskState Alone = new() { TaskId = "t", Description = "Do it." };
 
