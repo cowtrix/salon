@@ -18,9 +18,9 @@ public class PlanWorkflowTests
     [Fact]
     public void The_check_of_a_task_that_writes_a_plan_holds_that_plan_alone()
     {
-        Assert.Equal((true, "2 plans read, nothing refused."), Plans.Report([Plans.Read(One, Good), Plans.Read(Two, NoGate)], One));
+        Assert.Equal((true, "2 plans read, nothing refused."), Plans.Report([Plans.Read(One, Good), Plans.Read(Two, NoGate)], [One]));
 
-        var (passed, output) = Plans.Report([Plans.Read(One, NoGate), Plans.Read(Two, NoGate)], One);
+        var (passed, output) = Plans.Report([Plans.Read(One, NoGate), Plans.Read(Two, NoGate)], [One]);
         Assert.False(passed);
         Assert.Equal("TST-PL-1: The last step of the plan that is not the person's must be a gate, so that everything in it lands.\n2 plans read, 1 refused.", output);
     }
@@ -28,11 +28,11 @@ public class PlanWorkflowTests
     [Fact]
     public void The_plan_a_task_writes_is_refused_where_it_has_no_document_or_names_no_territory()
     {
-        var (missing, said) = Plans.Report([Plans.Read(Two, Good)], One);
+        var (missing, said) = Plans.Report([Plans.Read(Two, Good)], [One]);
         Assert.False(missing);
         Assert.Contains("TST-PL-1 has no document. Write it as docs/salon/plans/TST-PL-1-<a few words>.md.", said, StringComparison.Ordinal);
 
-        var (bare, told) = Plans.Report([Plans.Read(One, NoTerritory)], One);
+        var (bare, told) = Plans.Report([Plans.Read(One, NoTerritory)], [One]);
         Assert.False(bare);
         Assert.StartsWith("TST-PL-1 names no territory", told, StringComparison.Ordinal);
         Assert.EndsWith("1 plan read, 1 refused.", told, StringComparison.Ordinal);
@@ -41,7 +41,7 @@ public class PlanWorkflowTests
     private const string Ticked = "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n  - [x] [[b.1]] Half.\n  - [ ] [[b.2]] The rest.\n- [ ] [[d]] {gate} It lands.\n";
 
     private static (bool Passed, string Output) Rewritten(string now) =>
-        Plans.Report([Plans.Read(One, now)], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-a-plan.md", Ticked));
+        Plans.Report([Plans.Read(One, now)], [One], [new RewrittenPlan(One, "docs/salon/plans/TST-PL-1-a-plan.md", Ticked)]);
 
     [Theory]
     [InlineData("[x] [[a]] Done.", "[x] [[a]] Done over.", "Ticked step a is changed.")]
@@ -69,7 +69,7 @@ public class PlanWorkflowTests
     [Fact]
     public void A_rewrite_whose_earlier_document_cannot_be_had_is_refused()
     {
-        var (passed, output) = Plans.Report([Plans.Read(One, Good)], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-gone.md", null));
+        var (passed, output) = Plans.Report([Plans.Read(One, Good)], [One], [new RewrittenPlan(One, "docs/salon/plans/TST-PL-1-gone.md", null)]);
 
         Assert.False(passed);
         Assert.Contains("TST-PL-1-gone.md is not at the task's base commit", output, StringComparison.Ordinal);
@@ -82,9 +82,9 @@ public class PlanWorkflowTests
     [Fact]
     public void A_new_plan_or_a_change_that_adds_steps_past_the_limit_is_refused()
     {
-        Assert.True(Plans.Report([Plans.Read(One, Long(23))], One).Passed);
+        Assert.True(Plans.Report([Plans.Read(One, Long(23))], [One]).Passed);
 
-        var (passed, output) = Plans.Report([Plans.Read(One, Long(24))], One);
+        var (passed, output) = Plans.Report([Plans.Read(One, Long(24))], [One]);
         Assert.False(passed);
         Assert.Contains("TST-PL-1: The plan has 24 steps and choices, and the most is 23.", output, StringComparison.Ordinal);
         Assert.Contains("propose several plans, each with its own address", output, StringComparison.Ordinal);
@@ -103,19 +103,19 @@ public class PlanWorkflowTests
         Assert.Empty(Plans.Check(plan));
         Assert.Empty(Plans.Oversize(plan, plan));
         Assert.True(Plans.Read(One, Plans.Tick(One, text, ["ag"])).Find("ag")!.Ticked);
-        Assert.True(Plans.Report([plan], One, new RewrittenPlan("docs/salon/plans/TST-PL-1-a-plan.md", text)).Passed);
+        Assert.True(Plans.Report([plan], [One], [new RewrittenPlan(One, "docs/salon/plans/TST-PL-1-a-plan.md", text)]).Passed);
     }
 
     [Fact]
     public void A_plan_that_is_not_approved_is_lettered_in_order_unless_a_letter_cannot_move()
     {
         var shuffled = Plans.Read(One, "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[b]] Do a thing.\n- [ ] [[a]] {after b; gate} It lands.\n");
-        var (passed, output) = Plans.Report([shuffled], One);
+        var (passed, output) = Plans.Report([shuffled], [One]);
         Assert.False(passed);
         Assert.Contains("TST-PL-1: Step b is written where step a belongs.", output, StringComparison.Ordinal);
 
         var waiting = Plans.Read(Two, "- [ ] [[a]] {after TST-PL-1b; gate} It lands.\n");
-        Assert.True(Plans.Report([shuffled, waiting], One).Passed);
+        Assert.True(Plans.Report([shuffled, waiting], [One]).Passed);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class PlanWorkflowTests
         (bool Passed, string Output) Report(string section)
         {
             var text = $"{Good}\n## {section}\n\n- **Question 4 of TST-TK-1: Who reads it.** Us.\n";
-            return Plans.Report([Plans.Read(One, text)], One, asked: new AskedOfPlan(text, task, threads));
+            return Plans.Report([Plans.Read(One, text)], [One], asked: new AskedOfPlan(text, task, threads));
         }
 
         var (passed, output) = Report("Open");
@@ -135,6 +135,46 @@ public class PlanWorkflowTests
         Assert.False(passed);
         Assert.Contains("TST-PL-1: Question 4 of TST-TK-1 is answered and has an entry under \"Open\".", output, StringComparison.Ordinal);
         Assert.Equal((true, "1 plan read, nothing refused."), Report("Decided"));
+    }
+
+    private static readonly Address Three = Addresses.Parse("TST-PL-3")!.Value;
+
+    private static RewrittenPlan[] Before(params Address[] plans) =>
+        [.. plans.Select(p => new RewrittenPlan(p, $"docs/salon/plans/{p}-a-plan.md", Ticked))];
+
+    [Fact]
+    public void A_ticked_step_changed_in_the_second_of_two_rewritten_plans_is_refused_by_that_plans_address()
+    {
+        var (passed, output) = Plans.Report(
+            [Plans.Read(One, Ticked), Plans.Read(Two, Ticked.Replace("[x] [[a]] Done.", "[x] [[a]] Done over."))], [One, Two], Before(One, Two));
+
+        Assert.False(passed);
+        Assert.StartsWith("TST-PL-2: Ticked step a is changed.", output, StringComparison.Ordinal);
+        Assert.EndsWith("2 plans read, 1 refused.", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_second_of_two_rewritten_plans_is_refused_where_it_names_no_territory()
+    {
+        var (passed, output) = Plans.Report([Plans.Read(One, Ticked), Plans.Read(Two, NoTerritory)], [One, Two], null);
+
+        Assert.False(passed);
+        Assert.StartsWith("TST-PL-2 names no territory", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_plan_the_task_does_not_write_is_not_held_to_a_rewritten_plans_rules()
+    {
+        Assert.Equal((true, "3 plans read, nothing refused."),
+            Plans.Report([Plans.Read(One, Ticked), Plans.Read(Two, Ticked), Plans.Read(Three, NoGate)], [One, Two], Before(One, Two)));
+    }
+
+    [Fact]
+    public void The_check_of_one_rewritten_plan_in_a_list_is_what_it_was_for_that_plan_alone()
+    {
+        var changed = Ticked.Replace("[x] [[a]] Done.", "[x] [[a]] Done over.");
+
+        Assert.Equal(Rewritten(changed), Plans.Report([Plans.Read(One, changed)], [One], Before(One)));
     }
 
     [Fact]

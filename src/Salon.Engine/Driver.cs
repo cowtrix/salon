@@ -2973,8 +2973,11 @@ public sealed class Driver
                         }
                     },
                     release?.Token ?? cancellationToken,
-                    Addresses.Parse(State.WritesPlan),
-                    State.RewrittenDocument is { } document ? new RewrittenPlan(document, Repo.ReadFileAt(State.BaseCommit!, document)) : null,
+                    State.RewrittenPlans.Count > 0 ? [.. State.RewrittenPlans.Select(p => Addresses.Parse(p.Plan)!.Value)]
+                        : Addresses.Parse(State.WritesPlan) is { } written ? [written] : null,
+                    State.RewrittenPlans.Count > 0
+                        ? [.. State.RewrittenPlans.Select(p => new RewrittenPlan(Addresses.Parse(p.Plan)!.Value, p.Document, Repo.ReadFileAt(State.BaseCommit!, p.Document)))]
+                        : null,
                     selected,
                     Addresses.Parse(State.Address) is { } own ? (own, State.ThreadsSeen) : null,
                     turn);

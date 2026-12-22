@@ -289,9 +289,10 @@ public sealed record PlanEdges(Address One, Address Other, int Count);
 public sealed record PlansChecked(IReadOnlyList<PlanProblem> Problems, IReadOnlyList<PlanEdges> Edges);
 
 /// <summary>A plan a task rewrites, as it stood where the task began.</summary>
+/// <param name="Plan">Its address.</param>
 /// <param name="Document">Its document's path in the repository.</param>
 /// <param name="Before">The document's text there; null where it is not there.</param>
-public sealed record RewrittenPlan(string Document, string? Before);
+public sealed record RewrittenPlan(Address Plan, string Document, string? Before);
 
 /// <summary>What a task that writes a plan has put to the person, with that plan's document as it stands.</summary>
 /// <param name="Document">The document's text.</param>
@@ -875,20 +876,22 @@ public static partial class Plans
     }
 
     /// <summary>
-    /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plan a task writes, only that
-    /// plan's refusals count, and it is refused too where it has no document or names no territory; given none, every plan's count.
-    /// By itself a plan is refused only for what <see cref="Binding"/> holds against it. The plan the task writes is also refused where it is
-    /// <see cref="Oversize"/> or its letters are out of order. Given as well how that plan stood before the task rewrote it, it is refused where what was ticked is not kept;
-    /// and given what the task asked, where its document does not list the questions as they stand.
+    /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plans a task writes, only those
+    /// plans' refusals count, and each is refused too where it has no document or names no territory; given none, every plan's count.
+    /// By itself a plan is refused only for what <see cref="Binding"/> holds against it. Each plan the task writes is also refused where it is
+    /// <see cref="Oversize"/> or its letters are out of order. Given as well how a plan stood before the task rewrote it, it is refused where what was ticked is not kept;
+    /// and given what the task asked, the first plan, which leads, is refused where its document does not list the questions as they stand.
     /// </summary>
-    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, Address? writes, RewrittenPlan? rewritten = null, AskedOfPlan? asked = null)
+    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Address>? writes, IReadOnlyList<RewrittenPlan>? rewritten = null, AskedOfPlan? asked = null)
     {
+        var counted = writes is { Count: > 0 } ? writes : null;
         var refused = plans.SelectMany(Binding).Concat(CheckTogether(plans).Problems)
-            .Where(p => writes is null || p.Plan == writes)
+            .Where(p => counted is null || counted.Contains(p.Plan))
             .Select(p => $"{p.Plan}: {p.Message}")
             .ToList();
-        if (writes is { } own)
+        foreach (var own in counted ?? [])
         {
+            var plan = rewritten?.FirstOrDefault(r => r.Plan == own);
             if (plans.FirstOrDefault(p => p.Address == own) is not { } written)
             {
                 refused.Add($"{own} has no document. Write it as {Folder}/{own}-<a few words>.md.");
@@ -900,7 +903,7 @@ public static partial class Plans
                     refused.Add($"{own} names no territory, and cannot be approved until its document has a line for it: Territory: src/**, tests/**");
                 }
 
-                var was = rewritten is { Before: { } before } ? Read(own, before) : null;
+                var was = plan is { Before: { } before } ? Read(own, before) : null;
                 if (was is not null)
                 {
                     refused.AddRange(TaskPlanChanges.Unkept(was, written).Select(why => $"{own}: {why}"));
@@ -909,15 +912,15 @@ public static partial class Plans
                 var size = Oversize(was, written);
                 refused.AddRange((size.Count > 0 ? size : OutOfOrder(written, plans)).Select(why => $"{own}: {why}"));
 
-                if (asked is not null)
+                if (asked is not null && own == counted![0])
                 {
                     refused.AddRange(PlanQuestions.Refusals(asked.Document, asked.Task, asked.Threads).Select(why => $"{own}: {why}"));
                 }
             }
 
-            if (rewritten is { Before: null })
+            if (plan is { Before: null })
             {
-                refused.Add($"{own}: {rewritten.Document} is not at the task's base commit, so what was ticked in it cannot be compared.");
+                refused.Add($"{own}: {plan.Document} is not at the task's base commit, so what was ticked in it cannot be compared.");
             }
         }
 
