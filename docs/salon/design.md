@@ -75,4 +75,4 @@ what is done stand in documents in the repository, changed together with the cod
   installing, architecture and evals.
 - `styles/`: how the page looks and is laid out, how salon's words read and how a view is
   audited.
-- `plans/`: the work planned and under way. Finished plans are in `plans/done/`.
+- `plans/`: the work planned and under way. Finished plans are in `plans/done/`, and plans declined before approval in `plans/declined/`.

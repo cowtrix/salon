@@ -304,15 +304,17 @@
   With no commands the toolbar says what to type. A task's toolbar in the column, finished
   and archived ones too, has an icon link, "Open at full width", before the act that ends.
   It is left out while the toolbar asks for a note, a number or a confirmation.
-- **A plan and its steps have the same toolbar.** A plan not approved offers Approve and
-  Other budget. A landing at a gate offers Approve, Send back, Decline and, under "More",
+- **A plan and its steps have the same toolbar.** A plan not approved offers Approve,
+  Other budget and, last and apart, Decline, which is offered where approval is refused too.
+  A landing at a gate offers Approve, Send back, Decline and, under "More",
   Revert…; a landing approved and not merged, Approve again. A running plan offers Message,
   Add budget and Decline, and one out of budget the amount to add (a quarter of the budget,
   or what clears what is used, whichever is more), Other amount and Decline. "Add budget"
   and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
   again, and a step that is yours offers Complete step. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
-  work is kept under a tag. A plan change is approved or declined beside the change. The
+  work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
+  to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
 - **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
   A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step

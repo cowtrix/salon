@@ -12,6 +12,7 @@ the work touches, not all of it.
 | `styles/` | how the page looks (`visual.md`), how salon's words read (`language.md`), how a view is audited (`audit.md`) | Yes |
 | `plans/` | active plans: `SAL-PL-<n>-<name>.md` with an address, `<feature>_plan.md` without | Yes |
 | `plans/done/` | plans whose required steps are all verified | Yes |
+| `plans/declined/` | plans declined before approval | Yes |
 | `tasks/<task>/summary.md` | the record of one task, with `outcome.md`; the rest of its folder is not committed | Those two only |
 | `plan-runs/<address>/summary.md` | the record of one approved plan; its log is not committed | Summary only |
 | `salon.json` | this repository's configuration: models, checks, scopes, tools, `contextFiles` | Yes |
@@ -70,3 +71,4 @@ hand, in `tasks/<yyyymmdd-hhmm>-<slug>/summary.md`. Its fix is tracked by a plan
 - A step is ticked only after someone other than its author has verified it against the code.
 - When every required step is verified, the plan moves to `plans/done/`. Stretch items never
   block that.
+- A plan declined before approval moves to `plans/declined/`, and its address stays taken.
