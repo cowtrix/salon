@@ -17,7 +17,8 @@ the gate merges without conflicting with the plan's own work. The stretch is tag
 ## Taking in
 
 Before the server starts a step, the plan's branch takes in the repository's branch if that
-has moved: a merge with nothing checked out, recorded in the plan's log. Every check a task
+has moved: a merge with nothing checked out, recorded in the plan's log. A step may start
+without it where the last was less than `takeInIntervalMinutes` ago (SAL-CN-8). Every check a task
 runs is then run on the commit that left, and no step of the plan starts until they
 are recorded; a failure is an escalation about the branch, which only the plan's log shows,
 and which ends only when the repository's branch has moved again, is taken in for a step that

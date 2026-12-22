@@ -138,7 +138,7 @@ public class PlanTakeInIntervalTests
         MarkTwo(repo);
         var log = new PlanLog(repo.Root, Two);
         var source = PlanLandings.Open(repo.Root, repo.Source);
-        // The branch was taken in a moment ago, before the landing.
+        // The log says main was taken in a moment ago, though the plan's branch does not hold the landing.
         log.Append(TimeProvider.System, _ => new BranchTookIn { At = DateTimeOffset.UtcNow, From = repo.Head(), Commit = source.ResolveBranch(Two.Branch) });
         log.Append(TimeProvider.System, _ => new BranchChecked { Commit = source.ResolveBranch(Two.Branch) });
         var before = log.Read().OfType<BranchTookIn>().Count();
