@@ -304,6 +304,8 @@ public sealed class Program
                     Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, draft: sent)),
                 ["retry", var taskId, "--note", var note, SubjectOption, var subject, DraftOption, var draft, .. var edited] when DraftSend(subject, draft, edited) is { } sent =>
                     Report(await (await DriverFor(taskId)).RetryAsync(taskId, note, draft: sent)),
+                ["plan", "decide", var plan, "revise", "--reason", var note, SubjectOption, var subject, DraftOption, var draft, .. var edited] when DraftSend(subject, draft, edited) is { } sent =>
+                    PlanHere().Revise(plan, note, sent),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "decline"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),

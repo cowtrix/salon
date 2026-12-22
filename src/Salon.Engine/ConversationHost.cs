@@ -58,6 +58,28 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about, Tells = tells }).LastSeq;
     }
 
+    /// <summary>
+    /// Records the person's words sent from a draft, marked with its id, under the log's lock. False, with nothing written,
+    /// where the log already holds the id.
+    /// </summary>
+    public bool SayDrafted(ConversationSettings settings, string text, DraftActs.Send draft)
+    {
+        Directory.CreateDirectory(settings.Directory);
+        var store = Store(settings.Directory);
+        using var held = HoldLog(settings.Directory);
+        var events = store.ReadAll();
+        if (events.OfType<Said>().Any(s => s.Draft == draft.Id))
+        {
+            return false;
+        }
+
+        Stamp(store, ConversationState.Fold(events), new Said { From = ConversationState.Human, Text = text, Draft = draft.Id, Edited = draft.Edited });
+        return true;
+    }
+
+    /// <summary>Whether the conversation in <paramref name="directory"/> holds words sent from the draft <paramref name="id"/>.</summary>
+    public static bool HoldsDraft(string directory, string id) => All(Store(directory)).OfType<Said>().Any(s => s.Draft == id);
+
     /// <summary>Records that a turn was due and could not be given, by one that never held the conversation's turn.</summary>
     public void Refuse(ConversationSettings settings, string why)
     {

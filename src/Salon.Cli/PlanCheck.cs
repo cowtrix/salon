@@ -784,7 +784,7 @@ public sealed class PlanCheck
     }
 
     /// <summary><c>salon plan decide &lt;address&gt; revise --reason &lt;text&gt;</c>: the person sends the landing that waits back with a note.</summary>
-    public int Revise(string address, string note)
+    public int Revise(string address, string note, DraftActs.Send? draft = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -792,7 +792,7 @@ public sealed class PlanCheck
             return Program.Invalid;
         }
 
-        var revised = landings.Revise(PlanLandings.Open(folder, sourceControl), plan, note);
+        var revised = landings.Revise(PlanLandings.Open(folder, sourceControl), plan, note, draft);
         output.WriteLine($"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
         return Program.Ok;
     }

@@ -593,6 +593,14 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return answer.Task;
     }
 
+    public Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text) => Later(SendsAnswerAfter, () =>
+        string.IsNullOrWhiteSpace(text) ? new CommandOutcome(false, "Give the words to send: an empty text cannot be sent.") : new CommandOutcome(true, ""));
+
+    public Task<CommandOutcome> DismissDraftAsync(string nodeId, string draftId) => Later(SendsAnswerAfter, () => new CommandOutcome(true, ""));
+
+    public Task<CommandOutcome> ReturnDraftAsync(string nodeId, string draftId, string text) => Later(SendsAnswerAfter, () =>
+        string.IsNullOrWhiteSpace(text) ? new CommandOutcome(false, "Say something first.") : new CommandOutcome(true, ""));
+
     public Task<CommandOutcome> SendAsync(string nodeId, string text) => Later(SendsAnswerAfter, () =>
     {
         if (!_talkable.Contains(nodeId) || World.Find(nodeId) is not { } node)

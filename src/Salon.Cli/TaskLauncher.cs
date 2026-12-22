@@ -358,6 +358,18 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         ? (await LaunchAsync([Detached, "resume", taskId, Program.KeepPause])).Outcome
         : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
+    /// <summary>Sends the landing of a plan that waits back with the words of a draft, which the landing's subject is checked against.</summary>
+    public async Task<CommandOutcome> SendBackLandingAsync(Address plan, string note, DraftActs.Send draft)
+    {
+        List<string> arguments = [Detached, "plan", "decide", plan.ToString(), "revise", "--reason", note.Trim(), Program.SubjectOption, draft.Subject, Program.DraftOption, draft.Id];
+        if (draft.Edited)
+        {
+            arguments.Add(Program.EditedOption);
+        }
+
+        return (await LaunchAsync(arguments)).Outcome;
+    }
+
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
     public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null)
     {

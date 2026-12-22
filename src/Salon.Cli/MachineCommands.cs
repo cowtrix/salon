@@ -210,7 +210,132 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? (Key(nodeId), plan)
             : null;
 
-    private async Task<CommandOutcome> SayToOwnerAsync(string repository, Address plan, string text)
+    /// <summary>Says the person's words, marked with the draft's id where they come from a draft. False where the log already holds that id.</summary>
+    private static bool SayTo(ConversationHost host, ConversationSettings settings, string text, DraftActs.Send? draft)
+    {
+        if (draft is null)
+        {
+            host.Say(settings, ConversationState.Human, text);
+            return true;
+        }
+
+        return host.SayDrafted(settings, text, draft);
+    }
+
+    /// <summary>
+    /// Sends a draft of the Desk with the text as it stands: it is claimed in the Desk's log, then sent by the path the
+    /// toolbar or the bar uses, which keeps that path's refusals, and recorded as sent.
+    /// </summary>
+    public async Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text)
+    {
+        if (DeskOf(nodeId, out var launcher) is not { } desk || launcher is null)
+        {
+            return new CommandOutcome(false, "That cannot be sent from here.");
+        }
+
+        try
+        {
+            var repository = Key(nodeId);
+            var archive = new TaskArchive(launcher.Root, sourceControl);
+            var sends = Sends(nodeId, desk, launcher);
+            var (done, message) = await sends.SendAsync(draftId, text, async (made, send, sent) =>
+            {
+                var outcome = await ActAsync(repository, launcher, archive, made, send, sent);
+                return (outcome.Done, outcome.Message);
+            }, made => TargetHolds(launcher.Root, archive, made, desk, repository));
+            return new CommandOutcome(done, message);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The Desk's conversation could not be read or written to: {e.Message}");
+        }
+    }
+
+    /// <summary>Puts a draft aside.</summary>
+    public Task<CommandOutcome> DismissDraftAsync(string nodeId, string draftId) => Task.FromResult(Settle(nodeId, sends => sends.Dismiss(draftId)));
+
+    /// <summary>Says the changed text to the Desk, naming the draft, and has the Desk take its turn.</summary>
+    public async Task<CommandOutcome> ReturnDraftAsync(string nodeId, string draftId, string text)
+    {
+        var returned = Settle(nodeId, sends => sends.Return(draftId, text));
+        if (!returned.Done || DeskOf(nodeId, out var launcher) is null || launcher is null)
+        {
+            return returned;
+        }
+
+        var turn = await launcher.DeskTurnAsync(Key(nodeId));
+        return turn.Done ? returned : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
+    }
+
+    private CommandOutcome Settle(string nodeId, Func<DraftSends, (bool Done, string Message)> act)
+    {
+        if (DeskOf(nodeId, out var launcher) is not { } desk || launcher is null)
+        {
+            return new CommandOutcome(false, "That cannot be done from here.");
+        }
+
+        try
+        {
+            var (done, message) = act(Sends(nodeId, desk, launcher));
+            return new CommandOutcome(done, message);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The Desk's conversation could not be read or written to: {e.Message}");
+        }
+    }
+
+    private DraftSends Sends(string nodeId, ConversationSettings desk, TaskLauncher launcher) =>
+        new(new ConversationHost(provider: null, time), desk, new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root),
+            Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
+
+    private async Task<CommandOutcome> ActAsync(string repository, TaskLauncher launcher, TaskArchive archive, DraftMade made, DraftActs.Send send, string text)
+    {
+        switch (made.Act)
+        {
+            case DraftActs.SendBack or DraftActs.Retry:
+                var taskId = Addresses.Parse(made.Target) is { Kind: Addresses.Task } task ? archive.TaskIdOf(task) : made.Target;
+                return taskId is null
+                    ? new CommandOutcome(false, $"There is no task {made.Target} here.")
+                    : await launcher.InterveneAsync(taskId, made.Act == DraftActs.SendBack ? Intervention.SendBack : Intervention.Retry, text, 0, send);
+            case DraftActs.SendBackLanding when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
+                return await launcher.SendBackLandingAsync(plan, text, send);
+            case DraftActs.Message when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
+                return await SayToOwnerAsync(repository, plan, text, send);
+            case DraftActs.Message:
+                return await SayToSpecialistAsync(repository, made.Target, text, send);
+            default:
+                return new CommandOutcome(false, $"A draft of {made.Act} for {made.Target} cannot be sent.");
+        }
+    }
+
+    /// <summary>Whether the target's log holds the draft's id: what a send cut off after the target took the words leaves.</summary>
+    private bool TargetHolds(string root, TaskArchive archive, DraftMade made, ConversationSettings desk, string repository)
+    {
+        try
+        {
+            switch (made.Act)
+            {
+                case DraftActs.SendBack or DraftActs.Retry:
+                    var taskId = Addresses.Parse(made.Target) is { Kind: Addresses.Task } task ? archive.TaskIdOf(task) : made.Target;
+                    return taskId is not null && archive.Events(taskId).ReadFrom(0).Events.Any(e => e is GateSentBack { Draft: { } a } && a == made.Id || e is Retried { Draft: { } b } && b == made.Id);
+                case DraftActs.SendBackLanding when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
+                    return new PlanLog(PlanLandings.Open(root, sourceControl).MainRootFolder, plan).Read().Any(e => e is LandingRevised { Draft: { } a } && a == made.Id);
+                case DraftActs.Message when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan && dataFolder is not null:
+                    return ConversationHost.HoldsDraft(ownerRooms.For(dataFolder, repository, root, plan, "").Settings.Directory, made.Id);
+                case DraftActs.Message when dataFolder is not null:
+                    return ConversationHost.HoldsDraft(SpecialistRoom.Folder(dataFolder, repository, made.Target), made.Id);
+                default:
+                    return false;
+            }
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<CommandOutcome> SayToOwnerAsync(string repository, Address plan, string text, DraftActs.Send? draft = null)
     {
         if (dataFolder is null || Launcher(repository, out _) is not { } launcher)
         {
@@ -231,7 +356,10 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return new CommandOutcome(false, ended);
             }
 
-            new ConversationHost(provider: null, time).Say(room.Settings, ConversationState.Human, text.Trim());
+            if (!SayTo(new ConversationHost(provider: null, time), room.Settings, text.Trim(), draft))
+            {
+                return new CommandOutcome(false, DraftActs.AlreadySent);
+            }
         }
         catch (Exception e) when (e is SalonSetupException { Error: SetupError.NothingToActOn })
         {
@@ -248,7 +376,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     }
 
     /// <summary>Records the message as <c>salon specialist say</c> does, then has the Specialist take a turn on it.</summary>
-    private async Task<CommandOutcome> SayToSpecialistAsync(string repository, string name, string text)
+    private async Task<CommandOutcome> SayToSpecialistAsync(string repository, string name, string text, DraftActs.Send? draft = null)
     {
         if (dataFolder is null || Launcher(repository, out _) is not { } launcher)
         {
@@ -269,7 +397,10 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             }
 
             var settings = new ConversationSettings(SpecialistRoom.Folder(dataFolder, repository, name), launcher.Root, "", "");
-            new ConversationHost(provider: null, time).Say(settings, ConversationState.Human, text.Trim());
+            if (!SayTo(new ConversationHost(provider: null, time), settings, text.Trim(), draft))
+            {
+                return new CommandOutcome(false, DraftActs.AlreadySent);
+            }
         }
         catch (Exception e)
         {

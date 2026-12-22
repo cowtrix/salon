@@ -21,6 +21,14 @@ public sealed record Said : TaskEvent
     /// <summary>The id of the proposal or fork this line tells of, whose checkout it takes. Null for any other message, and in older logs.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Tells { get; init; }
+
+    /// <summary>The id of the draft these words were sent from, so that one draft is sent once. Null for any other message, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Draft { get; init; }
+
+    /// <summary>Where sent from a draft, whether the words differ from the draft's text (<see cref="DraftActs.Differs"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Edited { get; init; }
 }
 
 /// <summary>
