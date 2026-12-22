@@ -183,6 +183,62 @@ public class PlanStepToolTests
     }
 
     [Fact]
+    public void A_step_the_task_ticked_may_be_unticked_and_then_split_and_the_document_is_one_the_task_may_keep()
+    {
+        var ticked = Tick("b", "b").Text!;
+
+        var untick = PlanStepTool.Unticking(One, ticked, "b", ["b"], Task);
+        var split = PlanStepTool.Splitting(One, untick.Text!, "b", """[{ "text": "One.", "built": true }, { "text": "Two." }]""", ["b"], Task);
+
+        Assert.Equal((Text, "Step b is unticked."), (untick.Text, untick.Said));
+        Assert.Empty(TaskPlanChanges.Refusals(One, Text, split.Text!, ["b"], Task));
+        Assert.Equal(Task, PlanReadingTests.Plan(split.Text!).Find("b.1")!.By);
+    }
+
+    [Fact]
+    public void Unticking_the_last_ticked_part_unticks_the_step_it_ticked()
+    {
+        var ticked = Tick("c.2", "c.2").Text!;
+
+        var untick = PlanStepTool.Unticking(One, ticked, "c.2", ["c.2"], Task);
+
+        Assert.Equal((Text, "Part c.2 is unticked, and with it step c."), (untick.Text, untick.Said));
+        Assert.Empty(TaskPlanChanges.Refusals(One, Text, untick.Text!, ["c.2"], Task));
+    }
+
+    // c.1 is ticked by another task, a by hand, b is not ticked.
+    [Theory]
+    [InlineData("c.1", new[] { "c" }, "Part c.1 is ticked, but not by SAL-TK-7.")]
+    [InlineData("a", new[] { "a" }, "Step a is ticked, but not by SAL-TK-7.")]
+    [InlineData("b", new[] { "c.2" }, "Step b is not this task's.")]
+    [InlineData("c", new[] { "c" }, "Step c is split into parts.")]
+    public void What_is_not_the_tasks_tick_to_take_back_is_refused_and_said(string given, string[] steps, string said)
+    {
+        var write = PlanStepTool.Unticking(One, Text, given, steps, Task);
+
+        Assert.Null(write.Text);
+        Assert.StartsWith(said, write.Said);
+    }
+
+    [Fact]
+    public void Unticking_what_is_not_ticked_changes_nothing_and_says_so()
+    {
+        var write = PlanStepTool.Unticking(One, Text, "b", ["b"], Task);
+
+        Assert.Equal((Text, "Step b is not ticked, so nothing is unticked."), (write.Text, write.Said));
+    }
+
+    [Fact]
+    public void A_tick_that_was_in_the_document_when_the_task_began_may_not_be_taken_back_but_the_tasks_own_may()
+    {
+        var own = Tick("b", "b").Text!;
+
+        Assert.Empty(TaskPlanChanges.Refusals(One, Text, Text, ["b"], Task));
+        Assert.NotEmpty(TaskPlanChanges.Refusals(One, own, Text, ["b"], Task));
+        Assert.NotEmpty(TaskPlanChanges.Refusals(One, Text, Text.Replace("- [x] [[c.1]] {by SAL-TK-3}", "- [ ] [[c.1]] {by SAL-TK-3}"), ["c.2"], Task));
+    }
+
+    [Fact]
     public void Ticking_by_a_task_names_it_on_each_step_and_part_and_leaves_one_split_ticked_or_not_a_step_alone()
     {
         var ticked = Plans.TickBy(One, Text, ["b", "c", "c.2", "a", "z"], Task);

@@ -677,6 +677,38 @@ public static partial class Plans
         return Tick(address, string.Join('\n', lines), []);
     }
 
+    /// <summary>
+    /// The document with one ticked step or part unticked, and its <c>by</c> taken away. The rest of its lines is
+    /// left as written. A step with parts, one not ticked and a letter that is no step of it change nothing.
+    /// </summary>
+    public static string UntickBy(Address address, string text, string letter)
+    {
+        var plan = Read(address, text);
+        if (plan.Find(letter) is not { Ticked: true } step || plan.PartsOf(letter).Count > 0)
+        {
+            return text;
+        }
+
+        var lines = text.Split('\n').ToList();
+        var unticked = step with { Ticked = false, By = null };
+        var eol = lines[step.Line - 1].EndsWith('\r') ? "\r" : "";
+        var line = FirstLine().Match(lines[step.Line - 1].TrimEnd('\r'));
+        if (line.Groups[4].Success || MarksOf(address, step).Length == 0)
+        {
+            var rest = line.Groups[5].Value;
+            var marks = MarksOf(address, unticked);
+            lines[step.Line - 1] = $"{line.Groups[1].Value}[ ]{line.Groups[2].Value}[[{step.Letter}]] {(marks.Length == 0 ? rest.TrimStart() : $"{{{marks}}}{(rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest : $" {rest}")}")}{eol}";
+        }
+        else
+        {
+            // Its marks are on a line beneath its label, so the step is written again whole.
+            lines.RemoveRange(step.Line - 1, step.Last - step.Line + 1);
+            lines.InsertRange(step.Line - 1, Render(address, unticked).Split('\n').Select(written => written + eol));
+        }
+
+        return string.Join('\n', lines);
+    }
+
     /// <summary>The box, the label and the marks of a step's first line, and what follows them.</summary>
     [GeneratedRegex(@"^(\s*[-*] )\[[ xX]\](\s+)\[\[([^\[\]]*)\]\]\s*(\{[^}]*\})?(.*)$")]
     private static partial Regex FirstLine();
