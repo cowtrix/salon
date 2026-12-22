@@ -636,6 +636,14 @@ public sealed record ConversationState
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null) { Checkout = SessionCheckout }) },
             ForkPut x => this with { Forks = Forks.Add(new Fork(x, null) { Checkout = SessionCheckout }) },
             DraftMade x => this with { Drafts = Drafted(x) },
+            DraftClaimed x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Sendable) is >= 0 and var at =>
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Claim = x }) },
+            DraftReleased x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Claim is not null) is >= 0 and var at =>
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Claim = null }) },
+            DraftSent x when Drafts.FindIndex(d => d.Made.Id == x.Id && !d.Ended) is >= 0 and var at =>
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Sent = x, Claim = null }) },
+            DraftDismissed x when Drafts.FindIndex(d => d.Made.Id == x.Id && !d.Ended) is >= 0 and var at =>
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Dismissed = true }) },
             // The option's draft goes live with the answer, with the subject and checkout it took when the fork was put.
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with

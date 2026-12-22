@@ -125,7 +125,40 @@ Where another checkout takes the repository's key, its Desk is told neither the 
 A draft is a text the Desk wrote for one act on one target, so that the person can send it
 later with one press. The Desk records it with `draft_act`, which only the Desk has: no owner,
 Specialist or task step is offered it. Recording a draft sends nothing. Salon does not yet
-show or send drafts.
+show drafts on the page.
+
+### Sending, dismissing and returning a draft
+
+Three commands act on a draft, by the Desk's node and the draft's id; `ITaskCommands` offers
+them. None needs a turn of the Desk, and each works while the Desk is paused or busy.
+
+- Send carries the text as it stands: it may be edited and may run to several lines. It first
+  claims the draft in an append to the Desk's log. The append is refused for a draft that is
+  replaced, dismissed, sent or claimed, and for one made in another checkout than the one that
+  holds the repository's key. A claim records the process that made it. The send then goes by
+  the path the toolbar or the bar uses: send back and retry launch `salon` as the toolbar does,
+  with the draft's subject and id as internal options; a landing's send back is `PlanLandings.Revise`;
+  a message is said as `MachineCommands.SendAsync` says it. Where the act is refused, the claim is
+  released, the draft stays open and the refusal is returned unchanged. On success the draft is
+  recorded as sent, and the Desk is told at its next turn, with the words sent, without being woken.
+- The subject check is part of the append to the target's log. Send back, retry and a landing's
+  send back refuse where the gate, escalation or landing that waits is no longer the one the draft
+  was written for, so a note for one gate opening is not accepted at the next. The toolbar passes no
+  subject. The recipient is given the words and nothing that names a draft or the Desk.
+- The target's log records the draft's id, and whether the sent text differs from the Desk's as
+  salon compares them: line ends as `\n`, and no space at either end. A log that holds the id refuses
+  a second send.
+- Where the process of a claim has ended with no outcome recorded, the next send settles it: the
+  draft is recorded as sent if the target's log holds its id, and otherwise the claim is released and
+  the send goes ahead.
+- Dismiss records the draft as dismissed, and tells the Desk at its next turn without waking it. It
+  is refused for a draft that has ended.
+- Return to Desk says the changed text to the Desk as the person's message naming the draft, which
+  gives the Desk a turn. It is refused where the text is the draft's or the draft has ended. The draft
+  stays open, and may be sent until a new draft replaces it.
+
+The Desk's log keeps what became of a draft in `draftClaimed`, `draftReleased`, `draftSent` and
+`draftDismissed` records. A log written before them folds with every draft open.
 
 The acts are send back at a task gate (`send_back`), retry with a note (`retry_with_note`),
 send back a plan's landing (`send_back_landing`) and a message to a plan's owner or a

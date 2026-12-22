@@ -83,6 +83,10 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ForkAnswered), "forkAnswered")]
 [JsonDerivedType(typeof(ForkWithdrawn), "forkWithdrawn")]
 [JsonDerivedType(typeof(DraftMade), "draftMade")]
+[JsonDerivedType(typeof(DraftClaimed), "draftClaimed")]
+[JsonDerivedType(typeof(DraftReleased), "draftReleased")]
+[JsonDerivedType(typeof(DraftSent), "draftSent")]
+[JsonDerivedType(typeof(DraftDismissed), "draftDismissed")]
 [JsonDerivedType(typeof(ProposalDecided), "proposalDecided")]
 [JsonDerivedType(typeof(TaskReported), "taskReported")]
 [JsonDerivedType(typeof(TurnCompressed), "turnCompressed")]
@@ -647,6 +651,14 @@ public sealed record GateSentBack : TaskEvent
     public required string BackTo { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>The id of the Desk's draft this was sent from; null where the person sent it from the toolbar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Draft { get; init; }
+
+    /// <summary>Where it was sent from a draft, whether the note differs from the draft's text (<see cref="DraftActs.Differs"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Edited { get; init; }
 }
 
 /// <summary>
@@ -665,6 +677,14 @@ public sealed record Retried : TaskEvent
     /// <summary>The finish is tried again and no step runs. <see cref="StepId"/> and <see cref="From"/> are the last step.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool FinishOnly { get; init; }
+
+    /// <summary>The id of the Desk's draft this was sent from; null where the person sent it from the toolbar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Draft { get; init; }
+
+    /// <summary>Where it was sent from a draft, whether the note differs from the draft's text (<see cref="DraftActs.Differs"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Edited { get; init; }
 }
 
 /// <summary>

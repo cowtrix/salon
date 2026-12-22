@@ -766,6 +766,14 @@ public sealed record LandingRevised : PlanEvent
     public required string Commit { get; init; }
     public required string Note { get; init; }
     public string By { get; init; } = "";
+
+    /// <summary>The id of the Desk's draft this was sent from; null where the person sent it from the page or the command line.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Draft { get; init; }
+
+    /// <summary>Where it was sent from a draft, whether the note differs from the draft's text (<see cref="DraftActs.Differs"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Edited { get; init; }
 }
 
 /// <summary>

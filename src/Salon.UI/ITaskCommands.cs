@@ -114,6 +114,25 @@ public interface ITaskCommands
     Task<CommandOutcome> AskDeskAsync(Salon.Core.QuoteReference about, string question) =>
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
 
+    /// <summary>
+    /// Sends a draft of the Desk named by <paramref name="nodeId"/> with <paramref name="text"/> as it stands, by the path the toolbar
+    /// or the bar uses for that act. Done once the target's log holds it. Refused where the draft is replaced, ended, claimed or
+    /// another checkout's, where what it was written for no longer waits, and as that path refuses; a refused send leaves the draft open.
+    /// </summary>
+    Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
+    /// <summary>Puts a draft aside. Refused for a draft that has ended.</summary>
+    Task<CommandOutcome> DismissDraftAsync(string nodeId, string draftId) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
+    /// <summary>
+    /// Says the changed text to the Desk as the person's message naming the draft. Refused where the text is the draft's or the
+    /// draft has ended. The draft stays open.
+    /// </summary>
+    Task<CommandOutcome> ReturnDraftAsync(string nodeId, string draftId, string text) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
     /// <summary>Withdraws a post of the board named, by the person. What is said to a board with <see cref="SendAsync"/> is a post.</summary>
     Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) =>
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));

@@ -1,0 +1,139 @@
+using Salon.Core;
+
+namespace Salon.Engine;
+
+/// <summary>
+/// What becomes of a Desk's draft in the Desk's own log: it is claimed while a send is under way, then recorded as sent,
+/// or released where the act is refused; or it is dismissed; or the person's changed text is returned to the Desk.
+/// The act itself is the path the toolbar or the bar uses, which the caller gives.
+/// </summary>
+/// <param name="holder">The checkout that holds the repository's key, as <see cref="ConversationState.ToldTo"/> asks it; null where that cannot be told.</param>
+/// <param name="process">The process that makes claims, and when it started.</param>
+public sealed class DraftSends(ConversationHost host, ConversationSettings desk, string? holder, int process, DateTimeOffset? started)
+{
+    /// <param name="act">Sends the cleaned text with the subject and id the target's log is to record; gives whether it was done, and why not.</param>
+    /// <param name="targetHolds">Whether the target's log holds the draft's id, for settling a claim whose process ended.</param>
+    public async Task<(bool Done, string Message)> SendAsync(string id, string text, Func<DraftMade, DraftActs.Send, string, Task<(bool Done, string Message)>> act, Func<DraftMade, bool> targetHolds)
+    {
+        text = DraftActs.Clean(text);
+        if (text.Length == 0)
+        {
+            return (false, "Give the words to send: an empty text cannot be sent.");
+        }
+
+        if (text.Length > DraftActs.TextLimit)
+        {
+            return (false, $"The text is {text.Length} characters, and may be at most {DraftActs.TextLimit}.");
+        }
+
+        if (Find(id) is not { } draft)
+        {
+            return (false, $"There is no draft {Desk.Brief(id)}.");
+        }
+
+        if (draft.Claim is { } stale && !ProcessIdentity.IsAlive(stale.Process, stale.ProcessStarted))
+        {
+            Settle(draft, stale, targetHolds);
+        }
+
+        if (!host.RecordIf(desk, s => Of(s, id)?.Sendable == true, new DraftClaimed { Id = id, Holder = holder ?? "", Text = text, Process = process, ProcessStarted = started }))
+        {
+            return (false, Why(Find(id)));
+        }
+
+        var made = Find(id)!.Made;
+        (bool Done, string Message) done;
+        try
+        {
+            done = await act(made, new DraftActs.Send(made.Subject, id, DraftActs.Differs(made.Text, text)), text);
+        }
+        catch
+        {
+            Release(id);
+            throw;
+        }
+
+        if (!done.Done)
+        {
+            Release(id);
+            return done;
+        }
+
+        Sent(id, text);
+        return done;
+    }
+
+    /// <summary>Puts the draft aside, and tells the Desk at its next turn. Refused for a draft that has ended or is being sent.</summary>
+    public (bool Done, string Message) Dismiss(string id)
+    {
+        if (Find(id) is not { } draft)
+        {
+            return (false, $"There is no draft {Desk.Brief(id)}.");
+        }
+
+        var line = $"The person dismissed draft {id}, which was for {draft.Made.Act} on {draft.Made.Target}. Nothing was sent.";
+        return host.RecordIf(desk, s => Of(s, id) is { Ended: false, Claim: null }, new DraftDismissed { Id = id }, (ConversationState.Salon, line))
+            ? (true, "")
+            : (false, Why(Find(id)));
+    }
+
+    /// <summary>
+    /// Says the person's changed text to the Desk, naming the draft, which stays open. The caller gives the turn.
+    /// Refused where the text is the draft's, or the draft has ended.
+    /// </summary>
+    public (bool Done, string Message) Return(string id, string text)
+    {
+        if (Find(id) is not { } draft)
+        {
+            return (false, $"There is no draft {Desk.Brief(id)}.");
+        }
+
+        if (draft.Ended)
+        {
+            return (false, Why(draft));
+        }
+
+        text = DraftActs.Clean(text);
+        if (!DraftActs.Differs(draft.Made.Text, text))
+        {
+            return (false, "The text is the draft's own. Change it first.");
+        }
+
+        host.Say(desk, ConversationState.Human, $"About draft {id}, for {draft.Made.Act} on {draft.Made.Target}, the person changed the text to:\n{text}");
+        return (true, "");
+    }
+
+    private Draft? Find(string id) => Of(ConversationHost.Read(desk.Directory), id);
+
+    /// <summary>The draft as the checkout may see it: one of another checkout is none.</summary>
+    private Draft? Of(ConversationState state, string id) => state.ToldTo(holder).Drafts.FirstOrDefault(d => d.Made.Id == id);
+
+    private static string Why(Draft? draft) => draft switch
+    {
+        null => "That draft is not one you may send from here.",
+        { Sent: not null } => "That draft was sent already.",
+        { Dismissed: true } => "That draft was dismissed.",
+        { Claim: not null } => "That draft is being sent.",
+        { Replaced: true } => "A later draft replaced that one.",
+        _ => "That draft cannot be used now.",
+    };
+
+    private void Release(string id) => host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process, new DraftReleased { Id = id });
+
+    private void Sent(string id, string text) =>
+        host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process, new DraftSent { Id = id, Text = text }, (ConversationState.Salon, $"The person sent draft {id}. These are the words sent:\n{text}"));
+
+    /// <summary>Settles a claim whose process ended with no outcome recorded: sent if the target's log holds the id, otherwise released.</summary>
+    private void Settle(Draft draft, DraftClaimed stale, Func<DraftMade, bool> targetHolds)
+    {
+        var id = draft.Made.Id;
+        if (targetHolds(draft.Made))
+        {
+            host.RecordIf(desk, s => Of(s, id)?.Claim == stale, new DraftSent { Id = id, Text = stale.Text }, (ConversationState.Salon, $"The person sent draft {id}. These are the words sent:\n{stale.Text}"));
+        }
+        else
+        {
+            host.RecordIf(desk, s => Of(s, id)?.Claim == stale, new DraftReleased { Id = id });
+        }
+    }
+}

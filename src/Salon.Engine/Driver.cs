@@ -763,13 +763,15 @@ public sealed class Driver
     /// Sends the work at an open gate back to <paramref name="to"/>, or else to the last authoring step before
     /// the gate, with a note for that step's agent.
     /// </summary>
-    public Task<TaskResult> SendBackAsync(string taskId, string note, string? to = null, CancellationToken cancellationToken = default) =>
+    public Task<TaskResult> SendBackAsync(string taskId, string note, string? to = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null) =>
         ActAsync(taskId, atGate: true, cancellationToken, task =>
         {
             if (task.State is not { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate })
             {
                 throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
             }
+
+            task.RequireDraftSubject(draft, escalation: false);
 
             if (string.IsNullOrWhiteSpace(note))
             {
@@ -793,7 +795,7 @@ public sealed class Driver
                     : $"'{to}' is not a step before gate '{gate}' that work can be sent back to.");
             }
 
-            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = note.Trim(), By = _repo.UserName() };
+            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = note.Trim(), By = _repo.UserName(), Draft = draft?.Id, Edited = draft?.Edited ?? false };
         });
 
     /// <summary>
@@ -801,7 +803,7 @@ public sealed class Driver
     /// itself where it has no loop, and every loop has its limit once more. Where only the task's finish had failed
     /// and no note is given, no author runs (<see cref="Work.Retry"/>).
     /// </summary>
-    public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default) =>
+    public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
         {
             if (task.State is not { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false, CurrentStep: { } failed })
@@ -809,7 +811,8 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not waiting after escalating.");
             }
 
-            return task.Retry(failed, (note ?? "").Trim(), _repo.UserName());
+            task.RequireDraftSubject(draft, escalation: true);
+            return task.Retry(failed, (note ?? "").Trim(), _repo.UserName()) with { Draft = draft?.Id, Edited = draft?.Edited ?? false };
         });
 
     /// <summary>
@@ -2231,6 +2234,34 @@ public sealed class Driver
         /// the finish alone is tried again; or, the task brought up to date since, the steps that have not seen what
         /// it was brought up to, short of any author.
         /// </summary>
+        /// <summary>
+        /// Refuses a send from a draft where the log already holds the draft's id, or where the gate or escalation that waits is not
+        /// the one the draft was written for. Run inside the move that appends, which holds the task, so no record comes between.
+        /// </summary>
+        public void RequireDraftSubject(DraftActs.Send? draft, bool escalation)
+        {
+            if (draft is null)
+            {
+                return;
+            }
+
+            var events = _store.ReadAll();
+            if (events.OfType<GateSentBack>().Any(e => e.Draft == draft.Id) || events.OfType<Retried>().Any(e => e.Draft == draft.Id))
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, DraftActs.AlreadySent);
+            }
+
+            var now = escalation
+                ? events.OfType<Escalated>().LastOrDefault() is { } escalated ? DraftActs.EscalationSubject(escalated.Seq) : null
+                : State.CurrentStep is { } gate && events.OfType<GateOpened>().LastOrDefault(g => g.StepId == gate) is { } opened ? DraftActs.GateSubject(gate, opened.Seq) : null;
+            if (now != draft.Subject)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, escalation
+                    ? "The task escalated again since the draft was written, so it is not sent."
+                    : "The task's gate was opened again since the draft was written, so it is not sent.");
+            }
+        }
+
         public Retried Retry(string failed, string note, string by)
         {
             // A branch moved with nothing recording it holds work no step has seen, which a step run again from

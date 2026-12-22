@@ -299,6 +299,11 @@ public sealed class Program
             {
                 ["validate", var workflow] => Validate(workflow),
                 ["task", var workflow, .. var rest] => await TaskAsync(workflow, rest),
+                // What the server runs for a send of the Desk's draft: the draft's subject and id, and whether the person edited the text.
+                ["decide", var taskId, "revise", "--reason", var note, SubjectOption, var subject, DraftOption, var draft, .. var edited] when DraftSend(subject, draft, edited) is { } sent =>
+                    Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, draft: sent)),
+                ["retry", var taskId, "--note", var note, SubjectOption, var subject, DraftOption, var draft, .. var edited] when DraftSend(subject, draft, edited) is { } sent =>
+                    Report(await (await DriverFor(taskId)).RetryAsync(taskId, note, draft: sent)),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "decline"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
@@ -456,6 +461,14 @@ public sealed class Program
 
     /// <summary>On <c>resume</c> of a task: what salon gives it where no person asked for that task, so that its own pause stays.</summary>
     internal const string KeepPause = "--keep-pause";
+
+    /// <summary>Internal options of send back and retry that the server passes for a send of the Desk's draft: not for the person.</summary>
+    internal const string SubjectOption = "--subject";
+    internal const string DraftOption = "--draft";
+    internal const string EditedOption = "--edited";
+
+    private static DraftActs.Send? DraftSend(string subject, string draft, string[] edited) =>
+        edited is [] or [EditedOption] ? new DraftActs.Send(subject, draft, edited.Length > 0) : null;
 
     private PauseMoves PausesHere() => _pauseMoves.For(_data, _working);
 

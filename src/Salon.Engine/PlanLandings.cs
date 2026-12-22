@@ -238,7 +238,7 @@ public sealed class PlanLandings(
     /// and no gate is shown until a mend is merged into it. Throws <see cref="SalonSetupException"/> when no
     /// landing waits or the note is empty or too long.
     /// </summary>
-    public LandingRevision Revise(IRepository repository, Address plan, string note)
+    public LandingRevision Revise(IRepository repository, Address plan, string note, DraftActs.Send? draft = null)
     {
         note = note.ReplaceLineEndings("\n").Trim();
         if (note.Length == 0)
@@ -255,7 +255,12 @@ public sealed class PlanLandings(
         log.Append(time, state =>
         {
             var landing = Waiting(repository, plan, state);
-            return new LandingRevised { Gate = landing.Gate, Commit = landing.Commit, Note = note, By = repository.UserName() };
+            if (draft is not null && DraftActs.LandingSubject(landing.Gate, landing.Commit) != draft.Subject)
+            {
+                throw Refused("The landing that waits is not the one the draft was written for, so it is not sent.");
+            }
+
+            return new LandingRevised { Gate = landing.Gate, Commit = landing.Commit, Note = note, By = repository.UserName(), Draft = draft?.Id, Edited = draft?.Edited ?? false };
         });
         return log.State().Revising!;
     }

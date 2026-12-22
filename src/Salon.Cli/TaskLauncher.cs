@@ -359,7 +359,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
-    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens)
+    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null)
     {
         if (!Validator.IsValidTaskId(taskId))
         {
@@ -367,6 +367,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         }
 
         note = note.Trim();
+        if (draft is not null && (what is not (Intervention.SendBack or Intervention.Retry) || note.Length == 0))
+        {
+            return new CommandOutcome(false, "A draft is sent back or retried with its words.");
+        }
+
         List<string> arguments = what switch
         {
             Intervention.Resume => [Detached, "resume", taskId],
@@ -378,6 +383,15 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             _ when note.Length > 0 => [Detached, "retry", taskId, "--note", note],
             _ => [Detached, "retry", taskId],
         };
+        if (draft is not null)
+        {
+            arguments.AddRange([Program.SubjectOption, draft.Subject, Program.DraftOption, draft.Id]);
+            if (draft.Edited)
+            {
+                arguments.Add(Program.EditedOption);
+            }
+        }
+
         // A merge that drives nothing is done where it merged, and where it was held again, which the task's log says.
         return (await LaunchAsync(arguments, ends: what == Intervention.Merge ? [Program.Ok, Program.SetupFailed] : null)).Outcome;
     }

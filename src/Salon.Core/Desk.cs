@@ -132,7 +132,10 @@ public sealed record DraftMade : TaskEvent
     /// <summary>One of <see cref="DraftActs.Acts"/>.</summary>
     public required string Act { get; init; }
 
-    /// <summary>The task, plan or Specialist the act is on, as the Desk named it.</summary>
+    /// <summary>
+    /// What the act is on, as the draft records it: a task by its address, for send back and retry, whether the Desk named
+    /// it by address or by id; a plan by its address, for a landing and for a message to its owner; a Specialist by its name.
+    /// </summary>
     public required string Target { get; init; }
 
     /// <summary>What the draft was written for, from the target's state when it was made; see <see cref="DraftActs"/>.</summary>
@@ -143,10 +146,61 @@ public sealed record DraftMade : TaskEvent
     public required string Checkout { get; init; }
 }
 
-/// <summary>A draft as a conversation's log holds it. <paramref name="Replaced"/> is true once a later draft for the same target and act came.</summary>
+/// <summary>
+/// A send of a draft began, by the process <see cref="Process"/> of the checkout <see cref="Holder"/>. It stands until the draft
+/// is recorded as sent or the claim is released.
+/// </summary>
+public sealed record DraftClaimed : TaskEvent
+{
+    public required string Id { get; init; }
+    public required string Holder { get; init; }
+
+    /// <summary>The words being sent, so that a send cut off after the target took them is recorded with them.</summary>
+    public string Text { get; init; } = "";
+    public int Process { get; init; }
+    public DateTimeOffset? ProcessStarted { get; init; }
+}
+
+/// <summary>A send of a draft was refused, or found to have sent nothing, so the draft is open again.</summary>
+public sealed record DraftReleased : TaskEvent
+{
+    public required string Id { get; init; }
+}
+
+/// <summary>The draft was sent, with <see cref="Text"/> as the words that went.</summary>
+public sealed record DraftSent : TaskEvent
+{
+    public required string Id { get; init; }
+    public required string Text { get; init; }
+}
+
+/// <summary>The person put the draft aside.</summary>
+public sealed record DraftDismissed : TaskEvent
+{
+    public required string Id { get; init; }
+}
+
+/// <summary>
+/// A draft as a conversation's log holds it. <paramref name="Replaced"/> is true once a later draft for the same target and act came.
+/// The sent, dismissed and claimed states come from events that older logs do not hold, so those fold as open drafts.
+/// </summary>
 public sealed record Draft(DraftMade Made, bool Replaced = false)
 {
     public bool Current => !Replaced;
+
+    /// <summary>The words that went, once the draft is sent.</summary>
+    public DraftSent? Sent { get; init; }
+
+    public bool Dismissed { get; init; }
+
+    /// <summary>The send under way, if one is.</summary>
+    public DraftClaimed? Claim { get; init; }
+
+    /// <summary>Whether the draft has been sent or dismissed.</summary>
+    public bool Ended => Sent is not null || Dismissed;
+
+    /// <summary>Whether it may be sent now: it is the Desk's latest for its target and act, nothing has ended it, and no send is under way.</summary>
+    public bool Sendable => Current && !Ended && Claim is null;
 }
 
 /// <summary>The acts a Desk may draft a text for, and the words that name what a draft was written for.</summary>
@@ -173,6 +227,18 @@ public static class DraftActs
     public static string LandingSubject(string gate, string commit) => $"landing at gate {gate}, commit {commit}";
 
     public static string RecipientSubject(string recipient) => $"message to {recipient}";
+
+    /// <summary>A text as a draft keeps it: with line ends as "\n" and no space at either end.</summary>
+    public static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
+
+    /// <summary>Whether the text sent is another than the Desk's, as salon compares the two.</summary>
+    public static bool Differs(string desk, string sent) => !string.Equals(Clean(desk), Clean(sent), StringComparison.Ordinal);
+
+    /// <summary>The words of the refusal where a task's log already holds the draft's id.</summary>
+    public const string AlreadySent = "That draft was sent already.";
+
+    /// <summary>What a send from a draft gives the shared command, to check the subject and record the draft.</summary>
+    public sealed record Send(string Subject, string Id, bool Edited);
 }
 
 /// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
