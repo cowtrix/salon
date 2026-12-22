@@ -1074,6 +1074,31 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, "Answered: decline TST-PL-1 ''");
     }
 
+    [Theory]
+    [InlineData(false, "Approve|Other budget|Decline")]
+    [InlineData(true, "Approve|Other budget|Decline")]
+    public void A_plan_not_approved_is_offered_decline_last_whether_or_not_approval_is_refused(bool refused, string expected)
+    {
+        var cut = Column(true, refused ? Unapproved(5_000, "Its document has changes that are not committed.") : Unapproved(5_000));
+
+        Assert.Equal(expected, string.Join("|", Buttons(cut).Where(label => label != "Message")));
+    }
+
+    [Fact]
+    public void Declining_a_plan_not_approved_asks_where_its_document_goes_and_what_ends_and_then_declines_it()
+    {
+        var cut = Column(true, Unapproved(5_000) with { TasksUnderWay = 2 });
+
+        Press(cut, Bar, "Decline");
+        Assert.Equal("Decline? Its document moves to plans/declined. 2 tasks end", cut.Find("[role=alertdialog] span").TextContent.Trim());
+        Assert.NotNull(cut.Find($"{Bar} input[aria-label=Reason]"));
+        Assert.Empty(_moves.Asked);
+
+        cut.Find($"{Bar} input").Change("Not wanted.");
+        Press(cut, Bar, "Decline");
+        Answers(cut, "Answered: decline TST-PL-1 'Not wanted.'");
+    }
+
     [Fact]
     public async Task The_selected_node_shows_its_escalations_who_has_each_and_each_passing()
     {

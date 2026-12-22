@@ -649,6 +649,7 @@ public static class Scenes
         world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
         world.ShownAs(Unapproved);
         world.RefusingApproval("docs/salon/plans/DEM-PL-2-reports.md has changes that are not committed. Commit them, or put them back, and approve again.");
+        world.ShownAs(plan => plan with { TasksUnderWay = 2 });
 
         world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
         world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
