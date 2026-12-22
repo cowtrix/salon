@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Core;
 
 namespace Salon.Core.Tests;
@@ -110,6 +111,54 @@ public class PlanCarriedTests
             new LandingApproved { Gate = "b", Commit = Commit });
 
         Assert.Null(landing.Carried);
+    }
+
+    [Fact]
+    public void A_log_from_before_a_carry_named_its_task_reads_and_folds_as_it_did()
+    {
+        const string line = """{"type":"branchChecked","commit":"3333333333334444","taskId":"TK-1","carried":[{"check":"build","from":"1111111111112222","changed":1}],"seq":1,"at":"2026-11-30T12:00:00+00:00"}""";
+
+        var read = Assert.IsType<BranchChecked>(JsonSerializer.Deserialize<PlanEvent>(line, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+
+        Assert.Null(read.Carried[0].Task);
+        Assert.Equal("'build' passed at 111111111111 (1 path changed since)", read.Carried[0].Said());
+        Assert.Equal([Build], PlanState.Fold([read]).CarriedAt(BranchFailure.AfterTask, Commit)!.Checks);
+        Assert.DoesNotContain("\"task\"", JsonSerializer.Serialize(read, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
+    [Fact]
+    public void A_carry_from_a_tasks_check_step_names_the_task()
+    {
+        Assert.Equal("'build' passed at 111111111111 in task TK-2's check step (1 path changed since)", (Build with { Task = "TK-2" }).Said());
+    }
+
+    [Fact]
+    public void What_a_tasks_merge_carried_is_found_by_the_commit_and_by_no_other()
+    {
+        var state = PlanState.Fold(Log(new BranchChecked { Commit = Commit, TaskId = "TK-1", Passed = ["test"], Carried = [Build] }));
+
+        Assert.Equal([Build], state.CarriedAt(BranchFailure.AfterTask, Commit)!.Checks);
+        Assert.Null(state.CarriedAt(BranchFailure.AfterTask, Earlier));
+        Assert.Null(state.CarriedAt(BranchFailure.AfterTakingIn, Commit));
+    }
+
+    [Fact]
+    public void The_summary_says_no_check_ran_after_a_task_and_names_its_source_task()
+    {
+        var summary = Summary(new BranchChecked { Commit = Commit, TaskId = "TK-1", Carried = [Build with { Task = "TK-2" }] });
+
+        Assert.Contains("## Carried after a task's merge\n\n- 2026-11-30T12:00:00Z checks of task TK-1's merge at 333333333333. No check was run there. Carried: 'build' passed at 111111111111 in task TK-2's check step (1 path changed since).", summary);
+    }
+
+    [Fact]
+    public void A_tasks_carry_is_never_listed_as_carried_after_taking_in_and_a_taking_ins_still_is()
+    {
+        var task = Summary(new BranchChecked { Commit = Commit, TaskId = "TK-1", Carried = [Build] });
+        Assert.DoesNotContain("Carried after taking in", task);
+
+        var tookIn = Summary(new BranchChecked { Commit = Commit, Carried = [Build] });
+        Assert.Contains("## Carried after taking in", tookIn);
+        Assert.DoesNotContain("Carried after a task's merge", tookIn);
     }
 
     [Fact]

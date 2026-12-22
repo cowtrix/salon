@@ -546,7 +546,7 @@ public sealed record CheckResult : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CheckRerun? Rerun { get; init; }
 
-    /// <summary>The commit checked, where the check was run once more.</summary>
+    /// <summary>The commit checked, set for every result; a log from before may lack it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Commit { get; init; }
 

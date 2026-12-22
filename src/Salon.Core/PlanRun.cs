@@ -331,8 +331,14 @@ public sealed record BranchConflicted : PlanEvent
 /// <param name="Changed">How many paths differ between the two commits.</param>
 public sealed record CarriedCheck(string Check, string From, int Changed)
 {
+    /// <summary>The task whose own check step passed it at <see cref="From"/>; null where the plan's branch's checks did.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Task { get; init; }
+
     /// <summary>The check, the commit it passed at and the paths changed since, as salon says them.</summary>
-    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]} ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
+    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]}"
+        + (Task is { } task ? $" in task {task}'s check step" : "")
+        + $" ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
 }
 
 /// <summary>What a run of a landing's checks, or of the branch's after a taking in, carried to a commit.</summary>
@@ -396,7 +402,7 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The checks that were run on the commit and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
 
-    /// <summary>The checks that were not run, being carried. None of a task's merge.</summary>
+    /// <summary>The checks that were not run, being carried. A task's merge may carry checks too.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
@@ -1022,9 +1028,13 @@ public sealed record PlanState
     /// <summary>The same of the checks after a taking in.</summary>
     public IReadOnlyList<CarriedRun> TookInCarried { get; init; } = [];
 
-    /// <summary>What the checks of that kind carried to a commit; null where they carried none. A task's merge carries none.</summary>
+    /// <summary>The same of the checks after a task's merge.</summary>
+    public IReadOnlyList<CarriedRun> TaskCarried { get; init; } = [];
+
+    /// <summary>What the checks of that kind carried to a commit; null where they carried none.</summary>
     public CarriedRun? CarriedAt(BranchFailure of, string commit) => of switch
     {
+        BranchFailure.AfterTask => TaskCarried.FirstOrDefault(run => run.Commit == commit),
         BranchFailure.ForLanding => LandingCarried.FirstOrDefault(run => run.Commit == commit),
         BranchFailure.AfterTakingIn => TookInCarried.FirstOrDefault(run => run.Commit == commit),
         _ => null,
@@ -1282,6 +1292,7 @@ public sealed record PlanState
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
+                TaskCarried = WithRun(TaskCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
                 HeldGate = x.Overtaken || x.Failed is null ? HeldGate : null,
