@@ -1,3 +1,5 @@
+using Salon.Core;
+
 namespace Salon.Providers;
 
 /// <summary>What a path option names, which decides how the command line makes it whole.</summary>
@@ -18,10 +20,20 @@ public sealed record ProviderOption(string Name, string Placeholder, ProviderOpt
 /// <summary>What an adapter declares of itself, from which the command line is built.</summary>
 /// <param name="SignInAdvice">How to install the harness or sign in to it, said to the person when it cannot be started.</param>
 /// <param name="NeedsDescription">A task started with the provider is given a description.</param>
+/// <param name="HarnessFolders">Globs of the folders the harness keeps its settings in, which no agent may change.</param>
+/// <param name="ClaimedModelPrefixes">Prefixes of the model ids that only this provider runs.</param>
+/// <param name="TakesAnyModelId">The provider runs whatever model id it is given.</param>
 /// <param name="Make">Makes the provider from the values given for its options, by option name.</param>
 public sealed record ProviderRegistration(
     string Name,
     IReadOnlyList<ProviderOption> Options,
     string SignInAdvice,
     bool NeedsDescription,
-    Func<IReadOnlyDictionary<string, string>, TimeProvider, IAgentProvider> Make);
+    IReadOnlyList<string> HarnessFolders,
+    IReadOnlyList<string> ClaimedModelPrefixes,
+    bool TakesAnyModelId,
+    Func<IReadOnlyDictionary<string, string>, TimeProvider, IAgentProvider> Make)
+{
+    /// <summary>What Core needs of the registration.</summary>
+    public RegisteredProvider Registered => new(Name, HarnessFolders, ClaimedModelPrefixes, TakesAnyModelId);
+}

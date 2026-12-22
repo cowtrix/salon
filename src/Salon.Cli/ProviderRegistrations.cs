@@ -1,3 +1,4 @@
+using Salon.Core;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 using Salon.Providers.Codex;
@@ -57,6 +58,9 @@ internal sealed class ProviderRegistrations
     }
 
     public IReadOnlyList<string> Names => [.. _all.Select(r => r.Name)];
+
+    /// <summary>What Core is given of the registrations: every folder and claim, whichever provider a run uses.</summary>
+    public RegisteredProviders ForCore => new([.. _all.Select(r => r.Registered)]);
 
     /// <summary>The flags that are options of providers.</summary>
     public IReadOnlyList<string> OptionNames => [.. _all.SelectMany(r => r.Options).Select(o => o.Name)];

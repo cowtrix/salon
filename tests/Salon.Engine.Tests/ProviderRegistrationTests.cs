@@ -15,7 +15,32 @@ public class ProviderRegistrationTests
         [new ProviderOption(option, "thing", ProviderOptionKind.File)],
         "Sign in to the made-up harness.",
         NeedsDescription: false,
+        HarnessFolders: [],
+        ClaimedModelPrefixes: [],
+        TakesAnyModelId: false,
         (options, _) => (make ?? (_ => throw new InvalidOperationException("Not made.")))(options));
+
+    [Fact]
+    public void The_shipped_providers_protect_the_folder_of_every_harness()
+    {
+        var folders = ProviderRegistrations.Shipped.ForCore.HarnessFolders;
+
+        Assert.Contains(".claude/**", folders);
+        Assert.Contains(".codex/**", folders);
+    }
+
+    [Theory]
+    [InlineData("codex", "claude-opus-4", "claude-code")]
+    [InlineData("claude-code", "gpt-5", null)]
+    [InlineData("claude-code", "opus", null)]
+    [InlineData("codex", "gpt-5", null)]
+    [InlineData("fake", "claude-opus-4", null)]
+    public void A_model_id_is_unfit_for_a_provider_where_only_another_claims_its_prefix(string provider, string id, string? claimedBy)
+    {
+        var claimed = ProviderRegistrations.Shipped.ForCore.ClaimedAgainst(provider, id);
+
+        Assert.Equal(claimedBy, claimed?.Name);
+    }
 
     [Fact]
     public async Task A_provider_that_is_registered_is_taken_by_the_command_line_with_its_name_and_option()

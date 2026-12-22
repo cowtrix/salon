@@ -9,5 +9,8 @@ public static class ClaudeCodeRegistration
         [new ProviderOption("claude-path", "executable", ProviderOptionKind.Executable)],
         SignInAdvice,
         NeedsDescription: true,
+        HarnessFolders: [".claude/**"],
+        ClaimedModelPrefixes: ["claude-"],
+        TakesAnyModelId: false,
         (options, time) => new ClaudeCodeProvider(time, options.GetValueOrDefault("claude-path", "claude")));
 }
