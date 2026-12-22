@@ -67,6 +67,18 @@ public class DeskDraftToolTests
     }
 
     [Fact]
+    public async Task A_task_named_by_its_address_and_by_its_id_has_one_current_draft()
+    {
+        using var desk = new NoteDesk();
+        await GateTask(desk);
+
+        await desk.Result(Desk.DraftAct, "send_back", "TST-TK-1", "first");
+        await desk.Result(Desk.DraftAct, "send_back", "t", "second");
+
+        Assert.Equal(["first:True", "second:False"], State(desk).Drafts.Select(d => $"{d.Made.Text}:{d.Replaced}"));
+    }
+
+    [Fact]
     public async Task A_draft_is_not_given_the_address_of_a_proposal_or_a_fork()
     {
         using var desk = new NoteDesk();

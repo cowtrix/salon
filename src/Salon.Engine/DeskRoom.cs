@@ -1104,6 +1104,13 @@ public sealed class DeskRoom
                     return Refused(why!);
                 }
 
+                if (act is DraftActs.SendBack or DraftActs.Retry)
+                {
+                    // A task is named by its address or its id; the fold replaces only for an equal target.
+                    var taskId = address is { Kind: Addresses.Task } task ? room._archive.TaskIdOf(task) : target;
+                    target = taskId is null ? target : room._archive.AddressOf(taskId)?.ToString() ?? target;
+                }
+
                 (var minted, uncommitted) = MintProposalAddress();
                 id = minted.ToString();
                 host.Record(room.Settings, new DraftMade { Id = id, Act = act, Target = target, Subject = subject, Text = text, Checkout = GateSources.CheckoutOf(room._archive.Root) });

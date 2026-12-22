@@ -124,8 +124,8 @@ Where another checkout takes the repository's key, its Desk is told neither the 
 
 A draft is a text the Desk wrote for one act on one target, so that the person can send it
 later with one press. The Desk records it with `draft_act`, which only the Desk has: no owner,
-Specialist or task step is offered it. Recording a draft sends nothing, and this step draws
-and sends nothing: the sending, the dismissing and the page come later.
+Specialist or task step is offered it. Recording a draft sends nothing. Salon does not yet
+show or send drafts.
 
 The acts are send back at a task gate (`send_back`), retry with a note (`retry_with_note`),
 send back a plan's landing (`send_back_landing`) and a message to a plan's owner or a

@@ -60,7 +60,7 @@ public sealed class TaskArchive
         TaskIds().SelectMany(Given).Where(a => a.Prefix == prefix && a.Kind == kind).Select(a => a.Number).DefaultIfEmpty(0).Max();
 
     /// <summary>A task's address as its own file gives it. Null for a task that has none, or whose file cannot be read.</summary>
-    private Address? AddressOf(string taskId) => Info(taskId) is { } info ? Addresses.Parse(info.Address) : null;
+    public Address? AddressOf(string taskId) => Info(taskId) is { } info ? Addresses.Parse(info.Address) : null;
 
     private IEnumerable<Address> Given(string taskId) =>
         Info(taskId) is { } info ? new[] { info.Address, info.WritesPlan }.Select(Addresses.Parse).OfType<Address>() : [];
