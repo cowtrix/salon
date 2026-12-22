@@ -180,6 +180,88 @@ public class ToolsTests
         Assert.Contains("N~A.B|N~C_d", Assert.Single(checks.Table.CommandLines, l => l.StartsWith("echo selected ", StringComparison.Ordinal)));
     }
 
+    private static SalonConfig Limited(int? limit = 3) => DefaultConfig with
+    {
+        Tools = new ToolsConfig { Test = new ToolCommand { Selected = "echo selected {selection}", Listing = "echo list {selection}", Limit = limit } },
+    };
+
+    private static string Listed(int tests) =>
+        "Build succeeded.\nThe following Tests are available:\n" + string.Concat(Enumerable.Range(1, tests).Select(i => $"    A.Test{i}\n"));
+
+    [Fact]
+    public async Task A_call_without_names_is_refused_where_the_project_can_select_and_nothing_runs()
+    {
+        using var repo = new SimulatedTestRepo(Limited());
+        var checks = new SimulatedChecks();
+
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test")))), checks).StartAsync(Direct, new TaskOptions());
+
+        var events = repo.Events(result.TaskId);
+        Assert.Contains("Name the tests you added and those your change may have broken", Assert.Single(events.OfType<ToolCallRefused>()).Reason);
+        Assert.Empty(events.OfType<ToolCallStarted>());
+        Assert.DoesNotContain(checks.Table.CommandLines, l => l.StartsWith("echo selected ", StringComparison.Ordinal) || l.StartsWith("echo list ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_selection_that_matches_more_tests_than_the_limit_is_refused_with_the_count_and_does_not_run()
+    {
+        using var repo = new SimulatedTestRepo(Limited(3));
+        var checks = new SimulatedChecks();
+        checks.Table.AnswersMatching("^echo list ", 0, Listed(5));
+
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test", "Tests")))), checks).StartAsync(Direct, new TaskOptions());
+
+        var answer = Assert.Single(Texts(repo.Events(result.TaskId)), t => t.StartsWith("fake: test said:", StringComparison.Ordinal));
+        Assert.Contains("matches 5 tests, and one call may run at most 3", answer);
+        Assert.DoesNotContain(checks.Table.CommandLines, l => l.StartsWith("echo selected ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_selection_within_the_limit_runs_and_one_that_cannot_be_counted_runs_with_a_note()
+    {
+        using var counted = new SimulatedTestRepo(Limited(3));
+        var countedChecks = new SimulatedChecks();
+        countedChecks.Table.AnswersMatching("^echo list ", 0, Listed(3));
+        countedChecks.Table.AnswersMatching("^echo selected ", 0, "ran it");
+        using var uncounted = new SimulatedTestRepo(Limited(3));
+        var uncountedChecks = new SimulatedChecks();
+        uncountedChecks.Table.AnswersMatching("^echo list ", 1, "error CS1002: ; expected");
+        uncountedChecks.Table.AnswersMatching("^echo selected ", 0, "ran it");
+
+        var first = await Driven(counted, new FakeProvider(Script(Calling(Passing, Call("test", "A")))), countedChecks).StartAsync(Direct, new TaskOptions());
+        var second = await Driven(uncounted, new FakeProvider(Script(Calling(Passing, Call("test", "A")))), uncountedChecks).StartAsync(Direct, new TaskOptions());
+
+        var within = Assert.Single(Texts(counted.Events(first.TaskId)), t => t.StartsWith("fake: test said:", StringComparison.Ordinal));
+        Assert.Contains("ran it", within);
+        Assert.DoesNotContain("could not be counted", within);
+        var unknown = Assert.Single(Texts(uncounted.Events(second.TaskId)), t => t.StartsWith("fake: test said:", StringComparison.Ordinal));
+        Assert.Contains("ran it", unknown);
+        Assert.Contains("could not be counted", unknown);
+    }
+
+    [Theory]
+    [InlineData("The following Tests are available:\n    A.One\n    A.Two\n\nTest Run Successful.\n", 2)]
+    [InlineData("The following Tests are available:\r\n    A.One\r\nThe following Tests are available:\r\n    B.One\r\n    B.Two\r\n", 3)]
+    [InlineData("The following Tests are available:\n", 0)]
+    [InlineData("No test matches the given testcase filter `FullyQualifiedName~Nope`.\n", null)]
+    public void A_listing_is_counted_by_the_indented_lines_under_each_opening_line_and_is_uncounted_without_one(string output, int? expected)
+    {
+        Assert.Equal(expected, ToolCommands.Counted(Limited(), output));
+    }
+
+    [Theory]
+    [InlineData(0, "limit is a number of tests from 1")]
+    [InlineData(null, "needs tools.test.selected, and must contain {selection} exactly once")]
+    public void A_limit_needs_a_listing_that_holds_the_selection(int? limit, string reason)
+    {
+        var config = DefaultConfig with
+        {
+            Tools = new ToolsConfig { Test = new ToolCommand { Selected = "x {selection}", Listing = limit is null ? "x" : "x {selection}", Limit = limit ?? 1 } },
+        };
+        Assert.Contains(reason, ToolCommands.Problem(config));
+        Assert.Contains("needs tools.test.listing", ToolCommands.Problem(config with { Tools = new ToolsConfig { Test = new ToolCommand { Selected = "x {selection}", Limit = 1 } } }));
+    }
+
     [Fact]
     public async Task The_answer_to_a_filtered_selection_says_so_even_where_nothing_was_left_to_run()
     {
