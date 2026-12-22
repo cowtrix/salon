@@ -484,6 +484,12 @@
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
   first. An item answered or ended goes back to its place in time order.
+- **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
+  task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
+  task anyway or end the wait; a dropped one is ended, with no buttons. Where the work it awaits
+  ended unmerged, the badge reads `Held: SAL-TK-5 was declined`, the item is open and the
+  Desk's node shows as awaiting you. One that waits and is not held is not counted as open.
+  The scene `waiting-proposals` shows one of each.
 - **The closed bar's sign** shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers

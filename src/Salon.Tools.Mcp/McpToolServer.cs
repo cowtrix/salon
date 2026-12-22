@@ -596,12 +596,13 @@ internal sealed class StepToolCalls
         [Description("With the `plan` workflow: one plan or several, comma-separated, such as \"SAL-PL-60, SAL-PL-61\", each committed and not approved, which the task rewrites in place. Each plan keeps its address and its ticked steps, and the task gets no new plan address. The first named is the lead, where the task's questions are listed. Each plan is refused for any other workflow, for an approved plan, and for a plan another unfinished task writes, rewrites or builds a step of. The proposal is refused whole if any one plan is refused.")] string? rewrites = null,
         [Description("For this task only, map agent step ids to configured model names, such as { \"plan\": \"provider/name\" }. Works with a named workflow or assembled steps.")] JsonElement? stepModels = null,
         [Description("The addresses of the plans the task splits or rewrites, approved or not, such as \"SAL-PL-4, SAL-PL-7\". When the user approves the proposal, and when the task is merged or declined, salon tells each plan's owner and Specialists on the board. The plan in `rewrites` counts without being named here.")] string? reshapes = null,
+        [Description("Work the task waits on, comma-separated: tasks (SAL-TK-n), proposals (SAL-PR-n), and plan steps or gates (SAL-PL-63f). Once the user approves, the task is made only when everything named has merged; for a plan step, when the gate that carries it lands. Refused for work done already or ended unmerged, for an address salon cannot find or read, for a plan step that no gate carries, and for a step this proposal builds itself.")] string? after = null,
         CancellationToken cancellationToken = default)
     {
         string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why];
         var assembled = Raw(steps) is null && Raw(loops) is null ? null : $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}""";
         // The optional arguments are told apart by their places, so an earlier one left out is passed empty.
-        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? "", string.IsNullOrWhiteSpace(reshapes) ? "" : reshapes];
+        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? "", string.IsNullOrWhiteSpace(reshapes) ? "" : reshapes, string.IsNullOrWhiteSpace(after) ? "" : after];
         var given = Array.FindLastIndex(optional, o => o.Length > 0) + 1;
         return Call(accessor, Desk.ProposeTask, [.. select, .. optional[..given]], cancellationToken);
     }

@@ -671,9 +671,15 @@ public sealed record ConversationState
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
-                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x }) },
-            ProposalClaimed x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x, Claimed = x.Waiting ? false : Proposals[at].Claimed }) },
+            ProposalClaimed x when Proposals.FindIndex(p => p.Asked.Id == x.Id && (p.Open || p.Waiting)) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Claimed = !x.Released }) },
+            WaitingProposalStarted x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = Proposals[at].Decided! with { TaskId = x.TaskId }, Claimed = false }) },
+            ProposalHeld x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Held = true, HeldFor = x }) },
+            ProposalDropped x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Dropped = true, Claimed = false }) },
             ProposalWithdrawn x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Withdrawable) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Withdrawn = true }) },
             // Older logs hold the word that standing had, and the task is not to be told of again.

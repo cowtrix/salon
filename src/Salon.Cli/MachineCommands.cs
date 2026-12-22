@@ -17,6 +17,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     /// <summary>What is paused on this machine; null without a data folder.</summary>
     internal IPauses? Pauses { get; } = pauses;
 
+    private readonly ProposalWaitsFactory _waits = ProposalWaitsFactory.Of(sourceControl);
+
     public IReadOnlyList<string> Workflows(string repository) =>
         Launcher(repository, out _) is { } launcher ? launcher.Workflows : [];
 
@@ -39,6 +41,136 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         Launcher(repository, out var why) is { } launcher
             ? launcher.FollowWaitAsync(taskId, after)
             : Task.FromResult(new CommandOutcome(false, why));
+
+    public async Task<CommandOutcome> StartWaitingProposalAsync(string repository, string proposalId)
+    {
+        if (DeskOf(WorldView.DeskNodeId(repository), out var launcher) is not { } desk || launcher is null)
+        {
+            return new CommandOutcome(false, "No Desk is found here.");
+        }
+
+        // The gate of approvals, so that the follower and a person's answer cannot both start one proposal.
+        var turn = ProposalAnswers.Gate(desk.Directory);
+        await turn.WaitAsync();
+        try
+        {
+            var host = new ConversationHost(provider: null, time);
+            if (ConversationHost.Read(desk.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == proposalId) is not { Waiting: true, Claimed: false } proposal)
+            {
+                return new CommandOutcome(false, "That is not a proposal that waits and is free to start.");
+            }
+
+            return await StartHeldAsync(desk, launcher, host, proposal.Asked, proposal.Decided?.Description, anyway: false);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The Desk's conversation could not be read or written to: {e.Message}");
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    /// <summary>
+    /// Starts the task of a waiting proposal that is free. The caller holds <see cref="ProposalAnswers.Gate"/>, which is not reentrant.
+    /// Exceptions of reading or writing the Desk's conversation are the caller's.
+    /// </summary>
+    private async Task<CommandOutcome> StartHeldAsync(ConversationSettings desk, TaskLauncher launcher, ConversationHost host, TaskProposed asked, string? decidedDescription, bool anyway)
+    {
+        var description = decidedDescription ?? asked.Description;
+        var assembled = asked.Assembled;
+        if (assembled is null)
+        {
+            // A right the user has not seen is not granted: the file may have changed since the proposal.
+            var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named);
+            if (refusal is not null)
+            {
+                return new CommandOutcome(false, refusal);
+            }
+
+            assembled = now;
+        }
+
+        if (!ProposalAnswers.Claim(host, desk, asked.Id))
+        {
+            return new CommandOutcome(false, "That is not a proposal that waits and is free to start.");
+        }
+
+        CommandOutcome started;
+        try
+        {
+            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+        }
+        catch
+        {
+            ProposalAnswers.Release(host, desk, asked.Id);
+            throw;
+        }
+
+        if (!started.Done)
+        {
+            ProposalAnswers.Release(host, desk, asked.Id);
+            return started;
+        }
+
+        PostApproved(launcher.Root, asked, started.TaskId!);
+
+        // The task is under way whatever becomes of the record of it.
+        try
+        {
+            host.Record(desk, new WaitingProposalStarted { Id = asked.Id, TaskId = started.TaskId!, Anyway = anyway });
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(true, $"Task {started.TaskId} was started, but the Desk's conversation could not be written to, so the proposal still shows as waiting. {e.Message}", started.TaskId);
+        }
+
+        try
+        {
+            var reference = Reference(launcher.Root, started.TaskId!);
+            host.Say(desk, ConversationState.Salon, anyway
+                ? $"The user started proposal {asked.Id} now, as task `{reference}`, before what it waited on had merged."
+                : $"Proposal {asked.Id} started as task `{reference}`; what it waited on has merged.", tells: asked.Id);
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(true, $"Task {started.TaskId} was started. The Desk could not be told so: {e.Message}", started.TaskId);
+        }
+
+        return new CommandOutcome(true, "", started.TaskId);
+    }
+
+    public async Task<CommandOutcome> HoldWaitingProposalAsync(string repository, string proposalId, string awaited, string why)
+    {
+        if (DeskOf(WorldView.DeskNodeId(repository), out var launcher) is not { } desk || launcher is null)
+        {
+            return new CommandOutcome(false, "No Desk is found here.");
+        }
+
+        var turn = ProposalAnswers.Gate(desk.Directory);
+        await turn.WaitAsync();
+        try
+        {
+            var host = new ConversationHost(provider: null, time);
+            if (ConversationHost.Read(desk.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == proposalId) is not { Waiting: true, Held: false } proposal)
+            {
+                return new CommandOutcome(false, "That is not a proposal that waits and is not held.");
+            }
+
+            host.Record(desk, new ProposalHeld { Id = proposal.Asked.Id, Awaited = awaited, Why = why });
+            host.Say(desk, ConversationState.Salon, $"Proposal {proposal.Asked.Id} is held: {why} It waits on the user to start it anyway or drop the wait.", tells: proposal.Asked.Id);
+            return new CommandOutcome(true, "");
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new CommandOutcome(false, $"The Desk's conversation could not be read or written to: {e.Message}");
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
 
     public Task<CommandOutcome> UpdateTaskAsync(string repository, string taskId) =>
         Launcher(repository, out var why) is { } launcher
@@ -457,15 +589,43 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return await AnswerForkAsync(desk, launcher, Key(nodeId), fork, option, text);
             }
 
-            if (state.Proposals.FirstOrDefault(p => p.Asked.Id == itemId && p.Open) is not { Asked: var asked })
+            if (state.Proposals.FirstOrDefault(p => p.Asked.Id == itemId && (p.Open || p.Waiting)) is not { } answered)
             {
                 return new CommandOutcome(false, "That is not a proposal that waits on you.");
             }
 
+            var asked = answered.Asked;
             var host = new ConversationHost(provider: null, time);
             var note = (text ?? "").Trim();
+            if (answered.Waiting)
+            {
+                if (option is Widgets.Approve or Widgets.Decline)
+                {
+                    return new CommandOutcome(false, "That proposal is approved and waits; start it now or drop its wait.");
+                }
+            }
+            else if (option is Widgets.StartNow or Widgets.DropWait)
+            {
+                return new CommandOutcome(false, "That proposal does not wait.");
+            }
+
             switch (option)
             {
+                case Widgets.StartNow:
+                case Widgets.DropWait:
+                    if (answered.Claimed)
+                    {
+                        return new CommandOutcome(false, "That proposal is already starting.");
+                    }
+
+                    if (option == Widgets.StartNow)
+                    {
+                        return await StartHeldAsync(desk, launcher, host, asked, answered.Decided?.Description, anyway: true);
+                    }
+
+                    host.Record(desk, new ProposalDropped { Id = asked.Id });
+                    host.Say(desk, ConversationState.Salon, $"The user dropped the wait of proposal {asked.Id}. No task was made; you may propose again.", tells: asked.Id);
+                    return new CommandOutcome(true, "");
                 case Widgets.Approve:
                     var description = note.Length > 0 ? note : asked.Description;
                     var changed = description != asked.Description;
@@ -482,10 +642,39 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         assembled = now;
                     }
 
+                    // Read before the claim, so that a failed read leaves the proposal unclaimed.
+                    var waits = _waits.For(dataFolder!, Key(nodeId), launcher.Root);
+                    var notDone = (asked.After ?? []).Distinct(StringComparer.Ordinal).Where(a => waits.StateOf(a).Standing != AwaitedStanding.Done).ToList();
+
                     // Marked in the log, which the Desk's turn in its own process reads: it may not withdraw the proposal while the task starts.
                     if (!ProposalAnswers.Claim(host, desk, asked.Id))
                     {
                         return new CommandOutcome(false, "That is not a proposal that waits on you.");
+                    }
+
+                    if (notDone.Count > 0)
+                    {
+                        var on = string.Join(", ", notDone);
+                        try
+                        {
+                            host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = true, Waiting = true, TaskId = null, Description = changed ? description : null });
+                        }
+                        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                        {
+                            ProposalAnswers.Release(host, desk, asked.Id);
+                            return new CommandOutcome(false, $"The Desk's conversation could not be written to, so the proposal still shows as waiting on you. {e.Message}");
+                        }
+
+                        try
+                        {
+                            host.Say(desk, ConversationState.Salon, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It waits on {on}.", tells: asked.Id);
+                        }
+                        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                        {
+                            return new CommandOutcome(true, $"Proposal {asked.Id} waits on {on}. The Desk could not be told so: {e.Message}");
+                        }
+
+                        return new CommandOutcome(true, $"Proposal {asked.Id} waits on {on}.");
                     }
 
                     CommandOutcome started;

@@ -66,9 +66,22 @@ what is happening and what to do next.
   node. `notes.json`, in the Desk's folder in salon's data folder, may be edited by hand, and
   the Desk is told of a change at its next run. `notes.log.jsonl` beside it records each change.
 - Where a proposal is approved, the Desk's log records its `PR` address (`ProposalDecided.Id`)
-  beside the task started (`TaskId`). The task is given its `TK` address only then. A proposal
-  cannot be named in `after`: chaining is not built, and the Desk proposes a dependent task
-  once the first is approved.
+  beside the task started (`TaskId`). The task is given its `TK` address only then. Where
+  the proposal's `after` names work not yet done, the approval records the proposal as waiting,
+  with no task, and tells the Desk what it waits on. The server's follower then starts the
+  waiting proposal's task, from the repository's last commit, once everything it waits on has
+  merged, and tells the Desk. A pause of the repository holds the start; a pause of the Desk
+  alone does not. Where awaited work ended unmerged, the follower holds the proposal
+  (`ProposalHeld`) and tells the Desk which work ended and how; the proposal then waits on the
+  person. A start that fails releases the proposal and is tried again after a while.
+  The person may answer a waiting proposal, held or not, with "start-now" or "drop-wait", from
+  the same answer path as approve and decline. "start-now" starts its task at once from the
+  repository's last commit, whether or not the awaited work is done, records
+  `WaitingProposalStarted` with `Anyway`, and tells the Desk that the user started it before
+  what it waited on had merged. "drop-wait" ends the wait with no task, records
+  `ProposalDropped` and tells the Desk, which may propose again. Both are refused for a proposal
+  that is not waiting or is already being started; approve and decline are refused for a
+  waiting one.
 - With `withdraw_proposal`, given a proposal's `PR` address, the Desk takes back a proposal of its
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the

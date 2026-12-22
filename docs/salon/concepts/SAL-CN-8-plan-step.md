@@ -44,7 +44,7 @@ replace its steps' scopes and only narrows them, with the Specialist's grant (SA
 A task may build steps of a plan with an address that is not approved: `salon task
 <workflow> --builds SAL-PL-3c`, or the `builds` of a Desk proposal. It is a task of no plan,
 merged as any other, and ticks its steps itself. A step that another unfinished task or an
-open proposal builds is refused, and so is a step of an approved plan.
+open or waiting proposal builds is refused, and so is a step of an approved plan.
 
 ## How the server starts steps
 
