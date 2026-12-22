@@ -231,7 +231,8 @@
 - **The bar** in the header takes a message for the listener (`WorldSession.Listener`, the
   nearest thing to the selection that may be talked to) or, beginning with `/`, a command.
   What a line means is `Bar.cs`; a new command is an entry there and a case in
-  `Layout/CommandBar.razor`. It is the only place a message is written: focus in it drops
+  `Layout/CommandBar.razor`. It is the only place a message is written, except that a Desk's draft is
+  edited in its own item (see "Send a Desk's draft"): focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
   and closes the panel; the server knows only whether it is pinned. The empty box reads
   "Message…" beside a `/` key mark, the shortcut that opens the bar on a command from
@@ -292,7 +293,8 @@
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
-  under the title, the same in the column and on the task page. The Desk and a repository
+  under the title, the same in the column and on the task page. An act the Desk has drafted
+  is the exception: its send button is in the draft's item in the bar. The Desk and a repository
   have one that offers Message, Pause, Resume and Abort, the Desk's for the Desk alone. The main act is first and is the one prominent button; the
   act that ends the thing is last and apart. Banners say what is so and hold no buttons.
   Which acts a state offers is `Acts.cs`, kept apart from the drawing,
@@ -552,6 +554,35 @@ The button opens the quotation as it was recorded when you asked, with what it i
 the plan, the gate and the commit, and how many characters were left off where it was cut. It
 says whether the landing still quotes it, whether it is an earlier source, or that this is
 unknown. Closing it returns you to the button. Opening it sends nothing and answers nothing.
+
+## Send a Desk's draft
+
+When the Desk drafts a send back, a retry with a note or a message, the draft is an item in the
+Desk's conversation in the bar. The header names the act and its target. Below it is the Desk's
+text in a box you can edit. Enter in the box makes a new line and sends nothing.
+
+The item has three buttons, each reached by keyboard:
+
+- "Return to Desk" hands your edited text back to the Desk to think over. It is off while the text is
+  the Desk's own.
+- The send button is "Send back" for a send back, "Retry with a note" for a retry and "Send" for a
+  message. It sends the text as it stands in the box.
+- "Dismiss" drops the draft without sending it.
+
+Each of these is recorded with the draft's id, your text and who acted. A draft sent folds to one line.
+A refusal is shown on the item, and your text stays as you edited it.
+
+An item ends, with no buttons, when a later draft replaces it, or when what it was for has moved on, by
+any act, including one from the toolbar. It keeps your text, so you can copy it. A new draft that replaces
+one shows the Desk's new text, not your earlier edits.
+
+An option of a fork that carries a draft says "Opens a draft". Taking it opens the draft with the cursor
+in its box.
+
+Edits not yet sent are kept in the browser for each repository, checkout and draft. A new selection, a
+reply from the Desk and a reload keep them. They are removed once the draft is sent or dismissed. Another
+checkout shows neither your drafts nor your edits. At 640 pixels and below the item takes the panel's
+width and its buttons wrap.
 
 Where the quotation cannot be read, the dialog says why: the repository is no longer listed,
 another checkout now has its key, or the plan's record cannot be read, was replaced or does not

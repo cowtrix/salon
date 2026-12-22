@@ -1,4 +1,5 @@
 @namespace Salon.UI.World.Widgets
+@inject OptionalParts Parts
 
 @if (Item.Widget is ChooseWidget choose)
 {
@@ -74,6 +75,11 @@
                         @if (option.Id == choose.Elevated)
                         {
                             <span class="tag recommended">Recommended</span>
+                        }
+
+                        @if (option.DraftId is not null)
+                        {
+                            <span class="tag" @attributes='Tip.On("Taking this option opens a draft to edit and send")'>Opens a draft</span>
                         }
 
                         @if (taken)
@@ -269,7 +275,21 @@
     [Parameter]
     public EventCallback<bool> OnExpand { get; set; }
 
-    private Task TakeAsync(string option) => AnswerAsync(option, null);
+    // Asked before the answer is sent, as the draft may be drawn before the answer returns.
+    private async Task TakeAsync(string option)
+    {
+        var draft = Item.Widget is ChooseWidget choose ? choose.Options.FirstOrDefault(o => o.Id == option)?.DraftId : null;
+        if (draft is not null && Parts.Session is { } session)
+        {
+            session.DraftToFocus = draft;
+        }
+
+        await AnswerAsync(option, null);
+        if (draft is not null && _refusal is not null && Parts.Session is { DraftToFocus: { } asked } held && asked == draft)
+        {
+            held.DraftToFocus = null;
+        }
+    }
 
     private Task SayAsync() => string.IsNullOrWhiteSpace(_text) ? Task.CompletedTask : AnswerAsync(null, _text);
 

@@ -36,6 +36,15 @@ public sealed class WorldSession
 
     public QuestionDrafts Questions { get; }
 
+    /// <summary>
+    /// What the person has changed in the Desk's drafts, by the key the browser's storage holds it under. It carries an edit over
+    /// a change of selection, as the storage carries it over a reload.
+    /// </summary>
+    public Dictionary<string, string> DraftEdits { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The id of a draft whose text is to have the focus once it is drawn; set when the option that made it live is taken.</summary>
+    public string? DraftToFocus { get; set; }
+
     public WorldView World { get; private set; } = WorldView.Empty;
 
     public ViewMemory Views { get; } = new();

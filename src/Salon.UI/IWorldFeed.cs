@@ -99,7 +99,11 @@ public sealed record AskWidget(
 }
 
 /// <summary>One of the ways a fork may be taken: what it leads to and what it costs to undo.</summary>
-public sealed record ChoiceOption(string Id, string Label, string LeadsTo, string CostToUndo);
+public sealed record ChoiceOption(string Id, string Label, string LeadsTo, string CostToUndo)
+{
+    /// <summary>The id of the draft taking the option makes live; null for an option that carries none.</summary>
+    public string? DraftId { get; init; }
+}
 
 /// <summary><see cref="Answered"/>: in words that took none of the options.</summary>
 public enum ChooseState { Open, Chosen, Answered, Withdrawn }
@@ -211,6 +215,41 @@ public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IR
     public override PendingState Pending => PendingState.Ended;
 }
 
+/// <summary>
+/// Where a Desk's draft stands. <see cref="Open"/> may be sent; <see cref="Sending"/> is claimed by a send under way; the rest have
+/// ended: <see cref="Moved"/> is a draft whose subject no longer waits, however it moved.
+/// </summary>
+public enum DraftState { Open, Sending, Sent, Dismissed, Replaced, Moved }
+
+/// <summary>
+/// A text the Desk wrote for one act on one target, for the person to edit and send. <see cref="Text"/> is the Desk's; the person's
+/// edits are the page's own. <see cref="Checkout"/> is the one that holds the repository's key, the only one that is shown it.
+/// </summary>
+public sealed record DraftItem(string Id, string Repository, string Checkout, string Act, string Target, string Text, DateTimeOffset At, DraftState State)
+{
+    public bool Sendable => State == DraftState.Open;
+
+    /// <summary>It waits on the person, as long as a send is not under way or over.</summary>
+    public bool Live => State is DraftState.Open or DraftState.Sending;
+
+    /// <summary>What the act is called in the header.</summary>
+    public string ActName => Act switch
+    {
+        DraftActs.SendBack => "Send back",
+        DraftActs.Retry => "Retry with a note",
+        DraftActs.SendBackLanding => "Send back landing",
+        _ => "Message",
+    };
+
+    /// <summary>What the send button says: what the act does.</summary>
+    public string SendLabel => Act switch
+    {
+        DraftActs.SendBack or DraftActs.SendBackLanding => "Send back",
+        DraftActs.Retry => "Retry with a note",
+        _ => "Send",
+    };
+}
+
 /// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
 public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null, ItemTag? Tag = null);
 
@@ -237,6 +276,9 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
 
     /// <summary>When the turn under way began. Null where none is under way.</summary>
     public DateTimeOffset? TurnSince { get; init; }
+
+    /// <summary>The Desk's drafts this checkout may see, oldest first. They are drawn in the command bar and are no part of <see cref="Items"/>.</summary>
+    public IReadOnlyList<DraftItem> Drafts { get; init; } = [];
 
     /// <summary>The messages of the main run, in order.</summary>
     public IReadOnlyList<WorldMessage> Messages => [.. Items.Where(i => i.Message is not null).Select(i => i.Message!)];

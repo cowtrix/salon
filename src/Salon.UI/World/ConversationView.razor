@@ -65,6 +65,17 @@
                 <p class="unanswered" role="status" @attributes='Tip.On("Send a message to retry")'>Not answered yet.</p>
             }
 
+            @* A draft is edited and sent in the bar only, from a server that can act. What waits stands first, newest first. *@
+            @if (Docked && Commands is not null && conversation?.Drafts is { Count: > 0 } drafts)
+            {
+                <div class="drafts" role="group" aria-label="Drafts from the Desk">
+                    @foreach (var draft in drafts.Where(d => d.Live).Reverse().Concat(drafts.Where(d => !d.Live).Reverse()))
+                    {
+                        <DraftView @key="draft.Id" Draft="draft" NodeId="@Id" Commands="Commands" />
+                    }
+                </div>
+            }
+
             @if (shown.Length > 0)
             {
                 <ol class="said" reversed>

@@ -490,7 +490,39 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,
+            Drafts = agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } owner ? DraftsOf(owner.Key, state) : [],
         };
+    }
+
+    /// <summary>
+    /// The Desk's drafts as the page draws them. A draft whose subject is no longer the one that waits has ended on the page, whoever moved
+    /// the subject on, the toolbar included. The state read is the checkout's own, so another checkout's draft is none.
+    /// </summary>
+    private IReadOnlyList<DraftItem> DraftsOf(string repository, ConversationState state) => [.. state.Drafts.Select(d => new DraftItem(
+        d.Made.Id, repository, d.Made.Checkout, d.Made.Act, d.Made.Target, d.Made.Text, d.Made.At,
+        d.Sent is not null ? DraftState.Sent
+            : d.Dismissed ? DraftState.Dismissed
+            : d.Replaced ? DraftState.Replaced
+            : !SubjectWaits(repository, d.Made) ? DraftState.Moved
+            : d.Claim is not null ? DraftState.Sending
+            : DraftState.Open))];
+
+    /// <summary>Whether what the draft was written for is still what waits: the same gate opening, escalation, landing or recipient.</summary>
+    private bool SubjectWaits(string repository, DraftMade made)
+    {
+        TaskView? Target() => _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && (t.TaskId == made.Target || t.Reference == made.Target));
+        switch (made.Act)
+        {
+            case DraftActs.SendBack:
+                return Target() is { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate } task && DraftActs.GateSubject(gate, task.GateRecord) == made.Subject;
+            case DraftActs.Retry:
+                return Target() is { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false } escalated && DraftActs.EscalationSubject(escalated.EscalationRecord) == made.Subject;
+            case DraftActs.SendBackLanding:
+                return _tasks.Plans.FirstOrDefault(p => p.Repository == repository && p.Plan.Address.ToString() == made.Target)?.Plan.Landing is { Waits: true, Approved: false } landing
+                    && DraftActs.LandingSubject(landing.Gate, landing.Commit) == made.Subject;
+            default:
+                return true;
+        }
     }
 
     /// <summary>The names of the passages' sources, which a record never changes; kept only where the record was read.</summary>

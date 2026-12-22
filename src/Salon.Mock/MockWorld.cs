@@ -365,6 +365,11 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = conversation with { Unanswered = true };
             }
 
+            if (conversation is not null && _drafts.TryGetValue(id, out var drafts))
+            {
+                conversation = conversation with { Drafts = [.. drafts] };
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
@@ -593,10 +598,48 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return answer.Task;
     }
 
-    public Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text) => Later(SendsAnswerAfter, () =>
-        string.IsNullOrWhiteSpace(text) ? new CommandOutcome(false, "Give the words to send: an empty text cannot be sent.") : new CommandOutcome(true, ""));
+    private readonly Dictionary<string, List<DraftItem>> _drafts = new(StringComparer.Ordinal);
 
-    public Task<CommandOutcome> DismissDraftAsync(string nodeId, string draftId) => Later(SendsAnswerAfter, () => new CommandOutcome(true, ""));
+    /// <summary>A draft the Desk of the conversation made, for the person to edit and send.</summary>
+    internal void Draft(string conversationId, DraftItem draft)
+    {
+        lock (_gate)
+        {
+            if (!_drafts.TryGetValue(conversationId, out var list))
+            {
+                _drafts[conversationId] = list = [];
+            }
+
+            list.Add(draft);
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>Moves a draft that may still be sent to <paramref name="state"/>; refused for one that may not.</summary>
+    private CommandOutcome Settle(string draftId, DraftState state)
+    {
+        foreach (var list in _drafts.Values)
+        {
+            if (list.FindIndex(d => d.Id == draftId) is >= 0 and var at)
+            {
+                if (!list[at].Sendable)
+                {
+                    return new CommandOutcome(false, "That draft cannot be used now.");
+                }
+
+                list[at] = list[at] with { State = state };
+                return new CommandOutcome(true, "");
+            }
+        }
+
+        return new CommandOutcome(false, "That draft is not one you may send from here.");
+    }
+
+    public Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text) => Later(SendsAnswerAfter, () =>
+        string.IsNullOrWhiteSpace(text) ? new CommandOutcome(false, "Give the words to send: an empty text cannot be sent.") : Settle(draftId, DraftState.Sent));
+
+    public Task<CommandOutcome> DismissDraftAsync(string nodeId, string draftId) => Later(SendsAnswerAfter, () => Settle(draftId, DraftState.Dismissed));
 
     public Task<CommandOutcome> ReturnDraftAsync(string nodeId, string draftId, string text) => Later(SendsAnswerAfter, () =>
         string.IsNullOrWhiteSpace(text) ? new CommandOutcome(false, "Say something first.") : new CommandOutcome(true, ""));

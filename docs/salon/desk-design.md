@@ -87,6 +87,13 @@ the repository's Desk in the bar with the subject visible before sending. Leave
 the selection in place. Preserve an existing draft for its own recipient. A
 change of selection must never silently retarget an unsent question.
 
+A draft the Desk makes of a send back, a retry or a message is a pending item in the
+Desk's conversation, with its text edited in place and sent from there with one press.
+Unsent edits are kept in the browser, for the repository, checkout and draft, and are
+dropped when it is sent or dismissed. A later draft replaces an earlier one with the Desk's
+new text, and the earlier item keeps its edits only to copy. An item ends, with no buttons,
+once its subject moves on, however it moved.
+
 The Desk advises. A plan choice still belongs in the owner's conversation, a
 task question in its agent's, and an escalation with whoever passed it up
 (SAL-CN-3). Link to the outstanding item. Keep one place to answer it. The

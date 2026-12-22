@@ -38,7 +38,17 @@ page.
   folded. The column draws no post, and a board never waits on the person.
 - What the person reads or starts stays on the page: a diff, a log, a transcript, a report,
   a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
-  of an escalation.
+  of an escalation. A Desk's draft of an act is the exception: it is an item in the bar,
+  and its send button there is the toolbar's act, as an escalation's suggested act is.
+- A Desk's draft is in the Desk's conversation, in the bar. It is a pending item with the
+  Desk's text in a box the person edits, and the buttons "Return to Desk", the send button
+  and "Dismiss". The send button is "Send back", "Retry with a note" or "Send", by the act.
+  A sent draft folds to one line. A draft that is replaced, or whose subject has moved on,
+  has no buttons and keeps its text to copy. Edits not yet sent are kept in the browser,
+  for each repository, checkout and draft, and are dropped once the draft is sent or
+  dismissed. Another checkout's drafts and edits are not shown. A fork option that carries
+  a draft says so, and taking it opens the draft with focus in its box. The column draws no
+  draft.
 - A question about a quoted passage and its answer are in the bar, in the Desk's conversation.
   The plan and gate named over the question lead back to the landing, and the open panel holds the
   way back to a question set aside, since it lies over the header's.
@@ -57,7 +67,8 @@ page.
 
 ## The command bar
 
-- The header's bar is the one place a message is written.
+- The header's bar is the one place a message is written. The exception is the text of a
+  Desk's draft, which is edited in its item and sent from there.
 - A line that begins with `/` is a command. Any other line goes to the listener. Plain text
   is never a search. The one exception: while a question with an attached quotation is being
   composed, a leading `/` is plain text, and no command list, "Command" label or `/` key is
@@ -89,7 +100,8 @@ page.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
-  answer in words is a reply in the item's thread.
+  answer in words is a reply in the item's thread. A Desk's draft is the exception: its
+  text is edited in the item, Enter there makes a new line, and nothing is a reply.
 - The closed bar always shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.
@@ -181,7 +193,9 @@ A report of a step's attempt is drawn in this order:
 
 - Every act on a task and on its gate, merge, agents and attempts is in one toolbar, under
   the title. It is the same in the column and on the task page. A plan and its step have the
-  same toolbar, except that a step's offers no pause acts.
+  same toolbar, except that a step's offers no pause acts. The exception is an act a Desk
+  has drafted: its send button is in the draft's item in the bar, and the toolbar's own
+  button for the act stays.
 - A Desk and a repository have one that offers Message, Pause, Resume and Abort.
 - The main act is first. The act that ends the thing is last and apart. Revert is behind a
   menu, and so are a plan's Pause owner and Abort owner.
@@ -272,6 +286,7 @@ At 640 pixels and below:
 - A sent question leaves the bar's panel open on the Desk, over the selection's column, and
   only that lies over the page. Closing the panel shows the column, with the same selection
   and scroll. The evidence dialog opens over the panel, and closing it returns to its button.
+- A Desk's draft item takes the panel's width, and its buttons wrap.
 - The closed bar gives the recipient a line of its own. No name in the open panel is cut.
 - The skin has the whole width until something is selected. The Desk's detail is not drawn
   over it unasked.

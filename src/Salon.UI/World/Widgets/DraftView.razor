@@ -1,0 +1,187 @@
+@namespace Salon.UI.World.Widgets
+@using Microsoft.JSInterop
+@inject IJSRuntime Script
+@inject OptionalParts Parts
+
+@* A text the Desk drafted, edited and sent in place. Its buttons are drawn only while it may be sent; an ended one keeps what was edited, to copy. *@
+@{
+    var state = _local ?? Draft.State;
+    var live = state is DraftState.Open or DraftState.Sending;
+    var sending = _busy || state == DraftState.Sending;
+    var differs = DraftActs.Differs(Draft.Text, _text);
+    var said = _note ?? state switch
+    {
+        DraftState.Sending => "Sending…",
+        DraftState.Sent => "Sent",
+        DraftState.Dismissed => "Dismissed",
+        DraftState.Replaced => "Replaced by a later draft",
+        DraftState.Moved => "Its subject has moved on",
+        _ => differs ? "Edited, not sent" : "As the Desk wrote it",
+    };
+}
+@if (state == DraftState.Sent)
+{
+    <p class="draft-sent" role="status"><b>@Draft.ActName</b> · @Draft.Target · Sent</p>
+}
+else
+{
+    <PendingItem State="@(live ? PendingState.Open : PendingState.Ended)" Kind="@($"Draft: {Draft.ActName}")" From="@Draft.Target" Class="@($"draft {state.ToString().ToLowerInvariant()}")"
+                 Label="@($"Draft: {Draft.ActName} on {Draft.Target}")"
+                 BadgeText="@(live ? "Waiting on you" : "Ended")" Said="@said" Told="@_refusal">
+        <ChildContent>
+            <textarea @ref="_box" class="draft-text" rows="6" aria-label="Text of the draft: @Draft.ActName on @Draft.Target" spellcheck="false"
+                      readonly="@(!live || sending)" value="@_text" @oninput="OnInputAsync"></textarea>
+            @if (live)
+            {
+                <div class="commands">
+                    <button type="button" disabled="@(sending || !differs)" @onclick="ReturnAsync">Return to Desk</button>
+                    <button type="button" class="primary" disabled="@(sending || !Draft.Sendable)" @onclick="SendAsync">@Draft.SendLabel</button>
+                    <button type="button" disabled="@sending" @onclick="DismissAsync">Dismiss</button>
+                </div>
+            }
+        </ChildContent>
+    </PendingItem>
+}
+
+@code {
+    private readonly Dictionary<string, string> _own = new(StringComparer.Ordinal);
+    private ElementReference _box;
+    private string _text = "";
+    private string? _refusal;
+    private string? _note;
+    private bool _busy;
+    private bool _loaded;
+    private bool _edited;
+    private DraftState? _local;
+
+    [Parameter, EditorRequired]
+    public DraftItem Draft { get; set; } = default!;
+
+    /// <summary>The Desk's node, which the commands name.</summary>
+    [Parameter, EditorRequired]
+    public string NodeId { get; set; } = "";
+
+    [Parameter]
+    public ITaskCommands? Commands { get; set; }
+
+    private Dictionary<string, string> Edits => Parts.Session?.DraftEdits ?? _own;
+
+    /// <summary>Held by repository, checkout and draft, so that another checkout's edit is never read.</summary>
+    private string Key => $"salon draft {Draft.Repository} {Draft.Checkout} {Draft.Id}";
+
+    protected override void OnInitialized()
+    {
+        _loaded = Edits.TryGetValue(Key, out var kept);
+        _text = _loaded ? kept! : Draft.Text;
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Sent or dismissed, whoever did it, no edit is kept; it stays on this item until the page is left.
+        if (Draft.State is DraftState.Sent or DraftState.Dismissed && Edits.Remove(Key))
+        {
+            _ = ForgetAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_loaded && Draft.State is not (DraftState.Sent or DraftState.Dismissed))
+        {
+            try
+            {
+                var stored = await Script.InvokeAsync<string?>("localStorage.getItem", Key);
+                // What was typed while storage was read stands.
+                if (stored is not null && !_edited)
+                {
+                    (_text, Edits[Key]) = (stored, stored);
+                    StateHasChanged();
+                }
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+
+        if (Parts.Session is { DraftToFocus: { } wanted } session && wanted == Draft.Id && (_local ?? Draft.State) is DraftState.Open)
+        {
+            session.DraftToFocus = null;
+            try
+            {
+                await _box.FocusAsync();
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+    }
+
+    private async Task OnInputAsync(ChangeEventArgs e)
+    {
+        (_text, _edited, _note) = (e.Value?.ToString() ?? "", true, null);
+        if (_text == Draft.Text)
+        {
+            Edits.Remove(Key);
+            await ForgetAsync();
+            return;
+        }
+
+        Edits[Key] = _text;
+        try
+        {
+            await Script.InvokeVoidAsync("localStorage.setItem", Key, _text);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task ForgetAsync()
+    {
+        try
+        {
+            await Script.InvokeVoidAsync("localStorage.removeItem", Key);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private Task SendAsync() => ActAsync(commands => commands.SendDraftAsync(NodeId, Draft.Id, _text), DraftState.Sent, "Sent");
+
+    private Task DismissAsync() => ActAsync(commands => commands.DismissDraftAsync(NodeId, Draft.Id), DraftState.Dismissed, "Dismissed");
+
+    private Task ReturnAsync() => ActAsync(commands => commands.ReturnDraftAsync(NodeId, Draft.Id, _text), null, "Returned to Desk");
+
+    /// <summary>Asks the command. A refusal is shown on the item and the text stays as it was; only a draft that ends has its edit let go.</summary>
+    private async Task ActAsync(Func<ITaskCommands, Task<CommandOutcome>> act, DraftState? ends, string done)
+    {
+        if (_busy || (_local ?? Draft.State) is not DraftState.Open || Commands is not { } commands)
+        {
+            return;
+        }
+
+        (_busy, _refusal, _note) = (true, null, null);
+        try
+        {
+            var outcome = await act(commands);
+            if (!outcome.Done)
+            {
+                _refusal = outcome.Message.Length > 0 ? outcome.Message : "That was refused.";
+                return;
+            }
+
+            _note = done;
+            if (ends is { } state)
+            {
+                _local = state;
+                Edits.Remove(Key);
+                await ForgetAsync();
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

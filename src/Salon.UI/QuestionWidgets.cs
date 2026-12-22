@@ -122,7 +122,7 @@ public static partial class QuestionWidgets
             from,
             put.At,
             put.Fork,
-            [.. put.Options.Select(o => new ChoiceOption(o.Id, o.Label, o.LeadsTo, o.CostToUndo))],
+            [.. put.Options.Select(o => new ChoiceOption(o.Id, o.Label, o.LeadsTo, o.CostToUndo) { DraftId = o.Draft is { Id.Length: > 0 } ? o.Draft.Id : null })],
             put.Elevated,
             put.Why,
             put.Stake,
