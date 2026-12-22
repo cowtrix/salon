@@ -1,4 +1,5 @@
 using Salon.Core;
+using Salon.UI;
 
 namespace Salon.Mock;
 
@@ -155,6 +156,7 @@ public static class Scenes
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
         (new("questions", "threads and choices raised by agents", true), Questions),
+        (new("desk-drafts", "the Desk's drafts: one open of each act, a replaced one, an ended one, and a fork whose option carries a draft", false), DeskDrafts),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
         (new("plan-among-finished", "one plan that runs, with a short title, among twenty finished tasks", false), PlanAmongFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
@@ -494,6 +496,49 @@ public static class Scenes
     }
 
     /// <summary>One Specialist that has put an open question and an open fork, each citing sources, in its conversation.</summary>
+    /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>
+    private static void DeskDrafts(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Idle.");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.Say(desk, "you", "Draft the notes for the things that wait on me.", mine: true);
+        world.Say(desk, "Desk", "Here are the drafts. Edit any of them and send it from its item.");
+
+        DraftItem Item(string id, string act, string target, string text, DraftState state = DraftState.Open) =>
+            new(id, "demo", "main", act, target, text, MockWorld.Start, state);
+
+        world.Draft(desk, Item("d1", DraftActs.SendBack, "DEM-TK-3 at gate review",
+            "The change reads well, but the record is written after the batch, not before it.\nMove the write above the loop.\nAdd a test that stops an export part way and resumes it.\nLeave the report's wording as it is."));
+        world.Draft(desk, Item("d2", DraftActs.Retry, "DEM-TK-4, step implement",
+            "The attempt stopped at its time limit with the export half written.\nStart from the record it left, do not begin again.\nKeep each batch under 500 rows.\nSay in your report what you did not check."));
+        world.Draft(desk, Item("d3", DraftActs.SendBackLanding, "DEM-PL-2, landing at gate b",
+            "The landing leaves the old report writer in place beside the new one.\nRemove the old writer and its tests.\nThe manual still says the record is written at the end; correct it.\nThen ask for the landing again."));
+        world.Draft(desk, Item("d4", DraftActs.Message, "the owner of DEM-PL-2",
+            "Gate b needs one thing from you before it can pass.\nPlease say whether the record is meant to survive a change of checkout.\nThe answer decides whether step c is needed at all."));
+        world.Draft(desk, Item("d5", DraftActs.Message, "the Specialist Exports",
+            "Invoices resume now.\nStatements are next; take the same record format.\nThe yearly archive can wait until the statements are done."));
+        world.Draft(desk, Item("d6", DraftActs.SendBack, "DEM-TK-5 at gate review",
+            "This note was edited by the Desk after you asked for a shorter one.\nSend back only the missing test.", DraftState.Replaced));
+        world.Draft(desk, Item("d7", DraftActs.Retry, "DEM-TK-6, step implement",
+            "The task was retried from the toolbar before this note was used.\nIt is kept so that you can copy it.", DraftState.Moved));
+
+        world.HoldDraft(Item("d8", DraftActs.SendBack, "DEM-TK-7 at gate review",
+            "The checks pass, but the export still starts again after a restart.\nResume from the record.\nAdd a test of the restart."));
+        world.Offer(
+            desk,
+            "Desk",
+            "How should DEM-TK-7 go on?",
+            [
+                new("back", "Send it back", "The task tries again with a note", "A retry") { DraftId = "d8" },
+                new("merge", "Merge it as it is", "The restart is left unresolved", "A revert"),
+            ],
+            "back",
+            "A restart is the case the task was made for.",
+            "A merged fault is found by a customer.",
+            proceedsMeanwhile: false);
+    }
+
     private static void SpecialistAsks(MockWorld world)
     {
         world.AddRepository("demo");

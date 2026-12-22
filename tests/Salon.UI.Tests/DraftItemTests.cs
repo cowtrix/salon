@@ -99,6 +99,17 @@ public class DraftItemTests : BunitContext
     }
 
     [Fact]
+    public void Each_button_is_named_for_its_draft_so_that_two_open_drafts_have_no_two_buttons_alike()
+    {
+        var cut = Show(Draft("d1"), Draft("d2", DraftActs.Message));
+
+        var names = cut.FindAll(".widget.draft .commands button").Select(b => b.GetAttribute("aria-label")).ToArray();
+
+        Assert.Equal(names.Length, names.Distinct().Count());
+        Assert.All(names, n => Assert.Contains("SAL-TK-5", n));
+    }
+
+    [Fact]
     public void Return_to_Desk_is_enabled_only_while_the_text_differs_from_the_Desks()
     {
         var cut = Show(Draft());

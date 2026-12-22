@@ -34,9 +34,9 @@ else
             @if (live)
             {
                 <div class="commands">
-                    <button type="button" disabled="@(sending || !differs)" @onclick="ReturnAsync">Return to Desk</button>
-                    <button type="button" class="primary" disabled="@(sending || !Draft.Sendable)" @onclick="SendAsync">@Draft.SendLabel</button>
-                    <button type="button" disabled="@sending" @onclick="DismissAsync">Dismiss</button>
+                    <button type="button" disabled="@(sending || !differs)" aria-label="Return to Desk: @Draft.ActName on @Draft.Target" @onclick="ReturnAsync">Return to Desk</button>
+                    <button type="button" class="primary" disabled="@(sending || !Draft.Sendable)" aria-label="@Draft.SendLabel: @Draft.ActName on @Draft.Target" @onclick="SendAsync">@Draft.SendLabel</button>
+                    <button type="button" disabled="@sending" aria-label="Dismiss: @Draft.ActName on @Draft.Target" @onclick="DismissAsync">Dismiss</button>
                 </div>
             }
         </ChildContent>

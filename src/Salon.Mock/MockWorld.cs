@@ -541,6 +541,11 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 }
 
                 items[at] = items[at] with { Widget = choose with { State = ChooseState.Chosen, Taken = option, TakenBy = "you" } };
+                if (choose.Options.First(o => o.Id == option).DraftId is { } opened)
+                {
+                    Release(nodeId, opened);
+                }
+
                 return new CommandOutcome(true, "");
             case ChooseWidget choose:
                 items[at] = items[at] with { Widget = choose with { State = ChooseState.Answered } };
@@ -614,6 +619,35 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
 
         Changed?.Invoke();
+    }
+
+    private readonly Dictionary<string, DraftItem> _held = new(StringComparer.Ordinal);
+
+    /// <summary>A draft that appears in the conversation only when the option that carries it is taken.</summary>
+    internal void HoldDraft(DraftItem draft)
+    {
+        lock (_gate)
+        {
+            _held[draft.Id] = draft;
+        }
+    }
+
+    private void Release(string conversationId, string draftId)
+    {
+        lock (_gate)
+        {
+            if (!_held.Remove(draftId, out var draft))
+            {
+                return;
+            }
+
+            if (!_drafts.TryGetValue(conversationId, out var list))
+            {
+                _drafts[conversationId] = list = [];
+            }
+
+            list.Add(draft);
+        }
     }
 
     /// <summary>Moves a draft that may still be sent to <paramref name="state"/>; refused for one that may not.</summary>

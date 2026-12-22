@@ -585,6 +585,9 @@ An item ends, with no buttons, when a later draft replaces it, or when what it w
 any act, including one from the toolbar. It keeps your text, so you can copy it. A new draft that replaces
 one shows the Desk's new text, not your earlier edits.
 
+The `desk-drafts` scene holds an open draft of each act, a replaced one, an ended one and a fork whose
+first option carries a draft.
+
 An option of a fork that carries a draft says "Opens a draft". Taking it opens the draft with the cursor
 in its box.
 
