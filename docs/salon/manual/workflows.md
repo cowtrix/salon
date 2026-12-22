@@ -376,8 +376,8 @@ once for each case.
 Salon lists after the call has its place in the machine's queue, and runs the listing as it
 runs the call, holding the same claim, so the listing obeys the queue. The listing of
 `dotnet test` builds the project first, and the run builds again; the second build finds
-nothing to do. A project that wants one build may say `--no-build` in `selected`, when the
-listing has just built.
+nothing to do. `selected` should not say `--no-build`: where the listing's build fails, the
+run must build again to report the error.
 
 A call over the limit is refused with the count and the limit, and nothing runs. Where the tests
 cannot be counted, because the listing failed (as a failed build does) or its output has no list,
