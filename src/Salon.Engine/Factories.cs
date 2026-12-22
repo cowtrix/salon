@@ -100,8 +100,11 @@ public sealed class RunningTasksFactory(ISourceControl sourceControl, TaskArchiv
     public RunningTasks For(string repositoryRoot) => new(repositoryRoot, sourceControl, archives);
 }
 
-public sealed class RetryWaitsFactory(TaskArchiveFactory archives)
+public sealed class RetryWaitsFactory(TaskArchiveFactory archives, ProposalWaitsFactory proposals)
 {
+    /// <summary>The waits of approved Desk proposals, which the server follows beside the waits of tasks.</summary>
+    public ProposalWaitsFactory Proposals => proposals;
+
     public RetryWaits For(string repositoryRoot) => new(repositoryRoot, archives);
 }
 

@@ -17,12 +17,12 @@ public static class ProposalAnswers
     public static SemaphoreSlim Gate(string directory) => Gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
 
     /// <summary>
-    /// Marks an open proposal as being started, so that it is not withdrawn while its task starts. The Desk's turn runs in a process of
-    /// its own, so the mark is in the log, where the check and the write are one act under the log's lock. False where the proposal is
-    /// no longer open.
+    /// Marks an open or waiting proposal as being started, so that it is not withdrawn while its task starts. The Desk's turn runs in a
+    /// process of its own, so the mark is in the log, where the check and the write are one act under the log's lock. False where the
+    /// proposal is no longer open or waiting, or a waiting one is claimed already, as by another process that follows the Desk.
     /// </summary>
     public static bool Claim(ConversationHost host, ConversationSettings settings, string id) =>
-        host.RecordIf(settings, s => CanClaim(s, id), new ProposalClaimed { Id = id });
+        host.RecordIf(settings, s => CanClaim(s, id) && !s.Proposals.Any(p => p.Asked.Id == id && p.Waiting && p.Claimed), new ProposalClaimed { Id = id });
 
     /// <summary>Gives up the mark of <see cref="Claim"/>, because the task did not start.</summary>
     public static void Release(ConversationHost host, ConversationSettings settings, string id) =>
