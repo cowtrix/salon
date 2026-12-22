@@ -13,6 +13,8 @@ public class QuestionToolTests
 
     private const string Options = """[{"label":"One file","leadsTo":"a plan in one document","costToUndo":"little"},{"label":"Two files","leadsTo":"a plan and a concept","costToUndo":"a rename"}]""";
 
+    private const string OptionsWithDraft = """[{"label":"One file","leadsTo":"a plan in one document","costToUndo":"little","draft":{"act":"send_back","target":"TST-TK-1","text":"Add a test."}},{"label":"Two files","leadsTo":"a plan and a concept","costToUndo":"a rename"}]""";
+
     private static FakeAttempt Asking => SimulatedTestRepo.Passing with
     {
         ToolCalls =
@@ -121,6 +123,7 @@ public class QuestionToolTests
     [InlineData(Questions.Choose, new[] { "Which", "[]", "", "", "" }, "Give 2 to 6 options")]
     [InlineData(Questions.Choose, new[] { "Which", "not json", "", "", "" }, "as an array")]
     [InlineData(Questions.Choose, new[] { "Which", Options, "c", "why", "" }, "'c' is not an option")]
+    [InlineData(Questions.Choose, new[] { "Which", OptionsWithDraft, "", "", "" }, "carries a draft")]
     public async Task A_call_that_is_not_well_formed_is_refused_and_records_no_question(string tool, string[] select, string said)
     {
         using var repo = new SimulatedTestRepo();

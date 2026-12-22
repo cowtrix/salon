@@ -107,18 +107,4 @@ public class DeskForkDraftTests
         Assert.True(fork.Refused);
         Assert.Empty(State(desk).Forks);
     }
-
-    [Fact]
-    public void A_fork_a_specialist_or_a_planning_task_puts_refuses_an_option_with_a_draft()
-    {
-        var options = Options("send_back", "TST-TK-1", "words");
-
-        // Both put their forks through Questions.Fork, which allows a draft only where the Desk says it does.
-        var (taken, refusal) = Questions.Fork("Which?", options, null, "", "");
-        var (desks, _) = Questions.Fork("Which?", options, null, "", "", mayDraft: true);
-
-        Assert.Null(taken);
-        Assert.Contains("draft", refusal, StringComparison.Ordinal);
-        Assert.NotNull(desks);
-    }
 }

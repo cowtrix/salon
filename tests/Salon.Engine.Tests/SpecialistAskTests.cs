@@ -116,6 +116,18 @@ public sealed class SpecialistAskTests : IDisposable
     }
 
     [Fact]
+    public async Task A_fork_whose_option_carries_a_draft_is_refused_and_put_to_no_one()
+    {
+        const string withDraft = """[{"label":"Split it","leadsTo":"Two tasks","costToUndo":"Low","draft":{"act":"send_back","target":"TST-TK-1","text":"Add a test."}},{"label":"Keep it","leadsTo":"One task","costToUndo":"Low"}]""";
+
+        var result = await Room().Tools(TestEngine.Conversations()).CallAsync(Questions.Choose, ["How should the work go?", withDraft, "", "", "", ""], CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Contains("carries a draft", result.Text, StringComparison.Ordinal);
+        Assert.Empty(State.Forks);
+    }
+
+    [Fact]
     public async Task A_withdrawn_fork_waits_on_no_one_and_is_told_to_no_one()
     {
         var id = await Put(Questions.Choose, "How should the work go?", Options, "", "", "");
