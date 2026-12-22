@@ -879,6 +879,11 @@ public sealed class Program
 
         var pinned = flags.ContainsKey("provider");
         var providerName = flags[pinned ? "provider" : "default-provider"];
+        if (!_providerList.IsRegistered(providerName))
+        {
+            return Fail(Invalid, $"Unknown provider '{providerName}'. The registered providers are: {string.Join(", ", _providerList.Names)}.");
+        }
+
         long? budget = null;
         if (flags.TryGetValue("budget", out var budgetText))
         {

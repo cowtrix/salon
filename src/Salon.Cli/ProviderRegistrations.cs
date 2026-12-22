@@ -65,8 +65,13 @@ internal sealed class ProviderRegistrations
     /// <summary>The flags that are options of providers.</summary>
     public IReadOnlyList<string> OptionNames => [.. _all.SelectMany(r => r.Options).Select(o => o.Name)];
 
-    /// <summary>Where a task is started with the provider, whether it needs a description. A provider not registered is refused when it is made.</summary>
-    public bool NeedsDescription(string name) => _all.FirstOrDefault(r => r.Name == name)?.NeedsDescription ?? true;
+    public bool IsRegistered(string name) => _all.Any(r => r.Name == name);
+
+    /// <summary>Where a task is started with the provider, whether it needs a description.</summary>
+    /// <exception cref="ArgumentException">No provider is registered under the name.</exception>
+    public bool NeedsDescription(string name) =>
+        _all.FirstOrDefault(r => r.Name == name)?.NeedsDescription
+        ?? throw new ArgumentException($"Unknown provider '{name}'. The registered providers are: {string.Join(", ", Names)}.");
 
     /// <exception cref="ArgumentException">No provider is registered under the name.</exception>
     public IAgentProvider Make(string name, IReadOnlyDictionary<string, string> options, TimeProvider time) =>
@@ -94,7 +99,7 @@ internal sealed class ProviderRegistrations
     {
         var options = string.Concat(r.Options.Select(o => o.Required ? $" --{o.Name} <{o.Placeholder}>" : $" [--{o.Name} <{o.Placeholder}>]"));
         var description = r.NeedsDescription ? " --description <text> | --description-file <path>" : " [--description <text> | --description-file <path>]";
-        return $"salon task <workflow> --provider {r.Name}{options}{description}";
+        return $"salon task <workflow> --provider {r.Name}{options} [--budget <weighted tokens>]{description} [--task-id <id>]";
     }));
 
     /// <summary>The options of every provider, as the usage text shows them together.</summary>

@@ -181,6 +181,34 @@ public class ProviderRegistrationTests
     }
 
     [Fact]
+    public async Task A_provider_that_is_not_registered_is_refused_before_the_description_is_asked_for()
+    {
+        using var commanded = new CommandedRepo();
+
+        var (exitCode, output) = await commanded.Salon(
+            salon => salon.AddSingleton(new ProviderRegistrations([MadeUp("made-up", "made-option"), MadeUp("other", "other-option")])),
+            "task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "nope");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("Unknown provider 'nope'", output);
+        Assert.Contains("made-up, other", output);
+        Assert.DoesNotContain("needs a description", output);
+    }
+
+    [Fact]
+    public void Every_providers_usage_line_takes_a_budget_and_a_task_id()
+    {
+        var lines = ProviderRegistrations.Shipped.TaskUsage().Split('\n');
+
+        Assert.Equal(3, lines.Length);
+        Assert.All(lines, line =>
+        {
+            Assert.Contains("[--budget <weighted tokens>]", line);
+            Assert.Contains("[--task-id <id>]", line);
+        });
+    }
+
+    [Fact]
     public void Two_providers_that_declare_one_option_are_refused_naming_both()
     {
         var e = Assert.Throws<InvalidOperationException>(() => new ProviderRegistrations([MadeUp("one", "shared"), MadeUp("two", "shared")]));
