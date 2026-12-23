@@ -1018,7 +1018,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_long_approval_is_fields_below_the_toolbar_with_territory_and_calculation_folded_and_is_there_on_coming_back()
+    public async Task A_long_approval_is_fields_below_the_toolbar_with_long_territory_folded_and_short_calculation_open_and_is_there_on_coming_back()
     {
         string[] territory = [.. Enumerable.Range(1, 40).Select(n => $"src/Part{n}/**")];
         var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
