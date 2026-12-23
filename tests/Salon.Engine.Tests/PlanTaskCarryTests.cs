@@ -91,6 +91,124 @@ public class PlanTaskCarryTests
     }
 
     [Fact]
+    public async Task A_plans_branch_that_moved_in_src_after_the_check_step_passed_has_its_checks_run_on_the_merge()
+    {
+        using var repo = Planned(Ignoring(("build", Plans), ("test", Plans)));
+        var checks = new SimulatedChecks();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks);
+        var moved = false;
+        driver.Probe = (point, step, _) =>
+        {
+            if (point == DriverPoint.AfterStepStarted && step == "review" && !moved)
+            {
+                moved = true;
+                repo.MoveBranch("tst/pl-1", repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { ["src/elsewhere.txt"] = "elsewhere\n" }, "Another change of the plan's branch"));
+            }
+
+            return false;
+        };
+
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        Assert.True(moved);
+        Assert.Equal(2, Builds(checks));
+        var made = LastOfBranch(repo);
+        Assert.Empty(made.Carried);
+        Assert.Equal(["build", "test"], made.Passed);
+    }
+
+    [Fact]
+    public async Task A_check_that_failed_before_a_loop_back_to_its_author_is_carried_from_the_commit_it_passed_at()
+    {
+        using var repo = Planned(Ignoring(("build", Plans), ("test", Plans)));
+        var checks = new SimulatedChecks();
+        checks.Table.AnswersOnce(Build, 1, "broke");
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        Assert.Single(repo.Events("t").OfType<LoopIteration>());
+        var builds = repo.Events("t").OfType<CheckResult>().Where(c => c.Name == "build").ToList();
+        var (failedAt, passedAt) = (builds.First(c => c.ExitCode != 0).Commit, builds.Last(c => c.ExitCode == 0).Commit);
+        Assert.NotEqual(failedAt, passedAt);
+        var made = LastOfBranch(repo);
+        Assert.Empty(made.Passed);
+        Assert.Equal(["build", "test"], made.Carried.Select(c => c.Check));
+        Assert.All(made.Carried, c => Assert.Equal(passedAt, c.From));
+    }
+
+    [Fact]
+    public async Task A_check_that_passed_unchanged_on_a_rerun_is_run_again_on_the_merge()
+    {
+        const string Whole = "run every test";
+        var config = Ignoring(("build", Plans), ("test", Plans)) with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = Build, ["test"] = Whole },
+            CheckReaders = new Dictionary<string, string?> { ["test"] = DotnetTestReader.ReaderName },
+        };
+        using var repo = Planned(config);
+        var checks = new SimulatedChecks();
+        checks.Table.TimesOutOnce(Whole, "slow").Answers(Whole, 0, "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - A.Tests.dll (net10.0)");
+
+        await Start(repo, checks);
+
+        var check = Assert.Single(repo.Events("t").OfType<CheckResult>(), c => c.Name == "test");
+        Assert.NotNull(check.Rerun);
+        // The fault and its rerun on the task's check step, then the merge.
+        Assert.Equal(3, checks.Table.CommandLines.Count(line => line == Whole));
+        var made = LastOfBranch(repo);
+        Assert.Equal(["test"], made.Passed);
+        Assert.Equal(["build"], made.Carried.Select(c => c.Check));
+    }
+
+    [Fact]
+    public async Task A_check_the_step_skipped_is_carried_from_an_earlier_run_of_the_plans_branch_with_no_task_named()
+    {
+        using var repo = Planned(Ignoring(("build", [.. Plans, "src/**"])));
+        var earlier = repo.Rev("tst/pl-1");
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = earlier, Passed = ["build", "test"] });
+        var checks = new SimulatedChecks();
+
+        await Start(repo, checks);
+
+        Assert.Single(repo.Events("t").OfType<CheckSkipped>());
+        Assert.Equal(0, Builds(checks));
+        var made = LastOfBranch(repo);
+        Assert.Equal("t", made.TaskId);
+        Assert.Equal(["test"], made.Passed);
+        var carried = Assert.Single(made.Carried);
+        Assert.Equal(("build", earlier, null), (carried.Check, carried.From, carried.Task));
+    }
+
+    [Fact]
+    public async Task A_merge_that_carried_every_check_leaves_the_branch_checked_so_asking_for_it_again_runs_nothing()
+    {
+        using var repo = Planned(Ignoring(("build", Plans), ("test", Plans)));
+        var main = repo.CheckedOutBranch()!;
+        repo.CheckOutBranch("tst/pl-1");
+        var checks = new SimulatedChecks();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks);
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        repo.CheckOutBranch(main);
+        var driven = 0;
+        driver.Driving = (_, _) => driven++;
+
+        await driver.MergeAsync("t");
+
+        // The merge was owed its checks, which the task's own run carried.
+        Assert.Equal(1, driven);
+        Assert.Equal(1, Builds(checks));
+        var made = LastOfBranch(repo);
+        Assert.Empty(made.Passed);
+        Assert.Contains(made.Commit, Log(repo).State().Checked);
+
+        await driver.MergeAsync("t");
+
+        Assert.Equal(1, driven);
+        Assert.Equal(1, Builds(checks));
+        Assert.Single(Log(repo).Read().OfType<BranchChecked>());
+    }
+
+    [Fact]
     public async Task A_recheck_after_a_merge_that_carried_a_check_and_failed_another_does_not_run_the_carried_one()
     {
         using var repo = Planned(Ignoring(("test", Plans)));
