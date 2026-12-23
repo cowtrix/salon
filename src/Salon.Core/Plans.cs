@@ -95,6 +95,8 @@ public enum PlanProblemCode
     BadRead,
     RedundantWait,
     UnwrittenWait,
+    SharedFile,
+    BadFiles,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -1198,6 +1200,7 @@ public static partial class Plans
 
         CheckChoicesTogether(byAddress, problems);
         CheckUnwrittenWaits(byAddress, problems);
+        CheckSharedFiles(byAddress, problems);
         return new PlansChecked(problems, [.. edges.OrderBy(e => e.Key.Item1.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item1.Number).ThenBy(e => e.Key.Item2.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item2.Number).Select(e => new PlanEdges(e.Key.Item1, e.Key.Item2, e.Value))]);
     }
 

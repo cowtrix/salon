@@ -31,7 +31,7 @@ approved change of territory is written into that line. An approved plan has a b
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
 A step's text may run over indented lines, which are joined. A `Why:`, `Does:` or `Read:` item
-is read apart. A step's title is the bold run its text begins with, ending in a full stop, at
+is read apart, and so are a step's `Files:` and `Same file:` items. A step's title is the bold run its text begins with, ending in a full stop, at
 most 40 characters: `**Retry after a merge.**`. A step with none is called by its first words.
 The plan's check refuses a longer title.
 
@@ -53,6 +53,18 @@ wait on that step, directly or through others. It is not refused where the named
 it, for the order is then written the other way. Only the step's own text is read, not its
 `Why:`, `Does:` or `Read:` lines. There is no mark to excuse it: the author adds the wait or
 rewords the step.
+
+A step lists the files it changes in `- Files: path, path`, as written in the repository, with
+forward slashes. Two paths are the same where they are equal, or where one is `folder/**` and the
+other lies in `folder`; no other pattern is read. The check, run over the plans together, refuses
+`SharedFile`: two steps that are not ticked or dropped, of plans not finished or declined, list
+the same path, and neither comes after the other by any chain of waits, across plans and gates.
+It is reported on the step of the higher plan number, or the later letter within a plan. It is
+never reported on a step of an approved plan or a ticked step, though such a step is compared
+with. A `- Same file: <reason>` item on the step clears it. A step with no `Files:` item is not
+compared. `BadFiles` refuses a `Files:` item on a gate, a `human` step, a choice or a dropped
+step, an empty item, and a path that is absolute or holds `..`. A task that changes a file its
+step does not list is told so at its gate (SAL-CN-10); the step is not refused.
 
 ## Rewriting plans
 

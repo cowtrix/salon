@@ -488,6 +488,101 @@ public class PlanCheckTests
     public void An_approved_plans_step_is_not_refused_for_an_order_written_only_in_words() =>
         Assert.Empty(Plans.CheckTogether([Plan("- [ ] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.") with { Approved = true }, Plan(Other, 2)]).Problems);
 
+    private const string Gate = "- [ ] [[g]] {after a, b; gate} Land.\n";
+
+    private static string Listing(string files) => $"- [ ] [[a]] One.\n  - Files: {files}\n";
+
+    private static IReadOnlyList<PlanProblem> Shared(params PlanDocument[] plans) =>
+        [.. Plans.CheckTogether(plans).Problems.Where(p => p.Code == PlanProblemCode.SharedFile)];
+
+    [Fact]
+    public void Two_steps_listing_one_path_in_no_order_are_refused_on_the_later_step()
+    {
+        var problem = Assert.Single(Shared(Plan(Listing("`src/x.cs`") + "- [ ] [[b]] Two.\n  - Files: src/x.cs\n" + Gate)));
+
+        Assert.Equal("b", problem.Letter);
+        Assert.Contains("step SAL-PL-1a", problem.Message);
+        Assert.Contains("`src/x.cs`", problem.Message);
+        Assert.Contains("Same file", problem.Message);
+    }
+
+    [Fact]
+    public void Steps_of_two_plans_listing_one_path_are_refused_on_the_plan_of_the_higher_number()
+    {
+        var one = Plan(Listing("src/x.cs") + Gate.Replace("after a, b", "after a"));
+        var two = Plan(Listing("src/x.cs") + Gate.Replace("after a, b", "after a"), 2);
+
+        var problem = Assert.Single(Shared(one, two));
+
+        Assert.Equal(new Address("SAL", "PL", 2), problem.Plan);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[b]] {after a} Two.\n  - Files: src/x.cs\n")]
+    [InlineData("- [ ] [[c]] {after a} Mid.\n- [ ] [[b]] {after c} Two.\n  - Files: src/x.cs\n")]
+    [InlineData("- [ ] [[b]] Two.\n  - Files: src/x.cs\n  - Same file: the two edit different methods\n")]
+    [InlineData("- [ ] [[b]] Two.\n  - Files: src/y.cs\n")]
+    [InlineData("- [ ] [[b]] Two.\n")]
+    [InlineData("- [x] [[b]] Two.\n  - Files: src/x.cs\n")]
+    [InlineData("- [ ] [[b]] {dropped} Two.\n")]
+    public void Steps_listing_one_path_are_not_refused_where_ordered_excused_or_not_compared(string second)
+    {
+        var plan = Plan(Listing("src/x.cs") + second + "- [ ] [[g]] {after a; gate} Land.\n");
+
+        Assert.Empty(Shared(plan));
+    }
+
+    [Fact]
+    public void Steps_are_ordered_through_another_plans_gate()
+    {
+        var one = Plan(Listing("src/x.cs") + "- [ ] [[g]] {after a; gate} Land.\n");
+        var two = Plan("- [ ] [[a]] {after SAL-PL-1} Two.\n  - Files: src/x.cs\n- [ ] [[g]] {after a; gate} Land.\n", 2);
+
+        Assert.Empty(Shared(one, two));
+    }
+
+    [Fact]
+    public void An_approved_plans_step_is_compared_with_and_never_refused()
+    {
+        var later = Plan(Listing("src/x.cs") + Gate.Replace("after a, b", "after a"), 2);
+        var earlier = Plan(Listing("src/x.cs") + Gate.Replace("after a, b", "after a")) with { Approved = true };
+
+        Assert.Equal("a", Assert.Single(Shared(earlier, later)).Letter);
+        Assert.Empty(Shared(earlier with { Approved = false }, later with { Approved = true }));
+    }
+
+    [Theory]
+    [InlineData("src/x/**", "src/x/y.cs", true)]
+    [InlineData("src/x/y.cs", "src/x/**", true)]
+    [InlineData("src/x/**", "src/x/z/y.cs", true)]
+    [InlineData("src/x/**", "src/xy/y.cs", false)]
+    [InlineData("src/*.cs", "src/y.cs", false)]
+    public void A_folder_path_meets_a_file_inside_it_and_no_other_pattern_is_read(string one, string two, bool shared)
+    {
+        var plan = Plan(Listing(one) + $"- [ ] [[b]] Two.\n  - Files: {two}\n" + Gate);
+
+        Assert.Equal(shared, Shared(plan).Count == 1);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[a]] {gate} Land.\n  - Files: src/x.cs\n")]
+    [InlineData("- [ ] [[a]] {human} Ask.\n  - Files: src/x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
+    [InlineData("- [ ] [[a]] {dropped} Gone.\n  - Files: src/x.cs\n- [ ] [[g]] {gate} Land.\n")]
+    [InlineData("- [ ] [[a]] One.\n  - Files:\n- [ ] [[g]] {after a; gate} Land.\n")]
+    [InlineData("- [ ] [[a]] One.\n  - Files: /src/x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
+    [InlineData("- [ ] [[a]] One.\n  - Files: src/../x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
+    public void A_files_item_is_refused_where_it_is_not_a_steps_to_list_or_is_not_a_path_of_the_repository(string text) =>
+        Assert.Contains(PlanProblemCode.BadFiles, Plan(text).Problems.Select(p => p.Code));
+
+    [Fact]
+    public void A_files_item_beneath_a_step_is_read_apart_from_its_text()
+    {
+        var step = Plan(Listing("`src/x.cs`, tests/**") + Gate.Replace("after a, b", "after a")).Find("a")!;
+
+        Assert.Equal(["src/x.cs", "tests/**"], step.Files);
+        Assert.DoesNotContain("Files", step.Text);
+    }
+
     [Fact]
     public void An_approved_plan_that_waits_on_a_plan_with_no_document_is_still_refused_as_unknown()
     {

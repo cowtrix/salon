@@ -131,6 +131,35 @@ public class PlanBuildingTests
     }
 
     [Fact]
+    public async Task A_task_is_told_the_files_its_step_lists_and_its_result_names_a_changed_file_that_is_not_listed()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text.Replace("- [ ] [[c]] Three.", "- [ ] [[c]] Three.\n  - Files: src/ok.txt, src/lib/**"));
+        repo.Commit("A plan that lists files");
+        var provider = new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass", ["src/lib/deep/a.txt"] = "listed", ["src/extra.txt"] = "not listed" } }));
+
+        await repo.DriverWithChecks(provider).StartAsync(Direct, new TaskOptions { TaskId = "t", Builds = ["TST-PL-3c"] });
+
+        Assert.Contains("`src/ok.txt`, `src/lib/**`", provider.Requests[0].Prompt);
+        var finished = repo.Events("t").OfType<StepFinished>().Single(f => f.StepId == "implement");
+        Assert.Equal(["src/extra.txt", "src/lib/deep/a.txt", "src/ok.txt"], finished.Files);
+        Assert.Contains("src/extra.txt", finished.Result);
+        Assert.DoesNotContain("src/ok.txt", finished.Result);
+        Assert.DoesNotContain("deep", finished.Result);
+    }
+
+    [Fact]
+    public async Task A_task_that_builds_a_step_with_no_files_item_is_reported_nothing()
+    {
+        using var repo = Written();
+
+        await Start(repo, "t", new FakeAttempt { Files = { ["src/ok.txt"] = "pass" } }, "TST-PL-3c");
+
+        Assert.DoesNotContain("does not list", repo.Events("t").OfType<StepFinished>().Single(f => f.StepId == "implement").Result);
+    }
+
+    [Fact]
     public async Task A_task_that_builds_steps_keeps_no_other_change_to_the_plan()
     {
         using var repo = Written();

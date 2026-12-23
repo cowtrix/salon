@@ -31,6 +31,17 @@ public sealed partial record PlanStep
     /// <summary>Why the recommended option is recommended; null where no line says.</summary>
     public string? Why => Beneath.FirstOrDefault(l => l.StartsWith("Why:", StringComparison.Ordinal))?[4..].Trim();
 
+    /// <summary>The paths its <c>Files:</c> items list, as written; empty where it has none.</summary>
+    public IReadOnlyList<string> Files => [.. Beneath.Where(l => l.StartsWith("Files:", StringComparison.Ordinal))
+        .SelectMany(l => l[6..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        .Select(p => p.Trim('`', ' '))];
+
+    /// <summary>Whether a <c>Files:</c> item is written, empty or not.</summary>
+    public bool HasFilesItem => Beneath.Any(l => l.StartsWith("Files:", StringComparison.Ordinal));
+
+    /// <summary>Why it may share a file with a step it does not come after, from its <c>Same file:</c> item; null where it has none.</summary>
+    public string? SameFile => Beneath.FirstOrDefault(l => l.StartsWith("Same file:", StringComparison.Ordinal))?[10..].Trim();
+
     public IReadOnlyList<DoesLine> Does => [.. Beneath.Select(Plans.DoesOf).OfType<DoesLine>()];
 
     public IReadOnlyList<GateRead> Reads => [.. Beneath.Select(GateLines.Parse).OfType<GateRead>()];
@@ -80,6 +91,8 @@ public static partial class Plans
     /// <summary>Whether an indented line beneath a step, given without its <c>- </c>, is one salon reads apart from the step's words.</summary>
     private static bool ReadApart(string line, bool choice) =>
         GateLines.Parse(line) is not null
+        || line.StartsWith("Files:", StringComparison.Ordinal)
+        || line.StartsWith("Same file:", StringComparison.Ordinal)
         || (choice && (OptionLine().IsMatch(line) || line.StartsWith("Why:", StringComparison.Ordinal) || line.StartsWith("Does:", StringComparison.Ordinal)));
 
     /// <summary>
@@ -163,6 +176,22 @@ public static partial class Plans
             if (!step.Gate && step.Reads.Count > 0)
             {
                 problems.Add(Refused(PlanProblemCode.BadRead, plan, step, $"{Called(step)} has a `Read:` line beneath it, and is not a gate."));
+            }
+
+            if (step.HasFilesItem)
+            {
+                if (step.Gate || step.Human || step.Choice || step.Dropped)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadFiles, plan, step, $"{Called(step)} has a `Files:` item, and is a gate, a step for the person, a choice or dropped. Only a step that salon runs lists files."));
+                }
+                else if (step.Files.Count == 0)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadFiles, plan, step, $"{Called(step)} has an empty `Files:` item."));
+                }
+                else if (step.Files.FirstOrDefault(IsBadPath) is { } bad)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadFiles, plan, step, $"{Called(step)} lists `{bad}` in `Files:`, which is absolute or holds `..`. Paths are relative to the repository, with forward slashes."));
+                }
             }
 
             if (!step.Choice)
@@ -350,6 +379,57 @@ public static partial class Plans
                             $"{Called(step)} names {name} beside the words \"{words}\", and does not wait on it. Add {name} to its braces as `after {name}`, or reword the step so that it does not name {name} beside words of order."));
                     }
                 }
+            }
+        }
+    }
+
+    private static bool IsBadPath(string path) =>
+        path.StartsWith('/') || path.StartsWith('\\') || (path.Length > 1 && path[1] == ':')
+        || path.Split('/', '\\').Contains("..");
+
+    /// <summary>Whether two listed paths are the same: equal, or one is <c>folder/**</c> and the other lies in <c>folder</c>.</summary>
+    public static bool SameFilePath(string one, string other) =>
+        one == other || Within(one, other) || Within(other, one);
+
+    private static bool Within(string folder, string path) =>
+        folder.EndsWith("/**", StringComparison.Ordinal) && path.StartsWith(folder[..^2], StringComparison.Ordinal);
+
+    /// <summary>
+    /// What steps are refused for that list a file another step lists, with neither coming after the other. Only the
+    /// later step is refused, and never one of an approved plan, one ticked or one with a <c>Same file:</c> item.
+    /// </summary>
+    private static void CheckSharedFiles(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems)
+    {
+        var listed = plans.Values.Where(p => !p.Finished && !p.Declined)
+            .SelectMany(p => p.Steps.Select((s, i) => (Plan: p, Step: s, Index: i)))
+            .Where(l => l is { Step: { Ticked: false, Dropped: false, Choice: false, Human: false, Gate: false } } && l.Step.Files.Count > 0)
+            .ToList();
+        var waits = new Dictionary<StepAddress, HashSet<StepAddress>>();
+        HashSet<StepAddress> WaitsOf(StepAddress at)
+        {
+            if (!waits.TryGetValue(at, out var found))
+            {
+                var cross = false;
+                waits[at] = found = WaitedOn(at, plans, ref cross);
+            }
+
+            return found;
+        }
+
+        foreach (var later in listed.Where(l => !l.Plan.Approved && l.Step.SameFile is null))
+        {
+            var at = new StepAddress(later.Plan.Address, later.Step.Letter);
+            foreach (var earlier in listed.Where(e => e.Plan.Address == later.Plan.Address ? e.Index < later.Index : Before(e.Plan.Address, later.Plan.Address)))
+            {
+                var path = later.Step.Files.SelectMany(l => earlier.Step.Files.Where(e => SameFilePath(l, e)).Select(e => l == e ? l : $"{l}` and `{e}")).FirstOrDefault();
+                var other = new StepAddress(earlier.Plan.Address, earlier.Step.Letter);
+                if (path is null || WaitsOf(at).Contains(other) || WaitsOf(other).Contains(at))
+                {
+                    continue;
+                }
+
+                problems.Add(Refused(PlanProblemCode.SharedFile, later.Plan, later.Step,
+                    $"Step {at} on line {later.Step.Line} and step {other} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {other}`, or a `Same file:` item giving the reason they may share it."));
             }
         }
     }

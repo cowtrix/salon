@@ -74,6 +74,12 @@ A `Read:` line is indented beneath a gate, and takes one of these forms:
 
 Only a gate has `Read:` lines.
 
+## The files of a step
+
+Read the steps of the plans that are open before you write steps. In each step that salon runs, list the files that the step changes. Write them in an indented item beneath the step: ``- Files: `src/a.cs`, `tests/a.cs` ``. Write each path as the repository holds it, with forward slashes. A folder is written `folder/**`. A path is never absolute and never holds `..`.
+
+Two steps that list the same path need an order: one comes after the other, through any chain of waits. Where they may share the file without an order, give the later step an indented item such as `- Same file: <why the two do not clash>`. A gate, a `human` step, a choice and a dropped step have no `Files:` item.
+
 ## Choices
 
 A plan contains a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A question or choice that you put to the person while you plan reaches the person in the command bar, in a conversation with you. A choice line of the plan asks the person while the plan runs.
