@@ -155,7 +155,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <param name="builds">The steps of a plan that is not approved which the task builds.</param>
     /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead.</param>
     /// <param name="reshapes">The plans the task splits or rewrites, which the board is told of.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null, IReadOnlyList<string>? reshapes = null)
+    /// <param name="proposal">The proposal the task is started for, which its log records.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null, IReadOnlyList<string>? reshapes = null, string? proposal = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -233,6 +234,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             if (specialist is not null)
             {
                 arguments.AddRange(["--specialist", specialist]);
+            }
+
+            if (proposal is not null)
+            {
+                arguments.AddRange(["--proposal", proposal]);
             }
 
             if (taskId is not null)

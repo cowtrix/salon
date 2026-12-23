@@ -55,6 +55,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         try
         {
             var host = new ConversationHost(provider: null, time);
+            ProposalAnswers.Settle(host, desk, new TaskArchive(launcher.Root, sourceControl), proposalId);
             if (ConversationHost.Read(desk.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == proposalId) is not { Waiting: true, Claimed: false } proposal)
             {
                 return new CommandOutcome(false, "That is not a proposal that waits and is free to start.");
@@ -100,7 +101,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         CommandOutcome started;
         try
         {
-            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id);
         }
         catch
         {
@@ -581,6 +582,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         await turn.WaitAsync();
         try
         {
+            ProposalAnswers.Settle(new ConversationHost(provider: null, time), desk, new TaskArchive(launcher.Root, sourceControl), itemId);
+
             // Asked now, not taken from the page: what another checkout may not see it may not answer.
             var state = ConversationHost.Read(desk.Directory)
                 .ToldTo(new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root));
@@ -680,7 +683,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     CommandOutcome started;
                     try
                     {
-                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped);
+                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id);
                     }
                     catch
                     {
@@ -764,6 +767,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             string message;
             if (ConversationHost.Read(settings.Directory).Proposals.Any(p => p.Asked.Id == itemId))
             {
+                ProposalAnswers.Settle(host, settings, new TaskArchive(launcher.Root, sourceControl), itemId);
                 if (option is not (Widgets.Approve or Widgets.Decline))
                 {
                     return new CommandOutcome(false, "A proposal is approved or turned down.");
@@ -778,7 +782,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         return new ProposalStarted(false, refusal, null, null);
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped);
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped, proposal: asked.Id);
                     return new ProposalStarted(started.Done, started.Message, started.TaskId, started.TaskId is null ? null : Reference(launcher.Root, started.TaskId));
                 }, new BoardPosts(dataFolder, sourceControl, time));
             }

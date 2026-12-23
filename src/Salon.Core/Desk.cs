@@ -100,6 +100,10 @@ public sealed record ProposalClaimed : TaskEvent
 
     /// <summary>The task did not start, and the proposal waits on the person again.</summary>
     public bool Released { get; init; }
+
+    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process.</summary>
+    public int Process { get; init; }
+    public DateTimeOffset? ProcessStarted { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
@@ -295,8 +299,13 @@ public static class DraftActs
 }
 
 /// <summary>A proposal as a conversation's log holds it, and what became of it.</summary>
-public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false, bool Claimed = false, bool Held = false, bool Dropped = false)
+public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool Withdrawn = false, bool Held = false, bool Dropped = false)
 {
+    /// <summary>The claim under way, which stands until the task is recorded as started or the claim is released.</summary>
+    public ProposalClaimed? Claim { get; init; }
+
+    public bool Claimed => Claim is not null;
+
     public bool Open => Decided is null && !Withdrawn;
 
     /// <summary>The hold that stops a waiting proposal: the address whose work ended unmerged, and why. Null where it is not held.</summary>
