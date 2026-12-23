@@ -33,6 +33,8 @@ Read on 2026-12-23; nothing was run.
 - 2026-12-23, "Let's do it", of the proposal described above.
 - 2026-12-23, the request's bounds: about three or four tasks, each a whole behaviour, with one gate; keep off `Driver.cs`, `PlanRechecks.cs`, `PlanMoves.cs`, `Acts.cs`, `Program.cs` of the CLI and `TaskDetail`'s checks (SAL-PL-66), and off `Events.cs`, the queue and `MachineBlock.razor` (SAL-PL-67); say what an older build and this one do with a claim the other wrote.
 
+- **Choice 194 of SAL-TK-728: A hung child may hold its proposal.** Whether a child that lives but never writes `TaskStarted` may hold the proposal claimed for good. cowtrix, 2026-12-23, took option a, "Hold until the child ends". `Settle` leaves a claim alone while its child lives and no task is found. No time limit is added.
+
 ## The author's choices
 
 - **Record the child's process in the claim; the child does not claim.** Letting the child claim would change `Program.cs` and `Driver.cs`, which SAL-PL-66 changes. The launcher already holds the child's `Process` right after `Begin`, so it passes the child's id and start time to a callback, and `ProposalAnswers` records them by writing a second `ProposalClaimed` for the same process with `ChildProcess` and `ChildStarted` set. The write is refused unless the claim is still this process's. What stays: the few instructions between starting the child and recording its id, in which a killed claimer still leaves a claim with no child.
@@ -44,7 +46,7 @@ Read on 2026-12-23; nothing was run.
 
 ## Open
 
-- **A claim whose child lives and never writes `TaskStarted` stays claimed.** A hung child holds the proposal, and nothing releases it but the child's end. Recommendation: leave it, since such a child is rare and a release that guesses can bring the second task back. A later plan could add a time after which `Settle` asks the person. This changes nothing in the steps below.
+Nothing is open.
 
 ## Steps
 
