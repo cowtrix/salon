@@ -49,6 +49,15 @@ public class TurnCommandTests
     }
 
     [Fact]
+    public void A_turn_is_given_its_effort_straight_after_the_model_and_none_where_none_is_set()
+    {
+        var arguments = ClaudeCommand.TurnArguments(Turns.Turn(first: true) with { Effort = "max" });
+
+        Assert.Equal([.. Start.Take(6), "--effort", "max", .. Start.Skip(6), "--session-id", Turns.Id], arguments);
+        Assert.DoesNotContain("--effort", ClaudeCommand.TurnArguments(Turns.Turn(first: true) with { Effort = null }));
+    }
+
+    [Fact]
     public void Each_later_turn_resumes_it()
     {
         Assert.Equal([.. Start, "--resume", Turns.Id], ClaudeCommand.TurnArguments(Turns.Turn(first: false)));
