@@ -498,7 +498,8 @@
 - **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
   `EscalationView`): a header with who put it and its kind, the body, the buttons that answer
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
-  answer and who gave it; or *ended*, greyed, folded to a line and with no buttons, where the
+  answer and who gave it, its head showing the item's question, fork, title or name on one
+   line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
   first. An item answered or ended goes back to its place in time order. A proposal that waits

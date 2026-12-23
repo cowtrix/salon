@@ -1095,7 +1095,7 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget.pending .from { font-size: 0.8rem; }
 .widget.pending .state { align-items: center; display: inline-flex; flex: 1 1 auto; gap: 0.4rem; min-width: 0; }
 .widget.pending .state-line { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget.pending .fold > summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; }
+.widget.pending .fold > summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .widget.pending .fold[open] > summary { margin-bottom: 0.4rem; }
 .widget.pending .fold { display: flex; flex-direction: column; }
 .widget > header .withdraw { font-size: 0.8rem; margin-left: auto; padding: 0.05rem 0.6rem; }

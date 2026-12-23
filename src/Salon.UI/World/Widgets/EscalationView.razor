@@ -10,7 +10,7 @@
     var open = escalation.Open;
     var act = open && escalation.Suggestion is { } suggested ? Acts.OfSuggestion(suggested.Act) : null;
     <PendingItem State="escalation.Pending" Kind="Escalation" From="@escalation.From" Class="@($"escalation {escalation.State.ToString().ToLowerInvariant()}")"
-                 Label="@($"Escalation from {escalation.From}: {escalation.Title}")"
+                 Label="@($"Escalation from {escalation.From}: {escalation.Title}")" Headline="@escalation.Title"
                  BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")">
         <ChildContent>
         <p class="fork">@escalation.Title <span class="tag">@escalation.Plan</span></p>
