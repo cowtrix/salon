@@ -49,7 +49,10 @@ public sealed class OwnerRoom
             Owner.Standing(plan, repository, checkout, branch, document, Owner.Tools),
             config?.CompressAt,
             Aside: _board.Told,
-            Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening());
+            Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening())
+        {
+            Effort = config is null ? null : ModelSelection.ConversationModel(config, "owner")?.Effort,
+        };
     }
 
     private readonly RoomBoard _board;

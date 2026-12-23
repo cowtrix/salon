@@ -273,6 +273,8 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             {
                 Provider = provider,
                 Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels[level]),
+                Efforts = used.Select(level => (level, effort: (levels.TryGetValue(level, out var chosen) ? Bare(chosen) : ModelSelection.Find(config, level))?.Effort))
+                    .Where(e => e.effort is not null).ToDictionary(e => e.level, e => e.effort!),
                 Weights = config,
                 CasesFolder = world.CasesFolder,
                 Commit = commit,
@@ -294,6 +296,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 Now = () => world.Now().ToUniversalTime(),
                 Provider = provider,
                 Model = model,
+                Effort = choices.Single().Effort,
                 Weights = config,
                 CasesFolder = world.CasesFolder,
                 Commit = commit,

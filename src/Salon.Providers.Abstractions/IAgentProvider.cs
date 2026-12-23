@@ -56,6 +56,9 @@ public sealed record StepRequest
     public required string Role { get; init; }
     public required string Prompt { get; init; }
     public required string Model { get; init; }
+
+    /// <summary>One of the neutral efforts, or null for the provider's default.</summary>
+    public string? Effort { get; init; }
     public AgentStepKind Kind { get; init; }
     public required string WorkingDirectory { get; init; }
 
@@ -102,6 +105,9 @@ public sealed record TurnRequest
 
     public required string Message { get; init; }
     public required string Model { get; init; }
+
+    /// <summary>One of the neutral efforts, or null for the provider's default.</summary>
+    public string? Effort { get; init; }
 
     /// <summary>Where the agent may read.</summary>
     public required string WorkingDirectory { get; init; }

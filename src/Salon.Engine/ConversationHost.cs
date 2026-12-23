@@ -18,6 +18,9 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
     /// </summary>
     public Func<string?>? Checkout { get; init; }
 
+    /// <summary>One of the neutral efforts, or null for the provider's default.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>What salon supplies with a question about a quoted passage.</summary>
     public Func<QuoteReference, string>? Evidence { get; init; }
 }
@@ -361,6 +364,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
                 First = first,
                 Message = message,
                 Model = settings.Model,
+                Effort = settings.Effort,
                 WorkingDirectory = settings.WorkingDirectory,
                 HomeDirectory = Path.GetFullPath(settings.Directory),
                 CompressAt = settings.CompressAt,

@@ -383,6 +383,7 @@ internal sealed class PreparedProbe : IDisposable
             Role = step.Role,
             Prompt = Text,
             Model = settings.Model,
+            Effort = settings.Effort,
             Kind = kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
             WorkingDirectory = Working,
             ScratchDirectory = Scratch,

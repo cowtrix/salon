@@ -55,7 +55,10 @@ public sealed class DeskRoom
             var told = string.Join("\n\n", new[] { Desk.SizeTold(state.SessionTokens, config?.CompressAt), _board.Told(state) }.Where(t => !string.IsNullOrWhiteSpace(t)));
             return told.Length == 0 ? null : told;
         }
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told);
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told)
+        {
+            Effort = config is null ? null : ModelSelection.ConversationModel(config, "desk")?.Effort,
+        };
     }
 
     private readonly RoomBoard _board;

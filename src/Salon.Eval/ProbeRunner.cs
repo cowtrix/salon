@@ -11,6 +11,9 @@ public sealed record ProbeSettings
     /// <summary>The concrete name of the model.</summary>
     public required string Model { get; init; }
 
+    /// <summary>One of the neutral efforts, or null for the provider's default.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>The configuration whose weights tokens are counted with.</summary>
     public required SalonConfig Weights { get; init; }
 
@@ -166,6 +169,7 @@ public static class Probes
                         First = true,
                         Message = prepared.Text,
                         Model = settings.Model,
+                        Effort = settings.Effort,
                         WorkingDirectory = prepared.Working,
                         HomeDirectory = prepared.Home,
                         Timeout = settings.Timeout,

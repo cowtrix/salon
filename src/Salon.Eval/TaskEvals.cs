@@ -16,6 +16,9 @@ public sealed record TaskSettings
     /// <summary>The concrete name of the model of each role level the tasks' workflows use.</summary>
     public required IReadOnlyDictionary<string, string> Models { get; init; }
 
+    /// <summary>The effort of each level in <see cref="Models"/> that has one. A level not here runs at the provider's default.</summary>
+    public IReadOnlyDictionary<string, string> Efforts { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The configuration whose weights tokens are counted with.</summary>
     public required SalonConfig Weights { get; init; }
 
@@ -234,6 +237,10 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
                 ["id"] = model,
                 ["weight"] = settings.Weights.WeightOf(model),
             };
+            if (settings.Efforts.GetValueOrDefault(level) is { } effort)
+            {
+                models[level]!["effort"] = effort;
+            }
         }
 
         json.Remove("providers");
