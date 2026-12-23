@@ -316,7 +316,10 @@ public sealed record StepExplanation
             unknown.Add(new(Fact.SpecialistAuthority, $"No record keeps what the Specialist {specialist} was allowed when the step ran."));
         }
 
-        if (started is { Plan: not null, Territory: null })
+        // A continue records the territory it took; the attempt ran under the last one taken before its latest start.
+        var lastStart = (record as AttemptRecord)?.Starts.LastOrDefault()?.Seq ?? long.MaxValue;
+        var taken = task.Events.OfType<TerritoryTaken>().LastOrDefault(e => e.Seq < lastStart);
+        if (taken is null && started is { Plan: not null, Territory: null })
         {
             unknown.Add(new(Fact.PlanTerritory, "The task's start names its plan and records no territory."));
         }
@@ -347,9 +350,10 @@ public sealed record StepExplanation
             held,
             saved,
             started?.Plan,
-            started?.Territory,
+            taken?.Territory ?? started?.Territory,
             started?.Specialist,
-            started is null ? null : new(LogFile, nameof(TaskStarted), started.Seq),
+            taken is not null ? new(LogFile, nameof(TerritoryTaken), taken.Seq)
+                : started is null ? null : new(LogFile, nameof(TaskStarted), started.Seq),
             grants);
 
         Workflow Holding(IReadOnlyList<StepRight> rights) => new() { Id = "", Steps = [step with { Rights = rights }] };

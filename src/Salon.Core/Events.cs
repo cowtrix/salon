@@ -60,6 +60,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
 [JsonDerivedType(typeof(TaskPaused), "taskPaused")]
 [JsonDerivedType(typeof(TaskResumed), "taskResumed")]
+[JsonDerivedType(typeof(TerritoryTaken), "territoryTaken")]
 [JsonDerivedType(typeof(DriverDied), "driverDied")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
@@ -831,6 +832,17 @@ public sealed record TaskPaused : TaskEvent
     /// <summary>An abort stopped it, in the middle of whatever it was doing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Aborted { get; init; }
+}
+
+/// <summary>
+/// A continued task of a plan takes the territory the plan holds now, in place of the one it ran under. It is
+/// recorded only where the two differ. It is not marked passable: a build that skipped it would enforce the wrong
+/// permissions without saying so, so a build that does not know it must refuse the log.
+/// </summary>
+public sealed record TerritoryTaken : TaskEvent
+{
+    public required IReadOnlyList<string> Territory { get; init; }
+    public required IReadOnlyList<string> Previous { get; init; }
 }
 
 /// <summary>A paused task that nothing holds any longer is driven on.</summary>
