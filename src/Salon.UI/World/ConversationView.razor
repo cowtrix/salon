@@ -287,6 +287,12 @@
             parameters["CanAnswer"] = mayWrite;
         }
 
+        // A proposal that waits or is held keeps its two buttons in its header.
+        if (item.Widget is ProposalWidget { State: ProposalState.Waiting or ProposalState.Held })
+        {
+            parameters["CanAnswer"] = mayWrite;
+        }
+
         return parameters;
     }
 

@@ -100,8 +100,10 @@ page.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
-  answer in words is a reply in the item's thread. A Desk's draft is the exception: its
-  text is edited in the item, Enter there makes a new line, and nothing is a reply.
+  answer in words is a reply in the item's thread. A Desk's draft is an exception: its
+  text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
+  a proposal that waits or is held: on a page that may write, it keeps "Start now" and
+  "Drop wait" in its header, outside the fold, in one row that wraps.
 - The closed bar always shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.

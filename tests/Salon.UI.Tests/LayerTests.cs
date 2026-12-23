@@ -215,6 +215,48 @@ public partial class LayerTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Text_on_a_filled_state_colour_can_be_read(bool dark)
+    {
+        var (root, _) = Scheme(dark);
+        Assert.Equal("var(--on-state)", Declared(Body(".count.waiting-on-you"), "color"));
+
+        var contrast = Contrast(Luminance(Declared(root, "--on-state")), Luminance(Declared(root, "--awaiting")));
+        Assert.True(contrast >= 4.5, $"--on-state on --awaiting: {contrast:0.00}");
+    }
+
+    [Fact]
+    public void The_initial_on_a_repository_icon_can_be_read_on_every_hue_it_can_be_given()
+    {
+        var style = Regex.Match(Sources.Component("RepositoryBadge.razor"), @"hsl\(@Hue (\d+)% (\d+)%\)");
+        Assert.True(style.Success);
+        var saturation = double.Parse(style.Groups[1].Value, CultureInfo.InvariantCulture) / 100;
+        var lightness = double.Parse(style.Groups[2].Value, CultureInfo.InvariantCulture) / 100;
+        var ink = Declared(Body(".repo-icon"), "color");
+        Assert.Matches(HexPattern(), ink);
+
+        for (var hue = 0; hue < 360; hue++)
+        {
+            var contrast = Contrast(Luminance(ink), Luminance(HslToHex(hue, saturation, lightness)));
+            Assert.True(contrast >= 4.5, $"hue {hue}: {contrast:0.00}");
+        }
+    }
+
+    private static string HslToHex(int hue, double saturation, double lightness)
+    {
+        var chroma = (1 - Math.Abs((2 * lightness) - 1)) * saturation;
+        double Channel(int offset)
+        {
+            var k = (offset + (hue / 30.0)) % 12;
+            var value = lightness - (chroma / 2 * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1)));
+            return Math.Round(value * 255);
+        }
+
+        return $"#{(int)Channel(0):x2}{(int)Channel(8):x2}{(int)Channel(4):x2}";
+    }
+
     [Fact]
     public void The_body_paints_layer_zero()
     {

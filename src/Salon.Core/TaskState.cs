@@ -339,6 +339,7 @@ public sealed record TaskState
     {
         var next = e switch
         {
+            TerritoryTaken x => this with { Territory = x.Territory },
             TaskStarted x => this with
             {
                 TaskId = x.TaskId,

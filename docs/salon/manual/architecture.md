@@ -141,7 +141,8 @@ The server's page feed keeps what lists show of every task, and no more of a fin
 that is merged, given up or declined, and that no process drives, holds no events, no transcript
 and no check output; its figures, `LatestTests` and queued-call flag stay. A refresh whose log
 stamp has not moved does not open its log. Opening such a task reads its log again, and the feed
-keeps the last four so read until their logs move or `salon.json` changes. A log that moves, as
+keeps the last four so read until their logs move or `salon.json` changes. Opening such a task
+does not wait for a refresh in progress. A log that moves, as
 after a retry, is read whole and followed like any other. A change of `salon.json` reads each
 finished task's log in turn, one at a time, to count its figures again. A plan that needs such a
 task's log reads it itself.
@@ -251,6 +252,7 @@ present and unreadable is refused.
 | `workflow.json` | the workflow's id and whether it was assembled; the step's kind, place, inputs, judged steps, checks and gate; its library step, role text, models, write scope, named territories and extra rights |
 | `task.json` | the task's address, and the provider to ask about today |
 | `TaskStarted` | the task's plan, the plan's territory and the Specialist that delegated it |
+| `TerritoryTaken` | the plan's territory that a continue ran under, and the one before; an attempt ran under the last one taken before its start, else the start's |
 | `StepStarted` | an attempt's start: the commit it began from, the model requested, the provider where the step is assigned one, the role and texts marks and the build |
 | `RightsGranted` | the rights the start was granted beyond the baseline |
 | `ToolCallStarted`, `ToolCallFinished` | a call by the tool's name, how it ended and its exit code. The finish names its start's sequence |

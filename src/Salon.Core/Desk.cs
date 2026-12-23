@@ -101,9 +101,13 @@ public sealed record ProposalClaimed : TaskEvent
     /// <summary>The task did not start, and the proposal waits on the person again.</summary>
     public bool Released { get; init; }
 
-    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process.</summary>
+    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process, and in a claim whose claimer gave it up while the child process runs.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
+
+    /// <summary>The process started for the task, and when it started; null until it is. A claim that names a child is left, though its claimer has ended, while the child runs.</summary>
+    public int? ChildProcess { get; init; }
+    public DateTimeOffset? ChildStarted { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
@@ -214,8 +218,14 @@ public sealed record DraftClaimed : TaskEvent
 
     /// <summary>The words being sent, so that a send cut off after the target took them is recorded with them.</summary>
     public string Text { get; init; } = "";
+
+    /// <summary>The claimer's process; zero marks a claim its claimer gave up while the act's process runs, which no process holds.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
+
+    /// <summary>The process started for the act, which writes the draft's id in the target's log, and when it started; null until it is. A claim that names a child is left, though its claimer has ended, while the child runs.</summary>
+    public int? ChildProcess { get; init; }
+    public DateTimeOffset? ChildStarted { get; init; }
 }
 
 /// <summary>A send of a draft was refused, or found to have sent nothing, so the draft is open again.</summary>
