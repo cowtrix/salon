@@ -416,8 +416,8 @@ public static partial class Plans
 
     /// <summary>
     /// What steps are refused for that list a file another step lists, with neither coming after the other. Only the
-    /// later step is refused, and never one of an approved plan that is not <paramref name="held"/>, one ticked or one
-    /// with a <c>Same file:</c> item.
+    /// later step is refused, or the earlier one where only that is in <paramref name="held"/> or in an unapproved plan.
+    /// A step of an approved plan that is not held is never refused, nor is one ticked or one with a <c>Same file:</c> item.
     /// </summary>
     private static void CheckSharedFiles(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems, IReadOnlySet<StepAddress> held)
     {
@@ -445,7 +445,7 @@ public static partial class Plans
             foreach (var earlier in listed.Where(e => e.Plan.Address == later.Plan.Address ? e.Index < later.Index : Before(e.Plan.Address, later.Plan.Address)))
             {
                 var other = new StepAddress(earlier.Plan.Address, earlier.Step.Letter);
-                if (!laterChecked && !held.Contains(other))
+                if (!laterChecked && (!held.Contains(other) || earlier.Step.SameFile is not null))
                 {
                     continue;
                 }

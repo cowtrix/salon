@@ -577,6 +577,14 @@ public class PlanCheckTests
     }
 
     [Fact]
+    public void A_rewritten_earlier_step_with_a_same_file_item_is_not_refused_for_sharing()
+    {
+        const string was = "- [ ] [[a]] One.\n  - Files: src/y.cs\n- [ ] [[b]] Two.\n  - Files: src/x.cs\n- [ ] [[g]] {after a, b; gate} Land.\n";
+
+        Assert.Empty(Added(was, was.Replace("  - Files: src/y.cs\n", "  - Files: src/x.cs\n  - Same file: the two edit different methods\n")));
+    }
+
+    [Fact]
     public void A_change_to_an_approved_plan_holds_the_steps_it_adds_to_the_rule_on_unwritten_waits()
     {
         const string was = "- [ ] [[a]] One.\n- [ ] [[g]] {after a; gate} Land.\n";
