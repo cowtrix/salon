@@ -89,7 +89,7 @@ public sealed class PlaneStopTests(ScriptFixture scripts)
                 "element.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, clientX: 255, clientY: 155, bubbles: true, cancelable: true })); plane.stop(element)");
 
             await tab.AssertNothingMoreToldAsync();
-            Assert.Equal("""{"x":300,"y":200,"zoom":1}""", await tab.TextAsync("sessionStorage.getItem('trial-view')"));
+            Assert.Equal("""{"x":300,"y":200,"zoom":1,"scene":""}""", await tab.TextAsync("sessionStorage.getItem('trial-view')"));
         },
         reducedMotion: true);
 

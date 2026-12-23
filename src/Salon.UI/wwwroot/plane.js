@@ -22,6 +22,8 @@ export function start(element, page, options) {
         maxZoom: options.maxZoom,
         grid: options.grid > 0 ? options.grid : 100,
         key: options.key,
+        // The scene the view is of: the name of the scope drawn, empty at the top. Kept with the view.
+        scene: options.scene ?? '',
         x: 0, y: 0, zoom: 1,
         // The box the view was last fitted to, until the user pans or zooms; a change of size fits it again.
         fitted: null,
@@ -60,9 +62,9 @@ export function start(element, page, options) {
         const { clientWidth: w, clientHeight: h } = element;
         const view = { x: state.x, y: state.y, width: w / state.zoom, height: h / state.zoom, zoom: state.zoom };
         try {
-            sessionStorage.setItem(state.key, JSON.stringify({ x: state.x, y: state.y, zoom: state.zoom }));
+            sessionStorage.setItem(state.key, JSON.stringify({ x: state.x, y: state.y, zoom: state.zoom, scene: state.scene }));
             if (state.fitted) {
-                sessionStorage.setItem(fittedKey, JSON.stringify(state.fitted));
+                sessionStorage.setItem(fittedKey, JSON.stringify({ ...state.fitted, scene: state.scene }));
             } else {
                 sessionStorage.removeItem(fittedKey);
             }
@@ -163,7 +165,7 @@ export function start(element, page, options) {
     // The new scene is put with that box where the old one was on the screen, and the view glides from there.
     // This runs before the new scene is painted.
     const pass = () => {
-        const [number, bounds, to, was, now] = (group.dataset.passage ?? '').split('|');
+        const [number, bounds, to, was, now, scene] = (group.dataset.passage ?? '').split('|');
         if (!to || Number(number) === state.passage) {
             return;
         }
@@ -172,6 +174,7 @@ export function start(element, page, options) {
             return { x, y, width, height };
         };
         state.passage = Number(number);
+        state.scene = scene ?? '';
         state.bounds = box(bounds);
         halt();
         clearTimeout(state.settle);
@@ -363,6 +366,14 @@ export function start(element, page, options) {
         kept = null;
     }
 
+    // A view or box kept for another scene, or by a build that named none, is of another picture.
+    if (kept?.scene !== state.scene) {
+        kept = null;
+    }
+    if (fitted?.scene !== state.scene) {
+        fitted = null;
+    }
+
     if (sized()) {
         state.size = { w: element.clientWidth, h: element.clientHeight };
     }
@@ -370,7 +381,7 @@ export function start(element, page, options) {
     if (options.show) {
         state.fit(options.show);
     } else if (fitted) {
-        state.fit(fitted);
+        state.fit({ x: fitted.x, y: fitted.y, width: fitted.width, height: fitted.height });
     } else if (kept && Number.isFinite(kept.x) && Number.isFinite(kept.y) && Number.isFinite(kept.zoom)) {
         set(kept.x, kept.y, kept.zoom);
     } else {

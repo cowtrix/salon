@@ -367,7 +367,7 @@ public abstract class PlaneContext : BunitContext
         }
 
         var parts = written.Split('|');
-        Assert.Equal(5, parts.Length);
+        Assert.Equal(6, parts.Length);
         return new Passed(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), Read(parts[1]), Read(parts[2]), Read(parts[3]), Read(parts[4]));
 
         static Box? Read(string text)

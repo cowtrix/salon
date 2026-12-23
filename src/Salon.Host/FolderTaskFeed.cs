@@ -186,13 +186,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             try
             {
-                RepositoryTasks? tasks;
-                lock (_gate)
-                {
-                    tasks = _watched.GetValueOrDefault(repository)?.Tasks;
-                }
-
-                return tasks?.ReadWhole(taskId);
+                return _snapshot.RepositoryTasksOf?.GetValueOrDefault(repository)?.ReadWhole(taskId);
             }
             catch (Exception e)
             {
@@ -405,7 +399,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
                     _problem,
                     [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
-                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive));
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive),
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!));
             }
         }
 
@@ -511,7 +506,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         IReadOnlyDictionary<(string Repository, string TaskId), TaskView> ById,
         string? Problem,
         IReadOnlyList<RepositoryPlan>? PlansOf = null,
-        IReadOnlyDictionary<string, TaskArchive>? Archives = null);
+        IReadOnlyDictionary<string, TaskArchive>? Archives = null,
+        IReadOnlyDictionary<string, RepositoryTasks>? RepositoryTasksOf = null);
 
     /// <summary>
     /// How the checkout's branch files stand, so that a branch made, moved or deleted by git, or a checkout changed,

@@ -8,7 +8,7 @@
 <div class="plan-doing @(Doing?.Kind.ToString().ToLowerInvariant() ?? "waiting")" role="status">
     @if (Doing is { } doing)
     {
-        <svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@Sign(doing.Kind)" /></svg>
+        <svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@Sign(doing)" /></svg>
         <strong class="plan-doing-state">@(doing.State ?? doing.What)</strong>
     }
     else
@@ -77,11 +77,11 @@
         .OfType<string>()
         .Select(part => part.TrimEnd('.') + "."));
 
-    private static string Sign(PlanDoingKind kind) => kind switch
+    private static string Sign(PlanDoing doing) => doing.Kind switch
     {
-        PlanDoingKind.Checking => "M1 -1 A2.5 2.5 0 1 0 -4 -1 A2.5 2.5 0 1 0 1 -1 M0.5 1 L3.5 4",
+        PlanDoingKind.Checking => PlanDoingSigns.Checking,
         PlanDoingKind.Waiting => "M-3 0 H3",
-        _ => "M-2 -3 V3 M2 -3 V3",
+        _ => PlanDoingSigns.Stopped(doing.OwnerMends),
     };
 
     protected override void OnInitialized() =>
