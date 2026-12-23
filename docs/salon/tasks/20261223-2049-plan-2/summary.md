@@ -4,11 +4,11 @@ address: SAL-TK-740
 workflow: plan
 stopped: gate
 started: 2026-12-23T09:49:32Z
-ended: 2026-12-23T10:30:23Z
+ended: 2026-12-23T10:40:13Z
 branch: sal/tk-740
 base: 90f1831d08346ff1e3c6e62242630968bc5c12a2
-tokens: 470921
-by-model: claude-opus-5-5=120983, claude-sonnet-5-5=228955
+tokens: 572335
+by-model: claude-opus-5-5=154048, claude-sonnet-5-5=264239
 budget: 0
 ---
 
@@ -52,10 +52,13 @@ budget: 0
 | plan | 5 | claude-sonnet-5-5 | passed: Finished: I've fixed both review findings in plan `SAL-PL-73`. I couldn't run `salon plan check`, so the revised plan is unchecked.  **Fixes this attempt** - **Step f's size:** `SAL-PL-73f` is now marked `{after c; large}`. I did not split it. - **Step f's page change:** it now names the view, `src/Salon.UI/World/Widgets/ProposalView.razor`. The view is the proposal item in the Desk's conversation in the command bar.   - It cites `docs/salon/styles/layout.md`, "Where each thing is read and answered", and keeps that rule: nothing is drawn in the right-hand column.   - The view already prints `@choice.Provider / @choice.Id ×@choice.Weight` from each step's `Assignment` in two places, at about lines 24 and 54. The effort therefore arrives through `ModelChoice.Effort`, which `SAL-PL-73a` defines, and the step only adds the draw.   - `ProposalWidget` in `src/Salon.UI/IWorldFeed.cs` carries the workflows, and `DeskFeed.Widget` in `src/Salon.Host/DeskFeed.cs` fills it.   - A test catches a proposal whose `stepModels` sets `high` but shows no effort. I haven't confirmed that `tests/Salon.UI.Tests` has a `ProposalWidget` test to copy, so step f must find one.  **What the plan says** - **Where effort is set (Choice 38, option b):** on a model entry, and a task's `stepModels` value may override it as `name:effort`. Roles take the effort of the model they name. The order is `stepModels`, then the model entry, then the provider's default (no flag). The values are `low`, `medium`, `high`, `max`. - **Unsupported effort (Choice 39, option a):** salon refuses an effort the provider can't take, before anything is recorded or spent. - **Weight (Choice 40, option a):** effort does not change a model's weight. - **Steps:**   - **a:** Core reads effort.   - **b:** registrations declare which efforts they take, and an unsupported one is refused.   - **c:** effort goes into `StepRequest` and `TurnRequest`, including eval requests.   - **d:** Claude Code command.   - **e:** Codex command.   - **f:** effort is recorded per attempt, explained, and shown in the proposal.   - **g:** the gate.   - **h:** a live trial that spends tokens.  **Not verified** - **CLI spellings:** I could not run `claude` or `codex`. The plan expects `--effort` for Claude Code and `-c model_reasoning_effort=…` for Codex, and Codex may spell `max` as `xhigh`. Steps d and e must confirm each spelling from the tool's help, and an adapter lists a value only once confirmed. Step h is the only live check. - **`Bind` refusal:** `Bind` compares `ModelChoice` values, so a changed effort trips its "model or weight changed" refusal. This is intended, and I flagged it in the plan note.  No wait on another plan is needed. `SAL-CN-18` was requested but is not used. | 34121 | 2ffd1b80 |
 | check | 4 | driver | passed: checks passed | 0 |  |
 | review | 3 | claude-opus-5-5 | passed: - follow-up: Step f's test pointer could also name DeskTests   `SAL-PL-73f` says to copy a `ProposalWidget` test of `tests/Salon.UI.Tests`. That works: `tests/Salon.UI.Tests/ChatStateTests.cs:336` renders `ProposalView` from a `ProposalWidget`. But the feed side, which `DeskFeed.Widget` (`src/Salon.Host/DeskFeed.cs:946`) fills, is tested in `tests/Salon.Host.Tests/DeskTests.cs` (about line 1359). A test that a proposal whose `stepModels` sets `high` carries the effort fits there better. This does not block the plan. | 61452 |  |
+| plan | 6 | claude-sonnet-5-5 | passed: Mending plan `SAL-PL-73` to follow the 2026-12-23 note. That work is done, but I haven't run `salon plan check` on the result because I have no shell.  **What changed this attempt (only what the note asked)** - **Values:** the neutral efforts are now `low`, `medium`, `high`, `xhigh`, `max`. The plan records `xhigh` as added at your word, and the Choice 38 entry still says `low, medium, high, max`. - **Steps `SAL-PL-73d` and `SAL-PL-73e`:** each carries the full five-value list as given.   - **Claude Code, `SAL-PL-73d`:** its source is `claude --help` of 2.1.357, run on 2026-12-23. A level is passed as `--effort <level>`.   - **Codex, `SAL-PL-73e`:** its source is the reasoning levels in `models_cache.json`. `ultra` and `persistent` stay out. A level is passed as `-c model_reasoning_effort=<level>`, by the same name.   - **Both steps:** neither is told to run `--help`, since a step's agent has no shell. Neither falls back to listing no values. - **Open:** it now holds only the unconfirmed Codex key. - **Step `SAL-PL-73h`:** it stays the live check, of the Codex key above all. - **Plan note:** I updated the note for the plan's owner to match.  **What stands unchanged** - **Where effort is set (Choice 38, option b):** on a model entry, and a task's `stepModels` value may override it as `name:effort`. Roles take the effort of the model they name. The order is `stepModels`, then the model entry, then the provider's default. - **Unsupported effort (Choice 39, option a):** salon refuses an effort the provider can't take, before anything is recorded or spent. - **Weight (Choice 40, option a):** effort does not change a model's weight. - **Steps:** a to f build it. g is the gate, and h is the human live trial that spends tokens. - **Step f's size:** it is still marked `large`. - **Step f's page change:** it still names `ProposalView.razor`, in the command bar. - **`SAL-CN-18`:** it is not used. - **Other plans:** no wait on another plan is needed.  **Not verified** - Codex was never run, so `model_reasoning_effort` is unconfirmed. Only `SAL-PL-73h` can show it. - Step f must find a `ProposalWidget` test in `tests/Salon.UI.Tests` to copy. I didn't confirm one exists. | 35284 | f1617609 |
+| check | 5 | driver | passed: checks passed | 0 |  |
+| review | 4 | claude-opus-5-5 | passed: - follow-up: Step f's test pointer could also name DeskTests   Carried over from the last review, which did not block the plan. Step f is unchanged this attempt. `SAL-PL-73f` points to a `ProposalWidget` test in `tests/Salon.UI.Tests` to copy. One exists: `ChatStateTests.cs:336` renders `ProposalView`. But `DeskFeed.Widget` (`src/Salon.Host/DeskFeed.cs`) fills the feed side, and its tests are in `tests/Salon.Host.Tests/DeskTests.cs`. That file is a better home for a test that a proposal whose `stepModels` sets `high` carries the effort. - unverified: Codex key model_reasoning_effort is still unconfirmed   The plan says plainly that Codex was not run and that the key comes from the person's lookup. It leaves the live check to `SAL-PL-73h`, as the 2026-12-23 note asks. I could not confirm the key either, because I have no shell. | 66130 |  |
 
 ## Texts that judged
 
-- review attempt 3: role `645E25950B6D92F7`, templates `8A8419E08A0AEE09`
+- review attempt 4: role `645E25950B6D92F7`, templates `8A8419E08A0AEE09`
 
 ## Checks
 
@@ -63,6 +66,7 @@ budget: 0
 - check attempt 2: `plans` exited 0
 - check attempt 3: `plans` exited 0
 - check attempt 4: `plans` exited 0
+- check attempt 5: `plans` exited 0
 
 ## Tool calls
 
@@ -74,6 +78,8 @@ budget: 0
 - review attempt 2: `read_file` 2, `search_files` 4
 - plan attempt 5: `read_file` 4, `search_files` 3, `plan_note` 1
 - review attempt 3: `read_file` 4, `search_files` 6
+- plan attempt 6: `list_files` 1, `read_file` 1, `plan_note` 1
+- review attempt 4: `read_file` 1
 
 ## Loops
 
@@ -81,14 +87,19 @@ budget: 0
 - review back to plan, iteration 1
 - review back to plan, iteration 2
 
+## What the human did
+
+- at gate approve, sent the work back to plan: The design stands. Mend what the adapters accept, which was looked up on this machine on 2026-12-23. Claude Code 2.1.357, claude --help: '--effort <level>  Effort level for the current session (low, medium, high, xhigh, max)'. Codex: its models_cache.json lists low, medium, high, xhigh and max as supported reasoning levels of every model in it; some also list ultra or persistent, which stay out. Codex itself was not run, and the key model_reasoning_effort is not confirmed. So: (1) the neutral values are low, medium, high, xhigh, max; xhigh is added at the person's word. (2) SAL-PL-73d and SAL-PL-73e carry these lists as given, with where they came from. A step's agent has no shell and cannot run --help, so neither step is told to, and neither falls back to listing no values. (3) Each says that a level is passed by the same name. (4) SAL-PL-73h stays the live check, of the Codex key above all. Change nothing else.
+
 ## Friction
 
-- waited: 23 min in all to start or for the machine's resources
+- waited: 25 min in all to start or for the machine's resources
 - refused: plan attempt 1: `search_files` refused once: "Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include."
 - refused: plan attempt 2: `read_file` refused 2 times: "Choose part (optionally whole), line with lines, or after or offset with count."
 - refused: plan attempt 3: `search_files` refused once: "Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include."
-- went round: attempts reached by loops, send-backs and retries: `plan` 4, `check` 4; 34121 weighted tokens
+- went round: attempts reached by loops, send-backs and retries: `plan` 5, `check` 5, `review` 4; 135535 weighted tokens
 - review finding: review attempt 3: passed with findings: "- follow-up: Step f's test pointer could also name DeskTests   `SAL-PL-73f` says to copy a `ProposalWidget` test of `tests/Salon.UI.Tests`. That works: `tests/Salon.UI.Tests/ChatStateTests.cs:336` renders `ProposalView` from a `ProposalWidget`. But the feed side, which `DeskFeed.Widget` (`src/Salon.Host/DeskFeed.cs:946`) fills, is tested in `tests/Salon.Host.Tests/DeskTests.cs` (about line 1359). A test that a proposal whose `stepModels` sets `high` carries the effort fits there better. This does not block the plan."
+- review finding: review attempt 4: passed with findings: "- follow-up: Step f's test pointer could also name DeskTests   Carried over from the last review, which did not block the plan. Step f is unchanged this attempt. `SAL-PL-73f` points to a `ProposalWidget` test in `tests/Salon.UI.Tests` to copy. One exists: `ChatStateTests.cs:336` renders `ProposalView`. But `DeskFeed.Widget` (`src/Salon.Host/DeskFeed.cs`) fills the feed side, and its tests are in `tests/Salon.Host.Tests/DeskTests.cs`. That file is a better home for a test that a proposal whose `stepModels` sets `high` carries the effort. - unverified: Codex key model_reasoning_effort is still unconfirmed   The plan says plainly that Codex was not run and that the key comes from the person's lookup. It leaves the live check to `SAL-PL-73h`, as the 2026-12-23 note asks. I could not confirm the key either, because I have no shell."
 
 ## Files reported changed
 
