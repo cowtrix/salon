@@ -23,7 +23,11 @@ The registration declares:
   in every run, whichever provider the run uses;
 - the **model-id prefixes** it claims, and whether it **takes any model id**;
 - the neutral **efforts** it takes, from `low`, `medium`, `high`, `xhigh` and `max`. The fake
-  provider takes all five; Claude Code and Codex list none until their adapters map them;
+  provider and Claude Code take all five; Codex lists none until its adapter maps them. Claude
+  Code takes `--effort <level>` with the same five names, from `claude --help` of Claude Code
+  2.1.357 (23 December 2026): "--effort <level>  Effort level for the current session (low,
+  medium, high, xhigh, max)". A level is passed by its own name, straight after `--model`, in a
+  step's command and a conversation's alike. No flag is passed where no effort is set;
 - its **factory**, which makes the provider from the values given for its options.
 
 Salon refuses, before any command runs, a list in which two adapters declare the same option or

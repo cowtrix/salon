@@ -381,6 +381,23 @@ public class CommandTests
             ClaudeCommand.Arguments(Requests.Author() with { CompressAt = compressAt }));
     }
 
+    [Theory]
+    [InlineData("high")]
+    [InlineData("xhigh")]
+    public void An_effort_is_passed_by_its_name_straight_after_the_model(string effort)
+    {
+        var arguments = ClaudeCommand.Arguments(Requests.Author() with { Effort = effort });
+
+        Assert.Equal(["--model", "model-a", "--effort", effort], arguments.Skip(arguments.ToList().IndexOf("--model")).Take(4));
+        Assert.Equal([.. Common.Take(6), "--effort", effort, .. Common.Skip(6), .. Tail], arguments);
+    }
+
+    [Fact]
+    public void No_effort_flag_is_passed_where_no_effort_is_set()
+    {
+        Assert.DoesNotContain("--effort", ClaudeCommand.Arguments(Requests.Author() with { Effort = null }));
+    }
+
     [Fact]
     public void A_key_for_the_api_is_kept_from_claude_code_unless_salon_is_told_to_use_it()
     {
