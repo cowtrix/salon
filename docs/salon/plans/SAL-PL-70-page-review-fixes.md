@@ -6,7 +6,7 @@ Request (2026-12-23): "Can we do a visual UX review of the current build", and "
 
 Display title: Plane framing and slow finished tasks
 
-Territory: src/Salon.UI/**, src/Salon.Host/FolderTaskFeed.cs, tests/**, docs/salon/manual/page.md, docs/salon/manual/architecture.md, docs/salon/styles/visual.md, docs/salon/plans/SAL-PL-70-page-review-fixes.md
+Territory: src/Salon.UI/**, src/Salon.Host/FolderTaskFeed.cs, src/Salon.Core/PlanDoing.cs, tests/**, docs/salon/manual/page.md, docs/salon/manual/architecture.md, docs/salon/styles/visual.md, docs/salon/plans/SAL-PL-70-page-review-fixes.md
 
 ## What was seen
 
