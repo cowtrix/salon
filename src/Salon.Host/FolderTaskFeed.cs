@@ -514,6 +514,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     {
         private readonly Dictionary<string, Read> _read = [];
 
+        /// <summary>The stamp of each log whose plan is not approved or has no branch or document, which is not opened again until it moves.</summary>
+        private readonly Dictionary<string, (long, DateTime)> _notShown = [];
+
         /// <summary>What the repository answered to <c>ResolveBranch</c>, <c>BranchExists</c> and <c>Head</c>, by call and argument, with when.</summary>
         private readonly Dictionary<string, (object? Answer, long At)> _asked = [];
 
@@ -573,6 +576,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 changed = true;
             }
 
+            foreach (var gone in _notShown.Keys.Except(names).ToList())
+            {
+                _notShown.Remove(gone);
+            }
+
             foreach (var name in names)
             {
                 if (Addresses.Parse(name) is not { Kind: Addresses.Plan } plan)
@@ -591,6 +599,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var before = _read.GetValueOrDefault(name);
                     if (log.Stamp() is not { } found)
                     {
+                        _notShown.Remove(name);
                         changed |= _read.Remove(name);
                         continue;
                     }
@@ -601,13 +610,32 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         _asked.Clear();
                     }
 
-                    var (identity, events) = log.ReadIdentified();
-                    var state = PlanState.Fold(events);
+                    if (_notShown.TryGetValue(name, out var left) && left == stamp)
+                    {
+                        continue;
+                    }
+
+                    string identity;
+                    PlanState state;
+                    if (before is not null && before.Stamp == stamp)
+                    {
+                        (identity, state) = (before.Identity, before.State);
+                    }
+                    else
+                    {
+                        reads.CountPlanLog();
+                        var (fresh, events) = log.ReadIdentified();
+                        (identity, state) = (fresh, PlanState.Fold(events));
+                    }
+
                     if (state is not { Approved: true, Branch: { } branch, Document: { } document })
                     {
+                        _notShown[name] = stamp;
                         changed |= _read.Remove(name);
                         continue;
                     }
+
+                    _notShown.Remove(name);
 
                     var openAt = Stopwatch.GetTimestamp();
                     _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
@@ -691,7 +719,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var differs = before is null || !Same(before.Plan.Plan, view);
                     changed |= differs;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
-                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Unmet = unmet, At = now };
+                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Identity = identity, Unmet = unmet, At = now };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -951,6 +979,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             /// <summary>The plan's state as its log had it when <see cref="Document"/> was read.</summary>
             public required PlanState State { get; init; }
+
+            /// <summary>The identity of the log's bytes as <see cref="State"/> was folded from them.</summary>
+            public required string Identity { get; init; }
 
             public bool Unmet { get; init; }
 
