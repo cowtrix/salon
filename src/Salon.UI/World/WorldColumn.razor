@@ -354,11 +354,6 @@
                     <CommitHistory @key="commitsFold" Commits="commits" Session="Session" Repository="@node.Repository" Open="_unfolded.Contains(commitsFold)" OnToggle="() => Fold(commitsFold)" />
                 }
 
-                @if (commands is not null && folder is { Missing: false })
-                {
-                    <StartTask Commands="commands" Repositories="[folder]" />
-                }
-
                 break;
             case NodeKind.Specialist:
                 @if (World.Specialist(node.Id) is { } specialist)
@@ -499,7 +494,7 @@
     [Parameter]
     public EventCallback OnBack { get; set; }
 
-    private const string AboutDesk = "The repository's agent. It proposes tasks and starts none without approval.";
+    private const string AboutDesk = "Powers: reads the repository, proposes tasks, puts choices to you. Responsibility: repository-level orchestration, project management, holistic design.";
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 

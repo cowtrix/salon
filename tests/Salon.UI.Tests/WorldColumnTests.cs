@@ -338,7 +338,6 @@ public class WorldColumnTests : PlaneContext
         Assert.NotNull(Column(cut).QuerySelector(".column-head .unavailable"));
         Assert.Empty(Column(cut).QuerySelectorAll("form.say, section.conversation, .talk"));
         Assert.Null(Column(cut).QuerySelector("code.address"));
-        Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
     }
 
     [Fact]
@@ -352,7 +351,7 @@ public class WorldColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_desk_shows_what_it_is_doing_a_message_button_and_a_new_task()
+    public async Task A_desk_shows_what_it_is_doing_and_a_message_button_and_no_new_task_though_its_repository_panel_has_one()
     {
         var cut = List("swarm");
         await Select(cut, "demo/@desk");
@@ -361,6 +360,11 @@ public class WorldColumnTests : PlaneContext
         Assert.Equal("Watching one task.", Column(cut).QuerySelector(".doing")!.TextContent);
         Assert.Equal("Message", Column(cut).QuerySelector("button.message")!.TextContent);
         Assert.Empty(Column(cut).QuerySelectorAll("section.conversation, form.say"));
+        Assert.Empty(Column(cut).QuerySelectorAll("button.new-task"));
+        Assert.DoesNotContain(Column(cut).QuerySelectorAll("button"), b => b.TextContent == "New task");
+
+        await Select(cut, "demo");
+
         Assert.NotNull(Column(cut).QuerySelector("button.new-task"));
     }
 
