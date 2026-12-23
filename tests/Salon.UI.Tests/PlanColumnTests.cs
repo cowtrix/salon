@@ -256,6 +256,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
         Assert.Contains("Budget: 7,000 weighted tokens.", cut.Find(".plan-account").TextContent);
         Assert.False(cut.Find(".plan-account").HasAttribute("open"));
+        Assert.Equal("7,000", cut.Find(".plan-account summary .count").TextContent);
 
         Press(cut, Bar, "Approve");
         Answers(cut, "Answered: approve plan TST-PL-1 as written");
@@ -1017,7 +1018,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_long_approval_is_fields_below_the_toolbar_with_territory_and_calculation_folded_and_is_there_on_coming_back()
+    public async Task A_long_approval_is_fields_below_the_toolbar_with_long_territory_folded_and_short_calculation_open_and_is_there_on_coming_back()
     {
         string[] territory = [.. Enumerable.Range(1, 40).Select(n => $"src/Part{n}/**")];
         var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
@@ -1030,15 +1031,31 @@ public class PlanColumnTests : PlaneContext
         Assert.True(moves.FindIndex(e => e.ClassList.Contains("plan-answer")) > moves.FindIndex(e => e.ClassList.Contains("toolbar")));
         Assert.Equal(["Steps", "Budget", "Branch"], cut.FindAll(".plan-answer dt").Select(t => t.TextContent));
         Assert.Equal(["4", "50,000", "tst/pl-1"], cut.FindAll(".plan-answer dd").Select(d => d.TextContent));
-        Assert.All(cut.FindAll(".plan-answer details"), d => Assert.False(d.HasAttribute("open")));
-        Assert.Equal(["Territory", "Budget calculation"], cut.FindAll(".plan-answer summary").Select(s => s.TextContent));
-        Assert.Contains("src/Part40/**", cut.Find(".plan-answer details").TextContent);
+        var details = cut.FindAll(".plan-answer details");
+        Assert.False(details[0].HasAttribute("open"));
+        Assert.Equal("40", details[0].QuerySelector("summary .count")!.TextContent);
+        Assert.True(details[1].HasAttribute("open"));
+        Assert.Equal("2", details[1].QuerySelector("summary .count")!.TextContent);
+        Assert.Contains("src/Part40/**", details[0].TextContent);
         Assert.DoesNotContain("The whole message.", cut.Find(".plan-answer").TextContent);
 
         await Select(cut, Second);
         Assert.Empty(cut.FindAll(".plan-answer"));
         await Select(cut, First);
         Assert.Equal("Approved", cut.Find(".plan-verdict").TextContent);
+    }
+
+    [Fact]
+    public void An_answer_detail_of_five_lines_or_fewer_is_open_and_a_longer_one_is_closed_with_its_count()
+    {
+        var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
+        {
+            Details = [new("Short", ["a", "b"]), new("Five", ["a", "b", "c", "d", "e"]), new("Long", [.. Enumerable.Range(1, 8).Select(n => $"line {n}")])],
+        }));
+
+        var details = cut.FindAll(".plan-answer details");
+        Assert.Equal([true, true, false], details.Select(d => d.HasAttribute("open")));
+        Assert.Equal(["2", "5", "8"], details.Select(d => d.QuerySelector("summary .count")!.TextContent));
     }
 
     [Theory]

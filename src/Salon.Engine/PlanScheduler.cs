@@ -58,6 +58,9 @@ public sealed class PlanScheduler(
 
     internal ICommandRunner? Commands { get; set; }
 
+    /// <summary><see cref="PlanBranches.Kept"/>: how many merges this scheduler's looks have asked git for and kept.</summary>
+    internal int Kept => _branches?.Kept ?? 0;
+
     /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
     public string? DataFolder { get; set; } = dataFolder;
 
@@ -261,6 +264,18 @@ public sealed class PlanScheduler(
             return ([], true, null);
         }
 
+        var document = Plans.Read(plan, state.WithAdded(text));
+        bool Met(After after) => Holds(tip, after) || Holds(from, after);
+
+        // A plan whose last gate has landed, with nothing cut off and no step to start, takes nothing in: asking
+        // whether it is behind makes git merge it with the repository's branch. New steps or a landing cut off end this.
+        if (HumanSteps.HasLanded(document, state) && state.Landing is null && state.Approving is null && state.Squashing is null
+            && state.Conflict is null && state.Mending is null && state.TookInEscalation is null
+            && PlanSchedule.Ready(state, HumanSteps.Ticked(document, state), Met).Count == 0)
+        {
+            return ([], true, null);
+        }
+
         // What the repository's branch holds, the plan's branch holds once it has taken that in.
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
@@ -275,15 +290,12 @@ public sealed class PlanScheduler(
         }
 
         var asked = behind ? state with { TookInEscalation = null, Conflict = null } : state;
-        var document = Plans.Read(plan, state.WithAdded(text));
 
         // A landing's merge cut off before it was recorded left the gate ticked; a branch moved by hand ends the approval.
         if (state.Approving is { } approved && (approved.Commit != tip || document.Find(approved.Gate) is { Ticked: true }))
         {
             return ([], Landed(log, state), null);
         }
-
-        bool Met(After after) => Holds(tip, after) || Holds(from, after);
 
         // Only whether the plan's branch is checked out can change with no branch or log moving.
         (IReadOnlyList<StepToStart>, bool, string?) TakeIn()

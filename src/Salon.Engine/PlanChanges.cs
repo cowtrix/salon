@@ -89,6 +89,7 @@ public sealed class PlanChanges(TimeProvider time)
             // Against the document as it stood, not the approved steps, which hold nothing of what could not be read.
             .. Plans.Brought(stood, checkedPlan).Select(p => p.Message),
             .. Plans.DoesAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
+            .. Plans.TogetherAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), DraftedPlans.Read(repository)),
             .. current.Refusals(plan, plans),
         ];

@@ -229,6 +229,17 @@ public class DoneMessageInConversationTests : PlaneContext
     }
 
     [Fact]
+    public void An_answered_choice_shows_its_fork_in_the_closed_fold_without_opening_it()
+    {
+        var chosen = new ChooseWidget("Desk", Stamp, "Which way?", [new ChoiceOption("a", "Split it", "Two tasks", "Low")], null, "", "", false, ChooseState.Chosen, "a", null);
+        Services.AddSingleton<IWorldFeed>(new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([new ConversationItem("F1", Widget: chosen)])));
+
+        var cut = Render<ConversationView>(p => p.Add(x => x.Id, DeskNode.Id).Add(x => x.Node, DeskNode).Add(x => x.Commands, _commands));
+
+        Assert.Equal("Which way?", cut.Find("article.choose > details.fold:not([open]) > summary").TextContent);
+    }
+
+    [Fact]
     public void A_done_answer_with_no_message_shows_nothing()
     {
         _commands.Reply = new CommandOutcome(true, "", "t");

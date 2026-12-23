@@ -58,7 +58,7 @@
     @if (Log.Length > 0)
     {
         <details class="log">
-            <summary>Log</summary>
+            <summary>Log <span class="count">@Log.TrimEnd('\n').Split('\n').Length</span></summary>
             <pre class="output">@Log</pre>
         </details>
     }
