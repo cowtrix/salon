@@ -124,7 +124,7 @@ public static class ModelSelection
     public static Workflow Bind(Workflow workflow, SalonConfig config, out string? refusal, bool preview = false)
     {
         refusal = null;
-        if (!preview && workflow.StepModels is null && config.RoleModels.Count == 0
+        if (!preview && workflow.StepModels is null && config.RoleModels.Count == 0 && config.SelectedEfforts.Count == 0
             && workflow.Steps.All(s => s.Assignment is null && !s.Model.Contains('/')))
         {
             return workflow;

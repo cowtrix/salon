@@ -3343,8 +3343,7 @@ public sealed class Driver
                     Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
                         board?.Unread(BoardAgent.TaskStep(taskId, step.Id))),
                     Model = model,
-                    // Bind leaves Assignment null where nothing chose a model, so the level's own entry gives the effort.
-                    Effort = step.Assignment is { } assigned ? assigned.Effort : config.SelectedEfforts.GetValueOrDefault(step.SelectedModel),
+                    Effort = step.Assignment?.Effort,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,
                     ScratchDirectory = scratch,

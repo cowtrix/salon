@@ -49,6 +49,27 @@ public class EffortInRequestsTests
     }
 
     [Fact]
+    public async Task A_task_that_is_continued_keeps_the_effort_it_started_with_whatever_salon_json_says_now()
+    {
+        var config = DefaultConfig with
+        {
+            Provider = "fake",
+            Efforts = new Dictionary<string, string> { ["verifier"] = "low" },
+        };
+        using var repo = new SimulatedTestRepo(config with { Checks = DefaultConfig.Checks });
+        var interrupted = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        interrupted.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "review";
+        await Assert.ThrowsAsync<DriverInterruptedException>(
+            () => interrupted.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "task" }));
+        repo.WriteConfig(config with { Checks = DefaultConfig.Checks, Efforts = new Dictionary<string, string> { ["verifier"] = "high" } });
+        var provider = new FakeProvider(Script(Passing));
+
+        await repo.DriverWithChecks(provider).ResumeAsync("task");
+
+        Assert.Equal("low", provider.Requests.Single(r => r.StepId == "review").Effort);
+    }
+
+    [Fact]
     public async Task A_desk_turn_is_given_the_effort_of_the_model_its_role_names()
     {
         var config = SalonJson.ParseConfig("""
