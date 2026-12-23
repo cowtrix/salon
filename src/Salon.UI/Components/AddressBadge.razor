@@ -25,7 +25,7 @@ else
 
     private bool IsSelectedOwn =>
         Session.Selected is { } selected
-        && Session.World.Nodes.Any(n => n.Id == selected && n.Address == Address);
+        && Session.World.Nodes.Any(n => n.Id == selected && n.Repository == Repository && n.Address == Address);
 
     // A part of a step has no node of its own: it is found in its step.
     private string? NodeOf(string address) =>

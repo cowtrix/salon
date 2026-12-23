@@ -137,6 +137,18 @@ a hint and a spoken name, and never stands alone for an act that ends something.
       file name. Never use the first lines of the body as a heading above the same text.
       The closed heading must pass rule 17.
 
+At a landing, write “Accounts” once. Identify each row by step letter and title.
+Show a clip of the first meaningful line below it. Two accounts that start with the
+same words must still be easy to tell apart.
+
+Use the shared `LongText` control. The preview text, gap and trailing Lucide `expand`
+icon form one button with one tab stop. Highlight the whole row on hover and focus.
+Keep the icon visible as the text clips. Give the button a hint and a spoken name
+that identifies the passage. Escape closes the dialog and returns focus to the button.
+Where a label such as “Full account” already opens the text without a preview, keep it.
+
+SAL-PL-46 covers the clickable preview and its use at landings.
+
 ## Shortcodes
 
 19. **A shortcode is drawn as the badge** (`AddressBadge`): a `code` in `var(--mono)` on
@@ -150,18 +162,6 @@ a hint and a spoken name, and never stands alone for an act that ends something.
        selects no node.
 
     A note's id is not a shortcode and gets no badge.
-
-At a landing, write “Accounts” once. Identify each row by step letter and title.
-Show a clip of the first meaningful line below it. Two accounts that start with the
-same words must still be easy to tell apart.
-
-Use the shared `LongText` control. The preview text, gap and trailing Lucide `expand`
-icon form one button with one tab stop. Highlight the whole row on hover and focus.
-Keep the icon visible as the text clips. Give the button a hint and a spoken name
-that identifies the passage. Escape closes the dialog and returns focus to the button.
-Where a label such as “Full account” already opens the text without a preview, keep it.
-
-SAL-PL-46 covers the clickable preview and its use at landings.
 
 ## Not yet covered
 
