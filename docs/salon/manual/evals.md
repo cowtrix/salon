@@ -35,7 +35,9 @@ A bare model id has no effort.
 - `tasks` runs a whole task on a small repository and checks what it made with a check the task
   never sees.
 - `reviews` compares reviews with the person's decisions: of the tasks on this machine, how often
-  a change that a review passed was approved, sent back or declined at a gate.
+  a change that a review passed was approved, sent back or declined at a gate. Reviews are
+  counted apart by model and effort; a heading reads `review on gpt-5 at high`, and a review with
+  no effort asked for, or from an older log, has none beside its model.
 
 A turn or an authoring step is scored by the first call of one of salon's tools that does more
 than read, or by the end with none; an author case may also ask whether files were changed. Not
@@ -94,6 +96,7 @@ Desk, and read the passes before taking them for proof. How words match is in
 ## The baseline
 
 `salon eval pin <run>` pins a saved run as the baseline, in `evals/baseline.json`; commit it to
-keep it. A pinned case needs at least 3 answered repeats. Later runs are compared with it, but
+keep it. A pinned case needs at least 3 answered repeats; a refusal names the case, model and
+effort that are short, as `b on gpt-5 at high has 2`. Later runs are compared with it, but
 only where model, provider and effort are the same: a run at `high` has nothing to compare with
 a baseline run at the provider's default.

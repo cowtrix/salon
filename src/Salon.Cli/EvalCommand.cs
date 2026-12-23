@@ -122,7 +122,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         foreach (var tally in read.Tallies)
         {
             var group = tally.Group;
-            Say($"{group.Role} on {Held(group.Model)}, instructions {Held(group.RoleMark)}, templates {Held(group.TextsMark)}:");
+            Say($"{group.Role} on {Held(group.Model)}{Beside(group.Effort)}, instructions {Held(group.RoleMark)}, templates {Held(group.TextsMark)}:");
             Say($"  passed, then approved at a gate: {tally.Approved}");
             Say($"  passed, then sent back or declined at a gate: {tally.Overruled.Count}");
             foreach (var one in tally.Overruled)

@@ -100,6 +100,22 @@ public sealed class EvalCommandTests : IDisposable
         Assert.False(Wrote);
     }
 
+    [Theory]
+    [InlineData("high", "review on model at high, instructions aaa, templates (missing):\n")]
+    [InlineData(null, "review on model, instructions aaa, templates (missing):\n")]
+    public async Task Reviews_name_the_effort_beside_the_model_only_where_one_was_asked_for(string? effort, string heading)
+    {
+        Log("judged",
+            new TaskStarted { TaskId = "judged", WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = "salon/judged", Address = "EXA-TK-1" },
+            new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "1111111111", Model = "model", Effort = effort, RoleMark = "aaa" },
+            new StepFinished { StepId = "review", Attempt = 1, Succeeded = true },
+            new GateDecided { StepId = "approve", Approved = true, By = "someone" });
+
+        Assert.Equal(Program.Ok, await Eval("reviews"));
+
+        Assert.Contains(heading, _out.ToString().ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public async Task Reviews_take_nothing_more()
     {
