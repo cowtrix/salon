@@ -66,11 +66,16 @@ public sealed class PlanCheck
         var current = CurrentPlans.Read(folder, () => opened.Value);
         var plans = current.Documents;
         WriteUnread(current);
-        var together = Plans.CheckTogether(plans);
+        var together = Plans.CheckTogether(plans, drafted: DraftedPlans.Read(opened.Value.MainRootFolder, folder));
         var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).ToList();
         foreach (var problem in problems)
         {
             output.WriteLine($"{problem.Plan}: {problem.Message}");
+        }
+
+        foreach (var note in together.Notes)
+        {
+            output.WriteLine(note);
         }
 
         var tasks = new Lazy<TaskArchive>(() => archives.For(opened.Value.MainRootFolder));

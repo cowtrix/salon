@@ -69,19 +69,32 @@ public sealed class PlanAddressingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("- [ ] [[f2c.]] Not salon's form.\n- [ ] [[b]] {gate} Land.\n", "which is not a step's")]
-    [InlineData("- [ ] [[a]] No gate last.\n", "must be a gate")]
-    [InlineData("- [ ] [[a]] {after TST-PL-9b} Another plan's.\n- [ ] [[b]] {gate} Land.\n", "there is no plan TST-PL-9")]
-    [InlineData("- [x] [[a]] {by TST-TK-1} Built.\n- [ ] [[b]] {by TST-TK-1; gate} Land.\n", "is not ticked")]
-    public void A_document_the_plans_check_would_refuse_is_given_no_address_and_told_why(string text, string said)
+    [InlineData("# Stub\n")]
+    [InlineData("- [ ] [[a]] No gate last.\n")]
+    public void A_draft_the_plans_check_would_refuse_is_given_an_address_and_renamed(string text)
     {
         _repo.Write("docs/salon/plans/ideas_plan.md", text);
-        var output = new StringWriter();
 
-        Assert.Equal(Program.Invalid, TestEngine.PlanCheck(_repo.Root, output, _repo.Source).GiveAddress("docs/salon/plans/ideas_plan.md"));
+        var given = PlanAddressing.Give(_repo.Root, "docs/salon/plans/ideas_plan.md", _repo.Source);
 
-        Assert.Contains(said, output.ToString());
-        Assert.Equal(["ideas_plan.md"], Names());
-        Assert.False(PlanNumberUsed());
+        Assert.Equal("docs/salon/plans/TST-PL-1-ideas.md", given.Document);
+        Assert.Equal(["TST-PL-1-ideas.md"], Names());
+        Assert.True(PlanNumberUsed());
+    }
+
+    [Fact]
+    public void A_step_of_another_plan_may_wait_on_a_drafted_plan_by_its_address_and_a_missing_one_is_still_refused()
+    {
+        _repo.Write("docs/salon/plans/ideas_plan.md", "# Stub\n");
+        // The address stays spent with no document under it, as a draft's does until its document is written.
+        File.Delete(Plans(PlanAddressing.Give(_repo.Root, "docs/salon/plans/ideas_plan.md", _repo.Source).Document!["docs/salon/plans/".Length..]));
+        _repo.Write("docs/salon/plans/TST-PL-2-waits.md", "- [ ] [[a]] {after TST-PL-1a} Waits on the draft.\n- [ ] [[b]] {after TST-PL-3; gate} Land.\n");
+        var said = new StringWriter();
+
+        TestEngine.PlanCheck(_repo.Root, said, _repo.Source).Run();
+
+        Assert.Contains("the plan TST-PL-1 is a draft", said.ToString());
+        Assert.Contains("there is no plan TST-PL-3", said.ToString());
+        Assert.DoesNotContain("there is no plan TST-PL-1", said.ToString());
     }
 }

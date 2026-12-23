@@ -42,7 +42,7 @@ internal static class CheckRuns
                 ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
                 : null;
             // Approval is recorded under the repository's root, which a worktree is not.
-            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed);
+            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed, DraftedPlans.Read(repositoryRoot, folder));
             return (passed ? 0 : 1, output, null);
         }
 

@@ -128,6 +128,23 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         }
     }
 
+    /// <summary>
+    /// The next number of a kind as the file in a main checkout gives it; one where there is no file, or it is of another
+    /// prefix or cannot be read. Nothing is given and nothing is written.
+    /// </summary>
+    public static long NextNumberIn(string mainCheckout, string prefix, string kind)
+    {
+        try
+        {
+            var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(Path.Combine(mainCheckout, RelativePath.Replace('/', Path.DirectorySeparatorChar))), Json);
+            return document is { Next: { } next } && document.Prefix == prefix ? (next.TryGetValue(kind, out var number) ? number : 1) : 1;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return 1;
+        }
+    }
+
     /// <summary>Commits the file where it is to be, and says why where that could not be done.</summary>
     private string? Commit(Address given)
     {

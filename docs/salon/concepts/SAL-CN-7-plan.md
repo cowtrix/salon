@@ -6,7 +6,10 @@ Kind `CN`: a project term with an agreed meaning.
 
 A **plan** with an address is a document of steps that salon carries out by itself once the
 user approves it: on a branch of its own (SAL-CN-9), within the territory and budget it names.
-A plan written without an address, `<feature>_plan.md`, is followed by hand.
+A plan written without an address, `<feature>_plan.md`, is followed by hand. A plan drafted by hand gets its address
+with `salon plan address` before its first step is written, though its document is not whole. A step of another plan
+waits on such a draft by its address, with or without a letter: the plan check passes the wait and says that the plan is a
+draft, and the step is held until the drafted plan's step is done. The plan can be approved at any time.
 
 ## The plan's document
 

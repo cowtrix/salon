@@ -52,6 +52,15 @@ public class PlanScheduleTests
     }
 
     [Fact]
+    public void A_step_that_waits_on_a_drafted_plan_is_not_ready_until_the_wait_is_met()
+    {
+        var text = "- [ ] [[a]] {after TST-PL-9b} Build.\n- [ ] [[b]] {gate} Land.\n";
+
+        Assert.Empty(Ready(Approved(text), text));
+        Assert.Equal(["a"], Ready(Approved(text), text, met: _ => true));
+    }
+
+    [Fact]
     public void A_step_is_ready_when_it_is_unticked_a_tasks_to_do_and_what_it_comes_after_is_ticked()
     {
         Assert.Equal(["b", "d"], Ready(Approved(Text), Text));

@@ -1686,7 +1686,7 @@ public static class PlanRuns
     /// <paramref name="plans"/>, which are every plan of the repository as committed. Each is held by itself to what
     /// <see cref="Plans.Binding"/> holds against it, and all of them to what they are refused for together.
     /// </summary>
-    public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths)
+    public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths, IReadOnlySet<Address>? drafted = null)
     {
         var refusals = new List<string>();
         var named = plans.Where(p => p.Address == plan).ToList();
@@ -1698,7 +1698,7 @@ public static class PlanRuns
         // A plan that waits on one that is refused could never finish.
         var needed = Needed(plan, plans);
         refusals.AddRange(plans.Where(p => needed.Contains(p.Address)).SelectMany(Plans.Binding)
-            .Concat(Plans.CheckTogether(plans).Problems.Where(p => needed.Contains(p.Plan)))
+            .Concat(Plans.CheckTogether(plans, drafted: drafted).Problems.Where(p => needed.Contains(p.Plan)))
             .Select(p => p.Plan == plan ? p.Message : $"{p.Plan}: {p.Message}")
             .Distinct());
         if (named.Count == 1 && !named[0].Steps.Any(s => s.Runs && !s.Ticked))

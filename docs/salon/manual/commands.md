@@ -406,7 +406,7 @@ is done.
 
 ```
 salon plan check                                              reads every plan with an address and says what its steps are refused for
-salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
+salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it, though the plan check would refuse it; a step waits on it by that address
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished or declined plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer

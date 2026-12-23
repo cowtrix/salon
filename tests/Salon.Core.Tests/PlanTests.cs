@@ -691,6 +691,32 @@ public class PlanCheckTests
         Assert.Equal(PlanProblemCode.UnknownTask, Assert.Single(Plans.CheckTogether([one], new HashSet<Address>()).Problems).Code);
     }
 
+    [Theory]
+    [InlineData("SAL-PL-2")]
+    [InlineData("SAL-PL-2c")]
+    public void A_wait_on_a_drafted_plan_passes_with_a_note_that_it_is_a_draft(string after)
+    {
+        var one = Plan($"- [ ] [[a]] {{after {after}}} One.\n- [ ] [[b]] {{gate}} Land.");
+        var drafted = new HashSet<Address> { new("SAL", "PL", 2) };
+
+        var together = Plans.CheckTogether([one], drafted: drafted);
+
+        Assert.Empty(together.Problems);
+        Assert.Contains("a draft", Assert.Single(together.Notes));
+        Assert.Equal(PlanProblemCode.UnknownPlan, Assert.Single(Plans.CheckTogether([one], drafted: new HashSet<Address>()).Problems).Code);
+    }
+
+    [Fact]
+    public void A_wait_on_a_plan_neither_drafted_nor_written_is_still_refused()
+    {
+        var one = Plan("- [ ] [[a]] {after SAL-PL-3} One.\n- [ ] [[b]] {gate} Land.");
+
+        var together = Plans.CheckTogether([one], drafted: new HashSet<Address> { new("SAL", "PL", 2) });
+
+        Assert.Equal(PlanProblemCode.UnknownPlan, Assert.Single(together.Problems).Code);
+        Assert.Empty(together.Notes);
+    }
+
     [Fact]
     public void Two_documents_for_one_plan_are_refused() =>
         Assert.Contains(PlanProblemCode.PlanTwice, Plans.CheckTogether([Plan(Other), Plan(Other)]).Problems.Select(p => p.Code));

@@ -232,7 +232,7 @@ public sealed class PlanApprovals(ISourceControl sourceControl, TimeProvider tim
         var cleaned = territory.Select(t => t.Trim()).ToList();
         List<string> refusals =
         [
-            .. PlanRuns.Refusals(plan, plans, budget, cleaned, Policy.ProtectedPaths(config)),
+            .. PlanRuns.Refusals(plan, plans, budget, cleaned, Policy.ProtectedPaths(config), DraftedPlans.Read(root)),
             .. current.Refusals(plan, plans),
             .. PlanFiles.PathsOf(root, plan).SelectMany(path => AnsweredOpen.Refusals(plan, System.IO.File.ReadAllText(Path.Combine(root, path)), () => archives.For(root))),
         ];
