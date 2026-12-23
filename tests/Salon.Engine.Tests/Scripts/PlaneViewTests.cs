@@ -33,7 +33,7 @@ public sealed class PlaneViewTests(ScriptFixture scripts)
     [InlineData(null)]
     [InlineData("not a view")]
     [InlineData("null")]
-    [InlineData("""{"x":100,"y":50}""")]
+    [InlineData("""{"x":100,"y":50,"scene":""}""")]
     public Task With_nothing_to_show_and_no_view_kept_the_first_view_is_fitted(string? kept) => RunAsync(
         With(First, kept is null ? "" : $"sessionStorage.setItem('trial-view', '{kept}');"),
         async tab => AssertView(await tab.StartedAsync(), 600, 400, 1));
@@ -52,7 +52,7 @@ public sealed class PlaneViewTests(ScriptFixture scripts)
         var told = await tab.NextToldAsync();
 
         AssertView(told, 360, 240, 1);
-        Assert.Equal("""{"x":360,"y":240,"zoom":1}""", await tab.TextAsync("sessionStorage.getItem('trial-view')"));
+        Assert.Equal("""{"x":360,"y":240,"zoom":1,"scene":""}""", await tab.TextAsync("sessionStorage.getItem('trial-view')"));
         Assert.Equal("trial-view", await tab.TextAsync("Object.keys(sessionStorage).join()"));
         Assert.Equal("0", await tab.TextAsync("localStorage.length"));
     });
@@ -88,13 +88,51 @@ public sealed class PlaneViewTests(ScriptFixture scripts)
     // As after a reload, or a look at another page and back, with the sidebar or the column since changed.
     [Fact]
     public Task A_kept_view_that_was_fitted_is_fitted_to_the_size_the_element_now_has() => RunAsync(
-        With(before: Kept(200, 100, 2) + """sessionStorage.setItem('trial-view.fitted', '{"x":200,"y":100,"width":300,"height":200}'); document.querySelector('.plane').style.width = '300px';"""),
+        With(before: Kept(200, 100, 2) + """sessionStorage.setItem('trial-view.fitted', '{"x":200,"y":100,"width":300,"height":200,"scene":""}'); document.querySelector('.plane').style.width = '300px';"""),
         async tab =>
         {
             var told = await tab.StartedAsync();
 
             Assert.Equal((200.0, 0.0, 1.0), (told.X, told.Y, told.Zoom));
         });
+
+    // The view and the box kept in a plan's scene, as after Usage and All tasks, or a reload at the top.
+    private static string KeptFor(string scene) =>
+        Kept(200, 100, 2, scene) + $$"""sessionStorage.setItem('trial-view.fitted', '{"x":200,"y":100,"width":300,"height":200,"scene":"{{scene}}"}');""";
+
+    [Fact]
+    public Task A_view_and_box_kept_for_another_scene_are_not_used_and_the_first_view_is_fitted() => RunAsync(
+        With(First + "scene: '',", KeptFor("plan-a")),
+        async tab => AssertView(await tab.StartedAsync(), 600, 400, 1));
+
+    [Fact]
+    public Task The_scene_the_view_was_kept_in_gets_it_back_as_the_user_left_it() => RunAsync(
+        With(First + "scene: 'plan-a',", Kept(120, 80, 1.5, "plan-a")),
+        async tab => AssertView(await tab.StartedAsync(), 120, 80, 1.5));
+
+    [Fact]
+    public Task The_scene_the_view_was_fitted_in_gets_the_box_fitted_again() => RunAsync(
+        With(First + "scene: 'plan-a',", KeptFor("plan-a")),
+        async tab => AssertView(await tab.StartedAsync(), 200, 100, 2));
+
+    [Fact]
+    public Task A_view_kept_with_no_scene_is_not_used() => RunAsync(
+        With(First, """
+            sessionStorage.setItem('trial-view', '{"x":120,"y":80,"zoom":1.5}');
+            sessionStorage.setItem('trial-view.fitted', '{"x":200,"y":100,"width":300,"height":200}');
+            """),
+        async tab => AssertView(await tab.StartedAsync(), 600, 400, 1));
+
+    [Fact]
+    public Task After_a_passage_the_view_is_kept_under_the_new_scene() => RunAsync(At(300, 200, 1), async tab =>
+    {
+        await tab.StartedAsync();
+
+        await tab.EvaluateAsync("element.querySelector('.plane-view').dataset.passage = '1|0,0,1200,800|0,0,1200,800|||plan-b'");
+        await tab.WaitUntilAsync("JSON.parse(sessionStorage.getItem('trial-view')).scene === 'plan-b'", "the view kept for the new scene");
+
+        Assert.Equal("plan-b", await tab.TextAsync("JSON.parse(sessionStorage.getItem('trial-view.fitted')).scene"));
+    });
 
     [Theory]
     [InlineData(1200, 800, 1.0 / 6)]
