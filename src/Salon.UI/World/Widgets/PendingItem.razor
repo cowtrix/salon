@@ -21,7 +21,7 @@
     else
     {
         <details class="fold">
-            <summary title="@Headline">@Headline</summary>
+            <summary @attributes="Tip.On(Headline)">@Headline</summary>
             @ChildContent
         </details>
     }
