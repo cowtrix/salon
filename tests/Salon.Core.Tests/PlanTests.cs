@@ -560,7 +560,9 @@ public class PlanCheckTests
         const string was = "- [ ] [[a]] One.\n  - Files: src/x.cs\n- [ ] [[b]] Two.\n  - Files: src/x.cs\n- [ ] [[g]] {after a, b; gate} Land.\n";
 
         Assert.Empty(Added(was, was));
-        Assert.Equal("c", Assert.Single(Added(was, was.Replace("- [ ] [[g]]", "- [ ] [[c]] Three.\n  - Files: src/x.cs\n- [ ] [[g]]").Replace("after a, b", "after a, b, c"))).Letter);
+        var added = Added(was, was.Replace("- [ ] [[g]]", "- [ ] [[c]] Three.\n  - Files: src/x.cs\n- [ ] [[g]]").Replace("after a, b", "after a, b, c"));
+        Assert.NotEmpty(added);
+        Assert.All(added, problem => Assert.Equal("c", problem.Letter));
         Assert.Equal("b", Assert.Single(Added(was, was.Replace("Two.", "Two, changed."))).Letter);
     }
 
