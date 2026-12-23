@@ -524,7 +524,7 @@ it reads the main checkout with the provider's file tools.
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
 `Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
-plans of `docs/salon/plans/` that are not in `done/`.
+plans of `docs/salon/plans/` that are in neither `done/` nor `declined/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
 of those plans, its listeners in effect, its notes and its standing instructions: to survey a

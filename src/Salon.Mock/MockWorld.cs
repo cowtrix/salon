@@ -1005,6 +1005,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         };
     });
 
+    /// <summary>Only a plan not approved is declined here; any other is refused as by a server that makes no moves.</summary>
+    public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Do(() =>
+    {
+        var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
+        if (at < 0 || _plans[at].Plan is not { Unapproved: true })
+        {
+            return CannotDo();
+        }
+
+        _plans.RemoveAt(at);
+        return new CommandOutcome(true, $"{plan} declined. Its document is moved to docs/salon/plans/declined/.");
+    });
+
     public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Do(() =>
     {
         var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);

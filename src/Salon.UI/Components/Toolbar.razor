@@ -347,8 +347,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             Amount = spent is null ? null : Format.Tokens(Raised(spent)),
             MayAddBudget = whole && runs,
             // A declined plan, or a landed one, may be declined again while that still ends something.
-            Decline = whole && (runs || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay > 0 || state.DeclineUnfinished))),
-            DeclineTip = runs ? "Ends the plan and its tasks" : "Ends its tasks",
+            Decline = whole && (runs || plan.Unapproved || ((plan.Declined || plan.Landed) && (plan.TasksUnderWay > 0 || state.DeclineUnfinished))),
+            DeclineTip = plan.Unapproved ? "Moves it to declined/ and ends its tasks" : runs ? "Ends the plan and its tasks" : "Ends its tasks",
             Pause = PlanPaused(shown, PauseSubject.Plan(plan.Address.ToString())),
             // A plan has an owner where it may be spoken to.
             OwnerPause = Message is null ? null : PlanPaused(shown, PauseSubject.Owner(plan.Address.ToString())),
@@ -416,6 +416,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                     else
                     {
                         <b>Decline?</b>
+                        @if (plan.Unapproved)
+                        {
+                            @(" Its document moves to plans/declined.")
+                        }
                         @if (tasks > 0)
                         {
                             @($" {tasks} {(tasks == 1 ? "task ends" : "tasks end")}")

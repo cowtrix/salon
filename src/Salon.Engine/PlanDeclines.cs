@@ -5,16 +5,17 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>What declining a plan left to do and to tell.</summary>
-/// <param name="Tag">The tag on the plan's branch as it was declined.</param>
+/// <param name="Tag">The tag on the plan's branch as it was declined; null for a plan never approved, which has no branch.</param>
 /// <param name="Tasks">The plan's tasks that neither merged nor ended: each is to be ended as a declined task is.</param>
 /// <param name="Stranded">Each other plan with steps that can no longer be met, and those steps' letters.</param>
-public sealed record PlanDeclineResult(string Tag, IReadOnlyList<string> Tasks, IReadOnlyList<(Address Plan, IReadOnlyList<string> Steps)> Stranded);
+public sealed record PlanDeclineResult(string? Tag, IReadOnlyList<string> Tasks, IReadOnlyList<(Address Plan, IReadOnlyList<string> Steps)> Stranded);
 
 /// <summary>What became of declining a plan and ending its tasks.</summary>
 /// <param name="Left">The tasks that could not be ended. While any is left the plan has no summary of its decline.</param>
 /// <param name="SummaryCommit">The commit on the plan's branch that holds the summary; null where none was made.</param>
 /// <param name="SummaryInFolder">The summary is in the plan's folder, not committed, the plan's branch being checked out.</param>
-public sealed record PlanDeclineEnd(PlanDeclineResult Declined, IReadOnlyList<string> Left, string? SummaryCommit, bool SummaryInFolder);
+/// <param name="MovedCommit">The commit that moved the document of a plan never approved into <c>declined/</c>; null for any other.</param>
+public sealed record PlanDeclineEnd(PlanDeclineResult Declined, IReadOnlyList<string> Left, string? SummaryCommit, bool SummaryInFolder, string? MovedCommit = null);
 
 /// <summary>The person declines an approved plan, which ends it.</summary>
 public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummaries summaries, BoardPosts posts)
@@ -30,6 +31,12 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end,
         SpendingLimit spending, Action<PlanDeclineResult>? declined = null)
     {
+        var main = repository.MainRootFolder;
+        if (!new PlanLog(main, plan).State().Approved && PlanFiles.PathsOf(main, plan).Count > 0)
+        {
+            return await DeclineUnapprovedAsync(repository, plan, reason, end, declined);
+        }
+
         var result = Decline(repository, plan, reason);
         declined?.Invoke(result);
         var left = new List<string>();
@@ -96,13 +103,96 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         return new PlanDeclineResult(
             declined.Declined!.Tag,
             [.. declined.Tasks.Where(task => !task.Dropped && task.Merged is null).Select(task => task.TaskId)],
-            Strand(repository, plan, declined));
+            Strand(repository, plan, LandedBy(repository, plan, declined)));
     }
 
-    private List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, PlanState declined)
+    /// <summary>
+    /// A plan never approved is declined by moving its document to <c>declined/</c>; it has no log and no summary.
+    /// Its unfinished tasks are ended. Where the document is in <c>declined/</c> already, what tasks remain are
+    /// ended and nothing is moved.
+    /// </summary>
+    private async Task<PlanDeclineEnd> DeclineUnapprovedAsync(
+        IRepository repository, Address plan, string? reason, Func<string, string, Task<bool>> end, Action<PlanDeclineResult>? declined)
     {
-        var stranded = new List<(Address, IReadOnlyList<string>)>();
-        var runs = Path.Combine(repository.MainRootFolder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
+        var main = repository.MainRootFolder;
+        var archive = TaskArchive.OfMain(repository);
+        var documents = PlanFiles.PathsOf(main, plan);
+        var open = documents.Where(d => !PlanFiles.IsFinished(d) && !PlanFiles.IsDeclined(d)).ToList();
+        string? movedCommit = null;
+        PlanDeclineResult result;
+        if (open.Count == 0 && documents.FirstOrDefault(PlanFiles.IsDeclined) is not null)
+        {
+            if (PlanTasks.Unfinished(archive, plan) is not { Count: > 0 } remaining)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Plan {plan} is declined already.");
+            }
+
+            result = new PlanDeclineResult(null, remaining, []);
+        }
+        else
+        {
+            var (path, head, branch) = Ready(repository, plan, documents, open);
+            var tasksToEnd = PlanTasks.Unfinished(archive, plan);
+            var message = CommitLines.Message(CommitKind.Plan, "Declined: moved to plans/declined")
+                with { Plan = plan, Body = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() };
+            var (commit, why) = PlanDocumentMoves.Move(repository, branch, $"{plan}-decline", [(path, PlanFiles.Declined(path))], message);
+            if (why is not null)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, why);
+            }
+
+            movedCommit = commit!;
+            // Nothing of a plan never approved has landed.
+            var stranded = Strand(repository, plan, _ => false);
+            posts.Plan(repository, plan, movedCommit, "was declined");
+            result = new PlanDeclineResult(null, tasksToEnd, stranded);
+        }
+
+        declined?.Invoke(result);
+        var left = new List<string>();
+        foreach (var task in result.Tasks)
+        {
+            if (!await end(task, $"Plan {plan} was declined."))
+            {
+                left.Add(task);
+            }
+        }
+
+        return new PlanDeclineEnd(result, left, null, false, movedCommit);
+    }
+
+    /// <summary>The document to move, the head it is committed at and the branch checked out; throws where it may not be moved.</summary>
+    private static (string Path, string Head, string Branch) Ready(IRepository repository, Address plan, IReadOnlyList<string> documents, IReadOnlyList<string> open)
+    {
+        SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, $"{plan}: {why}");
+        if (PlanDocumentMoves.Refusal(repository, out var branch) is { } unready)
+        {
+            throw Refused(unready);
+        }
+
+        if (open is not [var path])
+        {
+            throw Refused(open.Count > 1 ? $"{string.Join(" and ", open)} both have its address. Keep one."
+                : $"it is finished already: {documents[0]}. Leave it out.");
+        }
+
+        if (documents.Contains(PlanFiles.Declined(path)))
+        {
+            throw Refused($"{PlanFiles.Declined(path)} is there already. Rename or delete one of the two.");
+        }
+
+        var head = repository.Head();
+        if (PlanDocumentMoves.Uncommitted(repository, head, path, File.ReadAllText(Path.Combine(repository.MainRootFolder, path))) is { } uncommitted)
+        {
+            throw Refused(uncommitted);
+        }
+
+        return (path, head, branch);
+    }
+
+    /// <summary>What an approved plan has landed, from where its declining recorded it: a step ticked, or the gate that carries a step landed.</summary>
+    private static Func<After, bool> LandedBy(IRepository repository, Address plan, PlanState declined)
+    {
         PlanDocument? document = null;
         try
         {
@@ -112,7 +202,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         {
         }
 
-        bool Landed(After after)
+        return after =>
         {
             if (after.Letter is { } letter && declined.Steps.Any(step => step.Letter == letter && step.Ticked))
             {
@@ -121,8 +211,17 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
 
             var gate = after.Letter is null ? document?.LastGate : document?.GateCarrying(after.Letter);
             return gate is not null && declined.Landed.Any(landed => landed.Gate == gate.Letter);
-        }
+        };
+    }
 
+    /// <summary>
+    /// Records in each other approved plan, in <c>plan-runs/</c>, the unticked steps that come after
+    /// <paramref name="plan"/> where <paramref name="landed"/> does not hold of what they come after.
+    /// </summary>
+    private List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, Func<After, bool> landed)
+    {
+        var stranded = new List<(Address, IReadOnlyList<string>)>();
+        var runs = Path.Combine(repository.MainRootFolder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
         foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName) : [])
         {
             if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } other || other == plan)
@@ -142,7 +241,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
                     }
 
                     var steps = Plans.Read(other, written).Steps
-                        .Where(step => step is { Ticked: false, Dropped: false } && step.After.Any(after => after.Thing == plan && !Landed(after)))
+                        .Where(step => step is { Ticked: false, Dropped: false } && step.After.Any(after => after.Thing == plan && !landed(after)))
                         .Select(step => step.Letter)
                         .Where(letter => !state.Stranded.Any(s => s.Letter == letter && s.After == plan.ToString()))
                         .ToList();

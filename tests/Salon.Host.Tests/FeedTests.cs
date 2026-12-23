@@ -511,6 +511,31 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_plan_declined_before_approval_is_not_one_to_approve_and_a_plan_not_approved_counts_its_tasks_under_way()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("docs/salon/plans/declined/TST-PL-1-no.md", "# No\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
+        repo.Commit("Plans");
+        var log = LogPath(repo, "writing");
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        File.WriteAllText(Path.Combine(repo.TasksDirectory, "writing", "workflow.json"), "{}");
+        var events = new EventStore(log);
+        events.Append(new TaskStarted { TaskId = "writing", WorkflowId = "plan", BaseCommit = "c", TaskBranch = "salon/writing", WritesPlan = "TST-PL-2", Seq = 1 });
+        var feed = Feed(repo);
+
+        feed.Open();
+
+        Assert.Equal(["TST-PL-2"], feed.Plans.Select(p => p.Plan.Address.ToString()));
+        Assert.Equal(1, feed.Plans[0].Plan.TasksUnderWay);
+
+        events.Append(new TaskFinished { Outcome = TaskOutcome.Escalated, Seq = 2 });
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(0, feed.Plans[0].Plan.TasksUnderWay);
+    }
+
+    [Fact]
     public void A_plan_not_approved_says_what_it_may_run_beside_as_a_running_plans_branch_moves_and_ends()
     {
         using var repo = new SimulatedTestRepo();

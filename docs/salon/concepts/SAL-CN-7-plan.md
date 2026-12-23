@@ -132,7 +132,8 @@ waiting, or work on its branch not yet landed.
 
 A plan in `done/` never waits for approval, whether or not it was ever run. The page and
 `salon plan check` do not show it as one to approve, `salon plan approve` refuses it, and no
-task builds or rewrites it.
+task builds or rewrites it. The same holds of a plan in `declined/`, and neither is shown as
+one to approve.
 
 ## Declined and ended
 
@@ -146,6 +147,23 @@ declined plan had not landed has those steps recorded in its log as never to be 
 `salon plan show` says; the steps wait, and the rest of that plan goes on.
 `plans/done/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
+
+A plan not approved is declined by the same command. Its document moves, with its name kept,
+to `docs/salon/plans/declined/` in one commit on the repository's branch, headed
+`[SAL-PL-1 plan] Declined: moved to plans/declined`, with the reason as the commit's body. It
+has no branch, log or summary, so the commit is the whole record. The address stays taken.
+`salon plan approve` refuses the plan, no task builds or rewrites it, and `salon plan finish`,
+`plan_note` and the pause acts refuse it too. Each of its tasks that is running or waits ends
+with "Plan SAL-PL-1 was declined.". Nothing of it has landed, so every unticked step of an
+approved plan that comes after it is recorded in that plan's log as never to be met. After
+that, `salon plan check` refuses a step that comes after the plan: "Step b on line 12 comes
+after SAL-PL-1, which was declined." A step that is ticked or dropped is not refused. The
+command answers with the document's new path, the commit, the number of tasks ended and any it
+could not end. Declining again ends what is left and moves nothing, or, where nothing is
+left, is refused. Like `salon plan finish`, the command moves nothing on no branch, with a
+merge or rebase under way, with the document not committed, or with the plan's address on more
+than one document. Undoing is moving the file back and committing it; there is no command to
+restore.
 
 A plan that ends has a summary, `docs/salon/plan-runs/SAL-PL-1/summary.md`, written from
 the plan's log: each step and the tasks that did it, the landings and changes and what was
