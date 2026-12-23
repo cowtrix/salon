@@ -44,8 +44,38 @@ reliable about rereading.
 
 ## Why reading fell
 
-No change is found. This was looked for in the committed task and plan records, without a
-diff: the step had no git. What follows is what the records show and do not show.
+No commit is the likely cause. The likely cause is a new Claude Code version. This is likely and not
+proven. The findings below came from the session beside salon on 2026-12-23, and no task could
+check them. The step itself had no git.
+
+**No commit.** In `db030a749ccd..815c45510e10` nothing changed in `StepFiles*`, `StepTools.cs`,
+`PromptBuilder.cs`, `Salon.Providers.ClaudeCode`, the workflow templates, `salon.json` or
+`AGENTS.md`. In `Texts/` only `desk.md` and `quoted-evidence.md` changed (`b781fcaf`, `1017df6b`),
+and no implement step is given either.
+
+**Smaller tasks explain part of it at most.** First implement attempts of reviewed tasks, before
+(96, to 2026-12-21 11:04 local) and after (60, from 2026-12-22 12:27 local):
+
+| Changed files | Compressed before | Compressed after | Median tool calls |
+|---|---|---|---|
+| 3 to 5 | 4 of 17 | 0 of 20 | 29, then 17 |
+| 6 to 11 | 13 of 36 | 0 of 22 | 47, then 30 |
+| 12 or more | 30 of 36 | 2 of 11 | 90, then 46 |
+
+Median output tokens per attempt: 26,350, then 12,630. The model id was the same. These counts
+include a few attempts that `salon measure` leaves out. Every size band fell, so the mix of tasks
+is not the whole of it.
+
+**A new Claude Code version.** No reviewed task's first implement attempt began between those two
+times. Claude Code 2.1.354 was installed on this machine on 2026-12-22 at 06:38 and 2.1.355 at
+19:02, both local. The sessions of the Desk and of plan owners record 2.1.352 and 2.1.353 before
+the gap, and almost all 2.1.354 or later after it. The sessions of steps record no version, so
+theirs is inferred. This is a match in time, not proof: the build and the tasks changed as well,
+and what changed in Claude Code was not looked up.
+
+**Compression has been low before.** Build `9dca01baa0b7` (15 December) had 0 of 22,
+`e1aa08a4a620` 1 of 8 and `11cee8a865e8` 2 of 12, all with fewer changed files than their
+neighbours.
 
 **The builds in time.** A build id is the first 12 characters of the commit it was made from
 (`KnownBuild` and `BuildLabel` in `src/Salon.Cli/Program.cs`). Three builds appear as the `base:` of a
@@ -64,40 +94,14 @@ record, and a fourth in the output below:
 `db030a749ccd` was made between 2026-12-19T06:29Z and 2026-12-22T01:27Z, and `b0d779b70678` after
 the latter. `3bf3be5cf145` and `d0031d65cc18` are placed only by the table.
 
-**What the records put in the window.** The window is at most three days: from the record of
-`7b14ab1e42ff` to the base of `815c45510e10`. What landed in it, by the records, includes SAL-PL-55
-steps b to f, SAL-TK-627 (UTF-8 output), all of SAL-PL-56 (ended 2026-12-19T23:35Z), SAL-TK-638
-(fork answers give the Desk a turn), SAL-TK-639, 640 (the planner's `plan.md` and `review-plan.md`
-texts), 641, 647 (Desk status and friction for compressed sessions), 648, 649, SAL-TK-650 (ended
-2026-12-21T00:42Z) and SAL-PL-57 (2026-12-21T10:49Z, the Desk's `step_evidence` tool and the
-evidence dialog). The briefs of 627, 638, 640, 641 and 647 do not touch how an implement step reads
-files. The others were not found to name `StepFiles`, the size constants, the logging of reads in
-`StepTools`, the implement agent's texts or the Claude Code provider. A commit made by hand leaves no
-such record, so the records cannot rule one out. This reading is likely and not proven.
+**Reads did not move to an unlogged tool.** `ClaudeCommand.Arguments` passes `--tools ""` and
+allows only `mcp__salon__*` tools to a step. If reads had moved, compression would not have
+fallen with them, for the provider logs it. Both fell, so the fall in reading is likely real.
 
-**Candidates weighed.**
-
-- *Reads moved to an unlogged tool.* Not supported. `ClaudeCommand.Arguments` passes `--tools ""` and
-  allows only `mcp__salon__*` tools to a step. If reads had moved, compression would not have
-  fallen with them, for the provider logs it. Both fell, so the fall in reading is likely real.
-- *The size constants or the reading text.* `Part` is 16,000 characters. Guidance to search first
-  and read by line or heading was in `file-readers.md`: SAL-TK-579 was declined as superseded by
-  hand work on targeted reads. The records do not date that work. It may belong to the earlier fall
-  of the whole-file share, from 100% to 58%, between `429d29256ebf` and `d0031d65cc18`, and not to
-  the fall at `815c45510e10`. The file overviews of SAL-PL-60 are not built, and the
-  baseline says overviews are not recorded.
-- *Task mix.* Possible, and not checked. Most steps of SAL-PL-57 were marked large, and the tasks
-  after the fall may differ. The tasks changed somewhat fewer files, which alone is unlikely to
-  explain a fall of four to six times. The records do not show the size of each attempt by build.
-
-**What a person with git would check.** `git log --stat db030a749ccd..815c45510e10 -- src/` and
-`815c45510e10..b0d779b70678`, then the diffs of `StepFiles*.cs`, `StepTools.cs`,
-`McpToolServer.cs`, `src/Salon.Core/Texts/` and `src/Salon.Providers.ClaudeCode/`. Then
-`salon measure` for the two builds by size band, as the baseline already does for the whole range.
-
-**Whether compression returns.** It cannot be said. If the cause is a change in how files are read,
-it returns only if that change is undone. If the cause is smaller tasks, it returns when large
-tasks do: attempts that changed 6 or more files were compressed 44 of 97 times in this range.
+**Whether compression returns.** It depends on things outside this repository, and a later Claude
+Code version could bring it back. So `SAL-PL-61m` should compare only attempts from after
+2026-12-22 12:27, and name the Claude Code versions in use, because a new version could hide or
+imitate the effect of the brief rule. salon does not record the version with a step.
 
 ## Against the plan's figures
 
