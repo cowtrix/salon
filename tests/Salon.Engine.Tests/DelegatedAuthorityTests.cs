@@ -218,6 +218,24 @@ public sealed class DelegatedAuthorityTests : IDisposable
     }
 
     [Fact]
+    public async Task A_delegated_task_continued_takes_the_plans_narrowed_territory_into_its_bounds()
+    {
+        Define(Broad);
+        Plan("src/**", "notes/**");
+        var blocked = new FakeProvider(Script(new FakeAttempt { ToolCalls = [new() { Tool = "cannot_do", Select = ["not yet"] }] }));
+        Assert.Equal(TaskOutcome.Escalated, (await Driving(blocked).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name, Steps = ["TST-PL-1a"] })).Outcome);
+        var source = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var (change, refusals) = PlanChanges.Propose(source, One, "- [ ] [[d]] {after a} Extra.\n", ["src/**"], 0, "It is needed.", TimeProvider.System);
+        Assert.Empty(refusals);
+        PlanChanges.Approve(source, One, change!.Number, TimeProvider.System);
+
+        await DriverWriting("src/ok.txt", "notes/workflow.txt").RetryAsync("t");
+
+        Assert.Equal(["notes/workflow.txt"], PutBack());
+        Assert.Equal(["src/**"], Assert.Single(_repo.Events("t").OfType<TerritoryTaken>()).Territory);
+    }
+
+    [Fact]
     public async Task Work_the_grant_no_longer_allows_is_not_merged_into_its_plans_branch()
     {
         Define(Broad);
