@@ -324,15 +324,11 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-<<<<<<< 15b8981c8e944da0a02a689826efe73848b9ba02
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind is NodeKind.Task or NodeKind.Plan ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
-=======
                                 @if (one.Kind == NodeKind.PlanStep && one.Address is { } stepAddress)
                                 {
                                     <AddressBadge Address="@stepAddress" Session="Session" Repository="@(one.Repository ?? "")" />
                                 }
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
->>>>>>> 11cf6ae3a18fe82e37e1d758d384727c4069809b
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind is NodeKind.Task or NodeKind.Plan ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
                                 @* A plan's state is not said by its place here: it may be not approved, or running. *@
                                 @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
                                 {
@@ -355,18 +351,14 @@
                         {
                             var title = plan.Address is { } prefix && plan.Label.StartsWith(prefix, StringComparison.Ordinal) ? plan.Label[prefix.Length..].Trim() : plan.Label;
                             <li @key="plan.Id">
-<<<<<<< 15b8981c8e944da0a02a689826efe73848b9ba02
-                                <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@Format.Title(plan)</button>
-=======
                                 @if (plan.Address is { } planAddress)
                                 {
                                     <AddressBadge Address="@planAddress" Session="Session" Repository="@(plan.Repository ?? "")" />
                                 }
                                 @if (title.Length > 0)
                                 {
-                                    <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@title</button>
+                                    <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@(plan.Icon is { Length: > 0 } planIcon ? $"{planIcon} {title}" : title)</button>
                                 }
->>>>>>> 11cf6ae3a18fe82e37e1d758d384727c4069809b
                                 <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
                                 @if (plan.OwnerPausedBy is not null && plan.PausedBy is null)
                                 {
