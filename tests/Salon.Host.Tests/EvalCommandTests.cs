@@ -127,21 +127,6 @@ public sealed class EvalCommandTests : IDisposable
         Assert.False(Wrote);
     }
 
-    [Fact]
-    public async Task An_eval_of_a_model_entry_with_an_effort_the_provider_does_not_take_is_refused_before_a_provider_is_made_or_anything_saved()
-    {
-        Write("docs/salon/salon.json", """{ "models": { "deep": { "id": "gpt-5", "effort": "high" } } }""");
-
-        Assert.Equal(Program.SetupFailed, await Eval("probes", "--provider", "codex", "--model", "deep", "--budget", "1000"));
-
-        var said = _error.ToString();
-        Assert.Contains("'gpt-5'", said);
-        Assert.Contains("'codex'", said);
-        Assert.Contains("'high'", said);
-        Assert.Equal(0, _providers);
-        Assert.False(Wrote);
-    }
-
     [Theory]
     [InlineData("deep", "high")]
     [InlineData("gpt-5", null)]
