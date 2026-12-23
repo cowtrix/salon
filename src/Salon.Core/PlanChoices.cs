@@ -437,20 +437,28 @@ public static partial class Plans
             return found;
         }
 
-        foreach (var later in listed.Where(l => (!l.Plan.Approved || held.Contains(new StepAddress(l.Plan.Address, l.Step.Letter))) && l.Step.SameFile is null))
+        // A clash is reported on the later step, or on the earlier one where only that is held.
+        foreach (var later in listed.Where(l => l.Step.SameFile is null))
         {
             var at = new StepAddress(later.Plan.Address, later.Step.Letter);
+            var laterChecked = !later.Plan.Approved || held.Contains(at);
             foreach (var earlier in listed.Where(e => e.Plan.Address == later.Plan.Address ? e.Index < later.Index : Before(e.Plan.Address, later.Plan.Address)))
             {
-                var path = later.Step.Files.SelectMany(l => earlier.Step.Files.Where(e => SameFilePath(l, e)).Select(e => l == e ? l : $"{l}` and `{e}")).FirstOrDefault();
                 var other = new StepAddress(earlier.Plan.Address, earlier.Step.Letter);
+                if (!laterChecked && !held.Contains(other))
+                {
+                    continue;
+                }
+
+                var path = later.Step.Files.SelectMany(l => earlier.Step.Files.Where(e => SameFilePath(l, e)).Select(e => l == e ? l : $"{l}` and `{e}")).FirstOrDefault();
                 if (path is null || WaitsOf(at).Contains(other) || WaitsOf(other).Contains(at))
                 {
                     continue;
                 }
 
-                problems.Add(Refused(PlanProblemCode.SharedFile, later.Plan, later.Step,
-                    $"Step {at} on line {later.Step.Line} and step {other} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {other}`, or a `Same file:` item giving the reason they may share it."));
+                var (on, step) = laterChecked ? (later.Plan, later.Step) : (earlier.Plan, earlier.Step);
+                problems.Add(Refused(PlanProblemCode.SharedFile, on, step,
+                    $"Step {(laterChecked ? at : other)} on line {step.Line} and step {(laterChecked ? other : at)} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {(laterChecked ? other : at)}`, or a `Same file:` item giving the reason they may share it."));
             }
         }
     }

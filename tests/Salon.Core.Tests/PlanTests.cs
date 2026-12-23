@@ -567,6 +567,16 @@ public class PlanCheckTests
     }
 
     [Fact]
+    public void A_change_that_rewrites_an_earlier_step_to_share_a_files_item_with_a_later_one_is_refused_on_the_earlier_step()
+    {
+        const string was = "- [ ] [[a]] One.\n  - Files: src/y.cs\n- [ ] [[b]] Two.\n  - Files: src/x.cs\n- [ ] [[g]] {after a, b; gate} Land.\n";
+
+        var problem = Assert.Single(Added(was, was.Replace("src/y.cs", "src/x.cs")));
+
+        Assert.Equal(("a", PlanProblemCode.SharedFile), (problem.Letter, problem.Code));
+    }
+
+    [Fact]
     public void A_change_to_an_approved_plan_holds_the_steps_it_adds_to_the_rule_on_unwritten_waits()
     {
         const string was = "- [ ] [[a]] One.\n- [ ] [[g]] {after a; gate} Land.\n";
