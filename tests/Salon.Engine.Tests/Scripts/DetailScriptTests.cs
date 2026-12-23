@@ -57,6 +57,31 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
         await BecomesAsync(tab, "- row");
     });
 
+    [Fact]
+    public Task A_scroll_the_script_makes_is_not_kept_for_the_selection_gone_back_to() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("row.focus(); open_('one')");
+        await BecomesAsync(tab, "one back");
+        await tab.EvaluateAsync("document.querySelector('.column-detail').scrollTop = 300");
+        await tab.EvaluateAsync("new Promise(done => requestAnimationFrame(() => setTimeout(done, 50)))");
+
+        // The script sets the scroll of 'two' to 0 in its frame; Back is made in that same frame, before the browser sends the event.
+        await tab.EvaluateAsync("""
+            new Promise(done => {
+              open_('two');
+              requestAnimationFrame(() => {
+                history.replaceState('one', '');
+                dispatchEvent(new PopStateEvent('popstate'));
+                show('one');
+                done();
+              });
+            })
+            """);
+        await BecomesAsync(tab, "one back");
+        await tab.EvaluateAsync("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50))))");
+        await tab.WaitUntilAsync("document.querySelector('.column-detail').scrollTop === 300", "the scroll returned");
+    });
+
     [Theory]
     [InlineData("chat")]
     [InlineData("dialog")]
