@@ -67,10 +67,13 @@ public sealed class PlanCheck
         var plans = current.Documents;
         WriteUnread(current);
         var together = Plans.CheckTogether(plans, drafted: DraftedPlans.Read(opened.Value.MainRootFolder, folder));
-        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).ToList();
+        var unaddressed = PlanAddressing.Unaddressed(opened.Value)
+            .Select(path => new PlanProblem(PlanProblemCode.NoAddress, default, null, 0,
+                $"{path} has no address in its file name. Give it one: salon plan address {path}"));
+        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).Concat(unaddressed).ToList();
         foreach (var problem in problems)
         {
-            output.WriteLine($"{problem.Plan}: {problem.Message}");
+            output.WriteLine(problem.Code == PlanProblemCode.NoAddress ? problem.Message : $"{problem.Plan}: {problem.Message}");
         }
 
         foreach (var note in together.Notes)

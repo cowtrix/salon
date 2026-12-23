@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -12,7 +13,7 @@ public sealed record PlanAddressed(Address? Plan, string? Document, IReadOnlyLis
 }
 
 /// <summary>Gives a plan written by hand, before it has a document the plan check passes, the next address. <c>salon plan address</c> is its one caller.</summary>
-public sealed class PlanAddressing(ISourceControl sourceControl, CatalogueFactory catalogues, TaskArchiveFactory archives)
+public sealed partial class PlanAddressing(ISourceControl sourceControl, CatalogueFactory catalogues, TaskArchiveFactory archives)
 {
     /// <summary>
     /// Gives a document in the plans folder the next plan address from the catalogue, and renames it
@@ -54,6 +55,37 @@ public sealed class PlanAddressing(ISourceControl sourceControl, CatalogueFactor
         }
         return new PlanAddressed(plan, $"{Plans.Folder}/{renamed}", []) { CatalogueUncommitted = catalogue.LeftUncommitted };
     }
+
+    /// <summary>
+    /// The documents in the plans folder, at its top, that have no address in their file name, hold a step line and are not on
+    /// the branch checked out in the main checkout, which is the one plans land in. A document there already is left as it is.
+    /// </summary>
+    /// <returns>Paths from the top of the checkout, with forward slashes.</returns>
+    public static IReadOnlyList<string> Unaddressed(IRepository repository)
+    {
+        var folder = Path.Combine(repository.RootFolder, Plans.Folder);
+        if (!Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var unaddressed = Directory.EnumerateFiles(folder, "*.md")
+            .Where(file => Plans.AddressOf(Path.GetFileName(file)) is null && StepLine().IsMatch(File.ReadAllText(file)))
+            .Select(file => $"{Plans.Folder}/{Path.GetFileName(file)}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (unaddressed.Count == 0)
+        {
+            return [];
+        }
+
+        var branch = repository.CheckedOutBranch();
+        var main = branch is null ? repository.Head() : repository.ResolveBranch(branch);
+        return [.. unaddressed.Where(path => repository.ReadFileAt(main, path) is null)];
+    }
+
+    [GeneratedRegex(@"^\s*[-*]\s+\[[ xX]\]\s*\[\[[a-z][a-z0-9]{0,7}(\.[a-z0-9]+)?\]\]", RegexOptions.Multiline)]
+    private static partial Regex StepLine();
 
     /// <summary>The name a document goes by after its address: its own, in small words joined by hyphens, without "plan" at its end.</summary>
     private static string Named(string name)

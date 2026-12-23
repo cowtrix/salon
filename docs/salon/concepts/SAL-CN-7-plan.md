@@ -10,6 +10,8 @@ A plan written without an address, `<feature>_plan.md`, is followed by hand. A p
 with `salon plan address` before its first step is written, though its document is not whole. A step of another plan
 waits on such a draft by its address, with or without a letter: the plan check passes the wait and says that the plan is a
 draft, and the step is held until the drafted plan's step is done. The plan can be approved at any time.
+`salon plan check` refuses a new document in `docs/salon/plans/` that has a step line and no address in its file name, and
+passes one already on the main branch. A hand commit is not checked until `salon plan check` is run.
 
 ## The plan's document
 

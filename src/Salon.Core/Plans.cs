@@ -97,6 +97,7 @@ public enum PlanProblemCode
     UnwrittenWait,
     SharedFile,
     BadFiles,
+    NoAddress,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>

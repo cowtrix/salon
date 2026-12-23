@@ -82,6 +82,44 @@ public sealed class PlanAddressingTests : IDisposable
         Assert.True(PlanNumberUsed());
     }
 
+    private (int Exit, string Said) Check()
+    {
+        var said = new StringWriter();
+        return (TestEngine.PlanCheck(_repo.Root, said, _repo.Source).Run(), said.ToString());
+    }
+
+    [Fact]
+    public void The_plan_check_refuses_a_new_document_with_a_step_line_and_no_address_until_it_is_given_one()
+    {
+        _repo.Write("docs/salon/plans/ideas_plan.md", Steps);
+
+        var (exit, said) = Check();
+
+        Assert.Equal(Program.Invalid, exit);
+        Assert.Contains("docs/salon/plans/ideas_plan.md has no address in its file name. Give it one: salon plan address docs/salon/plans/ideas_plan.md", said);
+
+        PlanAddressing.Give(_repo.Root, "docs/salon/plans/ideas_plan.md", _repo.Source);
+
+        Assert.Equal(Program.Ok, Check().Exit);
+    }
+
+    [Fact]
+    public void The_plan_check_passes_an_unaddressed_document_already_on_the_main_branch()
+    {
+        _repo.Write("docs/salon/plans/ideas_plan.md", Steps);
+        _repo.Commit("An old plan");
+
+        Assert.Equal(Program.Ok, Check().Exit);
+    }
+
+    [Fact]
+    public void The_plan_check_does_not_read_an_unaddressed_document_with_no_step_line()
+    {
+        _repo.Write("docs/salon/plans/notes.md", "# Notes\n\nNo steps here.\n");
+
+        Assert.Equal(Program.Ok, Check().Exit);
+    }
+
     [Fact]
     public void A_step_of_another_plan_may_wait_on_a_drafted_plan_by_its_address_and_a_missing_one_is_still_refused()
     {
