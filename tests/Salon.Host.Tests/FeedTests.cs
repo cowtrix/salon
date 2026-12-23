@@ -403,7 +403,7 @@ public class FolderTaskFeedTests
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         Assert.Equal(TaskOutcome.Approved, decided.Outcome);
         Assert.Null(feed.Find("watched")!.Problem);
-        Assert.Equal(Json(Rebuilt(repo, "watched", Reviewed)), Json(feed.Find("watched")!));
+        Assert.Equal(Json(Rebuilt(repo, "watched", Reviewed)), Json((await feed.WholeAsync(feed.Find("watched")!.Repository, "watched"))!));
         Assert.Equal(2, feed.Find("watched")!.FindStep("implement")!.Attempts.Count);
     }
 

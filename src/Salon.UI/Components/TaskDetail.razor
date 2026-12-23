@@ -187,15 +187,22 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                         <p class="muted">@StepNote</p>
                     }
 
-                    <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(selected)" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" Paused="held"
-                                Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => _tab = "brief"' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
-
-                    @* A decision is read with what the checks found. *@
-                    @if (selected.Step.Kind == StepKind.HumanGate)
+                    @if (Unread)
                     {
-                        @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
+                        <p class="muted" role="status">@(_answered ? "The log cannot be read" : "Reading the log…")</p>
+                    }
+                    else
+                    {
+                        <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(selected)" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" Paused="held"
+                                    Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => _tab = "brief"' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
+
+                        @* A decision is read with what the checks found. *@
+                        @if (selected.Step.Kind == StepKind.HumanGate)
                         {
-                            <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(check)" Stalled="task.Stalled" Paused="held" ShowFiles="false" />
+                            @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
+                            {
+                                <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(check)" Stalled="task.Stalled" Paused="held" ShowFiles="false" />
+                            }
                         }
                     }
                 }
@@ -335,11 +342,20 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
 
     /// <summary>
     /// The task with its transcripts and checks' output, for the views of its steps and attempts. The lists' task stands in
-    /// until it arrives, and where the feed no longer has one.
+    /// until it arrives, and where the feed no longer has one. A list's task without logs is never shown in place of it: see
+    /// <see cref="Unread"/>.
     /// </summary>
     private TaskView Whole => _whole ?? Task;
 
     private TaskView? _whole;
+
+    /// <summary>The feed has answered for the task shown, with a task or with none.</summary>
+    private bool _answered;
+
+    private string? _wholeOf;
+
+    /// <summary>The list's task has no logs and the whole one has not come: it is on its way, or it could not be read.</summary>
+    private bool Unread => Task.Stripped && _whole is null;
 
     private StepView WholeStep(StepView step) => Whole.FindStep(step.Step.Id) ?? step;
 
@@ -355,7 +371,14 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
             _tab = Views.Any(t => t.Id == Tab) ? Tab! : "step";
         }
 
+        var of = $"{Task.Repository}/{Task.TaskId}";
+        if (_wholeOf != of)
+        {
+            (_whole, _answered, _wholeOf) = (null, false, of);
+        }
+
         _whole = await Feed.WholeAsync(Task.Repository, Task.TaskId);
+        _answered = true;
     }
 
     /// <summary>The task's account: the last attempt an author began, once it has finished.</summary>

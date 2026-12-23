@@ -389,6 +389,32 @@ public sealed record TaskView
     /// <summary>Set by the reader: the folder on this machine the task's steps work in while it is driven.</summary>
     public string? Worktree { get; init; }
 
+    /// <summary>The view was made by <see cref="WithoutLogs"/>: its attempts carry no transcript and no check output.</summary>
+    public bool Stripped { get; init; }
+
+    /// <summary>
+    /// The view as lists need it. Transcripts and the output of checks, of calls and of reruns are left out, and
+    /// <see cref="AttemptView.HasQueuedCall"/> and <see cref="AttemptView.LatestTests"/>, which are kept apart for lists,
+    /// stand. What a view of one task needs of them is read from its log again.
+    /// </summary>
+    public TaskView WithoutLogs() => this with
+    {
+        Stripped = true,
+        Steps = [.. Steps.Select(step => step with
+        {
+            Attempts = [.. step.Attempts.Select(attempt => attempt with
+            {
+                Transcript = [],
+                CheckReports = [],
+                Checks = [.. attempt.Checks.Select(check => check with
+                {
+                    Output = "",
+                    Rerun = check.Rerun is { } rerun ? rerun with { First = "", Second = "" } : null,
+                })],
+            })],
+        })],
+    };
+
     public StepView? FindStep(string id) => Steps.FirstOrDefault(s => s.Step.Id == id);
 
     /// <param name="config">

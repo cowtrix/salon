@@ -137,6 +137,15 @@ against the check's time limit.
 
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
 
+The server's page feed keeps what lists show of every task, and no more of a finished one. A task
+that is merged, given up or declined, and that no process drives, holds no events, no transcript
+and no check output; its figures, `LatestTests` and queued-call flag stay. A refresh whose log
+stamp has not moved does not open its log. Opening such a task reads its log again, and the feed
+keeps the last four so read until their logs move or `salon.json` changes. A log that moves, as
+after a retry, is read whole and followed like any other. A change of `salon.json` reads each
+finished task's log in turn, one at a time, to count its figures again. A plan that needs such a
+task's log reads it itself.
+
 ## How a task lands
 
 `landAs` in `salon.json` says how an approved task of no plan reaches the repository's branch:
