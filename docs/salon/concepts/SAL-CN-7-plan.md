@@ -46,6 +46,14 @@ a task, and any path through one of these, are not counted. No wait is inferred 
 step and its parts, though a part's own waits are examined. Like any rule about one plan, it
 binds a plan not yet approved, and a change to an approved plan only for the waits it adds.
 
+The check, run over the plans together, also refuses a wait written only in words. A step that
+is not ticked or dropped, of a plan not yet approved, names a step of another plan in a
+sentence of its text that holds a word of order (such as "only after"), and its braces do not
+wait on that step, directly or through others. It is not refused where the named step waits on
+it, for the order is then written the other way. Only the step's own text is read, not its
+`Why:`, `Does:` or `Read:` lines. There is no mark to excuse it: the author adds the wait or
+rewords the step.
+
 ## Rewriting plans
 
 A task of the `plan` workflow may rewrite one or more plans that are not approved, in place.

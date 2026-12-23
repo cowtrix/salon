@@ -94,6 +94,7 @@ public enum PlanProblemCode
     SettledChoice,
     BadRead,
     RedundantWait,
+    UnwrittenWait,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -1196,8 +1197,12 @@ public static partial class Plans
         }
 
         CheckChoicesTogether(byAddress, problems);
+        CheckUnwrittenWaits(byAddress, problems);
         return new PlansChecked(problems, [.. edges.OrderBy(e => e.Key.Item1.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item1.Number).ThenBy(e => e.Key.Item2.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item2.Number).Select(e => new PlanEdges(e.Key.Item1, e.Key.Item2, e.Value))]);
     }
+
+    /// <summary>The words that say, in a step's text, that it comes after another step. Matched without regard to case.</summary>
+    internal static readonly IReadOnlyList<string> WordsOfOrder = ["only after", "must wait", "starts after", "waits for", "comes after"];
 
     private static bool Before(Address one, Address other) =>
         string.CompareOrdinal(one.Prefix, other.Prefix) is var prefix && (prefix < 0 || (prefix == 0 && one.Number < other.Number));

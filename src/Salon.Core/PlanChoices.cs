@@ -311,6 +311,44 @@ public static partial class Plans
         }
     }
 
+    /// <summary>
+    /// What steps are refused for that name a step of another plan beside words of order, and do not wait on it:
+    /// an order written only in words. Where the named step waits on the step, the order is written the other way.
+    /// </summary>
+    private static void CheckUnwrittenWaits(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems)
+    {
+        foreach (var plan in plans.Values.Where(p => !p.Approved && !p.Finished && !p.Declined))
+        {
+            foreach (var step in plan.Steps.Where(s => s is { Ticked: false, Dropped: false }))
+            {
+                var ordered = SentencesOf(step.Text)
+                    .Select(s => (Words: Plans.WordsOfOrder.FirstOrDefault(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)), Names: StepNamed().Matches(s).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>()))
+                    .Where(s => s.Words is not null)
+                    .SelectMany(s => s.Names.Where(n => n.Plan != plan.Address && plans.GetValueOrDefault(n.Plan)?.Find(n.Letter) is { Dropped: false }).Select(n => (s.Words, Name: n)))
+                    .DistinctBy(o => o.Name)
+                    .ToList();
+                if (ordered.Count == 0)
+                {
+                    continue;
+                }
+
+                var at = new StepAddress(plan.Address, step.Letter);
+                var cross = false;
+                var waits = WaitedOn(at, plans, ref cross);
+                foreach (var (words, name) in ordered.Where(o => !waits.Contains(o.Name)))
+                {
+                    if (!WaitedOn(name, plans, ref cross).Contains(at))
+                    {
+                        problems.Add(Refused(PlanProblemCode.UnwrittenWait, plan, step,
+                            $"{Called(step)} names {name} beside the words \"{words}\", and does not wait on it. Add {name} to its braces as `after {name}`, or reword the step so that it does not name {name} beside words of order."));
+                    }
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<string> SentencesOf(string text) => Regex.Split(text, @"(?<=[.!?])\s+|\r?\n");
+
     private static string Lower(string called) => char.ToLowerInvariant(called[0]) + called[1..];
 
     private static PlanProblem Settled(PlanDocument plan, PlanStep step) => Refused(PlanProblemCode.SettledChoice, plan, step,

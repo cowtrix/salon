@@ -460,6 +460,34 @@ public class PlanCheckTests
         Assert.Empty(ticked.Problems);
     }
 
+    private static IReadOnlyList<PlanProblem> Unwritten(string one, string two = Other) =>
+        [.. Plans.CheckTogether([Plan(one), Plan(two, 2)]).Problems.Where(p => p.Code == PlanProblemCode.UnwrittenWait)];
+
+    [Fact]
+    public void A_step_that_says_it_comes_after_a_step_of_another_plan_and_does_not_wait_on_it_is_refused()
+    {
+        var problem = Assert.Single(Unwritten("- [ ] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land."));
+
+        Assert.Equal(("a", new Address("SAL", "PL", 1)), (problem.Letter, problem.Plan));
+        Assert.Contains("only after", problem.Message);
+        Assert.Contains("SAL-PL-2a", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[a]] {after SAL-PL-2a} Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] {after SAL-PL-2} Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] {after SAL-PL-2a} One.\n- [ ] [[b]] {after a} Start only after SAL-PL-2a.\n- [ ] [[c]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {after a; gate} Land.", "- [ ] [[a]] {after SAL-PL-1a} One.\n- [ ] [[b]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] Add a flag. SAL-PL-2a must not change it.\n- [ ] [[b]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] Read what SAL-PL-2a does. Then only after that, write.\n- [ ] [[b]] {gate} Land.")]
+    [InlineData("- [x] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.")]
+    public void A_step_is_not_refused_for_words_of_order_where_the_order_is_written_or_not_said(string one, string two = Other) =>
+        Assert.Empty(Unwritten(one, two));
+
+    [Fact]
+    public void An_approved_plans_step_is_not_refused_for_an_order_written_only_in_words() =>
+        Assert.Empty(Plans.CheckTogether([Plan("- [ ] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.") with { Approved = true }, Plan(Other, 2)]).Problems);
+
     [Fact]
     public void An_approved_plan_that_waits_on_a_plan_with_no_document_is_still_refused_as_unknown()
     {
