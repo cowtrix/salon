@@ -1,0 +1,213 @@
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.SimulatedTestRepo;
+
+namespace Salon.Engine.Tests;
+
+public sealed class MeasureCommandTests : IDisposable
+{
+    private static readonly DateTimeOffset Day = DateTimeOffset.Parse("2026-12-18T00:00:00Z");
+
+    private readonly SimulatedTestRepo _repo = new();
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "salon-tests", "measure-" + Guid.NewGuid().ToString("N")[..12]);
+
+    public MeasureCommandTests() => Directory.CreateDirectory(_data);
+
+    public void Dispose()
+    {
+        _repo.Dispose();
+        try
+        {
+            Directory.Delete(_data, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task An_older_build_that_ran_after_a_newer_one_landed_is_still_grouped_by_its_recorded_build()
+    {
+        await Attempt("newer", "b2", Day.AddDays(2));
+        await Attempt("older", "b1", Day.AddDays(4));
+
+        var output = await Measured();
+
+        Assert.StartsWith("All attempts: 1 attempts, 0 compressed.", First(Section(output, "Build b1"), "All attempts"));
+        Assert.StartsWith("All attempts: 1 attempts, 0 compressed.", First(Section(output, "Build b2"), "All attempts"));
+    }
+
+    [Fact]
+    public async Task Two_selected_builds_are_printed_apart_and_then_together_and_an_unselected_build_is_not()
+    {
+        await Attempt("a", "b1", Day);
+        await Attempt("b", "b2", Day);
+        await Attempt("c", "b2", Day);
+        await Attempt("d", "b3", Day);
+
+        var output = await Measured("--build", "b1", "--build", "b2");
+
+        Assert.StartsWith("All attempts: 1 attempts", First(Section(output, "Build b1"), "All attempts"));
+        Assert.StartsWith("All attempts: 2 attempts", First(Section(output, "Build b2"), "All attempts"));
+        Assert.StartsWith("All attempts: 3 attempts", First(Section(output, "Combined: b1, b2"), "All attempts"));
+        Assert.DoesNotContain("Build b3", output);
+    }
+
+    [Fact]
+    public async Task A_build_no_attempt_recorded_is_said_so_and_no_figure_is_made_for_it()
+    {
+        await Attempt("a", "b1", Day);
+
+        var output = await Measured("--build", "nowhere");
+
+        Assert.Contains("No finished attempt of this build", Section(output, "Build nowhere"));
+        Assert.DoesNotContain("Build b1", output);
+    }
+
+    [Fact]
+    public async Task Missing_and_unidentifiable_builds_and_unfinished_attempts_are_printed_apart_and_left_out_of_every_figure()
+    {
+        await Attempt("fine", "b1", Day);
+        await Attempt("missing", null, Day);
+        await Attempt("unreadable-build", "has space", Day);
+        await Attempt("unfinished", "b1", Day, finished: false);
+
+        var output = await Measured();
+
+        var left = Section(output, "Left out of every comparison");
+        Assert.Contains("missing (no recorded build)", left);
+        Assert.Contains("unreadable-build (unidentifiable build)", left);
+        Assert.Contains("unfinished (build b1)", left);
+        Assert.DoesNotContain("fine ", left);
+        Assert.StartsWith("All attempts: 1 attempts", First(Section(output, "Build b1"), "All attempts"));
+        Assert.DoesNotContain("has space", output);
+    }
+
+    [Fact]
+    public async Task A_restart_of_the_first_attempt_on_another_build_is_printed_as_mixed_and_belongs_to_neither_build()
+    {
+        await Attempt("restarted", "b1", Day, restartedOn: "b2");
+
+        var output = await Measured();
+
+        Assert.Contains("restarted (mixed builds)", Section(output, "Left out of every comparison"));
+        Assert.DoesNotContain("== Build", output);
+    }
+
+    [Fact]
+    public async Task A_date_range_includes_its_start_and_excludes_its_end_by_the_first_attempts_start()
+    {
+        await Attempt("before", "b1", Day.AddSeconds(-1));
+        await Attempt("on-since", "b1", Day);
+        await Attempt("inside", "b1", Day.AddHours(5));
+        await Attempt("on-until", "b1", Day.AddDays(1));
+
+        var output = await Measured("--since", "2026-12-18", "--until", "2026-12-19");
+
+        Assert.StartsWith("All attempts: 2 attempts", First(Section(output, "Build b1"), "All attempts"));
+        Assert.Contains("when the task's first implement attempt started", output);
+        Assert.Contains("since 2026-12-18 00:00Z (inclusive), until 2026-12-19 00:00Z (exclusive)", output);
+    }
+
+    [Fact]
+    public async Task A_task_of_another_workflow_is_not_in_the_sample()
+    {
+        await Attempt("other", "b1", Day, workflow: "light");
+        await Attempt("reviewed-one", "b1", Day);
+
+        var output = await Measured();
+
+        Assert.StartsWith("All attempts: 1 attempts", First(Section(output, "Build b1"), "All attempts"));
+    }
+
+    [Fact]
+    public async Task Measuring_writes_nothing_to_the_archive_or_the_working_folder_and_starts_nothing()
+    {
+        await Attempt("a", "b1", Day);
+        await Attempt("b", "b2", Day);
+        var commands = new TableCommandRunner();
+        var before = Left();
+
+        var (exitCode, _) = await InProcessSalon.RunAsync(
+            _repo.Root, _data, _repo.Source, salon => salon.AddSingleton<ICommandRunner>(commands), ["measure", "--since", "2026-12-01"]);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(before, Left());
+        Assert.Empty(commands.Requests);
+    }
+
+    [Theory]
+    [InlineData("--since", "yesterday-ish", "'yesterday-ish'")]
+    [InlineData("--until", "", "--until")]
+    [InlineData("--build", "", "--build")]
+    [InlineData("--since", "2026-12-19", "later")]
+    [InlineData("--nope", "x", "'--nope'")]
+    public async Task A_bad_flag_or_date_is_refused_by_name_with_a_failing_exit(string flag, string value, string named)
+    {
+        await Attempt("a", "b1", Day);
+
+        var (exitCode, output) = await Run(value.Length == 0 ? [flag] : flag == "--since" && value == "2026-12-19" ? [flag, value, "--until", "2026-12-18"] : [flag, value]);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(named, output);
+        Assert.DoesNotContain("== ", output);
+    }
+
+    /// <summary>
+    /// A first implement attempt of a task, run to its gate and then given the build and start time the test asks.
+    /// An unfinished one has its finish taken out of the log.
+    /// </summary>
+    private async Task Attempt(string id, string? build, DateTimeOffset at, string workflow = "reviewed", bool finished = true, string? restartedOn = null)
+    {
+        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [Passing] } });
+        await _repo.DriverWithChecks(provider).StartAsync(Templates.Load(workflow), new TaskOptions { TaskId = id });
+        var events = _repo.Events(id)
+            .Select(e => e switch
+            {
+                StepStarted { StepId: "implement" } start => start with { BuildVersion = build ?? "", At = at },
+                _ => e,
+            })
+            .Where(e => finished || e is not StepFinished { StepId: "implement" })
+            .ToList();
+        if (restartedOn is not null)
+        {
+            events.Add(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c", BuildVersion = restartedOn, At = at, Seq = events.Max(e => e.Seq) + 1 });
+        }
+
+        File.WriteAllLines(Path.Combine(_repo.TasksDirectory, id, "events.jsonl"), events.Select(SalonJson.SerializeEvent).ToList());
+    }
+
+    private async Task<string> Measured(params string[] options)
+    {
+        var (exitCode, output) = await Run(options);
+        Assert.True(exitCode == 0, output);
+        return output;
+    }
+
+    private Task<(int ExitCode, string Output)> Run(string[] options) =>
+        InProcessSalon.RunAsync(_repo.Root, _data, _repo.Source, salon => salon.AddSingleton<ICommandRunner>(new TableCommandRunner()), ["measure", .. options]);
+
+    /// <summary>The lines under a heading, up to the next.</summary>
+    private static string Section(string output, string heading)
+    {
+        var sections = output.ReplaceLineEndings("\n").Split($"== {heading} ==\n");
+        Assert.True(sections.Length == 2, $"No single section '{heading}' in:\n{output}");
+        return sections[1].Split("\n== ")[0];
+    }
+
+    private static string First(string section, string label) =>
+        section.Split('\n').First(l => l.StartsWith(label, StringComparison.Ordinal)).Trim();
+
+    /// <summary>The task folders byte for byte, and what source control holds.</summary>
+    private string[] Left() =>
+    [
+        .. Directory.EnumerateFiles(_repo.TasksDirectory, "*", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .Select(f => $"{f} {Convert.ToBase64String(File.ReadAllBytes(f))}"),
+        _repo.Head(),
+        $"{_repo.WorkingCopyCount()} working copies",
+        .. _repo.SalonBranches(),
+        .. _repo.Status(),
+    ];
+}
