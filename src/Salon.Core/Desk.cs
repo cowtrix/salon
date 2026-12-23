@@ -101,7 +101,7 @@ public sealed record ProposalClaimed : TaskEvent
     /// <summary>The task did not start, and the proposal waits on the person again.</summary>
     public bool Released { get; init; }
 
-    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process.</summary>
+    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process, and in a claim whose claimer gave it up while the child process runs.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
 
