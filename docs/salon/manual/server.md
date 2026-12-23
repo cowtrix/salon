@@ -86,7 +86,8 @@ what is happening and what to do next.
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
   log's lock. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
-  with `Released` if the task does not start; a claimed proposal is refused a withdrawal, in
+  with `Released` if the task does not start, but a start that fails or times out leaves the claim
+  while the child process recorded on it still runs; a claimed proposal is refused a withdrawal, in
   whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
   it starts. The claim names the process that made it. Once the task's process is started, a
   second `ProposalClaimed` replaces the claim with that process, and its start time, added. A

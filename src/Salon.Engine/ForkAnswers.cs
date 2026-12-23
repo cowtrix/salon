@@ -37,9 +37,17 @@ public static class ProposalAnswers
     {
         var process = Environment.ProcessId;
         var started = ProcessIdentity.StartOf(process);
-        return host.RecordIf(settings,
-            s => s.Proposals.Any(p => p.Asked.Id == id && p.Claim is { Released: false } c && c.Process == process && c.ProcessStarted == started),
-            new ProposalClaimed { Id = id, Process = process, ProcessStarted = started, ChildProcess = childProcess, ChildStarted = childStarted });
+        try
+        {
+            return host.RecordIf(settings,
+                s => s.Proposals.Any(p => p.Asked.Id == id && p.Claim is { Released: false } c && c.Process == process && c.ProcessStarted == started),
+                new ProposalClaimed { Id = id, Process = process, ProcessStarted = started, ChildProcess = childProcess, ChildStarted = childStarted });
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // The start goes on with this process's claim alone, which holds while this process runs.
+            return false;
+        }
     }
 
     /// <summary>
@@ -95,9 +103,31 @@ public static class ProposalAnswers
         return null;
     }
 
-    /// <summary>Gives up the mark of <see cref="Claim"/>, because the task did not start.</summary>
-    public static void Release(ConversationHost host, ConversationSettings settings, string id) =>
-        host.RecordIf(settings, s => CanClaim(s, id), new ProposalClaimed { Id = id, Released = true });
+    /// <summary>
+    /// Gives up the mark of <see cref="Claim"/>, because the task did not start, unless the child process recorded on the claim still
+    /// runs: it may yet start the task, so the claim stays for <see cref="Settle"/>, and this process gives up its own share of it, since
+    /// it may be a server that runs on and <see cref="Settle"/> leaves a claim whose process runs. True where the claim stays for that
+    /// child; false where it was released, or was not there to release.
+    /// </summary>
+    public static bool Release(ConversationHost host, ConversationSettings settings, string id)
+    {
+        static ProposalClaimed? LiveChild(ConversationState s, string id) =>
+            CanClaim(s, id) && s.Proposals.FirstOrDefault(p => p.Asked.Id == id) is { Claim: { Released: false, ChildProcess: { } child } c } && ProcessIdentity.IsAlive(child, c.ChildStarted) ? c : null;
+
+        if (host.RecordIf(settings, s => CanClaim(s, id) && LiveChild(s, id) is null, new ProposalClaimed { Id = id, Released = true }))
+        {
+            return false;
+        }
+
+        if (LiveChild(ConversationHost.Read(settings.Directory), id) is not { } kept)
+        {
+            return false;
+        }
+
+        host.RecordIf(settings, s => LiveChild(s, id) == kept,
+            new ProposalClaimed { Id = id, Process = 0, ChildProcess = kept.ChildProcess, ChildStarted = kept.ChildStarted });
+        return true;
+    }
 
     /// <summary>
     /// Takes back an open proposal, unless the person has decided it first or an approval is starting its task. The check and the
@@ -185,8 +215,7 @@ public static class ProposalAnswers
 
         if (!started.Done)
         {
-            Release(host, settings, asked.Id);
-            return (false, started.Message);
+            return (false, Release(host, settings, asked.Id) ? $"{started.Message} The proposal stays claimed while its task's process runs." : started.Message);
         }
 
         if (started.TaskId is { } taskId)
