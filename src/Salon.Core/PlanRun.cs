@@ -461,8 +461,19 @@ public sealed record BranchRechecked : PlanEvent
     public required BranchFailure Of { get; init; }
     public required string Commit { get; init; }
 
-    /// <summary>The checks asked for: the one that had failed and those it left unrun.</summary>
+    /// <summary>The checks asked for: the one that had failed and those it left unrun, or every check, for a full run.</summary>
     public required IReadOnlyList<string> Checks { get; init; }
+
+    /// <summary>
+    /// Every check was run at the plan's branch tip, whether or not one had failed there: a failure raises the
+    /// escalation of <see cref="Of"/> where none stood, and a pass ends it. No check was carried.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool All { get; init; }
+
+    /// <summary>The task whose merge the checks of a full run were of; empty otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string TaskId { get; init; } = "";
 
     /// <summary>The check that failed; null when all passed.</summary>
     public string? Failed { get; init; }
@@ -1230,8 +1241,45 @@ public sealed record PlanState
         _ => LandingEscalation,
     };
 
+    private PlanState RecheckedAll(BranchRechecked x)
+    {
+        BranchEscalation? Settled(BranchEscalation? standing) => x.Failed is { } failed
+            ? new BranchEscalation(x.Commit, x.TaskId, failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun }
+            : standing?.Commit == x.Commit ? null : standing;
+
+        var failing = x.Failed is not null;
+        return x.Of switch
+        {
+            BranchFailure.AfterTask => this with
+            {
+                TaskEscalation = Settled(TaskEscalation),
+                Landing = failing ? null : Landing,
+                HeldGate = failing ? null : HeldGate,
+                Approving = failing ? null : Approving,
+            },
+            BranchFailure.AfterTakingIn => this with
+            {
+                TookInEscalation = Settled(TookInEscalation),
+                TaskEscalation = x.Overtaken ? TaskEscalation : null,
+                Approving = failing ? null : Approving,
+            },
+            _ => this with
+            {
+                LandingEscalation = Settled(LandingEscalation),
+                Landing = failing ? null : !x.Held && x.Gate is { } gate ? new PlanLanding(gate, x.Commit) : Landing,
+                HeldGate = failing ? null : x.Held && x.Gate is { } held ? new PlanLanding(held, x.Commit) : HeldGate,
+                Approving = failing ? null : Approving,
+            },
+        };
+    }
+
     private PlanState Rechecked(BranchRechecked x)
     {
+        if (x.All)
+        {
+            return RecheckedAll(x);
+        }
+
         // A run of a commit that no failure of its kind is of says nothing: a newer one has taken that one's place.
         if (FailureOf(x.Of) is not { } standing || standing.Commit != x.Commit)
         {
