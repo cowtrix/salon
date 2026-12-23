@@ -27,8 +27,9 @@ public static class DraftedPlans
         }
     }
 
+    /// <summary>The form for a caller with no repository to hand, as <c>CheckRuns</c>.</summary>
     /// <param name="main">The repository's main checkout, whose catalogue is read.</param>
-    /// <param name="sharedFolder">Gives where the catalogue's mark is kept, or null for none; asked once, and not at all where there is no plan to read.</param>
+    /// <param name="sharedFolder">Gives where the catalogue's mark is kept, or null for none; asked once for each call.</param>
     /// <param name="others">Further checkouts whose documents count, as a worktree's.</param>
     public static IReadOnlySet<Address> Read(string main, Func<string?> sharedFolder, params string[] others)
     {
