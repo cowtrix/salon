@@ -101,7 +101,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         CommandOutcome started;
         try
         {
-            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id);
+            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id,
+                started: (child, childStarted) => ProposalAnswers.Child(host, desk, asked.Id, child, childStarted));
         }
         catch
         {
@@ -683,7 +684,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     CommandOutcome started;
                     try
                     {
-                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id);
+                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id,
+                            started: (child, childStarted) => ProposalAnswers.Child(host, desk, asked.Id, child, childStarted));
                     }
                     catch
                     {
@@ -782,7 +784,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         return new ProposalStarted(false, refusal, null, null);
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped, proposal: asked.Id);
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped, proposal: asked.Id,
+                        started: (child, childStarted) => ProposalAnswers.Child(host, settings, asked.Id, child, childStarted));
                     return new ProposalStarted(started.Done, started.Message, started.TaskId, started.TaskId is null ? null : Reference(launcher.Root, started.TaskId));
                 }, new BoardPosts(dataFolder, sourceControl, time));
             }

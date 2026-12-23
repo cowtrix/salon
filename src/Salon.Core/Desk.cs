@@ -104,6 +104,10 @@ public sealed record ProposalClaimed : TaskEvent
     /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
+
+    /// <summary>The process started for the task, and when it started; null until it is. A claim that names a child is left, though its claimer has ended, while the child runs.</summary>
+    public int? ChildProcess { get; init; }
+    public DateTimeOffset? ChildStarted { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>

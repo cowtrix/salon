@@ -156,7 +156,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead.</param>
     /// <param name="reshapes">The plans the task splits or rewrites, which the board is told of.</param>
     /// <param name="proposal">The proposal the task is started for, which its log records.</param>
-    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null, IReadOnlyList<string>? reshapes = null, string? proposal = null)
+    /// <param name="started">Called with the started process's id and start time as soon as it exists, before its output is read.</param>
+    public async Task<CommandOutcome> StartAsync(string description, string workflow, long? budget, string dispatchedBy = "", Workflow? assembled = null, IReadOnlyList<string>? steps = null, string? mend = null, IReadOnlyList<string>? builds = null, string? rewrites = null, string? specialist = null, string? taskId = null, string? newAddress = null, IReadOnlyList<string>? reshapes = null, string? proposal = null, Action<int, DateTimeOffset?>? started = null)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
@@ -281,7 +282,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
                 arguments.AddRange([$"--{name}", value]);
             }
 
-            (var outcome, settled) = await LaunchAsync(arguments);
+            (var outcome, settled) = await LaunchAsync(arguments, started: started);
             return outcome;
         }
         finally
@@ -536,7 +537,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// false when neither happened in time and the process may still be starting.
     /// </summary>
     /// <param name="ends">For a command that drives nothing: the exit codes it is done with.</param>
-    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, IReadOnlyList<int>? ends = null)
+    /// <param name="started">Called with the process's id and start time right after it begins.</param>
+    private async Task<(CommandOutcome Outcome, bool Settled)> LaunchAsync(IEnumerable<string> arguments, IReadOnlyList<int>? ends = null, Action<int, DateTimeOffset?>? started = null)
     {
         Process process;
         try
@@ -550,6 +552,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
 
         using (process)
         {
+            started?.Invoke(process.Id, ProcessIdentity.StartOf(process));
             var error = process.StandardError.ReadToEndAsync();
             using var limit = new CancellationTokenSource(Patience);
             try

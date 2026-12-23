@@ -19,8 +19,8 @@ public static class ProposalAnswers
     /// <summary>
     /// Marks an open or waiting proposal as being started, so that it is not withdrawn while its task starts. The Desk's turn runs in a
     /// process of its own, so the mark is in the log, where the check and the write are one act under the log's lock, and it names this
-    /// process. False where the proposal is no longer open or waiting, or is claimed already, as by another process that follows the
-    /// Desk. A claim whose process has ended is first settled by <see cref="Settle"/>.
+    /// process, and later the task's process (<see cref="Child"/>). False where the proposal is no longer open or waiting, or is claimed
+    /// already, as by another process that follows the Desk. A claim whose process has ended is first settled by <see cref="Settle"/>.
     /// </summary>
     public static bool Claim(ConversationHost host, ConversationSettings settings, string id)
     {
@@ -30,9 +30,23 @@ public static class ProposalAnswers
     }
 
     /// <summary>
+    /// Names the process started for the task on this process's claim, so that <see cref="Settle"/> leaves the claim while that
+    /// process runs. False where the claim is not this process's, or is gone.
+    /// </summary>
+    public static bool Child(ConversationHost host, ConversationSettings settings, string id, int childProcess, DateTimeOffset? childStarted)
+    {
+        var process = Environment.ProcessId;
+        var started = ProcessIdentity.StartOf(process);
+        return host.RecordIf(settings,
+            s => s.Proposals.Any(p => p.Asked.Id == id && p.Claim is { Released: false } c && c.Process == process && c.ProcessStarted == started),
+            new ProposalClaimed { Id = id, Process = process, ProcessStarted = started, ChildProcess = childProcess, ChildStarted = childStarted });
+    }
+
+    /// <summary>
     /// Settles a claim whose process has ended with no outcome recorded, which a log from before claims named a process always is.
     /// The process may have ended after it started the task and before it recorded that, so the tasks are searched for one started for
-    /// the proposal: where there is one, it is recorded as the proposal's task, and no second is started; otherwise the claim is released.
+    /// the proposal: where there is one, it is recorded as the proposal's task, and no second is started. Otherwise a claim whose
+    /// child process still runs is left, since that process may yet write the task's start, and any other claim is released.
     /// A claim whose process still runs is left.
     /// </summary>
     public static void Settle(ConversationHost host, ConversationSettings settings, TaskArchive archive, string id)
@@ -46,6 +60,11 @@ public static class ProposalAnswers
         bool Stands(ConversationState s) => s.Proposals.Any(p => p.Asked.Id == id && p.Claim == stale);
         if (StartedTask(archive, id) is not { } taskId)
         {
+            if (stale.ChildProcess is { } child && ProcessIdentity.IsAlive(child, stale.ChildStarted))
+            {
+                return;
+            }
+
             host.RecordIf(settings, Stands, new ProposalClaimed { Id = id, Released = true });
             return;
         }
