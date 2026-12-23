@@ -131,6 +131,18 @@ public sealed class DraftSendsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_claim_given_up_by_a_server_that_runs_on_is_settled_by_the_next_send_once_the_process_of_its_act_has_ended()
+    {
+        Draft("TST-DR-1");
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = 0, ChildProcess = int.MaxValue });
+
+        var sent = await Sends().SendAsync("TST-DR-1", "Other.", Done, _ => false);
+
+        Assert.True(sent.Done);
+        Assert.Equal("Other.", Held("TST-DR-1").Sent!.Text);
+    }
+
+    [Fact]
     public async Task A_claim_whose_claimer_ended_is_left_while_the_process_of_its_act_runs_and_is_released_once_that_ends()
     {
         Draft("TST-DR-1");
