@@ -33,6 +33,37 @@ public class PlanChecksSectionTests : BunitContext
         new("867d7771a2b3", BranchFailure.ForLanding, rows) { Gate = "b", At = Began };
 
     [Fact]
+    public void A_carried_row_names_the_task_whose_check_step_passed_it_only_where_a_task_did()
+    {
+        var cut = Draw(new("a1b2c3d4e5f6", BranchFailure.AfterTask,
+        [
+            new PlanCheckRow("lint", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("lint", "4c1f09d2e7b8", 1) { Task = "DEM-TK-4" } },
+            new PlanCheckRow("format", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("format", "59e2620f13aa", 3) },
+        ])
+        { TaskId = "DEM-TK-4", At = Began });
+
+        var rows = cut.FindAll(".check.carried").Select(row => string.Join(' ', row.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
+        Assert.Contains("passed in DEM-TK-4 at 4c1f09d, 1 path changed since", rows[0]);
+        Assert.Contains("passed at 59e2620, 3 paths changed since", rows[1]);
+        Assert.DoesNotContain("passed in", rows[1]);
+    }
+
+    [Fact]
+    public void A_merge_that_ran_nothing_shows_no_running_or_ran_text()
+    {
+        var cut = Draw(new("a1b2c3d4e5f6", BranchFailure.AfterTask,
+        [
+            new PlanCheckRow("lint", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("lint", "4c1f09d2e7b8", 1) { Task = "DEM-TK-4" } },
+        ])
+        { TaskId = "DEM-TK-4", At = Began, End = PlanRunEnd.Passed });
+
+        Assert.Contains("Merge of DEM-TK-4", cut.Markup);
+        Assert.DoesNotContain("running", cut.Markup);
+        Assert.Empty(cut.FindAll(".check.running, details.check"));
+        Assert.DoesNotContain("for 3 min", cut.Markup);
+    }
+
+    [Fact]
     public void A_landing_part_way_shows_each_check_as_it_stands_in_order_with_how_long_the_running_one_has_run()
     {
         var cut = Draw(Landing(

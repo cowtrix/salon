@@ -19,6 +19,7 @@ public enum ActKind
     OtherBudget,
     ApproveAgain,
     CheckAgain,
+    CheckAllAgain,
     CompleteStep,
     Revert,
     Pause,
@@ -65,6 +66,8 @@ public sealed record PlanActState
     public bool ApproveAgain { get; init; }
 
     public bool FailedChecks { get; init; }
+
+    public bool MayCheckAll { get; init; }
 
     /// <summary>The step the toolbar is drawn for; null where drawn for the plan.</summary>
     public string? Step { get; init; }
@@ -243,6 +246,12 @@ public static class Acts
         if (state.Amount is null && state.MayAddBudget)
         {
             Add(ActKind.OtherAmount, "Add budget", "Weighted tokens");
+        }
+
+        if (state.MayCheckAll)
+        {
+            // Rarely needed: it never takes the main place from the act the plan waits for.
+            acts.Add(new Act(ActKind.CheckAllAgain, "Check all again", "Runs every check at the tip"));
         }
 
         AddPauses(acts, state.Pause);

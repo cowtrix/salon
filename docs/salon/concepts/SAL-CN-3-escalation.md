@@ -110,9 +110,10 @@ mend is under way for, the server's own having ended or not started, for a check
 that fails on the branch, and for a landing or a merged task the user sent back; `salon task <workflow> --mend`
 starts the same for a failing check or a landing or task sent back, a task for no step cut at the
 plan's branch. Its
-merge ends an escalation from a task's merge by its own checks, has every check run again
-after one from a taking in, and has the landing's run again. The owner's mends are
-counted as its acts are, for the branch, until the branch stands clean, and from nothing
+merge ends an escalation from a task's merge by its own checks, and ends one from a taking
+in. The checks of such a merge, and the landing's, carry by the same rule as any
+other. The owner's mends are counted as its acts are, for the branch, until the branch
+stands clean, and from nothing
 again when the user sends a landing or a merged task back.
 
 `pass_up` takes `about`, a `line` that says only what differs this time, and, where wanted,

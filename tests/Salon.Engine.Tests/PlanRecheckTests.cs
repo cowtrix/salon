@@ -236,6 +236,88 @@ public class PlanRecheckTests
         Assert.Null(Log(repo).State().Owed);
     }
 
+    private static async Task<IReadOnlyList<BranchRechecked>> RecheckAll(SimulatedTestRepo repo, SimulatedChecks checks)
+    {
+        using var recheck = Runner(repo, checks).BeginRecheckAll(Log(repo));
+        return await recheck.RunAsync();
+    }
+
+    [Fact]
+    public async Task A_full_run_runs_every_check_where_none_failed_and_the_last_run_carried_each()
+    {
+        using var repo = await Merged();
+        var tip = Branches(repo).Plan;
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked
+        {
+            Commit = tip,
+            TaskId = "t",
+            Carried = [new CarriedCheck("build", "a1", 1), new CarriedCheck("test", "a1", 1)],
+        });
+        var checks = Checks();
+
+        var ran = Assert.Single(await RecheckAll(repo, checks));
+
+        Assert.Equal([Build], checks.Table.CommandLines);
+        Assert.Equal(["build", "test"], ran.Checks);
+        Assert.True(ran.All);
+        Assert.Equal(BranchFailure.AfterTask, ran.Of);
+        Assert.Equal("t", ran.TaskId);
+        Assert.Equal(["build", "test"], ran.Passed);
+        Assert.Null(Log(repo).State().Failing);
+    }
+
+    [Fact]
+    public async Task A_failure_of_a_full_run_stands_as_an_escalation_that_a_recheck_runs_again()
+    {
+        using var repo = await Merged();
+
+        var ran = Assert.Single(await RecheckAll(repo, Checks(failing: Build)));
+
+        Assert.Equal("build", ran.Failed);
+        var state = Log(repo).State();
+        Assert.Equal("build", state.TaskEscalation?.Check);
+        Assert.Equal(Branches(repo).Plan, state.TaskEscalation?.Commit);
+
+        var again = Assert.Single(await Recheck(repo, Checks()));
+
+        Assert.Null(again.Failed);
+        Assert.False(again.All);
+        Assert.Null(Log(repo).State().Failing);
+    }
+
+    [Fact]
+    public async Task A_full_run_of_a_held_landing_runs_the_landings_checks_and_keeps_its_gate_held()
+    {
+        using var repo = await Merged();
+        var tip = Branches(repo).Plan;
+        Log(repo).Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = tip, Held = true });
+        Assert.Equal(new PlanLanding("b", tip), Log(repo).State().HeldGate);
+        var checks = Checks();
+
+        var ran = Assert.Single(await RecheckAll(repo, checks));
+
+        Assert.Equal(["build", "process"], ran.Checks);
+        Assert.Equal((BranchFailure.ForLanding, "b"), (ran.Of, ran.Gate));
+        Assert.Contains(Process, checks.Table.CommandLines);
+        Assert.Null(Log(repo).State().Failing);
+        Assert.Equal(new PlanLanding("b", tip), Log(repo).State().HeldGate);
+    }
+
+    [Fact]
+    public async Task A_full_run_of_a_declined_plan_or_a_plan_running_its_checks_is_refused_with_the_reason()
+    {
+        using var repo = await Merged();
+        using (Runner(repo, Checks()).BeginRecheckAll(Log(repo)))
+        {
+            var busy = Assert.Throws<SalonSetupException>(() => Runner(repo, Checks()).BeginRecheckAll(Log(repo)));
+            Assert.Contains("running already", busy.Message);
+        }
+
+        Log(repo).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
+        var declined = Assert.Throws<SalonSetupException>(() => Runner(repo, Checks()).BeginRecheckAll(Log(repo)));
+        Assert.Contains("was declined", declined.Message);
+    }
+
     [Fact]
     public async Task The_escalation_of_each_failed_check_names_the_command()
     {
