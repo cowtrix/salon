@@ -1953,6 +1953,11 @@ public sealed class Driver
         private void RecordMergedOfNoPlan(Merged merged)
         {
             Append(merged);
+            if (State.BaseCommit is { } began)
+            {
+                StrandedWaits.Landed(Repo, driver._time, driver.Posts, began, merged.Commit);
+            }
+
             if (State.Reshapes.Count > 0)
             {
                 driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Landed);

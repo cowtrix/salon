@@ -143,7 +143,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
 
             movedCommit = commit!;
             // Nothing of a plan never approved has landed.
-            var stranded = Strand(repository, plan, _ => false);
+            var stranded = StrandedWaits.Record(repository, time, posts, plan, _ => true, "was declined");
             posts.Plan(repository, plan, movedCommit, "was declined");
             result = new PlanDeclineResult(null, tasksToEnd, stranded);
         }
@@ -218,7 +218,20 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     /// Records in each other approved plan, in <c>plan-runs/</c>, the unticked steps that come after
     /// <paramref name="plan"/> where <paramref name="landed"/> does not hold of what they come after.
     /// </summary>
-    private List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, Func<After, bool> landed)
+    private List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, Func<After, bool> landed) =>
+        StrandedWaits.Record(repository, time, null, plan, after => !landed(after), null);
+}
+
+/// <summary>Waits that a plan will never meet, recorded in the logs of the plans that hold them.</summary>
+public static class StrandedWaits
+{
+    /// <summary>
+    /// Records in each other approved plan, in <c>plan-runs/</c>, the unticked steps that wait on <paramref name="plan"/>
+    /// where <paramref name="unmet"/> holds of the wait. Where <paramref name="posts"/> is given, each such plan's
+    /// owner is told on the board, with <paramref name="why"/> the plan will not meet it.
+    /// </summary>
+    public static List<(Address, IReadOnlyList<string>)> Record(
+        IRepository repository, TimeProvider time, BoardPosts? posts, Address plan, Func<After, bool> unmet, string? why)
     {
         var stranded = new List<(Address, IReadOnlyList<string>)>();
         var runs = Path.Combine(repository.MainRootFolder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
@@ -232,7 +245,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
             try
             {
                 var theirs = new PlanLog(repository.MainRootFolder, other);
-                theirs.Append(time, state =>
+                var recorded = theirs.Append(time, state =>
                 {
                     if (state is not { Approved: true, Declined: null, Branch: { } branch, Document: { } path }
                         || repository.ReadFileAt(repository.ResolveBranch(branch), path) is not { } written)
@@ -241,7 +254,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
                     }
 
                     var steps = Plans.Read(other, written).Steps
-                        .Where(step => step is { Ticked: false, Dropped: false } && step.After.Any(after => after.Thing == plan && !landed(after)))
+                        .Where(step => step is { Ticked: false, Dropped: false } && step.After.Any(after => after.Thing == plan && unmet(after)))
                         .Select(step => step.Letter)
                         .Where(letter => !state.Stranded.Any(s => s.Letter == letter && s.After == plan.ToString()))
                         .ToList();
@@ -253,6 +266,10 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
                     stranded.Add((other, steps));
                     return new StepsStranded { Steps = steps, After = plan.ToString() };
                 });
+                if (recorded is StepsStranded { } made && posts is not null && why is not null)
+                {
+                    posts.Stranded(repository, other, plan, made.Steps, why);
+                }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -260,5 +277,42 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         }
 
         return stranded;
+    }
+
+    /// <summary>
+    /// Records the waits on a plan whose document has just landed, which the document does not hold the letter of.
+    /// Only a document that is new between <paramref name="from"/> and <paramref name="to"/> counts.
+    /// </summary>
+    public static void Landed(IRepository repository, TimeProvider time, BoardPosts posts, string from, string to)
+    {
+        IReadOnlyList<string> changed;
+        try
+        {
+            changed = repository.PathsChanged(from, to);
+        }
+        catch (SourceControlException)
+        {
+            return;
+        }
+
+        foreach (var path in changed)
+        {
+            if (!path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal) || PlanFiles.IsFinished(path) || PlanFiles.IsDeclined(path)
+                || Plans.AddressOf(Path.GetFileName(path)) is not { } plan
+                || repository.ReadFileAt(from, path) is not null
+                || repository.ReadFileAt(to, path) is not { } text)
+            {
+                continue;
+            }
+
+            try
+            {
+                var letters = Plans.Read(plan, text).Steps.Select(step => step.Letter).ToHashSet();
+                Record(repository, time, posts, plan, after => after.Letter is { } letter && !letters.Contains(letter), "landed with no step of that letter");
+            }
+            catch (JsonException)
+            {
+            }
+        }
     }
 }
