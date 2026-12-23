@@ -159,7 +159,13 @@ public static partial class CitedLogs
                     Say(s, false, $"escalation: the repository's branch at {s.From} conflicts with the plan's at {s.Tip}", string.Join('\n', s.Paths));
                     break;
                 case StepsStranded s:
-                    Say(s, s.Steps.Any(OfStep), $"escalation: steps {string.Join(", ", s.Steps)} can no longer be met: {s.After} was declined");
+                    Say(s, s.Steps.Any(OfStep), $"escalation: steps {string.Join(", ", s.Steps)} can no longer be met: {s.After} {(s.Reason ?? StrandReason.Declined) switch
+                    {
+                        StrandReason.LandedWithoutLetter => "landed without the step they wait on",
+                        StrandReason.DraftEnded => "was drafted by a task that ended without landing it",
+                        StrandReason.Declined => "was declined",
+                        var other => throw new ArgumentOutOfRangeException(nameof(s), other, null),
+                    }}");
                     break;
                 case LandingWithdrawn s:
                     Say(s, s.Gate == step, $"escalation: the landing at gate {s.Gate} was not merged", s.Reason);

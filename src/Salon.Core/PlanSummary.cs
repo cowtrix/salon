@@ -230,7 +230,13 @@ public static class PlanSummary
         LandingRejected x => $"The landing at gate {x.Gate} was reverted.",
         LandingWithdrawn x => $"An approval of the landing at gate {x.Gate} was withdrawn.",
         ChangeRejected x => $"Change {x.Change} was declined.",
-        StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} was declined.",
+        StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} {(x.Reason ?? StrandReason.Declined) switch
+        {
+            StrandReason.LandedWithoutLetter => "landed without the step they wait on",
+            StrandReason.DraftEnded => "was drafted by a task that ended without landing it",
+            StrandReason.Declined => "was declined",
+            var other => throw new ArgumentOutOfRangeException(nameof(x), other, null),
+        }}.",
         PlanBudgetRaised x => $"The budget was added to{(x.Desk ? " by the Desk" : "")}.",
         _ => null,
     };

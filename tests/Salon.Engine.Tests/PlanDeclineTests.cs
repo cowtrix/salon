@@ -317,6 +317,22 @@ public class PlanDeclineTests
         Assert.Equal(Program.Invalid, await TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).DeclineAsync("TST-TK-1", null, (_, _) => Task.FromResult(true), TestEngine.Counting(repo.Root, repo.Source)));
     }
 
+    [Theory]
+    [InlineData(null, "TST-PL-2 was declined, so these steps cannot be met: a.")]
+    [InlineData(StrandReason.Declined, "TST-PL-2 was declined, so these steps cannot be met: a.")]
+    [InlineData(StrandReason.LandedWithoutLetter, "TST-PL-2 landed without the step they wait on, so these steps cannot be met: a.")]
+    [InlineData(StrandReason.DraftEnded, "TST-PL-2 was drafted by a task that ended without landing it, so these steps cannot be met: a.")]
+    public void The_plan_show_words_a_stranded_step_by_the_reason_recorded(StrandReason? reason, string line)
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new StepsStranded { Steps = ["a"], After = "TST-PL-2", Reason = reason });
+
+        var shown = new StringWriter();
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
+
+        Assert.Contains(line, shown.ToString());
+    }
+
     [Fact]
     public async Task Each_other_plan_has_recorded_the_steps_that_waited_on_what_the_declined_plan_never_landed()
     {

@@ -295,6 +295,111 @@ public sealed class BoardPostsTests : IDisposable
         Assert.Contains("the reshaping by u, Dropped", Failures());
     }
 
+    private static readonly Address Two = new("TST", "PL", 2);
+    private static readonly Address Three = new("TST", "PL", 3);
+
+    /// <summary>Plan 1 is approved with a step waiting on a step of a plan that has an address and no document.</summary>
+    private void WaitingOn(Address draft)
+    {
+        _repo.Write(Document, $"# A plan\n\nSpecialist: docs\n\n- [ ] [[a]] {{after {draft}c}} One.\n- [ ] [[b]] {{gate}} Land.\n");
+        _repo.Commit("A plan that waits");
+        Approve();
+    }
+
+    private PlanLog Log() => new(_repo.Root, One);
+
+    private IEnumerable<string> Next() =>
+        TestEngine.PlanScheduler(_repo.Root, _repo.Source, new SimulatedChecks()).Next(TimeProvider.System.GetUtcNow()).Select(s => s.Step);
+
+    private void AssertTold(Address draft, StrandReason reason)
+    {
+        Assert.Equal([new StrandedStep("a", draft.ToString(), reason)], Log().State().Stranded);
+        var post = Assert.Single(Posts(), p => p.Text.Contains(draft.ToString(), StringComparison.Ordinal) && p.Text.Contains("never to be met", StringComparison.Ordinal));
+        Assert.Contains(BoardAgent.Owner("TST-PL-1"), post.Tags);
+        Assert.Contains("step a", post.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("TST-PL-1a", Next());
+    }
+
+    [Fact]
+    public async Task A_drafted_plan_that_is_declined_tells_the_owner_of_the_plan_waiting_on_it()
+    {
+        var catalogue = new Catalogue(_repo.Root, "TST", _repo.Source);
+        catalogue.Mint(Addresses.Plan);
+        catalogue.Mint(Addresses.Plan);
+        WaitingOn(Two);
+        _repo.Write("docs/salon/plans/TST-PL-2-a-draft.md", "# A draft\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
+        _repo.Commit("A draft");
+
+        await Of<PlanDeclines>().DeclineAndEndAsync(Source(), Two, null, (_, _) => Task.FromResult(true), TestEngine.Counting(_repo.Root, _repo.Source));
+
+        AssertTold(Two, StrandReason.Declined);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_drafted_plans_document_that_lands_with_no_step_of_the_letter_tells_the_owner_of_the_plan_waiting_on_it(bool holdsLetter)
+    {
+        var text = $"# A draft\n\n- [ ] [[a]] One.\n{(holdsLetter ? "- [ ] [[c]] Three.\n" : "")}- [ ] [[b]] {{gate}} Land.\n";
+        var drafted = "docs/salon/plans/TST-PL-3-a-draft.md";
+        var driver = _repo.DriverWithChecks(new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass", [drafted] = text } })));
+        driver.DataFolder = _data.Path;
+        var drafting = Direct with { Id = Plans.Workflow, Steps = [.. Direct.Steps.Select(s => s.WriteScope.Count > 0 ? s with { WriteScope = ["src/**", "docs/salon/plans/**"] } : s)] };
+        var task = await driver.StartAsync(drafting, new TaskOptions { TaskId = "draft" });
+        new Catalogue(_repo.Root, "TST", _repo.Source).Mint(Addresses.Plan);
+        WaitingOn(Three);
+
+        var done = await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.True(done.Merge?.Done == true);
+        Assert.True(File.Exists(Path.Combine(_repo.Root, drafted)));
+        if (holdsLetter)
+        {
+            Assert.Empty(Log().State().Stranded);
+            Assert.DoesNotContain(Posts(), p => p.Text.Contains("never to be met", StringComparison.Ordinal));
+        }
+        else
+        {
+            AssertTold(Three, StrandReason.LandedWithoutLetter);
+        }
+    }
+
+    /// <summary>A task drafting a plan, waiting at its gate, and the address it drafts; plan 1 waits on that.</summary>
+    private async Task<(Driver Driver, string Task, Address Draft)> Drafting()
+    {
+        var driver = Driver();
+        var task = await driver.StartAsync(Direct with { Id = Plans.Workflow }, new TaskOptions { TaskId = "draft" });
+        var draft = Addresses.Parse(_repo.Events(task.TaskId).OfType<TaskStarted>().Single().WritesPlan)!.Value;
+        WaitingOn(draft);
+        return (driver, task.TaskId, draft);
+    }
+
+    [Fact]
+    public async Task A_drafting_task_that_is_declined_tells_the_owner_of_the_plan_waiting_on_its_draft()
+    {
+        var (driver, task, draft) = await Drafting();
+
+        await driver.GiveUpAsync(task);
+
+        AssertTold(draft, StrandReason.DraftEnded);
+    }
+
+    [Fact]
+    public async Task A_drafting_task_that_is_declined_strands_nothing_while_another_task_drafts_the_same_plan()
+    {
+        var (driver, task, draft) = await Drafting();
+        var other = Path.Combine(_repo.TasksDirectory, "again");
+        Directory.CreateDirectory(other);
+        File.Copy(Path.Combine(_repo.TasksDirectory, task, "workflow.json"), Path.Combine(other, "workflow.json"));
+        new EventStore(Path.Combine(other, "events.jsonl")).Append(
+            new TaskStarted { TaskId = "again", WorkflowId = Plans.Workflow, BaseCommit = "c", TaskBranch = "salon/again", WritesPlan = draft.ToString(), Seq = 1, At = DateTimeOffset.UnixEpoch });
+
+        await driver.GiveUpAsync(task);
+
+        Assert.Empty(Log().State().Stranded);
+        Assert.DoesNotContain(Posts(), p => p.Text.Contains("never to be met", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_board_that_cannot_be_written_stops_neither_an_approval_nor_a_merge()
     {

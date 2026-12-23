@@ -258,6 +258,21 @@ public sealed class OwnerNewsTests : IDisposable
         Assert.Contains("Step TST-PL-1d comes after TST-PL-2", events[5].Text);
     }
 
+    [Theory]
+    [InlineData(null, "which was declined before it landed that")]
+    [InlineData(StrandReason.Declined, "which was declined before it landed that")]
+    [InlineData(StrandReason.LandedWithoutLetter, "whose document landed without that step")]
+    [InlineData(StrandReason.DraftEnded, "whose drafting task ended without landing it")]
+    public void A_stranded_step_is_told_to_the_owner_with_the_reason_recorded(StrandReason? reason, string sentence)
+    {
+        var stranded = new StepsStranded { Steps = ["d"], After = "TST-PL-2", Reason = reason };
+        var state = (PlanState.Initial with { Plan = "TST-PL-1" }).Apply(stranded);
+
+        var events = Owner.Events(state, [], _ => []);
+
+        Assert.Contains($"Step TST-PL-1d comes after TST-PL-2, {sentence}.", Assert.Single(events).Text);
+    }
+
     [Fact]
     public async Task A_turn_that_fails_or_cannot_be_given_holds_the_step_no_longer()
     {

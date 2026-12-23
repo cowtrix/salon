@@ -803,11 +803,22 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var approved = current.OnBranches;
+                IReadOnlySet<Address> drafted;
+                try
+                {
+                    drafted = DraftedPlans.Read(_repository);
+                }
+                catch (SalonSetupException)
+                {
+                    // No prefix without salon.json; the plans stay on the page, as they do with its protected paths.
+                    drafted = new HashSet<Address>();
+                }
+
                 _unapproved = [.. unapproved.Select(r =>
                 {
                     var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(underWay, r.Document.Address).Count);
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(underWay, r.Document.Address).Count, drafted);
                     return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -11,13 +12,14 @@ public sealed record PlanAddressed(Address? Plan, string? Document, IReadOnlyLis
     public string? CatalogueUncommitted { get; init; }
 }
 
-/// <summary>Gives a plan written before it had an address the next one, when a task is first to build a step of it.</summary>
-public sealed class PlanAddressing(ISourceControl sourceControl, CatalogueFactory catalogues, TaskArchiveFactory archives)
+/// <summary>Gives a plan written by hand, before it has a document the plan check passes, the next address. <c>salon plan address</c> is its one caller.</summary>
+public sealed partial class PlanAddressing(ISourceControl sourceControl, CatalogueFactory catalogues, TaskArchiveFactory archives)
 {
     /// <summary>
     /// Gives a document in the plans folder the next plan address from the catalogue, and renames it
-    /// <c>&lt;address&gt;-&lt;name&gt;.md</c>. A document elsewhere, one with an address, and one the plan's check refuses
-    /// are given none, and no number is used for them.
+    /// <c>&lt;address&gt;-&lt;name&gt;.md</c>. A document elsewhere and one with an address
+    /// are given none, and no number is used for them. A document the plan's check would refuse is given one: a draft may
+    /// be waited on by its address before it is written whole.
     /// </summary>
     /// <param name="folder">A folder of the checkout, which <paramref name="file"/> is read from where it is relative.</param>
     public PlanAddressed Give(string folder, string file)
@@ -41,21 +43,7 @@ public sealed class PlanAddressing(ISourceControl sourceControl, CatalogueFactor
         var prefix = Addresses.PrefixFor(ConfigLoader.Load(main).Prefix, Path.GetFileName(main));
         var catalogue = catalogues.For(main, prefix);
         var inUse = new[] { archives.For(main).HighestAddress(prefix, Addresses.Plan), PlanFiles.HighestNumber(main, prefix), PlanFiles.HighestNumber(checkout, prefix) }.Max();
-        var text = File.ReadAllText(path);
-        var others = CurrentPlans.Marked(main, PlanFiles.Read(checkout));
-
-        // The address the catalogue will most likely give; what the plan says is read against the one it does.
-        if (Problems(checkout, new Address(prefix, Addresses.Plan, inUse + 1), text, others) is { Count: > 0 } before)
-        {
-            return Refused([.. before]);
-        }
-
         var plan = catalogue.Mint(Addresses.Plan, inUse);
-        if (plan.Number != inUse + 1 && Problems(checkout, plan, text, others) is { Count: > 0 } after)
-        {
-            return Refused([$"{plan} is used, and {name} is not renamed:", .. after]);
-        }
-
         var renamed = $"{plan}{Named(name)}.md";
         try
         {
@@ -68,12 +56,36 @@ public sealed class PlanAddressing(ISourceControl sourceControl, CatalogueFactor
         return new PlanAddressed(plan, $"{Plans.Folder}/{renamed}", []) { CatalogueUncommitted = catalogue.LeftUncommitted };
     }
 
-    /// <summary>What a plan's check would refuse the document for as the plan at an address, among the others.</summary>
-    private static List<string> Problems(string checkout, Address plan, string text, IReadOnlyList<PlanDocument> others)
+    /// <summary>
+    /// The documents in the plans folder, at its top, that have no address in their file name, hold a step line and are not on
+    /// the branch checked out in the main checkout, which is the one plans land in. A document there already is left as it is.
+    /// </summary>
+    /// <returns>Paths from the top of the checkout, with forward slashes.</returns>
+    public static IReadOnlyList<string> Unaddressed(IRepository repository)
     {
-        var read = PlanFiles.WithNamed(checkout, Plans.Read(plan, text));
-        return [.. Plans.Check(read).Concat(Plans.CheckTogether([.. others, read]).Problems.Where(p => p.Plan == plan)).Select(p => p.Message)];
+        var folder = Path.Combine(repository.RootFolder, Plans.Folder);
+        if (!Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var unaddressed = Directory.EnumerateFiles(folder, "*.md")
+            .Where(file => Plans.AddressOf(Path.GetFileName(file)) is null && StepLine().IsMatch(File.ReadAllText(file)))
+            .Select(file => $"{Plans.Folder}/{Path.GetFileName(file)}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (unaddressed.Count == 0)
+        {
+            return [];
+        }
+
+        var branch = repository.CheckedOutBranch();
+        var main = branch is null ? repository.Head() : repository.ResolveBranch(branch);
+        return [.. unaddressed.Where(path => repository.ReadFileAt(main, path) is null)];
     }
+
+    [GeneratedRegex(@"^\s*[-*]\s+\[[ xX]\]\s*\[\[[a-z][a-z0-9]{0,7}(\.[a-z0-9]+)?\]\]", RegexOptions.Multiline)]
+    private static partial Regex StepLine();
 
     /// <summary>The name a document goes by after its address: its own, in small words joined by hyphens, without "plan" at its end.</summary>
     private static string Named(string name)

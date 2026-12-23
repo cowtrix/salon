@@ -24,11 +24,12 @@ public sealed class GateQuoting(TimeProvider time)
 
         var document = Plans.Read(log.Plan, state.WithAdded(text));
         var added = state.Added.Where(a => a.Gate == gate).ToList();
-        var findings = added.SelectMany(a => a.Findings).ToList();
         if (document.Find(gate) is not { } step)
         {
             return;
         }
+
+        var findings = added.SelectMany(a => a.Findings).Concat(Unlisted(repository, log.Plan, state, document, step, commit)).ToList();
 
         var choices = document.Steps
             .Where(s => s is { Choice: true, Ticked: false, Dropped: false } && document.GateOfChoice(s)?.Letter == gate)
@@ -63,6 +64,58 @@ public sealed class GateQuoting(TimeProvider time)
                 _ => null,
             });
         })];
+
+    /// <summary>
+    /// A finding for each step the gate waits on whose task changed a file that the step's <c>Files:</c> item does not
+    /// list. A step with no such item lists nothing to depart from. Never a reason to refuse the step.
+    /// </summary>
+    private static IEnumerable<string> Unlisted(IRepository repository, Address plan, PlanState state, PlanDocument document, PlanStep gate, string commit)
+    {
+        var archive = TaskArchive.OfMain(repository);
+        foreach (var letter in document.WaitsOn(gate))
+        {
+            var listed = document.Steps.Where(s => s.Letter == letter || s.Of == letter).SelectMany(s => s.Files).ToList();
+            if (listed.Count == 0)
+            {
+                continue;
+            }
+
+            List<string> unlisted = [];
+            try
+            {
+                foreach (var (_, taskId) in TasksOf(repository, archive, state, new StepAddress(plan, letter), commit))
+                {
+                    unlisted.AddRange(ChangedBy(archive, taskId).Where(file => !PlanTasks.IsDocumentOf(plan, file) && !listed.Exists(path => Plans.SameFilePath(path, file))));
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+            {
+                continue;
+            }
+
+            if (unlisted.Count > 0)
+            {
+                yield return $"Step {plan}{letter} changed files that its `Files:` item does not list: {Desk.Paths(unlisted.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))}.";
+            }
+        }
+    }
+
+    /// <summary>The paths the last author step of a task that succeeded changed; none where it cannot be read.</summary>
+    private static IReadOnlyList<string> ChangedBy(TaskArchive archive, string taskId)
+    {
+        try
+        {
+            var workflow = archive.Workflow(taskId);
+            var (_, read) = archive.Events(taskId).ReadIdentified();
+            return read.Problem is not null
+                ? []
+                : read.Events.OfType<StepFinished>().LastOrDefault(e => e.Succeeded && workflow.FindStep(e.StepId) is { Kind: StepKind.Author })?.Files ?? [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+        {
+            return [];
+        }
+    }
 
     private static string? Passage(IRepository repository, string commit, PassageRead read) =>
         Read(repository, commit, read.Path) is not { } text ? null
