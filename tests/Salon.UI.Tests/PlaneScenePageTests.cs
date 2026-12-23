@@ -731,10 +731,10 @@ public class PlaneScenePageTests : PlaneContext
         var marks = Marks(cut);
         var plan = Plan();
 
-        Assert.Equal(States(world.Children(plan.Id)), Ring(marks[plan.Id]));
-        Assert.Equal(8, Ring(marks[plan.Id]).Count);
+        Assert.Equal(States(world.Children(plan.Id).Where(n => n.State != NodeState.Dropped)), Ring(marks[plan.Id]));
+        Assert.Equal(7, Ring(marks[plan.Id]).Count);
         Assert.True(Ring(marks[plan.Id]).Distinct().Count() > 1);
-        AssertRing(marks[plan.Id], layout.Find(plan.Id)!.R, 8, "rect");
+        AssertRing(marks[plan.Id], layout.Find(plan.Id)!.R, 7, "rect");
 
         var tasks = marks.Keys.Select(id => world.Find(id)!).Where(n => n.Kind == NodeKind.Task).ToList();
         var large = tasks.Where(t => layout.Find(t.Id)!.R >= PlaneLayout.PartRadius).ToList();
@@ -819,6 +819,18 @@ public class PlaneScenePageTests : PlaneContext
 
         Assert.Equal(held, Marks(cut).Count);
         Assert.All(Marks(cut), pair => AssertRing(pair.Value, cut.Instance.Layout.Find(pair.Key)!.R, held, "circle"));
+    }
+
+    [Fact]
+    public void A_plans_ring_has_no_piece_for_a_dropped_step()
+    {
+        var made = MadePlan.World(3, _ => []);
+        var dropped = MadePlan.Step(1);
+        var world = new WorldView([.. made.Nodes.Select(n => n.Id == dropped ? n with { State = NodeState.Dropped } : n)], [.. made.Links]);
+
+        var cut = Draw(world);
+
+        AssertRing(Marks(cut)[MadePlan.Plan], cut.Instance.Layout.Find(MadePlan.Plan)!.R, 2, "rect");
     }
 
     [Fact]
