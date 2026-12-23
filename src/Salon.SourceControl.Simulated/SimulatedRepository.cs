@@ -29,6 +29,8 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
 
     public bool BranchExists(string branch) => Locked(() => store.Branches.ContainsKey(branch));
 
+    public IReadOnlyDictionary<string, string> BranchTips() => Locked<IReadOnlyDictionary<string, string>>(() => new Dictionary<string, string>(store.Branches));
+
     public void CreateBranch(string branch, string commit) => Locked(() =>
     {
         if (string.IsNullOrWhiteSpace(branch))

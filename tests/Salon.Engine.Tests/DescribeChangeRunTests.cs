@@ -101,4 +101,24 @@ public class DescribeChangeRunTests
 
         Assert.True(Committed(repo, 1, "Said before the stop."));
     }
+
+    [Fact]
+    public async Task A_resumed_task_numbers_its_next_event_above_a_skipped_passable_line()
+    {
+        using var repo = new SimulatedTestRepo();
+        var first = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        first.Probe = (p, s, _) => p == DriverPoint.AfterProvider && s == "implement";
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => first.StartAsync(Direct, new TaskOptions { TaskId = "task" }));
+        var log = Path.Combine(repo.TasksDirectory, "task", "events.jsonl");
+        var before = File.ReadAllLines(log).Length;
+        var last = repo.Events("task").Max(e => e.Seq);
+        File.AppendAllText(log, $"{{\"type\":\"fromTheFuture\",\"seq\":{last + 1},\"passable\":true}}\n");
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync("task");
+
+        var seqs = File.ReadAllLines(log).Select(line => System.Text.Json.JsonDocument.Parse(line).RootElement.GetProperty("seq").GetInt64()).ToList();
+        Assert.True(seqs.Count > before + 1);
+        Assert.Equal(last + 2, seqs[before + 1]);
+        Assert.Equal(seqs.Count, seqs.Distinct().Count());
+    }
 }

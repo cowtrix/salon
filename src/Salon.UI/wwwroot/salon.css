@@ -422,6 +422,7 @@ section > h2 { margin-bottom: 0.7rem; }
 .escalated { --status: var(--escalated); }
 .next { --status: var(--running); }
 .paused, .pausing { --status: var(--paused); }
+.dropped { --status: var(--muted); }
 
 /* A step that starts next stands out from those that only wait. */
 .badge.next { border-color: var(--status); }
@@ -977,6 +978,7 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .step-marks { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 1rem 0; padding: 0; }
 .column .step-mark { align-items: center; background: transparent; border: 2px solid var(--status, var(--waiting)); border-radius: 50%; color: var(--status, var(--waiting)); cursor: pointer; display: inline-flex; font-size: 0.8rem; font-weight: 700; height: 1.9rem; justify-content: center; padding: 0; width: 1.9rem; }
 .column .step-mark.passed { background: var(--status); color: var(--bg, #fff); }
+.column .step-mark.dropped { opacity: 0.6; text-decoration: line-through; }
 .column .step-mark.inside { outline: 2px dotted var(--awaiting); outline-offset: 2px; }
 .column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
@@ -1183,6 +1185,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .plane-key li.escalated { --status: var(--escalated); }
 .plane-key li.waiting { --status: var(--waiting); }
 .plane-key li.paused, .plane-key li.pausing { --status: var(--paused); }
+.plane-key li.dropped { --status: var(--muted); }
 .plane-key svg { height: 1.3rem; width: 1.3rem; }
 .plane-key .shape, .plane-key .glyph { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
 .plane-key .sign-back { fill: var(--status); }
@@ -1196,6 +1199,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.failed { --status: var(--failed); }
 .mark.escalated { --status: var(--escalated); }
 .mark.paused, .mark.pausing { --status: var(--paused); }
+.mark.dropped { --status: var(--muted); opacity: 0.6; }
+.mark.dropped .letter { text-decoration: line-through; }
 .mark.held-by-pause > .body { stroke-dasharray: 9 4; }
 .mark .body { fill: color-mix(in srgb, var(--status) 16%, var(--panel)); stroke: var(--status); stroke-width: 2.5; }
 .mark.task .body { fill: color-mix(in srgb, var(--status) 7%, var(--panel)); stroke-width: 3; }
@@ -1259,6 +1264,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .join { fill: none; pointer-events: none; stroke: var(--muted); stroke-opacity: 0.85; stroke-width: 2; vector-effect: non-scaling-stroke; transition: d 0.6s ease; }
 .join.waiting { stroke-dasharray: 3 4; }
 .join.done { stroke: var(--passed); }
+.join.dropped { opacity: 0.3; }
 .join.live { stroke: var(--running); stroke-width: 3; }
 
 .rest { cursor: pointer; }
@@ -1269,6 +1275,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link.waiting { stroke-dasharray: 3 4; opacity: 0.6; }
 .link.live { stroke: var(--running); stroke-width: 3; }
 .link.done { stroke: var(--passed); }
+.link.dropped { opacity: 0.3; }
 .link.refused { stroke: var(--failed); }
 .link.reviews, .link.talksto { stroke-dasharray: 7 3; }
 .link.sendsback { stroke: var(--awaiting); }
@@ -1282,6 +1289,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .chevrons.waiting { opacity: 0.85; }
 .chevrons.live { stroke: var(--running); stroke-width: 2.6px; }
 .chevrons.done { opacity: 0.85; stroke: var(--passed); }
+.chevrons.dropped { opacity: 0.3; }
 .chevrons.refused { stroke: var(--failed); }
 .chevrons.sendsback { stroke: var(--awaiting); }
 .chevrons.selected { opacity: 1; stroke: var(--accent); stroke-width: 3px; }

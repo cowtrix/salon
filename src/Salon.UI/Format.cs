@@ -120,6 +120,7 @@ internal static class Format
         NodeState.Escalated => "escalated",
         NodeState.Paused => "paused",
         NodeState.Pausing => "pausing",
+        NodeState.Dropped => "dropped",
         _ => "waiting",
     };
 

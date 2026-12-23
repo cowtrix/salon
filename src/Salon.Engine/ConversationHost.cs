@@ -121,6 +121,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         var store = Store(settings.Directory);
         using var held = HoldLog(settings.Directory);
         var state = ConversationState.Fold(store.ReadAll());
+        state = state with { LastSeq = Math.Max(state.LastSeq, store.HighestSkippedSeq()) };
         if (!holds(state))
         {
             return false;
@@ -427,6 +428,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Read as the store itself does when it appends, so that a last line with no newline yet is counted.
         var state = ConversationState.Fold(store.ReadAll());
+        state = state with { LastSeq = Math.Max(state.LastSeq, store.HighestSkippedSeq()) };
         var stamped = e with { Seq = state.LastSeq + 1, At = _time.GetUtcNow() };
         store.Append(stamped);
         return state.Apply(stamped);

@@ -836,6 +836,58 @@ public static class SalonJson
     public static PlanEvent ParsePlanEvent(string line) =>
         JsonSerializer.Deserialize<PlanEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
 
-    public static TaskEvent ParseEvent(string line) =>
-        JsonSerializer.Deserialize<TaskEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
+    public static TaskEvent ParseEvent(string line)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<TaskEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException && UnknownType(line) is not null)
+        {
+            throw new NotSupportedException($"the event type \"{UnknownType(line)}\" is not known to this build; a newer build wrote it", e);
+        }
+    }
+
+    /// <summary>
+    /// Whether the line is a JSON object of a type this build does not know that says <c>"passable":true</c>
+    /// (<see cref="TaskEvent.Passable"/>). A line without a type, or not JSON, is not. <see cref="ParseEvent"/> throws
+    /// <see cref="NotSupportedException"/> for an unknown type, and <see cref="JsonException"/> for a damaged line.
+    /// </summary>
+    public static bool IsPassableUnknown(string line)
+    {
+        if (UnknownType(line) is null)
+        {
+            return false;
+        }
+
+        using var document = JsonDocument.Parse(line);
+        return document.RootElement.TryGetProperty("passable", out var passable) && passable.ValueKind == JsonValueKind.True;
+    }
+
+    private static readonly HashSet<string> KnownTypes =
+    [
+        .. typeof(TaskEvent).GetCustomAttributes(typeof(JsonDerivedTypeAttribute), inherit: false)
+            .Cast<JsonDerivedTypeAttribute>()
+            .Select(a => (string)a.TypeDiscriminator!),
+    ];
+
+    /// <summary>The <c>type</c> of a JSON object line where this build knows no such event; null for any other line.</summary>
+    private static string? UnknownType(string line)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(line);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("type", out var type)
+                && type.ValueKind == JsonValueKind.String
+                && type.GetString() is { } name
+                && !KnownTypes.Contains(name)
+                    ? name
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

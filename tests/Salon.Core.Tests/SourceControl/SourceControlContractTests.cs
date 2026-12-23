@@ -256,6 +256,43 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void BranchTips_lists_every_branch_with_the_commit_it_is_at()
+    {
+        var repo = Make();
+        var next = NewCommit(repo, repo.Base, ("a.txt", "next\n"));
+        repo.R.CreateBranch("feature", next);
+
+        var tips = repo.R.BranchTips();
+
+        Assert.Equal(2, tips.Count);
+        Assert.Equal(repo.Base, tips[Fixture.FirstBranch]);
+        Assert.Equal(next, tips["feature"]);
+    }
+
+    [Fact]
+    public void BranchTips_lists_a_branch_with_a_slash_in_its_name_whole()
+    {
+        var repo = Make();
+        repo.R.CreateBranch("sal/pl-1", repo.Base);
+
+        Assert.Equal(repo.Base, repo.R.BranchTips()["sal/pl-1"]);
+    }
+
+    [Fact]
+    public void A_commit_that_is_not_there_is_still_not_found_after_other_full_ids_were_given_out()
+    {
+        var repo = Make();
+        const string missing = "0123456789abcdef0123456789abcdef01234567";
+        _ = repo.R.BranchTips();
+        _ = repo.R.ResolveBranch(Fixture.FirstBranch);
+
+        Assert.Null(repo.R.ResolveCommit(missing));
+        Assert.False(repo.R.FileExistsAt(missing, "a.txt"));
+        Assert.Null(repo.R.ReadFileAt(missing, "a.txt"));
+        Assert.Equal("alpha\n", repo.R.ReadFileAt(repo.Base, "a.txt"));
+    }
+
+    [Fact]
     public void CreateBranch_makes_a_branch_at_the_commit_and_throws_changing_nothing_for_one_that_exists_or_a_missing_commit()
     {
         var repo = Make();
