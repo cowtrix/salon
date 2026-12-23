@@ -275,7 +275,8 @@
   actions are not touched. The `three-repositories` scene shows it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
-  point in the middle stay. A reload keeps which of the two it was.
+  point in the middle stay. A reload keeps which of the two it was. A kept view is given back
+  only to the scene it was kept in; any other scene opens fitted.
 - **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
   the screen. Where there is not room for all, the selected thing gets it first, then what
   waits on you, then what runs or is checked, and finished work last. A name goes under its

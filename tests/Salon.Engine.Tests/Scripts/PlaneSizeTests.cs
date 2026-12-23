@@ -40,7 +40,7 @@ public sealed class PlaneSizeTests(ScriptFixture scripts)
 
         await tab.AssertNothingMoreToldAsync();
         Assert.Equal("translate(-300px, -200px) scale(1)", await tab.TransformAsync());
-        Assert.Equal("""{"x":300,"y":200,"zoom":1}""", await tab.TextAsync("sessionStorage.getItem('trial-view')"));
+        Assert.Equal("""{"x":300,"y":200,"zoom":1,"scene":""}""", await tab.TextAsync("sessionStorage.getItem('trial-view')"));
 
         await tab.EvaluateAsync(Reveal);
 

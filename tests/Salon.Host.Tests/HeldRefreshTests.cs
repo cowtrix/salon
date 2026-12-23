@@ -186,6 +186,35 @@ public class HeldRefreshTests
     }
 
     [Fact]
+    public async Task A_merged_task_is_opened_whole_while_a_refresh_is_held_open()
+    {
+        using var repo = new SimulatedTestRepo();
+        await RunIn(repo, "a-run");
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing))).DecideAsync("a-run", approve: true, "fine");
+        using var list = new HeldList();
+        list.Add("one", repo.Root);
+        var feed = repo.Source.FeedOf(list);
+        Until.True(() => { feed.Refresh(); return feed.Find("one", "a-run") is { Stripped: true }; }, "the merged task to be read");
+
+        var held = list.Hold(feed);
+        var next = Task.Run(feed.Refresh);
+        try
+        {
+            var whole = await Task.Run(() => feed.WholeAsync("one", "a-run")).WaitAsync(Patience);
+
+            Assert.NotNull(whole);
+            Assert.False(whole.Stripped);
+            Assert.False(next.IsCompleted);
+        }
+        finally
+        {
+            list.Release();
+        }
+
+        await Task.WhenAll(held, next).WaitAsync(Patience);
+    }
+
+    [Fact]
     public async Task Each_command_runs_off_the_callers_thread()
     {
         using var repo = new SimulatedTestRepo();

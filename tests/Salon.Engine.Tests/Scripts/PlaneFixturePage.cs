@@ -55,8 +55,8 @@ internal static class PlaneFixturePage
     public static string At(double x, double y, double zoom, string options = "") => With(options, Kept(x, y, zoom));
 
     /// <summary>For <c>before</c>: the tab has kept this view.</summary>
-    public static string Kept(double x, double y, double zoom) =>
-        FormattableString.Invariant($$"""sessionStorage.setItem('trial-view', JSON.stringify({ x: {{x}}, y: {{y}}, zoom: {{zoom}} }));""");
+    public static string Kept(double x, double y, double zoom, string scene = "") =>
+        FormattableString.Invariant($$"""sessionStorage.setItem('trial-view', JSON.stringify({ x: {{x}}, y: {{y}}, zoom: {{zoom}}, scene: '{{scene}}' }));""");
 
     /// <summary>
     /// For <c>before</c>: frames and the clock frames are timed by stand still. <c>frame(ms)</c> moves the clock on and runs

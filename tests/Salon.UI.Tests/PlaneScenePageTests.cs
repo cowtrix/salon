@@ -1084,7 +1084,7 @@ public class PlaneScenePageTests : PlaneContext
         AssertSame(cut.Instance.Layout.Bounds, Passage(cut).Bounds);
         Assert.Null(Passage(cut).Was);
         Assert.Null(Passage(cut).Now);
-        Assert.EndsWith("||", cut.Find("g.plane-view").GetAttribute("data-passage"));
+        Assert.EndsWith($"|||{tasks[1].Id}", cut.Find("g.plane-view").GetAttribute("data-passage"));
 
         var left = cut.Instance.Layout.Bound!.Box;
         Enter(cut, null);
