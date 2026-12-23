@@ -318,7 +318,7 @@
                         @foreach (var plan in plans)
                         {
                             <li @key="plan.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@plan.Label</button>
+                                <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@Format.Title(plan)</button>
                                 <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
                                 @if (plan.OwnerPausedBy is not null && plan.PausedBy is null)
                                 {

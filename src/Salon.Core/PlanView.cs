@@ -226,6 +226,9 @@ public sealed record PlanView
     /// <summary>What the plan is called where it is listed: its display title, or its heading where it has none.</summary>
     public string Title { get; init; } = "";
 
+    /// <summary>The emoji its document gives for it; null where it gives none.</summary>
+    public string? Icon { get; init; }
+
     /// <summary>The heading of its document, which says the whole of what the plan is for.</summary>
     public string Heading { get; init; } = "";
 
@@ -383,6 +386,7 @@ public sealed record PlanView
             Address = document.Address,
             Title = WithoutAddress(document.DisplayTitle ?? title, document.Address),
             Heading = WithoutAddress(title, document.Address),
+            Icon = document.Icon,
             Runs = state.Approved && !declined && !landed,
             Landed = landed,
             Finished = finished,

@@ -112,6 +112,9 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>The short title the page shows in place of the heading, from its <c>Display title:</c> line; null where it has none or a blank one.</summary>
     public string? DisplayTitle { get; init; }
 
+    /// <summary>The emoji the page shows before the plan's title, from its <c>Icon:</c> line; null where it has none.</summary>
+    public string? Icon { get; init; }
+
     /// <summary>The weighted tokens the plan asks for, from its <c>Budget:</c> line; null where it has none.</summary>
     public long? Budget { get; init; }
 
@@ -345,6 +348,9 @@ public static partial class Plans
     [GeneratedRegex(@"^Display title:(.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex DisplayTitleLine();
 
+    [GeneratedRegex(@"^Icon:(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex IconLine();
+
     /// <summary>Anything that looks like a list item with a box, however it is spaced or marked.</summary>
     [GeneratedRegex(@"^\s*(?:>\s*)*(?:[-*+]|[0-9]+[.)])\s*\[\s*[xX\-]?\s*\](?![(\[])")]
     private static partial Regex AnyBox();
@@ -421,6 +427,7 @@ public static partial class Plans
         IReadOnlyList<string>? territory = null;
         long? budget = null;
         string? displayTitle = null;
+        string? icon = null;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
@@ -500,7 +507,7 @@ public static partial class Plans
             steps[i] = step with { Ticked = parts.TrueForAll(p => p.Ticked) };
         }
 
-        return new PlanDocument(address, steps, problems) { Territory = territory, Budget = budget, DisplayTitle = displayTitle };
+        return new PlanDocument(address, steps, problems) { Territory = territory, Budget = budget, DisplayTitle = displayTitle, Icon = icon };
 
         void Asked(string line, int at)
         {
@@ -524,6 +531,18 @@ public static partial class Plans
                 }
 
                 displayTitle ??= title;
+            }
+            else if (IconLine().Match(line) is { Success: true } drawn)
+            {
+                var given = drawn.Groups[1].Value.Trim();
+                if (icon is not null || !TaskNames.IsOneEmoji(given))
+                {
+                    problems.Add(new(PlanProblemCode.BadAsking, address, null, at, icon is not null
+                        ? $"Line {at} gives the plan's icon a second time."
+                        : $"Line {at} gives an icon that is not one emoji. It is written `Icon: 🧭`."));
+                }
+
+                icon ??= TaskNames.IsOneEmoji(given) ? given : null;
             }
             else if (BudgetLine().Match(line) is { Success: true } tokens)
             {
