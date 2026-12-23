@@ -18,11 +18,63 @@ public static class ProposalAnswers
 
     /// <summary>
     /// Marks an open or waiting proposal as being started, so that it is not withdrawn while its task starts. The Desk's turn runs in a
-    /// process of its own, so the mark is in the log, where the check and the write are one act under the log's lock. False where the
-    /// proposal is no longer open or waiting, or a waiting one is claimed already, as by another process that follows the Desk.
+    /// process of its own, so the mark is in the log, where the check and the write are one act under the log's lock, and it names this
+    /// process. False where the proposal is no longer open or waiting, or is claimed already, as by another process that follows the
+    /// Desk. A claim whose process has ended is first settled by <see cref="Settle"/>.
     /// </summary>
-    public static bool Claim(ConversationHost host, ConversationSettings settings, string id) =>
-        host.RecordIf(settings, s => CanClaim(s, id) && !s.Proposals.Any(p => p.Asked.Id == id && p.Waiting && p.Claimed), new ProposalClaimed { Id = id });
+    public static bool Claim(ConversationHost host, ConversationSettings settings, string id)
+    {
+        var process = Environment.ProcessId;
+        return host.RecordIf(settings, s => CanClaim(s, id) && !s.Proposals.Any(p => p.Asked.Id == id && p.Claimed),
+            new ProposalClaimed { Id = id, Process = process, ProcessStarted = ProcessIdentity.StartOf(process) });
+    }
+
+    /// <summary>
+    /// Settles a claim whose process has ended with no outcome recorded, which a log from before claims named a process always is.
+    /// The process may have ended after it started the task and before it recorded that, so the tasks are searched for one started for
+    /// the proposal: where there is one, it is recorded as the proposal's task, and no second is started; otherwise the claim is released.
+    /// A claim whose process still runs is left.
+    /// </summary>
+    public static void Settle(ConversationHost host, ConversationSettings settings, TaskArchive archive, string id)
+    {
+        if (ConversationHost.Read(settings.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == id) is not { Claim: { } stale } proposal
+            || stale.Process > 0 && ProcessIdentity.IsAlive(stale.Process, stale.ProcessStarted))
+        {
+            return;
+        }
+
+        bool Stands(ConversationState s) => s.Proposals.Any(p => p.Asked.Id == id && p.Claim == stale);
+        if (StartedTask(archive, id) is not { } taskId)
+        {
+            host.RecordIf(settings, Stands, new ProposalClaimed { Id = id, Released = true });
+            return;
+        }
+
+        TaskEvent recorded = proposal.Waiting
+            ? new WaitingProposalStarted { Id = id, TaskId = taskId }
+            : new ProposalDecided { Id = id, Approved = true, TaskId = taskId };
+        host.RecordIf(settings, Stands, recorded, (ConversationState.Salon, $"Proposal {id} was started as task `{taskId}`; the process that started it ended before it was recorded."));
+    }
+
+    /// <summary>The id of the task started for the proposal, which the task's own log records; null where there is none.</summary>
+    private static string? StartedTask(TaskArchive archive, string id)
+    {
+        foreach (var taskId in archive.TaskIds())
+        {
+            try
+            {
+                if (archive.Events(taskId).ReadFrom(0).Events.OfType<TaskStarted>().FirstOrDefault()?.Proposal == id)
+                {
+                    return taskId;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Gives up the mark of <see cref="Claim"/>, because the task did not start.</summary>
     public static void Release(ConversationHost host, ConversationSettings settings, string id) =>
@@ -34,11 +86,12 @@ public static class ProposalAnswers
     /// but the log.
     /// </summary>
     /// <param name="checkout">The checkout whose Desk this is; a proposal another checkout's Desk put is not this one's to take back.</param>
-    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, TaskArchive archive, string? checkout, string id)
     {
         id = id.Trim();
         while (true)
         {
+            Settle(host, settings, archive, id);
             var state = ConversationHost.Read(settings.Directory);
             if (state.ToldTo(checkout).Proposals.FirstOrDefault(p => p.Asked.Id == id) is not { } proposal)
             {
