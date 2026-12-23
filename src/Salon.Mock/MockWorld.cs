@@ -198,6 +198,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     public TaskView? Find(string repository, string taskId) =>
         Tasks.Concat(Archived).FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
 
+    public Task<TaskView?> WholeAsync(string repository, string taskId) => Task.FromResult(Find(repository, taskId));
+
     private readonly Dictionary<(string Repository, string TaskId), string> _changes = [];
 
     /// <summary>The task's change is this diff, rather than one made up from the files its attempts report.</summary>

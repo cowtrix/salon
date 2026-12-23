@@ -170,6 +170,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     public TaskView? Find(string repository, string taskId) => _snapshot.ById.GetValueOrDefault((repository, taskId));
 
+    public Task<TaskView?> WholeAsync(string repository, string taskId) => Task.FromResult(Find(repository, taskId));
+
     public Task<string?> ChangeAsync(string repository, string taskId) =>
         Find(repository, taskId) is { BaseCommit: { } from, WorkHead: { } to } && Archive(repository) is { } archive
             ? Task.Run(() => Quietly(() => archive.Change(from, to)))

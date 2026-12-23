@@ -1,3 +1,4 @@
+@inject ITaskFeed Feed
 @{
     var task = Task;
     var folder = Folder;
@@ -186,7 +187,7 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                         <p class="muted">@StepNote</p>
                     }
 
-                    <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="selected" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" Paused="held"
+                    <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(selected)" Task="task" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" Paused="held"
                                 Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => _tab = "brief"' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
 
                     @* A decision is read with what the checks found. *@
@@ -194,7 +195,7 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                     {
                         @foreach (var check in task.Steps.Where(s => s.Step.Kind == StepKind.Check))
                         {
-                            <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="check" Stalled="task.Stalled" Paused="held" ShowFiles="false" />
+                            <StepDetail @key="@($"{selected.Step.Id} {check.Step.Id}")" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(check)" Stalled="task.Stalled" Paused="held" ShowFiles="false" />
                         }
                     }
                 }
@@ -332,7 +333,17 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
     private static bool StalledAfter(TaskView task) =>
         task.Steps.FirstOrDefault(s => s.Step.Id == task.CurrentStep)?.Status is StepStatus.Passed or StepStatus.Failed;
 
-    protected override void OnParametersSet()
+    /// <summary>
+    /// The task with its transcripts and checks' output, for the views of its steps and attempts. The lists' task stands in
+    /// until it arrives, and where the feed no longer has one.
+    /// </summary>
+    private TaskView Whole => _whole ?? Task;
+
+    private TaskView? _whole;
+
+    private StepView WholeStep(StepView step) => Whole.FindStep(step.Step.Id) ?? step;
+
+    protected override async Task OnParametersSetAsync()
     {
         var shown = $"{Task.Repository}/{Task.TaskId}?{Step}&{Tab}";
         if (_shown != shown)
@@ -343,12 +354,14 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
             _readingReport = null;
             _tab = Views.Any(t => t.Id == Tab) ? Tab! : "step";
         }
+
+        _whole = await Feed.WholeAsync(Task.Repository, Task.TaskId);
     }
 
     /// <summary>The task's account: the last attempt an author began, once it has finished.</summary>
     private (StepView Step, AttemptView Attempt)? Account()
     {
-        var attempts = Task.Steps.Where(s => s.Step.Kind == StepKind.Author).SelectMany(s => s.Attempts.Select(a => (Step: s, Attempt: a)));
+        var attempts = Whole.Steps.Where(s => s.Step.Kind == StepKind.Author).SelectMany(s => s.Attempts.Select(a => (Step: s, Attempt: a)));
         if (_readingReport is { } reading)
         {
             return attempts.LastOrDefault(a => a.Step.Step.Id == reading.Step && a.Attempt.Number == reading.Attempt) is { Attempt: not null } open ? open : null;

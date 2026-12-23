@@ -958,8 +958,7 @@ public sealed class WorldView
     public static string MergeNodeId(string repository, string taskId) => $"{repository}/{taskId}/@merge";
 
     private static bool IsQueued(AttemptView attempt) =>
-        attempt.FinishedAt is null && (attempt.QueuedCheck is not null
-            || attempt.Transcript.Any(t => t.Call is { State: ToolCallView.Queued }));
+        attempt.FinishedAt is null && (attempt.QueuedCheck is not null || attempt.HasQueuedCall);
 
     private static NodeState Of(StepStatus status) => status switch
     {

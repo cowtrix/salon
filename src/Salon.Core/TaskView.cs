@@ -115,6 +115,12 @@ public sealed record AttemptView
     /// <summary>A report of the attempt's tokens is a lower bound.</summary>
     public bool UsageAtLeast { get; init; }
     public IReadOnlyList<TranscriptItem> Transcript { get; init; } = [];
+
+    /// <summary>A call in the transcript is queued for resources. Kept apart so that no list needs the transcript.</summary>
+    public bool HasQueuedCall { get; init; }
+
+    /// <summary>What the latest call of the transcript that ran tests reported; null where none did.</summary>
+    public CommandReport? LatestTests { get; init; }
     public IReadOnlyList<string> Files { get; init; } = [];
     public IReadOnlyList<CheckResult> Checks { get; init; } = [];
 
@@ -258,6 +264,9 @@ public sealed record TaskView
     public IReadOnlyList<StepView> Steps { get; init; } = [];
     public IReadOnlyList<LoopView> Loops { get; init; } = [];
     public string? EscalatedStep { get; init; }
+
+    /// <summary>The latest tests a step's call or a check ran, in the steps that are not gates; null where none ran. Lists read this, not the transcripts.</summary>
+    public CommandReport? LatestTests { get; init; }
     public string? EscalationReason { get; init; }
 
     /// <summary>The record of the log that opened the gate last opened, and that of the last escalation; zero where there is none.</summary>
@@ -671,9 +680,20 @@ public sealed record TaskView
             }
         }
 
+        var builtSteps = steps.Select(s => s.Build(state, weights)).ToList();
+        var latestTests = builtSteps
+            .Where(s => s.Step.Kind != StepKind.HumanGate)
+            .SelectMany(s => s.Attempts)
+            .SelectMany(a => a.Transcript.Where(t => t.Call?.Report is not null).Select(t => (t.At, Report: t.Call!.Report!))
+                .Concat(a.CheckReports.Where(c => c.Report is not null).Select(c => (c.Result.At, Report: c.Report!))))
+            .Where(run => run.Report.IsTests)
+            .OrderBy(run => run.At)
+            .LastOrDefault().Report;
+
         return new TaskView
         {
             TaskId = taskId,
+            LatestTests = latestTests,
             WorkflowId = state.WorkflowId ?? workflow.Id,
             Description = state.Description,
             DispatchedBy = state.DispatchedBy,
@@ -697,7 +717,7 @@ public sealed record TaskView
             LastEventAt = events.Count > 0 ? events[^1].At : null,
             EventCount = events.Count,
             CurrentStep = state.CurrentStep,
-            Steps = [.. steps.Select(s => s.Build(state, weights))],
+            Steps = builtSteps,
             Loops = [.. workflow.Loops.Select(l => new LoopView(l.From, l.BackTo, l.Limit, state.LoopCounts.GetValueOrDefault(l.From)))],
             EscalatedStep = escalatedStep,
             EscalationReason = escalationReason,
@@ -836,6 +856,8 @@ public sealed record TaskView
             UsageAtLeast = UsageAtLeast,
             Decision = Decision,
             Transcript = Transcript,
+            HasQueuedCall = Transcript.Any(t => t.Call is { State: ToolCallView.Queued }),
+            LatestTests = Transcript.LastOrDefault(t => t.Call?.Report is { IsTests: true })?.Call?.Report,
             Files = Files,
             Checks = Checks,
             CheckReports = CheckReports,
