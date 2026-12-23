@@ -4,11 +4,11 @@ address: SAL-TK-739
 workflow: plan
 stopped: gate
 started: 2026-12-23T09:49:24Z
-ended: 2026-12-23T11:48:43Z
+ended: 2026-12-23T12:02:55Z
 branch: sal/tk-739
 base: e3eab71b9c24ef5958788ff5045aefef2ebe9255
-tokens: 634507
-by-model: claude-opus-5-5=140278, claude-sonnet-5-5=353951
+tokens: 761895
+by-model: claude-opus-5-5=186678, claude-sonnet-5-5=388539
 budget: 0
 ---
 
@@ -64,10 +64,13 @@ budget: 0
 | plan | 7 | claude-sonnet-5-5 | passed: Plan SAL-PL-72 is finished and ready for the check. This attempt fixed the two review findings. I have no shell, so I did not run `salon plan check` or `look`.  **This attempt** - **`SAL-PL-72f`:** now names the `layout.md` widget rules it checked, including "A sent draft folds to one line". It says the change keeps to them. - **`SAL-PL-72g`:** now names the `layout.md` rules for a plan's column, "then what is folded away" and "Decisions and errors are never folded into it". It says the change keeps to them. - **`SAL-PL-72h`:** now changes the `layout.md` "Usage" line that puts the test's exact name behind "Full name". It does so in the same step, along with `page.md` line 225, because the step shows the full name in place.  **The plan as a whole** - **`SAL-PL-72a`:** rewrites rule 17 of `visual.md` as the definition of progressive disclosure. It also adds a tooltip rule to `language.md`. - **`SAL-PL-72b` and `SAL-PL-72c`:** add one `AddressBadge` component and use it for shortcodes across the page. - **`SAL-PL-72d`:** removes "New task" from the Desk's panel only, as the person chose in question 36. It sets the tooltip to the person's choice in question 268, used exactly: "Powers: reads the repository, proposes tasks, puts choices to you. Responsibility: repository-level orchestration, project management, holistic design." - **`SAL-PL-72e`:** puts the Desk's panel in four tabs: Status, Plans, Notes and Commits. "Waiting on you" and the problem banners stay above the tabs. - **`SAL-PL-72f`, `SAL-PL-72g` and `SAL-PL-72h`:** mend the six foldouts that fail the definition. - **`SAL-PL-72j`:** the gate. - **Waits:** `SAL-PL-70e` and `SAL-PL-68e` both exist, so no waits need adding before approval. - **Decided:** all three answers are recorded under "Decided". Nothing is open.  **Left undone** - **Tooltips for Specialists and plan owners:** a follow-up, named in `SAL-PL-72d`. It is one more branch in the single `<header>` of `WorldColumn.razor`, and their words are not given yet. - **Shortcodes inside `LongText` prose:** a follow-up, named in `SAL-PL-72c`.  **Not verified.** I judged which foldouts fail from their markup. Steps `SAL-PL-72e` to `SAL-PL-72h` use `look` to confirm. | 34465 | b53241e8 |
 | check | 5 | driver | passed: checks passed | 0 |  |
 | review | 3 | claude-opus-5-5 | passed: - unverified: Foldout closed states and look results not seen running   The closed states of the six failing foldouts were judged from markup by the planner. I checked the layout.md lines quoted in SAL-PL-72f, SAL-PL-72g and SAL-PL-72h against the file: lines 46, 121, 129 and 263–264 all say what the steps say they do. I did not run `look`, so I have not seen the page draw any of these. | 61420 |  |
+| plan | 8 | claude-sonnet-5-5 | passed: Plan SAL-PL-72 is written, with this attempt's change applied. I have no shell, so I did not run `salon plan check` or `look`.  **This attempt (the note on why the step runs again)** - **Status rows:** the Status tab of the Desk's panel now lists each running, paused and stalled task as a row. A row shows the task's badge, name and current step, and pressing it selects the task. Stalled tasks come first, then paused, then running. Finished stays a count, beside Specialists and Boards. - **Long lists:** this is in `SAL-PL-72e`, under "A long list is kept short by rule 17". Up to five rows are drawn in place. Past five, the first five show and the rest sit behind one foldout. Its closed label gives a count and the states, such as "and 7 more: 4 running, 2 paused, 1 stalled". That follows the plan's own definition in `SAL-PL-72a`, which says a foldout over about five rows is the wrong tool. - **No repeats:** a task that waits on the person appears only in "Waiting on you" above the tabs. - **Tests:** `SAL-PL-72e`'s tests now cover the rows, the five-row bound with its counted foldout, and that a waiting task is not also a row. I replaced the earlier "counts add up" test, because the rows now cover paused and stalled tasks. - I changed nothing else.  **The plan as a whole** - **`SAL-PL-72a`:** rewrites rule 17 of `visual.md` as the definition of progressive disclosure. It also adds a tooltip rule to `language.md`. - **`SAL-PL-72b` and `SAL-PL-72c`:** add one `AddressBadge` component and use it for shortcodes across the page. - **`SAL-PL-72d`:** removes "New task" from the Desk's panel only (question 36). It sets the tooltip to the person's choice 268, used exactly: "Powers: reads the repository, proposes tasks, puts choices to you. Responsibility: repository-level orchestration, project management, holistic design." - **`SAL-PL-72e`:** puts the Desk's panel in four tabs: Status, Plans, Notes and Commits. "Waiting on you" and the problem banners stay above the tabs. - **`SAL-PL-72f`, `SAL-PL-72g` and `SAL-PL-72h`:** mend the six foldouts that fail the definition. - **`SAL-PL-72j`:** the gate. - **Decided:** the answers to questions 36, 37 and 268 are recorded under "Decided". Nothing is open. - **Waits:** `SAL-PL-70e` and `SAL-PL-68e` both exist, so no waits need adding before approval.  **Left undone** - **Tooltips for Specialists and plan owners:** a follow-up, named in `SAL-PL-72d`. The words for them are not given. - **Shortcodes inside `LongText` prose:** a follow-up, named in `SAL-PL-72c`.  **Not verified** - `salon plan check` was not run. - I judged which foldouts fail from their markup. Steps `SAL-PL-72e` to `SAL-PL-72h` use `look` to confirm. - The five-row bound is a judgement. | 34588 | 78d763a9 |
+| check | 6 | driver | passed: checks passed | 0 |  |
+| review | 4 | claude-opus-5-5 | passed: - unverified: Task rows and five-row bound not seen drawn   I checked the new Status rows in SAL-PL-72e against `WorldColumn.razor`. Nodes carry `Stalled`, `WaitsOnHuman` and `State == Paused` (line 287), and today's Running count leaves paused and stalled tasks out, as the plan says. So running, paused and stalled rows can be told apart from the node's data. I did not confirm that a task node gives its current step in a form a row can show; the step header draws it through `Format.Label(step, task.Stalled)`. I did not run `look`, so I have not seen the rows or the counted foldout drawn. The earlier unverified finding still holds: the six foldouts' closed states were judged from markup only. | 92800 |  |
 
 ## Texts that judged
 
-- review attempt 3: role `645E25950B6D92F7`, templates `8A8419E08A0AEE09`
+- review attempt 4: role `645E25950B6D92F7`, templates `8A8419E08A0AEE09`
 
 ## Checks
 
@@ -76,6 +79,7 @@ budget: 0
 - check attempt 3: `plans` exited 1
 - check attempt 4: `plans` exited 0
 - check attempt 5: `plans` exited 0
+- check attempt 6: `plans` exited 0
 
 ## Tool calls
 
@@ -89,6 +93,8 @@ budget: 0
 - review attempt 2: `list_files` 1, `read_file` 8, `search_files` 8
 - plan attempt 7: `list_files` 1, `search_files` 1, `read_file` 3, `plan_note` 1
 - review attempt 3: `read_file` 2, `search_files` 1
+- plan attempt 8: `list_files` 1, `read_file` 1, `plan_note` 1
+- review attempt 4: `read_file` 2, `search_files` 1
 
 ## Loops
 
@@ -97,13 +103,18 @@ budget: 0
 - check back to plan, iteration 2
 - review back to plan, iteration 2
 
+## What the human did
+
+- at gate approve, sent the work back to plan: Status is still mostly counts. List each running, paused and stalled task as a row: its badge, name and current step, pressed to select it. Finished can stay a count. Say in SAL-PL-72e how a long list is kept short, by the plan's own disclosure rule. Change nothing else.
+
 ## Friction
 
-- waited: 27 min in all to start or for the machine's resources
+- waited: 36 min in all to start or for the machine's resources
 - refused: plan attempt 1: `read_file` refused 2 times: "Choose part (optionally whole), line with lines, or after or offset with count."
 - refused: plan attempt 2: `read_file` refused once: "Choose part (optionally whole), line with lines, or after or offset with count."
-- went round: attempts reached by loops, send-backs and retries: `plan` 5, `check` 5; 57258 weighted tokens
+- went round: attempts reached by loops, send-backs and retries: `plan` 6, `check` 6, `review` 4; 184646 weighted tokens
 - review finding: review attempt 3: passed with findings: "- unverified: Foldout closed states and look results not seen running   The closed states of the six failing foldouts were judged from markup by the planner. I checked the layout.md lines quoted in SAL-PL-72f, SAL-PL-72g and SAL-PL-72h against the file: lines 46, 121, 129 and 263–264 all say what the steps say they do. I did not run `look`, so I have not seen the page draw any of these."
+- review finding: review attempt 4: passed with findings: "- unverified: Task rows and five-row bound not seen drawn   I checked the new Status rows in SAL-PL-72e against `WorldColumn.razor`. Nodes carry `Stalled`, `WaitsOnHuman` and `State == Paused` (line 287), and today's Running count leaves paused and stalled tasks out, as the plan says. So running, paused and stalled rows can be told apart from the node's data. I did not confirm that a task node gives its current step in a form a row can show; the step header draws it through `Format.Label(step, task.Stalled)`. I did not run `look`, so I have not seen the rows or the counted foldout drawn. The earlier unverified finding still holds: the six foldouts' closed states were judged from markup only."
 
 ## Files reported changed
 
