@@ -190,6 +190,16 @@ merge or rebase under way, with the document not committed, or with the plan's a
 than one document. Undoing is moving the file back and committing it; there is no command to
 restore.
 
+A plan drafted and not yet approved can end without giving what a wait names in two ways: it
+is declined, or its document lands with no step of the letter the wait names. In either case
+each approved plan with a step waiting on it has the step recorded in its log as never to be
+met, as for an approved plan, and salon posts to the board, tagged with that plan's owner,
+which step waits on what. The wait is never removed or rewritten, nothing starts the step,
+and the step stays held until its braces are changed; `salon plan check` then refuses the wait
+as a step that is not there or a plan that was declined. A document that lands with the
+letter strands nothing. A plan not approved has no log, so a step of it that waits on a
+draft is not recorded; the plan check refuses its wait.
+
 A plan that ends has a summary, `docs/salon/plan-runs/SAL-PL-1/summary.md`, written from
 the plan's log: each step and the tasks that did it, the landings and changes and what was
 decided, what went above the owner, the budget used, and under Friction what got in the
