@@ -52,7 +52,7 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
 - A gate, a `human` step, a `plan` step, a `dropped` step and a part take no size. No step takes both `small` and `large`. Salon calculates the plan's budget from the sizes. Write no budget.
 - Where two steps share a thing, say in the line of one step that the step defines the thing. Say in the line of the other step that the step uses the thing.
 - Steps with nothing between them start at once, each on a branch of its own. Neither step sees the other step's work until the work is merged. Where two steps change the same files, put one step after the other step. Name in each step the files or folders that the step changes.
-- {{briefRule}} A planner writes step lines, not full briefs. Each line names the files and members it changes and the test to copy, and no more.
+- {{briefRule}} A planner writes step lines, not full briefs. Each step line names the files and members that the step changes, and the test to copy, and no more.
 - Write each step in whole sentences, each of which stands alone. Name what a sentence is about. Where another sentence said a thing, do not write "it", "this", "that" or "the above" for the thing. Name another step only by the step's full address, such as `SAL-PL-2c`. Name a part of the plan by the part's heading.
 - The last step that is not the person's is a gate.
 

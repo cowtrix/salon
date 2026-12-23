@@ -26,6 +26,19 @@ public class BriefRuleTests
 
         Assert.Contains(Rule, told, StringComparison.Ordinal);
         Assert.Equal(told.IndexOf(Rule, StringComparison.Ordinal), told.LastIndexOf(Rule, StringComparison.Ordinal));
-        Assert.DoesNotContain("{{", told, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("desk")]
+    [InlineData("owner-tool-brief")]
+    [InlineData("owner-tool-mend")]
+    [InlineData("plan")]
+    public void No_template_carries_its_own_copy_of_the_rule(string template)
+    {
+        var text = Texts.Template(template);
+
+        foreach (var sentence in Rule.Split(". ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            Assert.DoesNotContain(sentence.TrimEnd('.'), text, StringComparison.Ordinal);
+        Assert.Contains("{{briefRule}}", text, StringComparison.Ordinal);
     }
 }
