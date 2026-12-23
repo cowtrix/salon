@@ -4,11 +4,11 @@ address: SAL-TK-737
 workflow: plan
 stopped: gate
 started: 2026-12-23T09:43:05Z
-ended: 2026-12-23T09:57:53Z
+ended: 2026-12-23T10:33:11Z
 branch: sal/tk-737
 base: 5b32cd479450026cd531411253594d94eb491b7e
-tokens: 324110
-by-model: claude-opus-5-5=91631, claude-sonnet-5-5=140848
+tokens: 485484
+by-model: claude-opus-5-5=146065, claude-sonnet-5-5=193354
 budget: 0
 ---
 
@@ -64,16 +64,24 @@ budget: 0
 | plan | 3 | claude-sonnet-5-5 | passed: Nothing is left to do except my last message. This attempt answered the review's four findings, and I'm reporting the result now.  I rewrote `SAL-PL-69` in place. It has three steps: `SAL-PL-69a`, `SAL-PL-69b` and the gate `SAL-PL-69c`. I could not run `salon plan check` after the edits, because I have no shell.  **What the plan says now** - **`SAL-PL-69a`** is `{after SAL-PL-70b; large}`, titled "Feed refresh: fewer git calls."   - It adds `IRepository.BranchTips()` to `Salon.SourceControl.Abstractions`, so one call each refresh gives every branch's tip.   - It stops a commit already named by its hash being resolved again, and reads a document once for a commit.   - It removes `Ask`, `_asked` and `RepositoryLook` from `RepositoryPlans`, so a branch moved between two refreshes shows in the next.   - Its proof is a count of calls to source control over `LargeWorld`, with the first refresh counted as well as the second. It also settles whether the untimed part of `Total` is these same reads.   - It updates three places in "How the feed reads" of `docs/salon/manual/server.md`: "The look interval", the bullet after it, and the "A first read" bullet. - **`SAL-PL-69b`** is the passable-events step and waits on nothing. I took out the wait on `SAL-PL-67j`: its edit to `Events.cs` is in a different part of the file from the base `TaskEvent` and the three records this step marks. - **`SAL-PL-69c`** is the gate, `{after a, b; gate}`. - **Dropped:** the logging, the day of reading and the choice (`SAL-PL-69b` to `SAL-PL-69d`). I also dropped running tasks' logs (`SAL-PL-69e`) and abandoned tasks' views (`SAL-PL-69f`), because neither speeds up a refresh. - **Kept:** choice 46 stands under "Decided". Every wait is in a step's braces. "Open" holds only two facts that step a finds out, and nothing waits on them. - No wait on a plan that is not yet in the repository is needed.  **What changed in this attempt, from the review** - The display title is now `Feed and log reads mended`, not a list of two features. - Step a now also updates the "A first read" bullet of `docs/salon/manual/server.md`, which described the old per-plan asking. - Step a now asks for a test in the git adapter's tests for the hash part. It counts the commands `GitRepository` runs through the command runner, and holds that a full commit id the repository gave out is read without a further `rev-parse`. If the runner cannot be counted there, the step says so and leaves that part unproved. - In `docs/salon/plans/SAL-PL-70-page-review-fixes.md`, the prose about `SAL-PL-69b` and about "measures the refresh" now names `SAL-PL-69a` and says it asks git fewer times. The order itself was already held by `{after SAL-PL-70b}`. - I called `plan_note` for the plan's owner and changed no code.  **What I could not verify** - **Plan check:** I could not run `salon plan check` after the edits. - **Hash-resolve proof:** I did not check whether the git adapter's tests can count commands through the runner. That is why the step has the fallback above. - **Repeated `rev-parse` calls:** I did not trace whether the 30 repeated calls all come from `GitRepository.Resolve` and `TryResolve`. Step a confirms this. - **Merge with `SAL-PL-67j`:** I read the plan lines and `Events.cs` but did not try a merge. | 33837 | 3f80b9f4 |
 | check | 3 | driver | passed: checks passed | 0 |  |
 | review | 2 | claude-opus-5-5 | passed: - follow-up: Step a's hash test names a command runner, not GitProcess   Step `SAL-PL-69a` says the git adapter's test "counts the commands `GitRepository` runs through the command runner". `GitRepository` (`src/Salon.SourceControl.Git/GitSourceControl.cs:66`) does not run git through a command runner. It runs git through `GitProcess`, whose constructor (`src/Salon.SourceControl.Git/GitProcess.cs:16`) takes an `intercept` of each argument list. That hook can count the `rev-parse` calls, so the fallback ("where the runner cannot be counted") should not be needed. The builder will find the hook either way, so this is wording only. Naming `GitProcess`'s `intercept` would spare the builder a search. | 67166 |  |
+| plan | 4 | claude-sonnet-5-5 | passed: I left `SAL-PL-69` as it was and undid my edits to `SAL-PL-70`. I could not restore `SAL-PL-70` exactly from main, so it needs a diff against main before it merges.  **`SAL-PL-70`:** I changed two sentences in `docs/salon/plans/SAL-PL-70-page-review-fixes.md`. - The bullet "The whole-task read stops waiting; the refresh is not made faster" is back to naming `SAL-PL-69b`, which "measures the refresh". - Step b's sentence on timing is back to saying `SAL-PL-69b` measures the refresh.  I have no git or shell, so I could not check the file out from main. I rebuilt both sentences from your note and the earlier account, so the wording may differ from main by a few words. If it does, the trial merge on step b's line could still conflict. Please diff the file against main; a checkout of main would replace my wording. The line about `SAL-PL-69a` waiting on `SAL-PL-70b` I left alone, since I believe it was already on main.  **`SAL-PL-69`:** unchanged, as you asked. It still has `SAL-PL-69a`, `SAL-PL-69b` and the gate `SAL-PL-69c`, with every wait in a step's braces. I ran no `salon plan check`.  I called `plan_note` for `SAL-PL-69` again, since it is required on every attempt. | 29769 | cb1a7624 |
+| check | 4 | driver | passed: checks passed | 0 |  |
+| review | 3 | claude-opus-5-5 | failed: - to fix: SAL-PL-70 still differs from the task's base on 3 lines   The note of 2026-12-23 asks that every edit to `docs/salon/plans/SAL-PL-70-page-review-fixes.md` be undone, so that the file is as it is on main. Measured against the task's base `5b32cd479450`, `change.diff` still changes three lines of that file:   - Line 29. Base: "SAL-PL-69, not yet approved, measures the refresh and makes it cheaper." Now: "`SAL-PL-69b`, not yet approved, measures the refresh."   - Line 30. Base: "its step `SAL-PL-69b` is to wait on". Now: "its step `SAL-PL-69a` is to wait on".   - Line 40, step b, the line the note says conflicts on `sal/pl-70`. Base: "which is the work of `SAL-PL-69b`." Now: "which `SAL-PL-69b` measures."   The author says they rebuilt these sentences from memory and left line 30 alone because they thought it was already on main. It was not: the base has `SAL-PL-69b`. Put back the base text of all three lines word for word, as quoted above. Afterwards `change.diff` should not touch `SAL-PL-70-page-review-fixes.md` at all. - follow-up: Step a's hash test names a command runner, not GitProcess   This is the earlier follow-up, and it still applies. The note says to change nothing in SAL-PL-69, so it is not something to fix here. Step `SAL-PL-69a` says the test counts the commands `GitRepository` runs "through the command runner". `GitRepository` in fact runs git through `GitProcess`, and the `intercept` hook of `GitProcess` (`src/Salon.SourceControl.Git/GitProcess.cs:16`) is what can count the `rev-parse` calls. | 52940 |  |
+| plan | 5 | claude-sonnet-5-5 | passed: I put the three lines of `docs/salon/plans/SAL-PL-70-page-review-fixes.md` back to the base wording the review quoted. I couldn't confirm the file now matches main. I have no git or shell, so I made the edits from the reviewer's quoted fragments, not from a checkout, and I ran no `salon plan check`.  - **Line 29:** the bullet now says "SAL-PL-69, not yet approved, measures the refresh and makes it cheaper." - **Line 30:** the sentence now says "its step `SAL-PL-69b` is to wait on". - **Line 40, step b:** the sentence now says "which is the work of `SAL-PL-69b`."  I replaced only the quoted fragments, so the rest of each line is as it was. `change.diff` should no longer touch the file, but please check that against the base `5b32cd479450`.  **`SAL-PL-69`:** unchanged, as the note asked. It has `SAL-PL-69a`, `SAL-PL-69b` and the gate `SAL-PL-69c`, with every wait in a step's braces. I called `plan_note` for it again.  **Left undone:** `SAL-PL-69a` says its hash test counts commands that `GitRepository` runs "through the command runner". `GitRepository` actually runs git through `GitProcess`, and its `intercept` hook (`src/Salon.SourceControl.Git/GitProcess.cs:16`) is what can count the `rev-parse` calls. I left the plan alone because the note says to change nothing in it. I also put the correction in the `plan_note` for the plan's future owner. | 22737 | 817d46c4 |
+| check | 5 | driver | passed: checks passed | 0 |  |
+| review | 4 | claude-opus-5-5 | passed: - follow-up: Step a's hash test names a command runner, not GitProcess   This was raised in earlier reviews and still holds. The note of 2026-12-23 says to change nothing in SAL-PL-69, so it is not to be fixed in this task. Step `SAL-PL-69a` says the git adapter's test counts the commands `GitRepository` runs "through the command runner". `GitRepository` runs git through `GitProcess`, and the `intercept` hook of `GitProcess`'s constructor (`src/Salon.SourceControl.Git/GitProcess.cs:16`) is what can count the `rev-parse` calls. The author has put this correction in the plan's note for whoever builds the step. | 55928 |  |
 
 ## Texts that judged
 
-- review attempt 2: role `645E25950B6D92F7`, templates `8A8419E08A0AEE09`
+- review attempt 4: role `645E25950B6D92F7`, templates `8A8419E08A0AEE09`
 
 ## Checks
 
 - check attempt 1: `plans` exited 1
 - check attempt 2: `plans` exited 0
 - check attempt 3: `plans` exited 0
+- check attempt 4: `plans` exited 0
+- check attempt 5: `plans` exited 0
 
 ## Tool calls
 
@@ -82,18 +90,31 @@ budget: 0
 - review attempt 1: `read_file` 6, `search_files` 10, `list_files` 2, 1 refused
 - plan attempt 3: `read_file` 3, `search_files` 1, `plan_note` 1
 - review attempt 2: `read_file` 3, `search_files` 5
+- plan attempt 4: `search_files` 5, `read_file` 1, `list_files` 1, `plan_note` 1, 1 refused
+- review attempt 3: `search_files` 1, `read_file` 2
+- plan attempt 5: `search_files` 1, `plan_note` 1
+- review attempt 4: `read_file` 3, `search_files` 1, 1 refused
 
 ## Loops
 
 - check back to plan, iteration 1
 - review back to plan, iteration 1
+- review back to plan, iteration 2
+
+## What the human did
+
+- at gate approve, sent the work back to plan: SAL-PL-69 is right as rewritten: change nothing in it. Undo every edit to docs/salon/plans/SAL-PL-70-page-review-fixes.md, so that the file is as it is on main. SAL-PL-70 is approved and its document is ticked on sal/pl-70, and a trial merge of this edit there conflicts on the line of step b. That SAL-PL-70 still names SAL-PL-69b in prose does no harm: the wait is in SAL-PL-69a's braces.
 
 ## Friction
 
-- waited: 8 min in all to start or for the machine's resources
+- waited: 27 min in all to start or for the machine's resources
 - refused: plan attempt 1: `search_files` refused once: "Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include."
 - refused: review attempt 1: `read_file` refused once: "Choose part (optionally whole), line with lines, or after or offset with count."
 - review finding: review attempt 2: passed with findings: "- follow-up: Step a's hash test names a command runner, not GitProcess   Step `SAL-PL-69a` says the git adapter's test "counts the commands `GitRepository` runs through the command runner". `GitRepository` (`src/Salon.SourceControl.Git/GitSourceControl.cs:66`) does not run git through a command runner. It runs git through `GitProcess`, whose constructor (`src/Salon.SourceControl.Git/GitProcess.cs:16`) takes an `intercept` of each argument list. That hook can count the `rev-parse` calls, so the fallback ("where the runner cannot be counted") should not be needed. The builder will find the hook either way, so this is wording only. Naming `GitProcess`'s `intercept` would spare the builder a search."
+- went round: attempts reached by loops, send-backs and retries: `plan` 5, `check` 5, `review` 4; 108434 weighted tokens
+- refused: plan attempt 4: `read_log` refused once: "The task's description does not cite SAL-TK-737, so its log is not given."
+- refused: review attempt 4: `read_file` refused once: "Give a path listed by list_files."
+- review finding: review attempt 4: passed with findings: "- follow-up: Step a's hash test names a command runner, not GitProcess   This was raised in earlier reviews and still holds. The note of 2026-12-23 says to change nothing in SAL-PL-69, so it is not to be fixed in this task. Step `SAL-PL-69a` says the git adapter's test counts the commands `GitRepository` runs "through the command runner". `GitRepository` runs git through `GitProcess`, and the `intercept` hook of `GitProcess`'s constructor (`src/Salon.SourceControl.Git/GitProcess.cs:16`) is what can count the `rev-parse` calls. The author has put this correction in the plan's note for whoever builds the step."
 
 ## Files reported changed
 
