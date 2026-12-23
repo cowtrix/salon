@@ -262,10 +262,12 @@ public class PlanCarryTests
     {
         using var repo = await Merged(Notes);
         var older = repo.Head();
-        MoveMain(repo, Read);
-        var newer = repo.Head();
         MoveMain(repo, Ignored);
+        var newer = repo.Head();
+        MoveMain(repo, "notes/b.md");
 
+        var passed = Carry(repo, Notes, repo.Head(), taskRuns: [Ran(newer, null, "build"), Ran(older, null, "build")]);
+        Assert.Equal([new CarriedCheck("build", newer, 1) { Task = "task-1" }], passed);
         Assert.Empty(Carry(repo, Notes, repo.Head(), taskRuns: [Ran(newer, "build"), Ran(older, null, "build")]));
     }
 
@@ -299,6 +301,10 @@ public class PlanCarryTests
     {
         var config = Ignoring(("build", "notes/**"));
         using var repo = await Merged(config);
+        var passed = Tip(repo);
+        var aside = TookIn(repo, Ignored);
+        Assert.Equal([new CarriedCheck("build", passed, 1)], Carry(repo, config, aside, landing: true));
+
         var target = TookIn(repo, "docs/salon/salon.json");
 
         Assert.Empty(Carry(repo, config, target, landing: true));
@@ -309,9 +315,11 @@ public class PlanCarryTests
     {
         var config = Ignoring(("build", "notes/**"));
         using var repo = await Merged(config);
-        var failed = TookIn(repo, Read);
+        var passed = Tip(repo);
+        var failed = TookIn(repo, Ignored);
+        var target = TookIn(repo, "notes/b.md");
+        Assert.Equal([new CarriedCheck("build", passed, 2)], Carry(repo, config, target, landing: true));
         Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = failed, Failed = "build" });
-        var target = TookIn(repo, Ignored);
 
         Assert.Empty(Carry(repo, config, target, landing: true));
     }
