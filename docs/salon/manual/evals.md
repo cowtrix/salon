@@ -56,6 +56,10 @@ All are the person's to run. Each refuses to run inside a task's step, which `SA
 - A repeat ends as pass, over budget, fail or blocked.
 - Each result is saved in `evals/results/<run>.jsonl` as it comes. `--resume <run>` runs only
   what is not saved.
+- A result records the model, the provider and the effort it ran at. For task evals the effort
+  is written `level=effort` for each level that has one. A result saved before efforts were
+  recorded has none. Results at different efforts are not reused for one another on `--resume`,
+  and the first line of a run names the effort beside the model where there is one.
 - The command exits with 5 where the provider's usage limit stopped it, and with 3 where the
   budget left repeats unstarted.
 
@@ -90,4 +94,6 @@ Desk, and read the passes before taking them for proof. How words match is in
 ## The baseline
 
 `salon eval pin <run>` pins a saved run as the baseline, in `evals/baseline.json`; commit it to
-keep it. A pinned case needs at least 3 answered repeats. Later runs are compared with it.
+keep it. A pinned case needs at least 3 answered repeats. Later runs are compared with it, but
+only where model, provider and effort are the same: a run at `high` has nothing to compare with
+a baseline run at the provider's default.

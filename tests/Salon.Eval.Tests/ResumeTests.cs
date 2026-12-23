@@ -24,6 +24,33 @@ public sealed class ResumeTests : IDisposable
     }
 
     [Fact]
+    public void A_result_saved_before_efforts_were_recorded_reads_as_no_effort_and_holds_a_run_with_none()
+    {
+        var run = new RunResults(_repository.Path, "run");
+        run.Save(Made.Result("a", 1, EvalOutcome.Pass));
+        Assert.DoesNotContain("effort", File.ReadAllText(run.FilePath));
+
+        var saved = run.Read();
+
+        Assert.Null(Assert.Single(saved).Source.Effort);
+        Assert.True(Results.Holds(saved, "a", Made.Source(), 1));
+        Assert.False(Results.Holds(saved, "a", Made.Source(effort: "high"), 1));
+    }
+
+    [Fact]
+    public void A_result_keeps_the_effort_it_was_saved_with()
+    {
+        var run = new RunResults(_repository.Path, "run");
+        run.Save(Made.Result("a", 1, EvalOutcome.Pass, Made.Source(effort: "high")));
+
+        var saved = run.Read();
+
+        Assert.Equal("high", Assert.Single(saved).Source.Effort);
+        Assert.True(Results.Holds(saved, "a", Made.Source(effort: "high"), 1));
+        Assert.False(Results.Holds(saved, "a", Made.Source(), 1));
+    }
+
+    [Fact]
     public void A_repeat_saved_twice_is_one_repeat()
     {
         EvalResult[] saved = [Made.Result("a", 1, EvalOutcome.Pass), Made.Result("a", 1, EvalOutcome.Pass)];

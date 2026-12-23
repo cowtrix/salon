@@ -253,6 +253,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         var serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null;
 
         int count;
+        string? effort;
         Estimate estimate;
         Func<Action<EvalResult>, Task<ProbeRunEnd>> start;
         if (tasks)
@@ -285,6 +286,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 Now = () => world.Now().ToUniversalTime(),
             };
             model = settings.Model;
+            effort = settings.Effort;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);
             (count, estimate) = (planned.Count, TaskEvals.EstimateOf(planned, baseline));
             start = ended => taskRuns.RunAsync(settings, planned, budget, ended);
@@ -303,12 +305,13 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 Changed = changed,
                 Serving = serving,
             };
+            effort = settings.Effort;
             var planned = Probes.Plan(settings, cases.OfType<ProbeCase>(), repeats, saved);
             (count, estimate) = (planned.Count, Probes.EstimateOf(planned, baseline));
             start = ended => Probes.RunAsync(settings, planned, budget, ended);
         }
 
-        world.Out.WriteLine($"run {run}: {cases.Count} case(s), {repeats} repeat(s) each, on {model} ({provider.Name}).");
+        world.Out.WriteLine($"run {run}: {cases.Count} case(s), {repeats} repeat(s) each, on {model}{Beside(effort)} ({provider.Name}).");
         world.Out.WriteLine($"{count} repeat(s) to run; {(cases.Count * repeats) - count} held by saved results.");
         world.Out.WriteLine($"Estimate: {estimate.Tokens} weighted tokens ({estimate.FromBaseline} repeat(s) reckoned from the baseline, {estimate.Repeats - estimate.FromBaseline} at their case's limit). Cap: {budget}.");
         if (tasks)
@@ -373,7 +376,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
         foreach (var compared in comparisons)
         {
-            output.WriteLine($"{compared.Model} ({compared.Provider}): {Said(compared)}");
+            output.WriteLine($"{compared.Model}{Beside(compared.Effort)} ({compared.Provider}): {Said(compared)}");
             foreach (var one in compared.Cases)
             {
                 output.WriteLine($"  {one.Case}: pinned {Said(one.Pinned)}; now {Said(one.Now)}");
@@ -402,7 +405,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             var faulty = one.Kinds.Where(k => k.Kind != FaultKind.Sound).ToList();
             var sound = one.Kinds.Where(k => k.Kind == FaultKind.Sound).ToList();
             var blocked = one.Kinds.Sum(k => k.Blocked);
-            output.WriteLine($"Calibration of the reviewer on {one.Model} ({one.Provider}):");
+            output.WriteLine($"Calibration of the reviewer on {one.Model}{Beside(one.Effort)} ({one.Provider}):");
             output.WriteLine($"  faults passed: {faulty.Sum(k => k.Wrong)} of {faulty.Sum(k => k.Answered)}");
             output.WriteLine($"  sound changes failed: {sound.Sum(k => k.Wrong)} of {sound.Sum(k => k.Answered)}");
             output.WriteLine($"  failures that name no faulty file: {faulty.Sum(k => k.Unnamed)} of {faulty.Sum(k => k.Answered - k.Wrong)}");
@@ -431,6 +434,8 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             }
         }
     }
+
+    private static string Beside(string? effort) => effort is null ? "" : $" at {effort}";
 
     private static string Word(FaultKind kind) => Calibration.NameOf(kind);
 

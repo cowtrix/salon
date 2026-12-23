@@ -87,6 +87,20 @@ public class ProbeTests
         Assert.Contains("`strong` (model-x)", Assert.Single(provider.Turns).Message);
     }
 
+    [Fact]
+    public async Task A_probe_run_at_an_effort_saves_it_and_is_not_held_by_results_at_another()
+    {
+        using var cases = Cases(("one", Desk));
+        var settings = Settings(cases, new FakeProvider(Said(10, "list_tasks"))) with { Effort = "high" };
+
+        var (results, _) = await Run(settings);
+
+        var saved = Assert.Single(results);
+        Assert.Equal("high", saved.Source.Effort);
+        Assert.Empty((await Run(settings, saved: results)).Results);
+        Assert.Single((await Run(settings with { Effort = null }, saved: results)).Results);
+    }
+
     [Theory]
     [InlineData(10, "brief", EvalOutcome.Pass)]
     [InlineData(101, "brief", EvalOutcome.OverBudget)]

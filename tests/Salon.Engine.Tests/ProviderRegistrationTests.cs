@@ -149,7 +149,11 @@ public class ProviderRegistrationTests
 
     [Theory]
     [InlineData("codex", "high", false)]
-    [InlineData("claude-code", "low", false)]
+    [InlineData("claude-code", "low", true)]
+    [InlineData("claude-code", "medium", true)]
+    [InlineData("claude-code", "high", true)]
+    [InlineData("claude-code", "xhigh", true)]
+    [InlineData("claude-code", "max", true)]
     [InlineData("codex", null, true)]
     [InlineData("claude-code", null, true)]
     [InlineData("fake", "low", true)]
@@ -160,6 +164,15 @@ public class ProviderRegistrationTests
     public void A_provider_takes_an_effort_only_where_its_registration_lists_it_and_always_takes_none(string provider, string? effort, bool takes)
     {
         Assert.Equal(takes, ProviderRegistrations.Shipped.ForCore.Takes(provider, effort));
+    }
+
+    [Fact]
+    public void A_provider_whose_registration_lists_no_effort_takes_none_but_the_absence_of_one()
+    {
+        var registered = new ProviderRegistrations([MadeUp("made-up", "made-option")]).ForCore;
+
+        Assert.False(registered.Takes("made-up", "low"));
+        Assert.True(registered.Takes("made-up", null));
     }
 
     [Fact]
@@ -183,7 +196,7 @@ public class ProviderRegistrationTests
 
     [Theory]
     [InlineData("codex", 1)]
-    [InlineData("claude-code", 1)]
+    [InlineData("claude-code", 0)]
     [InlineData("fake", 0)]
     public void A_conversation_role_is_unfit_where_its_model_has_an_effort_the_provider_does_not_take(string provider, int unfit)
     {
