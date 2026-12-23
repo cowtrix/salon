@@ -788,6 +788,23 @@ public class PlanLandingTests
     }
 
     [Fact]
+    public void A_plan_with_a_step_after_a_drafted_plan_is_approved_and_that_step_is_not_started()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Catalogue.RelativePath, "{\"prefix\":\"TST\",\"next\":{\"PL\":3}}\n");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] {after TST-PL-2a} Build on the draft.\n- [ ] [[b]] {after TST-PL-2} After all of it.\n- [ ] [[c]] Free.\n- [ ] [[d]] {gate} Land.\n");
+        repo.CommitPath(Document, "A plan");
+
+        Assert.Equal([new Address("TST", "PL", 2)], DraftedPlans.Read(repo.Root));
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var (scheduler, _) = Scheduler(repo);
+
+        Assert.True(Log(repo).State().Approved);
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
     public async Task A_gate_after_another_plans_step_is_reached_once_that_landing_is_merged_and_taken_in()
     {
         const string other = "docs/salon/plans/TST-PL-2-another.md";
