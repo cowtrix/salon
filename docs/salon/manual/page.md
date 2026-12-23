@@ -158,6 +158,11 @@
   that is no longer offered is not drawn, and the item is ended once the escalation is
   answered elsewhere. A plan out of budget offers the amount the agent suggested, or else a
   quarter of its budget, or what brings it past what is used, whichever is more.
+- **A step whose wait will never be met is an escalation of its plan.** A step that waits on a
+  plan that was declined, or on a drafted plan whose document landed with no step of that
+  letter, is recorded stranded in its plan's log. It is one of the plan's escalations, to the
+  owner, keyed `stranded:<letter>:<plan>`, on the plan's node and in the column as any other,
+  and the step is not shown as held. Nothing new is drawn for a draft.
 - **A plan shows that something inside it waits.** While a task of a plan is escalated, over
   budget or at its provider's limit, and the person has not ended it, the plan and each step
   and part the task covers show "waiting inside" beside their state. On the plane the plan

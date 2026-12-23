@@ -66,11 +66,19 @@ public sealed class PlanCheck
         var current = CurrentPlans.Read(folder, () => opened.Value);
         var plans = current.Documents;
         WriteUnread(current);
-        var together = Plans.CheckTogether(plans);
-        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).ToList();
+        var together = Plans.CheckTogether(plans, drafted: DraftedPlans.Read(opened.Value, folder));
+        var unaddressed = PlanAddressing.Unaddressed(opened.Value)
+            .Select(path => new PlanProblem(PlanProblemCode.NoAddress, default, null, 0,
+                $"{path} has no address in its file name. Give it one: salon plan address {path}"));
+        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).Concat(unaddressed).ToList();
         foreach (var problem in problems)
         {
-            output.WriteLine($"{problem.Plan}: {problem.Message}");
+            output.WriteLine(problem.Code == PlanProblemCode.NoAddress ? problem.Message : $"{problem.Plan}: {problem.Message}");
+        }
+
+        foreach (var note in together.Notes)
+        {
+            output.WriteLine(note);
         }
 
         var tasks = new Lazy<TaskArchive>(() => archives.For(opened.Value.MainRootFolder));
@@ -348,9 +356,16 @@ public sealed class PlanCheck
             }
         }
 
-        foreach (var after in state.Stranded.GroupBy(s => s.After))
+        foreach (var after in state.Stranded.GroupBy(s => (s.After, s.Reason)))
         {
-            output.WriteLine($"{after.Key} was declined, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
+            var because = after.Key.Reason switch
+            {
+                StrandReason.LandedWithoutLetter => "landed without the step they wait on",
+                StrandReason.DraftEnded => "was drafted by a task that ended without landing it",
+                StrandReason.Declined => "was declined",
+                var other => throw new ArgumentOutOfRangeException(nameof(state), other, null),
+            };
+            output.WriteLine($"{after.Key.After} {because}, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
         }
 
         if (state.Declined is { } declined)

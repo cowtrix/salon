@@ -9,6 +9,7 @@ namespace Salon.Engine;
 internal static class CheckRuns
 {
     /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
+    /// <param name="sharedFolder">Gives the repository's git directory, where the catalogue's mark is kept, for the plan check; null where none.</param>
     /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
     /// <param name="granted">Called once the claim is held, waited for or not, with the claim.</param>
     /// <param name="writes">The plans the task writes, which <see cref="Plans.CheckName"/> holds alone; the first leads.</param>
@@ -21,6 +22,7 @@ internal static class CheckRuns
         string name,
         string folder,
         string repositoryRoot,
+        Func<string?> sharedFolder,
         ICommandRunner commands,
         IResourceQueue? resources,
         TimeSpan? checkTimeout,
@@ -42,7 +44,7 @@ internal static class CheckRuns
                 ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
                 : null;
             // Approval is recorded under the repository's root, which a worktree is not.
-            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed);
+            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed, DraftedPlans.Read(repositoryRoot, sharedFolder, folder));
             return (passed ? 0 : 1, output, null);
         }
 
@@ -517,7 +519,7 @@ public sealed partial class PlanBranches(
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => DraftedPlans.SharedFolderOf(repository), Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 
