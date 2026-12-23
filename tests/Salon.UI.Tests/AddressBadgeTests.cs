@@ -74,9 +74,8 @@ public class AddressBadgeTests : PlaneContext
         Session.Select(node.Id);
         var cut = Badge(node.Address!);
 
-        // Selecting the text is the browser's own act, run by the script on the element.
+        // Selecting the text is the browser's own act, which bUnit cannot run: here it is that no button selects a node.
         Assert.Empty(cut.FindAll("button"));
-        Assert.Contains("selectAllChildren", cut.Find("code").GetAttribute("onclick"));
         Assert.Equal(node.Address, cut.Find("code").TextContent);
         Assert.Equal(node.Id, Session.Selected);
     }

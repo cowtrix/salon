@@ -6,7 +6,7 @@
 }
 else if (NodeOf(Address) is { } id)
 {
-    <button type="button" class="as-link address-button" @onclick="() => Session.Select(id)" @attributes='Tip.On("Show this")'><code class="address">@Address</code></button>
+    <button type="button" class="as-link" @onclick="() => Session.Select(id)"><code class="address">@Address</code></button>
 }
 else
 {
