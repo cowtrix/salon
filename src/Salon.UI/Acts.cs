@@ -227,11 +227,6 @@ public static class Acts
             Add(ActKind.CheckAgain, "Check again");
         }
 
-        if (state.MayCheckAll)
-        {
-            Add(ActKind.CheckAllAgain, "Check all again", "Runs every check at the tip");
-        }
-
         foreach (var letter in state.Yours)
         {
             Add(ActKind.CompleteStep, letter == state.Step ? "Complete step" : $"Complete {letter}", part: letter);
@@ -251,6 +246,12 @@ public static class Acts
         if (state.Amount is null && state.MayAddBudget)
         {
             Add(ActKind.OtherAmount, "Add budget", "Weighted tokens");
+        }
+
+        if (state.MayCheckAll)
+        {
+            // Rarely needed: it never takes the main place from the act the plan waits for.
+            acts.Add(new Act(ActKind.CheckAllAgain, "Check all again", "Runs every check at the tip"));
         }
 
         AddPauses(acts, state.Pause);

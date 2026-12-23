@@ -334,7 +334,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting });
 
         Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve", "Send back", "Add budget", "Revert…", "Decline"], Buttons(cut).Where(label => label is not ("Message" or "Check all again")));
+        Assert.Equal(["Approve", "Send back", "Add budget", "Check all again", "Revert…", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Assert.Empty(cut.FindAll(".plan-carried"));
         Decides(cut);
     }
@@ -592,7 +592,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve again", "Add budget", "Decline"], Buttons(cut).Where(label => label is not ("Message" or "Check all again")));
+        Assert.Equal(["Approve again", "Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Press(cut, Bar, "Approve again");
         Answers(cut, "Answered: approve demo TST-PL-1");
     }
@@ -603,7 +603,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Waits = false, Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Add budget", "Decline"], Buttons(cut).Where(label => label is not ("Message" or "Check all again")));
+        Assert.Equal(["Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
     }
 
     [Theory]
@@ -876,7 +876,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Counted(100, 5_000));
 
-        Assert.Equal(["Add budget", "Decline"], Buttons(cut).Where(label => label is not ("Message" or "Check all again")));
+        Assert.Equal(["Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Press(cut, Bar, "Add budget");
         Assert.Equal(["+10%", "+25%", "+50%", "Add", "Cancel"], Buttons(cut));
         AddOther(cut, "1234");
@@ -892,7 +892,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Counted(used, budget));
 
-        Assert.Equal([label, "Other amount", "Decline"], Buttons(cut).Where(one => one is not ("Message" or "Check all again")));
+        Assert.Equal([label, "Other amount", "Check all again", "Decline"], Buttons(cut).Where(one => one != "Message"));
         Press(cut, Bar, label);
 
         Answers(cut, $"Answered: budget TST-PL-1 {tokens}");

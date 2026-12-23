@@ -39,8 +39,10 @@ public class ActsTests
     [InlineData("out of budget", "Add 500*|Other amount|Message|Decline")]
     [InlineData("running", "Message*|Add budget|Decline")]
     [InlineData("failed checks", "Check again*|Message|Add budget|Decline")]
-    [InlineData("none failed", "Check all again*|Message|Add budget|Decline")]
-    [InlineData("failed checks and none", "Check again*|Check all again|Message|Add budget|Decline")]
+    [InlineData("none failed", "Message*|Add budget|Check all again|Decline")]
+    [InlineData("failed checks and none", "Check again*|Message|Add budget|Check all again|Decline")]
+    [InlineData("out of budget and none failed", "Add 500*|Other amount|Message|Check all again|Decline")]
+    [InlineData("the person's step and none failed", "Complete step*|Check all again")]
     [InlineData("approved and not merged", "Approve again*|Message|Add budget|Decline")]
     [InlineData("the person's step", "Complete step*")]
     [InlineData("ended with tasks under way", "Decline*")]
@@ -59,6 +61,8 @@ public class ActsTests
             "failed checks" => running with { FailedChecks = true },
             "none failed" => running with { MayCheckAll = true },
             "failed checks and none" => running with { FailedChecks = true, MayCheckAll = true },
+            "out of budget and none failed" => running with { Amount = "500", MayCheckAll = true },
+            "the person's step and none failed" => new PlanActState { Step = "b", Yours = ["b"], MayCheckAll = true },
             "approved and not merged" => running with { ApproveAgain = true },
             "the person's step" => new PlanActState { Step = "b", Yours = ["b"] },
             _ => new PlanActState { Decline = true },
