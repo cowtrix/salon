@@ -133,6 +133,8 @@ public class PlanTerritoryCheckTests
         // As a task is left that started on a territory reaching code before such a start was refused.
         var log = Path.Combine(repo.TasksDirectory, "t", "events.jsonl");
         File.WriteAllText(log, File.ReadAllText(log).Replace(Concepts, "src/**", StringComparison.Ordinal));
+        var planLog = new PlanLog(repo.Root, One).File;
+        File.WriteAllText(planLog, File.ReadAllText(planLog).Replace(Concepts, "src/**", StringComparison.Ordinal));
 
         var result = await repo.DriverWithChecks(Writing(Writes("src/ok.txt", "pass"))).RetryAsync("t");
 
