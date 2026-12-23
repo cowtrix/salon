@@ -37,8 +37,9 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
   it, no fold of `TaskState` or `TaskView` changes because of it, and no `Delivery` turns on it.
   Where the author is unsure, it is not marked.
 - Only `sessionCompressed` is marked: it is only shown, and follows a request that reached the
-  model. `modelsReported` and `providerVersionReported` are not: the session reports them at its
-  start, so a start that failed after only them would show `Delivery` as unknown instead of shown.
+  model. `modelsReported` and `providerVersionReported` are not: `providerVersionReported`
+  is written at the session's `init`, `modelsReported` with its closing events, even where it failed.
+  A start that failed with only them would show `Delivery` as unknown instead of shown.
   `usageReported` is not, as budgets read it, nor are `turnModelsReported`, `turnUsage` and
   `turnCompressed`, as the Desk's conversation folds them.
 - A build from before this change stops at the first unknown event, marked or not. Going back to

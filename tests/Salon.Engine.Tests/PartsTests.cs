@@ -73,6 +73,39 @@ public sealed class EventStoreTests : IDisposable
         Assert.Equal([3L], later.Events.Select(e => e.Seq));
     }
 
+    [Fact]
+    public void The_highest_seq_of_the_skipped_lines_is_given_and_a_line_without_a_number_adds_nothing()
+    {
+        File.WriteAllText(_path, Line(1) + "\n{\"type\":\"fromTheFuture\",\"seq\":5,\"passable\":true}\n" + Line(6) + "\n" +
+            "{\"type\":\"fromTheFuture\",\"seq\":\"9\",\"passable\":true}\n{\"type\":\"fromTheFuture\",\"passable\":true}\n");
+
+        Assert.Equal(5L, new EventStore(_path).HighestSkippedSeq());
+    }
+
+    [Fact]
+    public void A_conversation_event_after_a_skipped_last_line_takes_a_seq_no_other_line_has()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "salon-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var log = Path.Combine(directory, ConversationHost.LogFile);
+        try
+        {
+            File.WriteAllText(log, Line(1) + "\n" + Line(2) + "\n" + Line(3) + "\n" + Line(4) + "\n{\"type\":\"fromTheFuture\",\"seq\":5,\"passable\":true}\n");
+
+            TestEngine.Conversations().RecordIf(
+                new ConversationSettings(directory, directory, "", ""), _ => true,
+                new ForkAnswered { Id = "f", Words = "Yes.", By = ConversationState.Human });
+
+            var seqs = File.ReadAllLines(log).Select(l => System.Text.Json.JsonDocument.Parse(l).RootElement.GetProperty("seq").GetInt64()).ToList();
+            Assert.Equal(6L, seqs[^1]);
+            Assert.Equal(seqs.Count, seqs.Distinct().Count());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("{\"type\":\"fromTheFuture\",\"seq\":2}")]
     [InlineData("{\"type\":\"fromTheFuture\",\"seq\":2,\"passable\":false}")]

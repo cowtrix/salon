@@ -1165,6 +1165,7 @@ public sealed class Driver
     {
         var log = new EventStore(Path.Combine(directory, "events.jsonl"));
         var state = TaskState.Fold(log.ReadAll());
+        state = state with { LastSeq = Math.Max(state.LastSeq, log.HighestSkippedSeq()) };
         foreach (var move in new KeptReplies(directory).Pending(state))
         {
             var stamped = move with { Seq = state.LastSeq + 1 };
@@ -1470,7 +1471,12 @@ public sealed class Driver
         /// <summary>The log of the plan the task is of; null for a task that has no plan.</summary>
         private PlanLog? Plan => Addresses.Parse(State.Plan) is { } plan ? new PlanLog(Repo.MainRootFolder, plan) : null;
 
-        public void Replay() => State = TaskState.Fold(_store.ReadAll());
+        /// <summary>The next event is numbered above any passable line of an unknown type that the read skips.</summary>
+        public void Replay()
+        {
+            var state = TaskState.Fold(_store.ReadAll());
+            State = state with { LastSeq = Math.Max(state.LastSeq, _store.HighestSkippedSeq()) };
+        }
 
         /// <summary>Safe to call from any thread: tool calls arrive on their own while the driver records the agent's output.</summary>
         public TaskEvent Append(TaskEvent e)

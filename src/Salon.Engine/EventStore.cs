@@ -55,6 +55,36 @@ public sealed class EventStore(string path)
     }
 
     /// <summary>
+    /// The highest <c>seq</c> on the passable lines of an unknown type that <see cref="ReadAll"/> skips; 0 where there
+    /// is none, or where a skipped line has no numeric <c>seq</c>. The next event numbered from the log takes a
+    /// <c>Seq</c> above this as well as above the events read.
+    /// </summary>
+    public long HighestSkippedSeq()
+    {
+        if (!File.Exists(Path))
+        {
+            return 0;
+        }
+
+        long highest = 0;
+        foreach (var line in File.ReadAllText(Path, Utf8).Split('\n'))
+        {
+            if (line.Length == 0 || !SalonJson.IsPassableUnknown(line))
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(line);
+            if (document.RootElement.TryGetProperty("seq", out var seq) && seq.ValueKind == JsonValueKind.Number && seq.TryGetInt64(out var value))
+            {
+                highest = Math.Max(highest, value);
+            }
+        }
+
+        return highest;
+    }
+
+    /// <summary>
     /// The events on the complete lines after a byte offset. Never refused by an append in progress, and never
     /// refuses one. A line that cannot be read ends the result, with <see cref="EventRead.Problem"/> set and the
     /// offset left at that line; a passable line of an unknown type is skipped, not a problem. An offset past the end means the log was replaced: the result is empty with
