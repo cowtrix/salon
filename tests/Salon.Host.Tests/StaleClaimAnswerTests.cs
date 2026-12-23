@@ -33,6 +33,8 @@ public sealed class StaleClaimAnswerTests : IDisposable
         _world.Repo.ConfigureUserName("test");
         await _world.Repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)))
             .StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "started", Proposal = Id });
+        _branchesAtStart = _world.Repo.SalonBranches();
+        Assert.NotEmpty(_branchesAtStart);
         Directory.CreateDirectory(folder);
         var host = new ConversationHost(provider: null, TimeProvider.System);
         var settings = new ConversationSettings(folder, _world.Repo.Root, "model", "");
@@ -45,8 +47,10 @@ public sealed class StaleClaimAnswerTests : IDisposable
         host.Record(settings, new ProposalClaimed { Id = Id, Process = int.MaxValue });
     }
 
+    private string[] _branchesAtStart = [];
+
     private void AssertNoSecondTask() =>
-        Assert.Equal(["started"], new TaskArchive(_world.Repo.Root, _world.Repo.Source).TaskIds().ToArray());
+        Assert.Equal(_branchesAtStart, _world.Repo.SalonBranches());
 
     private void AssertWaitingProposalRecordedAsStarted()
     {
