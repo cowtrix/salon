@@ -152,6 +152,86 @@ public class CheckQueueTests
         }
     }
 
+    private const string OnlySome = "run some";
+    private const string Repo = "repo";
+    private static readonly MeasuredRun WholeRun = new(200, 1_000, 1_000);
+    private static readonly MeasuredRun SelectedRun = new(40, 100, 500);
+
+    private static async Task<ResourceRequest> RunSelected(SalonConfig config, FakeQueue queue, string selected = OnlySome)
+    {
+        var table = new TableCommandRunner().Answers(selected, 0, "ok", usage: new CommandUsage(30, 200));
+        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, table, queue, null, null, "task", "check", null, null, CancellationToken.None, selected: selected);
+        return queue.Requests[^1];
+    }
+
+    private static async Task WithRuns(Func<CommandRuns, Task> body)
+    {
+        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        try
+        {
+            await body(new CommandRuns(data));
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    [Fact]
+    public Task A_selected_run_once_measured_claims_and_is_expected_to_take_what_selected_runs_took() => WithRuns(async runs =>
+    {
+        runs.Record(Repo, CommandKinds.Check("build"), WholeRun);
+        runs.Record(Repo, CommandKinds.Check("build", selected: true), SelectedRun);
+        var queue = new FakeQueue { Runs = runs };
+
+        var request = await RunSelected(WithBuild("echo ok", null), queue);
+
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, [SelectedRun]), request.Claim);
+        Assert.Equal(QueueForecast.Takes([SelectedRun]), request.Takes);
+    });
+
+    [Fact]
+    public Task A_selected_run_never_measured_claims_and_is_expected_to_take_as_the_whole_check_does() => WithRuns(async runs =>
+    {
+        runs.Record(Repo, CommandKinds.Check("build"), WholeRun);
+        var queue = new FakeQueue { Runs = runs };
+
+        var request = await RunSelected(WithBuild("echo ok", null), queue);
+
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, [WholeRun]), request.Claim);
+        Assert.NotEqual(ClaimEstimate.Of(queue.Budget, []), request.Claim);
+        Assert.Equal(QueueForecast.Takes([WholeRun]), request.Takes);
+    });
+
+    [Fact]
+    public Task A_selected_run_never_measured_claims_what_the_whole_check_declares() => WithRuns(async runs =>
+    {
+        var queue = new FakeQueue { Runs = runs };
+
+        var request = await RunSelected(WithBuild("echo ok", Small), queue);
+
+        Assert.Equal(Small, request.Claim);
+    });
+
+    [Fact]
+    public Task A_selected_run_that_completes_is_recorded_under_its_own_kind_and_leaves_the_whole_checks_runs_alone() => WithRuns(async runs =>
+    {
+        runs.Record(Repo, CommandKinds.Check("build"), WholeRun);
+        var queue = new FakeQueue { Runs = runs };
+        var config = WithBuild("echo ok", null);
+
+        await RunSelected(config, queue);
+        var after = await RunSelected(config, queue);
+
+        Assert.Single(runs.Of(Repo, CommandKinds.Check("build")));
+        Assert.Equal(2, runs.Of(Repo, CommandKinds.Check("build", selected: true)).Count);
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, runs.Of(Repo, CommandKinds.Check("build", selected: true))), after.Claim);
+
+        var table = new TableCommandRunner().Answers("echo ok", 0, "ok", usage: new CommandUsage(30, 200));
+        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, table, queue, null, null, "task", "check", null, null, CancellationToken.None);
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, [WholeRun]), queue.Requests[^1].Claim);
+    });
+
     [Fact]
     public async Task A_queue_that_cannot_be_read_ends_the_check_step_with_the_reason_in_the_tasks_log()
     {
