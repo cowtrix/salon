@@ -18,7 +18,10 @@ public sealed class EventStore(string path)
 
     public string Path { get; } = path;
 
-    /// <summary>A final line cut short by a crash is ignored. A bad line anywhere else is an error.</summary>
+    /// <summary>
+    /// A final line cut short by a crash is ignored. A bad line anywhere else is an error. A line of an unknown type
+    /// that says <c>"passable":true</c> is skipped.
+    /// </summary>
     public IReadOnlyList<TaskEvent> ReadAll()
     {
         if (!File.Exists(Path))
@@ -40,6 +43,9 @@ public sealed class EventStore(string path)
             {
                 events.Add(SalonJson.ParseEvent(lines[i]));
             }
+            catch (NotSupportedException) when (SalonJson.IsPassableUnknown(lines[i]))
+            {
+            }
             catch (JsonException) when (i == lines.Length - 1)
             {
             }
@@ -51,7 +57,7 @@ public sealed class EventStore(string path)
     /// <summary>
     /// The events on the complete lines after a byte offset. Never refused by an append in progress, and never
     /// refuses one. A line that cannot be read ends the result, with <see cref="EventRead.Problem"/> set and the
-    /// offset left at that line. An offset past the end means the log was replaced: the result is empty with
+    /// offset left at that line; a passable line of an unknown type is skipped, not a problem. An offset past the end means the log was replaced: the result is empty with
     /// offset 0, to read it again from its start.
     /// </summary>
     public EventRead ReadFrom(long offset)
@@ -105,14 +111,19 @@ public sealed class EventStore(string path)
             if (end > start)
             {
                 string? fault;
+                var line = Utf8.GetString(bytes, start, end - start);
                 try
                 {
-                    var parsed = SalonJson.ParseEvent(Utf8.GetString(bytes, start, end - start));
+                    var parsed = SalonJson.ParseEvent(line);
                     fault = Missing(parsed) is { } name ? $"it has no {name}" : null;
                     if (fault is null)
                     {
                         events.Add(parsed);
                     }
+                }
+                catch (Exception e) when ((e is JsonException or NotSupportedException) && SalonJson.IsPassableUnknown(line))
+                {
+                    fault = null;
                 }
                 catch (Exception e) when (e is JsonException or NotSupportedException)
                 {
@@ -171,7 +182,8 @@ public sealed class EventStore(string path)
 
     /// <summary>
     /// Makes the file end on a line boundary, agreeing with <see cref="ReadAll"/>: a final line that
-    /// parses is kept and given its newline, one that does not is cut off.
+    /// parses, or is a passable event of a type this build does not know, is kept and given its newline; one that does
+    /// not is cut off.
     /// </summary>
     private static void RepairTail(FileStream stream)
     {
@@ -195,9 +207,15 @@ public sealed class EventStore(string path)
         var tail = new byte[stream.Length - end];
         stream.Seek(end, SeekOrigin.Begin);
         stream.ReadExactly(tail);
+        var line = Utf8.GetString(tail);
         try
         {
-            SalonJson.ParseEvent(Utf8.GetString(tail));
+            SalonJson.ParseEvent(line);
+            stream.Seek(0, SeekOrigin.End);
+            stream.WriteByte((byte)'\n');
+        }
+        catch (NotSupportedException) when (SalonJson.IsPassableUnknown(line))
+        {
             stream.Seek(0, SeekOrigin.End);
             stream.WriteByte((byte)'\n');
         }

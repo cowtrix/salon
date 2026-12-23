@@ -115,6 +115,16 @@ public abstract record TaskEvent
 {
     public long Seq { get; init; }
     public DateTimeOffset At { get; init; }
+
+    /// <summary>
+    /// Whether a build that never saw this event may read past its line. It is written as <c>"passable":true</c>, only
+    /// where true. An event is marked only where a build that skipped it would show the same task and act in the same
+    /// way: no budget, limit, gate, wait, resume, check, landing or decision reads it, no fold of
+    /// <see cref="TaskState"/> or <see cref="TaskView"/> changes because of it, and no <see cref="Delivery"/> turns
+    /// on it. Where the author is unsure, the event is not marked.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public virtual bool Passable => false;
 }
 
 /// <summary>A plan a task rewrites in place, and its document as a path in the repository.</summary>
@@ -962,4 +972,7 @@ public sealed record SessionCompressed : TaskEvent
     public required string Trigger { get; init; }
 
     public long TokensBefore { get; init; }
+
+    /// <summary>Only shown: a compression follows a request that reached the model, which the log holds other output of.</summary>
+    public override bool Passable => true;
 }

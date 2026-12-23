@@ -55,6 +55,92 @@ public sealed class EventStoreTests : IDisposable
         Assert.ThrowsAny<System.Text.Json.JsonException>(() => new EventStore(_path).ReadAll());
     }
 
+    private static string Line(long seq) => SalonJson.SerializeEvent(new GateOpened { Seq = seq, StepId = "g" });
+
+    [Fact]
+    public void A_passable_line_of_an_unknown_type_is_skipped_and_the_lines_after_it_are_read()
+    {
+        var first = Line(1) + "\n";
+        File.WriteAllText(_path, first + "{\"type\":\"fromTheFuture\",\"seq\":2,\"passable\":true}\n" + Line(3) + "\n");
+        var store = new EventStore(_path);
+
+        Assert.Equal([1L, 3L], store.ReadAll().Select(e => e.Seq));
+        var all = store.ReadFrom(0);
+        Assert.Null(all.Problem);
+        Assert.Equal([1L, 3L], all.Events.Select(e => e.Seq));
+        var later = store.ReadFrom(first.Length);
+        Assert.Null(later.Problem);
+        Assert.Equal([3L], later.Events.Select(e => e.Seq));
+    }
+
+    [Theory]
+    [InlineData("{\"type\":\"fromTheFuture\",\"seq\":2}")]
+    [InlineData("{\"type\":\"fromTheFuture\",\"seq\":2,\"passable\":false}")]
+    [InlineData("{\"type\":\"fromTheFuture\",\"seq\":2,\"passable\":\"true\"}")]
+    public void An_unknown_type_that_is_not_passable_ends_the_read_and_is_named(string unknown)
+    {
+        var first = Line(1) + "\n";
+        File.WriteAllText(_path, first + unknown + "\n" + Line(3) + "\n");
+        var store = new EventStore(_path);
+
+        var read = store.ReadFrom(0);
+
+        Assert.Equal([1L], read.Events.Select(e => e.Seq));
+        Assert.Equal(first.Length, read.Offset);
+        Assert.Contains("fromTheFuture", read.Problem);
+        Assert.Contains("newer build", read.Problem);
+        Assert.ThrowsAny<Exception>(() => store.ReadAll());
+    }
+
+    [Fact]
+    public void An_unknown_type_that_is_not_passable_is_an_error_even_as_the_last_line()
+    {
+        File.WriteAllText(_path, Line(1) + "\n{\"type\":\"fromTheFuture\",\"seq\":2}");
+
+        Assert.ThrowsAny<Exception>(() => new EventStore(_path).ReadAll());
+    }
+
+    [Theory]
+    [InlineData("{\"type\":\"gateOpened\",\"seq\":2,\"stepId\":7,\"passable\":true}")]
+    [InlineData("{\"seq\":2,\"passable\":true}")]
+    [InlineData("{\"type\":\"fromTheFuture\",\"seq\":2,\"passable\":true")]
+    [InlineData("passable\":true}")]
+    public void A_damaged_line_is_a_fault_whatever_it_says_of_passing(string damaged)
+    {
+        var first = Line(1) + "\n";
+        File.WriteAllText(_path, first + damaged + "\n" + Line(3) + "\n");
+
+        var read = new EventStore(_path).ReadFrom(0);
+
+        Assert.Equal([1L], read.Events.Select(e => e.Seq));
+        Assert.Equal(first.Length, read.Offset);
+        Assert.NotNull(read.Problem);
+        Assert.ThrowsAny<Exception>(() => new EventStore(_path).ReadAll());
+    }
+
+    [Fact]
+    public void A_passable_last_line_is_kept_and_given_its_newline_by_an_append()
+    {
+        File.WriteAllText(_path, Line(1) + "\n{\"type\":\"fromTheFuture\",\"seq\":2,\"passable\":true}");
+        var store = new EventStore(_path);
+
+        store.Append(new GateDecided { Seq = 3, StepId = "g", Approved = true });
+
+        Assert.Equal(3, File.ReadAllLines(_path).Length);
+        Assert.Contains("fromTheFuture", File.ReadAllLines(_path)[1]);
+        Assert.Equal([1L, 3L], store.ReadAll().Select(e => e.Seq));
+    }
+
+    [Fact]
+    public void A_marked_event_is_written_as_passable_and_an_unmarked_one_is_not()
+    {
+        var compressed = SalonJson.SerializeEvent(new SessionCompressed { StepId = "s", Attempt = 1, Trigger = "auto" });
+
+        Assert.Contains("\"passable\":true", compressed);
+        Assert.DoesNotContain("passable", Line(1));
+        Assert.IsType<SessionCompressed>(SalonJson.ParseEvent(compressed));
+    }
+
     [Fact]
     public void A_missing_file_is_an_empty_log()
     {

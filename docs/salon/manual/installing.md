@@ -28,6 +28,21 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
   build that started the task, and each attempt's `stepStarted` records the build that ran it.
   Where the build in use cannot read a task's files, it refuses, names the file and the build
   that wrote it, and writes nothing.
+- A build reads past a task-log line of a type it does not know only where the line says
+  `"passable":true`. The event type sets the mark; it is written only where true. Every other
+  unknown type ends the read with a problem that names the type and says a newer build wrote it.
+  A damaged line is still a fault.
+- A new event's author marks it only where a build that never saw it would show the same task
+  and act in the same way: no budget, limit, gate, wait, resume, check, landing or decision reads
+  it, no fold of `TaskState` or `TaskView` changes because of it, and no `Delivery` turns on it.
+  Where the author is unsure, it is not marked.
+- Only `sessionCompressed` is marked: it is only shown, and follows a request that reached the
+  model. `modelsReported` and `providerVersionReported` are not: the session reports them at its
+  start, so a start that failed after only them would show `Delivery` as unknown instead of shown.
+  `usageReported` is not, as budgets read it, nor are `turnModelsReported`, `turnUsage` and
+  `turnCompressed`, as the Desk's conversation folds them.
+- A build from before this change stops at the first unknown event, marked or not. Going back to
+  such a build after a newer one wrote a marked event is still not safe.
 
 Salon starts Claude Code without `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so that an
 agent is charged to the sign-in Claude Code has and not to an API account; a headless run
