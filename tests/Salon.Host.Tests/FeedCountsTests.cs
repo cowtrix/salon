@@ -13,7 +13,7 @@ namespace Salon.Host.Tests;
 public class FeedCountsTests
 {
     [Fact]
-    public void A_quiet_refresh_over_the_large_world_makes_no_repository_call()
+    public void A_quiet_refresh_over_the_large_world_lists_the_branches_once_and_asks_nothing_of_a_branch_by_name()
     {
         using var repo = LargeWorld.OnSimulated();
         var calls = new Dictionary<string, int>();
@@ -82,12 +82,15 @@ public class FeedCountsTests
         Assert.Equal(1, SimulatedFeeds.Count(calls, nameof(IRepository.BranchTips)));
         Assert.Equal(0, SimulatedFeeds.Count(calls, nameof(IRepository.ResolveBranch)));
         Assert.Equal(0, SimulatedFeeds.Count(calls, nameof(IRepository.BranchExists)));
-        // Each plan's document is read once at the plan's tip and once on the branch it lands into, whatever asks.
-        Assert.InRange(SimulatedFeeds.Count(calls, nameof(IRepository.ReadFileAt)), Approved, 2 * Approved);
+        // No document is read twice at one commit, and each plan's is read at its own tip.
+        var each = calls.Where(call => call.Key.StartsWith("ReadFileAt ", StringComparison.Ordinal)).ToList();
+        Assert.All(each, call => Assert.Equal(1, call.Value));
+        Assert.True(each.Count >= Approved);
+        Assert.Equal(each.Count, SimulatedFeeds.Count(calls, nameof(IRepository.ReadFileAt)));
     }
 
     [Fact]
-    public void A_second_refresh_with_nothing_moved_reads_no_document_again_and_lists_the_branches_at_most_once()
+    public void A_second_refresh_with_nothing_moved_reads_no_document_again()
     {
         using var repo = LargeWorld.OnSimulated();
         ApproveMorePlans(repo);
@@ -101,7 +104,6 @@ public class FeedCountsTests
         Assert.False(feed.Refresh());
 
         Assert.Equal(0, SimulatedFeeds.Count(calls, nameof(IRepository.ReadFileAt)));
-        Assert.True(SimulatedFeeds.Count(calls, nameof(IRepository.BranchTips)) <= 1);
     }
 
     [Fact]

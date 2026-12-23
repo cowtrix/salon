@@ -225,6 +225,25 @@ public sealed class GitSourceControlTests : IDisposable
         Assert.Contains(run, arguments => arguments.Contains("rev-parse"));
     }
 
+    // On git because only git prunes a commit an instance has already given out.
+    [Fact]
+    public void A_commit_given_out_and_then_pruned_is_not_found_by_any_read()
+    {
+        var repository = new GitSourceControl().Open(_repo.Root, Author);
+        var id = CommitOnBranch("sal/gone", "README.md", "gone\n");
+        Assert.Equal(id, repository.ResolveBranch("sal/gone"));
+        Assert.NotNull(repository.ReadFileAt(id, "README.md"));
+        _repo.Git("branch", "-D", "sal/gone");
+        _repo.Git("reflog", "expire", "--expire=now", "--all");
+        _repo.Git("gc", "--prune=now", "--quiet");
+
+        Assert.Null(repository.ResolveCommit(id));
+        Assert.Null(repository.ReadFileAt(id, "README.md"));
+        Assert.False(repository.FileExistsAt(id, "README.md"));
+        Assert.Empty(repository.ListFilesAt(id, "docs"));
+        Assert.Empty(repository.ListFilesUnder(id, ""));
+    }
+
     [Fact]
     public void BranchTips_is_empty_where_there_is_no_branch_and_lists_every_branch_in_one_command()
     {

@@ -457,11 +457,11 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     }
 
     public bool FileExistsAt(string commit, string path) =>
-        TryResolve(commit) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
+        TryResolve(commit, trustGiven: true) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
 
     public string? ReadFileAt(string commit, string path)
     {
-        if (TryResolve(commit) is not { } id || path.Length == 0)
+        if (TryResolve(commit, trustGiven: true) is not { } id || path.Length == 0)
         {
             return null;
         }
@@ -696,14 +696,15 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return environment;
     }
 
-    private string? TryResolve(string name)
+    /// <summary>Resolves a commit. With <paramref name="trustGiven"/> an id this instance gave out is returned unchecked: only for a caller whose next command answers the same for a pruned commit as a failed resolve does.</summary>
+    private string? TryResolve(string name, bool trustGiven = false)
     {
         if (name.Length == 0 || name[0] == '-')
         {
             return null;
         }
 
-        if (WasGiven(name))
+        if (trustGiven && WasGiven(name))
         {
             return name;
         }
