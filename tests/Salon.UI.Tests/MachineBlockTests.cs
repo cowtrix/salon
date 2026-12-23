@@ -69,6 +69,42 @@ public class MachineBlockTests : BunitContext
         Assert.Empty(layout.FindAll("aside.side .meter"));
     }
 
+    [Theory]
+    [InlineData(Salon.Core.Lack.MachineMemory, 0, "memory free on the machine")]
+    [InlineData(Salon.Core.Lack.BudgetMemory, 0, "memory budget")]
+    [InlineData(Salon.Core.Lack.Processors, 1, "processors")]
+    public void The_meter_of_what_holds_the_line_is_marked_with_a_tip_while_anything_waits(Salon.Core.Lack lack, int marked, string said)
+    {
+        _machine.Machine = new(8192, 8, 4096, 2, [], [Entry("t-1", "check", 1024, 1)]) { Lacks = lack };
+
+        var block = Render<MachineBlock>();
+
+        var meters = block.FindAll(".machine-meter");
+        Assert.Equal(marked, meters.ToList().FindIndex(m => m.ClassList.Contains("holds-line")));
+        Assert.Single(block.FindAll(".machine-meter.holds-line"));
+        Assert.Contains(("Holding the line", said), Rows(meters[marked].QuerySelector(".meter")!));
+    }
+
+    [Fact]
+    public void No_meter_is_marked_where_nothing_waits()
+    {
+        _machine.Machine = new(8192, 8, 4096, 2, [], []) { Lacks = Salon.Core.Lack.Processors };
+
+        Assert.Empty(Render<MachineBlock>().FindAll(".holds-line"));
+    }
+
+    [Fact]
+    public void A_branch_check_reads_Branch_check_where_a_task_gives_its_step()
+    {
+        _machine.Machine = new(8192, 8, 0, 0, [], [new("SAL-PL-3", "branch check", 512, 1, Since, BranchCheck: true), Entry("t-1", "check", 512, 1)]);
+
+        var block = Opened();
+
+        Assert.Equal(["Branch check", "check"], block.FindAll(".machine-waiters .machine-step").Select(s => s.TextContent));
+        Assert.Empty(block.FindAll(".machine-waiters .machine-entry")[0].QuerySelectorAll("a"));
+        Assert.Contains(("Step", "Branch check"), Rows(block.FindAll(".machine-waiters .machine-entry")[0]));
+    }
+
     [Fact]
     public void A_bar_shows_salons_hold_and_the_rest_of_the_machine_with_a_mark_where_the_budget_ends()
     {

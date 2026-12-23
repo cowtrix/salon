@@ -1,3 +1,5 @@
+using Salon.Core;
+
 namespace Salon.UI;
 
 /// <summary>
@@ -5,6 +7,7 @@ namespace Salon.UI;
 /// <see cref="Name"/> are filled in where the host knows the task, and are null where it does not.
 /// <see cref="HoldsMb"/> is what a held claim's command holds of memory now, null where that was not read.
 /// <see cref="Command"/> is the command line run under the claim, null where the queue has none.
+/// <see cref="BranchCheck"/> is whether the command checks a plan's branch; <see cref="TaskId"/> is then the plan's address.
 /// </summary>
 public sealed record MachineEntry(
     string TaskId,
@@ -16,7 +19,8 @@ public sealed record MachineEntry(
     string? Address = null,
     string? Name = null,
     long? HoldsMb = null,
-    string? Command = null)
+    string? Command = null,
+    bool BranchCheck = false)
 {
     /// <summary>How a person names the task: its address, else its id.</summary>
     public string Reference => Address ?? TaskId;
@@ -48,6 +52,9 @@ public sealed record MachineView(
 
     public MachineLoad? CpuLoad { get; init; }
 
+    /// <summary>What the first in line lacks to start; null where nothing waits or all would fit.</summary>
+    public Lack? Lacks { get; init; }
+
     /// <summary>Nothing held, nothing waiting and nothing wrong.</summary>
     public bool Idle => Claims.Count == 0 && Waiters.Count == 0 && Problem is null;
 
@@ -55,6 +62,7 @@ public sealed record MachineView(
         MemoryMb == other.MemoryMb && Processors == other.Processors
         && UsedMemoryMb == other.UsedMemoryMb && UsedProcessors == other.UsedProcessors
         && Problem == other.Problem && MemoryLoad == other.MemoryLoad && CpuLoad == other.CpuLoad
+        && Lacks == other.Lacks
         && Claims.SequenceEqual(other.Claims) && Waiters.SequenceEqual(other.Waiters);
 }
 

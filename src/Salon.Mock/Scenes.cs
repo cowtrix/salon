@@ -146,7 +146,7 @@ public static class Scenes
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
-        (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
+        (new("queue", "two tasks hold the machine, a third waits for its memory and a branch check waits behind it", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
         (new("fully-held", "two tasks that build and hold all of the machine, with none waiting", false), FullyHeld),
         (new("review-loop", "a review loop", false), ReviewLoop),
@@ -840,6 +840,8 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.ShowsMachine = true;
+        world.LineHeldBy = Lack.MachineMemory;
+        world.BranchCheckWaits = true;
         var light = MockWorkflows.Light;
         var check = light.FindStep("check")!;
 

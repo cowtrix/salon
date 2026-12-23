@@ -226,6 +226,34 @@ public sealed class MachineQueueViewTests : IDisposable
     }
 
     [Fact]
+    public void The_view_says_what_holds_the_line_and_which_waiter_is_a_branch_check()
+    {
+        var me = Environment.ProcessId;
+        Write([Entry("a", "t-1", "check", 2048, 2, me, 1)], [Entry("b", "SAL-PL-3", "branch check", 512, 1, me, 2)]);
+        var loads = new Loads { Now = new MemoryReading(FreeMb: 1024, TotalMb: 16384) };
+        loads.Held["a"] = 2048;
+        var feed = new MachineFeed(_folder, new TasksOf([]), budget => new ResourceQueue(_folder, budget, TimeProvider.System), readings: loads);
+
+        feed.Refresh();
+
+        Assert.Equal(Lack.MachineMemory, feed.Machine.Lacks);
+        Assert.True(Assert.Single(feed.Machine.Waiters).BranchCheck);
+        Assert.False(Assert.Single(feed.Machine.Claims).BranchCheck);
+
+        // Without a reading of the machine, only the budget holds the line: all eight processors are claimed.
+        Write([Entry("a", "t-1", "check", 1024, 8, me, 1)], [Entry("b", "t-2", "check", 512, 1, me, 2)]);
+        var budgetOnly = Feed();
+        budgetOnly.Refresh();
+        Assert.Equal(Lack.Processors, budgetOnly.Machine.Lacks);
+
+        // Nothing waits: nothing is lacked.
+        Write([Entry("a", "t-1", "check", 1024, 8, me, 1)], []);
+        var quiet = Feed();
+        quiet.Refresh();
+        Assert.Null(quiet.Machine.Lacks);
+    }
+
+    [Fact]
     public void A_claims_command_is_carried_to_the_view_and_a_change_of_it_changes_the_view()
     {
         var plain = Entry("a", "t-1", "check", 1024, 1, Environment.ProcessId, 1);

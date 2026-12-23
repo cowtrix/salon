@@ -311,6 +311,8 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-step, .machine-command { color: var(--muted); font-family: var(--mono); }
 .machine-since, .machine-size, .machine-place { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
 .machine-meter .meter { height: 0.4rem; min-width: 0; }
+.machine-meter.holds-line .machine-label { color: var(--failed); font-weight: 700; }
+.machine-meter.holds-line .meter { outline: 1px solid var(--failed); outline-offset: 1px; }
 
 /* Dialogs */
 
