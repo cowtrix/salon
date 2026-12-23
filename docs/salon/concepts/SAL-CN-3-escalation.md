@@ -112,7 +112,8 @@ starts the same for a failing check or a landing or task sent back, a task for n
 plan's branch. Its
 merge ends an escalation from a task's merge by its own checks, and ends one from a taking
 in. The checks of such a merge, and the landing's, carry by the same rule as any
-other. The owner's mends are counted as its acts are, for the branch, until the branch stands clean, and from nothing
+other. The owner's mends are counted as its acts are, for the branch, until the branch
+stands clean, and from nothing
 again when the user sends a landing or a merged task back.
 
 `pass_up` takes `about`, a `line` that says only what differs this time, and, where wanted,

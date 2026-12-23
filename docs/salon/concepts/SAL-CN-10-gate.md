@@ -120,7 +120,8 @@ repository's branch moves. It is withdrawn when a task is merged into the plan's
 the merge's checks are carried by the rule of a check's `ignores` and may run none, and a
 landing carries from the branch's runs for the checks that are not `landing: true`. It is
 also withdrawn when a task's checks of its merge fail, which is an escalation of its own.
-A check given as `{ "run": "...", "landing": true }` is for landings only: `landing` must name it, and a workflow whose check step names it is refused.
+A check given as `{ "run": "...", "landing": true }` is for landings only: `landing`
+must name it, and a workflow whose check step names it is refused.
 
 `salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
 where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
