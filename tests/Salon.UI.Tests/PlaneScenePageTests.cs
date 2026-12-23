@@ -531,7 +531,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var drawn = cut.FindAll("path.link.comesbefore");
         Assert.Equal(within.Select(Session.SpokenName).Order(), drawn.Select(p => p.GetAttribute("aria-label")!).Order());
-        Assert.Equal([LinkState.Live, LinkState.Waiting], within.Select(l => l.State).Distinct().OrderBy(s => s.ToString()));
+        Assert.Equal([LinkState.Dropped, LinkState.Live, LinkState.Waiting], within.Select(l => l.State).Distinct().OrderBy(s => s.ToString()));
         Assert.Equal(drawn.Count, cut.FindAll("path.chevrons.comesbefore").Count);
         Assert.Equal(drawn.Count, cut.FindAll("path.link").Count);
 
@@ -824,7 +824,7 @@ public class PlaneScenePageTests : PlaneContext
     [Fact]
     public void The_pieces_of_a_ring_are_in_the_order_of_what_is_held_each_with_the_class_of_its_state()
     {
-        NodeState[] states = [NodeState.Passed, NodeState.Running, NodeState.Failed, NodeState.Waiting, NodeState.Escalated, NodeState.AwaitingHuman, NodeState.Passed, NodeState.Paused, NodeState.Pausing];
+        NodeState[] states = [NodeState.Passed, NodeState.Running, NodeState.Failed, NodeState.Waiting, NodeState.Escalated, NodeState.AwaitingHuman, NodeState.Passed, NodeState.Paused, NodeState.Pausing, NodeState.Dropped];
         var made = Made.World(new Shape("r", 1, 0, Parts: states.Length));
         var task = Made.TaskId("r", "L00");
         var world = new WorldView(
@@ -833,7 +833,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var cut = Draw(world);
 
-        Assert.Equal(["passed", "running", "failed", "waiting", "escalated", "awaiting", "passed", "paused", "pausing"], Ring(Marks(cut)[task]));
+        Assert.Equal(["passed", "running", "failed", "waiting", "escalated", "awaiting", "passed", "paused", "pausing", "dropped"], Ring(Marks(cut)[task]));
         Assert.Equal(Enum.GetValues<NodeState>().Length, Ring(Marks(cut)[task]).Distinct().Count());
     }
 

@@ -504,6 +504,7 @@
 
         static int Strength(LinkState state) => state switch
         {
+            LinkState.Dropped => -1,
             LinkState.Waiting => 0,
             LinkState.Done => 1,
             LinkState.Live => 2,
