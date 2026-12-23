@@ -88,6 +88,15 @@ an explicit `model` on a repository workflow step, then the project's role
 default. The built-in workflows fall back to their original levels.
 An author and its reviewer must use different concrete models.
 
+A model has a reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Any other value is
+refused. A step takes its effort from, in order, the `:effort` of its `stepModels` value, as
+`"plan": "deep:high"`, then the `effort` of the model's entry in `salon.json`, given in the object
+form beside `id` and `weight`, then none, which is the provider's default. A role takes the effort of
+the entry its `roleModels` value names; that value takes no `:effort`. A `stepModels` value is split
+at its last colon, so a model name in `salon.json` may not contain one. Weight stays by model
+id: an effort changes no weight. A launch refuses a model, weight or effort that differs from
+what the task was proposed with.
+
 Salon refuses to start a run where a model id it would use, at any level or role, belongs by its
 prefix to another registered provider than the one that would run it. The message names the id
 and both providers: `claude-opus-4` on `codex` is refused, because Claude Code claims the prefix

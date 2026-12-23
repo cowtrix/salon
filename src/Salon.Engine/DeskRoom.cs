@@ -901,7 +901,7 @@ public sealed class DeskRoom
                 }
                 catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
                 {
-                    return Refused("Give stepModels as an object mapping each agent step id to one model name.");
+                    return Refused("Give stepModels as an object mapping each agent step id to a model name, which may be followed by `:effort`.");
                 }
 
                 if (room._config is null)

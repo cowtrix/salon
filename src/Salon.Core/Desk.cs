@@ -636,7 +636,8 @@ public static class Desk
         {
             var choice = ModelSelection.Find(config, name)!;
             var rate = choice.Weight == 1 ? "" : FormattableString.Invariant($" ×{choice.Weight}");
-            return $"`{name}` ({choice.Id}){rate}";
+            var effort = choice.Effort is null ? "" : $" effort {choice.Effort}";
+            return $"`{name}` ({choice.Id}){rate}{effort}";
         }));
     }
 

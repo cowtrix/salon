@@ -97,7 +97,7 @@ public sealed record SelectionDescription(
         DescribedModel? model = null;
         if (step.RunsOnProvider)
         {
-            var (name, origin) = ModelSelection.Chosen(workflow, step, config);
+            var (name, origin, _) = ModelSelection.Chosen(workflow, step, config);
             model = new(name, origin, ModelSelection.Find(config, name));
         }
 

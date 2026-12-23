@@ -1,9 +1,13 @@
 namespace Salon.Core;
 
-public sealed record ModelChoice(string Name, string Provider, string Id, double Weight);
+/// <summary>A configured model. <paramref name="Effort"/> is one of <see cref="Core.Effort.All"/>, or null for the provider's default.</summary>
+public sealed record ModelChoice(string Name, string Provider, string Id, double Weight, string? Effort = null);
 
-/// <summary>The model a lasting agent runs on. <paramref name="ByDefault"/> says the repository set none for its role.</summary>
-public sealed record AgentModel(string Id, bool ByDefault);
+/// <summary>
+/// The model a lasting agent runs on. <paramref name="ByDefault"/> says the repository set none for its role.
+/// <paramref name="Effort"/> is that of its model entry, or null.
+/// </summary>
+public sealed record AgentModel(string Id, bool ByDefault, string? Effort = null);
 
 /// <summary>A model id that <paramref name="Provider"/> is unfit to run, and the provider whose registration claims its prefix.</summary>
 public sealed record UnfitModel(string Id, string Provider, string ClaimedBy)
@@ -60,7 +64,7 @@ public static class ModelSelection
     {
         if (config.Provider is { } named && config.SelectedModels.TryGetValue(name, out var local))
         {
-            return new(name, named, local, config.WeightOf(local));
+            return new(name, named, local, config.WeightOf(local), config.SelectedEfforts.GetValueOrDefault(name));
         }
 
         var slash = name.IndexOf('/');
@@ -71,8 +75,10 @@ public static class ModelSelection
 
         var provider = name[..slash];
         var models = provider == config.Provider ? config.SelectedModels : config.Providers.GetValueOrDefault(provider)?.Models;
-        return models?.GetValueOrDefault(name[(slash + 1)..]) is { } id
-            ? new(name, provider, id, config.WeightOf(id))
+        var efforts = provider == config.Provider ? config.SelectedEfforts : config.Providers.GetValueOrDefault(provider)?.Efforts;
+        var level = name[(slash + 1)..];
+        return models?.GetValueOrDefault(level) is { } id
+            ? new(name, provider, id, config.WeightOf(id), efforts?.GetValueOrDefault(level))
             : null;
     }
 
@@ -93,11 +99,11 @@ public static class ModelSelection
     {
         if (config.RoleModels.TryGetValue(role, out var chosen))
         {
-            return Find(config, chosen) is { } named ? new(named.Id, ByDefault: false) : null;
+            return Find(config, chosen) is { } named ? new(named.Id, ByDefault: false, named.Effort) : null;
         }
 
-        return config.SelectedModels.Values.OrderByDescending(config.WeightOf).FirstOrDefault() is { } heaviest
-            ? new(heaviest, ByDefault: true)
+        return config.SelectedModels.OrderByDescending(m => config.WeightOf(m.Value)).FirstOrDefault() is { Value: { } heaviest } entry
+            ? new(heaviest, ByDefault: true, config.SelectedEfforts.GetValueOrDefault(entry.Key))
             : null;
     }
 
@@ -118,6 +124,13 @@ public static class ModelSelection
                 refusal = $"Give a model for an agent step. '{step}' has no agent or no model was given.";
                 return workflow;
             }
+
+            var (_, given) = Effort.Split(name);
+            if (given is not null && !Effort.IsKnown(given))
+            {
+                refusal = $"The effort '{given}' for '{step}' is not one of {Effort.Listed}.";
+                return workflow;
+            }
         }
 
         var steps = new List<Step>();
@@ -135,8 +148,8 @@ public static class ModelSelection
                 continue;
             }
 
-            var (name, origin) = Chosen(workflow, step, config);
-            var choice = Find(config, name);
+            var (name, origin, effort) = Chosen(workflow, step, config);
+            var choice = Find(config, name) is { } found ? found with { Effort = effort ?? found.Effort } : null;
             if (choice is null && origin != ModelOrigin.Step)
             {
                 refusal = $"Step '{step.Id}' names '{name}', which salon.json does not map.";
@@ -145,7 +158,7 @@ public static class ModelSelection
 
             if (step.Assignment is not null && step.Assignment != choice)
             {
-                refusal = $"The model or weight for '{step.Id}' changed. Have the task proposed again.";
+                refusal = $"The model, weight or effort for '{step.Id}' changed. Have the task proposed again.";
                 return workflow;
             }
 
@@ -155,18 +168,22 @@ public static class ModelSelection
         return workflow with { Steps = steps };
     }
 
-    /// <summary>The configured name an agent step is to run on, and where it was chosen.</summary>
-    internal static (string Name, ModelOrigin Origin) Chosen(Workflow workflow, Step step, SalonConfig config)
+    /// <summary>
+    /// The configured name an agent step is to run on, where it was chosen, and the effort a stepModels value gave,
+    /// null where it gave none and the model entry's effort stands.
+    /// </summary>
+    internal static (string Name, ModelOrigin Origin, string? Effort) Chosen(Workflow workflow, Step step, SalonConfig config)
     {
         if (workflow.StepModels?.GetValueOrDefault(step.Id) is { } chosen)
         {
-            return (chosen, ModelOrigin.StepModels);
+            var (name, effort) = Effort.Split(chosen);
+            return (name, ModelOrigin.StepModels, effort);
         }
 
         return step.Library is { } library && (step.ModelFallback || step.Model.Length == 0)
             && config.RoleModels.GetValueOrDefault(library) is { } role
-                ? (role, ModelOrigin.RoleDefault)
-                : (step.Model, ModelOrigin.Step);
+                ? (role, ModelOrigin.RoleDefault, null)
+                : (step.Model, ModelOrigin.Step, null);
     }
 
     public static IReadOnlyDictionary<string, string> Ids(Workflow workflow, SalonConfig config)

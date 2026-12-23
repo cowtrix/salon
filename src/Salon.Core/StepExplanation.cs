@@ -201,7 +201,7 @@ public sealed record StepExplanation
 
             if (workflow.StepModels?.GetValueOrDefault(step.Id) is { } chosen)
             {
-                Saved(Fact.ChosenForTask, chosen);
+                Saved(Fact.ChosenForTask, Effort.Split(chosen).Name);
             }
         }
 
