@@ -58,6 +58,9 @@ public sealed class PlanScheduler(
 
     internal ICommandRunner? Commands { get; set; }
 
+    /// <summary><see cref="PlanBranches.Kept"/>: how many merges this scheduler's looks have asked git for and kept.</summary>
+    internal int Kept => _branches?.Kept ?? 0;
+
     /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
     public string? DataFolder { get; set; } = dataFolder;
 
