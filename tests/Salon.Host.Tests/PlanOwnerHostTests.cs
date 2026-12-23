@@ -121,7 +121,7 @@ public sealed class PlanOwnerHostTests : IDisposable
         var feed = Feed();
         Assert.False(feed.World.Find(Node)!.MayBeTalkedTo);
         // What the owner put to the person stays to be read, ended; this plan put nothing.
-        Assert.Empty(feed.Conversation(Node)?.Items ?? []);
+        Assert.Empty(Assert.IsType<Conversation>(feed.Conversation(Node)).Items);
     }
 }
 
