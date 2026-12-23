@@ -1,5 +1,6 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers;
 using Salon.Providers.Fake;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
@@ -79,5 +80,86 @@ public class TerritoryTakenTests
         await Retry(repo, "src/more.txt");
 
         Assert.Empty(repo.Events("t").OfType<TerritoryTaken>());
+    }
+
+    [Fact]
+    public async Task A_task_whose_log_has_no_territory_taken_reads_as_the_territory_it_started_with()
+    {
+        using var repo = await Escalated("src/**");
+
+        Assert.Empty(repo.Events("t").OfType<TerritoryTaken>());
+        Assert.Equal(["src/**"], TaskState.Fold(repo.Events("t")).Territory);
+    }
+
+    [Fact]
+    public async Task A_change_approved_while_an_attempt_runs_does_not_alter_that_attempts_write_checks()
+    {
+        using var repo = await Escalated("src/**");
+        var provider = new MidAttempt(() => Approve(repo, "src/**", Design));
+
+        var driver = repo.Driver(provider);
+        driver.Commands = new SimulatedChecks();
+        await driver.RetryAsync("t");
+
+        Assert.True(provider.Ran);
+        Assert.Empty(repo.Events("t").OfType<TerritoryTaken>());
+        Assert.False(repo.BranchHas(repo.Branch("t"), Design));
+    }
+
+    [Fact]
+    public async Task Salon_explain_of_a_step_of_a_retried_task_reports_the_territory_it_ran_under_and_cites_the_event()
+    {
+        using var repo = await Escalated("src/**");
+        Approve(repo, "src/**", Design);
+        await Retry(repo, Design);
+        var task = repo.Saved("t");
+        var selection = StepSelection.Select(task, "implement", null, out _)!;
+        var unread = new TodaysBounds(Policy.BuiltInProtectedPaths, TodaysInput.Build, null);
+        var tools = new TodaysToolInputs(null, null, null, Salon.Cli.ProviderRegistrations.Shipped.ForCore);
+
+        var explanation = StepExplanation.Of(task, selection, Templates.Today(repo.Root, task.Workflow.Id, "implement"), unread, tools, false);
+
+        Assert.Equal(["src/**", Design], explanation.Writing.PlanTerritory);
+        Assert.Equal(nameof(TerritoryTaken), explanation.Writing.Task?.Event);
+    }
+
+    [Fact]
+    public async Task A_log_with_a_territory_taken_is_refused_with_a_problem_by_a_reader_that_does_not_know_the_event()
+    {
+        using var repo = await Escalated("src/**");
+        Approve(repo, "src/**", Design);
+        await Retry(repo, Design);
+        var path = Path.Combine(repo.TasksDirectory, "t", "events.jsonl");
+        var text = File.ReadAllText(path);
+        Assert.Contains("\"type\":\"territoryTaken\"", text);
+        var older = Path.Combine(Path.GetDirectoryName(path)!, "older.jsonl");
+        File.WriteAllText(older, text.Replace("\"type\":\"territoryTaken\"", "\"type\":\"somethingElse\""));
+
+        var read = new EventStore(older).ReadFrom(0);
+
+        Assert.NotNull(read.Problem);
+        Assert.DoesNotContain(read.Events, e => e is TerritoryTaken);
+    }
+
+    private sealed class MidAttempt(Action beforeWriting) : IAgentProvider
+    {
+        public bool Ran { get; private set; }
+
+        public string Name => "midattempt";
+
+        public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools | ProviderCapabilities.NeedsFileTools;
+
+        public async IAsyncEnumerable<AgentEvent> RunStepAsync(
+            StepRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (request.Kind == AgentStepKind.Author)
+            {
+                beforeWriting();
+                Ran = true;
+                await request.Tools!.CallAsync("edit_file", [Design, "", "pass"], cancellationToken);
+            }
+
+            yield return new AgentFinished("pass", true);
+        }
     }
 }
