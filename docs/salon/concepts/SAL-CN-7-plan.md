@@ -190,8 +190,11 @@ merge or rebase under way, with the document not committed, or with the plan's a
 than one document. Undoing is moving the file back and committing it; there is no command to
 restore.
 
-A plan drafted and not yet approved can end without giving what a wait names in two ways: it
-is declined, or its document lands with no step of the letter the wait names. In either case
+A plan drafted and not yet approved can end without giving what a wait names in three ways: it
+is declined, its document lands with no step of the letter the wait names, or the task
+drafting it is declined or rejected and its document is not on the repository's branch.
+The last is recorded as the task ends, unless another task of the same address is still
+under way. In each case
 each approved plan with a step waiting on it has the step recorded in its log as never to be
 met, as for an approved plan, and salon posts to the board, tagged with that plan's owner,
 which step waits on what. The wait is never removed or rewritten, nothing starts the step,

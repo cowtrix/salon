@@ -905,6 +905,9 @@ public enum StrandReason
 
     /// <summary>The plan's document landed without the step's letter that another step waits on.</summary>
     LandedWithoutLetter,
+
+    /// <summary>The task drafting the plan ended without landing its document.</summary>
+    DraftEnded,
 }
 
 /// <summary>The plan's budget was added to: by the person, or once by the repository's Desk.</summary>

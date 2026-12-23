@@ -3711,6 +3711,19 @@ public sealed class Driver
                 driver._planTasks.Drop(Plan, taskId, State.GivenUp || State.Outcome == TaskOutcome.Rejected ? "It was declined." : $"It ended {State.Outcome}.");
             }
 
+            // Recorded again each time a finished task is settled; a step already stranded is not recorded or posted twice.
+            if (State.Finished && (State.GivenUp || State.Outcome == TaskOutcome.Rejected) && Addresses.Parse(State.WritesPlan) is { Kind: Addresses.Plan } drafted)
+            {
+                try
+                {
+                    StrandedWaits.DraftEnded(Repo, driver._time, driver.Posts, drafted);
+                }
+                catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // Left unrecorded: the next time the task is settled tries again.
+                }
+            }
+
             if (State is { Finished: true, Tag: null, TaskBranch: { } branch } && (State.GivenUp || State.Outcome == TaskOutcome.Rejected))
             {
                 try

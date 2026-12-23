@@ -364,6 +364,42 @@ public sealed class BoardPostsTests : IDisposable
         }
     }
 
+    /// <summary>A task drafting a plan, waiting at its gate, and the address it drafts; plan 1 waits on that.</summary>
+    private async Task<(Driver Driver, string Task, Address Draft)> Drafting()
+    {
+        var driver = Driver();
+        var task = await driver.StartAsync(Direct with { Id = Plans.Workflow }, new TaskOptions { TaskId = "draft" });
+        var draft = Addresses.Parse(_repo.Events(task.TaskId).OfType<TaskStarted>().Single().WritesPlan)!.Value;
+        WaitingOn(draft);
+        return (driver, task.TaskId, draft);
+    }
+
+    [Fact]
+    public async Task A_drafting_task_that_is_declined_tells_the_owner_of_the_plan_waiting_on_its_draft()
+    {
+        var (driver, task, draft) = await Drafting();
+
+        await driver.GiveUpAsync(task);
+
+        AssertTold(draft, StrandReason.DraftEnded);
+    }
+
+    [Fact]
+    public async Task A_drafting_task_that_is_declined_strands_nothing_while_another_task_drafts_the_same_plan()
+    {
+        var (driver, task, draft) = await Drafting();
+        var other = Path.Combine(_repo.TasksDirectory, "again");
+        Directory.CreateDirectory(other);
+        File.Copy(Path.Combine(_repo.TasksDirectory, task, "workflow.json"), Path.Combine(other, "workflow.json"));
+        new EventStore(Path.Combine(other, "events.jsonl")).Append(
+            new TaskStarted { TaskId = "again", WorkflowId = Plans.Workflow, BaseCommit = "c", TaskBranch = "salon/again", WritesPlan = draft.ToString(), Seq = 1, At = DateTimeOffset.UnixEpoch });
+
+        await driver.GiveUpAsync(task);
+
+        Assert.Empty(Log().State().Stranded);
+        Assert.DoesNotContain(Posts(), p => p.Text.Contains("never to be met", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_board_that_cannot_be_written_stops_neither_an_approval_nor_a_merge()
     {

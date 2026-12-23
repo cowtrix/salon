@@ -280,6 +280,20 @@ public static class StrandedWaits
     }
 
     /// <summary>
+    /// Records the waits on a drafted plan whose drafting task ended, where no other task of its address is under way and
+    /// its document is not in the main checkout. Nothing of it has landed.
+    /// </summary>
+    public static void DraftEnded(IRepository repository, TimeProvider time, BoardPosts posts, Address plan)
+    {
+        if (PlanTasks.Unfinished(TaskArchive.OfMain(repository), plan).Count > 0 || !DraftedPlans.Read(repository).Contains(plan))
+        {
+            return;
+        }
+
+        Record(repository, time, posts, plan, _ => true, StrandReason.DraftEnded, "was drafted by a task that ended without landing it");
+    }
+
+    /// <summary>
     /// Records the waits on a plan whose document has just landed, which the document does not hold the letter of.
     /// Only a document that is new between <paramref name="from"/> and <paramref name="to"/> counts.
     /// </summary>

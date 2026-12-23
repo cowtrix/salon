@@ -262,6 +262,7 @@ public sealed class OwnerNewsTests : IDisposable
     [InlineData(null, "which was declined before it landed that")]
     [InlineData(StrandReason.Declined, "which was declined before it landed that")]
     [InlineData(StrandReason.LandedWithoutLetter, "whose document landed without that step")]
+    [InlineData(StrandReason.DraftEnded, "whose drafting task ended without landing it")]
     public void A_stranded_step_is_told_to_the_owner_with_the_reason_recorded(StrandReason? reason, string sentence)
     {
         var stranded = new StepsStranded { Steps = ["d"], After = "TST-PL-2", Reason = reason };

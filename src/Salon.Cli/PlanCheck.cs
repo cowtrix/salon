@@ -358,7 +358,13 @@ public sealed class PlanCheck
 
         foreach (var after in state.Stranded.GroupBy(s => (s.After, s.Reason)))
         {
-            var because = after.Key.Reason == StrandReason.LandedWithoutLetter ? "landed without the step they wait on" : "was declined";
+            var because = after.Key.Reason switch
+            {
+                StrandReason.LandedWithoutLetter => "landed without the step they wait on",
+                StrandReason.DraftEnded => "was drafted by a task that ended without landing it",
+                StrandReason.Declined => "was declined",
+                var other => throw new ArgumentOutOfRangeException(nameof(state), other, null),
+            };
             output.WriteLine($"{after.Key.After} {because}, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
         }
 
