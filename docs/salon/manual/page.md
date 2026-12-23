@@ -178,7 +178,7 @@
   `CheckDetails`, `CheckRuns`): one that ended with its exit code and time, a failed one open
   with its report, errors, output and both runs; the one that runs with how long it has run,
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
-  marked as carried with where it passed. The `landing-checks` scene shows a landing part
+  marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. The `landing-checks` scene shows a landing part
   way through its checks, and `landing-failed` one that failed a check. `landing-refused`
   shows an approved landing the checkout refused: a stop that names the files in the way.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows

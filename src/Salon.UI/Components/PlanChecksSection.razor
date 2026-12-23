@@ -62,7 +62,7 @@
                 <CheckLine Name="@row.Name" Css="passed carried" Sign="↷" Word="carried">
                     @if (row.CarriedBy is { } carried)
                     {
-                        <span class="muted">passed at <code>@PlanChecksText.Short(carried.From)</code>, @carried.Changed @(carried.Changed == 1 ? "path" : "paths") changed since</span>
+                        <span class="muted">passed @(carried.Task is { } source ? $"in {source} " : "")at <code>@PlanChecksText.Short(carried.From)</code>, @carried.Changed @(carried.Changed == 1 ? "path" : "paths") changed since</span>
                     }
                 </CheckLine>
                 break;

@@ -534,7 +534,15 @@ public sealed class PlanCheck
             BranchFailure.AfterTask => run.TaskId.Length > 0 ? $"after {run.TaskId} was merged" : "after a task was merged",
             _ => $"after {into} was taken in",
         };
-        output.WriteLine($"Checks {(run.Rechecked ? "run again " : "")}{why}, at {Short(run.Commit)}:");
+        if (run.Checks.Count > 0 && run.Checks.All(check => check.State == PlanCheckState.Carried))
+        {
+            output.WriteLine($"No check was run {why}, at {Short(run.Commit)}; carried:");
+        }
+        else
+        {
+            output.WriteLine($"Checks {(run.Rechecked ? "run again " : "")}{why}, at {Short(run.Commit)}:");
+        }
+
         foreach (var check in run.Checks)
         {
             var time = check.DurationMs is { } ms ? $", {Took(ms)}" : "";
@@ -542,7 +550,7 @@ public sealed class PlanCheck
             {
                 PlanCheckState.Passed => "passed",
                 PlanCheckState.Failed => check.ExitCode is { } code ? $"failed, exit code {code}" : "failed",
-                PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
+                PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}{(by.Task is { } source ? $" ({source}'s check step)" : "")}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
                 PlanCheckState.Running => "running",
                 PlanCheckState.Waiting => "waiting its turn",
                 _ => "still to run",
