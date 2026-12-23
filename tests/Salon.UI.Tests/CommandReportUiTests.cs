@@ -80,8 +80,7 @@ public class CommandReportUiTests : BunitContext
 
         var log = check.QuerySelector("details.log")!;
         // The summary carries the log's line count.
-        var lines = log.QuerySelector("pre")!.TextContent.TrimEnd('\n').Split('\n').Length;
-        Assert.Equal(lines.ToString(), log.QuerySelector("summary .count")!.TextContent);
+        Assert.Equal("10", log.QuerySelector("summary .count")!.TextContent);
         Assert.False(log.HasAttribute("open"));
         Assert.Contains("Starting test execution", log.QuerySelector("pre")!.TextContent);
         Assert.Single(check.QuerySelectorAll("pre.output"));

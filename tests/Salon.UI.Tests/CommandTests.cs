@@ -142,8 +142,7 @@ public class StartTaskTests : BunitContext
     public void The_closed_options_name_a_workflow_that_is_not_the_default_and_a_budget_that_is_given()
     {
         var page = Open();
-        Assert.DoesNotContain("light", page.Find("details.options summary").TextContent);
-        Assert.DoesNotContain("5,000", page.Find("details.options summary").TextContent);
+        Assert.Equal("Options", page.Find("details.options summary").TextContent.Trim());
 
         page.Find("#start-workflow").Change("light");
         page.Find("#start-budget").Change("5000");
