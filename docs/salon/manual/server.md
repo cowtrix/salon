@@ -88,7 +88,13 @@ what is happening and what to do next.
   log's lock. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
   with `Released` if the task does not start; a claimed proposal is refused a withdrawal, in
   whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
-  it starts. It changes no task, plan or branch.
+  it starts. The claim names the process that made it. Once the task's process is started, a
+  second `ProposalClaimed` replaces the claim with that process, and its start time, added. A
+  claim whose own process has ended is settled: where a task's log names the proposal, that task
+  is recorded; otherwise a claim whose task process still runs is left, with no time limit,
+  since that process may yet write the task's start, and any other claim is released. A window
+  stays: the few instructions between starting the process and recording it. An older build reads
+  such a claim as its claimer's alone. It changes no task, plan or branch.
   The call is refused for an address that is unknown or not in this Desk's conversation (a
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as
