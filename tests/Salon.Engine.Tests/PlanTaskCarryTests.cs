@@ -118,22 +118,38 @@ public class PlanTaskCarryTests
     }
 
     [Fact]
-    public async Task A_check_that_failed_before_a_loop_back_to_its_author_is_carried_from_the_commit_it_passed_at()
+    public async Task After_a_loop_back_to_its_author_a_check_that_passed_at_the_older_commit_is_carried_only_from_the_newest_head()
     {
-        using var repo = Planned(Ignoring(("build", Plans), ("test", Plans)));
+        const string Whole = "run every test";
+        const string Failure =
+            "  Failed A.FooTests.One [3 ms]\n  Error Message:\n   no\n\nFailed!  - Failed: 1, Passed: 3, Skipped: 0, Total: 4, Duration: 1 s - A.Tests.dll (net10.0)";
+        const string Passed = "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - A.Tests.dll (net10.0)";
+        var config = Ignoring(("build", Plans), ("test", Plans)) with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = Build, ["test"] = Whole },
+            CheckReaders = new Dictionary<string, string?> { ["test"] = DotnetTestReader.ReaderName },
+            Tools = new ToolsConfig { Test = new ToolCommand { Selected = "run only {selection}", Each = "{name}", Join = "|" } },
+        };
+        using var repo = Planned(config);
         var checks = new SimulatedChecks();
-        checks.Table.AnswersOnce(Build, 1, "broke");
+        // Build passes at both heads; the test fails at the first, also when its named test is run alone.
+        checks.Table.AnswersOnce(Whole, 1, Failure).Answers(Whole, 0, Passed).AnswersMatching("^run only .*A\\.FooTests\\.One", 1, Failure);
 
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
 
         Assert.Single(repo.Events("t").OfType<LoopIteration>());
-        var builds = repo.Events("t").OfType<CheckResult>().Where(c => c.Name == "build").ToList();
-        var (failedAt, passedAt) = (builds.First(c => c.ExitCode != 0).Commit, builds.Last(c => c.ExitCode == 0).Commit);
-        Assert.NotEqual(failedAt, passedAt);
+        var results = repo.Events("t").OfType<CheckResult>().ToList();
+        var olderHead = results.First(c => c.Name == "test" && c.ExitCode != 0).Commit;
+        var newestHead = results.Last(c => c.Name == "test" && c.ExitCode == 0).Commit;
+        Assert.NotEqual(olderHead, newestHead);
+        // Build passed at both heads, so the older pass could have been carried.
+        Assert.Contains(results, c => c.Name == "build" && c.ExitCode == 0 && c.Commit == olderHead);
+        Assert.Contains(results, c => c.Name == "build" && c.ExitCode == 0 && c.Commit == newestHead);
         var made = LastOfBranch(repo);
         Assert.Empty(made.Passed);
         Assert.Equal(["build", "test"], made.Carried.Select(c => c.Check));
-        Assert.All(made.Carried, c => Assert.Equal(passedAt, c.From));
+        Assert.DoesNotContain(made.Carried, c => c.From == olderHead);
+        Assert.All(made.Carried, c => Assert.Equal(newestHead, c.From));
     }
 
     [Fact]
