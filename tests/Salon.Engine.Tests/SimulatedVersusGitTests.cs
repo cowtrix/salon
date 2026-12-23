@@ -14,12 +14,13 @@ public class SimulatedVersusGitTests
     private static readonly Workflow Direct = Templates.Load("direct");
 
     [Fact]
-    public void The_default_configuration_is_the_git_based_one_but_for_the_build_check()
+    public void The_default_configuration_is_the_git_based_one_but_for_the_build_check_and_the_named_provider()
     {
         var git = DefaultConfig;
         var sim = SimulatedTestRepo.DefaultConfig;
 
-        Assert.Equal(SalonJson.Serialize(git with { Checks = sim.Checks }), SalonJson.Serialize(sim));
+        Assert.Equal("claude-code", sim.Provider);
+        Assert.Equal(SalonJson.Serialize(git with { Checks = sim.Checks, Provider = sim.Provider }), SalonJson.Serialize(sim));
         Assert.Equal("echo ok", sim.Checks["build"]);
         Assert.Equal(git.Checks["test"], sim.Checks["test"]);
     }

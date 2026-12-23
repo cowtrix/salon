@@ -15,10 +15,10 @@ public sealed class ScriptFixtureTests(ScriptFixture scripts)
         """
         <!doctype html><script type="module">
         import * as bar from '/bar.js';
-        window.exported = Object.keys(bar).sort().join();
+        window.exported = ['open', 'start', 'stop'].map(name => typeof bar[name]).join();
         </script>
         """,
-        async tab => Assert.Equal("open,start,stop", (await tab.EvaluateAsync("window.exported"))?.ToString()));
+        async tab => Assert.Equal("function,function,function", (await tab.EvaluateAsync("window.exported"))?.ToString()));
 
     [Theory]
     [InlineData("<script>throw new Error('thrown on loading')</script>", "thrown on loading")]

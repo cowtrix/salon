@@ -106,6 +106,8 @@ public sealed class Program
         SAL-PL-4,SAL-PL-5, which a task of the plan workflow rewrites in place; the first is the lead. Each plan keeps its
         address, and what is ticked in it stays as it is.
         --reshapes names the plans the task splits or rewrites, which the board is told of when it is merged or declined.
+        --proposal names the proposal, such as SAL-PR-3, that the task is started for. The task's log records it, so that a
+        start cut off before the proposal was marked started can be found.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
@@ -943,6 +945,7 @@ public sealed class Program
         {
             TaskId = flags.GetValueOrDefault("task-id"),
             Specialist = flags.GetValueOrDefault("specialist"),
+            Proposal = flags.GetValueOrDefault("proposal"),
             NewAddress = newAddress,
             ProviderName = providerName,
             ProviderOptions = providerOptions,

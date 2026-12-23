@@ -88,6 +88,12 @@ public sealed class ProposalWaits(
 
             var repo = SourceRepositories.Open(sourceControl, repositoryRoot);
             var tip = state.Into is { } into && repo.BranchExists(into) ? repo.ResolveBranch(into) : repo.Head();
+            // A plan declined before it was approved has no log: its document was moved to the declined folder.
+            if (PlanFiles.PathsOf(repo.MainRootFolder, after.Thing).Any(path => PlanFiles.IsDeclined(path) && repo.ReadFileAt(tip, path) is not null))
+            {
+                return new AwaitedState(AwaitedStanding.EndedUnmerged, $"{after.Thing} was declined.");
+            }
+
             if (OutsideMet.TextAt(repo, tip, after.Thing) is not { } text)
             {
                 return state.Plan is null ? Unknown($"No plan {after.Thing} is found.")

@@ -149,6 +149,10 @@ public sealed record TaskStarted : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Specialist { get; init; }
 
+    /// <summary>The proposal of a Desk or a Specialist that the task was started for, as <c>SAL-PR-3</c>. Null for any other task.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Proposal { get; init; }
+
     /// <summary>The task's address, as the repository's catalogue gave it. Null in a task from before addresses were given.</summary>
     public string? Address { get; init; }
 
