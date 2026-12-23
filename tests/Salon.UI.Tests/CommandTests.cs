@@ -139,6 +139,22 @@ public class StartTaskTests : BunitContext
     }
 
     [Fact]
+    public void The_closed_options_name_a_workflow_that_is_not_the_default_and_a_budget_that_is_given()
+    {
+        var page = Open();
+        Assert.DoesNotContain("light", page.Find("details.options summary").TextContent);
+        Assert.DoesNotContain("5,000", page.Find("details.options summary").TextContent);
+
+        page.Find("#start-workflow").Change("light");
+        page.Find("#start-budget").Change("5000");
+
+        var summary = page.Find("details.options summary").TextContent;
+        Assert.Contains("light", summary);
+        Assert.Contains("5,000", summary);
+        Assert.False(page.Find("details.options").HasAttribute("open"));
+    }
+
+    [Fact]
     public void The_form_offers_the_hosts_workflows_and_one_more_once_the_host_says_there_is_another()
     {
         var page = Open();

@@ -1,4 +1,4 @@
-@* A test's name to be read, with the exact one behind a disclosure to be selected and copied. *@
+@* A test's name to be read, with the exact one on a line after the class to be selected and copied; a name that is not read is shown as it is. *@
 
 <div class="test-name">
     @if (Read(Name) is { } read)
@@ -16,15 +16,12 @@
                 @(at > 0 ? "." : "")<wbr />@part
             }
         </div>
+        <code class="test-exact">@Name</code>
     }
     else
     {
         <code class="test-unread">@Name</code>
     }
-    <details class="test-exact">
-        <summary>Full name</summary>
-        <textarea readonly rows="2" spellcheck="false" aria-label="Full test name" value="@Name"></textarea>
-    </details>
 </div>
 
 @code {

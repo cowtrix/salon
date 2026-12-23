@@ -79,7 +79,9 @@ public class CommandReportUiTests : BunitContext
         Assert.Contains("ChargeTests.cs:41", failure.QuerySelector(".frame")!.TextContent);
 
         var log = check.QuerySelector("details.log")!;
-        Assert.Equal("Log", log.QuerySelector("summary")!.TextContent);
+        // The summary carries the log's line count.
+        var lines = log.QuerySelector("pre")!.TextContent.TrimEnd('\n').Split('\n').Length;
+        Assert.Equal(lines.ToString(), log.QuerySelector("summary .count")!.TextContent);
         Assert.False(log.HasAttribute("open"));
         Assert.Contains("Starting test execution", log.QuerySelector("pre")!.TextContent);
         Assert.Single(check.QuerySelectorAll("pre.output"));
@@ -129,7 +131,7 @@ public class CommandReportUiTests : BunitContext
         Assert.Contains("CS0103", errors[0].QuerySelector("summary")!.TextContent);
         Assert.Contains("Charge.cs:54", errors[0].QuerySelector("summary")!.TextContent);
         Assert.Contains("does not exist in the current context", errors[0].QuerySelector("pre.message")!.TextContent);
-        Assert.Equal("Log", call.QuerySelector("details.log > summary")!.TextContent);
+        Assert.StartsWith("Log", call.QuerySelector("details.log > summary")!.TextContent);
         Assert.DoesNotContain(call.QuerySelectorAll("details"), d => d.QuerySelector("summary")!.TextContent == "Output");
     }
 

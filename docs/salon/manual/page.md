@@ -227,7 +227,7 @@
   beside its name. The limits and the zone need the usage feed (`IUsageFeed`).
 - **A test that passed on rerun is named the same way on Usage and Friction**
   (`Components/TestName.razor`): the method in words, its parameters as written, and below
-  them the class with its namespace. "Full name" opens the exact name in a read-only field,
+  them the class with its namespace. The exact name follows the class on one line,
   to be selected and copied. A name in another form is shown as it is. Friction heads these
   "Passed on rerun"; its "Reruns" counts the friction items of each check and test. The
   `friction` scene shows both pages.
