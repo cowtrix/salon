@@ -299,7 +299,7 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind is NodeKind.Task or NodeKind.Plan ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
                                 @* A plan's state is not said by its place here: it may be not approved, or running. *@
                                 @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
                                 {
