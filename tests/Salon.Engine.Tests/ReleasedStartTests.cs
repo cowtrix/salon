@@ -75,6 +75,42 @@ public class ReleasedStartTests
     }
 
     [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_claim_kept_through_release_names_no_claimer_and_is_released_by_settle_once_the_real_child_has_ended()
+    {
+        using var repo = new SimulatedTestRepo();
+        Propose(repo, null);
+        var host = TestEngine.Conversations();
+        Assert.True(ProposalAnswers.Claim(host, Desk(repo), Id));
+        var info = OperatingSystem.IsWindows()
+            ? new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 60 127.0.0.1 > nul")
+            : new System.Diagnostics.ProcessStartInfo("sh", ["-c", "sleep 60; true"]);
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        using var child = System.Diagnostics.Process.Start(info)!;
+        try
+        {
+            Assert.True(ProposalAnswers.Child(host, Desk(repo), Id, child.Id, ProcessIdentity.StartOf(child.Id)));
+
+            Assert.True(ProposalAnswers.Release(host, Desk(repo), Id));
+
+            Assert.Equal(0, Proposal(repo).Claim!.Process);
+            Assert.True(Proposal(repo).Claimed);
+            child.Kill(entireProcessTree: true);
+            await child.WaitForExitAsync();
+            ProposalAnswers.Settle(host, Desk(repo), Archive(repo), Id);
+            Assert.False(Proposal(repo).Claimed);
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    [Fact]
     public void A_proposal_decided_meanwhile_is_not_reported_as_kept()
     {
         using var repo = new SimulatedTestRepo();

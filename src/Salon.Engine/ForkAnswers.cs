@@ -111,22 +111,35 @@ public static class ProposalAnswers
     /// </summary>
     public static bool Release(ConversationHost host, ConversationSettings settings, string id)
     {
-        static ProposalClaimed? LiveChild(ConversationState s, string id) =>
-            CanClaim(s, id) && s.Proposals.FirstOrDefault(p => p.Asked.Id == id) is { Claim: { Released: false, ChildProcess: { } child } c } && ProcessIdentity.IsAlive(child, c.ChildStarted) ? c : null;
+        static ProposalClaimed? Standing(ConversationState s, string id) =>
+            CanClaim(s, id) && s.Proposals.FirstOrDefault(p => p.Asked.Id == id) is { Claim: { Released: false } c } ? c : null;
 
-        if (host.RecordIf(settings, s => CanClaim(s, id) && LiveChild(s, id) is null, new ProposalClaimed { Id = id, Released = true }))
+        // A write is refused where the claim changed since it was read, and the claim is then read again, so that the loop ends only
+        // with the claim released, kept with no process of its own, or no longer there to give up.
+        while (true)
         {
-            return false;
-        }
+            if (Standing(ConversationHost.Read(settings.Directory), id) is not { } claim)
+            {
+                return false;
+            }
 
-        if (LiveChild(ConversationHost.Read(settings.Directory), id) is not { } kept)
-        {
-            return false;
-        }
+            if (claim.ChildProcess is not { } child || !ProcessIdentity.IsAlive(child, claim.ChildStarted))
+            {
+                if (host.RecordIf(settings, s => Standing(s, id) == claim, new ProposalClaimed { Id = id, Released = true }))
+                {
+                    return false;
+                }
 
-        host.RecordIf(settings, s => LiveChild(s, id) == kept,
-            new ProposalClaimed { Id = id, Process = 0, ChildProcess = kept.ChildProcess, ChildStarted = kept.ChildStarted });
-        return true;
+                continue;
+            }
+
+            if (claim.Process == 0
+                || host.RecordIf(settings, s => Standing(s, id) == claim,
+                    new ProposalClaimed { Id = id, Process = 0, ChildProcess = claim.ChildProcess, ChildStarted = claim.ChildStarted }))
+            {
+                return true;
+            }
+        }
     }
 
     /// <summary>

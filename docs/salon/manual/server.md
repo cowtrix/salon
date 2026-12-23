@@ -91,7 +91,10 @@ what is happening and what to do next.
   whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
   it starts. The claim names the process that made it. Once the task's process is started, a
   second `ProposalClaimed` replaces the claim with that process, and its start time, added. A
-  claim whose own process has ended is settled: where a task's log names the proposal, that task
+  claimer that gives up while that process runs, and may run on itself, rewrites the claim with
+  process zero and the child kept, repeating its check and write under the log's lock until the
+  claim is released or so kept, so that no claim names a claimer that runs on and has given up.
+  A claim whose own process has ended, or that names none, is settled: where a task's log names the proposal, that task
   is recorded; otherwise a claim whose task process still runs is left, with no time limit,
   since that process may yet write the task's start, and any other claim is released. A window
   stays: the few instructions between starting the process and recording it. An older build reads
