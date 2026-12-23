@@ -13,7 +13,7 @@ internal static class ReportWords
     public const int MessageLimit = 2_000;
 
     /// <summary>True for a report of tests, by the reader that made it. Otherwise it is read as a build.</summary>
-    public static bool IsTests(CommandReport report) => report.Reader == "dotnet-test";
+    public static bool IsTests(CommandReport report) => report.IsTests;
 
     /// <summary>The verdict word to show before the line, or empty where the line already says it.</summary>
     public static string VerdictWord(CommandReport report) =>

@@ -241,6 +241,58 @@ public sealed class QueueEstimateTests : IDisposable
         Assert.Equal([granted.Id], queue.Read().Claims.Select(c => c.Id));
     }
 
+    [Fact]
+    public async Task A_short_claim_that_asked_later_is_granted_before_a_long_one_and_places_and_list_say_so()
+    {
+        var queue = Queue;
+        var holder = await queue.ClaimAsync(Request(600));
+        var places = new Dictionary<string, QueuePlace>();
+        var @long = queue.ClaimAsync(Request(600, TimeSpan.FromMinutes(10), "long"), queued: p => places["long"] = p);
+        await WaitFor(() => queue.Read().Waiters.Count == 1);
+        _clock.Now += TimeSpan.FromMinutes(1);
+        var @short = queue.ClaimAsync(Request(600, TimeSpan.FromSeconds(10), "short"), queued: p => places["short"] = p);
+        await WaitFor(() => queue.Read().Waiters.Count == 2 && places.ContainsKey("short"));
+
+        Assert.Equal(["short", "long"], queue.Read().Waiters.Select(w => w.Task));
+        await WaitFor(() => places["long"].Place == 2);
+        Assert.Equal(1, places["short"].Place);
+
+        holder.Dispose();
+        using var one = await @short.WaitAsync(Soon);
+        Assert.False(@long.IsCompleted);
+        one.Dispose();
+        using var two = await @long.WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task A_large_claim_first_in_order_that_does_not_fit_keeps_a_smaller_later_one_waiting()
+    {
+        var queue = Queue;
+        var holder = await queue.ClaimAsync(Request(600));
+        var large = queue.ClaimAsync(Request(600, TimeSpan.FromSeconds(10), "large"));
+        await WaitFor(() => queue.Read().Waiters.Count == 1);
+        var small = queue.ClaimAsync(Request(300, TimeSpan.FromMinutes(1), "small"));
+        await WaitFor(() => queue.Read().Waiters.Count == 2);
+
+        await Task.Delay(300);
+        Assert.Equal(["large", "small"], queue.Read().Waiters.Select(w => w.Task));
+        Assert.False(small.IsCompleted);
+
+        holder.Dispose();
+        using var one = await large.WaitAsync(Soon);
+        using var two = await small.WaitAsync(Soon);
+    }
+
+    private async Task WaitFor(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow + Soon;
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "Waited for the queue.");
+            await Task.Delay(10);
+        }
+    }
+
     private static readonly TimeSpan Soon = TimeSpan.FromSeconds(30);
 
     private ResourceQueue Impatient => new(_data, ResourceBudget.Of(1000, 4), _clock, poll: TimeSpan.FromMilliseconds(10), lockWait: TimeSpan.FromMilliseconds(30));
@@ -258,8 +310,8 @@ public sealed class QueueEstimateTests : IDisposable
         return told;
     }
 
-    private static ResourceRequest Request(int memoryMb, TimeSpan? takes = null) =>
-        new("a", "t1", "build", new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = 1 }, takes);
+    private static ResourceRequest Request(int memoryMb, TimeSpan? takes = null, string task = "t1") =>
+        new("a", task, "build", new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = 1 }, takes);
 }
 
 [Trait("Tier", "process")]

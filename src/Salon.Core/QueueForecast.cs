@@ -6,7 +6,10 @@ public sealed record RunningClaim(IReadOnlyDictionary<string, int> Claim, TimeSp
 /// <summary>A claim waiting, and how long its command is expected to run once granted; null where that is not known.</summary>
 public sealed record WaitingClaim(IReadOnlyDictionary<string, int> Claim, TimeSpan? Takes);
 
-/// <summary>When a waiter in the machine's line is likely to be granted, by playing the line forward against the budget.</summary>
+/// <summary>
+/// When a waiter in the machine's line is likely to be granted, by playing the line forward against the budget. The
+/// waiters are given in the order of <see cref="QueueOrder"/>, which is the order the queue takes them.
+/// </summary>
 public static class QueueForecast
 {
     /// <summary>

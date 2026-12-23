@@ -31,6 +31,9 @@ public sealed record CommandReport
 
     public required ReportEnd End { get; init; }
 
+    /// <summary>It is the report of a run of tests.</summary>
+    public bool IsTests => Reader == "dotnet-test";
+
     /// <summary>For tests: each project that reported.</summary>
     public IReadOnlyList<TestProjectReport> Projects { get; init; } = [];
 

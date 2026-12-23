@@ -108,6 +108,21 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public async Task A_task_asked_for_whole_has_the_transcript_and_the_checks_of_its_attempts_and_a_task_not_held_is_null()
+    {
+        using var repo = new SimulatedTestRepo();
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Reviewed, new TaskOptions { TaskId = "r" });
+        var feed = Feed(repo);
+        feed.Open();
+
+        var whole = await feed.WholeAsync(feed.Only(), "r");
+
+        Assert.Equal(Json(feed.Find("r")!), Json(whole!));
+        Assert.Contains(whole!.Steps.SelectMany(s => s.Attempts), a => a.Transcript.Count > 0 || a.Checks.Count > 0);
+        Assert.Null(await feed.WholeAsync(feed.Only(), "nothing"));
+    }
+
+    [Fact]
     public async Task It_lists_the_tasks_of_the_repository_newest_first()
     {
         using var repo = new SimulatedTestRepo();
@@ -388,7 +403,7 @@ public class FolderTaskFeedTests
         Assert.Equal(TaskOutcome.AwaitingGate, task.Outcome);
         Assert.Equal(TaskOutcome.Approved, decided.Outcome);
         Assert.Null(feed.Find("watched")!.Problem);
-        Assert.Equal(Json(Rebuilt(repo, "watched", Reviewed)), Json(feed.Find("watched")!));
+        Assert.Equal(Json(Rebuilt(repo, "watched", Reviewed)), Json((await feed.WholeAsync(feed.Find("watched")!.Repository, "watched"))!));
         Assert.Equal(2, feed.Find("watched")!.FindStep("implement")!.Attempts.Count);
     }
 

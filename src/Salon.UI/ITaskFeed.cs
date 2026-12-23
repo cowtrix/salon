@@ -44,6 +44,13 @@ public interface ITaskFeed
     /// <summary>A task by its id, archived or not.</summary>
     TaskView? Find(string repository, string taskId);
 
+    /// <summary>
+    /// A task by its id with its transcripts and its checks' output, for a view of the one task. The lists' <see cref="TaskView"/>
+    /// is for lists; a view of a task's steps or attempts takes the task from here. Null where there is no such task.
+    /// A feed that holds every task whole answers as <see cref="Find"/> does.
+    /// </summary>
+    Task<TaskView?> WholeAsync(string repository, string taskId) => Task.FromResult(Find(repository, taskId));
+
     /// <summary>The diff from the task's base commit to the end of its work, or null when it cannot be produced.</summary>
     Task<string?> ChangeAsync(string repository, string taskId);
 

@@ -1319,7 +1319,7 @@ public sealed class DeskRoom
         {
             try
             {
-                var (done, why) = ProposalAnswers.Withdraw(host, room.Settings, GateSources.CheckoutOf(room._archive.Root), id);
+                var (done, why) = ProposalAnswers.Withdraw(host, room.Settings, room._archive, GateSources.CheckoutOf(room._archive.Root), id);
                 return done ? new ToolCallResult("Withdrawn. It no longer waits on the user, and nothing was started.", 0) : Refused(why);
             }
             catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
