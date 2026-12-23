@@ -1,5 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
@@ -30,10 +32,54 @@ public class ReleasedStartTests
         using var repo = new SimulatedTestRepo();
         Propose(repo, WithChild(Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
 
-        Assert.False(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
 
         Assert.True(Proposal(repo).Claimed);
         Assert.False(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+    }
+
+    [Fact]
+    public async Task A_claim_kept_by_a_claimer_that_runs_on_is_recorded_as_the_task_once_the_childs_log_names_the_proposal()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "started", Proposal = Id });
+        Propose(repo, null);
+        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.Child(TestEngine.Conversations(), Desk(repo), Id, Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
+
+        Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
+        ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), new TaskArchive(repo.Root, repo.Source), Id);
+
+        var proposal = Proposal(repo);
+        Assert.Equal(("started", false), (proposal.Decided!.TaskId, proposal.Claimed));
+    }
+
+    [Fact]
+    public void A_claim_kept_by_a_claimer_that_runs_on_is_released_once_the_child_has_ended_with_no_task()
+    {
+        using var repo = new SimulatedTestRepo();
+        Propose(repo, null);
+        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.Child(TestEngine.Conversations(), Desk(repo), Id, Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
+        Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(Proposal(repo).Claimed);
+
+        // The child ends: the kept claim names it no longer alive, and no claimer of this process stands in the way.
+        TestEngine.Conversations().Record(Desk(repo), new ProposalClaimed { Id = Id, Process = 0, ChildProcess = int.MaxValue });
+        ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), new TaskArchive(repo.Root, repo.Source), Id);
+
+        Assert.False(Proposal(repo).Claimed);
+    }
+
+    [Fact]
+    public void A_proposal_decided_meanwhile_is_not_reported_as_kept()
+    {
+        using var repo = new SimulatedTestRepo();
+        Propose(repo, WithChild(Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
+        TestEngine.Conversations().Record(Desk(repo), new ProposalDecided { Id = Id, Approved = false });
+
+        Assert.False(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Theory]
@@ -44,7 +90,7 @@ public class ReleasedStartTests
         using var repo = new SimulatedTestRepo();
         Propose(repo, hasChild ? WithChild(int.MaxValue, null) : new ProposalClaimed { Id = Id, Process = int.MaxValue });
 
-        Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.False(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
 
         Assert.False(Proposal(repo).Claimed);
         Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));

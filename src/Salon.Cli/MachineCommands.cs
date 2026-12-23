@@ -112,7 +112,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         if (!started.Done)
         {
-            return ProposalAnswers.Release(host, desk, asked.Id) ? started : started with { Message = $"{started.Message} The proposal stays claimed while its task's process runs." };
+            return ProposalAnswers.Release(host, desk, asked.Id) ? started with { Message = $"{started.Message} The proposal stays claimed while its task's process runs." } : started;
         }
 
         PostApproved(launcher.Root, asked, started.TaskId!);
@@ -694,7 +694,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     if (!started.Done)
                     {
-                        return ProposalAnswers.Release(host, desk, asked.Id) ? started : started with { Message = $"{started.Message} The proposal stays claimed while its task's process runs." };
+                        return ProposalAnswers.Release(host, desk, asked.Id) ? started with { Message = $"{started.Message} The proposal stays claimed while its task's process runs." } : started;
                     }
 
                     PostApproved(launcher.Root, asked, started.TaskId!);
