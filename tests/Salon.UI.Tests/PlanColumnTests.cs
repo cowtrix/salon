@@ -784,6 +784,21 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_dropped_step_is_a_mark_that_reads_dropped_and_not_waiting()
+    {
+        var plan = Running() with
+        {
+            Steps = [new PlanStepView { Letter = "c", Text = "Three.", State = PlanStepState.Dropped, Dropped = true }, new PlanStepView { Letter = "d", Text = "Four.", State = PlanStepState.Waiting }],
+        };
+        var cut = Column(true, plan);
+
+        var marks = cut.FindAll(".step-marks .step-mark");
+        Assert.Equal("c, dropped", marks[0].GetAttribute("aria-label"));
+        Assert.Contains("dropped", marks[0].ClassList);
+        Assert.DoesNotContain("dropped", marks[1].ClassList);
+    }
+
+    [Fact]
     public void A_plans_steps_are_marks_named_by_letter_and_state_and_a_choice_is_not_one_of_them()
     {
         var plan = Running() with

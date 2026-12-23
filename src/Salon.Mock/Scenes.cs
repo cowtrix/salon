@@ -1800,7 +1800,7 @@ public static class Scenes
             Step("d", "**Upload progress.** The page shows progress while it uploads.", PlanStepState.Running, false, progress) with { After = ["b"] },
             Step("e", "**First landing.** The record and the resuming land.", PlanStepState.Waiting, gate: true) with { After = ["c", "d"] },
             Step("f", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["e"] },
-            Step("g", "The cache is bounded.", PlanStepState.Waiting) with { After = ["e"] },
+            Step("g", "The cache is bounded.", PlanStepState.Dropped) with { After = ["e"], Dropped = true },
             Step("h", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["f", "g"] });
         world.CheckingLanding("e", awaitsTurn);
         world.LeaveOwnerNote("demo", "DEM-PL-2", "Resuming and progress both write the export's record.\nLand c before d where they meet.\n\n- Dropped: resuming from the last whole row. A row may be half written.\n- Watch `src/Salon.Exports/Resume/`: its tests need a broken file.");
