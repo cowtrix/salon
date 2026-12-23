@@ -103,7 +103,44 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public static bool SamePath(string left, string right) => string.Equals(left, right, PathComparison);
 
-    public string Head() => Must(_main, null, "rev-parse", "--verify", "HEAD^{commit}").Trim();
+    /// <summary>Full commit ids this instance has returned, so that asking for one again needs no <c>rev-parse</c>.</summary>
+    private readonly HashSet<string> _given = [];
+
+    /// <summary>Most ids kept in <see cref="_given"/>; at that many it starts again empty, which only costs a <c>rev-parse</c>.</summary>
+    private const int MostGiven = 4096;
+
+    private string Given(string id)
+    {
+        if (id.Length == 40 && id.All(Uri.IsHexDigit))
+        {
+            lock (_given)
+            {
+                if (_given.Count >= MostGiven)
+                {
+                    _given.Clear();
+                }
+
+                _given.Add(id.ToLowerInvariant());
+            }
+        }
+
+        return id;
+    }
+
+    private bool WasGiven(string name)
+    {
+        if (name.Length != 40 || !name.All(char.IsAsciiHexDigitLower))
+        {
+            return false;
+        }
+
+        lock (_given)
+        {
+            return _given.Contains(name);
+        }
+    }
+
+    public string Head() => Given(Must(_main, null, "rev-parse", "--verify", "HEAD^{commit}").Trim());
 
     public string? CheckedOutBranch()
     {
@@ -114,11 +151,28 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     public string ResolveBranch(string branch)
     {
         var result = git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}^{{commit}}"], _main);
-        return result.ExitCode == 0 ? result.Stdout.Trim() : throw new SourceControlException($"There is no branch '{branch}'.");
+        return result.ExitCode == 0 ? Given(result.Stdout.Trim()) : throw new SourceControlException($"There is no branch '{branch}'.");
     }
 
     public bool BranchExists(string branch) =>
         git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}"], _main).ExitCode == 0;
+
+    public IReadOnlyDictionary<string, string> BranchTips()
+    {
+        var tips = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in Must(_main, null, "for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/heads/").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // A branch name holds no space, so the last one parts the commit.
+            var line2 = line.Trim();
+            var space = line2.LastIndexOf(' ');
+            if (space > 0)
+            {
+                tips[line2[..space]] = Given(line2[(space + 1)..]);
+            }
+        }
+
+        return tips;
+    }
 
     public void CreateBranch(string branch, string commit)
     {
@@ -649,8 +703,13 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return null;
         }
 
+        if (WasGiven(name))
+        {
+            return name;
+        }
+
         var result = git.Run(["rev-parse", "--verify", "--quiet", $"{name}^{{commit}}"], _main);
-        return result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id ? id : null;
+        return result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id ? Given(id) : null;
     }
 
     private string Resolve(string commit) =>
