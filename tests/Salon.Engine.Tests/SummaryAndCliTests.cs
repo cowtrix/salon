@@ -147,13 +147,14 @@ public class SummaryTests
     {
         using var repo = new SimulatedTestRepo();
         var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(
-            SimulatedTestRepo.Passing with { ProviderVersion = "2.1.353", Limit = new FakeLimit() },
+            SimulatedTestRepo.Passing with { ProviderVersion = "2.1.353", Limit = new FakeLimit() })));
+        var updated = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(
             SimulatedTestRepo.Passing with { ProviderVersion = "2.1.354" })));
         var silent = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
 
         var stopped = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
         Assert.Equal(TaskOutcome.ProviderLimit, stopped.Outcome);
-        await driver.ResumeAsync(stopped.TaskId);
+        await updated.ResumeAsync(stopped.TaskId);
         var none = await silent.StartAsync(Templates.Load("direct"), new TaskOptions());
 
         Assert.Equal(
