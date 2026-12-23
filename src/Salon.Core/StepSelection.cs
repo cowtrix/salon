@@ -92,6 +92,7 @@ public sealed record StepSelection(Step Step, StepRecord Record)
         AgentOutput x => (x.StepId, x.Attempt),
         FileChanged x => (x.StepId, x.Attempt),
         ModelsReported x => (x.StepId, x.Attempt),
+        ProviderVersionReported x => (x.StepId, x.Attempt),
         UsageReported x => (x.StepId, x.Attempt),
         SessionCompressed x => (x.StepId, x.Attempt),
         ToolCallStarted x => (x.StepId, x.Attempt),
@@ -169,7 +170,7 @@ public sealed record StartRecord
     internal static StartRecord Of(Step step, StepStarted started, IReadOnlyList<TaskEvent> events)
     {
         var finished = events.OfType<StepFinished>().LastOrDefault();
-        var reached = events.Any(e => e is AgentOutput or FileChanged or ModelsReported or UsageReported or SessionCompressed
+        var reached = events.Any(e => e is AgentOutput or FileChanged or ModelsReported or ProviderVersionReported or UsageReported or SessionCompressed
                 or ProviderLimitReached or ToolCallStarted or ToolCallRefused or ConceptAddressed or ChangeDescribed
                 or ReportSent or FrictionReported or QuestionPut or TaskNamed)
             || (step.RunsOnProvider && finished is { Succeeded: true });

@@ -79,7 +79,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 return [new AgentSessionCompressed(trigger, Number(metadata, "pre_tokens"))];
             case "system" when Text(root, "subtype") == "init":
                 Ran(Text(root, "model"));
-                return [];
+                return Text(root, "claude_code_version") is { Length: > 0 } version ? [new AgentProviderVersion(version)] : [];
             case "result":
                 _result = root;
                 if (root.TryGetProperty("modelUsage", out var used) && used.ValueKind == JsonValueKind.Object)
