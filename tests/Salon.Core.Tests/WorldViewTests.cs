@@ -471,7 +471,7 @@ public class WorldViewTests
         Assert.Equal(["a", "b", "c", "d", "e", "f"], steps.Select(s => s.Letter));
         Assert.All(steps, s => Assert.Equal((NodeKind.PlanStep, "demo"), (s.Kind, s.Repository)));
         Assert.Equal(
-            [NodeState.Passed, NodeState.Running, NodeState.Waiting, NodeState.Waiting, NodeState.AwaitingHuman, NodeState.Waiting],
+            [NodeState.Passed, NodeState.Running, NodeState.Waiting, NodeState.Waiting, NodeState.AwaitingHuman, NodeState.Dropped],
             steps.Select(s => s.State));
         Assert.Equal(
             [PlanStepState.Done, PlanStepState.Running, PlanStepState.Ready, PlanStepState.Waiting, PlanStepState.AtGate, PlanStepState.Dropped],
@@ -642,7 +642,7 @@ public class WorldViewTests
                 (StepId("c"), StepId("d"), LinkState.Live),
                 (StepId("d"), StepId("e"), LinkState.Waiting),
                 (StepId("e"), StepId("f"), LinkState.Waiting),
-                (StepId("a"), StepId("g"), LinkState.Waiting),
+                (StepId("a"), StepId("g"), LinkState.Dropped),
             ],
             Before(world));
         Assert.Equal(world.Links.Count, world.Links.Select(l => l.Id).Distinct().Count());
