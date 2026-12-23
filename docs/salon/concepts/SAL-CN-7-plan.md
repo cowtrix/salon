@@ -34,7 +34,7 @@ line is absent or blank, the heading is shown. The plan's summary commit keeps t
 Addresses do not change with it. A second such line is refused.
 A line `Icon: 🧭`, also outside any step, is optional. It is one emoji, which the planner chooses,
 and the page shows it before the plan's title wherever that is shown. A second `Icon:` line, or
-one that is not a single emoji, is a plan problem. A plan with no icon is shown as before. An
+one that is not a single emoji, is a plan problem. A plan with no icon is shown by its title alone. An
 approved change of territory is written into the `Territory:` line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
@@ -60,7 +60,8 @@ sentence of its text that holds a word of order (such as "only after"), and its 
 wait on that step, directly or through others. It is not refused where the named step waits on
 it, for the order is then written the other way. Only the step's own text is read, not its
 `Why:`, `Does:` or `Read:` lines. There is no mark to excuse it: the author adds the wait or
-rewords the step.
+rewords the step. A change to an approved plan is held to it for the steps the change adds or
+rewrites; the plan's other steps are not.
 
 A step lists the files it changes in `- Files: path, path`, as written in the repository, with
 forward slashes. Two paths are the same where they are equal, or where one is `folder/**` and the
@@ -68,8 +69,8 @@ other lies in `folder`; no other pattern is read. The check, run over the plans 
 `SharedFile`: two steps that are not ticked or dropped, of plans not finished or declined, list
 the same path, and neither comes after the other by any chain of waits, across plans and gates.
 It is reported on the step of the higher plan number, or the later letter within a plan. It is
-never reported on a step of an approved plan or a ticked step, though such a step is compared
-with. A `- Same file: <reason>` item on the step clears it. A step with no `Files:` item is not
+never reported on a ticked step, nor on a step of an approved plan, except one that a change to
+the plan adds or rewrites; such steps are compared with all the same. A `- Same file: <reason>` item on the step clears it. A step with no `Files:` item is not
 compared. `BadFiles` refuses a `Files:` item on a gate, a `human` step, a choice or a dropped
 step, an empty item, and a path that is absolute or holds `..`. A task that changes a file its
 step does not list is told so at its gate (SAL-CN-10); the step is not refused.
