@@ -107,6 +107,29 @@ public class PlanActivityTests
     }
 
     [Fact]
+    public void A_stop_is_the_owners_to_mend_only_where_a_failure_is_and_not_where_the_person_is_to_act()
+    {
+        var shown = new PlanLanding("d", Tip);
+        var failed = new BranchEscalation(Tip, "", "test", "no");
+        (PlanState State, PlanHeldBy Held, bool OwnerMends)[] rows =
+        [
+            (Approved with { Landing = shown }, new(), false),
+            (Approved with { Landing = shown, Approving = shown }, new() { CheckedOut = true }, false),
+            (Approved with { Landing = shown, Approving = shown, Refusal = new LandingRefusal("d", "Not merged.", ["src/a.cs"]) }, new(), false),
+            (Approved with { Conflict = new BranchConflict(Tip, "c2", ["src/a.cs"]) }, new(), true),
+            (Approved with { LandingEscalation = failed }, new(), true),
+            (Approved with { Revising = new LandingRevision("d", Tip, "Again.", "you") }, new(), true),
+        ];
+
+        Assert.All(rows, row =>
+        {
+            var doing = Told(row.State, row.Held, Built).Doing!;
+            Assert.Equal(PlanDoingKind.Stopped, doing.Kind);
+            Assert.Equal(row.OwnerMends, doing.OwnerMends);
+        });
+    }
+
+    [Fact]
     public void A_plan_whose_run_of_checks_is_gone_does_not_look_as_if_it_is_checking()
     {
         var view = Told(Approved with { Owed = "59e26200aaaa" });
