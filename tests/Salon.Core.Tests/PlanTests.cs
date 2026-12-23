@@ -524,7 +524,7 @@ public class PlanCheckTests
     [InlineData("- [ ] [[b]] Two.\n  - Files: src/y.cs\n")]
     [InlineData("- [ ] [[b]] Two.\n")]
     [InlineData("- [x] [[b]] Two.\n  - Files: src/x.cs\n")]
-    [InlineData("- [ ] [[b]] {dropped} Two.\n")]
+    [InlineData("- [ ] [[b]] {dropped} Two.\n  - Files: src/x.cs\n")]
     public void Steps_listing_one_path_are_not_refused_where_ordered_excused_or_not_compared(string second)
     {
         var plan = Plan(Listing("src/x.cs") + second + "- [ ] [[g]] {after a; gate} Land.\n");
@@ -568,6 +568,7 @@ public class PlanCheckTests
     [InlineData("- [ ] [[a]] {gate} Land.\n  - Files: src/x.cs\n")]
     [InlineData("- [ ] [[a]] {human} Ask.\n  - Files: src/x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
     [InlineData("- [ ] [[a]] {dropped} Gone.\n  - Files: src/x.cs\n- [ ] [[g]] {gate} Land.\n")]
+    [InlineData("- [ ] [[a]] One.\n- [ ] [[m]] {after a; choice} Which?\n  - Files: src/x.cs\n- [ ] [[g]] {after m; gate} Land.\n")]
     [InlineData("- [ ] [[a]] One.\n  - Files:\n- [ ] [[g]] {after a; gate} Land.\n")]
     [InlineData("- [ ] [[a]] One.\n  - Files: /src/x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
     [InlineData("- [ ] [[a]] One.\n  - Files: src/../x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]

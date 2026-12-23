@@ -3555,16 +3555,6 @@ public sealed class Driver
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
-            // Reported at the plan's gate with the task's result, never refused.
-            if (step.Kind == StepKind.Author && succeeded && ListedFiles(worktree) is { } listed && PlanStepTool.Built(State) is var (builds, _))
-            {
-                var unlisted = files.Where(file => !PlanTasks.IsDocumentOf(builds, file) && !listed.Any(path => Plans.SameFilePath(path, file))).ToList();
-                if (unlisted.Count > 0)
-                {
-                    result = $"{result}\n\nFiles the step changed that its `Files:` item does not list: {Desk.Paths(unlisted)}.";
-                }
-            }
-
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
         }
 

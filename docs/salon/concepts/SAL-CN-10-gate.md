@@ -104,9 +104,9 @@ names. It is kept in the plan's log until the landing's commit writes it into th
 document. A reverted landing drops it. `salon plan recheck` run from the command line holds
 no gate.
 
-Where a step lists its files in a `Files:` item (SAL-CN-7), the result of its task, which the gate
-quotes as the task's account, names each file the task changed that the step did not list. No
-step is refused for it.
+The findings of a gate also include, for each step it waits on that lists its files in a `Files:`
+item (SAL-CN-7), each file the step's task changed that the step did not list, whatever the
+gate's `Read:` lines are. The plan's own document is not counted. No step is refused for it.
 
 ## Rules
 
