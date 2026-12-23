@@ -220,6 +220,10 @@ public sealed record DraftClaimed : TaskEvent
     public string Text { get; init; } = "";
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
+
+    /// <summary>The process started for the act, which writes the draft's id in the target's log, and when it started; null until it is. A claim that names a child is left, though its claimer has ended, while the child runs.</summary>
+    public int? ChildProcess { get; init; }
+    public DateTimeOffset? ChildStarted { get; init; }
 }
 
 /// <summary>A send of a draft was refused, or found to have sent nothing, so the draft is open again.</summary>
