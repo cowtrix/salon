@@ -103,7 +103,44 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public static bool SamePath(string left, string right) => string.Equals(left, right, PathComparison);
 
-    public string Head() => Must(_main, null, "rev-parse", "--verify", "HEAD^{commit}").Trim();
+    /// <summary>Full commit ids this instance has returned, so that asking for one again needs no <c>rev-parse</c>.</summary>
+    private readonly HashSet<string> _given = [];
+
+    /// <summary>Most ids kept in <see cref="_given"/>; at that many it starts again empty, which only costs a <c>rev-parse</c>.</summary>
+    private const int MostGiven = 4096;
+
+    private string Given(string id)
+    {
+        if (id.Length == 40 && id.All(Uri.IsHexDigit))
+        {
+            lock (_given)
+            {
+                if (_given.Count >= MostGiven)
+                {
+                    _given.Clear();
+                }
+
+                _given.Add(id.ToLowerInvariant());
+            }
+        }
+
+        return id;
+    }
+
+    private bool WasGiven(string name)
+    {
+        if (name.Length != 40 || !name.All(char.IsAsciiHexDigitLower))
+        {
+            return false;
+        }
+
+        lock (_given)
+        {
+            return _given.Contains(name);
+        }
+    }
+
+    public string Head() => Given(Must(_main, null, "rev-parse", "--verify", "HEAD^{commit}").Trim());
 
     public string? CheckedOutBranch()
     {
@@ -114,11 +151,28 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     public string ResolveBranch(string branch)
     {
         var result = git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}^{{commit}}"], _main);
-        return result.ExitCode == 0 ? result.Stdout.Trim() : throw new SourceControlException($"There is no branch '{branch}'.");
+        return result.ExitCode == 0 ? Given(result.Stdout.Trim()) : throw new SourceControlException($"There is no branch '{branch}'.");
     }
 
     public bool BranchExists(string branch) =>
         git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}"], _main).ExitCode == 0;
+
+    public IReadOnlyDictionary<string, string> BranchTips()
+    {
+        var tips = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in Must(_main, null, "for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/heads/").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // A branch name holds no space, so the last one parts the commit.
+            var line2 = line.Trim();
+            var space = line2.LastIndexOf(' ');
+            if (space > 0)
+            {
+                tips[line2[..space]] = Given(line2[(space + 1)..]);
+            }
+        }
+
+        return tips;
+    }
 
     public void CreateBranch(string branch, string commit)
     {
@@ -403,11 +457,11 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     }
 
     public bool FileExistsAt(string commit, string path) =>
-        TryResolve(commit) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
+        TryResolve(commit, trustGiven: true) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
 
     public string? ReadFileAt(string commit, string path)
     {
-        if (TryResolve(commit) is not { } id || path.Length == 0)
+        if (TryResolve(commit, trustGiven: true) is not { } id || path.Length == 0)
         {
             return null;
         }
@@ -642,15 +696,21 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return environment;
     }
 
-    private string? TryResolve(string name)
+    /// <summary>Resolves a commit. With <paramref name="trustGiven"/> an id this instance gave out is returned unchecked: only for a caller whose next command answers the same for a pruned commit as a failed resolve does.</summary>
+    private string? TryResolve(string name, bool trustGiven = false)
     {
         if (name.Length == 0 || name[0] == '-')
         {
             return null;
         }
 
+        if (trustGiven && WasGiven(name))
+        {
+            return name;
+        }
+
         var result = git.Run(["rev-parse", "--verify", "--quiet", $"{name}^{{commit}}"], _main);
-        return result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id ? id : null;
+        return result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id ? Given(id) : null;
     }
 
     private string Resolve(string commit) =>

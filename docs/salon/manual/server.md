@@ -804,12 +804,14 @@ what a model does or what Nova holds.
 
 ## How the feed reads
 
-- **The look interval.** For each approved plan the feed asks the repository for its branch's
-  tip, whether the branch it lands into exists, and which commit is checked out. It keeps each
-  answer and asks again only after 5 seconds, or at once when the plan's log or a plan
-  document has changed. A quiet refresh therefore asks git nothing.
-- A branch that moves with no plan log or document changing, such as a landing, is seen up to
-  that interval later.
+- **The branch list.** Each refresh asks the repository once for every branch and the commit it
+  is at, and once for the commit checked out. Each plan's branch tip and whether the branch it
+  lands into exists are answered from that list, so a refresh asks git a few times, not once
+  for each plan. The answers are dropped at the start of the next refresh.
+- A branch that moves is seen in the next refresh, however soon.
+- **A document at a commit.** What a commit holds never changes, so the feed reads a plan's
+  document at a commit once and keeps it across refreshes, up to 512 reads, the oldest dropped
+  first. A refresh with nothing moved reads no document again.
 - **A plan's escalations.** What waits in a plan is read again task by task. The feed keeps a
   view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
   again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
@@ -818,7 +820,8 @@ what a model does or what Nova holds.
   takes no identity then: the next reading sets it, and takes the log for replaced only where
   its first event differs from the one read first.
   A plan task's view is built from what that reading has, where the log has not moved since.
-  The repository is asked once for each branch tip, branch and commit each plan needs.
+  The repository is asked once for the branches and their tips, and once for each plan document
+  at its tip.
 - **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
   stamp. A reading takes the activations' lock, loads the committed definitions, lists and reads
   the unfinished plans at head, and counts the period's logs again for each active or paused
