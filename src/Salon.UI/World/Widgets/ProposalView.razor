@@ -34,7 +34,7 @@
                 {
                     @if (agent.Assignment is { } choice)
                     {
-                        <div><dt>@agent.Id</dt><dd>@choice.Provider / @choice.Id <span class="muted" @attributes='Tip.On("Token weight")'>×@choice.Weight</span></dd></div>
+                        <div><dt>@agent.Id</dt><dd>@choice.Provider / @choice.Id <span class="muted" @attributes='Tip.On(choice.Effort is null ? "Token weight" : "Token weight and effort")'>×@choice.Weight@(choice.Effort is null ? "" : $" {choice.Effort}")</span></dd></div>
                     }
                 }
             }
@@ -64,7 +64,7 @@
 
                         @if (step.Assignment is { } choice)
                         {
-                            <span class="tag" @attributes='Tip.On("Model and token weight")'>@choice.Provider / @choice.Id ×@choice.Weight</span>
+                            <span class="tag" @attributes='Tip.On(choice.Effort is null ? "Model and token weight" : "Model, token weight and effort")'>@choice.Provider / @choice.Id ×@choice.Weight@(choice.Effort is null ? "" : $" {choice.Effort}")</span>
                         }
                         else if (step.Model.Length > 0)
                         {

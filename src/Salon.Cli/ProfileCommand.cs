@@ -319,7 +319,7 @@ internal sealed class ProfileCommand(string working, Func<string> repositoryRoot
 
     private static string Model(DescribedModel model) =>
         model.Choice is { } choice
-            ? $"model '{model.Name}' (provider '{choice.Provider}', id '{choice.Id}', weight {choice.Weight.ToString(CultureInfo.InvariantCulture)})"
+            ? $"model '{model.Name}' (provider '{choice.Provider}', id '{choice.Id}', weight {choice.Weight.ToString(CultureInfo.InvariantCulture)}{(choice.Effort is null ? "" : $", effort '{choice.Effort}'")})"
             : $"model '{model.Name}', which salon.json does not map";
 
     private static string Chosen(ModelOrigin origin) => origin switch

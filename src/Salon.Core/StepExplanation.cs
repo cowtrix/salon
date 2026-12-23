@@ -32,6 +32,9 @@ public enum Fact
     RequestedModel,
     RequestedProvider,
 
+    /// <summary>The effort a start asked its provider for, and where it was chosen.</summary>
+    Effort,
+
     /// <summary>What a provider said ran, which says nothing of what was asked for.</summary>
     ReportedModel,
 
@@ -209,7 +212,8 @@ public sealed record StepExplanation
         {
             foreach (var start in attempt.Starts)
             {
-                OfStart(step, attempt.Attempt, start, recorded, unknown);
+                var fromTask = workflow.StepModels?.GetValueOrDefault(step.Id) is { } entry && Effort.Split(entry).Effort is not null;
+                OfStart(step, attempt.Attempt, start, fromTask, recorded, unknown);
             }
         }
         else if (step.Kind != StepKind.HumanGate)
@@ -219,6 +223,7 @@ public sealed record StepExplanation
             {
                 unknown.Add(new(Fact.RoleMark, "No start records a role mark."));
                 unknown.Add(new(Fact.RequestedModel, "No start records a requested model."));
+                unknown.Add(new(Fact.Effort, "No start records a requested effort."));
                 unknown.Add(new(Fact.ReportedModel, "No provider report is logged."));
                 unknown.Add(new(Fact.ProviderVersion, "No provider report is logged."));
             }
@@ -359,7 +364,7 @@ public sealed record StepExplanation
         Workflow Holding(IReadOnlyList<StepRight> rights) => new() { Id = "", Steps = [step with { Rights = rights }] };
     }
 
-    private static void OfStart(Step step, int attempt, StartRecord start, List<RecordedFact> recorded, List<UnknownFact> unknown)
+    private static void OfStart(Step step, int attempt, StartRecord start, bool effortFromTask, List<RecordedFact> recorded, List<UnknownFact> unknown)
     {
         var started = new FactSource(LogFile, nameof(StepStarted), start.Seq, attempt);
 
@@ -387,6 +392,11 @@ public sealed record StepExplanation
         unknown.Add(new(Fact.ProviderCapabilities, "No record keeps what the provider could do.", start.Seq));
         Logged(Fact.RoleMark, start.RoleMark, "The start records no role mark.");
         Logged(Fact.RequestedModel, start.Model, "The start records no requested model.");
+        recorded.Add(new(
+            Fact.Effort,
+            start.Effort is null ? "the provider's default"
+                : $"{start.Effort}, chosen by {(effortFromTask ? "a task's stepModels" : "the model entry")}",
+            started));
         if (start.Provider is { } provider)
         {
             recorded.Add(new(Fact.RequestedProvider, provider, started));

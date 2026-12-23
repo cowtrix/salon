@@ -70,6 +70,49 @@ public class EffortInRequestsTests
     }
 
     [Fact]
+    public async Task The_effort_asked_for_is_logged_on_the_start_of_the_attempt_and_an_older_line_without_one_still_reads()
+    {
+        var config = SalonJson.ParseConfig("""
+            { "provider": "fake", "models": { "deep": "reviewer", "usual": "ordinary" }, "roleModels": { "implement": "usual" } }
+            """);
+        using var repo = new SimulatedTestRepo(config with { Checks = DefaultConfig.Checks });
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
+            .StartAsync(Templates.Load("direct") with { StepModels = new Dictionary<string, string> { ["review"] = "deep:high" } }, new TaskOptions { TaskId = "task" });
+
+        var starts = repo.Events("task").OfType<StepStarted>().ToDictionary(s => s.StepId, s => s.Effort);
+        Assert.Equal(("high", null), (starts["review"], starts["implement"]));
+        var older = SalonJson.ParseEvent("""{"type":"stepStarted","seq":1,"at":"2026-01-01T00:00:00+00:00","stepId":"implement","attempt":1,"baseCommit":"abc"}""");
+        Assert.Null(Assert.IsType<StepStarted>(older).Effort);
+    }
+
+    [Fact]
+    public async Task A_desk_turn_logs_the_effort_it_was_given()
+    {
+        var config = SalonJson.ParseConfig("""
+            { "provider": "fake", "models": { "deep": { "id": "m-deep", "effort": "xhigh" } }, "roleModels": { "desk": "deep" } }
+            """);
+        using var repo = new SimulatedTestRepo(config);
+        var data = Directory.CreateTempSubdirectory("salon-effort-");
+        try
+        {
+            var provider = new FakeProvider(new FakeScript { Sessions = Path.Combine(data.FullName, "sessions") });
+            var room = TestEngine.DeskRoom(data.FullName, "atlas", repo.Root, ["direct"], "m-deep", repo.Source, config);
+            var host = TestEngine.Conversations(provider);
+            host.Say(room.Settings, ConversationState.Human, "hello");
+
+            await host.RunTurnAsync(room.Settings);
+
+            var log = new EventStore(Path.Combine(room.Settings.Directory, ConversationHost.LogFile)).ReadAll();
+            Assert.Equal("xhigh", log.OfType<TurnStarted>().Single().Effort);
+        }
+        finally
+        {
+            data.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_desk_turn_is_given_the_effort_of_the_model_its_role_names()
     {
         var config = SalonJson.ParseConfig("""

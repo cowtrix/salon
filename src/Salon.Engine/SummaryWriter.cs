@@ -59,7 +59,8 @@ public static class SummaryWriter
         sb.Append("| Step | Attempt | Model | Result | Weighted tokens | Commit |\n|---|---|---|---|---|---|\n");
         foreach (var finished in events.OfType<StepFinished>())
         {
-            var model = events.OfType<StepStarted>().LastOrDefault(s => s.StepId == finished.StepId && s.Attempt == finished.Attempt)?.Model;
+            var started = events.OfType<StepStarted>().LastOrDefault(s => s.StepId == finished.StepId && s.Attempt == finished.Attempt);
+            var model = started?.Model;
             var usage = events.OfType<UsageReported>()
                 .Where(u => u.StepId == finished.StepId && u.Attempt == finished.Attempt)
                 .ToList();
@@ -67,7 +68,7 @@ public static class SummaryWriter
             var tokens = Weighted([KeyValuePair.Create(model ?? "", unweighted)], weights);
             var reported = events.OfType<ModelsReported>().LastOrDefault(r => r.StepId == finished.StepId && r.Attempt == finished.Attempt);
             var ran = ModelsReported.Unlike(model, reported?.Models ?? []) is { Count: > 0 } other ? $" (reported {Cell(string.Join(", ", other))})" : "";
-            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"}{ran} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
+            sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"}{(started?.Effort is null ? "" : $" ({Cell(started.Effort)})")}{ran} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
         Section(sb, "Texts that judged", LastReviews(events, workflow),
