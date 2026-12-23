@@ -1768,7 +1768,7 @@ public static class Scenes
         world.AddPlan("demo", "Old logs are removed", finished: false, budget: (900, 20_000),
             Step("a", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Done, false, Merged(world, 6, 190)),
             Step("b", "**Old logs are removed.** A log older than a month is removed.", PlanStepState.Waiting) with { After = ["a"] });
-        world.Doing(new(PlanDoingKind.Stopped, "test failed on the plan's branch"));
+        world.Doing(new(PlanDoingKind.Stopped, "test failed on the plan's branch") { OwnerMends = true });
         world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.AfterTask, "test", "867d7771a2b3")] });
     }
 
@@ -1850,7 +1850,7 @@ public static class Scenes
     private static void LandingFailed(MockWorld world)
     {
         ChecksPlan(world);
-        world.Doing(new(PlanDoingKind.Stopped, "test failed for the landing at b"));
+        world.Doing(new(PlanDoingKind.Stopped, "test failed for the landing at b") { OwnerMends = true });
         world.ShowRun(new PlanChecksRun("867d7771a2b3", BranchFailure.ForLanding,
         [
             new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },

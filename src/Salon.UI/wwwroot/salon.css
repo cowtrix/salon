@@ -13,6 +13,7 @@
     --failed: #b02323;
     --escalated: #8a32a8;
     --paused: #0b5f59;
+    --on-state: #ffffff;
     --plane: #d8dce4;
     --plane-line: #c9ced8;
     --add-bg: #e3f6e7;
@@ -40,6 +41,7 @@
         --failed: #ff7474;
         --escalated: #d58af0;
         --paused: #4fd1c5;
+        --on-state: #10141a;
         --plane: #080b10;
         --plane-line: #18202b;
         --add-bg: #12301b;
@@ -238,7 +240,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .repo-icon {
     align-items: center;
     border-radius: 50%;
-    color: #fff;
+    color: #ffffff;
     display: inline-flex;
     flex: none;
     font-size: 0.8rem;
@@ -261,7 +263,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .side-link.active { background: var(--soft); font-weight: 600; }
 .side-link .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .side-link .count { margin-left: 0; }
-.count.waiting-on-you { background: var(--awaiting); color: #fff; }
+.count.waiting-on-you { background: var(--awaiting); color: var(--on-state); }
 /* In the narrowest sidebar the count hangs on the icon, so that the name has its room. */
 @media (min-width: 641px) and (max-width: 899px) {
     .side:not(.collapsed) .side-link { position: relative; }

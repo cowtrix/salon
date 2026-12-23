@@ -152,18 +152,16 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
 
         while (true)
         {
-            if (host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process && !Lives(claim), new DraftReleased { Id = id }))
+            if (Find(id)?.Claim is not { } kept || kept.Process != process)
             {
                 return;
             }
 
-            if (Find(id)?.Claim is not { } kept || kept.Process != process || !Lives(kept))
-            {
-                return;
-            }
-
-            if (host.RecordIf(desk, s => Of(s, id)?.Claim == kept,
-                new DraftClaimed { Id = id, Holder = kept.Holder, Text = kept.Text, Process = 0, ProcessStarted = null, ChildProcess = kept.ChildProcess, ChildStarted = kept.ChildStarted }))
+            var done = Lives(kept)
+                ? host.RecordIf(desk, s => Of(s, id)?.Claim == kept,
+                    new DraftClaimed { Id = id, Holder = kept.Holder, Text = kept.Text, Process = 0, ProcessStarted = null, ChildProcess = kept.ChildProcess, ChildStarted = kept.ChildStarted })
+                : host.RecordIf(desk, s => Of(s, id)?.Claim == kept, new DraftReleased { Id = id });
+            if (done)
             {
                 return;
             }

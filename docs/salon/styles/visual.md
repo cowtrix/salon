@@ -57,6 +57,8 @@ In the stylesheet, not yet seen on the page by anyone:
   They show the same on every layer, the ground included, and are never set again.
 - `--muted` and each state colour read at 4.5 or more on every layer; `--muted` also on a
   hover. Tests hold the numbers (`LayerTests`).
+- Text on a filled state colour (`--on-state`, set once for each scheme) reads at 4.5 or
+  more in both schemes. So does the initial on a repository's icon, on every hue.
 - A hint is above everything and is the one inverted surface.
 - A new floating thing takes a layer; it does not take a colour.
 
