@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
+using Salon.UI.Plane;
 using Salon.UI.World;
 
 namespace Salon.UI.Tests;
@@ -558,6 +559,16 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("Gate d waits on you", cut.Find(".plan-doing").TextContent);
         Assert.NotEmpty(cut.FindAll(".plan-landing"));
         Assert.Contains("test failed", cut.Find(".plan-checks").TextContent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_stopped_plan_shows_the_waiting_on_you_sign_unless_its_owner_mends_the_stop(bool ownerMends)
+    {
+        var cut = Column(true, Gated(Waiting) with { Doing = new PlanDoing(PlanDoingKind.Stopped, "Gate d waits on you") { OwnerMends = ownerMends } });
+
+        Assert.Equal(ownerMends ? PlaneIcons.Stalled : PlaneIcons.Sign(NodeState.AwaitingHuman).Path, cut.Find(".plan-doing path.sign-shape").GetAttribute("d"));
     }
 
     [Fact]

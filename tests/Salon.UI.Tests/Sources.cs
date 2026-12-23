@@ -14,4 +14,6 @@ internal static class Sources
     }
 
     public static string Wwwroot(string name) => File.ReadAllText(Path.Combine(Root(), "src", "Salon.UI", "wwwroot", name));
+
+    public static string Component(string name) => File.ReadAllText(Path.Combine(Root(), "src", "Salon.UI", "Components", name));
 }
