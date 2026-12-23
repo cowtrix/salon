@@ -250,7 +250,7 @@ public sealed class FolderHostTests
         using var http = new HttpClient();
         var html = await http.GetStringAsync(running.Urls.Single());
         var key = running.Services.GetRequiredService<ITaskFeed>().Only();
-        Assert.Contains("<aside class=\"side \"", html);
+        Assert.Matches("<aside [^>]*class=\"side ", html);
         Assert.Contains($"href=\"r/{key}\"", html);
         return html;
     }

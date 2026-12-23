@@ -138,14 +138,15 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
     public async Task A_task_page_shows_the_graph_and_the_step_the_task_is_at()
     {
         var html = await Page($"{Tasks}/at-gate");
+        var graph = await Page($"{Tasks}/at-gate?tab=workflow");
 
         Assert.Contains("<title>at-gate · salon</title>", html);
         // A screen reader names the graph and each of its steps by these labels.
-        Assert.Contains("aria-label=\"Workflow steps\"", html);
-        Assert.Equal(4, Regex.Matches(html, "role=\"button\" aria-pressed=\"(true|false)\" aria-label=\"").Count);
-        Assert.Contains("model-b", html);
-        Assert.Contains("model-c", html);
-        Assert.Contains("back 0 of 2", html);
+        Assert.Contains("aria-label=\"Workflow steps\"", graph);
+        Assert.Equal(4, Regex.Matches(graph, "role=\"button\" aria-pressed=\"(true|false)\" aria-label=\"").Count);
+        Assert.Contains("model-b", graph);
+        Assert.Contains("model-c", graph);
+        Assert.Contains("back 0 of 2", graph);
         Assert.Contains(">approve</h2>", html);
         Assert.Contains(served.Gate.TaskBranch, html);
         Assert.Contains($"Decide in a terminal in {WebUtility.HtmlEncode(_repo.Root)}:", html);
@@ -164,9 +165,9 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
 
         Assert.Contains(">implement</h2>", step);
         Assert.Contains("Wrote &lt;i&gt;it&lt;/i&gt;.", step);
-        Assert.Contains("1,200 in · 34 out", step);
+        // The page writes the dot of the figure as a character reference.
+        Assert.Contains("1,200 in · 34 out", WebUtility.HtmlDecode(Read(step)));
         Assert.Contains("fake: implement attempt 1", step);
-        Assert.Contains("src/page.html", step);
 
         // The budget panel is named to a screen reader by this heading.
         Assert.Contains("id=\"budget-heading\"", budget);
@@ -175,6 +176,7 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         // salon.css colours an added line of a diff by `add`.
         Assert.Contains("class=\"add\">&#x2B;&lt;b&gt;bold&lt;/b&gt;<", change);
         Assert.DoesNotContain("<b>bold</b>", change);
+        Assert.Contains("src/page.html", change);
         Assert.DoesNotContain("summary.md", change);
 
         Assert.Contains("task: at-gate", records);
