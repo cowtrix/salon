@@ -1199,7 +1199,8 @@ public sealed class Driver
                     $"Branch '{state.TaskBranch}' is checked out here. Switch to another branch before continuing the task.");
             }
 
-            // The models a task started with are the ones it finishes with, whatever salon.json says now.
+            // The pin is for models only: those a task started with are the ones it finishes with, whatever salon.json
+            // says now. Its territory is not pinned; a continue takes the plan's.
             config = ConfigLoader.Load(_repo.RootFolder);
             ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null, pinned: state.Models);
         }
@@ -1209,9 +1210,17 @@ public sealed class Driver
             throw;
         }
 
-        var task = new Work(this, taskId, state.Specialist is null ? workflow.WithinTerritory(state.Territory) : workflow, config);
+        // A continued task of a plan runs under the territory the plan holds now; the task's own is kept where the
+        // plan's log cannot be read or holds none.
+        var territory = PlanTerritoryNow(state) is { Count: > 0 } now ? now : state.Territory;
+        var task = new Work(this, taskId, state.Specialist is null ? workflow.WithinTerritory(territory) : workflow, config);
         task.Holding(held);
         task.Replay();
+        if (state.Plan is not null && territory is not null && !(state.Territory ?? []).SequenceEqual(territory))
+        {
+            task.Append(new TerritoryTaken { Territory = territory, Previous = state.Territory ?? [] });
+        }
+
         if (held.Unfinished)
         {
             // A driver an abort set out to end did not die, though the abort may not have recorded what it cut.
@@ -1229,6 +1238,24 @@ public sealed class Driver
         task.TakeUpRecord();
         task.TakeIn();
         return task;
+    }
+
+    /// <summary>The territory of the plan the task is of, as its log holds it now; null where the task has no plan or the log cannot be read.</summary>
+    private IReadOnlyList<string>? PlanTerritoryNow(TaskState state)
+    {
+        if (Addresses.Parse(state.Plan) is not { } address)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new PlanLog(_repo.MainRootFolder, address).State().Territory;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The bounds of a task a Specialist delegated, under its grant as it stands now; or why there is none.</summary>
