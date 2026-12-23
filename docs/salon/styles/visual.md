@@ -101,11 +101,31 @@ a hint and a spoken name, and never stands alone for an act that ends something.
     and never beside the primary without a gap. Everything else is plain.
 15. **Uppercase is for section heads only** (`h3`), never a button or a field's label.
 16. **A panel holds one subject**: head, then body, with nothing nested inside it but a
-    disclosure.
+    disclosure that passes rule 17. A panel with several subjects is split into tabs.
 
 ## LongText previews and foldouts
 
-17. **Choose by what the reader needs to keep in view.** Keep the current state,
+17. **A closed control shows what it holds, so the reader knows whether to open it.**
+    It shows a count, a state or the first meaningful line. A control that shows only a
+    name hides its content; it does not disclose it. What the reader needs in order to
+    act is never closed: the current state, failures and decisions stay visible.
+
+    A foldout is the wrong tool where:
+    1. The closed label is only a title.
+    2. The content is about five lines or rows or fewer.
+    3. The parts are peers the reader moves among. Use tabs, and give each tab label its
+       count.
+    4. The content is what the reader came for.
+
+    - Right: "and 7 more: 4 running, 2 paused, 1 stalled".
+    - Wrong: a foldout headed "Details" or "Options" over its fields.
+
+    The person, 2026-12-23: "Foldouts are bad progressive disclosure. They disclose
+    nothing except a title of its contents. In pursuit of progressive disclosure it feels
+    like we've mistaken that principle for just 'sweep everything behind a click' and that
+    is not the philosophy."
+
+18. **Choose by what the reader needs to keep in view.** Keep the current state,
     failures and decisions visible. Show a short answer in place.
 
     - **Use a `LongText` preview to read a passage on its own.** A landing account,
@@ -115,6 +135,7 @@ a hint and a spoken name, and never stands alone for an act that ends something.
       between the agent’s messages. A task’s one-line summary expands into its facts.
       Give the foldout a heading that still helps when open, such as the tool and
       file name. Never use the first lines of the body as a heading above the same text.
+      The closed heading must pass rule 17.
 
 At a landing, write “Accounts” once. Identify each row by step letter and title.
 Show a clip of the first meaningful line below it. Two accounts that start with the
@@ -127,6 +148,20 @@ that identifies the passage. Escape closes the dialog and returns focus to the b
 Where a label such as “Full account” already opens the text without a preview, keep it.
 
 SAL-PL-46 covers the clickable preview and its use at landings.
+
+## Shortcodes
+
+19. **A shortcode is drawn as the badge** (`AddressBadge`): a `code` in `var(--mono)` on
+    `--soft`, with the `4px` corner of rule 11. Its text is the exact shortcode and
+    nothing else, so copying it gives the address. It has three states:
+    1. The world holds a node with that address: the badge is a button, and pressing it
+       selects that node.
+    2. The world holds no node with that address: the badge is a plain mark, with no
+       button and no tab stop.
+    3. The address is the selected node's own: pressing the badge selects its text and
+       selects no node.
+
+    A note's id is not a shortcode and gets no badge.
 
 ## Not yet covered
 

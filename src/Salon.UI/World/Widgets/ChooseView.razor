@@ -17,7 +17,7 @@
         _ => null,
     };
     <PendingItem State="choose.Pending" Kind="@(Name ?? "Choice")" From="@choose.From" Class="@($"choose {choose.State.ToString().ToLowerInvariant()}")"
-                 Label="@($"{Name ?? $"Choice from {choose.From}"}: {choose.Fork}")"
+                 Label="@($"{Name ?? $"Choice from {choose.From}"}: {choose.Fork}")" Headline="@choose.Fork"
                  BadgeText="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })"
                  Said="@said"
                  Told="@(Refused is null ? _refusal ?? Move?.Refusal : Refused())"

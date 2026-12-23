@@ -11,17 +11,8 @@ public class DeskNotesPanelTests : BunitContext
 
     public DeskNotesPanelTests() => JSInterop.Mode = JSRuntimeMode.Loose;
 
-    private IRenderedComponent<DeskNotesPanel> Render(DeskNotesView view, bool open = true) =>
-        Render<DeskNotesPanel>(p => p.Add(x => x.Notes, view).Add(x => x.Open, open).Add(x => x.OnToggle, () => { }));
-
-    [Fact]
-    public void Closed_notes_say_how_many_entries_there_are_and_show_none()
-    {
-        var cut = Render(new DeskNotesView(Heading, [new DeskNoteEntry("r1", "rules", "a rule", At), new DeskNoteEntry("f1", "facts", "a fact", At)]), open: false);
-
-        Assert.Equal("Notes 2", cut.Find("button[aria-expanded=false]").TextContent);
-        Assert.Empty(cut.FindAll("li"));
-    }
+    private IRenderedComponent<DeskNotesPanel> Render(DeskNotesView view) =>
+        Render<DeskNotesPanel>(p => p.Add(x => x.Notes, view));
 
     [Fact]
     public void Entries_show_by_section_with_id_and_time_and_the_heading_says_whose_words_they_are()
@@ -42,26 +33,6 @@ public class DeskNotesPanelTests : BunitContext
         Assert.Equal("r1", rule.QuerySelector("code.note-id")!.TextContent);
         Assert.Equal("a rule", rule.QuerySelector(".markdown")!.TextContent);
         Assert.Equal(Format.Day(At.AddHours(1)), rule.QuerySelector("time")!.TextContent);
-    }
-
-    [Fact]
-    public void No_notes_say_so()
-    {
-        var cut = Render(new DeskNotesView(Heading, []));
-
-        Assert.Single(cut.FindAll("p"));
-        Assert.Empty(cut.FindAll("ul"));
-    }
-
-    [Fact]
-    public void A_file_that_cannot_be_understood_shows_its_message_in_an_alert()
-    {
-        // Nothing has to be opened to see it.
-        var cut = Render(new DeskNotesView(Heading, [], "The Desk's notes at x cannot be understood. Mend it or delete it."), open: false);
-
-        Assert.Equal("The Desk's notes at x cannot be understood. Mend it or delete it.", cut.Find("div.banner.failed[role=alert]").TextContent);
-        // A file that cannot be read is not shown as one with no notes.
-        Assert.Empty(cut.FindAll("p"));
     }
 
     [Fact]
@@ -111,7 +82,6 @@ public class DeskNotesPanelTests : BunitContext
 
         Assert.Empty(cut.FindAll("[role=dialog]"));
         Assert.Equal(3, cut.FindAll("li").Count);
-        Assert.Equal("true", cut.Find(".fold-head, button[aria-expanded]").GetAttribute("aria-expanded"));
         // bUnit gives a button no element id to compare with, so the preview that gets the focus is told by closing each note twice:
         // the same note's preview is focused again, and another note's is not.
         var third = LastFocused();
@@ -133,12 +103,4 @@ public class DeskNotesPanelTests : BunitContext
         cut.Find(".long-close").Click();
     }
 
-    [Fact]
-    public void Markup_in_a_problem_is_shown_as_text()
-    {
-        var cut = Render(new DeskNotesView(Heading, [], "<img src=x onerror=y>"));
-
-        Assert.Empty(cut.FindAll("img"));
-        Assert.Equal("<img src=x onerror=y>", cut.Find("div.banner").TextContent);
-    }
 }

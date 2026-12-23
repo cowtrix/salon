@@ -21,7 +21,7 @@
     else
     {
         <details class="fold">
-            <summary>Details</summary>
+            <summary @attributes="Tip.On(Headline)">@Headline</summary>
             @ChildContent
         </details>
     }
@@ -44,6 +44,10 @@
 
     [Parameter, EditorRequired]
     public string Label { get; set; } = "";
+
+    /// <summary>The question, fork, title or name, which heads the folded body once the item is answered or ended.</summary>
+    [Parameter, EditorRequired]
+    public string Headline { get; set; } = "";
 
     /// <summary>The classes that say the kind of widget and its state in its own words.</summary>
     [Parameter, EditorRequired]

@@ -174,7 +174,12 @@
   under way, the status is headed "Checks restarted" where a landing went round again and
   "Result dropped" where only a run's result was dropped, with the reason in the same hint. A
   failed check, blocked work and a required decision are written out. A header gives the plan's or step's
-  address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
+  address once, drawn as the address badge (`AddressBadge`). Where the address is the selected
+   node's own, a click or keyboard focus selects its text whole, to be copied. Where the page holds a task,
+   plan or plan step with that address (a part `X.n` finds step `X`), the badge is a button that selects
+   that node. Otherwise it is plain text. The same badge draws a waiting step's address in the Desk's
+   "Waiting on you" list and a commit's address in the commit history; an outline row draws it plain, as
+   the row itself selects the node. The `quiet-plans`
   and `waiting-check` scenes show the status.
 - **The plan's latest run of checks is drawn as a Checks section** (`PlanChecksSection`, from
   `PlanChecksRun`), on the plan and on the gate's step, under `PlanDoingLine`. It says why the
@@ -227,7 +232,7 @@
   beside its name. The limits and the zone need the usage feed (`IUsageFeed`).
 - **A test that passed on rerun is named the same way on Usage and Friction**
   (`Components/TestName.razor`): the method in words, its parameters as written, and below
-  them the class with its namespace. "Full name" opens the exact name in a read-only field,
+  them the class with its namespace. The exact name follows the class on one line,
   to be selected and copied. A name in another form is shown as it is. Friction heads these
   "Passed on rerun"; its "Reruns" counts the friction items of each check and test. The
   `friction` scene shows both pages.
@@ -332,9 +337,10 @@
 - **A plan's move is answered below the toolbar,** on the plan and on the step it was made
   from, and the answer stays with the plan while something else is selected. A verdict
   alone takes the status's colour. Approving gives the steps, the weighted budget and the
-  branch as fields, with `Territory` and `Budget calculation` folded. A landing says
-  whether it landed, waits for the server to merge it, or was not merged. Warnings and what
-  to do next are never folded. Any other answer is its whole message, with its line breaks.
+  branch as fields, with each detail (`Territory`, `Budget calculation`) open where it has
+  five lines or fewer and otherwise folded with its line count. A landing says whether it
+  landed, waits for the server to merge it, or was not merged. Warnings and what to do next
+  are never folded. Any other answer is its whole message, with its line breaks.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
@@ -356,17 +362,27 @@
   that stays folded, and no change of the feed scrolls the list. Selecting something opens the
   way to it again. Where the plane left the keyboard on a plan that is folded here, the list
   shows it on the heading. The `long-history` scene shows it.
-- **A Desk's column** has its counts, what waits on the person, the active plans, its notes
-  and then the repository's commit history. **Active plans** are the repository's live plans
-  not already listed as waiting, each with its title as a link that selects it and its
-  state; those that ask something of the person, or hold something that waits, come first. The
-  group is left out when there is none. Notes and commits are each folded under their heading,
-  which counts the entries loaded; an opened one stays open while the page is up, for that
-  Desk only. Each note shows its id and time and its text as Markdown (HTML stays text): a short
-  single line in place, a longer one as a preview of its first line that opens whole in a dialog
-  titled "Desk note", its id, section and time, and closing it returns to that note's preview.
-  A note file that cannot be read says so without opening anything.
-  The history is the last 100 commits of the checked-out head, newest first, on
+- **A Desk's column** draws, from the top: the Desk's own problem, a failed read of its notes,
+  what waits on the person, then four tabs: Status, Plans, Notes and Commits. The problems and
+  what waits on the person are drawn whichever tab is chosen, and never folded or put in a tab.
+  Every tab but Status says how many entries it holds, and a tab with none is left out; Status
+  is always drawn and is the first shown. Where the chosen tab goes because its count fell to
+  zero, Status is shown. The chosen tab is kept for each Desk while the page is up.
+  - **Status** has what the Desk is doing, a row for each task of the repository that is under
+    way and does not wait on the person (stalled first, then paused, then running), and the
+    counts that are not zero: finished tasks, Specialists and boards, with the latest commit.
+    A row shows the task's address as a badge, its name, which selects the task, its current
+    step and its state. The first five rows are in place; the rest are behind one foldout whose
+    closed label gives their count and states, as "and 3 more: 2 running, 1 paused".
+  - **Plans** are the repository's live plans not already listed as waiting, each with its
+    address as a badge beside its title, which selects it, and its state; those that ask
+    something of the person, or hold something that waits, come first.
+  - **Notes** is drawn only where there is an entry. Each note shows its id and time and its
+    text as Markdown (HTML stays text): a short single line in place, a longer one as a preview
+    of its first line that opens whole in a dialog titled "Desk note", its id, section and time,
+    and closing it returns to that note's preview. A note file that cannot be read says so above
+    the tabs, and has no tab.
+  - **Commits** is the history: the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
   a link to it, or as text where it is not on the page. A part of a step leads to its step.
@@ -488,7 +504,8 @@
 - **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
   `EscalationView`): a header with who put it and its kind, the body, the buttons that answer
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
-  answer and who gave it; or *ended*, greyed, folded to a line and with no buttons, where the
+  answer and who gave it, its head showing the item's question, fork, title or name on one
+   line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
   first. An item answered or ended goes back to its place in time order. A proposal that waits

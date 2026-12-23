@@ -28,6 +28,13 @@ The written form of an address is its **shortcode**:
   `SAL-TK-7`, not `SAL-TK-0007`. It is at least 1. An address written with leading zeroes is
   still read as the same address.
 
+## On the page
+
+The page draws a shortcode as a badge, a `code` whose text is the exact shortcode. Where the
+world holds a node with that address, pressing the badge selects it. Where it holds none, the
+badge is a plain mark. On the selected node's own address, pressing the badge selects its
+text. The rule is 19 of `docs/salon/styles/visual.md`.
+
 ## Parts beneath a thing
 
 The page addresses a part of a task beneath it, after a slash:

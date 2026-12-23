@@ -36,11 +36,7 @@ public class UnchangedPassPageTests : BunitContext
         Assert.Equal(2, rows.Count);
         Assert.Equal(["test", FakeFeed.Demo, "2", "2026-11-25 11:55"], rows[0][1..]);
         Assert.Equal("slow", rows[1][1]);
-        Assert.Equal(["A.B", "A.B"], Offered(cut));
     }
-
-    private static IEnumerable<string?> Offered(IRenderedComponent<UsagePage> cut) =>
-        cut.FindAll("section.usage-passed tbody textarea").Select(t => t.GetAttribute("value"));
 
     [Fact]
     public void One_method_in_two_classes_and_each_parameter_case_keep_their_own_rows_and_counts()
@@ -59,7 +55,7 @@ public class UnchangedPassPageTests : BunitContext
 
         var rows = cut.FindAll("section.usage-passed tbody tr")
             .Select(r => (
-                Name: r.QuerySelector("textarea")!.GetAttribute("value"),
+                Name: r.QuerySelector(".test-name .test-exact")!.TextContent,
                 Method: r.QuerySelector(".test-method")!.TextContent,
                 Parameters: r.QuerySelector(".test-parameters")?.TextContent,
                 Class: r.QuerySelector(".test-class")!.TextContent.Trim(),
@@ -81,14 +77,23 @@ public class UnchangedPassPageTests : BunitContext
     [InlineData("Demo.Tests(\"sqlite\").Reads_a_row(1)")]
     [InlineData("Demo.QueueTests.Reads(text: \"a\"")]
     [InlineData("tests/queue.py::test_claim")]
-    public void A_name_in_another_form_is_shown_intact_and_offered_whole(string name)
+    public void A_name_in_another_form_is_shown_intact(string name)
     {
         var cut = Open([new UnchangedPass(FakeFeed.Demo, "test", name, "abc", Now)]);
 
         var cell = cut.Find("section.usage-passed tbody td");
         Assert.Equal(name, cell.QuerySelector("code")!.TextContent);
-        Assert.Equal([name], Offered(cut));
         Assert.Empty(cell.QuerySelectorAll(".test-method"));
+    }
+
+    [Fact]
+    public void The_full_test_name_is_in_the_page_without_a_click_and_no_details_holds_it()
+    {
+        var cut = Open([new UnchangedPass(FakeFeed.Demo, "test", "Demo.QueueTests.A_claim_is_granted", "abc", Now)]);
+
+        var name = cut.Find("section.usage-passed .test-name");
+        Assert.Equal("Demo.QueueTests.A_claim_is_granted", name.QuerySelector("code.test-exact")!.TextContent);
+        Assert.Empty(name.QuerySelectorAll("details"));
     }
 
     [Fact]
