@@ -49,9 +49,11 @@ diff: the step had no git. What follows is what the records show and do not show
 
 **The builds in time.** A build id is the first 12 characters of the commit it was made from
 (`KnownBuild` and `BuildLabel` in `src/Salon.Cli/Program.cs`). Three builds appear as the `base:` of a
-record:
+record, and a fourth in the output below:
 
-- `fa339ecc92be`: `docs/salon/tasks/20261219-0222-reviewed`, started about 2026-12-19T02:22Z.
+- `fa339ecc92be`: `docs/salon/tasks/20261219-0222-reviewed`, started 2026-12-18T15:22Z.
+- `429d29256ebf`: the unfinished attempt of `20261219-0115-reviewed-2` in the output below. Its
+  folder name is in local time, UTC+11, so it began about 2026-12-18T14:15Z.
 - `7b14ab1e42ff`: SAL-TK-621 (`docs/salon/tasks/20261219-1729-reviewed`, started
   2026-12-19T06:29Z) and the run of SAL-PL-55.
 - `815c45510e10`: SAL-TK-651 (`docs/salon/tasks/20261222-1227-reviewed`, started 2026-12-22T01:27Z)
@@ -60,7 +62,7 @@ record:
 `24a5a1b7f56d`, `db030a749ccd` and `b0d779b70678` are the base of no record. By the table's order
 `24a5a1b7f56d` and `db030a749ccd` come after `7b14ab1e42ff` and before `815c45510e10`, so
 `db030a749ccd` was made between 2026-12-19T06:29Z and 2026-12-22T01:27Z, and `b0d779b70678` after
-the latter. `3bf3be5cf145`, `429d29256ebf` and `d0031d65cc18` are placed only by the table.
+the latter. `3bf3be5cf145` and `d0031d65cc18` are placed only by the table.
 
 **What the records put in the window.** The window is at most three days: from the record of
 `7b14ab1e42ff` to the base of `815c45510e10`. What landed in it, by the records, includes SAL-PL-55
