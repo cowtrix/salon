@@ -551,6 +551,31 @@ public class PlanCheckTests
         Assert.Empty(Shared(earlier with { Approved = false }, later with { Approved = true }));
     }
 
+    private static IReadOnlyList<PlanProblem> Added(string was, string now, params PlanDocument[] others) =>
+        Plans.TogetherAdded(Plan(was) with { Approved = true }, Plan(now) with { Approved = true }, others);
+
+    [Fact]
+    public void A_change_to_an_approved_plan_holds_the_steps_it_adds_or_rewrites_to_the_rule_on_shared_files()
+    {
+        const string was = "- [ ] [[a]] One.\n  - Files: src/x.cs\n- [ ] [[b]] Two.\n  - Files: src/x.cs\n- [ ] [[g]] {after a, b; gate} Land.\n";
+
+        Assert.Empty(Added(was, was));
+        Assert.Equal("c", Assert.Single(Added(was, was.Replace("- [ ] [[g]]", "- [ ] [[c]] Three.\n  - Files: src/x.cs\n- [ ] [[g]]").Replace("after a, b", "after a, b, c"))).Letter);
+        Assert.Equal("b", Assert.Single(Added(was, was.Replace("Two.", "Two, changed."))).Letter);
+    }
+
+    [Fact]
+    public void A_change_to_an_approved_plan_holds_the_steps_it_adds_to_the_rule_on_unwritten_waits()
+    {
+        const string was = "- [ ] [[a]] One.\n- [ ] [[g]] {after a; gate} Land.\n";
+        var now = was.Replace("- [ ] [[g]]", "- [ ] [[b]] {after a} Start only after SAL-PL-2a.\n- [ ] [[g]]");
+
+        var problem = Assert.Single(Added(was, now, Plan(Other, 2)));
+
+        Assert.Equal(("b", PlanProblemCode.UnwrittenWait), (problem.Letter, problem.Code));
+        Assert.Empty(Added(now, now, Plan(Other, 2)));
+    }
+
     [Theory]
     [InlineData("src/x/**", "src/x/y.cs", true)]
     [InlineData("src/x/y.cs", "src/x/**", true)]
