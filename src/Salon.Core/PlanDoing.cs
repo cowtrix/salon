@@ -33,6 +33,9 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     /// <summary>The plan's owner has a turn to take and the provider's usage limit holds it.</summary>
     public bool OwnerAtLimit { get; init; }
 
+    /// <summary>It stopped on a failure that the plan's owner mends, so no one need act. False where the person is to act.</summary>
+    public bool OwnerMends { get; init; }
+
     /// <summary>When it should go on by itself, where that is known.</summary>
     public DateTimeOffset? Resumes { get; init; }
 
@@ -52,7 +55,7 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     /// nothing; only a landing's own check keeps the gate it checks.
     /// </summary>
     public PlanDoing? UnderPause() => Check is not null || Kind == PlanDoingKind.Stopped ? this with { Next = [], Gate = ChecksLanding ? Gate : null }
-        : StoppedOn is { } stopped ? new(PlanDoingKind.Stopped, stopped)
+        : StoppedOn is { } stopped ? new(PlanDoingKind.Stopped, stopped) { OwnerMends = true }
         : null;
 
     /// <summary>The check the run is at.</summary>
@@ -221,7 +224,7 @@ public static class PlanActivity
         };
 
         // A failure stays in sight: the limit is only why the owner has not yet mended it.
-        PlanDoing Mended(string what) => held.OwnerLimit is not { } limit ? Stops(what) : new(PlanDoingKind.Waiting, $"{what}. The owner waits for the usage limit")
+        PlanDoing Mended(string what) => held.OwnerLimit is not { } limit ? Stops(what) with { OwnerMends = true } : new(PlanDoingKind.Waiting, $"{what}. The owner waits for the usage limit")
         {
             StoppedOn = what,
             OwnerAtLimit = true,

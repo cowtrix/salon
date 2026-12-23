@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
@@ -149,6 +150,54 @@ public class ProposalViewTests : BunitContext
         cut.FindAll("form button")[1].Click();
 
         Assert.Equal([("decline", (string?)null)], answers);
+    }
+
+    private static ProposalWidget Waiting() => Open() with { State = ProposalState.Waiting, Waits = ["SAL-TK-5"] };
+
+    private static ProposalWidget Held() => Open() with { State = ProposalState.Held, HeldWhy = "SAL-TK-5 was declined" };
+
+    [Fact]
+    public void A_waiting_proposal_that_may_not_be_answered_has_no_start_or_drop_buttons()
+    {
+        var cut = Render(Waiting(), canAnswer: false);
+
+        Assert.Empty(cut.FindAll("header button"));
+        Assert.DoesNotContain("Start now", cut.Markup);
+    }
+
+    [Fact]
+    public void A_waiting_proposal_offers_start_now_and_drop_wait_in_its_header_while_its_body_is_folded()
+    {
+        var cut = Render(Waiting());
+
+        Assert.Equal(["Start now", "Drop wait"], cut.FindAll("header button").Select(b => b.TextContent));
+        Assert.DoesNotContain(cut.FindAll("details.fold button"), b => b.TextContent is "Start now" or "Drop wait");
+        Assert.Null(cut.Find("details.fold").GetAttribute("open"));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void Start_now_and_drop_wait_send_their_options(int button, bool start)
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Waiting(), answer: (o, text) =>
+        {
+            answers.Add((o, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.FindAll("header button")[button].Click();
+
+        Assert.Equal([(start ? Widgets.StartNow : Widgets.DropWait, (string?)null)], answers);
+    }
+
+    [Fact]
+    public void A_held_proposal_has_start_now_and_drop_wait_once()
+    {
+        var cut = Render(Held());
+
+        Assert.Equal(["Start now", "Drop wait"], cut.FindAll("button").Select(b => b.TextContent).Where(t => t is "Start now" or "Drop wait"));
     }
 
     [Fact]
@@ -337,6 +386,32 @@ public class ProposalInConversationTests : PlaneContext
 
         Assert.Empty(cut.FindAll("article.proposal form"));
         Assert.NotNull(cut.Find("article.proposal .description"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_waiting_or_held_proposal_draws_its_buttons_only_on_a_page_that_may_write(bool mayWrite)
+    {
+        var cut = View(new Conversation([
+            new ConversationItem("P1", Widget: Proposal("a", ProposalState.Waiting)),
+            new ConversationItem("P2", Widget: Proposal("b", ProposalState.Held)),
+        ]), mayWrite ? new AnswerRecorder() : null);
+
+        var expected = mayWrite ? 2 : 0;
+        Assert.Equal(expected, Regex.Matches(cut.Markup, "Start now").Count);
+        Assert.Equal(expected, Regex.Matches(cut.Markup, "Drop wait").Count);
+    }
+
+    [Fact]
+    public void Starting_a_waiting_proposal_in_the_conversation_asks_the_commands_to_answer_that_item()
+    {
+        var commands = new AnswerRecorder();
+        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal("x", ProposalState.Waiting))]), commands);
+
+        cut.FindAll("article.proposal button").Single(b => b.TextContent.Contains("Start now")).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([("r/@desk", "P1", Widgets.StartNow, (string?)null)], commands.Answers));
     }
 
     [Fact]

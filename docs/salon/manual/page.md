@@ -275,7 +275,8 @@
   actions are not touched. The `three-repositories` scene shows it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
-  point in the middle stay. A reload keeps which of the two it was.
+  point in the middle stay. A reload keeps which of the two it was. A kept view is given back
+  only to the scene it was kept in; any other scene opens fitted.
 - **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
   the screen. Where there is not room for all, the selected thing gets it first, then what
   waits on you, then what runs or is checked, and finished work last. A name goes under its
@@ -485,10 +486,12 @@
   answer and who gave it; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
-  first. An item answered or ended goes back to its place in time order.
+  first. An item answered or ended goes back to its place in time order. A proposal that waits
+  or is held is the one answered item that keeps buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
-  task anyway or end the wait; a dropped one is ended, with no buttons. Where the work it awaits
+  task anyway or end the wait. They stand in its header, outside the fold, in one row that
+  wraps, and only on a page that may write. A dropped one is ended, with no buttons. Where the work it awaits
   ended unmerged, the badge reads `Held: SAL-TK-5 was declined`, the item is open and the
   Desk's node shows as awaiting you. One that waits and is not held is not counted as open.
   The scene `waiting-proposals` shows one of each.
