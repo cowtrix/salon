@@ -39,6 +39,9 @@ public sealed record Comparison
     public required string Model { get; init; }
     public required string Provider { get; init; }
 
+    /// <summary>The effort the run was at, as <see cref="EvalSource.Effort"/>; the baseline's results are of the same.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>The cases both have answers for, the same case file in both. Only these enter the rates.</summary>
     public required IReadOnlyList<ComparedCase> Cases { get; init; }
 
@@ -70,16 +73,18 @@ public sealed record Comparison
     /// <summary>One comparison for each model and provider of the run. The baseline is the only thing a run is compared with.</summary>
     public static IReadOnlyList<Comparison> Of(Baseline? baseline, IEnumerable<EvalResult> saved) =>
         [.. Results.Standing(saved)
-            .GroupBy(r => (r.Source.Model, r.Source.Provider))
+            .GroupBy(r => (r.Source.Model, r.Source.Provider, r.Source.Effort))
             .OrderBy(g => g.Key.Model, StringComparer.Ordinal)
-            .Select(g => Of(g.Key.Model, g.Key.Provider,
-                ByCase(baseline?.Results.Where(r => r.Source.Model == g.Key.Model && r.Source.Provider == g.Key.Provider) ?? []),
+            .ThenBy(g => g.Key.Effort, StringComparer.Ordinal)
+            .Select(g => Of(g.Key.Model, g.Key.Provider, g.Key.Effort,
+                ByCase(baseline?.Results.Where(r => r.Source.Model == g.Key.Model && r.Source.Provider == g.Key.Provider
+                    && r.Source.Effort == g.Key.Effort) ?? []),
                 ByCase(g)))];
 
     private static Dictionary<string, List<EvalResult>> ByCase(IEnumerable<EvalResult> results) =>
         results.GroupBy(r => r.Case).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Repeat).ToList());
 
-    private static Comparison Of(string model, string provider, Dictionary<string, List<EvalResult>> pinned, Dictionary<string, List<EvalResult>> now)
+    private static Comparison Of(string model, string provider, string? effort, Dictionary<string, List<EvalResult>> pinned, Dictionary<string, List<EvalResult>> now)
     {
         var both = now.Keys.Where(pinned.ContainsKey).Order(StringComparer.Ordinal).ToList();
         var changed = both.Where(name => pinned[name][0].Source.CaseMark != now[name][0].Source.CaseMark).ToList();
@@ -91,6 +96,7 @@ public sealed record Comparison
         {
             Model = model,
             Provider = provider,
+            Effort = effort,
             Cases = cases,
             Verdict = Verdict.NothingToCompare,
             NotPinned = [.. now.Keys.Where(name => !pinned.ContainsKey(name)).Order(StringComparer.Ordinal)],

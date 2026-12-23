@@ -43,6 +43,11 @@ public sealed record TaskSettings
 
     /// <summary>The models as a result records them, every level, so that only runs on the same ones are compared.</summary>
     public string Model => string.Join(", ", Models.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => $"{m.Key}={m.Value}"));
+
+    /// <summary>The efforts as a result records them, <c>level=effort</c> in name order; null where no level has one.</summary>
+    public string? Effort => Efforts.Count == 0
+        ? null
+        : string.Join(", ", Efforts.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => $"{e.Key}={e.Value}"));
 }
 
 /// <summary>One repeat of one task that a run still has to make.</summary>
@@ -107,6 +112,7 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
                 CaseMark = task.Mark,
                 Model = settings.Model,
                 Provider = settings.Provider.Name,
+                Effort = settings.Effort,
             };
             planned.AddRange(Results.Missing(saved, task.Name, source, repeats).Select(repeat => new PlannedTask(task, repeat, source)));
         }

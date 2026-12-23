@@ -88,7 +88,8 @@ public static class Probes
         {
             var pinned = baseline?.Results
                 .Where(r => r.Case == made.Name && r.Outcome != EvalOutcome.Blocked && r.Source.CaseMark == source.CaseMark
-                    && r.Source.Model == source.Model && r.Source.Provider == source.Provider)
+                    && r.Source.Model == source.Model && r.Source.Provider == source.Provider
+                    && r.Source.Effort == source.Effort)
                 .Select(r => (decimal)r.Tokens)
                 .ToList() ?? [];
             known += pinned.Count > 0 ? 1 : 0;
@@ -135,6 +136,7 @@ public static class Probes
         CaseMark = probe.Mark,
         Model = settings.Model,
         Provider = settings.Provider.Name,
+        Effort = settings.Effort,
     };
 
     private static async Task<(EvalResult Result, bool AtLimit)> OneAsync(ProbeSettings settings, PlannedProbe planned, CancellationToken cancellationToken)

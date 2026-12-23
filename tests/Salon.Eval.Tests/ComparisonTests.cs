@@ -110,6 +110,17 @@ public class ComparisonTests
     }
 
     [Fact]
+    public void A_run_at_an_effort_is_not_set_beside_a_baseline_of_none()
+    {
+        var comparison = Assert.Single(Comparison.Of(Pinned(Made.Case("a", "ppp")), Made.Case("a", "ppp", Made.Source(effort: "high"))));
+
+        Assert.Equal("high", comparison.Effort);
+        Assert.Equal(Verdict.NothingToCompare, comparison.Verdict);
+        Assert.Empty(comparison.Cases);
+        Assert.Equal(["a"], comparison.NotPinned);
+    }
+
+    [Fact]
     public void With_no_baseline_there_is_nothing_to_compare() =>
         Assert.Equal(Verdict.NothingToCompare, Compare(null, Made.Case("a", "ppp")).Verdict);
 }
