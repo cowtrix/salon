@@ -141,6 +141,26 @@ public class DeskPlansTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_waiting_plan_steps_address_is_a_badge_that_selects_the_step_beside_its_title_button()
+    {
+        var cut = Desk();
+        var step = Session.World.Nodes.First(n => n.Repository == "demo" && n.Kind == NodeKind.PlanStep && n.Address is not null);
+        await cut.InvokeAsync(() => Session.Show(new WorldView(
+            Session.World.Nodes.Select(n => n.Id == step.Id ? n with { WaitsOnHuman = true } : n),
+            Session.World.Links)));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("aside.column ul.waiting-list code.address")));
+        var row = cut.Find("aside.column ul.waiting-list code.address").ParentElement!.ParentElement!;
+        Assert.Equal("LI", row.TagName);
+        Assert.Equal(step.Address, cut.Find("aside.column ul.waiting-list code.address").TextContent);
+        Assert.Empty(row.QuerySelectorAll("button button"));
+
+        cut.Find("aside.column ul.waiting-list code.address").ParentElement!.Click();
+
+        Assert.Equal(step.Id, Session.Selected);
+    }
+
+    [Fact]
     public void A_plan_in_the_desks_column_is_a_way_to_select_it()
     {
         var cut = Desk();

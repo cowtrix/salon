@@ -122,7 +122,7 @@
                 }
                 else if (untitled)
                 {
-                    @AddressCode(node.Address!)
+                    <AddressBadge Address="node.Address!" Session="Session" Repository="@(node.Repository ?? "")" />
                 }
                 else if (planTitle is not null)
                 {
@@ -190,7 +190,7 @@
 
             @if (node.Address is { } address && !untitled)
             {
-                @AddressCode(address)
+                <AddressBadge Address="@address" Session="Session" Repository="@(node.Repository ?? "")" />
             }
         </header>
 
@@ -299,7 +299,11 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
+                                @if (one.Kind == NodeKind.PlanStep && one.Address is { } stepAddress)
+                                {
+                                    <AddressBadge Address="@stepAddress" Session="Session" Repository="@(one.Repository ?? "")" />
+                                }
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
                                 @* A plan's state is not said by its place here: it may be not approved, or running. *@
                                 @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
                                 {
@@ -512,12 +516,6 @@
 
     private PlanMoveState MovesOn(string planNode) =>
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
-
-    // Focus selects the whole address, so that one press or a Tab to it is enough to copy it.
-    private static RenderFragment AddressCode(string address) => __builder =>
-    {
-        <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@address</code>
-    };
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 

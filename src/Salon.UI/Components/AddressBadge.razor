@@ -1,6 +1,10 @@
 @* A shortcode, drawn as a badge. Its text is the exact address. Three states: a button to the node the world holds
    with that address; a plain mark where it holds none; a select-the-text act where it is the selected node's own. *@
-@if (IsSelectedOwn)
+@if (Plain)
+{
+    <code class="address">@Address</code>
+}
+else if (IsSelectedOwn)
 {
     <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@Address</code>
 }
@@ -22,6 +26,10 @@ else
 
     [Parameter, EditorRequired]
     public string Repository { get; set; } = "";
+
+    /// <summary>Always the plain mark: for a place inside a control that already selects the node.</summary>
+    [Parameter]
+    public bool Plain { get; set; }
 
     private bool IsSelectedOwn =>
         Session.Selected is { } selected

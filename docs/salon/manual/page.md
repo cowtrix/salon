@@ -169,7 +169,12 @@
   under way, the status is headed "Checks restarted" where a landing went round again and
   "Result dropped" where only a run's result was dropped, with the reason in the same hint. A
   failed check, blocked work and a required decision are written out. A header gives the plan's or step's
-  address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
+  address once, drawn as the address badge (`AddressBadge`). Where the address is the selected
+   node's own, a click or keyboard focus selects its text whole, to be copied. Where the page holds a task,
+   plan or plan step with that address (a part `X.n` finds step `X`), the badge is a button that selects
+   that node. Otherwise it is plain text. The same badge draws a waiting step's address in the Desk's
+   "Waiting on you" list and a commit's address in the commit history; an outline row draws it plain, as
+   the row itself selects the node. The `quiet-plans`
   and `waiting-check` scenes show the status.
 - **The plan's latest run of checks is drawn as a Checks section** (`PlanChecksSection`, from
   `PlanChecksRun`), on the plan and on the gate's step, under `PlanDoingLine`. It says why the
