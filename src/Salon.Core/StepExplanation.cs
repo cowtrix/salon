@@ -35,6 +35,9 @@ public enum Fact
     /// <summary>What a provider said ran, which says nothing of what was asked for.</summary>
     ReportedModel,
 
+    /// <summary>The version of the provider's program that a session itself reported.</summary>
+    ProviderVersion,
+
     /// <summary>What the saved workflow's id names today.</summary>
     Resolves,
 
@@ -217,6 +220,7 @@ public sealed record StepExplanation
                 unknown.Add(new(Fact.RoleMark, "No start records a role mark."));
                 unknown.Add(new(Fact.RequestedModel, "No start records a requested model."));
                 unknown.Add(new(Fact.ReportedModel, "No provider report is logged."));
+                unknown.Add(new(Fact.ProviderVersion, "No provider report is logged."));
             }
         }
 
@@ -392,5 +396,14 @@ public sealed record StepExplanation
 
         recorded.AddRange(reports.Select(r => new RecordedFact(
             Fact.ReportedModel, string.Join(", ", r.Models), new(LogFile, nameof(ModelsReported), r.Seq, attempt))));
+
+        var versions = start.Events.OfType<ProviderVersionReported>().ToList();
+        if (versions.Count == 0)
+        {
+            unknown.Add(new(Fact.ProviderVersion, "The log holds no provider report of the version that ran.", start.Seq));
+        }
+
+        recorded.AddRange(versions.Select(v => new RecordedFact(
+            Fact.ProviderVersion, v.Version, new(LogFile, nameof(ProviderVersionReported), v.Seq, attempt))));
     }
 }

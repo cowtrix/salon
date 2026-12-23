@@ -3307,6 +3307,9 @@ public sealed class Driver
                         case AgentModels ran:
                             Append(new ModelsReported { StepId = step.Id, Attempt = action.Attempt, Models = ran.Models });
                             break;
+                        case AgentProviderVersion version:
+                            Append(new ProviderVersionReported { StepId = step.Id, Attempt = action.Attempt, Version = version.Version });
+                            break;
                         case AgentUsage usage:
                             Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast });
                             break;

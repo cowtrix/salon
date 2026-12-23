@@ -153,6 +153,12 @@ public sealed record AgentUsage(long InputTokens, long OutputTokens, long Cached
 /// </summary>
 public sealed record AgentModels(IReadOnlyList<string> Models) : AgentEvent;
 
+/// <summary>
+/// The version of the program that ran the session, as the session itself reported it. One call sends at most
+/// one; a resumed step is a new call. A provider that reports none sends no such event.
+/// </summary>
+public sealed record AgentProviderVersion(string Version) : AgentEvent;
+
 public enum CompressionTrigger
 {
     Auto,

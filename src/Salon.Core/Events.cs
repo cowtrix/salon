@@ -30,6 +30,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
 [JsonDerivedType(typeof(UsageReported), "usageReported")]
 [JsonDerivedType(typeof(ModelsReported), "modelsReported")]
+[JsonDerivedType(typeof(ProviderVersionReported), "providerVersionReported")]
 [JsonDerivedType(typeof(TurnModelsReported), "turnModelsReported")]
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
@@ -390,6 +391,18 @@ public sealed record ModelsReported : TaskEvent
     /// </summary>
     public static IReadOnlyList<string> Unlike(string? asked, IReadOnlyList<string> reported) =>
         asked is null || reported.Contains(asked, StringComparer.OrdinalIgnoreCase) ? [] : reported;
+}
+
+/// <summary>
+/// The version of the program the provider's session itself reported running an attempt. One is logged for each
+/// session, so an attempt that was resumed after the program updated holds two, in the order they came. Not recorded
+/// where the provider reports none.
+/// </summary>
+public sealed record ProviderVersionReported : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Version { get; init; }
 }
 
 public sealed record UsageReported : TaskEvent

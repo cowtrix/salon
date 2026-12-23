@@ -257,6 +257,7 @@ present and unreadable is refused.
 | `ToolCallRefused` | a refused call, by the tool's name |
 | `TaskNamed`, `ChangeDescribed`, `ReportSent`, `FrictionReported`, `QuestionAsked`, `ChoicesOffered`, a blocked `StepFinished` | uses of `name_task`, `describe_change`, `send_report`, `report_friction`, the two question tools and `cannot_do`. These are logged as events of their own, not as calls (`RecordedUse`) |
 | `ModelsReported` | what the provider said ran, kept apart from the model requested |
+| `ProviderVersionReported` | the version of the provider's program that a session itself reported, one for each session; none where the provider reports none |
 | `FileChanged`, `ScopeViolation`, `FilesPutBack` | the paths an attempt changed, had refused or had put back |
 | `GateOpened`, `GateDecided`, `GateSentBack` | what happened at a gate |
 
