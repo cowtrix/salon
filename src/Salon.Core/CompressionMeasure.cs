@@ -45,6 +45,9 @@ public sealed record MeasuredAttempt
 
     public required BuildState BuildState { get; init; }
 
+    /// <summary>When the attempt's first start was logged.</summary>
+    public required DateTimeOffset Started { get; init; }
+
     /// <summary>The log holds a finish of the attempt, whether it succeeded or not.</summary>
     public required bool Finished { get; init; }
 
@@ -81,6 +84,12 @@ public sealed record MeasuredAttempt
 
     public required int NamedReadFiles { get; init; }
     public required int NamedChangedFiles { get; init; }
+
+    /// <summary>
+    /// Read paths as long as the log keeps a name, which matched no brief and no changed file: the log likely cut
+    /// them, so what they were is not known.
+    /// </summary>
+    public required IReadOnlySet<string> CutReadPaths { get; init; }
 
     public SizeBand Band => ChangedFiles.Count switch
     {
@@ -272,6 +281,7 @@ public static class CompressionMeasure
         return new MeasuredAttempt
         {
             TaskId = taskId,
+            Started = starts[0].At,
             Build = BuildOf(starts, out var state),
             BuildState = state,
             Finished = starts.Any(s => s.Finished is not null),
@@ -291,6 +301,7 @@ public static class CompressionMeasure
             RereadChars = again.Sum(r => r.Chars ?? 0),
             NamedReadFiles = files.Count(f => Named(brief, f)),
             NamedChangedFiles = changed.Count(f => Named(brief, f)),
+            CutReadPaths = files.Where(f => f.Length >= ToolCommands.LongestName && !Named(brief, f) && !changed.Contains(f)).ToHashSet(StringComparer.Ordinal),
         };
     }
 

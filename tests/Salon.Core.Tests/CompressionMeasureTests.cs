@@ -148,6 +148,19 @@ public class CompressionMeasureTests
     }
 
     [Fact]
+    public void A_read_path_as_long_as_the_log_keeps_is_likely_cut_unless_the_brief_or_a_change_names_it()
+    {
+        var cut = "src/" + new string('d', ToolCommands.LongestName - 7) + ".cs";
+        var named = "src/" + new string('n', ToolCommands.LongestName - 7) + ".cs";
+        var changed = "src/" + new string('c', ToolCommands.LongestName - 7) + ".cs";
+        var log = new Log().Start().Whole(cut, 10).Whole(named, 10).Whole(changed, 10).Whole("src/short.cs", 10).Change(changed).Finish();
+
+        var attempt = Assert.Single(CompressionMeasure.Of([log.Task($"Read {named}.")]).Attempts);
+
+        Assert.Equal([cut], attempt.CutReadPaths);
+    }
+
+    [Fact]
     public void Rereading_counts_only_reads_after_the_first_compression_of_paths_read_before_it()
     {
         var split = Together(new Log().Start().Whole("a.cs", 900).Squeeze().Whole("a.cs", 100).Whole("b.cs", 300).Finish());

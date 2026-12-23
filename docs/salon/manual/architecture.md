@@ -223,7 +223,9 @@ that on Windows. A slow run is recorded with the check's result.
 
 `salon explain` ([commands.md](commands.md#explaining-a-step)) says why a step was there and what
 it could do. `TaskArchive.Saved` reads the task's folder, `StepSelection` picks the step and
-attempt, and `StepExplanation` builds the account. Nothing is written or started.
+attempt, and `StepExplanation` builds the account. `salon measure`
+([commands.md](commands.md#measuring-compression)) reads the same folders and picks attempts
+the same way, and `CompressionMeasure` counts them. Nothing is written or started.
 
 It needs a readable `workflow.json` and an `events.jsonl` that records the task's start. A
 `task.json` that is absent is left unknown, and the task is then found by its id only. One that is
