@@ -131,6 +131,55 @@ public sealed class DraftSendsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_claim_whose_claimer_ended_is_left_while_the_process_of_its_act_runs_and_is_released_once_that_ends()
+    {
+        Draft("TST-DR-1");
+        var claimer = Sends(process: int.MaxValue);
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = int.MaxValue });
+        Assert.True(claimer.Child("TST-DR-1", Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
+
+        var called = false;
+        var running = await Sends().SendAsync("TST-DR-1", "Other.", (_, _, _) =>
+        {
+            called = true;
+            return Task.FromResult((true, ""));
+        }, _ => false);
+
+        Assert.False(running.Done);
+        Assert.False(called);
+        Assert.Equal(Several, Held("TST-DR-1").Claim!.Text);
+
+        Assert.True(claimer.Child("TST-DR-1", int.MaxValue, null));
+        var ended = await Sends().SendAsync("TST-DR-1", "Other.", Done, _ => false);
+
+        Assert.True(ended.Done);
+    }
+
+    [Fact]
+    public async Task A_claim_whose_act_wrote_the_draft_is_recorded_as_sent_though_the_process_of_the_act_runs()
+    {
+        Draft("TST-DR-1");
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = int.MaxValue });
+        Sends(process: int.MaxValue).Child("TST-DR-1", Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
+
+        var sent = await Sends().SendAsync("TST-DR-1", "Other.", (_, _, _) => throw new InvalidOperationException("sent twice"), _ => true);
+
+        Assert.False(sent.Done);
+        Assert.Equal(Several, Held("TST-DR-1").Sent!.Text);
+    }
+
+    [Fact]
+    public void A_process_names_the_act_only_on_its_own_live_claim()
+    {
+        Draft("TST-DR-1");
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = int.MaxValue });
+
+        Assert.False(Sends().Child("TST-DR-1", 1, null));
+        Assert.Null(Held("TST-DR-1").Claim!.ChildProcess);
+        Assert.Equal(int.MaxValue, Held("TST-DR-1").Claim!.Process);
+    }
+
+    [Fact]
     public async Task A_dismissed_draft_cannot_be_sent_or_dismissed_again()
     {
         Draft("TST-DR-1");

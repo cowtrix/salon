@@ -185,8 +185,13 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
   salon compares them: line ends as `\n`, and no space at either end. A log that holds the id refuses
   a second send.
 - Where the process of a claim has ended with no outcome recorded, the next send settles it: the
-  draft is recorded as sent if the target's log holds its id, and otherwise the claim is released and
-  the send goes ahead.
+  draft is recorded as sent if the target's log holds its id. Otherwise the claim is released and
+  the send goes ahead, unless the process started for the act still runs, since that process may yet
+  write the id. Send back, retry and a landing's send back run the act in such a process, and once
+  it is started a second `DraftClaimed` replaces the claim with that process, and its start time,
+  added; it replaces only a claim of the same process, and not one of a draft that has ended. There
+  is no time limit on a live process's claim. An older build reads such a claim as its claimer's alone.
+  A message is written to the room's log by the claimer itself, so it names no process.
 - Dismiss records the draft as dismissed, and tells the Desk at its next turn without waking it. It
   is refused for a draft that has ended.
 - Return to Desk says the changed text to the Desk as the person's message naming the draft, which

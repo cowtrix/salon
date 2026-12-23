@@ -118,12 +118,30 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
         _ => "That draft cannot be used now.",
     };
 
+    /// <summary>
+    /// Names the process started for the act on this process's claim, so that a later send leaves the claim while that process runs.
+    /// False where the claim is not this process's, or is gone.
+    /// </summary>
+    public bool Child(string id, int childProcess, DateTimeOffset? childStarted)
+    {
+        if (Find(id)?.Claim is not { } claim)
+        {
+            return false;
+        }
+
+        return host.RecordIf(desk, s => Of(s, id)?.Claim is { } c && c.Process == process && c.ProcessStarted == started,
+            new DraftClaimed { Id = id, Holder = claim.Holder, Text = claim.Text, Process = process, ProcessStarted = started, ChildProcess = childProcess, ChildStarted = childStarted });
+    }
+
     private void Release(string id) => host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process, new DraftReleased { Id = id });
 
     private void Sent(string id, string text) =>
         host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process, new DraftSent { Id = id, Text = text }, (ConversationState.Salon, $"The person sent draft {id}. These are the words sent:\n{text}"));
 
-    /// <summary>Settles a claim whose process ended with no outcome recorded: sent if the target's log holds the id, otherwise released.</summary>
+    /// <summary>
+    /// Settles a claim whose process ended with no outcome recorded: sent if the target's log holds the id; otherwise released,
+    /// unless the process started for the act still runs, since it may yet write the id.
+    /// </summary>
     private void Settle(Draft draft, DraftClaimed stale, Func<DraftMade, bool> targetHolds)
     {
         var id = draft.Made.Id;
@@ -131,7 +149,7 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
         {
             host.RecordIf(desk, s => Of(s, id)?.Claim == stale, new DraftSent { Id = id, Text = stale.Text }, (ConversationState.Salon, $"The person sent draft {id}. These are the words sent:\n{stale.Text}"));
         }
-        else
+        else if (stale.ChildProcess is not { } child || !ProcessIdentity.IsAlive(child, stale.ChildStarted))
         {
             host.RecordIf(desk, s => Of(s, id)?.Claim == stale, new DraftReleased { Id = id });
         }

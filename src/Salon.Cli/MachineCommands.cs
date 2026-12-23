@@ -374,7 +374,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             var sends = Sends(nodeId, desk, launcher);
             var (done, message) = await sends.SendAsync(draftId, text, async (made, send, sent) =>
             {
-                var outcome = await ActAsync(repository, launcher, archive, made, send, sent);
+                var outcome = await ActAsync(repository, launcher, archive, made, send, sent, (child, childStarted) => sends.Child(draftId, child, childStarted));
                 return (outcome.Done, outcome.Message);
             }, made => TargetHolds(launcher.Root, archive, made, desk, repository));
             return new CommandOutcome(done, message);
@@ -423,7 +423,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         new(new ConversationHost(provider: null, time), desk, new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root),
             Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
 
-    private async Task<CommandOutcome> ActAsync(string repository, TaskLauncher launcher, TaskArchive archive, DraftMade made, DraftActs.Send send, string text)
+    private async Task<CommandOutcome> ActAsync(string repository, TaskLauncher launcher, TaskArchive archive, DraftMade made, DraftActs.Send send, string text, Action<int, DateTimeOffset?> started)
     {
         switch (made.Act)
         {
@@ -431,9 +431,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 var taskId = Addresses.Parse(made.Target) is { Kind: Addresses.Task } task ? archive.TaskIdOf(task) : made.Target;
                 return taskId is null
                     ? new CommandOutcome(false, $"There is no task {made.Target} here.")
-                    : await launcher.InterveneAsync(taskId, made.Act == DraftActs.SendBack ? Intervention.SendBack : Intervention.Retry, text, 0, send);
+                    : await launcher.InterveneAsync(taskId, made.Act == DraftActs.SendBack ? Intervention.SendBack : Intervention.Retry, text, 0, send, started);
             case DraftActs.SendBackLanding when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
-                return await launcher.SendBackLandingAsync(plan, text, send);
+                return await launcher.SendBackLandingAsync(plan, text, send, started);
             case DraftActs.Message when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
                 return await SayToOwnerAsync(repository, plan, text, send);
             case DraftActs.Message:

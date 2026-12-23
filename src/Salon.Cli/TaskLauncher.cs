@@ -394,7 +394,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         : new CommandOutcome(false, $"'{taskId}' is not a task id.");
 
     /// <summary>Sends the landing of a plan that waits back with the words of a draft, which the landing's subject is checked against.</summary>
-    public async Task<CommandOutcome> SendBackLandingAsync(Address plan, string note, DraftActs.Send draft)
+    public async Task<CommandOutcome> SendBackLandingAsync(Address plan, string note, DraftActs.Send draft, Action<int, DateTimeOffset?>? started = null)
     {
         List<string> arguments = [Detached, "plan", "decide", plan.ToString(), "revise", "--reason", note.Trim(), Program.SubjectOption, draft.Subject, Program.DraftOption, draft.Id];
         if (draft.Edited)
@@ -402,11 +402,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             arguments.Add(Program.EditedOption);
         }
 
-        return (await LaunchAsync(arguments)).Outcome;
+        return (await LaunchAsync(arguments, started: started)).Outcome;
     }
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
-    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null)
+    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null, Action<int, DateTimeOffset?>? started = null)
     {
         if (!Validator.IsValidTaskId(taskId))
         {
@@ -440,7 +440,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         }
 
         // A merge that drives nothing is done where it merged, and where it was held again, which the task's log says.
-        return (await LaunchAsync(arguments, ends: what == Intervention.Merge ? [Program.Ok, Program.SetupFailed] : null)).Outcome;
+        return (await LaunchAsync(arguments, ends: what == Intervention.Merge ? [Program.Ok, Program.SetupFailed] : null, started: started)).Outcome;
     }
 
     /// <summary>
