@@ -572,7 +572,7 @@ public class PlanCheckTests
     [InlineData("- [ ] [[a]] One.\n  - Files: /src/x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
     [InlineData("- [ ] [[a]] One.\n  - Files: src/../x.cs\n- [ ] [[g]] {after a; gate} Land.\n")]
     public void A_files_item_is_refused_where_it_is_not_a_steps_to_list_or_is_not_a_path_of_the_repository(string text) =>
-        Assert.Contains(PlanProblemCode.BadFiles, Plan(text).Problems.Select(p => p.Code));
+        Assert.Contains(PlanProblemCode.BadFiles, Plans.Check(Plan(text)).Select(p => p.Code));
 
     [Fact]
     public void A_files_item_beneath_a_step_is_read_apart_from_its_text()
