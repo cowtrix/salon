@@ -48,18 +48,30 @@ No change is found. This was looked for in the committed task and plan records, 
 diff: the step had no git. What follows is what the records show and do not show.
 
 **The builds in time.** A build id is the first 12 characters of the commit it was made from
-(`KnownBuild` and `BuildLabel` in `src/Salon.Cli/Program.cs`). Only `815c45510e10` appears in a
-record: it is the base of SAL-TK-651 (`docs/salon/tasks/20261222-1227-reviewed`, started
-2026-12-22T01:27Z) and of the run of SAL-PL-58. `db030a749ccd` and `b0d779b70678` are the base of
-no record, so they are placed only by the order in the table: `db030a749ccd` after
-`24a5a1b7f56d` and before 2026-12-22T01:27Z, `b0d779b70678` after it.
+(`KnownBuild` and `BuildLabel` in `src/Salon.Cli/Program.cs`). Three builds appear as the `base:` of a
+record:
 
-**What the records put in the window.** From the last task that ended before it (SAL-TK-650, ended
-2026-12-21T00:42Z) to the base of `815c45510e10`, the only plan that landed is SAL-PL-57
-(2026-12-21T10:49Z), about the Desk's `step_evidence` tool and the page's evidence dialog. Its tasks
-change the Desk, the page and the eval probe. None of their outcomes names `StepFiles`, the size
-constants, the logging of reads in `StepTools`, the implement agent's texts or the Claude Code
-provider. A commit made by hand leaves no such record, so the records cannot rule one out.
+- `fa339ecc92be`: `docs/salon/tasks/20261219-0222-reviewed`, started about 2026-12-19T02:22Z.
+- `7b14ab1e42ff`: SAL-TK-621 (`docs/salon/tasks/20261219-1729-reviewed`, started
+  2026-12-19T06:29Z) and the run of SAL-PL-55.
+- `815c45510e10`: SAL-TK-651 (`docs/salon/tasks/20261222-1227-reviewed`, started 2026-12-22T01:27Z)
+  and the run of SAL-PL-58.
+
+`24a5a1b7f56d`, `db030a749ccd` and `b0d779b70678` are the base of no record. By the table's order
+`24a5a1b7f56d` and `db030a749ccd` come after `7b14ab1e42ff` and before `815c45510e10`, so
+`db030a749ccd` was made between 2026-12-19T06:29Z and 2026-12-22T01:27Z, and `b0d779b70678` after
+the latter. `3bf3be5cf145`, `429d29256ebf` and `d0031d65cc18` are placed only by the table.
+
+**What the records put in the window.** The window is at most three days: from the record of
+`7b14ab1e42ff` to the base of `815c45510e10`. What landed in it, by the records, includes SAL-PL-55
+steps b to f, SAL-TK-627 (UTF-8 output), all of SAL-PL-56 (ended 2026-12-19T23:35Z), SAL-TK-638
+(fork answers give the Desk a turn), SAL-TK-639, 640 (the planner's `plan.md` and `review-plan.md`
+texts), 641, 647 (Desk status and friction for compressed sessions), 648, 649, SAL-TK-650 (ended
+2026-12-21T00:42Z) and SAL-PL-57 (2026-12-21T10:49Z, the Desk's `step_evidence` tool and the
+evidence dialog). The briefs of 627, 638, 640, 641 and 647 do not touch how an implement step reads
+files. The others were not found to name `StepFiles`, the size constants, the logging of reads in
+`StepTools`, the implement agent's texts or the Claude Code provider. A commit made by hand leaves no
+such record, so the records cannot rule one out. This reading is likely and not proven.
 
 **Candidates weighed.**
 
@@ -67,8 +79,10 @@ provider. A commit made by hand leaves no such record, so the records cannot rul
   allows only `mcp__salon__*` tools to a step. If reads had moved, compression would not have
   fallen with them, for the provider logs it. Both fell, so the fall in reading is likely real.
 - *The size constants or the reading text.* `Part` is 16,000 characters. Guidance to search first
-  and read by line or heading was in `file-readers.md` before the range (SAL-TK-579, declined,
-  records it as done by 19 December). The file overviews of SAL-PL-60 are not built, and the
+  and read by line or heading was in `file-readers.md`: SAL-TK-579 was declined as superseded by
+  hand work on targeted reads. The records do not date that work. It may belong to the earlier fall
+  of the whole-file share, from 100% to 58%, between `429d29256ebf` and `d0031d65cc18`, and not to
+  the fall at `815c45510e10`. The file overviews of SAL-PL-60 are not built, and the
   baseline says overviews are not recorded.
 - *Task mix.* Possible, and not checked. Most steps of SAL-PL-57 were marked large, and the tasks
   after the fall may differ. The tasks changed somewhat fewer files, which alone is unlikely to
