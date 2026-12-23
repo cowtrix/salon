@@ -138,6 +138,16 @@ public class CompressionMeasureTests
     }
 
     [Fact]
+    public void A_path_inside_a_longer_path_or_name_is_not_named()
+    {
+        var log = new Log().Start().Whole("src/X/Plan.cs", 10).Whole("a.cs", 10).Whole("src/Y.cs", 10).Finish();
+
+        var attempt = Assert.Single(CompressionMeasure.Of([log.Task("See src/X/Plan.csproj, src/a.cs and src/Y.cs.")]).Attempts);
+
+        Assert.Equal(1, attempt.NamedReadFiles);
+    }
+
+    [Fact]
     public void Rereading_counts_only_reads_after_the_first_compression_of_paths_read_before_it()
     {
         var split = Together(new Log().Start().Whole("a.cs", 900).Squeeze().Whole("a.cs", 100).Whole("b.cs", 300).Finish());

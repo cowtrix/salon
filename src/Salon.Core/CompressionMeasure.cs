@@ -3,12 +3,12 @@ using System.Globalization;
 namespace Salon.Core;
 
 /// <summary>A saved task and the text of its brief.</summary>
-/// <param name="Brief">The task's description and its plan step's line. The log keeps the first and the step's address only, so the caller gives the line.</param>
+/// <param name="Brief">The task's description. For a plan step's task it holds the step's line as the user approved it.</param>
 public sealed record MeasuredTask(SavedTask Task, string Brief)
 {
-    /// <summary>The brief of a task: its description, then the lines of the plan steps it builds.</summary>
-    public static MeasuredTask Of(SavedTask task, params string[] planStepLines) =>
-        new(task, string.Join('\n', [task.Events.OfType<TaskStarted>().FirstOrDefault()?.Description ?? "", .. planStepLines]));
+    /// <summary>The brief of a task: the description its log keeps.</summary>
+    public static MeasuredTask Of(SavedTask task) =>
+        new(task, task.Events.OfType<TaskStarted>().FirstOrDefault()?.Description ?? "");
 }
 
 public enum BuildState
@@ -295,7 +295,20 @@ public static class CompressionMeasure
     }
 
     /// <summary>A path from the repository's root appears in the brief. A bare file name does not.</summary>
-    private static bool Named(string brief, string path) => path.Length > 0 && brief.Contains(path, StringComparison.Ordinal);
+    private static bool Named(string brief, string path)
+    {
+        if (path.Length == 0)
+            return false;
+        for (var at = brief.IndexOf(path, StringComparison.Ordinal); at >= 0; at = brief.IndexOf(path, at + 1, StringComparison.Ordinal))
+        {
+            var end = at + path.Length;
+            if ((at == 0 || !PathChar(brief[at - 1])) && (end == brief.Length || !PathChar(brief[end])))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool PathChar(char c) => char.IsLetterOrDigit(c) || c is '/' or '_' or '-';
 
     /// <summary>The size of "Gave N characters."; null for any other summary or none.</summary>
     private static long? Sized(string? summary) =>
