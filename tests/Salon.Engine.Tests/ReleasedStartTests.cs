@@ -23,6 +23,8 @@ public class ReleasedStartTests
         }
     }
 
+    private static TaskArchive Archive(SimulatedTestRepo repo) => new(repo.Root, repo.Source);
+
     private static ProposalClaimed WithChild(int child, DateTimeOffset? started) =>
         new() { Id = Id, Process = int.MaxValue, ChildProcess = child, ChildStarted = started };
 
@@ -49,7 +51,7 @@ public class ReleasedStartTests
         Assert.True(ProposalAnswers.Child(TestEngine.Conversations(), Desk(repo), Id, Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
 
         Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
-        ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), new TaskArchive(repo.Root, repo.Source), Id);
+        ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), Archive(repo), Id);
 
         var proposal = Proposal(repo);
         Assert.Equal(("started", false), (proposal.Decided!.TaskId, proposal.Claimed));
@@ -67,7 +69,7 @@ public class ReleasedStartTests
 
         // The child ends: the kept claim names it no longer alive, and no claimer of this process stands in the way.
         TestEngine.Conversations().Record(Desk(repo), new ProposalClaimed { Id = Id, Process = 0, ChildProcess = int.MaxValue });
-        ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), new TaskArchive(repo.Root, repo.Source), Id);
+        ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), Archive(repo), Id);
 
         Assert.False(Proposal(repo).Claimed);
     }
