@@ -48,6 +48,9 @@ public interface IPlanMoves
     /// </summary>
     Task<CommandOutcome> RecheckAsync(string repository, Address plan) => Refused();
 
+    /// <summary>Runs every check at the tip of an approved plan's branch, whether or not one failed.</summary>
+    Task<CommandOutcome> RecheckAllAsync(string repository, Address plan) => Refused();
+
     /// <summary>Adds tokens to the plan's budget.</summary>
     Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Refused();
 

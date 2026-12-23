@@ -19,6 +19,7 @@ public enum ActKind
     OtherBudget,
     ApproveAgain,
     CheckAgain,
+    CheckAllAgain,
     CompleteStep,
     Revert,
     Pause,
@@ -65,6 +66,8 @@ public sealed record PlanActState
     public bool ApproveAgain { get; init; }
 
     public bool FailedChecks { get; init; }
+
+    public bool MayCheckAll { get; init; }
 
     /// <summary>The step the toolbar is drawn for; null where drawn for the plan.</summary>
     public string? Step { get; init; }
@@ -222,6 +225,11 @@ public static class Acts
         if (state.FailedChecks)
         {
             Add(ActKind.CheckAgain, "Check again");
+        }
+
+        if (state.MayCheckAll)
+        {
+            Add(ActKind.CheckAllAgain, "Check all again", "Runs every check at the tip");
         }
 
         foreach (var letter in state.Yours)

@@ -311,7 +311,9 @@
   Add budget and Decline, and one out of budget the amount to add (a quarter of the budget,
   or what clears what is used, whichever is more), Other amount and Decline. "Add budget"
   and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
-  again, and a step that is yours offers Complete step. Revert… asks with the number of
+  again. An approved plan that is not declined and has no checks running offers Check all
+  again, after Check again where both show; it runs every check at the tip, as
+  `salon plan recheck <address> --all` does. A step that is yours offers Complete step. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
   to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change. The

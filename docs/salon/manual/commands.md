@@ -412,6 +412,7 @@ salon plan approve <address> [--budget <tokens>]              approves a plan as
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
 salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
+salon plan recheck <address> [--all]                         runs the failed checks again on the commit they failed at, and refuses where none failed. `--all` runs every check at the tip instead, ignoring what was carried, and records it as a full run: a landing's checks where a landing is shown, held or approved at the tip, the ordinary ones otherwise. Refused for a plan not approved, one declined, and one whose checks are running
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds; refused while a choice there has no answer
