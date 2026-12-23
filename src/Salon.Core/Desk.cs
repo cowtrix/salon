@@ -572,6 +572,7 @@ public static class Desk
         Texts.Fill("desk", new Dictionary<string, string>
         {
             ["board"] = BoardTools.Standing().TrimEnd(),
+            ["briefRule"] = Texts.Template("brief-rule"),
             ["repository"] = repository,
             ["folder"] = folder,
             ["workflows"] = string.Join(", ", workflows.Select(w => Named(w, writes))),

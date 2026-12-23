@@ -26,7 +26,7 @@ public static class StepLibrary
             "A short confirmation of an `implement-contained` step, given that step as an input."),
         new("approve", StepKind.HumanGate, "", null,
             "A gate the user decides."),
-        new("plan", StepKind.Author, Texts.Template("plan"), "Planner",
+        new("plan", StepKind.Author, Texts.Fill("plan", new Dictionary<string, string> { ["briefRule"] = Texts.Template("brief-rule") }), "Planner",
             "The author of the `plan` workflow, which writes a plan.", Assembles: false),
         new("review-plan", StepKind.Verify, Texts.Template("review-plan"), "Reviewer",
             "The reviewer of the `plan` workflow.", Assembles: false),
