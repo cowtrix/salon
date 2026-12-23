@@ -151,6 +151,54 @@ public class ProposalViewTests : BunitContext
         Assert.Equal([("decline", (string?)null)], answers);
     }
 
+    private static ProposalWidget Waiting() => Open() with { State = ProposalState.Waiting, Waits = ["SAL-TK-5"] };
+
+    private static ProposalWidget Held() => Open() with { State = ProposalState.Held, HeldWhy = "SAL-TK-5 was declined" };
+
+    [Fact]
+    public void A_waiting_proposal_that_may_not_be_answered_has_no_start_or_drop_buttons()
+    {
+        var cut = Render(Waiting(), canAnswer: false);
+
+        Assert.Empty(cut.FindAll("header button"));
+        Assert.DoesNotContain("Start now", cut.Markup);
+    }
+
+    [Fact]
+    public void A_waiting_proposal_offers_start_now_and_drop_wait_in_its_header_while_its_body_is_folded()
+    {
+        var cut = Render(Waiting());
+
+        Assert.Equal(["Start now", "Drop wait"], cut.FindAll("header button").Select(b => b.TextContent));
+        Assert.DoesNotContain(cut.FindAll("details.fold button"), b => b.TextContent is "Start now" or "Drop wait");
+        Assert.Null(cut.Find("details.fold").GetAttribute("open"));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void Start_now_and_drop_wait_send_their_options(int button, bool start)
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Waiting(), answer: (o, text) =>
+        {
+            answers.Add((o, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.FindAll("header button")[button].Click();
+
+        Assert.Equal([(start ? Widgets.StartNow : Widgets.DropWait, (string?)null)], answers);
+    }
+
+    [Fact]
+    public void A_held_proposal_has_start_now_and_drop_wait_once()
+    {
+        var cut = Render(Held());
+
+        Assert.Equal(["Start now", "Drop wait"], cut.FindAll("button").Select(b => b.TextContent).Where(t => t is "Start now" or "Drop wait"));
+    }
+
     [Fact]
     public void Approve_is_disabled_while_the_text_is_empty()
     {
@@ -337,6 +385,18 @@ public class ProposalInConversationTests : PlaneContext
 
         Assert.Empty(cut.FindAll("article.proposal form"));
         Assert.NotNull(cut.Find("article.proposal .description"));
+    }
+
+    [Fact]
+    public void A_waiting_or_held_proposal_on_a_page_that_only_reads_draws_no_buttons()
+    {
+        var cut = View(new Conversation([
+            new ConversationItem("P1", Widget: Proposal("a", ProposalState.Waiting)),
+            new ConversationItem("P2", Widget: Proposal("b", ProposalState.Held)),
+        ]));
+
+        Assert.DoesNotContain("Start now", cut.Markup);
+        Assert.DoesNotContain("Drop wait", cut.Markup);
     }
 
     [Fact]
