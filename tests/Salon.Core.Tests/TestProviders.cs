@@ -11,7 +11,7 @@ internal static class TestProviders
     internal static RegisteredProviders Registered { get; } = new(
     [
         new("claude-code", [".claude/**"], ["claude-"], false, ["low", "medium", "high", "xhigh", "max"]),
-        new("codex", [".codex/**"], [], false, []),
+        new("codex", [".codex/**"], [], false, ["low", "medium", "high", "xhigh", "max"]),
         new("fake", [], [], true, ["low", "medium", "high", "xhigh", "max"]),
     ]);
 
