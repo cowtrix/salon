@@ -504,6 +504,7 @@
 
         static int Strength(LinkState state) => state switch
         {
+            LinkState.Dropped => -1,
             LinkState.Waiting => 0,
             LinkState.Done => 1,
             LinkState.Live => 2,
@@ -660,7 +661,7 @@
 
         var held = node.Kind switch
         {
-            NodeKind.Plan => world.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep),
+            NodeKind.Plan => world.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep && n.State != NodeState.Dropped),
             NodeKind.PlanStep => world.Children(node.Id).Where(n => n.Kind == NodeKind.Task),
             NodeKind.Task => world.Children(node.Id).Where(PlaneLayout.IsFlow),
             NodeKind.Agent => world.Children(node.Id),

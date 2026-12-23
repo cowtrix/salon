@@ -36,6 +36,11 @@ public class CountingRepository : DispatchProxy
         lock (_calls)
         {
             _calls[method!.Name] = _calls.GetValueOrDefault(method.Name) + 1;
+            if (method.Name == nameof(IRepository.ReadFileAt))
+            {
+                var each = $"{method.Name} {args![0]} {args[1]}";
+                _calls[each] = _calls.GetValueOrDefault(each) + 1;
+            }
         }
 
         try

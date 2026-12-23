@@ -201,6 +201,71 @@ public sealed class GitSourceControlTests : IDisposable
     }
 
     [Fact]
+    public void A_full_commit_id_the_repository_gave_out_is_read_without_a_further_rev_parse_and_one_it_did_not_is_resolved()
+    {
+        var run = new List<string[]>();
+        var counted = new GitSourceControl(arguments =>
+        {
+            lock (run)
+            {
+                run.Add([.. arguments]);
+            }
+
+            return null;
+        }).Open(_repo.Root, Author);
+        var tip = counted.ResolveBranch("main");
+        var tips = counted.BranchTips();
+        run.Clear();
+
+        Assert.NotNull(counted.ReadFileAt(tip, "README.md"));
+        Assert.True(counted.FileExistsAt(tips["main"], "README.md"));
+        Assert.DoesNotContain(run, arguments => arguments.Contains("rev-parse"));
+
+        Assert.Null(counted.ReadFileAt("0123456789abcdef0123456789abcdef01234567", "README.md"));
+        Assert.Contains(run, arguments => arguments.Contains("rev-parse"));
+    }
+
+    // On git because only git prunes a commit an instance has already given out.
+    [Fact]
+    public void A_commit_given_out_and_then_pruned_is_not_found_by_any_read()
+    {
+        var repository = new GitSourceControl().Open(_repo.Root, Author);
+        var id = CommitOnBranch("sal/gone", "README.md", "gone\n");
+        Assert.Equal(id, repository.ResolveBranch("sal/gone"));
+        Assert.NotNull(repository.ReadFileAt(id, "README.md"));
+        _repo.Git("branch", "-D", "sal/gone");
+        _repo.Git("reflog", "expire", "--expire=now", "--all");
+        _repo.Git("gc", "--prune=now", "--quiet");
+
+        Assert.Null(repository.ResolveCommit(id));
+        Assert.Null(repository.ReadFileAt(id, "README.md"));
+        Assert.False(repository.FileExistsAt(id, "README.md"));
+        Assert.Empty(repository.ListFilesAt(id, "docs"));
+        Assert.Empty(repository.ListFilesUnder(id, ""));
+    }
+
+    [Fact]
+    public void BranchTips_is_empty_where_there_is_no_branch_and_lists_every_branch_in_one_command()
+    {
+        var run = new List<string[]>();
+        var counted = new GitSourceControl(arguments =>
+        {
+            run.Add([.. arguments]);
+            return null;
+        }).Open(_repo.Root, Author);
+        CommitOnBranch("sal/pl-1", "README.md", "other\n");
+        run.Clear();
+
+        Assert.Equal(["main", "sal/pl-1"], counted.BranchTips().Keys.Order(StringComparer.Ordinal));
+        Assert.Single(run);
+
+        _repo.Git("checkout", "--quiet", "--orphan", "unborn");
+        _repo.Git("branch", "--quiet", "-D", "main", "sal/pl-1");
+
+        Assert.Empty(counted.BranchTips());
+    }
+
+    [Fact]
     public void UnderWay_names_each_state_git_can_be_left_in()
     {
         Assert.Null(_source.UnderWay());
