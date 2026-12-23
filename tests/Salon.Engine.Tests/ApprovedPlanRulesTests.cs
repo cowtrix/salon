@@ -47,7 +47,7 @@ public class ApprovedPlanRulesTests
     private static async Task<(int ExitCode, string Output)> PlansCheck(string worktree, string root)
     {
         var (exit, output, _) = await CheckRuns.RunAsync(
-            new SalonConfig(), Plans.CheckName, worktree, root, new SimulatedChecks(), null, null, null, "t", "check", null, null, CancellationToken.None);
+            new SalonConfig(), Plans.CheckName, worktree, root, () => null, new SimulatedChecks(), null, null, null, "t", "check", null, null, CancellationToken.None);
         return (exit, output);
     }
 

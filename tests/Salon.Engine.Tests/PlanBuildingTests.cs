@@ -131,6 +131,20 @@ public class PlanBuildingTests
     }
 
     [Fact]
+    public async Task A_task_is_told_the_files_its_step_lists()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text.Replace("- [ ] [[c]] Three.", "- [ ] [[c]] Three.\n  - Files: src/ok.txt, src/lib/**"));
+        repo.Commit("A plan that lists files");
+        var provider = new FakeProvider(Script(new FakeAttempt { Files = { ["src/ok.txt"] = "pass" } }));
+
+        await repo.DriverWithChecks(provider).StartAsync(Direct, new TaskOptions { TaskId = "t", Builds = ["TST-PL-3c"] });
+
+        Assert.Contains("`src/ok.txt`, `src/lib/**`", provider.Requests[0].Prompt);
+    }
+
+    [Fact]
     public async Task A_task_that_builds_steps_keeps_no_other_change_to_the_plan()
     {
         using var repo = Written();

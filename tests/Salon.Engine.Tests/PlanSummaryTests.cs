@@ -312,6 +312,25 @@ public class PlanSummaryTests
         Assert.Contains("- **a** A.\n  Size: small. Not done.\n", summary);
     }
 
+    [Theory]
+    [InlineData(null, "was declined")]
+    [InlineData(StrandReason.Declined, "was declined")]
+    [InlineData(StrandReason.LandedWithoutLetter, "landed without the step they wait on")]
+    [InlineData(StrandReason.DraftEnded, "was drafted by a task that ended without landing it")]
+    public void A_stranded_step_is_worded_in_the_summary_and_the_cited_log_by_the_reason_recorded(StrandReason? reason, string because)
+    {
+        PlanEvent[] events =
+        [
+            new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "base", Into = "main", Steps = [new() { Letter = "a", Text = "A." }], Budget = 1000, Territory = ["src/**"] },
+            new StepsStranded { Steps = ["a"], After = "TST-PL-2", Reason = reason },
+        ];
+
+        var summary = PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000), new Dictionary<string, long>(), NoFriction);
+
+        Assert.Contains($"- Step a could no longer be met: TST-PL-2 {because}.", summary);
+        Assert.Contains($"steps a can no longer be met: TST-PL-2 {because}", CitedLogs.Of(events, null));
+    }
+
     [Fact]
     public void A_summary_says_what_was_decided_what_went_up_and_what_got_in_the_way()
     {

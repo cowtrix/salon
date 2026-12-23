@@ -108,6 +108,30 @@ public sealed class GateQuoteTests
     }
 
     [Fact]
+    public async Task A_gate_finds_a_file_its_steps_task_changed_that_the_step_did_not_list_whatever_the_gate_reads()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n  - Files: src/ok.txt, src/lib/**\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var attempt = Passing with { Result = "Built it." };
+        attempt.Files["src/ok.txt"] = "pass";
+        attempt.Files["src/lib/deep/a.txt"] = "listed";
+        attempt.Files["src/extra.txt"] = "not listed";
+        await repo.DriverWithChecks(new FakeProvider(Script(attempt)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        await Reach(repo, new SimulatedChecks());
+
+        var finding = Assert.Single(Assert.Single(Log(repo).Read().OfType<GateQuoted>()).Findings);
+        Assert.Contains("TST-PL-1a", finding);
+        Assert.Contains("src/extra.txt", finding);
+        Assert.DoesNotContain("src/ok.txt", finding);
+        Assert.DoesNotContain("deep", finding);
+    }
+
+    [Fact]
     public async Task A_long_quotation_is_cut_at_the_end_of_a_line_and_says_how_much_is_left_out()
     {
         var line = new string('x', 99);

@@ -41,6 +41,10 @@ Salon posts, under its own name, a short line with the default expiry:
 
 - When a plan is **approved**, **declined** or **landed** at a gate. The post names the plan,
   and tags the plan's owner and each Specialist that holds it.
+- When a drafted plan is **declined**, or its document **lands** with no step of the letter a wait names, and an
+  approved plan has a step waiting on it. The post names the waiting plan, its steps and the drafted plan, says
+  the wait is never to be met and the steps stay held until the wait is changed, and tags the waiting plan's
+  owner. One post for each waiting plan.
 - When a task that belongs to no plan is **merged**. The post names the task.
 - When a task **splits or rewrites plans**: the person approves its proposal and it starts, then it is merged, or it
   is declined. The proposal names those plans in `reshapes`, and the plans in `rewrites` count too. The post names

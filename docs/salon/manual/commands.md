@@ -413,7 +413,7 @@ is done.
 
 ```
 salon plan check                                              reads every plan with an address and says what its steps are refused for
-salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
+salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it, though the plan check would refuse it; a step waits on it by that address
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished or declined plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
@@ -430,6 +430,8 @@ salon plan change <address> decline <number> [--reason <text>] declines it, and 
 salon plan decline <address> [--reason <text>]                ends an approved plan and each of its tasks under way; declines a plan not approved by moving its document to docs/salon/plans/declined/ and ending its tasks
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
+
+`salon plan check` refuses a document in `docs/salon/plans/` (its top level) that has no address in its file name, holds a step line and is not on the main branch, the branch checked out in the main checkout, and tells the author to run `salon plan address <file>`. A document already on the main branch is not refused, and one with no step line is not read. The refusal runs where `salon plan check` runs: the `check` step of the `plan` workflow, and by hand. A hand commit is not checked until `salon plan check` is run.
 
 `salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A carried check says the commit it passed at and how many paths changed since, and the task whose own check step passed it where a task did. Where every check of a run was carried, the heading says that no check was run, and the checks follow as carried. A failed check says that its output is on the plan's page; the command does not print it. A plan with no run prints no section.
 

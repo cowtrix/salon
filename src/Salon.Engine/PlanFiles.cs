@@ -17,6 +17,10 @@ public static class PlanFiles
     public static IReadOnlyList<string> PathsOf(string checkout, Address plan) =>
         [.. Documents(checkout).Where(path => Plans.AddressOf(Path.GetFileName(path)) == plan)];
 
+    /// <summary>The addresses of the documents that are a plan in a checkout.</summary>
+    public static IReadOnlyList<Address> AddressesIn(string checkout) =>
+        [.. Documents(checkout).Select(path => Plans.AddressOf(Path.GetFileName(path))).OfType<Address>()];
+
     /// <summary>The highest number of a prefix's plans in a checkout: the plans' documents and the folders of the plans' runs. Nought when there is none.</summary>
     public static long HighestNumber(string checkout, string prefix)
     {

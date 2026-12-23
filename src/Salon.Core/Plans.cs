@@ -94,6 +94,10 @@ public enum PlanProblemCode
     SettledChoice,
     BadRead,
     RedundantWait,
+    UnwrittenWait,
+    SharedFile,
+    BadFiles,
+    NoAddress,
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
@@ -290,7 +294,8 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
 /// <summary>How many times the steps of two plans come after one another's.</summary>
 public sealed record PlanEdges(Address One, Address Other, int Count);
 
-public sealed record PlansChecked(IReadOnlyList<PlanProblem> Problems, IReadOnlyList<PlanEdges> Edges);
+/// <param name="Notes">What is said of a plan that is not refused: a step of it waits on a drafted plan. Each opens with the plan's address.</param>
+public sealed record PlansChecked(IReadOnlyList<PlanProblem> Problems, IReadOnlyList<PlanEdges> Edges, IReadOnlyList<string> Notes);
 
 /// <summary>A plan a task rewrites, as it stood where the task began.</summary>
 /// <param name="Plan">Its address.</param>
@@ -886,10 +891,10 @@ public static partial class Plans
     /// <see cref="Oversize"/> or its letters are out of order. Given as well how a plan stood before the task rewrote it, it is refused where what was ticked is not kept;
     /// and given what the task asked, the first plan, which leads, is refused where its document does not list the questions as they stand.
     /// </summary>
-    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Address>? writes, IReadOnlyList<RewrittenPlan>? rewritten = null, AskedOfPlan? asked = null)
+    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Address>? writes, IReadOnlyList<RewrittenPlan>? rewritten = null, AskedOfPlan? asked = null, IReadOnlySet<Address>? drafted = null)
     {
         var counted = writes is { Count: > 0 } ? writes : null;
-        var refused = plans.SelectMany(Binding).Concat(CheckTogether(plans).Problems)
+        var refused = plans.SelectMany(Binding).Concat(CheckTogether(plans, drafted: drafted).Problems)
             .Where(p => counted is null || counted.Contains(p.Plan))
             .Select(p => $"{p.Plan}: {p.Message}")
             .ToList();
@@ -1093,11 +1098,14 @@ public static partial class Plans
     /// <summary>
     /// What plans are refused for together, beyond what each is refused for alone: what a step comes after in
     /// another plan must be there, have a gate to land it, and not come back round. <paramref name="tasks"/> is
-    /// the tasks a step may come after; null leaves them unchecked.
+    /// the tasks a step may come after; null leaves them unchecked. <paramref name="drafted"/> is the plans that have an
+    /// address and no document yet: a step may come after one, with or without a letter, and the result says
+    /// that the plan is a draft. Such a wait is not checked for a gate or a circle.
     /// </summary>
-    public static PlansChecked CheckTogether(IReadOnlyList<PlanDocument> plans, IReadOnlySet<Address>? tasks = null)
+    public static PlansChecked CheckTogether(IReadOnlyList<PlanDocument> plans, IReadOnlySet<Address>? tasks = null, IReadOnlySet<Address>? drafted = null)
     {
         var problems = new List<PlanProblem>();
+        var notes = new List<string>();
         var byAddress = new Dictionary<Address, PlanDocument>();
         foreach (var plan in plans)
         {
@@ -1133,6 +1141,12 @@ public static partial class Plans
 
                     if (!byAddress.TryGetValue(after.Thing, out var other))
                     {
+                        if (drafted is not null && drafted.Contains(after.Thing))
+                        {
+                            notes.Add($"{plan.Address}: {Called(step)} comes after {after}, and the plan {after.Thing} is a draft: its document is not written yet.");
+                            continue;
+                        }
+
                         problems.Add(new(PlanProblemCode.UnknownPlan, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, and there is no plan {after.Thing}."));
                         continue;
                     }
@@ -1196,8 +1210,13 @@ public static partial class Plans
         }
 
         CheckChoicesTogether(byAddress, problems);
-        return new PlansChecked(problems, [.. edges.OrderBy(e => e.Key.Item1.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item1.Number).ThenBy(e => e.Key.Item2.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item2.Number).Select(e => new PlanEdges(e.Key.Item1, e.Key.Item2, e.Value))]);
+        CheckUnwrittenWaits(byAddress, problems);
+        CheckSharedFiles(byAddress, problems);
+        return new PlansChecked(problems, [.. edges.OrderBy(e => e.Key.Item1.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item1.Number).ThenBy(e => e.Key.Item2.Prefix, StringComparer.Ordinal).ThenBy(e => e.Key.Item2.Number).Select(e => new PlanEdges(e.Key.Item1, e.Key.Item2, e.Value))], notes);
     }
+
+    /// <summary>The words that say, in a step's text, that it comes after another step. Matched without regard to case.</summary>
+    internal static readonly IReadOnlyList<string> WordsOfOrder = ["only after", "must wait", "starts after", "waits for", "comes after"];
 
     private static bool Before(Address one, Address other) =>
         string.CompareOrdinal(one.Prefix, other.Prefix) is var prefix && (prefix < 0 || (prefix == 0 && one.Number < other.Number));
