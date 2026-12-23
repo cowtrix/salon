@@ -126,6 +126,7 @@ public sealed partial class PlanBranches
             .Select(e => e switch
             {
                 LandingChecked x when of == BranchFailure.ForLanding && x.Commit == escalation.Commit => x.Carried,
+                BranchChecked { TaskId.Length: > 0 } x when of == BranchFailure.AfterTask && x.Commit == escalation.Commit => x.Carried,
                 BranchChecked { TaskId.Length: 0 } x when of == BranchFailure.AfterTakingIn && x.Commit == escalation.Commit => x.Carried,
                 _ => null,
             })
