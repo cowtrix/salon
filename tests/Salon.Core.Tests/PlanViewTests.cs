@@ -551,6 +551,20 @@ public class PlanViewTests
     }
 
     [Theory]
+    [InlineData("", null)]
+    [InlineData("Icon: 🧭\n", "🧭")]
+    [InlineData("```\nIcon: 🧭\n```\n", null)]
+    public void A_plan_node_carries_the_icon_of_its_document(string line, string? icon)
+    {
+        var text = $"# Reports\n\nTerritory: src/**\n{line}\n- [ ] [[a]] {{gate}} Land.\n";
+
+        var plan = PlanView.OfUnapproved(Read(text), [Read(text)], PlanView.TitleOf(text), [], uncommitted: false);
+        var node = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", plan)]).Find(WorldView.PlanNodeId("demo", plan.Address))!;
+
+        Assert.Equal(icon, node.Icon);
+    }
+
+    [Theory]
     [InlineData("TST-PL-1: Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 - Loose faults", "Loose faults")]
     [InlineData("TST-PL-1 -- Loose faults", "Loose faults")]

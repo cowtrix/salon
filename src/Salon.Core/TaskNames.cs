@@ -91,7 +91,7 @@ public static class TaskNames
     // One thing as a person sees it: a pictograph, with at most what joins or colours pictographs after it; or
     // a keycap; or an arrow or mark of punctuation shown as an emoji. A letter, a digit, a word, a sign of
     // plain text, a line of a box or a blank is not an icon.
-    private static bool IsOneEmoji(string icon)
+    public static bool IsOneEmoji(string icon)
     {
         if (icon.Length is 0 or > 16 || new StringInfo(icon).LengthInTextElements != 1)
         {

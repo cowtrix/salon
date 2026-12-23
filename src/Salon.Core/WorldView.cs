@@ -400,6 +400,7 @@ public sealed class WorldView
                 Address = plan.Address.ToString(),
                 Label = plan.Title.Length > 0 ? $"{plan.Address} {plan.Title}" : plan.Address.ToString(),
                 Heading = plan.Heading.Length > 0 && plan.Heading != plan.Title ? plan.Heading : null,
+                Icon = plan.Icon,
                 State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.

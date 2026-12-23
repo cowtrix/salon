@@ -10,6 +10,7 @@ A plan is a document that salon reads and runs, with one task for each step. The
 
 - A line of its own, outside any step, such as `Territory: src/**, tests/**`. The line gives the paths that the plan's tasks may write.
 - Where the title lists several features, also a line of its own, outside any step, such as `Display title: Report clearing`. Give the change in a few words. The page and lists show the line in place of the title, and the plan's details keep the title. Otherwise leave the line out.
+- Also a line of its own, outside any step, such as `Icon: 🧭`: one emoji that stands for the plan. The page and lists show it before the plan's title, so that a person finds the plan at a glance. Choose one that no other plan of the repository uses.
 - "What is there already": the code that the plan builds on, by file and type, as the code is now. Read the code before you say what the code does. Say nothing about the code that the code does not show.
 - "Decided": only what the person said or what the request says. Quote each statement with the date.
 - "The author's choices": what you chose where the person would not mind which way. Give with each choice the facts that the choice rests on.

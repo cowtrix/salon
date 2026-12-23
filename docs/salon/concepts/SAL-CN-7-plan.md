@@ -31,8 +31,11 @@ Approving the plan as committed is the grant, and the approval prints the territ
 A line `Display title: Report clearing`, also outside any step, is optional. The page shows it
 where the plan is listed or selected, and keeps the heading in the plan's details. Where the
 line is absent or blank, the heading is shown. The plan's summary commit keeps the heading.
-Addresses do not change with it. A second such line is refused. An
-approved change of territory is written into that line. An approved plan has a branch,
+Addresses do not change with it. A second such line is refused.
+A line `Icon: 🧭`, also outside any step, is optional. It is one emoji, which the planner chooses,
+and the page shows it before the plan's title wherever that is shown. A second `Icon:` line, or
+one that is not a single emoji, is a plan problem. A plan with no icon is shown as before. An
+approved change of territory is written into the `Territory:` line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
 A step's text may run over indented lines, which are joined. A `Why:`, `Does:` or `Read:` item
