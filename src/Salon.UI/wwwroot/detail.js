@@ -5,6 +5,7 @@ const places = new Map();
 let owner = null;
 let at = '';
 let returning = false;
+let settling = false;
 let stepped = false;
 let chatWasOpen = false;
 
@@ -43,7 +44,14 @@ function settle(key, back) {
     const was = place(key);
     if (key) {
         const detail = within.querySelector('.column-detail');
-        detail.scrollTop = back ? was.top ?? 0 : 0;
+        const top = back ? was.top ?? 0 : 0;
+        if (detail.scrollTop !== top) {
+            // The browser sends the event of this scroll in the next frame, whatever is selected by then.
+            settling = true;
+            requestAnimationFrame(() => settling = false);
+        }
+
+        detail.scrollTop = top;
         // A selection made to talk to it has put the focus in the chat, where it stays.
         if (!document.activeElement?.closest('.bar-wrap')) {
             ((back && find(within, was.focus)) || within.querySelector(':scope > .back'))?.focus({ preventScroll: true });
@@ -118,7 +126,7 @@ function listen() {
         }
     }, true);
     document.addEventListener('scroll', event => {
-        if (at && event.target.classList?.contains('column-detail')) {
+        if (at && !settling && event.target.classList?.contains('column-detail')) {
             place(at).top = event.target.scrollTop;
         }
     }, true);
