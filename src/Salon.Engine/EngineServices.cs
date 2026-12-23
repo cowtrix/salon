@@ -44,6 +44,7 @@ public static class EngineServices
         .AddSingleton<ConversationHostFactory>()
         .AddSingleton<RunningTasksFactory>()
         .AddSingleton<RetryWaitsFactory>()
+        .AddSingleton<ProposalWaitsFactory>()
         .AddSingleton<LimitResetsFactory>()
         .AddSingleton<StalledTasksFactory>()
         .AddSingleton<OwnerNewsFactory>()

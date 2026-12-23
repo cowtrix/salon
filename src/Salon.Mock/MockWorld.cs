@@ -1005,6 +1005,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         };
     });
 
+    /// <summary>Only a plan not approved is declined here; any other is refused as by a server that makes no moves.</summary>
+    public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Do(() =>
+    {
+        var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
+        if (at < 0 || _plans[at].Plan is not { Unapproved: true })
+        {
+            return CannotDo();
+        }
+
+        _plans.RemoveAt(at);
+        return new CommandOutcome(true, $"{plan} declined. Its document is moved to docs/salon/plans/declined/.");
+    });
+
     public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Do(() =>
     {
         var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
@@ -1222,8 +1235,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         Raise(conversationId, new OtherWidget(tool, from, Now, arguments));
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
-    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null) =>
-        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address));
+    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null) =>
+        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address, Waits: waits, HeldWhy: heldWhy));
 
     /// <summary>The sources an agent cites for the question or choices <paramref name="itemId"/>.</summary>
     internal void Sources(string conversationId, string itemId, params string[] sources) =>

@@ -448,6 +448,28 @@ public class PlanCheckTests
         Assert.Equal(new Address("SAL", "PL", 1), problem.Plan);
     }
 
+    [Fact]
+    public void A_step_that_comes_after_a_declined_plan_is_refused_as_such_unless_it_is_ticked()
+    {
+        var declined = Plan(Other, 2) with { Declined = true };
+
+        var refused = Assert.Single(Plans.CheckTogether([Plan("- [ ] [[a]] One.\n- [ ] [[b]] {after SAL-PL-2; gate} Land."), declined]).Problems);
+        var ticked = Plans.CheckTogether([Plan("- [ ] [[a]] One.\n- [x] [[b]] {after SAL-PL-2; gate} Land."), declined]);
+
+        Assert.Equal((PlanProblemCode.DeclinedPlan, "b", "Step b on line 2 comes after SAL-PL-2, which was declined."), (refused.Code, refused.Letter, refused.Message));
+        Assert.Empty(ticked.Problems);
+    }
+
+    [Fact]
+    public void An_approved_plan_that_waits_on_a_plan_with_no_document_is_still_refused_as_unknown()
+    {
+        var approved = Plan("- [ ] [[a]] {after SAL-PL-9} One.\n- [ ] [[b]] {gate} Land.") with { Approved = true };
+
+        var problem = Assert.Single(Plans.CheckTogether([approved]).Problems);
+
+        Assert.Equal(PlanProblemCode.UnknownPlan, problem.Code);
+    }
+
     [Theory]
     [InlineData("SAL-PL-2d", 2, "d")]
     [InlineData("SAL-PL-3", 3, null)]

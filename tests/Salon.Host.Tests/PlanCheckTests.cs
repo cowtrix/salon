@@ -1,4 +1,6 @@
 using Salon.Cli;
+using Salon.Core;
+using Salon.Engine;
 using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
@@ -31,6 +33,39 @@ public sealed class PlanCheckTests : IDisposable
         Assert.Equal(Program.Ok, code);
         Assert.Contains("2 plans read, nothing refused.", said);
         Assert.Contains("SAL-PL-1 and SAL-PL-2: 1 of their steps", said);
+    }
+
+    [Fact]
+    public async Task A_plan_declined_before_approval_gets_no_budget_or_approval_lines()
+    {
+        Plan("declined/SAL-PL-1-first.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        Plan("SAL-PL-2-second.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+
+        var (_, said) = await Salon("plan", "check");
+
+        Assert.Contains("SAL-PL-2 names no territory", said);
+        Assert.DoesNotContain("SAL-PL-1 names no territory", said);
+        Assert.DoesNotContain("SAL-PL-1, budget worked out", said);
+    }
+
+    [Fact]
+    public async Task Declining_a_plan_not_approved_prints_its_new_path_the_commit_of_the_move_and_the_tasks_ended()
+    {
+        Plan("SAL-PL-1-first.md", "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repository.Commit("A plan");
+        var writing = Path.Combine(_repository.TasksDirectory, "writing");
+        Directory.CreateDirectory(writing);
+        File.WriteAllText(Path.Combine(writing, "workflow.json"), "{}");
+        new EventStore(Path.Combine(writing, "events.jsonl")).Append(
+            new TaskStarted { TaskId = "writing", WorkflowId = "plan", BaseCommit = "c", TaskBranch = "salon/writing", WritesPlan = "SAL-PL-1", Seq = 1 });
+
+        var (code, said) = await Salon("plan", "decline", "SAL-PL-1", "--reason", "not wanted");
+
+        Assert.Equal(Program.SetupFailed, code);
+        Assert.Contains("SAL-PL-1 declined. Its document is moved to docs/salon/plans/declined/SAL-PL-1-first.md.", said);
+        Assert.Matches("The move is committed at [0-9a-f]{12}\\.", said);
+        Assert.Contains("No task ended.", said);
+        Assert.Contains("Not ended: writing.", said);
     }
 
     [Fact]

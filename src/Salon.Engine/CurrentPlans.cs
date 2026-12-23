@@ -111,5 +111,5 @@ public static class CurrentPlans
     }
 
     private static CurrentPlan Of(string path, Address plan, string text, PlanState? state) =>
-        new(path, text, Plans.Read(plan, text) with { Approved = state is not null, Finished = PlanFiles.IsFinished(path) }, state);
+        new(path, text, Plans.Read(plan, text) with { Approved = state is not null, Finished = PlanFiles.IsFinished(path), Declined = PlanFiles.IsDeclined(path) }, state);
 }

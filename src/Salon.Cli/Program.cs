@@ -127,6 +127,7 @@ public sealed class Program
         plan address gives a plan's document in docs/salon/plans/ that has none the next plan address, and renames it
         SAL-PL-1-<name>.md; it refuses one plan check would refuse.
         plan finish moves the documents of plans with no step left to docs/salon/plans/done/, and commits the move.
+        plan decline ends an approved plan and its tasks, or declines one not approved: its document moves to docs/salon/plans/declined/ in one commit and its tasks end.
         plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
