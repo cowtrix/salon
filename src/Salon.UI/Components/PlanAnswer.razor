@@ -42,8 +42,8 @@
 
         @foreach (var detail in result.Details)
         {
-            <details class="about" @key="detail">
-                <summary>@detail.Title</summary>
+            <details class="about" @key="detail" open="@(detail.Lines.Count <= 5)">
+                <summary>@detail.Title <span class="count">@detail.Lines.Count</span></summary>
                 <ul>
                     @foreach (var line in detail.Lines)
                     {

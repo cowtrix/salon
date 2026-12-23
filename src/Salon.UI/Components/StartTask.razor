@@ -39,7 +39,7 @@
                 </div>
             }
             <details class="options">
-                <summary>Options</summary>
+                <summary>@OptionsSummary</summary>
                 <div class="start-row">
                     <label for="start-workflow">Workflow</label>
                     <select id="start-workflow" @bind="_workflow">
@@ -153,6 +153,26 @@
     private string Chosen => Repositories.Any(r => r.Key == _repository) ? _repository! : Repositories.FirstOrDefault()?.Key ?? "";
 
     private IReadOnlyList<string> Workflows => Chosen.Length == 0 ? [] : Commands.Workflows(Chosen);
+
+    /// <summary>The first workflow of the list is the default; the summary names another, and a budget where one is given.</summary>
+    private string OptionsSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (_workflow is { Length: > 0 } && Workflows.Contains(_workflow) && _workflow != Workflows[0])
+            {
+                parts.Add(_workflow);
+            }
+
+            if (_budget is { } budget)
+            {
+                parts.Add($"{Format.Tokens(budget)} tokens");
+            }
+
+            return parts.Count == 0 ? "Options" : $"Options: {string.Join(", ", parts)}";
+        }
+    }
 
     private ITaskCommands? _heard;
 

@@ -7,7 +7,7 @@
     var sent = _busy || Move is { AsSent: true };
     var answer = ask.Replies.LastOrDefault(r => r.Mine);
     <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}")"
-                 Label="@($"Question from {ask.From}: {ask.Question}")"
+                 Label="@($"Question from {ask.From}: {ask.Question}")" Headline="@ask.Question"
                  BadgeText="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")"
                  Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : null)">
         <Actions>

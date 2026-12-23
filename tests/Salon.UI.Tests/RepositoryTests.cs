@@ -390,7 +390,7 @@ public class RepositoryPageTests : BunitContext
     public void New_task_starts_the_task_in_this_repository_without_asking_which()
     {
         WithCommands();
-        var page = Open();
+        var page = OpenSelected();
 
         page.Find("button.new-task").Click();
 

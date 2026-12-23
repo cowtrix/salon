@@ -770,8 +770,7 @@ button.link:hover { text-decoration: underline; }
 .test-method { font-weight: 600; margin-right: 0.4rem; }
 .test-name code { white-space: pre-wrap; }
 .test-class { font-size: 0.85rem; }
-.test-exact summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; width: fit-content; }
-.test-exact textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--text); display: block; field-sizing: content; font-family: var(--mono); font-size: 0.82rem; max-width: 100%; overflow-wrap: anywhere; padding: 0.3rem 0.5rem; resize: none; width: 100%; }
+.test-name code.test-exact { color: var(--muted); display: block; font-size: 0.8rem; user-select: all; }
 /* Beside four short columns the name keeps enough width to be read. */
 @media (min-width: 641px) { .usage-passed .test-name { min-width: 18rem; } }
 .usage tfoot th, .usage tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
@@ -935,13 +934,18 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
     .column .column-head { padding-right: 0; }
 }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
-.column .waiting-list, .column .desk-plans { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
-.column .waiting-list li, .column .desk-plans li { align-items: center; display: flex; gap: 0.6rem; }
+.column .waiting-list, .column .desk-plans, .column .desk-tasks { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.column .waiting-list li, .column .desk-plans li, .column .desk-tasks li { align-items: center; display: flex; gap: 0.6rem; }
 .column .desk-plans li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
 .column .desk-plans button { overflow-wrap: anywhere; text-align: left; }
-.column .fold-head { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
-.column .fold-head::before { content: "▸"; display: inline-block; width: 1rem; }
-.column .fold-head[aria-expanded="true"]::before { content: "▾"; }
+.column .desk-plans .address { flex: none; }
+.column .desk-tasks { margin-bottom: 0.6rem; }
+.column .desk-tasks li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
+.column .desk-tasks button { overflow-wrap: anywhere; text-align: left; }
+.column .desk-tasks .current-step { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.column details.more-tasks { margin: 0 0 1rem; }
+.column details.more-tasks > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
+.column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
 .column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
 .column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
@@ -963,7 +967,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 
 /* A name may read right to left; it does not reorder what is drawn beside it. */
 .column-head h2, .task-head h1, .what, .column-crumbs li, .waiting-list li, .desk-plans li, .bar-list button, .mark .label, .bar-to b, .column .talk .message, .column .toolbar .message, .column .facts dd { unicode-bidi: isolate; }
-code.address { background: var(--soft); border-radius: 5px; color: var(--muted); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
+code.address { background: var(--soft); border-radius: 4px; color: var(--muted); font-family: var(--mono); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
 .column .task-head h1 { display: none; }
 .column .task-head .badge { display: none; }
 .column .panel { margin-top: 1rem; }
@@ -1015,6 +1019,8 @@ code.address { background: var(--soft); border-radius: 5px; color: var(--muted);
 .column .commit-about > span { unicode-bidi: isolate; }
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
+button.as-link code.address { color: var(--accent); }
+button.as-link:hover code.address, button.as-link:focus-visible code.address { text-decoration: underline; }
 .conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }
 .conversation .said > li { background: var(--soft); border-radius: 10px; max-width: 92%; padding: 0.4rem 0.7rem; }
 .conversation .said > li.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
@@ -1088,7 +1094,7 @@ button.as-link { background: none; border: 0; color: var(--accent); cursor: poin
 .widget.pending .from { font-size: 0.8rem; }
 .widget.pending .state { align-items: center; display: inline-flex; flex: 1 1 auto; gap: 0.4rem; min-width: 0; }
 .widget.pending .state-line { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget.pending .fold > summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; }
+.widget.pending .fold > summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .widget.pending .fold[open] > summary { margin-bottom: 0.4rem; }
 .widget.pending .fold { display: flex; flex-direction: column; }
 .widget > header .withdraw { font-size: 0.8rem; margin-left: auto; padding: 0.05rem 0.6rem; }
