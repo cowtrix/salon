@@ -218,6 +218,8 @@ public sealed record DraftClaimed : TaskEvent
 
     /// <summary>The words being sent, so that a send cut off after the target took them is recorded with them.</summary>
     public string Text { get; init; } = "";
+
+    /// <summary>The claimer's process; zero marks a claim its claimer gave up while the act's process runs, which no process holds.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
 

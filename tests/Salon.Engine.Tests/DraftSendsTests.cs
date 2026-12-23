@@ -179,6 +179,128 @@ public sealed class DraftSendsTests : IDisposable
         Assert.Equal(int.MaxValue, Held("TST-DR-1").Claim!.Process);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_send_that_fails_or_throws_while_the_process_of_its_act_runs_leaves_the_claim_with_no_claimer_and_refuses_a_second_send(bool throws)
+    {
+        Draft("TST-DR-1");
+        var sends = Sends();
+
+        Task<(bool, string)> Act(DraftMade made, DraftActs.Send send, string text)
+        {
+            Assert.True(sends.Child("TST-DR-1", Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
+            return throws ? throw new InvalidOperationException("timed out") : Task.FromResult((false, "Timed out."));
+        }
+
+        if (throws)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sends.SendAsync("TST-DR-1", "Words.", Act, _ => false));
+        }
+        else
+        {
+            Assert.False((await sends.SendAsync("TST-DR-1", "Words.", Act, _ => false)).Done);
+        }
+
+        var claim = Held("TST-DR-1").Claim!;
+        Assert.Equal(0, claim.Process);
+        Assert.Equal(Environment.ProcessId, claim.ChildProcess);
+        Assert.Equal("Words.", claim.Text);
+
+        var called = false;
+        var second = await sends.SendAsync("TST-DR-1", "Words.", (_, _, _) =>
+        {
+            called = true;
+            return Task.FromResult((true, ""));
+        }, _ => false);
+
+        Assert.False(second.Done);
+        Assert.Equal("That draft is being sent.", second.Message);
+        Assert.False(called);
+    }
+
+    // Starts a process to end: no first-tier test may stand for a process that runs and then ends.
+    [Trait("Tier", "process")]
+    [Fact]
+    public async Task A_claim_given_up_while_its_act_ran_is_settled_by_the_next_send_once_the_process_of_the_act_ends_though_the_server_runs_on()
+    {
+        Draft("TST-DR-1");
+        var info = OperatingSystem.IsWindows()
+            ? new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 60 127.0.0.1 > nul")
+            : new System.Diagnostics.ProcessStartInfo("sh", ["-c", "sleep 60; true"]);
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        using var child = System.Diagnostics.Process.Start(info)!;
+        var sends = Sends();
+        try
+        {
+            await sends.SendAsync("TST-DR-1", "Words.", (_, _, _) =>
+            {
+                Assert.True(sends.Child("TST-DR-1", child.Id, ProcessIdentity.StartOf(child.Id)));
+                return Task.FromResult((false, "Timed out."));
+            }, _ => false);
+            Assert.Equal(0, Held("TST-DR-1").Claim!.Process);
+
+            var calls = 0;
+            Task<(bool, string)> Act(DraftMade made, DraftActs.Send send, string text)
+            {
+                calls++;
+                return Task.FromResult((true, ""));
+            }
+
+            Assert.False((await sends.SendAsync("TST-DR-1", "Words.", Act, _ => false)).Done);
+            Assert.Equal(0, calls);
+
+            child.Kill(entireProcessTree: true);
+            await child.WaitForExitAsync();
+
+            Assert.True((await sends.SendAsync("TST-DR-1", "Words.", Act, _ => false)).Done);
+            Assert.Equal(1, calls);
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_send_that_fails_is_released_where_the_process_of_its_act_has_ended_or_none_was_recorded()
+    {
+        Draft("TST-DR-1");
+        Draft("TST-DR-2", target: "TST-TK-2");
+        var sends = Sends();
+
+        await sends.SendAsync("TST-DR-1", "Words.", (_, _, _) =>
+        {
+            sends.Child("TST-DR-1", int.MaxValue, null);
+            return Task.FromResult((false, "No."));
+        }, _ => false);
+        await sends.SendAsync("TST-DR-2", "Words.", (_, _, _) => Task.FromResult((false, "No.")), _ => false);
+
+        Assert.True(Held("TST-DR-1").Sendable);
+        Assert.True(Held("TST-DR-2").Sendable);
+    }
+
+    [Fact]
+    public void A_claim_is_replaced_by_the_claimer_giving_it_up_for_the_same_act_process_and_not_by_another_live_claimer()
+    {
+        Draft("TST-DR-1");
+        var started = ProcessIdentity.StartOf(Environment.ProcessId);
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = Environment.ProcessId, ProcessStarted = started, ChildProcess = 4001, ChildStarted = null });
+
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = "Other.", Process = 4242, ProcessStarted = null });
+        Assert.Equal(Environment.ProcessId, Held("TST-DR-1").Claim!.Process);
+
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = 0, ChildProcess = 4002, ChildStarted = null });
+        Assert.Equal(Environment.ProcessId, Held("TST-DR-1").Claim!.Process);
+
+        _host.Record(_desk, new DraftClaimed { Id = "TST-DR-1", Holder = "here", Text = Several, Process = 0, ChildProcess = 4001, ChildStarted = null });
+        Assert.Equal(0, Held("TST-DR-1").Claim!.Process);
+    }
+
     [Fact]
     public async Task A_dismissed_draft_cannot_be_sent_or_dismissed_again()
     {

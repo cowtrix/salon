@@ -31,7 +31,7 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
             return (false, $"There is no draft {Desk.Brief(id)}.");
         }
 
-        if (draft.Claim is { } stale && !ProcessIdentity.IsAlive(stale.Process, stale.ProcessStarted))
+        if (draft.Claim is { } stale && !(stale.Process > 0 && ProcessIdentity.IsAlive(stale.Process, stale.ProcessStarted)))
         {
             Settle(draft, stale, targetHolds);
         }
@@ -120,20 +120,55 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
 
     /// <summary>
     /// Names the process started for the act on this process's claim, so that a later send leaves the claim while that process runs.
-    /// False where the claim is not this process's, or is gone.
+    /// False where the claim is not this process's, or is gone, or the log cannot be read or written: the act's process runs
+    /// on, so a failure here must not fail the send.
     /// </summary>
     public bool Child(string id, int childProcess, DateTimeOffset? childStarted)
     {
-        if (Find(id)?.Claim is not { } claim)
+        try
+        {
+            if (Find(id)?.Claim is not { } claim)
+            {
+                return false;
+            }
+
+            return host.RecordIf(desk, s => Of(s, id)?.Claim is { } c && c.Process == process && c.ProcessStarted == started,
+                new DraftClaimed { Id = id, Holder = claim.Holder, Text = claim.Text, Process = process, ProcessStarted = started, ChildProcess = childProcess, ChildStarted = childStarted });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SalonSetupException or System.Text.Json.JsonException)
         {
             return false;
         }
-
-        return host.RecordIf(desk, s => Of(s, id)?.Claim is { } c && c.Process == process && c.ProcessStarted == started,
-            new DraftClaimed { Id = id, Holder = claim.Holder, Text = claim.Text, Process = process, ProcessStarted = started, ChildProcess = childProcess, ChildStarted = childStarted });
     }
 
-    private void Release(string id) => host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process, new DraftReleased { Id = id });
+    /// <summary>
+    /// Gives up this process's claim after a send that did not finish. Where the act's process still runs it may yet write the id,
+    /// so the claim stays for the next send to settle, with this process's share given up (<c>Process</c> 0): this process may be a
+    /// server that runs on. It repeats until the claim is released, kept for the act's process, or no longer this process's.
+    /// </summary>
+    private void Release(string id)
+    {
+        static bool Lives(DraftClaimed claim) => claim.ChildProcess is { } child && ProcessIdentity.IsAlive(child, claim.ChildStarted);
+
+        while (true)
+        {
+            if (host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process && !Lives(claim), new DraftReleased { Id = id }))
+            {
+                return;
+            }
+
+            if (Find(id)?.Claim is not { } kept || kept.Process != process || !Lives(kept))
+            {
+                return;
+            }
+
+            if (host.RecordIf(desk, s => Of(s, id)?.Claim == kept,
+                new DraftClaimed { Id = id, Holder = kept.Holder, Text = kept.Text, Process = 0, ProcessStarted = null, ChildProcess = kept.ChildProcess, ChildStarted = kept.ChildStarted }))
+            {
+                return;
+            }
+        }
+    }
 
     private void Sent(string id, string text) =>
         host.RecordIf(desk, s => Of(s, id)?.Claim is { } claim && claim.Process == process, new DraftSent { Id = id, Text = text }, (ConversationState.Salon, $"The person sent draft {id}. These are the words sent:\n{text}"));

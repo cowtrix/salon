@@ -190,8 +190,12 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
   the send goes ahead, unless the process started for the act still runs, since that process may yet
   write the id. Send back, retry and a landing's send back run the act in such a process, and once
   it is started a second `DraftClaimed` replaces the claim with that process, and its start time,
-  added; it replaces only a claim of the same process, and not one of a draft that has ended. There
-  is no time limit on a live process's claim. An older build reads such a claim as its claimer's alone.
+  added; it replaces only a claim of the same process, or one whose act's process it repeats with
+  `Process` 0, and not one of a draft that has ended. There
+  is no time limit on a live process's claim. A send that fails, throws or times out while the act's
+  process still runs leaves the claim with no claimer (`Process` 0), and the next send settles it
+  once that process ends, though the server runs on. A failure to record the act's process does not
+  fail the send. An older build reads such a claim as its claimer's alone.
   A message is written to the room's log by the claimer itself, so it names no process.
 - Dismiss records the draft as dismissed, and tells the Desk at its next turn without waking it. It
   is refused for a draft that has ended.
