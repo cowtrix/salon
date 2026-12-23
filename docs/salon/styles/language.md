@@ -29,7 +29,7 @@ role of tooltips."
      step's name.
 1. **State and controls first; explanation when asked.** A view carries no sentence that
    says what a thing is or how salon works. That goes behind a hint (`data-tip`), a
-   disclosure, or the documentation. (The person, 2026-11-26: a paragraph saying what a
+   disclosure (one that passes visual.md rule 17), or the documentation. (The person, 2026-11-26: a paragraph saying what a
    Desk is "goes against our philosophy of progressive disclosure".)
    - Right: what a Desk is, as a hint on an icon beside its name.
    - Wrong: "No summary yet. It is written when the task reaches its final gate, or ends
@@ -88,6 +88,17 @@ the toolbar.
     states, placeholders, legend entries and command help are fragments. (holds, except
     hints: 12 with a stop, 26 without)
 15. **A hint is a fragment unless it needs two sentences.**
+    - **A hint opens with a fact and names its subject.** It never says "it" and never
+      says what something does not do.
+      - Wrong: "The repository's agent. It proposes tasks and starts none without
+        approval."
+    - **The hint of a long-standing agent gives its powers and its responsibility.** A
+      Desk, a Specialist or a plan owner. The person, 2026-12-23: "Powers and
+      responsibility - that is how we should summarize the long-standing agents, i.e.
+      Desks, Specialists, and Plan Owners."
+      - Right: "Powers: reads the repository, proposes tasks, puts choices to you.
+        Responsibility: repository-level orchestration, project management, holistic
+        design."
 16. **Empty states are "No <things> yet."** or "Nothing <done> yet.", and say nothing
     more. (holds mostly)
 17. **A refusal says what cannot be done and, if there is a way, the way**, in one or two
