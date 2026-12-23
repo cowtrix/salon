@@ -735,7 +735,28 @@ public class DeskMachineCommandsTests
         var (world, id) = await WithOpenProposal();
         using var _ = world;
         var log = Path.Combine(world.Folder, ConversationHost.LogFile);
-        File.SetAttributes(log, FileAttributes.ReadOnly);
+        using var stop = new CancellationTokenSource();
+        var closed = Task.Factory.StartNew(() =>
+        {
+            // Spins for the claim to reach the log, which comes before the task starts, and makes the log read-only before the decision is written.
+            while (!stop.IsCancellationRequested)
+            {
+                try
+                {
+                    using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (new StreamReader(stream).ReadToEnd().Contains("proposalClaimed", StringComparison.Ordinal))
+                    {
+                        File.SetAttributes(log, FileAttributes.ReadOnly);
+                        return true;
+                    }
+                }
+                catch (IOException)
+                {
+                }
+            }
+
+            return false;
+        }, TaskCreationOptions.LongRunning);
         CommandOutcome outcome;
         try
         {
@@ -743,10 +764,13 @@ public class DeskMachineCommandsTests
         }
         finally
         {
+            stop.Cancel();
+            await closed;
             File.SetAttributes(log, FileAttributes.Normal);
         }
 
-        Assert.True(outcome.Done);
+        Assert.True(await closed, "the log was not made read-only in time to arrange the failure");
+        Assert.True(outcome.Done, outcome.Message);
         Assert.Contains("still shows as waiting", outcome.Message);
         Assert.Contains($"Task {outcome.TaskId} was started", outcome.Message);
         Assert.DoesNotContain("could not be told", outcome.Message);
@@ -908,13 +932,15 @@ public class DeskMachineCommandsTests
         using var _ = world;
         var host = new ConversationHost(provider: null, TimeProvider.System);
         host.Record(world.Settings, new TaskProposed { Id = "P2", Name = "Ghost", Description = "d", Workflow = "no-such-workflow" });
-        var before = world.Log.Count;
+        var before = world.Log.Count(e => e is not ProposalClaimed);
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P2", "approve", null);
 
         Assert.Equal((false, "'no-such-workflow' is not a workflow of this repository."), (outcome.Done, outcome.Message));
-        Assert.True(world.State.Proposals.Single(p => p.Asked.Id == "P2").Open);
-        Assert.Equal(before, world.Log.Count);
+        var ghost = world.State.Proposals.Single(p => p.Asked.Id == "P2");
+        Assert.True(ghost.Open);
+        Assert.False(ghost.Claimed);
+        Assert.Equal(before, world.Log.Count(e => e is not ProposalClaimed));
         Assert.True(world.State.Proposals.Single(p => p.Asked.Id == id).Open);
     }
 

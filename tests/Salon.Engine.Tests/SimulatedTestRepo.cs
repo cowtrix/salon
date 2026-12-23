@@ -64,7 +64,7 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     /// <summary>
     /// The git-based default configuration with a build check that needs no git on the machine (<c>echo ok</c> in place
-    /// of <c>git --version</c>).
+    /// of <c>git --version</c>), and with the provider named.
     /// </summary>
     public static SalonConfig DefaultConfig { get; } = new()
     {
