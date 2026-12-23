@@ -1,7 +1,7 @@
 # Working on salon's code
 
 Salon is an agent orchestrator in .NET, with a Blazor page served by a local `salon`
-server. It reaches Claude Code only through a provider adapter.
+server. It reaches a model only through a provider adapter.
 
 ## Where things are
 
@@ -14,7 +14,7 @@ src/Salon.Host/          the server: reads repositories' folders, makes the page
 src/Salon.UI/            the page: World/ (interaction), Plane/ (the plane skin), Components/
 src/Salon.Cli/           the `salon` command
 src/Salon.Launcher/      the `salon` on the path, which starts the installed version in use
-src/Salon.Providers.*    the provider abstraction and adapters: ClaudeCode, and Fake for tests
+src/Salon.Providers.*    the provider abstraction and adapters: ClaudeCode, Codex, and Fake for tests
 src/Salon.SourceControl.*    the source control abstraction: Git, and Simulated for tests
 src/Salon.Tools.Mcp/     the tools salon offers its agents
 src/Salon.Mock/          made-up worlds for the page
@@ -142,8 +142,11 @@ Each says the test that holds it. One held by no test is held by these words alo
 - `Salon.Core` does no I/O: no files, processes, network or clock reads. Reading a resource
   built into the assembly is not I/O. `ArchitectureTests` in `tests/Salon.Core.Tests/`,
   with `ForbiddenApiScanner`.
-- `Salon.Core` and `Salon.Engine` reference nothing specific to any provider. Claude Code is
-  reached only through `Salon.Providers.Abstractions`. `ConversationArchitectureTests`.
+- No project of `src` but a provider's own adapter names that provider, apart from the
+  registrations and project references of `Salon.Cli`. The fake provider, which tests and the
+  made-up page use, may be named outside its adapter, but never in `Salon.Core` or
+  `Salon.Engine`. Those two reach a provider only through `Salon.Providers.Abstractions`.
+  `ConversationArchitectureTests`.
 - `Salon.Core` and `Salon.Engine` reference nothing specific to any source control. The engine
   reaches it only through `Salon.SourceControl.Abstractions`; the programs, not the engine,
   reference `Salon.SourceControl.Git`. `DriverSourceControlSourceTests` in
