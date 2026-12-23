@@ -6,7 +6,7 @@ Request (2026-12-23): "Let's do it", of a proposal to mend what the reviews of S
 
 Display title: Waiting proposals start once, buttons shown
 
-Territory: src/Salon.Core/Desk.cs, src/Salon.Engine/ForkAnswers.cs, src/Salon.Engine/DraftSends.cs, src/Salon.Cli/TaskLauncher.cs, src/Salon.Cli/MachineCommands.cs, src/Salon.UI/World/**, src/Salon.UI/wwwroot/**, src/Salon.Mock/**, tests/**, docs/salon/manual/server.md, docs/salon/manual/page.md, docs/salon/styles/layout.md, docs/salon/plans/SAL-PL-68-a-waiting-proposal-starts-one-task.md
+Territory: src/Salon.Core/Desk.cs, src/Salon.Core/Conversation.cs, src/Salon.Engine/ForkAnswers.cs, src/Salon.Engine/DraftSends.cs, src/Salon.Cli/TaskLauncher.cs, src/Salon.Cli/MachineCommands.cs, src/Salon.UI/World/**, src/Salon.UI/wwwroot/**, src/Salon.Mock/**, tests/**, docs/salon/manual/server.md, docs/salon/manual/page.md, docs/salon/styles/layout.md, docs/salon/plans/SAL-PL-68-a-waiting-proposal-starts-one-task.md
 
 ## What was checked against `main`
 
