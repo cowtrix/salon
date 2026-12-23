@@ -143,6 +143,21 @@ public class SummaryTests
     }
 
     [Fact]
+    public async Task A_steps_log_keeps_each_version_its_provider_reported_in_order_and_none_where_it_reports_none()
+    {
+        using var repo = new SimulatedTestRepo();
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { ProviderVersions = ["2.1.353", "2.1.354"] })));
+        var silent = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
+
+        var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+        var none = await silent.StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        Assert.Equal(["2.1.353", "2.1.354"], repo.Events(result.TaskId).OfType<ProviderVersionReported>().Select(v => v.Version));
+        Assert.Empty(repo.Events(none.TaskId).OfType<ProviderVersionReported>());
+        Assert.Equal(TaskOutcome.AwaitingGate, none.Outcome);
+    }
+
+    [Fact]
     public async Task A_tasks_summary_is_weighted_as_the_main_checkouts_salon_json_says_when_it_is_written()
     {
         using var repo = new SimulatedTestRepo();

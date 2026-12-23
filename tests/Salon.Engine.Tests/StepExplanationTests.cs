@@ -111,7 +111,7 @@ public sealed class StepExplanationTests : IDisposable
     [Fact]
     public async Task A_model_a_provider_reported_is_kept_apart_from_the_one_asked_for_and_an_older_log_has_neither()
     {
-        var script = new FakeScript { Steps = { ["write"] = [Writes("docs/salon/manual/x.md", "x") with { Models = ["model-z"] }] } };
+        var script = new FakeScript { Steps = { ["write"] = [Writes("docs/salon/manual/x.md", "x") with { Models = ["model-z"], ProviderVersions = ["2.1.356"] }] } };
         await Start("docs", "reported", script);
         var old = new SavedTask(
             "old",
@@ -123,7 +123,8 @@ public sealed class StepExplanationTests : IDisposable
         var older = StepExplanation.Of(old, StepSelection.Select(old, "write", null, out _)!, [], Unread, NoTools, withRole: true);
 
         Assert.Equal(("model-b", "model-z"), (Value(reported, Fact.RequestedModel), Value(reported, Fact.ReportedModel)));
-        Fact[] gaps = [Fact.Library, Fact.Role, Fact.RoleMark, Fact.TextsMark, Fact.BuildVersion, Fact.RequestedModel, Fact.ReportedModel];
+        Assert.Equal("2.1.356", Value(reported, Fact.ProviderVersion));
+        Fact[] gaps = [Fact.Library, Fact.Role, Fact.RoleMark, Fact.TextsMark, Fact.BuildVersion, Fact.RequestedModel, Fact.ReportedModel, Fact.ProviderVersion];
         Assert.Equal(gaps, Gaps(older, gaps));
         Assert.DoesNotContain(older.Recorded, f => gaps.Contains(f.Fact));
         Assert.Null(older.Role);

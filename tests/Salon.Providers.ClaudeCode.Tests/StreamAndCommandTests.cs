@@ -50,8 +50,23 @@ public class StreamTests
                 new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110, SessionTokens: 36377),
                 new AgentFinished("done", Succeeded: true),
             ],
-            events.Where(e => e is not AgentModels));
+            events.Where(e => e is not (AgentModels or AgentProviderVersion)));
         Assert.Equal(["claude-haiku-5-5"], Assert.Single(events.OfType<AgentModels>()).Models);
+    }
+
+    [Fact]
+    public void A_recorded_session_reports_the_version_of_the_program_that_ran_it()
+    {
+        Assert.Equal(new AgentProviderVersion("2.1.331"), Assert.Single(Replay("edit.jsonl", Requests.Author()).OfType<AgentProviderVersion>()));
+    }
+
+    [Fact]
+    public void A_session_whose_start_gives_no_version_reports_none()
+    {
+        var stream = new ClaudeStream(Requests.Author(), TimeProvider.System);
+
+        Assert.Empty(stream.Read("""{"type":"system","subtype":"init","model":"model-b"}"""));
+        Assert.Empty(stream.Finish(new ProcessEnd(0)).OfType<AgentProviderVersion>());
     }
 
     [Theory]
