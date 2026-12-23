@@ -1013,6 +1013,8 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .commit-about > span { unicode-bidi: isolate; }
 .column-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 button.as-link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
+button.as-link code.address { color: var(--accent); }
+button.as-link:hover code.address, button.as-link:focus-visible code.address { text-decoration: underline; }
 .conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }
 .conversation .said > li { background: var(--soft); border-radius: 10px; max-width: 92%; padding: 0.4rem 0.7rem; }
 .conversation .said > li.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
