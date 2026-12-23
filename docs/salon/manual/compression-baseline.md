@@ -42,6 +42,47 @@ A total over the whole range therefore mixes two different states. Compare a lat
 last two builds as well as with the total. With 2 compressed attempts, those two builds say nothing
 reliable about rereading.
 
+## Why reading fell
+
+No change is found. This was looked for in the committed task and plan records, without a
+diff: the step had no git. What follows is what the records show and do not show.
+
+**The builds in time.** A build id is the first 12 characters of the commit it was made from
+(`KnownBuild` and `BuildLabel` in `src/Salon.Cli/Program.cs`). Only `815c45510e10` appears in a
+record: it is the base of SAL-TK-651 (`docs/salon/tasks/20261222-1227-reviewed`, started
+2026-12-22T01:27Z) and of the run of SAL-PL-58. `db030a749ccd` and `b0d779b70678` are the base of
+no record, so they are placed only by the order in the table: `db030a749ccd` after
+`24a5a1b7f56d` and before 2026-12-22T01:27Z, `b0d779b70678` after it.
+
+**What the records put in the window.** From the last task that ended before it (SAL-TK-650, ended
+2026-12-21T00:42Z) to the base of `815c45510e10`, the only plan that landed is SAL-PL-57
+(2026-12-21T10:49Z), about the Desk's `step_evidence` tool and the page's evidence dialog. Its tasks
+change the Desk, the page and the eval probe. None of their outcomes names `StepFiles`, the size
+constants, the logging of reads in `StepTools`, the implement agent's texts or the Claude Code
+provider. A commit made by hand leaves no such record, so the records cannot rule one out.
+
+**Candidates weighed.**
+
+- *Reads moved to an unlogged tool.* Not supported. `ClaudeCommand.Arguments` passes `--tools ""` and
+  allows only `mcp__salon__*` tools to a step. If reads had moved, compression would not have
+  fallen with them, for the provider logs it. Both fell, so the fall in reading is likely real.
+- *The size constants or the reading text.* `Part` is 16,000 characters. Guidance to search first
+  and read by line or heading was in `file-readers.md` before the range (SAL-TK-579, declined,
+  records it as done by 19 December). The file overviews of SAL-PL-60 are not built, and the
+  baseline says overviews are not recorded.
+- *Task mix.* Possible, and not checked. Most steps of SAL-PL-57 were marked large, and the tasks
+  after the fall may differ. The tasks changed somewhat fewer files, which alone is unlikely to
+  explain a fall of four to six times. The records do not show the size of each attempt by build.
+
+**What a person with git would check.** `git log --stat db030a749ccd..815c45510e10 -- src/` and
+`815c45510e10..b0d779b70678`, then the diffs of `StepFiles*.cs`, `StepTools.cs`,
+`McpToolServer.cs`, `src/Salon.Core/Texts/` and `src/Salon.Providers.ClaudeCode/`. Then
+`salon measure` for the two builds by size band, as the baseline already does for the whole range.
+
+**Whether compression returns.** It cannot be said. If the cause is a change in how files are read,
+it returns only if that change is undone. If the cause is smaller tasks, it returns when large
+tasks do: attempts that changed 6 or more files were compressed 44 of 97 times in this range.
+
 ## Against the plan's figures
 
 The plan gives the person's own figures for attempts since 18 December. The same command with
