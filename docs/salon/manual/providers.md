@@ -22,6 +22,8 @@ The registration declares:
 - its **harness folders**, globs of the folders its harness keeps settings in. They are protected
   in every run, whichever provider the run uses;
 - the **model-id prefixes** it claims, and whether it **takes any model id**;
+- the neutral **efforts** it takes, from `low`, `medium`, `high`, `xhigh` and `max`. The fake
+  provider takes all five; Claude Code and Codex list none until their adapters map them;
 - its **factory**, which makes the provider from the values given for its options.
 
 Salon refuses, before any command runs, a list in which two adapters declare the same option or
@@ -31,6 +33,10 @@ and the adapters.
 A task is refused at its start where a model id it would use belongs, by prefix, to another
 registered provider than the one that runs it, unless the one that runs it takes any id. The
 match ignores case. [commands.md](commands.md) gives the message.
+
+An effort that is not on the list of the provider that runs the model is refused in the same
+place, before the run: a task or turn at its start, and an eval before its provider is made. A
+model with no effort runs at the provider's default and is never refused for effort.
 
 ### The duties of a step
 

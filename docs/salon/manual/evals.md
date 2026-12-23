@@ -24,6 +24,10 @@ belongs, by its prefix, to another registered provider than the one that would r
 message names the id and both providers: `claude-opus-4` on `codex` is refused, because Claude
 Code claims the prefix `claude-`. Nothing is recorded or spent.
 
+An eval is refused in the same way where `--model` or a task level names a model entry whose
+effort the provider does not take. The message names the provider, the model and the effort.
+A bare model id has no effort.
+
 - `probes` asks an agent one thing and scores what it does: cases of an owner, a Desk, an
   author, a verifying step and a Specialist.
 - `review` calibrates the reviewer on changes with one planted fault and on sound ones, and

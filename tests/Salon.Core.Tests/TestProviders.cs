@@ -10,9 +10,9 @@ internal static class TestProviders
 {
     internal static RegisteredProviders Registered { get; } = new(
     [
-        new("claude-code", [".claude/**"], ["claude-"], false),
-        new("codex", [".codex/**"], [], false),
-        new("fake", [], [], true),
+        new("claude-code", [".claude/**"], ["claude-"], false, []),
+        new("codex", [".codex/**"], [], false, []),
+        new("fake", [], [], true, ["low", "medium", "high", "xhigh", "max"]),
     ]);
 
     /// <summary>What a step may not write: salon's own paths and the registered harness folders.</summary>

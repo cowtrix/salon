@@ -12,5 +12,6 @@ public static class ClaudeCodeRegistration
         HarnessFolders: [".claude/**"],
         ClaimedModelPrefixes: ["claude-"],
         TakesAnyModelId: false,
+        Efforts: [],
         (options, time) => new ClaudeCodeProvider(time, options.GetValueOrDefault("claude-path", "claude")));
 }

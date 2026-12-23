@@ -9,10 +9,16 @@ public sealed record ModelChoice(string Name, string Provider, string Id, double
 /// </summary>
 public sealed record AgentModel(string Id, bool ByDefault, string? Effort = null);
 
-/// <summary>A model id that <paramref name="Provider"/> is unfit to run, and the provider whose registration claims its prefix.</summary>
-public sealed record UnfitModel(string Id, string Provider, string ClaimedBy)
+/// <summary>
+/// A model that <paramref name="Provider"/> is unfit to run: its id, where the provider <paramref name="ClaimedBy"/> claims the prefix,
+/// or its <paramref name="Effort"/>, where the provider does not take it.
+/// </summary>
+public sealed record UnfitModel(string Id, string Provider, string? ClaimedBy, string? Effort = null)
 {
-    public string Message => $"The model '{Id}' would run on the provider '{Provider}', which does not run it. The provider '{ClaimedBy}' claims its prefix.";
+    public string Message =>
+        (ClaimedBy is null ? "" : $"The model '{Id}' would run on the provider '{Provider}', which does not run it. The provider '{ClaimedBy}' claims its prefix.")
+        + (ClaimedBy is not null && Effort is not null ? " " : "")
+        + (Effort is null ? "" : $"The model '{Id}' would run on the provider '{Provider}' at the effort '{Effort}', which it does not take.");
 
     /// <summary>The messages of all the unfit models joined, or null where there are none.</summary>
     public static string? Refusal(IReadOnlyList<UnfitModel> unfit) =>
@@ -32,13 +38,15 @@ public static class ModelSelection
         List<ModelChoice> chosen = [];
         foreach (var step in workflow.Steps.Where(s => s.RunsOnProvider))
         {
-            if ((step.Assignment ?? Find(run, Chosen(workflow, step, run).Name)) is { } choice)
+            var (name, _, effort) = Chosen(workflow, step, run);
+            if ((step.Assignment ?? (Find(run, name) is { } found ? found with { Effort = effort ?? found.Effort } : null)) is { } choice)
             {
                 chosen.Add(choice);
             }
         }
 
-        return Fit(config, run.SelectedModels.Values.Select(id => (provider, id)).Concat(chosen.Select(c => (c.Provider, c.Id))));
+        var levels = run.SelectedModels.Select(m => (provider, m.Value, run.SelectedEfforts.GetValueOrDefault(m.Key)));
+        return Fit(config, levels.Concat(chosen.Select(c => (c.Provider, c.Id, c.Effort))));
     }
 
     /// <summary>The same for the model a Desk, owner or Specialist turn runs on, by its role.</summary>
@@ -47,18 +55,23 @@ public static class ModelSelection
         var run = config with { Provider = provider };
         if (run.RoleModels.TryGetValue(role, out var named))
         {
-            return Find(run, named) is { } choice ? Fit(config, [(choice.Provider, choice.Id)]) : [];
+            return Find(run, named) is { } choice ? Fit(config, [(choice.Provider, choice.Id, choice.Effort)]) : [];
         }
 
-        return ConversationModel(run, role) is { } model ? Fit(config, [(provider, model.Id)]) : [];
+        return ConversationModel(run, role) is { } model ? Fit(config, [(provider, model.Id, model.Effort)]) : [];
     }
 
-    /// <summary>The same for model ids given by hand, each to run on <paramref name="provider"/>.</summary>
-    public static IReadOnlyList<UnfitModel> UnfitIds(SalonConfig config, string provider, IEnumerable<string> ids) =>
-        Fit(config, ids.Select(id => (provider, id)));
+    /// <summary>The same for model choices given by hand, each to run on <paramref name="provider"/>. A bare id is a choice with no effort.</summary>
+    public static IReadOnlyList<UnfitModel> UnfitChoices(SalonConfig config, string provider, IEnumerable<ModelChoice> choices) =>
+        Fit(config, choices.Select(c => (provider, c.Id, c.Effort)));
 
-    private static IReadOnlyList<UnfitModel> Fit(SalonConfig config, IEnumerable<(string Provider, string Id)> used) =>
-        [.. used.Distinct().Select(u => config.Registered.ClaimedAgainst(u.Provider, u.Id) is { } claims ? new UnfitModel(u.Id, u.Provider, claims.Name) : null).OfType<UnfitModel>()];
+    private static IReadOnlyList<UnfitModel> Fit(SalonConfig config, IEnumerable<(string Provider, string Id, string? Effort)> used) =>
+        [.. used.Distinct().Select(u =>
+        {
+            var claimedBy = config.Registered.ClaimedAgainst(u.Provider, u.Id)?.Name;
+            var effort = config.Registered.Takes(u.Provider, u.Effort) ? null : u.Effort;
+            return claimedBy is null && effort is null ? null : new UnfitModel(u.Id, u.Provider, claimedBy, effort);
+        }).OfType<UnfitModel>()];
 
     public static ModelChoice? Find(SalonConfig config, string name)
     {

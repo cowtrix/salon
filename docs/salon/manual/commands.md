@@ -65,6 +65,10 @@ registered provider than the one that would run it. The message names the id and
 `claude-opus-4` on `codex` is refused, because Claude Code claims the prefix `claude-`. The
 provider is not called and nothing is recorded or spent. The match ignores case.
 
+A task is refused at its start in the same way where a model's effort, from its entry in
+`salon.json` or a `stepModels` value, is one that the provider does not take. The message names
+the provider, the model and the effort. A model with no effort is never refused for effort.
+
 The example includes extra levels for trying Terra and Astra in evals.
 The [trial weights](../plans/codex_adapter_plan.md) are estimates.
 SAL-CN-4 explains how the same weights apply across providers.

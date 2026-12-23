@@ -219,12 +219,14 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             return Fail(Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
-        var ids = tasks
+        // A configured entry carries its effort; a bare id has none.
+        ModelChoice Bare(string name) => ModelSelection.Find(config, name) ?? new(name, providerName, name, 0);
+        var choices = tasks
             ? TaskEvals.Levels(world.CasesFolder, all.OfType<TaskCase>())
-                .Select(level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels.GetValueOrDefault(level))
-                .OfType<string>()
-            : [model];
-        if (UnfitModel.Refusal(ModelSelection.UnfitIds(config, providerName, ids)) is { } unfit)
+                .Select(level => levels.TryGetValue(level, out var chosen) ? Bare(chosen) : ModelSelection.Find(config, level))
+                .OfType<ModelChoice>()
+            : [Bare(named)];
+        if (UnfitModel.Refusal(ModelSelection.UnfitChoices(config, providerName, choices)) is { } unfit)
         {
             return Fail(Program.SetupFailed, unfit);
         }

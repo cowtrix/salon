@@ -19,6 +19,7 @@ public class ProviderRegistrationTests
         HarnessFolders: [],
         ClaimedModelPrefixes: [],
         TakesAnyModelId: false,
+        Efforts: [],
         (options, _) => (make ?? (_ => throw new InvalidOperationException("Not made.")))(options));
 
     [Theory]
@@ -146,6 +147,73 @@ public class ProviderRegistrationTests
         Assert.Equal(unfit, ModelSelection.UnfitForRole(config with { RoleModels = new Dictionary<string, string>() }, provider, "desk").Count);
     }
 
+    [Theory]
+    [InlineData("codex", "high", false)]
+    [InlineData("claude-code", "low", false)]
+    [InlineData("codex", null, true)]
+    [InlineData("claude-code", null, true)]
+    [InlineData("fake", "low", true)]
+    [InlineData("fake", "medium", true)]
+    [InlineData("fake", "high", true)]
+    [InlineData("fake", "xhigh", true)]
+    [InlineData("fake", "max", true)]
+    public void A_provider_takes_an_effort_only_where_its_registration_lists_it_and_always_takes_none(string provider, string? effort, bool takes)
+    {
+        Assert.Equal(takes, ProviderRegistrations.Shipped.ForCore.Takes(provider, effort));
+    }
+
+    [Fact]
+    public void An_effort_of_a_model_entry_or_of_stepModels_is_unfit_where_the_provider_takes_none_and_a_model_without_one_is_fit()
+    {
+        var plain = Mapped("codex", ("cheap", "gpt-5"), ("strong", "gpt-5"), ("verifier", "gpt-5"));
+        Assert.Empty(ModelSelection.Unfit(plain, "codex", CommandedRepo.Unchecked));
+
+        var entry = plain with { Efforts = new Dictionary<string, string> { ["spare"] = "high" }, Models = new Dictionary<string, string>(plain.Models) { ["spare"] = "gpt-5" } };
+        var refused = Assert.Single(ModelSelection.Unfit(entry, "codex", CommandedRepo.Unchecked));
+        Assert.Equal(("gpt-5", "codex", null, "high"), (refused.Id, refused.Provider, refused.ClaimedBy, refused.Effort));
+        Assert.Contains("'gpt-5'", refused.Message);
+        Assert.Contains("'codex'", refused.Message);
+        Assert.Contains("'high'", refused.Message);
+
+        var step = CommandedRepo.Unchecked.Steps.First(s => s.RunsOnProvider);
+        var staged = CommandedRepo.Unchecked with { StepModels = new Dictionary<string, string> { [step.Id] = "strong:max" } };
+        Assert.Equal("max", Assert.Single(ModelSelection.Unfit(plain, "codex", staged)).Effort);
+        Assert.Empty(ModelSelection.Unfit(plain with { Provider = "fake" }, "fake", staged));
+    }
+
+    [Theory]
+    [InlineData("codex", 1)]
+    [InlineData("claude-code", 1)]
+    [InlineData("fake", 0)]
+    public void A_conversation_role_is_unfit_where_its_model_has_an_effort_the_provider_does_not_take(string provider, int unfit)
+    {
+        var config = Mapped(provider, ("strong", "model-x")) with { Efforts = new Dictionary<string, string> { ["strong"] = "high" } };
+        var named = config with { RoleModels = new Dictionary<string, string> { ["desk"] = "strong" } };
+
+        Assert.Equal(unfit, ModelSelection.UnfitForRole(named, provider, "desk").Count);
+        Assert.Equal(unfit, ModelSelection.UnfitForRole(config, provider, "desk").Count);
+        Assert.Empty(ModelSelection.UnfitForRole(named with { Efforts = new Dictionary<string, string>() }, provider, "desk"));
+    }
+
+    [Fact]
+    public async Task A_codex_task_whose_model_entry_has_an_effort_is_refused_and_nothing_is_recorded()
+    {
+        using var commanded = new CommandedRepo();
+        commanded.Repo.WriteConfig(SimulatedTestRepo.DefaultConfig with
+        {
+            Models = new Dictionary<string, string> { ["cheap"] = "gpt-5-mini", ["strong"] = "gpt-5", ["verifier"] = "gpt-5-codex" },
+            Efforts = new Dictionary<string, string> { ["strong"] = "high" },
+        });
+
+        var (exitCode, output) = await commanded.Salon("task", commanded.Workflow(CommandedRepo.Unchecked), "--provider", "codex", "--description", "words");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("'gpt-5'", output);
+        Assert.Contains("'codex'", output);
+        Assert.Contains("'high'", output);
+        Assert.False(Directory.Exists(commanded.Repo.TasksDirectory) && Directory.GetFileSystemEntries(commanded.Repo.TasksDirectory).Length > 0);
+    }
+
     [Fact]
     public async Task A_provider_that_is_registered_is_taken_by_the_command_line_with_its_name_and_option()
     {
@@ -174,6 +242,7 @@ public class ProviderRegistrationTests
         HarnessFolders: [".third/**"],
         ClaimedModelPrefixes: ["third-"],
         TakesAnyModelId: false,
+        Efforts: [],
         (options, _) => new FakeProvider(SimulatedTestRepo.Script(CommandedRepo.Passing)));
 
     private static ProviderRegistrations WithThird() =>
