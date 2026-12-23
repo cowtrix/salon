@@ -139,12 +139,17 @@ page.
   not a button that acts. It shows only while the toolbar offers that act. An escalation's
   suggested act is a button of its item in the bar, and asks before it acts. The column
   draws no suggested toolbar.
-- A Desk's column shows what needs attention before what has happened: its counts, what
-  waits on the person, the active plans, then its notes and its commits.
-  - A plan listed as waiting is not listed again among the active ones.
-  - Notes and commits are folded, each under a heading with its count. A failure to read
-    the notes is never folded away.
-  - The repository's last commits are newest first, as a vertical history.
+- A Desk's column shows what needs attention before what has happened: its own problem, a
+  failed read of its notes and what waits on the person come first, then four tabs: Status,
+  Plans, Notes and Commits.
+  - The problems and what waits on the person are never folded or put in a tab.
+  - Every tab but Status carries its count, and a tab with none is left out. Status is always
+    drawn and is the default.
+  - Status holds what the Desk is doing, a row for each task under way (stalled first, then
+    paused, then running) with five in place and the rest behind one foldout that gives their
+    count and states, and the counts that are not zero.
+  - A plan listed as waiting is not listed again in Plans.
+  - The repository's last commits, in Commits, are newest first, as a vertical history.
 - A Specialist's column shows its state, goal, plans, progress, notes, delegated tasks,
   reasons, spend and how many questions wait. The person's moves on the Specialist are
   there too.

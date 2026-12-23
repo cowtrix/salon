@@ -356,17 +356,27 @@
   that stays folded, and no change of the feed scrolls the list. Selecting something opens the
   way to it again. Where the plane left the keyboard on a plan that is folded here, the list
   shows it on the heading. The `long-history` scene shows it.
-- **A Desk's column** has its counts, what waits on the person, the active plans, its notes
-  and then the repository's commit history. **Active plans** are the repository's live plans
-  not already listed as waiting, each with its title as a link that selects it and its
-  state; those that ask something of the person, or hold something that waits, come first. The
-  group is left out when there is none. Notes and commits are each folded under their heading,
-  which counts the entries loaded; an opened one stays open while the page is up, for that
-  Desk only. Each note shows its id and time and its text as Markdown (HTML stays text): a short
-  single line in place, a longer one as a preview of its first line that opens whole in a dialog
-  titled "Desk note", its id, section and time, and closing it returns to that note's preview.
-  A note file that cannot be read says so without opening anything.
-  The history is the last 100 commits of the checked-out head, newest first, on
+- **A Desk's column** draws, from the top: the Desk's own problem, a failed read of its notes,
+  what waits on the person, then four tabs: Status, Plans, Notes and Commits. The problems and
+  what waits on the person are drawn whichever tab is chosen, and never folded or put in a tab.
+  Every tab but Status says how many entries it holds, and a tab with none is left out; Status
+  is always drawn and is the first shown. Where the chosen tab goes because its count fell to
+  zero, Status is shown. The chosen tab is kept for each Desk while the page is up.
+  - **Status** has what the Desk is doing, a row for each task of the repository that is under
+    way and does not wait on the person (stalled first, then paused, then running), and the
+    counts that are not zero: finished tasks, Specialists and boards, with the latest commit.
+    A row shows the task's address as a badge, its name, which selects the task, its current
+    step and its state. The first five rows are in place; the rest are behind one foldout whose
+    closed label gives their count and states, as "and 3 more: 2 running, 1 paused".
+  - **Plans** are the repository's live plans not already listed as waiting, each with its
+    address as a badge beside its title, which selects it, and its state; those that ask
+    something of the person, or hold something that waits, come first.
+  - **Notes** is drawn only where there is an entry. Each note shows its id and time and its
+    text as Markdown (HTML stays text): a short single line in place, a longer one as a preview
+    of its first line that opens whole in a dialog titled "Desk note", its id, section and time,
+    and closing it returns to that note's preview. A note file that cannot be read says so above
+    the tabs, and has no tab.
+  - **Commits** is the history: the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
   a link to it, or as text where it is not on the page. A part of a step leads to its step.

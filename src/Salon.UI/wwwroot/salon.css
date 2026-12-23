@@ -935,13 +935,18 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
     .column .column-head { padding-right: 0; }
 }
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
-.column .waiting-list, .column .desk-plans { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
-.column .waiting-list li, .column .desk-plans li { align-items: center; display: flex; gap: 0.6rem; }
+.column .waiting-list, .column .desk-plans, .column .desk-tasks { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
+.column .waiting-list li, .column .desk-plans li, .column .desk-tasks li { align-items: center; display: flex; gap: 0.6rem; }
 .column .desk-plans li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
 .column .desk-plans button { overflow-wrap: anywhere; text-align: left; }
-.column .fold-head { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
-.column .fold-head::before { content: "▸"; display: inline-block; width: 1rem; }
-.column .fold-head[aria-expanded="true"]::before { content: "▾"; }
+.column .desk-plans .address { flex: none; }
+.column .desk-tasks { margin-bottom: 0.6rem; }
+.column .desk-tasks li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
+.column .desk-tasks button { overflow-wrap: anywhere; text-align: left; }
+.column .desk-tasks .current-step { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.column details.more-tasks { margin: 0 0 1rem; }
+.column details.more-tasks > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
+.column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
 .column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
 .column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
