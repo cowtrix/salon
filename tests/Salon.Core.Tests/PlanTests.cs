@@ -477,7 +477,7 @@ public class PlanCheckTests
     [InlineData("- [ ] [[a]] {after SAL-PL-2a} Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.")]
     [InlineData("- [ ] [[a]] {after SAL-PL-2} Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.")]
     [InlineData("- [ ] [[a]] {after SAL-PL-2a} One.\n- [ ] [[b]] {after a} Start only after SAL-PL-2a.\n- [ ] [[c]] {gate} Land.")]
-    [InlineData("- [ ] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {after a; gate} Land.", "- [ ] [[a]] {after SAL-PL-1a} One.\n- [ ] [[b]] {gate} Land.")]
+    [InlineData("- [ ] [[a]] SAL-PL-2a waits for this step.\n- [ ] [[b]] {after a; gate} Land.", "- [ ] [[a]] {after SAL-PL-1a} One.\n- [ ] [[b]] {gate} Land.")]
     [InlineData("- [ ] [[a]] Add a flag. SAL-PL-2a must not change it.\n- [ ] [[b]] {gate} Land.")]
     [InlineData("- [ ] [[a]] Read what SAL-PL-2a does. Then only after that, write.\n- [ ] [[b]] {gate} Land.")]
     [InlineData("- [x] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.")]

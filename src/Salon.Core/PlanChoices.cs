@@ -321,12 +321,19 @@ public static partial class Plans
         {
             foreach (var step in plan.Steps.Where(s => s is { Ticked: false, Dropped: false }))
             {
-                var ordered = SentencesOf(step.Text)
-                    .Select(s => (Words: Plans.WordsOfOrder.FirstOrDefault(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)), Names: StepNamed().Matches(s).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>()))
-                    .Where(s => s.Words is not null)
-                    .SelectMany(s => s.Names.Where(n => n.Plan != plan.Address && plans.GetValueOrDefault(n.Plan)?.Find(n.Letter) is { Dropped: false }).Select(n => (s.Words, Name: n)))
-                    .DistinctBy(o => o.Name)
-                    .ToList();
+                var ordered = new List<(string Words, StepAddress Name)>();
+                foreach (var sentence in SentencesOf(step.Text))
+                {
+                    var words = Plans.WordsOfOrder.FirstOrDefault(w => sentence.Contains(w, StringComparison.OrdinalIgnoreCase));
+                    if (words is null)
+                    {
+                        continue;
+                    }
+
+                    var names = Named(plan, sentence, plans, found => !found.Dropped).Where(n => n.Plan != plan.Address);
+                    ordered.AddRange(names.Where(n => ordered.All(o => o.Name != n)).Select(n => (words, n)));
+                }
+
                 if (ordered.Count == 0)
                 {
                     continue;
@@ -603,10 +610,14 @@ public static partial class Plans
 
     /// <summary>The choices, among the plans given, that a step's words name.</summary>
     private static List<StepAddress> Named(PlanDocument plan, PlanStep step, Dictionary<Address, PlanDocument> plans) =>
-        [.. LinkedStep().Matches(step.Text).Select(m => new StepAddress(plan.Address, m.Groups[1].Value))
-            .Concat(StepNamed().Matches(step.Text).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>())
+        Named(plan, step.Text, plans, found => found is { Choice: true, Dropped: false });
+
+    /// <summary>The steps, among the plans given, that a text names and <paramref name="keep"/> holds of.</summary>
+    private static List<StepAddress> Named(PlanDocument plan, string text, Dictionary<Address, PlanDocument> plans, Func<PlanStep, bool> keep) =>
+        [.. LinkedStep().Matches(text).Select(m => new StepAddress(plan.Address, m.Groups[1].Value))
+            .Concat(StepNamed().Matches(text).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>())
             .Distinct()
-            .Where(name => plans.GetValueOrDefault(name.Plan)?.Find(name.Letter) is { Choice: true, Dropped: false })];
+            .Where(name => plans.GetValueOrDefault(name.Plan)?.Find(name.Letter) is { } found && keep(found))];
 
     private static PlanProblem NotWaitedOn(PlanDocument plan, PlanStep step, StepAddress name) => Refused(PlanProblemCode.NotWaitedOn, plan, step,
         $"{Called(step)} names choice {(name.Plan == plan.Address ? name.Letter : name.ToString())} in its words, and does not wait on it.");
