@@ -45,6 +45,21 @@ public sealed class BoardPosts(string? dataFolder, ISourceControl sourceControl,
             };
         });
 
+    /// <summary>
+    /// A post, tagged to the owner of <paramref name="waiting"/>, that steps of it wait on a drafted plan that will not
+    /// meet the wait. The wait stays, and the steps stay held until its braces are changed.
+    /// </summary>
+    /// <param name="steps">The letters of the waiting plan's steps.</param>
+    /// <param name="why">What became of the drafted plan, as "was declined".</param>
+    public void Stranded(IRepository repository, Address waiting, Address plan, IReadOnlyList<string> steps, string why) =>
+        Post(repository, $"{waiting} waits on {plan}, which {why}", () =>
+            new BoardDraft(BoardAgent.Salon,
+                $"Plan {waiting}, {(steps.Count == 1 ? "step" : "steps")} {string.Join(", ", steps)}, {(steps.Count == 1 ? "waits" : "wait")} on plan {plan}, which {why}. The wait is never to be met. {(steps.Count == 1 ? "The step stays" : "The steps stay")} held until the wait is changed.")
+            {
+                Tags = [BoardAgent.Owner(waiting.ToString())],
+                Plans = [waiting.ToString(), plan.ToString()],
+            });
+
     /// <summary>A post that a plan's landing was merged.</summary>
     public void Landed(IRepository repository, Address plan, LandingMerged merged) =>
         Plan(repository, plan, merged.Commit, $"landed at gate {merged.Gate}");
