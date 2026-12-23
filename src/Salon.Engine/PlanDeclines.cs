@@ -298,21 +298,28 @@ public static class StrandedWaits
         foreach (var path in changed)
         {
             if (!path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal) || PlanFiles.IsFinished(path) || PlanFiles.IsDeclined(path)
-                || Plans.AddressOf(Path.GetFileName(path)) is not { } plan
-                || repository.ReadFileAt(from, path) is not null
-                || repository.ReadFileAt(to, path) is not { } text)
+                || Plans.AddressOf(Path.GetFileName(path)) is not { } plan)
             {
                 continue;
             }
 
+            string? text;
             try
             {
-                var letters = Plans.Read(plan, text).Steps.Select(step => step.Letter).ToHashSet();
-                Record(repository, time, posts, plan, after => after.Letter is { } letter && !letters.Contains(letter), "landed with no step of that letter");
+                text = repository.ReadFileAt(from, path) is null ? repository.ReadFileAt(to, path) : null;
             }
-            catch (JsonException)
+            catch (SourceControlException)
             {
+                continue;
             }
+
+            if (text is null)
+            {
+                continue;
+            }
+
+            var letters = Plans.Read(plan, text).Steps.Select(step => step.Letter).ToHashSet();
+            Record(repository, time, posts, plan, after => after.Letter is { } letter && !letters.Contains(letter), "landed with no step of that letter");
         }
     }
 }
