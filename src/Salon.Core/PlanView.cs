@@ -425,9 +425,9 @@ public sealed record PlanView
     /// <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
     /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
-    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null, int tasksUnderWay = 0)
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null, int tasksUnderWay = 0, IReadOnlySet<Address>? drafted = null)
     {
-        var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
+        var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths, drafted).ToList();
         if (uncommitted)
         {
             refusals.Add("Its document has changes that are not committed.");

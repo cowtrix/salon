@@ -796,12 +796,25 @@ public class PlanLandingTests
         repo.Write(Document, "# A plan\n\n- [ ] [[a]] {after TST-PL-2a} Build on the draft.\n- [ ] [[b]] {after TST-PL-2} After all of it.\n- [ ] [[c]] Free.\n- [ ] [[d]] {gate} Land.\n");
         repo.CommitPath(Document, "A plan");
 
-        Assert.Equal([new Address("TST", "PL", 2)], DraftedPlans.Read(repo.Root));
+        Assert.Equal([new Address("TST", "PL", 2)], DraftedPlans.Read(repo.Root, () => null));
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         var (scheduler, _) = Scheduler(repo);
 
         Assert.True(Log(repo).State().Approved);
         Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
+    public void A_minted_plan_address_is_still_a_draft_after_the_catalogue_file_is_put_back_to_a_lower_number()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var catalogue = new Catalogue(repo.Root, "TST", repo.Source);
+        Address[] minted = [catalogue.Mint(Addresses.Plan), catalogue.Mint(Addresses.Plan), catalogue.Mint(Addresses.Plan)];
+
+        repo.Write(Catalogue.RelativePath, "{\"prefix\":\"TST\",\"next\":{\"PL\":2}}\n");
+
+        Assert.Equal(minted, DraftedPlans.Read(PlanLandings.Open(repo.Root, repo.Source)).OrderBy(a => a.Number));
     }
 
     [Fact]

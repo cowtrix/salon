@@ -44,7 +44,7 @@ public sealed class StoppedCheckTests : IDisposable
     private async Task<(int ExitCode, string Output)> Stopped(IResourceQueue? queue)
     {
         var table = new TableCommandRunner().TimesOut(Command, $"{Summary}\n{new string('x', 20_000)}\n");
-        var (exitCode, output, _) = await CheckRuns.RunAsync(Config, "test", _data, _data, table, queue, TimeSpan.FromMinutes(60), null, "task", "check", null, null, CancellationToken.None);
+        var (exitCode, output, _) = await CheckRuns.RunAsync(Config, "test", _data, _data, () => null, table, queue, TimeSpan.FromMinutes(60), null, "task", "check", null, null, CancellationToken.None);
         return (exitCode, output);
     }
 
@@ -71,7 +71,7 @@ public sealed class StoppedCheckTests : IDisposable
         var printed = $"{new string('x', 5_000)}\n  Failed A.Tests.One [3 ms]\n{Summary}\n{new string('y', 20_000)}\n";
         var table = new TableCommandRunner().TimesOut(Command, printed);
 
-        var (_, output, _) = await CheckRuns.RunAsync(Config, "test", _data, _data, table, null, TimeSpan.FromMinutes(60), null, "task", "check", null, null, CancellationToken.None);
+        var (_, output, _) = await CheckRuns.RunAsync(Config, "test", _data, _data, () => null, table, null, TimeSpan.FromMinutes(60), null, "task", "check", null, null, CancellationToken.None);
         var report = ReportText.Of(Config, "test", CheckOutput.Kept(output))!;
 
         Assert.Equal("A.Tests.One", Assert.Single(report.FailedTests).Name);

@@ -66,7 +66,7 @@ public sealed class PlanCheck
         var current = CurrentPlans.Read(folder, () => opened.Value);
         var plans = current.Documents;
         WriteUnread(current);
-        var together = Plans.CheckTogether(plans, drafted: DraftedPlans.Read(opened.Value.MainRootFolder, folder));
+        var together = Plans.CheckTogether(plans, drafted: DraftedPlans.Read(opened.Value, folder));
         var unaddressed = PlanAddressing.Unaddressed(opened.Value)
             .Select(path => new PlanProblem(PlanProblemCode.NoAddress, default, null, 0,
                 $"{path} has no address in its file name. Give it one: salon plan address {path}"));

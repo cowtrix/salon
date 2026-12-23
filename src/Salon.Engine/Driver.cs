@@ -3034,7 +3034,7 @@ public sealed class Driver
             try
             {
                 return await CheckRuns.RunAsync(
-                    config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
+                    config, name, worktree, Repo.MainRootFolder, () => DraftedPlans.SharedFolderOf(Repo), driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
                     (place, claim) =>
                     {
                         waitingSince = Stopwatch.GetTimestamp();
