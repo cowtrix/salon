@@ -143,7 +143,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
 
             movedCommit = commit!;
             // Nothing of a plan never approved has landed.
-            var stranded = StrandedWaits.Record(repository, time, posts, plan, _ => true, "was declined");
+            var stranded = StrandedWaits.Record(repository, time, posts, plan, _ => true, StrandReason.Declined, "was declined");
             posts.Plan(repository, plan, movedCommit, "was declined");
             result = new PlanDeclineResult(null, tasksToEnd, stranded);
         }
@@ -219,7 +219,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     /// <paramref name="plan"/> where <paramref name="landed"/> does not hold of what they come after.
     /// </summary>
     private List<(Address, IReadOnlyList<string>)> Strand(IRepository repository, Address plan, Func<After, bool> landed) =>
-        StrandedWaits.Record(repository, time, null, plan, after => !landed(after), null);
+        StrandedWaits.Record(repository, time, null, plan, after => !landed(after), StrandReason.Declined, null);
 }
 
 /// <summary>Waits that a plan will never meet, recorded in the logs of the plans that hold them.</summary>
@@ -227,11 +227,11 @@ public static class StrandedWaits
 {
     /// <summary>
     /// Records in each other approved plan, in <c>plan-runs/</c>, the unticked steps that wait on <paramref name="plan"/>
-    /// where <paramref name="unmet"/> holds of the wait. Where <paramref name="posts"/> is given, each such plan's
+    /// where <paramref name="unmet"/> holds of the wait, with the <paramref name="reason"/>. Where <paramref name="posts"/> is given, each such plan's
     /// owner is told on the board, with <paramref name="why"/> the plan will not meet it.
     /// </summary>
     public static List<(Address, IReadOnlyList<string>)> Record(
-        IRepository repository, TimeProvider time, BoardPosts? posts, Address plan, Func<After, bool> unmet, string? why)
+        IRepository repository, TimeProvider time, BoardPosts? posts, Address plan, Func<After, bool> unmet, StrandReason reason, string? why)
     {
         var stranded = new List<(Address, IReadOnlyList<string>)>();
         var runs = Path.Combine(repository.MainRootFolder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
@@ -264,7 +264,7 @@ public static class StrandedWaits
                     }
 
                     stranded.Add((other, steps));
-                    return new StepsStranded { Steps = steps, After = plan.ToString() };
+                    return new StepsStranded { Steps = steps, After = plan.ToString(), Reason = reason };
                 });
                 if (recorded is StepsStranded { } made && posts is not null && why is not null)
                 {
@@ -319,7 +319,7 @@ public static class StrandedWaits
             }
 
             var letters = Plans.Read(plan, text).Steps.Select(step => step.Letter).ToHashSet();
-            Record(repository, time, posts, plan, after => after.Letter is { } letter && !letters.Contains(letter), "landed with no step of that letter");
+            Record(repository, time, posts, plan, after => after.Letter is { } letter && !letters.Contains(letter), StrandReason.LandedWithoutLetter, "landed with no step of that letter");
         }
     }
 }

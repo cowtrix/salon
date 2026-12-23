@@ -356,9 +356,10 @@ public sealed class PlanCheck
             }
         }
 
-        foreach (var after in state.Stranded.GroupBy(s => s.After))
+        foreach (var after in state.Stranded.GroupBy(s => (s.After, s.Reason)))
         {
-            output.WriteLine($"{after.Key} was declined, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
+            var because = after.Key.Reason == StrandReason.LandedWithoutLetter ? "landed without the step they wait on" : "was declined";
+            output.WriteLine($"{after.Key.After} {because}, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
         }
 
         if (state.Declined is { } declined)

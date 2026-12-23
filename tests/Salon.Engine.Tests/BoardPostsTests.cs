@@ -311,9 +311,9 @@ public sealed class BoardPostsTests : IDisposable
     private IEnumerable<string> Next() =>
         TestEngine.PlanScheduler(_repo.Root, _repo.Source, new SimulatedChecks()).Next(TimeProvider.System.GetUtcNow()).Select(s => s.Step);
 
-    private void AssertTold(Address draft)
+    private void AssertTold(Address draft, StrandReason reason)
     {
-        Assert.Equal([new StrandedStep("a", draft.ToString())], Log().State().Stranded);
+        Assert.Equal([new StrandedStep("a", draft.ToString(), reason)], Log().State().Stranded);
         var post = Assert.Single(Posts(), p => p.Text.Contains(draft.ToString(), StringComparison.Ordinal) && p.Text.Contains("never to be met", StringComparison.Ordinal));
         Assert.Contains(BoardAgent.Owner("TST-PL-1"), post.Tags);
         Assert.Contains("step a", post.Text, StringComparison.Ordinal);
@@ -332,7 +332,7 @@ public sealed class BoardPostsTests : IDisposable
 
         await Of<PlanDeclines>().DeclineAndEndAsync(Source(), Two, null, (_, _) => Task.FromResult(true), TestEngine.Counting(_repo.Root, _repo.Source));
 
-        AssertTold(Two);
+        AssertTold(Two, StrandReason.Declined);
     }
 
     [Theory]
@@ -360,7 +360,7 @@ public sealed class BoardPostsTests : IDisposable
         }
         else
         {
-            AssertTold(Three);
+            AssertTold(Three, StrandReason.LandedWithoutLetter);
         }
     }
 

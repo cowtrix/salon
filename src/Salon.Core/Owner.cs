@@ -338,7 +338,7 @@ public static class Owner
 
         foreach (var stranded in state.Stranded)
         {
-            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {Step(stranded.Letter)} comes after {stranded.After}, which was declined before it landed that. The step can no longer be met as written.", Step(stranded.Letter)));
+            events.Add(($"stranded:{stranded.Letter}:{stranded.After}", $"Step {Step(stranded.Letter)} comes after {stranded.After}, {(stranded.Reason == StrandReason.LandedWithoutLetter ? "whose document landed without that step" : "which was declined before it landed that")}. The step can no longer be met as written.", Step(stranded.Letter)));
         }
 
         return events;

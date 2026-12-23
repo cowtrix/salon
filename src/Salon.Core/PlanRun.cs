@@ -881,16 +881,30 @@ public sealed record PlanDeclined : PlanEvent
 }
 
 /// <summary>
-/// Steps of the plan can no longer be met: the plan they come after was declined before it landed what they
-/// wait on. An escalation of those steps.
+/// Steps of the plan can no longer be met: the plan they come after will not land what they wait on, for
+/// the <see cref="Reason"/>. An escalation of those steps.
 /// </summary>
 public sealed record StepsStranded : PlanEvent
 {
     /// <summary>The steps' letters.</summary>
     public required IReadOnlyList<string> Steps { get; init; }
 
-    /// <summary>The address of the plan that was declined.</summary>
+    /// <summary>The address of the plan they come after.</summary>
     public required string After { get; init; }
+
+    /// <summary>Why the steps are stranded. An event written before the reason was recorded has none, and reads as declined.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StrandReason? Reason { get; init; }
+}
+
+/// <summary>Why a step waits on what will never land.</summary>
+public enum StrandReason
+{
+    /// <summary>The plan was declined before it landed what the step waits on.</summary>
+    Declined,
+
+    /// <summary>The plan's document landed without the step's letter that another step waits on.</summary>
+    LandedWithoutLetter,
 }
 
 /// <summary>The plan's budget was added to: by the person, or once by the repository's Desk.</summary>
@@ -993,8 +1007,8 @@ public sealed record LandingRejection(string Gate, string Commit, string Tag, st
 /// <summary>How a plan was declined.</summary>
 public sealed record PlanDecline(string By, string Reason, string Commit, string Tag);
 
-/// <summary>A step that can no longer be met, and the declined plan it comes after.</summary>
-public sealed record StrandedStep(string Letter, string After);
+/// <summary>A step that can no longer be met, the plan it comes after and why.</summary>
+public sealed record StrandedStep(string Letter, string After, StrandReason Reason = StrandReason.Declined);
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
 public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output)
@@ -1442,7 +1456,7 @@ public sealed record PlanState
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
             EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How) { Title = x.Title, Suggestion = x.Suggestion, To = x.To }] },
-            StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
+            StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After, x.Reason ?? StrandReason.Declined))] },
             _ => this,
         };
 
