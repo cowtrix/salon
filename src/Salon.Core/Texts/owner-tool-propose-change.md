@@ -7,5 +7,7 @@
   - Beneath a choice are 2 to 6 options, `- a) <label> | <what it leads to> | <cost to undo>`, lettered in order.
   - At most one option is `- a) (recommended) ...`, and then a line `- Why: <reason>` is beneath the choice.
   - A choice of ticks has lines `- Does: <step address>` or ``- Does: <id>, <id> of `<path>` `` in place of options.
+  - Beneath each step that salon runs, give ``- Files: `src/a.cs`, `tests/a.cs` ``, the files that the step changes. A gate, a `human` step, a choice and a dropped step have no `Files:` item. A step that you add or replace is refused where it lists a file that another step lists and neither comes after the other. Add a wait, or give the step `- Same file: <why the two do not clash>`.
+  - A step that you add or replace is refused where its text says "only after" a step of another plan. Write `after <step address>` in its braces.
   - Propose a choice only where work must come before the answer.
   - Every step whose work depends on a choice names the choice in `after`.

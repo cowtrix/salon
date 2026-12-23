@@ -23,11 +23,11 @@ public class PlanLandingTests
         Landing = ["build", "process"],
     };
 
-    private static SimulatedTestRepo Approved(SalonConfig? config = null)
+    private static SimulatedTestRepo Approved(SalonConfig? config = null, string text = Text)
     {
         var repo = new SimulatedTestRepo(config);
         repo.ConfigureUserName("test");
-        repo.Write(Document, Text);
+        repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         return repo;
@@ -77,6 +77,28 @@ public class PlanLandingTests
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Single(Log(repo).Read().OfType<LandingChecked>());
         Assert.Equal(2, asked.CommandLines.Count);
+    }
+
+    [Fact]
+    public async Task A_plan_whose_last_gate_has_landed_is_not_compared_with_the_repositorys_branch_as_it_moves()
+    {
+        using var repo = Approved(text: "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        var (shower, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(shower));
+        Assert.Null(await shower.CheckAsync(One));
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        Assert.Single(Log(repo).State().Landed);
+
+        // A scheduler that has asked for nothing so far, as a server just started.
+        var (scheduler, _) = Scheduler(repo);
+        for (var i = 0; i < 3; i++)
+        {
+            MoveMain(repo, "notes.txt", $"moved {i}\n");
+            Assert.Empty(Next(scheduler));
+        }
+
+        Assert.Equal(0, scheduler.Kept);
     }
 
     [Fact]

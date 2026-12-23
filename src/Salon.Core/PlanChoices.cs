@@ -151,6 +151,26 @@ public static partial class Plans
         ];
     }
 
+    /// <summary>
+    /// What is refused of the steps a change adds or rewrites, whether or not the plan is approved: a step that names a
+    /// step of another plan beside words of order and does not wait on it, and a step that lists a file another step
+    /// lists with neither coming after the other. The plan's other steps are not held to either. <paramref name="plans"/>
+    /// is the other plans.
+    /// </summary>
+    public static IReadOnlyList<PlanProblem> TogetherAdded(PlanDocument was, PlanDocument now, IReadOnlyList<PlanDocument> plans)
+    {
+        var held = now.Steps.Where(s => was.Find(s.Letter) is not { } stood || !Same(stood, s))
+            .Select(s => new StepAddress(now.Address, s.Letter)).ToHashSet();
+        var all = ByAddress([now, .. plans]);
+        var problems = new List<PlanProblem>();
+        CheckUnwrittenWaits(all, problems, held);
+        CheckSharedFiles(all, problems, held);
+        return [.. problems.Where(p => p.Plan == now.Address && p.Letter is not null && held.Contains(new StepAddress(p.Plan, p.Letter)))];
+    }
+
+    private static bool Same(PlanStep one, PlanStep other) =>
+        one.Text == other.Text && one.After.SequenceEqual(other.After) && one.Beneath.SequenceEqual(other.Beneath);
+
     private static Dictionary<Address, PlanDocument> ByAddress(IEnumerable<PlanDocument> plans)
     {
         var found = new Dictionary<Address, PlanDocument>();
@@ -344,11 +364,11 @@ public static partial class Plans
     /// What steps are refused for that name a step of another plan beside words of order, and do not wait on it:
     /// an order written only in words. Where the named step waits on the step, the order is written the other way.
     /// </summary>
-    private static void CheckUnwrittenWaits(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems)
+    private static void CheckUnwrittenWaits(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems, IReadOnlySet<StepAddress> held)
     {
-        foreach (var plan in plans.Values.Where(p => !p.Approved && !p.Finished && !p.Declined))
+        foreach (var plan in plans.Values.Where(p => !p.Finished && !p.Declined))
         {
-            foreach (var step in plan.Steps.Where(s => s is { Ticked: false, Dropped: false }))
+            foreach (var step in plan.Steps.Where(s => s is { Ticked: false, Dropped: false } && (!plan.Approved || held.Contains(new StepAddress(plan.Address, s.Letter)))))
             {
                 var ordered = new List<(string Words, StepAddress Name)>();
                 foreach (var sentence in SentencesOf(step.Text))
@@ -396,9 +416,10 @@ public static partial class Plans
 
     /// <summary>
     /// What steps are refused for that list a file another step lists, with neither coming after the other. Only the
-    /// later step is refused, and never one of an approved plan, one ticked or one with a <c>Same file:</c> item.
+    /// later step is refused, or the earlier one where only that is in <paramref name="held"/> or in an unapproved plan.
+    /// A step of an approved plan that is not held is never refused, nor is one ticked or one with a <c>Same file:</c> item.
     /// </summary>
-    private static void CheckSharedFiles(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems)
+    private static void CheckSharedFiles(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems, IReadOnlySet<StepAddress> held)
     {
         var listed = plans.Values.Where(p => !p.Finished && !p.Declined)
             .SelectMany(p => p.Steps.Select((s, i) => (Plan: p, Step: s, Index: i)))
@@ -416,20 +437,28 @@ public static partial class Plans
             return found;
         }
 
-        foreach (var later in listed.Where(l => !l.Plan.Approved && l.Step.SameFile is null))
+        // A clash is reported on the later step, or on the earlier one where only that is held.
+        foreach (var later in listed.Where(l => l.Step.SameFile is null))
         {
             var at = new StepAddress(later.Plan.Address, later.Step.Letter);
+            var laterChecked = !later.Plan.Approved || held.Contains(at);
             foreach (var earlier in listed.Where(e => e.Plan.Address == later.Plan.Address ? e.Index < later.Index : Before(e.Plan.Address, later.Plan.Address)))
             {
-                var path = later.Step.Files.SelectMany(l => earlier.Step.Files.Where(e => SameFilePath(l, e)).Select(e => l == e ? l : $"{l}` and `{e}")).FirstOrDefault();
                 var other = new StepAddress(earlier.Plan.Address, earlier.Step.Letter);
+                if (!laterChecked && (!held.Contains(other) || earlier.Step.SameFile is not null))
+                {
+                    continue;
+                }
+
+                var path = later.Step.Files.SelectMany(l => earlier.Step.Files.Where(e => SameFilePath(l, e)).Select(e => l == e ? l : $"{l}` and `{e}")).FirstOrDefault();
                 if (path is null || WaitsOf(at).Contains(other) || WaitsOf(other).Contains(at))
                 {
                     continue;
                 }
 
-                problems.Add(Refused(PlanProblemCode.SharedFile, later.Plan, later.Step,
-                    $"Step {at} on line {later.Step.Line} and step {other} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {other}`, or a `Same file:` item giving the reason they may share it."));
+                var (on, step) = laterChecked ? (later.Plan, later.Step) : (earlier.Plan, earlier.Step);
+                problems.Add(Refused(PlanProblemCode.SharedFile, on, step,
+                    $"Step {(laterChecked ? at : other)} on line {step.Line} and step {(laterChecked ? other : at)} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {(laterChecked ? other : at)}`, or a `Same file:` item giving the reason they may share it."));
             }
         }
     }
