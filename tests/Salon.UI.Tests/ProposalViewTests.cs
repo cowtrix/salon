@@ -548,6 +548,35 @@ public class AssembledProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll("ul.rights, .tag.right"));
     }
 
+    private static Workflow Choosing(string? effort) => new()
+    {
+        Id = "reviewed",
+        Steps = [new Step { Id = "make", Kind = StepKind.Author, Assignment = new ModelChoice("strong", "claude", "claude-x", 2, effort) }],
+    };
+
+    [Theory]
+    [InlineData("high", " high")]
+    [InlineData(null, "")]
+    public void An_assembled_workflow_shows_the_effort_of_a_step_only_where_one_is_set(string? effort, string shown)
+    {
+        var cut = Render(Choosing(effort));
+
+        Assert.Equal($"claude / claude-x ×2{shown}", cut.Find("ol.assembled .tag").TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData("high", " high")]
+    [InlineData(null, "")]
+    public void A_named_workflow_shows_the_effort_of_a_step_only_where_one_is_set(string? effort, string shown)
+    {
+        var cut = Render<ProposalView>(p => p
+            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Fix it", "d", "reviewed", 0, "alongside", "", ProposalState.Open, null, "", Named: Choosing(effort))))
+            .Add(x => x.CanAnswer, true));
+
+        var fact = cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "make");
+        Assert.Equal($"claude / claude-x ×2{shown}", fact.QuerySelector("dd")!.TextContent.Trim());
+    }
+
     private static Workflow WithRight(string rightJson, bool offerAny = true)
     {
         var built = Build(rightJson, offerAny);

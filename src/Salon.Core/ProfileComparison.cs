@@ -172,8 +172,8 @@ public sealed record ProfileComparison(
 
             if (plugin is not null || old != now)
             {
-                var same = (old?.Choice?.Provider, old?.Choice?.Id, old?.Choice?.Weight)
-                    == (now?.Choice?.Provider, now?.Choice?.Id, now?.Choice?.Weight)
+                var same = (old?.Choice?.Provider, old?.Choice?.Id, old?.Choice?.Weight, old?.Choice?.Effort)
+                    == (now?.Choice?.Provider, now?.Choice?.Id, now?.Choice?.Weight, now?.Choice?.Effort)
                     && now?.Choice is not null;
                 yield return new(step.Id, same ? DifferenceKind.Source : DifferenceKind.Model, plugin, judges, old, now);
             }

@@ -2939,6 +2939,7 @@ public sealed class Driver
                 BaseCommit = head,
                 Model = model,
                 Provider = step.Assignment?.Provider,
+                Effort = step.Assignment?.Effort,
                 RoleMark = step.RunsOnProvider ? TextMarks.OfRole(step.Role) : "",
                 TextsMark = TextMarks.OfBuiltInTemplates,
                 BuildVersion = driver.BuildVersion,

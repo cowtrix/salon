@@ -50,6 +50,9 @@ public sealed record TurnStarted : TaskEvent
 
     public string Model { get; init; } = "";
 
+    /// <summary>The effort salon asked the provider for; null where it asked for none, and in older logs.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>
     /// The checkout whose quoted passages this turn was told of: in a pending question, or, for a session it began,
     /// in what was said before or handed over. Null where it was told of none.

@@ -167,6 +167,19 @@ public class ProfilePreviewTests
         Assert.Equal((DifferenceKind.Source, "alternative", name), (difference.Kind, difference.Plugin, difference.New!.Name));
     }
 
+    [Fact]
+    public void The_same_model_at_another_effort_is_a_change_of_model_and_both_efforts_are_shown()
+    {
+        using var repo = new SimulatedTestRepo(Configured);
+
+        var comparison = Compare(repo, Templates.Load("direct"), Supplying("review", "verifier:high"));
+
+        Assert.Null(comparison.Failure);
+        var difference = Assert.Single(comparison.Differences);
+        Assert.Equal(DifferenceKind.Model, difference.Kind);
+        Assert.Equal((null, "high"), (difference.Old!.Choice!.Effort, difference.New!.Choice!.Effort));
+    }
+
     [Theory]
     [InlineData("absent", null)]
     [InlineData("implement", StepKind.Author)]

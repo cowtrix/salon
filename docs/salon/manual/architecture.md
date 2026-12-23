@@ -253,7 +253,7 @@ present and unreadable is refused.
 | `task.json` | the task's address, and the provider to ask about today |
 | `TaskStarted` | the task's plan, the plan's territory and the Specialist that delegated it |
 | `TerritoryTaken` | the plan's territory that a continue ran under, and the one before; an attempt ran under the last one taken before its start, else the start's |
-| `StepStarted` | an attempt's start: the commit it began from, the model requested, the provider where the step is assigned one, the role and texts marks and the build |
+| `StepStarted` | an attempt's start: the commit it began from, the model and effort requested (no effort in older logs), the provider where the step is assigned one, the role and texts marks and the build |
 | `RightsGranted` | the rights the start was granted beyond the baseline |
 | `ToolCallStarted`, `ToolCallFinished` | a call by the tool's name, how it ended and its exit code. The finish names its start's sequence |
 | `ToolCallRefused` | a refused call, by the tool's name |
@@ -365,8 +365,8 @@ profile takes effect anywhere in salon.
 
 | Difference | When |
 |---|---|
-| model | a step's provider, model id or weight differs, or the proposed model is not mapped |
-| source only | the provider, id and weight are the same under another configured name, origin or supplier. Every supplied step is listed, even where its model does not change |
+| model | a step's provider, model id, weight or effort differs, or the proposed model is not mapped |
+| source only | the provider, id, weight and effort are the same under another configured name, origin or supplier. Every supplied step is listed, even where its model does not change |
 | definition | anything else in the workflow or a step differs, apart from step models and assignments (`A_difference_outside_what_is_described_is_not_missed`) |
 
 `ProfileComparison` finds these. The command treats a definition difference, or a difference that no

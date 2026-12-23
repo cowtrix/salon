@@ -224,6 +224,9 @@ what it judges or checks, and for a gate who decides. Then come three parts:
 - **Recorded**: what the task's `workflow.json` and `events.jsonl` hold, each fact with its source.
   Every start of the attempt is shown in log order, with the calls, refusals and changed files
   of that start. A start with no finish is marked unfinished.
+  A start says the effort it asked its provider for and where it was chosen, a task's `stepModels`
+  or the model entry, or that it asked for none and the provider's default stood. A start logged
+  before efforts were recorded reads as the provider's default.
 - **Under today's rules**: what this build and this repository's settings say now, each with what
   it came from. It does not say what held when the step ran. The list of files refused today is
   not the driver's whole decision, and it says where it leaves something out.
@@ -352,8 +355,8 @@ Paths are resolved from the folder the command runs in.
 The output gives:
 
 - the workflow and its source;
-- the steps in workflow order, with each agent step's provider, model and weight and where the
-  model was chosen, and beneath a changed step what a plugin proposes;
+- the steps in workflow order, with each agent step's provider, model, weight and effort (where
+  one is set) and where the model was chosen, and beneath a changed step what a plugin proposes;
 - whether the two sides agree;
 - for each change, the author the step judges and its model, the old and the new model, and the
   chain from the profile to the plugin that supplies it. The same provider, model and weight under

@@ -350,6 +350,9 @@ public sealed record StepStarted : TaskEvent
 
     public string? Model { get; init; }
 
+    /// <summary>The effort salon asked the provider for; null where it asked for none, and in older logs.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>The mark of the instructions the attempt's agent was given; empty for a step with no agent, and in a log from before marks.</summary>
     public string RoleMark { get; init; } = "";
 
