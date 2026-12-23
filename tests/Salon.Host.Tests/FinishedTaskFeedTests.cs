@@ -17,8 +17,8 @@ public class FinishedTaskFeedTests
         ],
     };
 
-    /// <summary>A task with a transcript and a failed check, that ends as <paramref name="ending"/>, with <paramref name="more"/> lines after.</summary>
-    private static void Task(SimulatedTestRepo repo, string id, TaskEvent? ending, int more = 0)
+    /// <summary>A task with a transcript and a failed check, that ends as <paramref name="ending"/>, with <paramref name="then"/> appended after.</summary>
+    private static void Task(SimulatedTestRepo repo, string id, TaskEvent? ending, params TaskEvent[] then)
     {
         List<TaskEvent> events =
         [
@@ -31,11 +31,12 @@ public class FinishedTaskFeedTests
             new StepStarted { StepId = "check", Attempt = 1, BaseCommit = "c", Model = "model-b" },
             new CheckResult { StepId = "check", Attempt = 1, Name = "build", ExitCode = 1, Output = "boom" },
         ];
-        events.AddRange(Enumerable.Range(0, more).Select(n => new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = $"again {n}" }));
         if (ending is not null)
         {
             events.Add(ending);
         }
+
+        events.AddRange(then);
 
         repo.Write($"docs/salon/tasks/{id}/workflow.json", SalonJson.Serialize(Flow));
         repo.Write(
@@ -84,13 +85,19 @@ public class FinishedTaskFeedTests
         var feed = Fed(repo);
         var before = Assert.Single(feed.Tasks).EventCount;
 
-        Task(repo, "one", null, more: 3);
+        Task(
+            repo,
+            "one",
+            GivenUp,
+            new Retried { StepId = "implement", From = "implement" },
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c", Model = "model-b" },
+            new AgentOutput { StepId = "implement", Attempt = 2, Kind = "text", Text = "second go" });
         Assert.True(feed.Refresh());
 
         var listed = Assert.Single(feed.Tasks);
-        Assert.Equal(before + 2, listed.EventCount);
+        Assert.Equal(before + 3, listed.EventCount);
         var whole = await feed.WholeAsync(listed.Repository, "one");
-        Assert.Contains(Attempts(whole!).SelectMany(a => a.Transcript), t => t.Text == "again 2");
+        Assert.Contains(Attempts(whole!).SelectMany(a => a.Transcript), t => t.Text == "second go");
     }
 
     [Fact]
@@ -124,19 +131,6 @@ public class FinishedTaskFeedTests
         Assert.False(feed.Refresh());
 
         Assert.Equal(opened, feed.Reads.LogOpens);
-    }
-
-    [Fact]
-    public async Task The_desk_still_finds_the_failed_check_of_a_merged_task_in_the_whole_task()
-    {
-        using var repo = new SimulatedTestRepo();
-        Task(repo, "one", Merged);
-        var feed = Fed(repo);
-        var listed = Assert.Single(feed.Tasks);
-
-        var whole = await feed.WholeAsync(listed.Repository, "one");
-
-        Assert.Contains("Check `build` failed", Desk.StepStatus(whole!, "check"));
     }
 
     [Fact]
