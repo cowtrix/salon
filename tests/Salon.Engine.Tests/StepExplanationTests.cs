@@ -111,7 +111,7 @@ public sealed class StepExplanationTests : IDisposable
     [Fact]
     public async Task A_model_a_provider_reported_is_kept_apart_from_the_one_asked_for_and_an_older_log_has_neither()
     {
-        var script = new FakeScript { Steps = { ["write"] = [Writes("docs/salon/manual/x.md", "x") with { Models = ["model-z"], ProviderVersions = ["2.1.356"] }] } };
+        var script = new FakeScript { Steps = { ["write"] = [Writes("docs/salon/manual/x.md", "x") with { Models = ["model-z"], ProviderVersion = "2.1.356" }] } };
         await Start("docs", "reported", script);
         var old = new SavedTask(
             "old",

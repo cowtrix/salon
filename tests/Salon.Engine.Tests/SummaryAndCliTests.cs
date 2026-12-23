@@ -146,13 +146,19 @@ public class SummaryTests
     public async Task A_steps_log_keeps_each_version_its_provider_reported_in_order_and_none_where_it_reports_none()
     {
         using var repo = new SimulatedTestRepo();
-        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { ProviderVersions = ["2.1.353", "2.1.354"] })));
+        var driver = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(
+            SimulatedTestRepo.Passing with { ProviderVersion = "2.1.353", Limit = new FakeLimit() },
+            SimulatedTestRepo.Passing with { ProviderVersion = "2.1.354" })));
         var silent = repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)));
 
-        var result = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+        var stopped = await driver.StartAsync(Templates.Load("direct"), new TaskOptions());
+        Assert.Equal(TaskOutcome.ProviderLimit, stopped.Outcome);
+        await driver.ResumeAsync(stopped.TaskId);
         var none = await silent.StartAsync(Templates.Load("direct"), new TaskOptions());
 
-        Assert.Equal(["2.1.353", "2.1.354"], repo.Events(result.TaskId).OfType<ProviderVersionReported>().Select(v => v.Version));
+        Assert.Equal(
+            [("implement", 1, "2.1.353"), ("implement", 1, "2.1.354")],
+            repo.Events(stopped.TaskId).OfType<ProviderVersionReported>().Select(v => (v.StepId, v.Attempt, v.Version)));
         Assert.Empty(repo.Events(none.TaskId).OfType<ProviderVersionReported>());
         Assert.Equal(TaskOutcome.AwaitingGate, none.Outcome);
     }
