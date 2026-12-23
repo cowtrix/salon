@@ -13,14 +13,7 @@
                         <time datetime="@commit.Time.ToString("o")">@Format.Day(commit.Time)</time>
                         @if (commit.Address is { } address)
                         {
-                            if (NodeOf(address) is { } id)
-                            {
-                                <button type="button" class="as-link" @onclick="() => Session.Select(id)">@address</button>
-                            }
-                            else
-                            {
-                                <code>@address</code>
-                            }
+                            <AddressBadge Address="@address" Session="Session" Repository="@Repository" />
                         }
                     </span>
                 </li>
@@ -45,16 +38,4 @@
     [Parameter, EditorRequired]
     public EventCallback OnToggle { get; set; }
 
-    private Dictionary<string, string> _nodes = [];
-
-    protected override void OnParametersSet() =>
-        _nodes = Session.World.Nodes
-            .Where(n => n.Repository == Repository && n is { Kind: NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep, Address: not null })
-            .DistinctBy(n => n.Address)
-            .ToDictionary(n => n.Address!, n => n.Id, StringComparer.Ordinal);
-
-    // A part of a step has no node of its own: it is found in its step.
-    private string? NodeOf(string address) =>
-        _nodes.GetValueOrDefault(address)
-        ?? (address.IndexOf('.') is var dot and > 0 ? _nodes.GetValueOrDefault(address[..dot]) : null);
 }

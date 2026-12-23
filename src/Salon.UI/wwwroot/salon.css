@@ -962,7 +962,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 
 /* A name may read right to left; it does not reorder what is drawn beside it. */
 .column-head h2, .task-head h1, .what, .column-crumbs li, .waiting-list li, .desk-plans li, .bar-list button, .mark .label, .bar-to b, .column .talk .message, .column .toolbar .message, .column .facts dd { unicode-bidi: isolate; }
-code.address { background: var(--soft); border-radius: 5px; color: var(--muted); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
+code.address { background: var(--soft); border-radius: 4px; color: var(--muted); font-family: var(--mono); font-size: 0.78rem; padding: 0.05rem 0.4rem; }
 .column .task-head h1 { display: none; }
 .column .task-head .badge { display: none; }
 .column .panel { margin-top: 1rem; }

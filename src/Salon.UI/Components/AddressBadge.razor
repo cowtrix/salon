@@ -1,0 +1,37 @@
+@* A shortcode, drawn as a badge. Its text is the exact address. Three states: a button to the node the world holds
+   with that address; a plain mark where it holds none; a select-the-text act where it is the selected node's own. *@
+@if (IsSelectedOwn)
+{
+    <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@Address</code>
+}
+else if (NodeOf(Address) is { } id)
+{
+    <button type="button" class="as-link address-button" @onclick="() => Session.Select(id)" @attributes='Tip.On("Show this")'><code class="address">@Address</code></button>
+}
+else
+{
+    <code class="address">@Address</code>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Address { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    private bool IsSelectedOwn =>
+        Session.Selected is { } selected
+        && Session.World.Nodes.Any(n => n.Id == selected && n.Address == Address);
+
+    // A part of a step has no node of its own: it is found in its step.
+    private string? NodeOf(string address) =>
+        Find(address) ?? (address.IndexOf('.') is var dot and > 0 ? Find(address[..dot]) : null);
+
+    private string? Find(string address) =>
+        Session.World.Nodes
+            .FirstOrDefault(n => n.Repository == Repository && n is { Kind: NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep } && n.Address == address)?.Id;
+}

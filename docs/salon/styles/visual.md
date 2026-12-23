@@ -137,6 +137,20 @@ a hint and a spoken name, and never stands alone for an act that ends something.
       file name. Never use the first lines of the body as a heading above the same text.
       The closed heading must pass rule 17.
 
+## Shortcodes
+
+19. **A shortcode is drawn as the badge** (`AddressBadge`): a `code` in `var(--mono)` on
+    `--soft`, with the `4px` corner of rule 11. Its text is the exact shortcode and
+    nothing else, so copying it gives the address. It has three states:
+    1. The world holds a node with that address: the badge is a button, and pressing it
+       selects that node.
+    2. The world holds no node with that address: the badge is a plain mark, with no
+       button and no tab stop.
+    3. The address is the selected node's own: pressing the badge selects its text and
+       selects no node.
+
+    A note's id is not a shortcode and gets no badge.
+
 At a landing, write “Accounts” once. Identify each row by step letter and title.
 Show a clip of the first meaningful line below it. Two accounts that start with the
 same words must still be easy to tell apart.
