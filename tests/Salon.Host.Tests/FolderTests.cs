@@ -225,7 +225,7 @@ public sealed class FolderHostTests
 
         var letter = await PageAsync(Serving(plain));
         Assert.DoesNotContain("<img", letter);
-        Assert.Matches("<span class=\"repo-icon\" style=\"background: hsl\\(\\d+ 42% 42%\\)\" aria-hidden=\"true\">[A-Z0-9]</span>", letter);
+        Assert.Matches("<span class=\"repo-icon\" style=\"background: hsl\\(\\d+ 42% 30%\\)\" aria-hidden=\"true\">[A-Z0-9]</span>", letter);
     }
 
     private static WebApplication Serving(SimulatedTestRepo repo) =>
