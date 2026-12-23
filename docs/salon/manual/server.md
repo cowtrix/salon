@@ -86,9 +86,19 @@ what is happening and what to do next.
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
   log's lock. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
-  with `Released` if the task does not start; a claimed proposal is refused a withdrawal, in
+  with `Released` if the task does not start, but a start that fails or times out leaves the claim
+  while the child process recorded on it still runs; a claimed proposal is refused a withdrawal, in
   whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
-  it starts. It changes no task, plan or branch.
+  it starts. The claim names the process that made it. Once the task's process is started, a
+  second `ProposalClaimed` replaces the claim with that process, and its start time, added. A
+  claimer that gives up while that process runs, and may run on itself, rewrites the claim with
+  process zero and the child kept, repeating its check and write under the log's lock until the
+  claim is released or so kept, so that no claim names a claimer that runs on and has given up.
+  A claim whose own process has ended, or that names none, is settled: where a task's log names the proposal, that task
+  is recorded; otherwise a claim whose task process still runs is left, with no time limit,
+  since that process may yet write the task's start, and any other claim is released. A window
+  stays: the few instructions between starting the process and recording it. An older build reads
+  such a claim as its claimer's alone. It changes no task, plan or branch.
   The call is refused for an address that is unknown or not in this Desk's conversation (a
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as
@@ -179,8 +189,17 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
   salon compares them: line ends as `\n`, and no space at either end. A log that holds the id refuses
   a second send.
 - Where the process of a claim has ended with no outcome recorded, the next send settles it: the
-  draft is recorded as sent if the target's log holds its id, and otherwise the claim is released and
-  the send goes ahead.
+  draft is recorded as sent if the target's log holds its id. Otherwise the claim is released and
+  the send goes ahead, unless the process started for the act still runs, since that process may yet
+  write the id. Send back, retry and a landing's send back run the act in such a process, and once
+  it is started a second `DraftClaimed` replaces the claim with that process, and its start time,
+  added; it replaces only a claim of the same process, or one whose act's process it repeats with
+  `Process` 0, and not one of a draft that has ended. There
+  is no time limit on a live process's claim. A send that fails, throws or times out while the act's
+  process still runs leaves the claim with no claimer (`Process` 0), and the next send settles it
+  once that process ends, though the server runs on. A failure to record the act's process does not
+  fail the send. An older build reads such a claim as its claimer's alone.
+  A message is written to the room's log by the claimer itself, so it names no process.
 - Dismiss records the draft as dismissed, and tells the Desk at its next turn without waking it. It
   is refused for a draft that has ended.
 - Return to Desk says the changed text to the Desk as the person's message naming the draft, which
