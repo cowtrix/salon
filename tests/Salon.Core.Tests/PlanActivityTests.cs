@@ -103,7 +103,7 @@ public class PlanActivityTests
         Assert.Null(Told(Approved, new PlanHeldBy { Full = 4 }).Doing!.UnderPause());
         // The wait for the limit goes; the conflict the owner was to mend stays.
         var kept = Told(conflict, new PlanHeldBy { OwnerLimit = new(null) }).Doing!.UnderPause()!;
-        Assert.Equal((PlanDoingKind.Stopped, "main conflicts with the plan's branch", null), (kept.Kind, kept.What, kept.Wait));
+        Assert.Equal((PlanDoingKind.Stopped, "main conflicts with the plan's branch", null, true), (kept.Kind, kept.What, kept.Wait, kept.OwnerMends));
     }
 
     [Fact]
