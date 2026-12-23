@@ -129,6 +129,25 @@ public class PlanChecksRunTests
     }
 
     [Fact]
+    public void A_log_written_before_waits_were_recorded_reads_a_took_with_no_wait_and_a_new_one_keeps_its_wait()
+    {
+        const string old = """{"type":"branchChecked","commit":"867d777","passed":["build"],"took":[{"check":"build","exitCode":0,"durationMs":4200}],"seq":1,"at":"2026-12-17T12:01:00+00:00"}""";
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var shares = new WaitShares(0, 700, 300);
+        PlanEvent waited = new BranchChecked { Commit = Commit, Passed = ["build"], Took = [new CheckTook("build", 0, 12, 1000, shares)], Seq = 1, At = Noon };
+
+        var before = PlanState.Fold([JsonSerializer.Deserialize<PlanEvent>(old, options)!]).LatestRun!.Checks[0];
+        var after = PlanState.Fold([JsonSerializer.Deserialize<PlanEvent>(JsonSerializer.Serialize(waited, options), options)!]).LatestRun!.Checks[0];
+
+        Assert.Equal(4200L, before.DurationMs);
+        Assert.Null(before.WaitedMs);
+        Assert.Null(before.WaitedFor);
+        Assert.Equal(12L, after.DurationMs);
+        Assert.Equal(1000L, after.WaitedMs);
+        Assert.Equal(shares, after.WaitedFor);
+    }
+
+    [Fact]
     public void What_a_check_took_survives_the_log_and_an_unrecorded_one_is_left_out_of_it()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);

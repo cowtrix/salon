@@ -507,6 +507,9 @@ public sealed record ResourceGranted : TaskEvent
 
     /// <summary>How long the caller waited, in milliseconds.</summary>
     public long WaitedMs { get; init; }
+
+    /// <summary>How much of <see cref="WaitedMs"/> went by with the line held by each resource; null in a log written before it was kept.</summary>
+    public WaitShares? Shares { get; init; }
 }
 
 /// <summary>

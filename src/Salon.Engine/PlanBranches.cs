@@ -8,9 +8,12 @@ namespace Salon.Engine;
 /// <summary>Runs one of a repository's checks in a folder, in its turn where it takes turns, with its claim on the machine where it has one.</summary>
 internal static class CheckRuns
 {
+    /// <summary>The step name under which a check of a plan's branch, for a landing, a taking in or a task's merge, asks the queue.</summary>
+    public const string BranchCheckStep = "branch check";
+
     /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
     /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
-    /// <param name="granted">Called once the claim is held, waited for or not, with the claim.</param>
+    /// <param name="granted">Called once the claim is held, waited for or not, with the claim and how the wait for it was spent.</param>
     /// <param name="writes">The plans the task writes, which <see cref="Plans.CheckName"/> holds alone; the first leads.</param>
     /// <param name="rewritten">Those plans as they stood before, where the task rewrites them.</param>
     /// <param name="selected">A command line that runs some of the check's tests, run in its place and not measured as a run of it.</param>
@@ -28,7 +31,7 @@ internal static class CheckRuns
         string taskId,
         string stepId,
         Action<QueuePlace, IReadOnlyDictionary<string, int>>? queued,
-        Action<IReadOnlyDictionary<string, int>>? granted,
+        Action<IReadOnlyDictionary<string, int>, WaitShares?>? granted,
         CancellationToken cancellationToken,
         IReadOnlyList<Address>? writes = null,
         IReadOnlyList<RewrittenPlan>? rewritten = null,
@@ -80,7 +83,7 @@ internal static class CheckRuns
                             queued(place, claim);
                         }
                     });
-                granted?.Invoke(claim);
+                granted?.Invoke(claim, held.Waited);
             }
 
             Action<Process>? started = held is null && turn is null ? null : command =>
@@ -112,6 +115,40 @@ internal static class CheckRuns
             held?.Dispose();
         }
     }
+}
+
+/// <summary>What one check of a plan's branch waited in the machine's queue, over all its runs, so that its own time can leave the wait out.</summary>
+internal sealed class CheckWait(TimeProvider time)
+{
+    private long _since;
+    private long _waitedMs;
+    private bool _waited;
+    private WaitShares _shares = new(0, 0, 0);
+
+    /// <summary>For <c>queued</c> of <see cref="CheckRuns.RunAsync"/>.</summary>
+    public void Queued(QueuePlace place, IReadOnlyDictionary<string, int> claim) => _since = time.GetTimestamp();
+
+    /// <summary>For <c>granted</c> of <see cref="CheckRuns.RunAsync"/>: a claim granted without a wait adds nothing.</summary>
+    public void Granted(IReadOnlyDictionary<string, int> claim, WaitShares? shares)
+    {
+        if (_since == 0)
+        {
+            return;
+        }
+
+        _waited = true;
+        _waitedMs += (long)time.GetElapsedTime(_since).TotalMilliseconds;
+        _since = 0;
+        if (shares is not null)
+        {
+            _shares = new(_shares.BudgetMemoryMs + shares.BudgetMemoryMs, _shares.MachineMemoryMs + shares.MachineMemoryMs, _shares.ProcessorsMs + shares.ProcessorsMs);
+        }
+    }
+
+    /// <summary>The check's record: its own time is what passed since <paramref name="started"/> less the wait, and a check that did not wait records none.</summary>
+    public CheckTook Took(string name, int exitCode, long startedAt) =>
+        new(name, exitCode, Math.Max(0, (long)time.GetElapsedTime(startedAt).TotalMilliseconds - _waitedMs),
+            _waited ? _waitedMs : null, _waited ? _shares : null);
 }
 
 /// <summary>What became of taking the repository's branch into a plan's branch.</summary>
@@ -514,16 +551,17 @@ public sealed partial class PlanBranches(
 
                 CheckOutcome outcome;
                 var started = _time.GetTimestamp();
+                var wait = new CheckWait(_time);
                 using (var turn = new CheckTurn(DataFolder, () => Begin(true), () => Begin()))
                 {
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 
-                took.Add(new CheckTook(name, outcome.ExitCode, (long)_time.GetElapsedTime(started).TotalMilliseconds));
+                took.Add(wait.Took(name, outcome.ExitCode, started));
                 if (outcome.ExitCode != 0)
                 {
                     return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, outcome.Tests.Count > 0 ? outcome.Tests : null, took);

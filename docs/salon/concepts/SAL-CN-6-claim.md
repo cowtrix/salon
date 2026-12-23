@@ -33,3 +33,10 @@ and the machine's free memory does not. The time an agent's call waits in the qu
 count against its step's time, however long it is. Time over which calls wait together counts
 once, and the time between an answer that a call still waits and the agent's next call counts as
 the agent's own.
+
+Each wait records what held the line at its head, as the first waiter that does not fit lacked it:
+memory within the budget, memory the machine has free, or processors. Where it lacks several, the
+budget's memory comes before processors, and both before the machine's free memory. A granted check
+records how much of its wait went by with each. A check of a plan's branch, for a landing, a taking
+in or a task's merge, asks under the step name `branch check`, and the plan's log records beside the
+time it took how long it waited and for what; the time it took leaves the wait out.
