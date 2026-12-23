@@ -331,8 +331,14 @@ public sealed record BranchConflicted : PlanEvent
 /// <param name="Changed">How many paths differ between the two commits.</param>
 public sealed record CarriedCheck(string Check, string From, int Changed)
 {
+    /// <summary>The task whose own check step passed it at <see cref="From"/>; null where the plan's branch's checks did.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Task { get; init; }
+
     /// <summary>The check, the commit it passed at and the paths changed since, as salon says them.</summary>
-    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]} ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
+    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]}"
+        + (Task is { } task ? $" in task {task}'s check step" : "")
+        + $" ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
 }
 
 /// <summary>What a run of a landing's checks, or of the branch's after a taking in, carried to a commit.</summary>
@@ -396,7 +402,7 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The checks that were run on the commit and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
 
-    /// <summary>The checks that were not run, being carried. None of a task's merge.</summary>
+    /// <summary>The checks that were not run, being carried. A task's merge may carry checks too.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
@@ -455,8 +461,19 @@ public sealed record BranchRechecked : PlanEvent
     public required BranchFailure Of { get; init; }
     public required string Commit { get; init; }
 
-    /// <summary>The checks asked for: the one that had failed and those it left unrun.</summary>
+    /// <summary>The checks asked for: the one that had failed and those it left unrun, or every check, for a full run.</summary>
     public required IReadOnlyList<string> Checks { get; init; }
+
+    /// <summary>
+    /// Every check was run at the plan's branch tip, whether or not one had failed there: a failure raises the
+    /// escalation of <see cref="Of"/> where none stood, and a pass ends it. No check was carried.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool All { get; init; }
+
+    /// <summary>The task whose merge the checks of a full run were of; empty otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string TaskId { get; init; } = "";
 
     /// <summary>The check that failed; null when all passed.</summary>
     public string? Failed { get; init; }
@@ -1022,9 +1039,13 @@ public sealed record PlanState
     /// <summary>The same of the checks after a taking in.</summary>
     public IReadOnlyList<CarriedRun> TookInCarried { get; init; } = [];
 
-    /// <summary>What the checks of that kind carried to a commit; null where they carried none. A task's merge carries none.</summary>
+    /// <summary>The same of the checks after a task's merge.</summary>
+    public IReadOnlyList<CarriedRun> TaskCarried { get; init; } = [];
+
+    /// <summary>What the checks of that kind carried to a commit; null where they carried none.</summary>
     public CarriedRun? CarriedAt(BranchFailure of, string commit) => of switch
     {
+        BranchFailure.AfterTask => TaskCarried.FirstOrDefault(run => run.Commit == commit),
         BranchFailure.ForLanding => LandingCarried.FirstOrDefault(run => run.Commit == commit),
         BranchFailure.AfterTakingIn => TookInCarried.FirstOrDefault(run => run.Commit == commit),
         _ => null,
@@ -1220,8 +1241,45 @@ public sealed record PlanState
         _ => LandingEscalation,
     };
 
+    private PlanState RecheckedAll(BranchRechecked x)
+    {
+        BranchEscalation? Settled(BranchEscalation? standing) => x.Failed is { } failed
+            ? new BranchEscalation(x.Commit, x.TaskId, failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun }
+            : standing?.Commit == x.Commit ? null : standing;
+
+        var failing = x.Failed is not null;
+        return x.Of switch
+        {
+            BranchFailure.AfterTask => this with
+            {
+                TaskEscalation = Settled(TaskEscalation),
+                Landing = failing ? null : Landing,
+                HeldGate = failing ? null : HeldGate,
+                Approving = failing ? null : Approving,
+            },
+            BranchFailure.AfterTakingIn => this with
+            {
+                TookInEscalation = Settled(TookInEscalation),
+                TaskEscalation = x.Overtaken ? TaskEscalation : null,
+                Approving = failing ? null : Approving,
+            },
+            _ => this with
+            {
+                LandingEscalation = Settled(LandingEscalation),
+                Landing = failing ? null : !x.Held && x.Gate is { } gate ? new PlanLanding(gate, x.Commit) : Landing,
+                HeldGate = failing ? null : x.Held && x.Gate is { } held ? new PlanLanding(held, x.Commit) : HeldGate,
+                Approving = failing ? null : Approving,
+            },
+        };
+    }
+
     private PlanState Rechecked(BranchRechecked x)
     {
+        if (x.All)
+        {
+            return RecheckedAll(x);
+        }
+
         // A run of a commit that no failure of its kind is of says nothing: a newer one has taken that one's place.
         if (FailureOf(x.Of) is not { } standing || standing.Commit != x.Commit)
         {
@@ -1282,6 +1340,7 @@ public sealed record PlanState
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
+                TaskCarried = WithRun(TaskCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
                 HeldGate = x.Overtaken || x.Failed is null ? HeldGate : null,

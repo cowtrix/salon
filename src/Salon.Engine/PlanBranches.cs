@@ -372,7 +372,7 @@ public sealed partial class PlanBranches(
     private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken)
     {
         var commit = begun.Commit;
-        var carried = Carried(log, landing, config, checks, commit);
+        var carried = Carried(repository, log, landing, config, checks, commit);
         List<string> left = [.. checks.Where(name => carried.All(c => c.Check != name))];
         if (left.Count == 0)
         {

@@ -50,6 +50,24 @@ public sealed class PlanShowTests
 
     private static string TaskLine(SimulatedTestRepo repo) => Assert.Single(Shown(repo), line => line.Contains("TST-TK-1, for step a."));
 
+    [Fact]
+    public void A_merge_whose_checks_were_all_carried_from_a_task_names_the_task_and_the_commit_and_says_no_check_ran()
+    {
+        var repo = Approved();
+        new PlanLog(repo.Root, new Address("TST", "PL", 1)).Append(TimeProvider.System, _ => new BranchChecked
+        {
+            Commit = "2222222222222222",
+            TaskId = "TST-TK-1",
+            Carried = [new CarriedCheck("build", "1111111111111111", 2) { Task = "TST-TK-1" }],
+        });
+
+        var shown = Shown(repo);
+
+        Assert.Contains("No check was run after TST-TK-1 was merged, at 222222222222; carried:", shown);
+        Assert.Contains("  build: carried from 111111111111 (TST-TK-1's check step), 2 paths changed since", shown);
+        Assert.DoesNotContain(shown, line => line.StartsWith("Checks "));
+    }
+
     [Theory]
     [InlineData("Blue", "Green")]
     // Past the title, which is all that is otherwise the same.

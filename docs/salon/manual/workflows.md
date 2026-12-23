@@ -395,6 +395,39 @@ cannot be counted, because the listing failed (as a failed build does) or its ou
 the selection is run and the answer says it was not counted: a failed build is reported by the
 run itself.
 
+### A check's ignores
+
+A check may name `ignores`: glob patterns of the paths it does not read. A check step skips a
+check whose `ignores` match every path the task changed, and salon carries a check over a
+commit in the same way:
+
+```json
+"test": { "run": "dotnet test -m:6", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/tasks/**"] }
+```
+
+A check is carried to a commit, not run there, where the newest commit behind it by ancestry
+at which a run says how the check stood passed it, and every path changed since, less the
+catalogue, matches its `ignores`. Which runs say how it stood depends on the commit:
+
+- for a task's merge, a taking in, or a recheck: the runs on the plan's branch, which are
+  those of a task's merge, a taking in and a recheck. A task's merge reads, besides, its own
+  check step, at the commit that step checked: its passes with no rerun and its failures. A
+  skipped check, and a pass that needed a rerun, count for nothing;
+- for a landing: the landings' runs, and the branch's runs for each check that is not
+  `landing: true`. A landing's run is read by no merge.
+
+A check that failed at the newest such commit is not carried. A check with no `ignores`
+always runs.
+
+A task's merge may carry every check and run none; that is recorded as a run with nothing
+passed and every check carried. A merge adds the plan's document, ticked, and the task's
+record under `docs/salon/tasks/`. So a check's `ignores` must cover both, as
+`docs/salon/plans/**` and `docs/salon/tasks/**` do above, for a merge to carry it; otherwise
+the check runs at every merge.
+
+`salon plan recheck <address> --all` runs every check at the branch's tip and ignores carries.
+It is recorded as a full run.
+
 ### Where there is no report
 
 There is no report where no reader is named, or where the reader does not know the output.

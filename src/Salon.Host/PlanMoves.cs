@@ -33,10 +33,16 @@ public sealed class PlanMoves(
     /// <summary>The runs of failed checks that were asked for, done when each has ended.</summary>
     public Task Rechecks { get; private set; } = Task.CompletedTask;
 
-    public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, _) =>
+    public Task<CommandOutcome> RecheckAsync(string repository, Address plan) =>
+        RunChecksAsync(repository, plan, (branches, log) => branches.BeginRecheck(log), "running the failed checks again");
+
+    public Task<CommandOutcome> RecheckAllAsync(string repository, Address plan) =>
+        RunChecksAsync(repository, plan, (branches, log) => branches.BeginRecheckAll(log), "running every check");
+
+    private Task<CommandOutcome> RunChecksAsync(string repository, Address plan, Func<PlanBranches, PlanLog, PlanRecheck> begin, string saying) => MakeAsync(repository, plan, (opened, _) =>
     {
         var branches = planBranches.For(opened, resources?.Invoke(), dataFolder, holdsGates: dataFolder is not null);
-        var recheck = branches.BeginRecheck(new PlanLog(opened.MainRootFolder, plan));
+        var recheck = begin(branches, new PlanLog(opened.MainRootFolder, plan));
 
         // The checks take far longer than a page is to wait for an answer.
         var run = Task.Run(async () =>
@@ -63,7 +69,7 @@ public sealed class PlanMoves(
             Rechecks = Task.WhenAll(Rechecks, run);
         }
 
-        return new CommandOutcome(true, $"{plan}: running the failed checks again.");
+        return new CommandOutcome(true, $"{plan}: {saying}.");
     });
 
     private readonly Lock _rechecking = new();

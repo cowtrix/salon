@@ -342,6 +342,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             Unanswered = landing?.Choices.Count(one => one.Answer is null) ?? 0,
             ApproveAgain = landing is { Approved: true, Waits: true },
             FailedChecks = whole && runs && plan.FailedChecks.Count > 0,
+            MayCheckAll = whole && runs && plan.Checks?.UnderWay is null,
             Step = Step,
             Yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).Select(one => one.Letter)],
             Amount = spent is null ? null : Format.Tokens(Raised(spent)),
@@ -376,7 +377,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         ActKind.ApproveAgain => "land",
         ActKind.SendBack => "send back",
         ActKind.Revert => "revert",
-        ActKind.CheckAgain => "check",
+        ActKind.CheckAgain or ActKind.CheckAllAgain => "check",
         ActKind.AddBudget or ActKind.OtherAmount => "budget",
         ActKind.CompleteStep => $"done {act.Part}",
         ActKind.Decline => "end",
@@ -554,6 +555,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 return state.SendAsync(() => moves.ApproveLandingAsync(repository, address), "land", landingGate: Plan.Plan.Landing?.Gate);
             case ActKind.CheckAgain:
                 return state.SendAsync(() => moves.RecheckAsync(repository, address), "check");
+            case ActKind.CheckAllAgain:
+                return state.SendAsync(() => moves.RecheckAllAsync(repository, address), "check");
             case ActKind.AddBudget:
                 return RaiseAsync(moves, state, Raised(Plan.Plan.Spent!));
             case ActKind.Revert or ActKind.Decline:

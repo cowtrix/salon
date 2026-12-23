@@ -2599,12 +2599,14 @@ public sealed class Driver
                 IReadOnlyList<string>? failedTests = null;
                 List<string> passed = [];
                 List<CheckTook> took = [];
-                var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
+                var carried = PlanBranches.Carried(Repo, log, false, config, names, commit, taskId, TaskRuns());
+                var remaining = names.Where(name => carried.All(c => c.Check != name)).ToList();
+                var worktree = remaining.Count == 0 ? null : Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
-                    foreach (var name in names)
+                    foreach (var name in remaining)
                     {
-                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = names, Passed = [.. passed], Took = [.. took], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
+                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = remaining, Carried = carried.Count > 0 ? carried : null, Passed = [.. passed], Took = [.. took], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
                         Begin();
                         CheckOutcome outcome;
                         var started = driver._time.GetTimestamp();
@@ -2614,7 +2616,7 @@ public sealed class Driver
                             outcome = await CheckReruns.RunAsync(
                                 config,
                                 name,
-                                selected => RunCheckAsync(name, worktree.Folder, null, turn, timing, cancellationToken, selected),
+                                selected => RunCheckAsync(name, worktree!.Folder, null, turn, timing, cancellationToken, selected),
                                 () => CheckReruns.Changed(Repo, log.State(), commit));
                         }
 
@@ -2638,7 +2640,10 @@ public sealed class Driver
                 }
                 finally
                 {
-                    Repo.RemoveWorkingCopy(worktree.Folder);
+                    if (worktree is not null)
+                    {
+                        Repo.RemoveWorkingCopy(worktree.Folder);
+                    }
                 }
 
                 // Checks of two merges may end in either order: what a later commit's checks said is not undone by an earlier commit's.
@@ -2649,6 +2654,7 @@ public sealed class Driver
                     TaskId = taskId,
                     Failed = failed,
                     Passed = passed,
+                    Carried = carried,
                     Output = said,
                     Report = report,
                     Rerun = rerun,
@@ -2665,6 +2671,30 @@ public sealed class Driver
             {
                 RunningChecks.End(log, driver._time, commit);
             }
+        }
+
+        /// <summary>The task's own check results that say how a check stood at a commit: a pass of no rerun, or a failure. One run for each commit.</summary>
+        private List<PlanBranches.CheckRun> TaskRuns()
+        {
+            var at = new Dictionary<string, (List<string> Passed, string? Failed)>(StringComparer.Ordinal);
+            foreach (var result in _store.ReadAll().OfType<CheckResult>().Where(r => r.Commit is not null && (r.ExitCode != 0 || r.Rerun is null)))
+            {
+                var (passed, failed) = at.GetValueOrDefault(result.Commit!, ([], null));
+                passed.Remove(result.Name);
+                if (result.ExitCode == 0)
+                {
+                    passed.Add(result.Name);
+                    failed = failed == result.Name ? null : failed;
+                }
+                else
+                {
+                    failed = result.Name;
+                }
+
+                at[result.Commit!] = (passed, failed);
+            }
+
+            return [.. at.Select(run => new PlanBranches.CheckRun(run.Key, run.Value.Passed, run.Value.Failed))];
         }
 
         /// <summary>Whether the plan's log has the checks of a commit. A log that cannot be read is left alone, as if it had.</summary>
@@ -3063,7 +3093,7 @@ public sealed class Driver
                     PeakMemoryMb = usage?.PeakMemoryMb,
                     ProcessorMs = usage?.ProcessorMs,
                     Rerun = outcome.Rerun,
-                    Commit = outcome.Rerun is null ? null : head,
+                    Commit = head,
                     Slower = timing?.Slower,
                 });
                 if (outcome.PassedUnchanged)
