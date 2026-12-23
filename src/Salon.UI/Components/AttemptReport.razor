@@ -60,7 +60,7 @@
 
     /// <summary>What salon knows of an attempt, each only where there is something to say.</summary>
     private static IReadOnlyList<(string Name, string Value)> Of(AttemptView attempt) => ReportFigures.Of(
-        attempt.Transcript.LastOrDefault(t => t.Call?.Report is { } report && ReportWords.IsTests(report))?.Call?.Report,
+        attempt.LatestTests,
         attempt.FinishedAt is { } finished ? finished - attempt.StartedAt : null,
         attempt.Files.Count,
         attempt.HasUsage ? (attempt.InputTokens, attempt.OutputTokens) : null);

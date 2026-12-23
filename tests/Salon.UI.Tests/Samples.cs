@@ -29,6 +29,8 @@ internal sealed class FakeFeed : ITaskFeed
 
     public TaskView? Find(string repository, string taskId) => Tasks.FirstOrDefault(r => r.Repository == repository && r.TaskId == taskId);
 
+    public Task<TaskView?> WholeAsync(string repository, string taskId) => Task.FromResult(Find(repository, taskId));
+
     public Task<string?> ChangeAsync(string repository, string taskId) =>
         Task.FromResult(repository == Demo ? Changes.GetValueOrDefault(taskId) : null);
 

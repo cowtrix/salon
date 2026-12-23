@@ -170,6 +170,38 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     public TaskView? Find(string repository, string taskId) => _snapshot.ById.GetValueOrDefault((repository, taskId));
 
+    /// <summary>
+    /// A task that is not stripped is answered from memory. A stripped one is read from its log, apart from the last few so
+    /// read. Null where it cannot be read.
+    /// </summary>
+    public Task<TaskView?> WholeAsync(string repository, string taskId)
+    {
+        var found = Find(repository, taskId);
+        if (found is not { Stripped: true })
+        {
+            return Task.FromResult(found);
+        }
+
+        return Task.Run(() =>
+        {
+            try
+            {
+                RepositoryTasks? tasks;
+                lock (_gate)
+                {
+                    tasks = _watched.GetValueOrDefault(repository)?.Tasks;
+                }
+
+                return tasks?.ReadWhole(taskId);
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "Reading task {TaskId} again from its log failed.", taskId);
+                return null;
+            }
+        });
+    }
+
     public Task<string?> ChangeAsync(string repository, string taskId) =>
         Find(repository, taskId) is { BaseCommit: { } from, WorkHead: { } to } && Archive(repository) is { } archive
             ? Task.Run(() => Quietly(() => archive.Change(from, to)))
@@ -514,6 +546,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     {
         private readonly Dictionary<string, Read> _read = [];
 
+        /// <summary>The stamp of each log whose plan is not approved or has no branch or document, which is not opened again until it moves.</summary>
+        private readonly Dictionary<string, (long, DateTime)> _notShown = [];
+
         /// <summary>What the repository answered to <c>ResolveBranch</c>, <c>BranchExists</c> and <c>Head</c>, by call and argument, with when.</summary>
         private readonly Dictionary<string, (object? Answer, long At)> _asked = [];
 
@@ -573,6 +608,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 changed = true;
             }
 
+            foreach (var gone in _notShown.Keys.Except(names).ToList())
+            {
+                _notShown.Remove(gone);
+            }
+
             foreach (var name in names)
             {
                 if (Addresses.Parse(name) is not { Kind: Addresses.Plan } plan)
@@ -591,6 +631,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var before = _read.GetValueOrDefault(name);
                     if (log.Stamp() is not { } found)
                     {
+                        _notShown.Remove(name);
                         changed |= _read.Remove(name);
                         continue;
                     }
@@ -601,13 +642,32 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         _asked.Clear();
                     }
 
-                    var (identity, events) = log.ReadIdentified();
-                    var state = PlanState.Fold(events);
+                    if (_notShown.TryGetValue(name, out var left) && left == stamp)
+                    {
+                        continue;
+                    }
+
+                    string identity;
+                    PlanState state;
+                    if (before is not null && before.Stamp == stamp)
+                    {
+                        (identity, state) = (before.Identity, before.State);
+                    }
+                    else
+                    {
+                        reads.CountPlanLog();
+                        var (fresh, events) = log.ReadIdentified();
+                        (identity, state) = (fresh, PlanState.Fold(events));
+                    }
+
                     if (state is not { Approved: true, Branch: { } branch, Document: { } document })
                     {
+                        _notShown[name] = stamp;
                         changed |= _read.Remove(name);
                         continue;
                     }
+
+                    _notShown.Remove(name);
 
                     var openAt = Stopwatch.GetTimestamp();
                     _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
@@ -691,7 +751,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var differs = before is null || !Same(before.Plan.Plan, view);
                     changed |= differs;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
-                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Unmet = unmet, At = now };
+                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Identity = identity, Unmet = unmet, At = now };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -952,6 +1012,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             /// <summary>The plan's state as its log had it when <see cref="Document"/> was read.</summary>
             public required PlanState State { get; init; }
 
+            /// <summary>The identity of the log's bytes as <see cref="State"/> was folded from them.</summary>
+            public required string Identity { get; init; }
+
             public bool Unmet { get; init; }
 
             public long At { get; init; }
@@ -1011,6 +1074,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private string? _configStamp;
 
+        /// <summary>How many stripped tasks' whole views are kept.</summary>
+        private const int WholesKept = 4;
+
+        /// <summary>The whole views last read back, the least recently used first, each with the stamp of the log it was read from.</summary>
+        private readonly List<(string Id, string Stamp, TaskView View)> _wholes = [];
+
+        private readonly Lock _readBack = new();
+
         /// <summary>That of the reading under way.</summary>
         private Clock _clock = new();
 
@@ -1024,7 +1095,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// </summary>
         public bool TryShare(string id, string log, string stamp, out Workflow workflow, out IReadOnlyList<TaskEvent> events)
         {
-            if (_followed.TryGetValue(id, out var task) && task.ReadProblem is null && task.Workflow is { } held && task.LogStamp == stamp
+            if (_followed.TryGetValue(id, out var task) && !task.Stripped && task.ReadProblem is null && task.Workflow is { } held && task.LogStamp == stamp
                 && string.Equals(archive.Events(id).Path, log, StringComparison.Ordinal))
             {
                 (workflow, events) = (held, [.. task.Events]);
@@ -1042,6 +1113,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var ids = archive.TaskIds();
             var changed = false;
             var reconfigured = ReadConfig();
+            if (reconfigured)
+            {
+                lock (_readBack)
+                {
+                    _wholes.Clear();
+                }
+            }
+
             foreach (var gone in _followed.Keys.Except(ids).ToList())
             {
                 _followed.Remove(gone);
@@ -1100,6 +1179,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <summary>Brings one task up to date. Whatever goes wrong is shown on that task and tried again next time.</summary>
         private bool Read(string id, Followed task, bool reconfigured)
         {
+            if (task.Stripped)
+            {
+                if (!reconfigured && Unmoved(id, task))
+                {
+                    return false;
+                }
+
+                // Followed as a task not seen before, so that its log is read whole and one task's events are held at a time.
+                (task.Stripped, task.Workflow, task.Offset, task.Identity, task.FirstLine, task.Seen) = (false, null, 0, "", null, false);
+            }
+
             var events = task.Events.Count;
             var problem = task.ReadProblem;
             var drivenBy = task.DrivenBy;
@@ -1187,7 +1277,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.ReadProblem = e.Message;
             }
 
-            if (task.View is not null && !reconfigured && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
+            if (task.View is { Stripped: false } && !reconfigured && !replaced && task.Events.Count == events && task.ReadProblem == problem && task.DrivenBy == drivenBy)
             {
                 return false;
             }
@@ -1195,8 +1285,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var buildAt = Stopwatch.GetTimestamp();
             try
             {
-                task.View = TaskView.Build(id, task.Workflow ?? new Workflow { Id = "" }, task.Events, _readers, _weights) with { Repository = key, Problem = task.ReadProblem, DrivenBy = task.DrivenBy, Worktree = task.DrivenBy is null ? null : archive.Worktree(id), LastWords = task.DrivenBy is null ? archive.LastWords(id) : null };
-                task.View = task.View.WithKept(task.Kept);
+                task.View = Make(id, task.Workflow, task.Events, task.ReadProblem, task.DrivenBy, task.Kept);
+                if (task.ReadProblem is null && task.LogStamp is not null && task.DrivenBy is null && Ended(task.View))
+                {
+                    task.View = task.View.WithoutLogs();
+                    (task.Stripped, task.Events, task.Workflow) = (true, [], null);
+                }
             }
             catch (Exception e)
             {
@@ -1207,13 +1301,91 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
             return true;
         }
+
+        /// <summary>Merged, given up or declined: nothing more is to come of the task but a retry, which moves its log.</summary>
+        private static bool Ended(TaskView view) => view.Merge is { Done: true } || view.GivenUp || view.Outcome == TaskOutcome.Rejected;
+
+        /// <summary>
+        /// Whether a stripped task's log, its driver and its kept moves stand as they did, so that nothing of it need be read.
+        /// The stamp is taken before the rest is looked at, so that what is written meanwhile is seen next time.
+        /// </summary>
+        private bool Unmoved(string id, Followed task)
+        {
+            try
+            {
+                reads.CountKept();
+                return task.LogStamp is not null && SpendingLimit.Stamps([archive.Events(id).Path]) == task.LogStamp
+                    && archive.DrivenBy(id) is null && archive.Kept(id).Count == task.Kept.Count;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private TaskView Make(string id, Workflow? workflow, IReadOnlyList<TaskEvent> events, string? problem, int? drivenBy, IReadOnlyList<QuestionMove> kept)
+        {
+            var view = TaskView.Build(id, workflow ?? new Workflow { Id = "" }, events, _readers, _weights) with { Repository = key, Problem = problem, DrivenBy = drivenBy, Worktree = drivenBy is null ? null : archive.Worktree(id), LastWords = drivenBy is null ? archive.LastWords(id) : null };
+            return view.WithKept(kept);
+        }
+
+        /// <summary>
+        /// A stripped task's whole view, read from its log. The last few so read are kept, each until its log moves or the
+        /// views are built again. Null where the log cannot be read to its end.
+        /// </summary>
+        public TaskView? ReadWhole(string id)
+        {
+            var stamp = SpendingLimit.Stamps([archive.Events(id).Path]);
+            lock (_readBack)
+            {
+                var at = _wholes.FindIndex(held => held.Id == id);
+                if (at >= 0)
+                {
+                    var held = _wholes[at];
+                    _wholes.RemoveAt(at);
+                    if (held.Stamp == stamp)
+                    {
+                        _wholes.Add(held);
+                        return held.View;
+                    }
+                }
+            }
+
+            reads.CountLogOpen();
+            var read = archive.Events(id).ReadFrom(0);
+            if (read.Problem is not null)
+            {
+                return null;
+            }
+
+            var view = Make(id, archive.Workflow(id), read.Events, null, null, archive.Kept(id));
+            lock (_readBack)
+            {
+                _wholes.RemoveAll(held => held.Id == id);
+                _wholes.Add((id, stamp, view));
+                if (_wholes.Count > WholesKept)
+                {
+                    _wholes.RemoveAt(0);
+                }
+            }
+
+            return view;
+        }
     }
 
     private sealed class Followed
     {
         public Workflow? Workflow;
-        public List<TaskEvent> Events { get; } = [];
+
+        /// <summary>Empty, and not a list that was ever filled, while <see cref="Stripped"/>.</summary>
+        public List<TaskEvent> Events = [];
         public long Offset;
+
+        /// <summary>
+        /// The task is finished and driven by none: <see cref="View"/> is without logs and the events are let go. Read again
+        /// where its log moves, where it is driven or where the views are built again.
+        /// </summary>
+        public bool Stripped;
         public string Identity = "";
 
         /// <summary>The first event as the first reading had it, serialised, until the next reading sets <see cref="Identity"/>.</summary>

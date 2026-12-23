@@ -39,6 +39,9 @@ public sealed record TaskOptions
     /// <summary>The plans the task splits or rewrites, as <c>SAL-PL-4</c>, which salon's posts of the task name. The person was told of them; they change nothing else.</summary>
     public IReadOnlyList<string> Reshapes { get; init; } = [];
 
+    /// <summary>The proposal the task is started for, as <c>SAL-PR-3</c>, so that a start cut off before it was recorded can be found. Null for any other task.</summary>
+    public string? Proposal { get; init; }
+
     /// <summary>The plan whose branch the task mends the conflict of, as <c>SAL-PL-1</c>. Null for any other task.</summary>
     public string? Mend { get; init; }
 
@@ -473,6 +476,7 @@ public sealed class Driver
                 Description = options.Description,
                 DispatchedBy = options.DispatchedBy,
                 Specialist = options.Specialist,
+                Proposal = options.Proposal,
                 Steps = plan is { Mend: null, Fix: false } ? plan.Steps : builds,
                 Plan = plan?.State.Plan,
                 Territory = plan?.State.Territory,
@@ -3302,6 +3306,9 @@ public sealed class Driver
                             break;
                         case AgentModels ran:
                             Append(new ModelsReported { StepId = step.Id, Attempt = action.Attempt, Models = ran.Models });
+                            break;
+                        case AgentProviderVersion version:
+                            Append(new ProviderVersionReported { StepId = step.Id, Attempt = action.Attempt, Version = version.Version });
                             break;
                         case AgentUsage usage:
                             Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast });

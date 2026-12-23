@@ -11,7 +11,7 @@ internal static class SalonFlags
 {
     /// <summary>Of <c>salon task</c>, besides the options of providers.</summary>
     public static IReadOnlyList<string> Task { get; } =
-        ["provider", "default-provider", "budget", "description", "description-file", "task-id", "dispatched-by", "specialist", "new-address", "steps", "builds", "rewrites", "reshapes", "mend"];
+        ["provider", "default-provider", "budget", "description", "description-file", "task-id", "dispatched-by", "specialist", "proposal", "new-address", "steps", "builds", "rewrites", "reshapes", "mend"];
 
     /// <summary>Of <c>salon eval probes</c>, <c>review</c> and <c>tasks</c>, besides the options of providers.</summary>
     public static IReadOnlyList<string> Eval { get; } = ["provider", "model", "budget", "repeats", "resume"];

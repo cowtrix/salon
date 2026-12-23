@@ -72,8 +72,8 @@ public sealed class ResourceBudget
     }
 
     /// <summary>
-    /// Which of the waiters may start now, as positions in <paramref name="waiters"/>, in order. Strictly first in,
-    /// first out: the first that does not fit holds everyone behind it, however small they are. One that could never
+    /// Which of the waiters may start now, as positions in <paramref name="waiters"/>, in order. The waiters are
+    /// given in the order of <see cref="QueueOrder"/>: the first that does not fit holds everyone behind it, however small they are. One that could never
     /// fit (see <see cref="Refusal"/>) is passed over, so that it does not hold the line for ever.
     /// </summary>
     public IReadOnlyList<int> Admitted(IEnumerable<IReadOnlyDictionary<string, int>> held, IReadOnlyList<IReadOnlyDictionary<string, int>> waiters)

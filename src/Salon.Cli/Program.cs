@@ -49,6 +49,7 @@ public sealed class Program
         salon commit <kind> [--for <address>]... -m <what changed> [-m <more>]
         salon friction
         salon explain <task-id> <step-id> [--attempt <number>] [--role]
+        salon measure [--since <date>] [--until <date>] [--build <id>]...
         salon profile preview <workflow> [--file <trial.json> --profile <name>]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] {provider-options}
@@ -106,6 +107,8 @@ public sealed class Program
         SAL-PL-4,SAL-PL-5, which a task of the plan workflow rewrites in place; the first is the lead. Each plan keeps its
         address, and what is ticked in it stays as it is.
         --reshapes names the plans the task splits or rewrites, which the board is told of when it is merged or declined.
+        --proposal names the proposal, such as SAL-PR-3, that the task is started for. The task's log records it, so that a
+        start cut off before the proposal was marked started can be found.
         --mend names an approved plan whose branch conflicts with the repository's, such as SAL-PL-1. The task starts from a
         merge of the two with the marks left in the files, and is merged into the plan's branch as a task of steps is.
         commit commits what is staged, by you, with a message of salon's form. <kind> is plan, write-up, docs, fix, change or
@@ -114,6 +117,9 @@ public sealed class Program
         friction lists what got in the way of this repository's tasks, newest first, as their logs on this machine show it.
         explain says why a task's step was there, what the log holds of its last started attempt or of the one --attempt
         names, what today's rules would make of it and what is unknown. --role adds the step's saved role. It changes nothing.
+        measure counts, over this repository's tasks, how the first implement attempt of each 'reviewed' task read and changed
+        files, by build and by size, with sample sizes and missing evidence. --since is inclusive and --until exclusive, by
+        when the attempt started. Each --build names one recorded build. It changes nothing.
         profile preview shows a workflow's steps and models as a task started now would choose them, beside what the profile
         would choose: the shipped default, or with --file and --profile a trial's. It changes nothing: no profile takes effect.
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
@@ -353,6 +359,8 @@ public sealed class Program
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
+                ["measure", "--help"] => Fail(Invalid, Usage),
+                ["measure", .. var rest] => Measure(rest),
                 ["profile", "preview", var workflow, .. var rest] when !workflow.StartsWith('-') => PreviewProfile(workflow, rest),
                 ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
@@ -409,6 +417,16 @@ public sealed class Program
         }
 
         return new ExplainCommand(ArchiveHere(), SpendingHere, ProviderToAsk, Out, Error).Run(task, step, attempt, withRole);
+    }
+
+    private int Measure(string[] options)
+    {
+        if (MeasureCommand.Options(options, out var refusal) is not { } request)
+        {
+            return Fail(Invalid, refusal!);
+        }
+
+        return new MeasureCommand(ArchiveHere(), Out).Run(request);
     }
 
     private int PreviewProfile(string workflow, string[] options)
@@ -943,6 +961,7 @@ public sealed class Program
         {
             TaskId = flags.GetValueOrDefault("task-id"),
             Specialist = flags.GetValueOrDefault("specialist"),
+            Proposal = flags.GetValueOrDefault("proposal"),
             NewAddress = newAddress,
             ProviderName = providerName,
             ProviderOptions = providerOptions,

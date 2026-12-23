@@ -469,6 +469,48 @@ public class PromptAndScratchTests
         });
     }
 
+    /// <summary>
+    /// A provider that yields a compression and at once calls a tool, as the fake's own loop cannot: the fake yields its
+    /// compressions after its calls. The call is made from the enumerator, so the Driver's loop has not yet resumed it.
+    /// </summary>
+    private sealed class CompressesThenCalls(FakeProvider inner) : IAgentProvider
+    {
+        public string Name => "compresses-then-calls";
+
+        public ProviderCapabilities Capabilities => inner.Capabilities;
+
+        public async IAsyncEnumerable<AgentEvent> RunStepAsync(
+            StepRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (request.StepId == "implement" && request.Tools is not null)
+            {
+                yield return new AgentSessionCompressed(CompressionTrigger.Auto, TokensBefore: 150_000);
+                await request.Tools.CallAsync(DeleteFiles.Tool, ["src/existing.txt"], cancellationToken);
+            }
+
+            await foreach (var e in inner.RunStepAsync(request, cancellationToken))
+            {
+                yield return e;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_compression_a_provider_yields_is_recorded_before_the_call_it_makes_at_once_after()
+    {
+        using var repo = new SimulatedTestRepo();
+        var provider = new CompressesThenCalls(new FakeProvider(Script(Passing)));
+
+        var task = await Simulated(repo, provider).StartAsync(Templates.Load("direct"), new TaskOptions());
+
+        var events = repo.Events(task.TaskId).ToList();
+        var compressed = events.FindIndex(e => e is SessionCompressed);
+        var called = events.FindIndex(e => e is ToolCallStarted { Tool: DeleteFiles.Tool });
+        Assert.True(compressed >= 0 && called >= 0, "both were recorded");
+        Assert.True(compressed < called, "the compression is recorded before the call");
+    }
+
     [Fact]
     public async Task A_compressed_session_is_recorded_and_counted_in_the_summary()
     {

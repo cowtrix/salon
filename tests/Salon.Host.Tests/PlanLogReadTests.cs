@@ -52,6 +52,75 @@ public class PlanLogReadTests
     private static IReadOnlyList<(string, string, string)> Current(SimulatedTestRepo repo) =>
         [.. PlanEscalations.Current(repo.Source.ArchiveAt(repo.Root), new PlanLog(repo.Root, Plan).State(), null).Select(e => (e.Key, e.About, e.Text))];
 
+    private static readonly Address Second = new("TST", "PL", 2);
+
+    private static readonly Address Unapproved = new("TST", "PL", 3);
+
+    private static void Approve(SimulatedTestRepo repo, Address plan)
+    {
+        repo.Write($"docs/salon/plans/{plan}-more.md", SimulatedFeeds.PlanText);
+        repo.Commit("A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+    }
+
+    /// <summary>A log that is not an approval: its plan has a log and is not approved.</summary>
+    private static void Logged(SimulatedTestRepo repo, Address plan) =>
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "x", Address = $"{plan}-x", Steps = ["a"] });
+
+    private static (FolderTaskFeed Feed, SimulatedTestRepo Repo) FedWithThreeLogs()
+    {
+        var repo = new SimulatedTestRepo();
+        SimulatedFeeds.Approved(repo);
+        Approve(repo, Second);
+        Logged(repo, Unapproved);
+        var feed = SimulatedFeeds.Feed(repo, repo.Source);
+        feed.Open();
+        return (feed, repo);
+    }
+
+    [Fact]
+    public void A_refresh_with_no_plan_log_moved_opens_no_plan_log()
+    {
+        var (feed, repo) = FedWithThreeLogs();
+        using var _ = repo;
+        Assert.Equal(3, feed.Reads.PlanLogs);
+        Assert.Equal([Plan, Second], feed.Plans.Select(p => p.Plan.Address));
+
+        feed.Refresh();
+
+        Assert.Equal(3, feed.Reads.PlanLogs);
+        Assert.Equal([Plan, Second], feed.Plans.Select(p => p.Plan.Address));
+    }
+
+    [Fact]
+    public void An_event_added_to_one_plan_log_opens_that_log_only_and_is_shown()
+    {
+        var (feed, repo) = FedWithThreeLogs();
+        using var _ = repo;
+        Assert.Empty(feed.Plans.Single(p => p.Plan.Address == Plan).Plan.Escalations);
+
+        Task(repo, "one", "a");
+        feed.Refresh();
+
+        Assert.Equal(4, feed.Reads.PlanLogs);
+        Assert.Single(feed.Plans.Single(p => p.Plan.Address == Plan).Plan.Escalations);
+        Assert.Empty(feed.Plans.Single(p => p.Plan.Address == Second).Plan.Escalations);
+    }
+
+    [Fact]
+    public void A_plan_that_was_not_approved_is_shown_once_its_log_records_an_approval()
+    {
+        var (feed, repo) = FedWithThreeLogs();
+        using var _ = repo;
+        repo.Write($"docs/salon/plans/{Unapproved}-more.md", SimulatedFeeds.PlanText);
+        repo.Commit("A plan");
+
+        PlanApprovals.Approve(repo.Root, repo.Source, Unapproved, 1000, ["src/**"], TimeProvider.System);
+        feed.Refresh();
+
+        Assert.Equal([Plan, Second, Unapproved], feed.Plans.Select(p => p.Plan.Address));
+    }
+
     [Fact]
     public void A_new_line_in_one_plan_task_reads_no_other_plan_task_log()
     {

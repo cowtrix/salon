@@ -48,6 +48,7 @@ public class OlderTaskTests
             (typeof(AgentOutput), $$"""{"type":"agentOutput",{{Step}},"kind":"text","text":"x"}"""),
             (typeof(FileChanged), $$"""{"type":"fileChanged",{{Step}},"path":"a"}"""),
             (typeof(ModelsReported), $$"""{"type":"modelsReported",{{Step}}}"""),
+            (typeof(ProviderVersionReported), $$"""{"type":"providerVersionReported",{{Step}},"version":"2.1.356"}"""),
             (typeof(UsageReported), $$"""{"type":"usageReported",{{Step}}}"""),
             (typeof(ToolCallStarted), $$"""{"type":"toolCallStarted",{{Step}},"tool":"build"}"""),
             (typeof(ToolCallFinished), $$"""{"type":"toolCallFinished",{{Step}},"call":1,"exitCode":0}"""),

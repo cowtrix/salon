@@ -249,6 +249,71 @@ salon explain SAL-TK-12 implement --role
 
 A refusal ends with exit code 4. An option it does not know ends with exit code 1.
 
+## Measuring compression
+
+```
+salon measure [--since <date>] [--until <date>] [--build <id>]...
+```
+
+It counts how the first implement attempt of each `reviewed` task read and changed files, and
+how that goes with a compressed session. It reads this repository's task folders, as `salon
+explain` does. It starts no provider, check, server or working copy, takes no lock and writes
+nothing. The figures show association. They do not show that one thing causes another.
+
+The output gives the dates, the builds, what is left out, the missing evidence, then the figures
+for each build and for the builds together, and last the definitions it used. A figure is given
+with the number of attempts and of characters behind it. A share with nothing to divide by is
+`n/a`. The figures are given for all attempts, for compressed and for not compressed attempts,
+and for each size band.
+
+- **Sample:** the first implement attempt of each task whose workflow is `reviewed`. A task of
+  another workflow, or with no implement attempt, is not in it. An attempt that was restarted is
+  counted once.
+- **Compressed:** the attempt's log holds a session compression.
+- **Read file:** a distinct path of a successful read by `read_file` that gave text. A refused
+  read and a picture are not counted. A path read twice is one read file and two reads.
+- **Whole-file share:** the characters of reads of a part or of `whole`, over all characters
+  read as text. Both are summed over the attempts before they are divided, so a large attempt
+  weighs more than a small one. Reads by line range, `after` anchor or `offset` are passages.
+  The log records the size of a read as "Gave N characters."
+- **Rereading:** of the characters read after an attempt's first compression, those of a path
+  that the attempt read before it. Only compressed attempts count. A path read again need not
+  be the same passage.
+- **Changed file:** a distinct path the log records as changed.
+- **Named in the brief:** the file's path from the repository's root, with forward slashes,
+  appears in the task's description. For a plan step's task the description holds the step's
+  line. A bare file name does not count, nor does a path inside a longer one.
+- **Size bands:** by the number of changed files: none, 1 to 2, 3 to 5, and 6 or more. A set of
+  fewer than 20 attempts is marked as weak evidence.
+- **Builds:** the figures group attempts by the build the log records when the attempt started,
+  and not by a date or by the build that runs the command. Each `--build` selects one exact
+  recorded build. With one or more, each build is printed, then their totals together. With
+  none, every build is printed. An attempt with no recorded build, one whose recorded build
+  holds a space or control character, and one whose starts record different builds are listed
+  apart and left out of every figure. So is an attempt that never finished.
+- **Dates:** `--since` is inclusive and `--until` is exclusive. A date is read as UTC. They
+  bound which attempts are searched, by when the task's first implement attempt started. The
+  output says so.
+- **Missing evidence:** an attempt, by task id, with a read whose result has no recorded size.
+  Its characters are left out of every share and per-attempt figure, and it is counted by
+  reads. A read path as long as the log keeps may have been cut: where it matches no brief and
+  no changed file, the attempt is listed too. A task whose records cannot be read is listed.
+- **Overviews:** file overviews are not recorded, so their consumption is printed as
+  "unrecorded".
+
+```
+salon measure --since 2026-12-18 --until 2027-01-01
+salon measure --build 0.9.2 --build 0.9.3
+```
+
+| It refuses | Why |
+|---|---|
+| a date it cannot read | `--since` and `--until` take a date such as `2026-12-18` |
+| `--until` not after `--since` | the range would be empty |
+| an option with no value, or one it does not know | it names the option |
+
+A refusal ends with exit code 1.
+
 ## Previewing a profile
 
 ```

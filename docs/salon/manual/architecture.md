@@ -118,8 +118,12 @@ which rights a step can be granted.
 ## Sharing the machine
 
 Claims, the queue and admission are in SAL-CN-6. The queue is a file in salon's data folder,
-with no service, so a task started while no server runs still waits its turn. It is strictly
-first in, first out. With nothing held, the first in line starts whatever memory is free. A claim
+with no service, so a task started while no server runs still waits its turn. Short commands
+go first: each waiter's turn is when it asked plus four times the time its command is expected
+to take, at most ten minutes, and ten minutes where it was never measured. Lowest goes first, and
+ties go in the order asked. The first in that order that does not fit still holds the rest. The
+file lists waiters in the order asked; whoever reads it works out the order. With nothing held,
+the first in line starts whatever memory is free. A claim
 decides when a command may start and sets no limit on what it then takes, so a command in
 `salon.json` caps its own parallel work, as `-m` does for `dotnet`. An agent's model turns claim
 nothing.
@@ -132,6 +136,15 @@ waits for its turn holds no claim, has no place in the queue, and its wait does 
 against the check's time limit.
 
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
+
+The server's page feed keeps what lists show of every task, and no more of a finished one. A task
+that is merged, given up or declined, and that no process drives, holds no events, no transcript
+and no check output; its figures, `LatestTests` and queued-call flag stay. A refresh whose log
+stamp has not moved does not open its log. Opening such a task reads its log again, and the feed
+keeps the last four so read until their logs move or `salon.json` changes. A log that moves, as
+after a retry, is read whole and followed like any other. A change of `salon.json` reads each
+finished task's log in turn, one at a time, to count its figures again. A plan that needs such a
+task's log reads it itself.
 
 ## How a task lands
 
@@ -223,7 +236,9 @@ that on Windows. A slow run is recorded with the check's result.
 
 `salon explain` ([commands.md](commands.md#explaining-a-step)) says why a step was there and what
 it could do. `TaskArchive.Saved` reads the task's folder, `StepSelection` picks the step and
-attempt, and `StepExplanation` builds the account. Nothing is written or started.
+attempt, and `StepExplanation` builds the account. `salon measure`
+([commands.md](commands.md#measuring-compression)) reads the same folders and picks attempts
+the same way, and `CompressionMeasure` counts them. Nothing is written or started.
 
 It needs a readable `workflow.json` and an `events.jsonl` that records the task's start. A
 `task.json` that is absent is left unknown, and the task is then found by its id only. One that is
@@ -242,6 +257,7 @@ present and unreadable is refused.
 | `ToolCallRefused` | a refused call, by the tool's name |
 | `TaskNamed`, `ChangeDescribed`, `ReportSent`, `FrictionReported`, `QuestionAsked`, `ChoicesOffered`, a blocked `StepFinished` | uses of `name_task`, `describe_change`, `send_report`, `report_friction`, the two question tools and `cannot_do`. These are logged as events of their own, not as calls (`RecordedUse`) |
 | `ModelsReported` | what the provider said ran, kept apart from the model requested |
+| `ProviderVersionReported` | the version of the provider's program that a session itself reported, one for each session; none where the provider reports none |
 | `FileChanged`, `ScopeViolation`, `FilesPutBack` | the paths an attempt changed, had refused or had put back |
 | `GateOpened`, `GateDecided`, `GateSentBack` | what happened at a gate |
 

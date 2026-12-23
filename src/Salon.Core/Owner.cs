@@ -379,6 +379,7 @@ public static class Owner
             case Brief:
                 template = "owner-tool-brief";
                 values["passUp"] = Core.Escalations.Tool;
+                values["briefRule"] = Texts.Template("brief-rule");
                 break;
             case RetryTask:
                 template = "owner-tool-retry-task";
@@ -392,6 +393,7 @@ public static class Owner
             case Mend:
                 template = "owner-tool-mend";
                 values["briefLimit"] = $"{BriefLimit}";
+                values["briefRule"] = Texts.Template("brief-rule");
                 break;
             case ProposeChange:
                 template = "owner-tool-propose-change";

@@ -23,6 +23,9 @@ public sealed record FakeAttempt
     /// <summary>The models the session reports running; empty reports none.</summary>
     public List<string> Models { get; init; } = [];
 
+    /// <summary>The program version the session reports; null reports none.</summary>
+    public string? ProviderVersion { get; init; }
+
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public string Result { get; init; } = "done";
@@ -230,6 +233,11 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
         for (var i = 0; i < attempt.Compressions; i++)
         {
             yield return new AgentSessionCompressed(CompressionTrigger.Auto, TokensBefore: 150_000);
+        }
+
+        if (attempt.ProviderVersion is { } version)
+        {
+            yield return new AgentProviderVersion(version);
         }
 
         if (attempt.Models.Count > 0)

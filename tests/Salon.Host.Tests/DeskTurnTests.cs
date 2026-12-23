@@ -173,7 +173,7 @@ public class DeskCorruptConversationTests
     }
 
     [Fact]
-    public async Task Approving_a_proposal_whose_decision_cannot_be_written_says_the_task_started_and_not_to_approve_again()
+    public async Task Approving_a_proposal_in_a_conversation_that_cannot_be_read_starts_no_task()
     {
         using var world = new DeskWorld();
         var host = new ConversationHost(provider: null, TimeProvider.System);
@@ -187,11 +187,9 @@ public class DeskCorruptConversationTests
 
         var outcome = await world.Machine.AnswerAsync(world.NodeId, "P1", "approve", null);
 
-        Assert.True(outcome.Done);
-        Assert.NotNull(outcome.TaskId);
-        Assert.Contains("was started", outcome.Message);
-        Assert.Contains("Do not approve it again", outcome.Message);
-        Assert.Single(world.StandIn.Launches);
+        Assert.False(outcome.Done, outcome.Message);
+        Assert.Null(outcome.TaskId);
+        Assert.Empty(world.StandIn.Launches);
     }
 }
 

@@ -7,6 +7,7 @@ internal sealed class FeedReads
     private long _kept;
     private long _planTaskLogs;
     private long _logOpens;
+    private long _planLogs;
 
     /// <summary>Times a task's log was opened, to read its start or its lines.</summary>
     public long LogOpens => Interlocked.Read(ref _logOpens);
@@ -19,6 +20,11 @@ internal sealed class FeedReads
 
     /// <summary>Views of a plan's tasks built from their logs, to find what of them waits, whether the log was read for it or by the task's own reading.</summary>
     public long PlanTaskLogs => Interlocked.Read(ref _planTaskLogs);
+
+    /// <summary>Times a plan's log was opened and its events read.</summary>
+    public long PlanLogs => Interlocked.Read(ref _planLogs);
+
+    public void CountPlanLog() => Interlocked.Increment(ref _planLogs);
 
     public void CountIdentity() => Interlocked.Increment(ref _identities);
 

@@ -35,15 +35,8 @@ public static class ReportFigures
     public static IReadOnlyList<(string Name, string Value)> Of(TaskView task)
     {
         var attempts = task.Steps.Where(s => s.Step.Kind != StepKind.HumanGate).SelectMany(s => s.Attempts).ToList();
-        var tests = attempts
-            .SelectMany(a => a.Transcript.Where(t => t.Call?.Report is not null).Select(t => (t.At, Report: t.Call!.Report!))
-                .Concat(a.CheckReports.Where(c => c.Report is not null).Select(c => (c.Result.At, Report: c.Report!))))
-            .Where(run => ReportWords.IsTests(run.Report))
-            .OrderBy(run => run.At)
-            .LastOrDefault().Report;
-
         return Of(
-            tests,
+            task.LatestTests,
             attempts.Aggregate(TimeSpan.Zero, (total, a) => total + (a.FinishedAt - a.StartedAt ?? TimeSpan.Zero)),
             attempts.SelectMany(a => a.Files).Distinct(StringComparer.Ordinal).Count(),
             attempts.Any(a => a.HasUsage) ? (task.Steps.Sum(s => s.InputTokens), task.Steps.Sum(s => s.OutputTokens)) : null);

@@ -40,6 +40,7 @@ To run a step, an adapter:
 |---|---|
 | runs the step in the directory given, with no tools but those granted | `Only_the_granted_tools_are_offered_to_the_harness` |
 | reports text, tool calls, changed files and usage, each token once | `Usage_is_counted_once` |
+| reports the version of its program that a session itself reported, as `AgentProviderVersion` once for each session, and none where its stream gives none (Claude Code gives it; Codex's stream gives none) | `A_recorded_session_reports_the_version_of_the_program_that_ran_it` |
 | ends with one `AgentFinished` that tells a verdict from no answer | `A_pass_a_fail_and_an_unreadable_verdict_end_differently` |
 | reports a usage limit, and a plain error is not one | `A_usage_limit_is_reported_as_the_limit_and_a_plain_error_is_not` |
 | obeys cancellation, and leaves no process | `Cancelling_a_step_ends_the_run_and_leaves_no_process` |
