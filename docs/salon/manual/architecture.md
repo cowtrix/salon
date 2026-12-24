@@ -135,6 +135,13 @@ is held while its driver or its command lives, and a rerun of the check keeps it
 waits for its turn holds no claim, has no place in the queue, and its wait does not count
 against the check's time limit.
 
+Salon's server runs with the server garbage collector: the installed `salon.runtimeconfig.json`
+has `System.GC.Server` true, on purpose. Ten minutes after a start, with no task running, the
+two collectors on one build were read with `dotnet-counters`, as means over a minute. Workstation
+(`DOTNET_gcServer=0`): generation 2 289 MB, committed 524 MB, working set 662 MB, paused 0.9% of
+the time. Server: generation 2 250 MB, committed 490 MB, working set 630 MB, paused 0.4%. Processor
+time was alike. Workstation saves no memory, and the difference is small enough to be chance.
+
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
 
 The server's page feed keeps what lists show of every task, and no more of a finished one. A task
