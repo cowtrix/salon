@@ -62,6 +62,9 @@ internal sealed class CommandMeasure : IDisposable
         return null;
     }
 
+    /// <summary>The job, for a process started apart to be born in, so that it is measured with the first.</summary>
+    internal nint Job => _job;
+
     /// <summary>What was taken so far, by the process and everything it started; null where the system would not say.</summary>
     public CommandUsage? Read()
     {
@@ -82,6 +85,35 @@ internal sealed class CommandMeasure : IDisposable
     /// </summary>
     public static long? HoldsMb(string name)
     {
+        if (ProcessIdsOf(name) is not { } ids)
+        {
+            return null;
+        }
+
+        ulong committed = 0;
+        foreach (var id in ids)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(id);
+                committed += (ulong)process.PrivateMemorySize64;
+            }
+            catch (ArgumentException)
+            {
+                // It has ended since the list was read.
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
+        }
+
+        return (long)((committed + Megabyte - 1) / Megabyte);
+    }
+
+    /// <summary>The ids of the processes in the job of that name, and in the jobs nested in it; null where it cannot be read.</summary>
+    internal static List<int>? ProcessIdsOf(string name)
+    {
         if (!OperatingSystem.IsWindows())
         {
             return null;
@@ -95,30 +127,7 @@ internal sealed class CommandMeasure : IDisposable
 
         try
         {
-            if (ProcessIds(job) is not { } ids)
-            {
-                return null;
-            }
-
-            ulong committed = 0;
-            foreach (var id in ids)
-            {
-                try
-                {
-                    using var process = Process.GetProcessById(id);
-                    committed += (ulong)process.PrivateMemorySize64;
-                }
-                catch (ArgumentException)
-                {
-                    // It has ended since the list was read.
-                }
-                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    return null;
-                }
-            }
-
-            return (long)((committed + Megabyte - 1) / Megabyte);
+            return ProcessIds(job);
         }
         finally
         {
