@@ -225,6 +225,24 @@ public sealed class LookToolTests
     }
 
     [Theory]
+    [InlineData(12, "The load took 12 seconds.")]
+    [InlineData(10, null)]
+    public void A_load_of_over_ten_seconds_is_said_to_have_been_slow(int seconds, string? said) =>
+        Assert.Equal(said, PageLooker.SlowLoad(TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData("click", 0, 12, "Step 3 (click) took 12 seconds.")]
+    [InlineData("click", 0, 10, null)]
+    [InlineData("wait", 10000, 11, null)]
+    [InlineData("wait", 2000, 15, "Step 3 (wait) took 13 seconds.")]
+    public void A_step_of_over_ten_seconds_beyond_what_it_asked_to_wait_is_said_to_have_been_slow(string action, int asked, int seconds, string? said) =>
+        Assert.Equal(said, PageLooker.SlowStep(3, new LookStep(action) { Ms = asked }, TimeSpan.FromSeconds(seconds)));
+
+    [Fact]
+    public void A_step_stopped_at_its_limit_is_said_to_have_had_no_answer() =>
+        Assert.Equal("Step 3 (click): the page did not answer within 30 seconds.", PageLooker.Unanswered(3, new LookStep(LookStep.Click)));
+
+    [Theory]
     [InlineData("serve --no-build {view} {port}", true, true)]
     [InlineData("serve --no-build {view} {port}", false, false)]
     [InlineData("serve {view} {port}", true, false)]
