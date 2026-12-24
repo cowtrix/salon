@@ -454,6 +454,163 @@ public class ToolsTests
         Assert.True(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
     }
 
+    /// <summary>The lines of the warning an answer begins with; none where it does not begin with one.</summary>
+    private static string[] Warning(ToolCallResult answer) =>
+        answer.Text.StartsWith("WARNING: ", StringComparison.Ordinal) ? answer.Text.Split("\n\n")[0].Split('\n') : [];
+
+    [Theory]
+    [InlineData("ignored", false, false)]
+    // The command rewrote the author's file, which is another way into the warning.
+    [InlineData("ignored", true, false)]
+    [InlineData("removed", false, false)]
+    [InlineData("written again", false, true)]
+    // As the warning advises.
+    [InlineData("made again", false, true)]
+    public async Task Every_command_warns_of_a_left_file_until_it_is_ignored_removed_or_written_again(string how, bool authorsFirst, bool kept)
+    {
+        var runs = 0;
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            if (runs++ == 0)
+            {
+                File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "built\n");
+            }
+        });
+
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            if (authorsFirst)
+            {
+                bench.Write("src/left.txt", "mine\n");
+            }
+
+            var first = await bench.Call("test");
+            var later = await bench.Call("test");
+            if (how == "ignored")
+            {
+                File.AppendAllText(bench.Full(".gitignore"), "src/left.txt\n");
+            }
+
+            if (how is "removed" or "made again")
+            {
+                await bench.Call(DeleteFiles.Tool, "src/left.txt");
+            }
+
+            if (how is "written again" or "made again")
+            {
+                bench.Write("src/left.txt", "mine again\n");
+            }
+
+            var after = await bench.Call("test");
+
+            Assert.Contains("src/left.txt", Warning(first)[0]);
+            Assert.Equal(Warning(first), Warning(later));
+            Assert.DoesNotContain("WARNING", after.Text);
+        }, WithTest("leave"), checks, WithIgnoreFileInScope);
+        using var _ = repo;
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Empty(repo.Events(result.TaskId).OfType<FilesPutBack>());
+        Assert.Equal(kept, repo.BranchHas(result.TaskBranch, "src/left.txt"));
+    }
+
+    [Fact]
+    public async Task The_warning_is_no_longer_for_many_files_than_for_few()
+    {
+        static async Task<string[]> Warned(int files)
+        {
+            var checks = new SimulatedChecks();
+            checks.Table.Does("leave", folder =>
+            {
+                for (var i = 0; i < files; i++)
+                {
+                    File.WriteAllText(Path.Combine(folder, "src", $"made{i:00}.txt"), "made\n");
+                }
+            });
+            string[] warning = [];
+            var (repo, _) = await CopyToolTests.Run(async bench => warning = Warning(await bench.Call("test")), WithTest("leave"), checks);
+            using var _ = repo;
+            return warning;
+        }
+
+        var few = await Warned(6);
+        var many = await Warned(40);
+
+        Assert.Equal(few.Length, many.Length);
+        Assert.Contains("40 files", many[0]);
+        Assert.Contains("src/made04.txt and 35 more", many[0]);
+        Assert.DoesNotContain("made05", string.Join('\n', many));
+    }
+
+    [Fact]
+    public async Task A_warning_of_a_rewritten_file_says_the_attempt_is_discarded_and_names_it_before_the_rest()
+    {
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            foreach (var name in new[] { "a", "b", "c", "d", "e", "f", "z-mine" })
+            {
+                File.WriteAllText(Path.Combine(folder, "src", $"{name}.txt"), "built\n");
+            }
+        });
+
+        var (repo, _) = await CopyToolTests.Run(async bench =>
+        {
+            bench.Write("src/z-mine.txt", "mine\n");
+
+            var warning = Warning(await bench.Call("test"));
+
+            Assert.Contains("will be discarded", warning[0]);
+            Assert.Contains("src/z-mine.txt", warning[0]);
+            Assert.DoesNotContain("src/a.txt", warning[0]);
+            // Five paths in all, the one that ends the attempt among them.
+            Assert.Contains("src/d.txt and 2 more", warning[1]);
+            Assert.Contains("write the file again", warning[^1]);
+        }, WithTest("leave"), checks);
+        using var _ = repo;
+    }
+
+    [Fact]
+    public async Task A_warning_of_a_protected_file_advises_nothing_that_salon_would_refuse()
+    {
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "docs", "salon", "roles"));
+            File.WriteAllText(Path.Combine(folder, "docs", "salon", "roles", "made.md"), "made\n");
+        });
+
+        var (repo, _) = await CopyToolTests.Run(async bench =>
+        {
+            var warning = string.Join('\n', Warning(await bench.Call("test")));
+
+            Assert.Contains("will be discarded", warning);
+            Assert.Contains("docs/salon/roles/made.md", warning);
+            Assert.DoesNotContain("again", warning);
+            Assert.DoesNotContain("`delete`", warning);
+        }, WithTest("leave"), checks);
+        using var _ = repo;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_warning_advises_gitignore_only_to_a_step_that_may_write_it(bool may)
+    {
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder => File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "left\n"));
+
+        var (repo, _) = await CopyToolTests.Run(async bench =>
+        {
+            var warning = string.Join('\n', Warning(await bench.Call("test")));
+
+            Assert.Contains("`delete`", warning);
+            Assert.Equal(may, warning.Contains(".gitignore", StringComparison.Ordinal));
+        }, WithTest("leave"), checks, may ? WithIgnoreFileInScope : Direct);
+        using var _ = repo;
+    }
+
     [Fact]
     public async Task A_commands_own_ignore_rule_does_not_hide_that_it_rewrote_the_authors_file()
     {

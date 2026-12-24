@@ -461,6 +461,24 @@ output itself is left out. Without a report, the output follows. Of an output lo
 20,000 characters, the agent is given, and the task's log keeps, the first 2,000 and the last
 18,000. That holds too where there is no reader for the project's runner.
 
+The answer of a `build`, `test` or `look` call that ran begins with a warning while a file that
+any such call of the attempt left changed is still as that call left it, and git does not ignore
+it. The warning comes also where this call changed nothing. It goes when git ignores the file, or
+when the file is removed or written again.
+
+- It gives the count of the files, at most five of their paths and how many more there are.
+- It says that salon does not keep the files and puts them back at the end of the attempt.
+- Where a file ends the attempt instead, it says that the attempt is discarded, and names those
+  files first.
+- It tells an author how to keep a file: `delete` it, then make it with a file tool, `copy` or
+  `move`. Where the author had written or removed the file before the call changed it, it says to
+  write or delete the file again.
+- It says to have git ignore build output, only where the step may write `.gitignore`.
+- A reviewer is told none of these ways.
+
+An author that is offered one of these three is also told before the first call that salon does
+not keep a file such a call writes.
+
 A call that was stopped has a report only where the reader says the run was broken off. Where
 a call was stopped, or its report gives no reason for breaking off, the last 4,000 characters
 of the output follow the report. For a call stopped at its time, those end with salon's lines

@@ -162,6 +162,12 @@ public static class PromptBuilder
                 sb.Append($"A change to a protected path{ofDocument} discards the whole attempt.\n");
             }
 
+            if (tools?.Where(tool => tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Look).Select(tool => $"`{tool}`").ToList() is { Count: > 0 } commands)
+            {
+                var either = commands.Count == 1 ? commands[0] : $"{string.Join(", ", commands.SkipLast(1))} or {commands[^1]}";
+                sb.Append($"Salon does not keep a file that a {either} call writes.\n");
+            }
+
             PutBack(sb, state.PutBack.Where(p => p.StepId == step.Id),
                 "Salon put these files back as they were before the attempt that wrote them, as they were outside where this step may write. Your working copy does not hold what that attempt wrote there.",
                 "A command of an earlier attempt, such as a build or a test, wrote these files, and salon put them back. Your working copy does not hold what the command wrote there.");

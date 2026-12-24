@@ -299,6 +299,73 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     }
 
     /// <summary>
+    /// What the answer of a command begins with while a file that any command of the attempt left is there to be put
+    /// back or to end the attempt, and null where none is. It has no more lines for many files than for few.
+    /// </summary>
+    private string? Warning()
+    {
+        var left = _leftBehind.Count == 0 ? null : LeftByCommands(_repository.ChangedPaths(_worktree));
+        if (left is null || left.Calls.Count == 0)
+        {
+            return null;
+        }
+
+        const int Most = 5;
+        static string Files(int count, string other = "") => count == 1 ? $"1 {other}file" : $"{count} {other}files";
+        static string Some(IReadOnlyList<string> paths, int most) =>
+            string.Join(", ", paths.Take(most)) + (paths.Count > most ? $" and {paths.Count - most} more" : "");
+
+        var ending = left.Ends.Keys.ToList();
+        var back = left.Paths.Except(ending, StringComparer.Ordinal).ToList();
+        var lines = new List<string>();
+        if (ending.Count == 0)
+        {
+            lines.Add($"WARNING: salon will not keep {Files(back.Count)} that commands left changed, and puts {(back.Count == 1 ? "it" : "them")} back at the end of the attempt: {Some(back, Most)}.");
+        }
+        else
+        {
+            lines.Add($"WARNING: this attempt will be discarded when it ends, because of what commands did to {Files(ending.Count)}: {Some(ending, Most)}.");
+            if (back.Count > 0)
+            {
+                var room = Most - Math.Min(Most, ending.Count);
+                lines.Add($"Nor will salon keep {Files(back.Count, "other ")} that commands left changed{(room > 0 ? $": {Some(back, room)}" : "")}.");
+            }
+        }
+
+        // Only a file the step may itself remove can be mended with its own tools.
+        bool Mendable(IEnumerable<string> paths) => paths.Any(path => NotToBeRemoved([path]).Count == 0);
+
+        var advice = new List<string>();
+        if (Mendable(ending.Intersect(left.Calls.SelectMany(call => call.Replaced), StringComparer.Ordinal)))
+        {
+            advice.Add("Where you had written such a file before a command changed it, write the file again. Where you had removed it, delete it again.");
+        }
+
+        if (Names.Contains(DeleteFiles.Tool) && Mendable(back))
+        {
+            var makers = new[] { ToolCommands.EditFile, CopyFiles.Copy, CopyFiles.Move }.Where(Names.Contains).Select(name => $"`{name}`").ToList();
+            if (!Names.Contains(ToolCommands.EditFile))
+            {
+                makers.Insert(0, "your file tool");
+            }
+
+            advice.Add($"To keep a file, remove it with `{DeleteFiles.Tool}`, then make it with {string.Join(", ", makers.SkipLast(1))} or {makers[^1]}.");
+        }
+
+        if (_step.Kind == StepKind.Author && _outsideScope([".gitignore"]).Count == 0)
+        {
+            advice.Add("For build output, have git ignore it in `.gitignore`.");
+        }
+
+        if (advice.Count > 0)
+        {
+            lines.Add(string.Join(' ', advice));
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
     /// Those of the changed paths that hold the author's work: all but what is still as a command left it, unless that
     /// command changed the author's work. A committed file the author removed is changed, and a new one is not.
     /// </summary>
@@ -649,7 +716,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 var note = string.Join("\n\n", new[] { ToolCommands.Filtered(_config, tool, select), uncounted }.OfType<string>());
-                return new ToolCallResult(Describe(tool, result, changed, report, number, note.Length > 0 ? note : null), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+                var answer = Describe(tool, result, changed, report, number, note.Length > 0 ? note : null);
+                return new ToolCallResult(Warning() is { } warning ? $"{warning}\n\n{answer}" : answer, result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
             {
@@ -1009,9 +1077,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             head = $"{head}\n{filtered}";
         }
 
-        var left = changed.Count == 0
-            ? ""
-            : $"\nIt left these files changed: {string.Join(", ", changed)}. If they are as it left them when you finish, the attempt is discarded.";
+        var left = changed.Count == 0 ? "" : $"\nIt left these files changed: {string.Join(", ", changed)}.";
         if (report is null)
         {
             return $"{head}{left}\n\n{result.Output}";
