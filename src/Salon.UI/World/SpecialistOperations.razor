@@ -19,7 +19,9 @@
         @if (_state is { } state)
         {
             var standing = state.Standing;
-            @if (standing.Problems.Count > 0)
+            // Where it cannot run, the banner above says why, so neither the problems nor the reason are said again here.
+            var cannot = standing.CannotRun();
+            @if (cannot is null && standing.Problems.Count > 0)
             {
                 <ul class="specialist-problems">
                     @foreach (var why in standing.Problems)
@@ -89,7 +91,7 @@
                 @MoveRow("Resume", ParentHolds ?? state.Resume, () => RunAsync(commands.ResumeAsync))
                 @* The command aborts a paused Specialist again, to end what could not be ended. *@
                 @MoveRow("Abort", standing.Paused ? null : state.Pause, OpenAbort)
-                @MoveRow("Rescan", state.Rescan, () => RunAsync(commands.RescanAsync))
+                @MoveRow("Rescan", cannot is not null && state.Rescan == cannot ? $"{Name} cannot run." : state.Rescan, () => RunAsync(commands.RescanAsync))
                 @MoveRow("Archive", state.Archive, OpenArchive)
             </ul>
 
@@ -102,7 +104,7 @@
         @if (_listeners is { } view)
         {
             <h3>Listeners <span class="count">@view.Rules.Count</span></h3>
-            @if (view.Unable is { } unable)
+            @if (view.Unable is { } unable && unable != _state?.Standing.CannotRun())
             {
                 <p class="muted">@unable</p>
             }

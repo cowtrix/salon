@@ -282,7 +282,7 @@ public sealed class DelegatedAuthorityTests : IDisposable
 
         var landed = PlanLandings.Approve(_repo.Source.Open(_repo.Root, new("test", "test@localhost")), One, TimeProvider.System, _repo.Source, Spending());
 
-        Assert.Contains(revoked ? "Nothing may run on the Specialist writer" : "It has changed src/more.txt", landed.Held);
+        Assert.Contains(revoked ? "writer cannot run" : "It has changed src/more.txt", landed.Held);
         Assert.False(_repo.BranchHas("main", "src/more.txt"));
     }
 
@@ -392,7 +392,7 @@ public sealed class DelegatedAuthorityTests : IDisposable
 
         var refused = await Assert.ThrowsAsync<SalonSetupException>(() => DriverWriting().DecideAsync("t", approve: true));
 
-        Assert.Contains(revoked ? "Nothing may run on the Specialist writer" : "It has changed src/more.txt", refused.Message);
+        Assert.Contains(revoked ? "writer cannot run" : "It has changed src/more.txt", refused.Message);
         Assert.False(_repo.BranchHas("main", "src/more.txt"));
         // The gate stays open, so the work can still be rejected.
         Assert.Equal(TaskOutcome.Rejected, (await DriverWriting().DecideAsync("t", approve: false)).Outcome);

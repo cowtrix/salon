@@ -13,7 +13,7 @@ public enum SpecialistPhase
 
     Archived,
 
-    /// <summary>Its committed definition does not hold, so nothing runs on it.</summary>
+    /// <summary>Its definition keeps anything from running on it (<see cref="SpecialistStanding.CannotRun"/>).</summary>
     NotHolding,
 }
 
@@ -38,7 +38,7 @@ public sealed record SpecialistSpend(long Spent, long Cap, long? RepositorySpent
 /// </summary>
 public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
 {
-    /// <summary>Why it is not active, or does not hold; empty for one that is active.</summary>
+    /// <summary>Why it is not active, or cannot run; empty for one that is active.</summary>
     public string Why { get; init; } = "";
 
     public string Goal { get; init; } = "";

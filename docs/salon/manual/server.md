@@ -393,9 +393,27 @@ A mixed change does both. A permission withdrawn stays withdrawn: declining does
 it, and if the definition gives it again, that waits for confirmation. A declined difference is
 no longer asked about, and may still be confirmed.
 
-While a definition is gone or does not hold, the Specialist stays active and nothing runs on it.
+While a definition is gone or has a problem, the Specialist stays active and nothing runs on it.
 All of it was withdrawn, so its return, or another definition under its name, waits for
 confirmation. This follows too from checking out a branch without it.
+
+### Why a Specialist cannot run
+
+Wherever salon refuses something for want of a usable definition, on the page, in a terminal or
+to an agent, it gives one message (`SpecialistStanding.CannotRun`). It names the Specialist and
+says which of these holds and what the person can do:
+
+- **The definition has a problem.** It names `docs/salon/specialists/<name>.json` and gives every
+  problem, which may lie in `salon.json`. The person corrects what is wrong, commits it, and then
+  confirms the definition, or activates a Specialist that was not active.
+- **No definition is committed** on the branch checked out. It names the file. The person
+  restores and commits it, or checks out a branch that has it, and then confirms it; or archives
+  the Specialist.
+- **A sound definition waits to be confirmed**, after one of the two above. It says that what was
+  accepted before no longer counts, and that the person reviews it and presses Confirm. Where the
+  person declined it, it says that too.
+
+A Specialist that is archived, or not active with no problem in its definition, is told of as that.
 
 Activating and confirming are of the difference the person was shown. If the definition or
 territory changed since, salon refuses and gives the new difference. A change that is undone
@@ -607,8 +625,8 @@ salon specialist show <repository> <name>          what waits, and how it stands
 - **A message from the page.** The command bar and the column's Message button write to an
   active or paused Specialist. The server records the message as the person's, as `say` does,
   and starts `salon specialist turn`, without waiting for the turn. An empty message is refused,
-  and so is a Specialist with no grant in effect (not active, archived or a definition that does
-  not hold), with the reason. Otherwise the message is kept, and where no turn can be taken the
+  and so is a Specialist with no grant in effect (not active, archived or
+  [unable to run](#why-a-specialist-cannot-run)), with the reason. Otherwise the message is kept, and where no turn can be taken the
   answer says why (`SpecialistRoom.Withheld`: paused, a failed turn waiting to be retried, the
   cap or the repository's limit, the provider's usage limit, or a turn under way). An answer to
   a question or fork gives its turn the same way.

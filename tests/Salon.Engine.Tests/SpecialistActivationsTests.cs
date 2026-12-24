@@ -149,6 +149,7 @@ public sealed class SpecialistActivationsTests : IDisposable
 
         Assert.Null(standing.Effective);
         Assert.Contains("does not exist", Assert.Single(standing.Problems));
+        Assert.Contains(standing.Problems[0], SpecialistRoom.NothingRuns(standing));
 
         Define();
         Assert.Null(Look().Effective);

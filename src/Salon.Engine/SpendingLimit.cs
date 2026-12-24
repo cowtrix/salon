@@ -280,8 +280,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
                 return (standing, null);
             }
 
-            var why = standing.Archived ? "It is archived." : !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
-            return (standing, $"Nothing may run on the Specialist {standing.Name} on this machine. {why}");
+            return (standing, SpecialistRoom.NothingRuns(standing));
         }
         catch (Exception e) when (e is SpecialistActivationException or SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
         {

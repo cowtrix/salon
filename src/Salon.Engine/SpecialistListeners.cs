@@ -123,7 +123,7 @@ public sealed class SpecialistListeners(string dataFolder, TimeProvider time)
         var edits = record?.Edits ?? [];
         var unable = standing.Effective is not null ? null
             : !standing.Active ? $"{standing.Name} is not active on this machine, so it hears nothing and its listeners cannot be changed."
-            : $"Nothing may run on {standing.Name}: its committed definition does not hold.";
+            : standing.CannotRun();
         return new(
             standing.Name, SpecialistListening.Rules(standing.Effective, edits), edits,
             committed is null ? [] : SpecialistListening.Promotion(committed.Definition.Listeners, edits), unable);

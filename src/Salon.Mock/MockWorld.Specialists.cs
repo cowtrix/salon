@@ -34,6 +34,9 @@ internal sealed class MockOperated(string node, string name, Specialist committe
     /// <summary>What a preview finds for an active Specialist, one line for each reason.</summary>
     public IReadOnlyList<string> Found { get; init; } = [];
 
+    /// <summary>What is wrong with <see cref="Committed"/>; where anything is, it is as broken as a committed one.</summary>
+    public IReadOnlyList<string> Problems { get; init; } = [];
+
     /// <summary>Done once, just before the next move that asks for confirmation: what happens meanwhile, as a race.</summary>
     public Action<MockOperated>? Meanwhile { get; set; }
 
@@ -44,13 +47,17 @@ internal sealed class MockOperated(string node, string name, Specialist committe
             Archived = Archived,
             Edits = Edits,
         },
-        Committed);
+        Sound);
 
-    public SpecialistStanding Standing => SpecialistGrants.Standing(Name, Record, Committed, []);
+    public SpecialistStanding Standing => SpecialistGrants.Standing(Name, Record, Sound, Problems);
+
+    private Specialist? Sound => Problems.Count == 0 ? Committed : null;
 
     public SpecialistControlState State => SpecialistControlState.Of(Standing, Running);
 
-    public SpecialistPhase Phase => Archived ? SpecialistPhase.Archived : !Active ? SpecialistPhase.Inactive : Paused ? SpecialistPhase.Paused : SpecialistPhase.Active;
+    public SpecialistPhase Phase => Archived ? SpecialistPhase.Archived
+        : Standing.CannotRun() is not null ? SpecialistPhase.NotHolding
+        : !Active ? SpecialistPhase.Inactive : Paused ? SpecialistPhase.Paused : SpecialistPhase.Active;
 
     /// <summary>Runs what was to happen meanwhile, if it has not.</summary>
     public void Race()
@@ -95,7 +102,7 @@ public sealed partial class MockWorld
         var standing = held.Standing;
         var unable = standing.Effective is not null ? null
             : !standing.Active ? $"{standing.Name} is not active on this machine, so it hears nothing and its listeners cannot be changed."
-            : $"Nothing may run on {standing.Name}: its committed definition does not hold.";
+            : standing.CannotRun();
         var edits = held.Record.Edits;
         return new(standing.Name, SpecialistListening.Rules(standing.Effective, edits), edits, SpecialistListening.Promotion(held.Committed.Definition.Listeners, edits), unable);
     }
@@ -272,6 +279,7 @@ public sealed partial class MockWorld
                     SpecialistPhase.Inactive => "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
                     SpecialistPhase.Paused => "Paused. It takes no new turn and dispatches nothing. Its tasks stop at their next safe point.",
                     SpecialistPhase.Archived => "Archived on this machine. It takes no turn and dispatches nothing.",
+                    SpecialistPhase.NotHolding => held.Standing.CannotRun()!,
                     _ => "",
                 },
             };
