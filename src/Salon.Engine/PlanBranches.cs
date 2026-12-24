@@ -559,11 +559,7 @@ public sealed partial class PlanBranches(
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-<<<<<<< b2a8b162721b7767f10fadcf6e74c3741270c3a6
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
-=======
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => DraftedPlans.SharedFolderOf(repository), Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), "plan", null, null, cancellationToken, selected: selected, turn: turn),
->>>>>>> 80255b9ccac3a8c9df41df3b869b31a2bdcb2161
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => DraftedPlans.SharedFolderOf(repository), Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 
