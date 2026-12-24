@@ -66,11 +66,11 @@ export function start(section, view) {
     });
 }
 
-/** Gives the focus to the action of the item, or to the conversation's box to write in where no item is given. */
+/** Gives the focus to the action of the item, or where no item is given to the box to write in: the conversation's own, or the command bar's. */
 export function focusAction(section, id) {
     const target = id
         ? [...section.querySelectorAll('[data-item]')].find((el) => el.getAttribute('data-item') === id)
-        : section.querySelector(':scope > form.say textarea');
+        : section.querySelector(':scope > form.say textarea') ?? section.closest('.bar-panel')?.querySelector('.bar-input');
     target?.focus();
 }
 

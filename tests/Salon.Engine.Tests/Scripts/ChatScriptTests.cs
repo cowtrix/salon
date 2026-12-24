@@ -305,6 +305,16 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
     });
 
     [Fact]
+    public Task With_no_action_left_the_focus_goes_to_the_command_bars_box_where_the_conversation_has_none() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("(() => { const bar = document.createElement('div'); bar.className = 'bar-panel'; bar.innerHTML = '<textarea class=\"bar-input\"></textarea>'; document.body.append(bar); bar.append(section); })()");
+
+        await tab.EvaluateAsync("chat.focusAction(section, null)");
+
+        Assert.Equal("bar-input", await ValueAsync(tab, "document.activeElement.className"));
+    });
+
+    [Fact]
     public Task A_fold_opened_above_an_action_that_pushes_it_out_of_sight_counts_it() => RunLaneAsync(async tab =>
     {
         await tab.EvaluateAsync("list.insertAdjacentHTML('afterbegin', '<details id=\"fold\"><summary>Note</summary><div style=\"height: 200px\"></div></details>')");

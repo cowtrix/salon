@@ -135,14 +135,25 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.Equal(["2 above", "1 below"], cut.FindAll("button[data-hidden]").Select(b => b.TextContent));
     }
 
-    [Fact]
-    public async Task Inline_focus_moves_on_after_an_answer_that_was_taken_with_something_to_say_and_that_is_not_drawn_as_a_failure()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task In_rows_focus_moves_on_after_an_answer_that_was_taken_with_something_to_say_and_that_is_not_drawn_as_a_failure(bool inline)
     {
-        Open("actions");
-        var stack = Items.Where(i => i.Widget is { Open: true } && i.Row is not null)
-            .GroupBy(i => i.Row).First(g => g.Count() >= 3).ToList();
+        if (inline)
+        {
+            Open("actions");
+        }
+        else
+        {
+            OpenLane();
+        }
+
+        IReadOnlyList<ConversationItem> stack = inline
+            ? [.. Items.Where(i => i.Widget is { Open: true } && i.Row is not null).GroupBy(i => i.Row).First(g => g.Count() >= 3)]
+            : LaneRows().First(r => r.Count >= 2);
         const string Said = "Answered. The Desk has not taken its turn: paused.";
-        var cut = await DrawAsync(Desk, spread: false, new FakeCommands { Answer = new CommandOutcome(true, Said) });
+        var cut = await DrawAsync(Desk, spread: !inline, new FakeCommands { Answer = new CommandOutcome(true, Said) });
 
         Answer(cut, stack[0]);
 

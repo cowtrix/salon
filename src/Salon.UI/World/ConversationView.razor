@@ -595,6 +595,7 @@
 
         // Asked before the answer is sent, as the item leaves the lane once it is answered.
         var after = FocusAfter(itemId);
+        var inline = InlineIn(World.Conversation(Id));
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
@@ -606,19 +607,23 @@
             return outcome.Message.Length > 0 ? outcome.Message : "That was refused.";
         }
 
-        if (outcome is not null && !_disposed)
+        if (outcome is null || _disposed)
         {
-            // A done answer may still have something to say, such as that no turn could be taken. It is no refusal.
-            _answerTold = outcome.Message.Length > 0 ? (id, outcome.Message) : null;
-            if (after is { } target)
-            {
-                (_focusItem, _focusBox) = target;
-            }
-
-            StateHasChanged();
+            return null;
         }
 
-        return null;
+        // A done answer may still have something to say, such as that no turn could be taken. In rows the answered card
+        // leaves its place, so that is said above the list and is no refusal; elsewhere the card stays and says it.
+        var words = outcome.Message.Length > 0 ? outcome.Message : null;
+        var stays = after is null && !inline;
+        _answerTold = !stays && words is not null ? (id, words) : null;
+        if (after is { } target)
+        {
+            (_focusItem, _focusBox) = target;
+        }
+
+        StateHasChanged();
+        return stays ? words : null;
     }
 
     private bool InlineIn(Conversation? conversation) => Docked && conversation is { Inline: true };
