@@ -571,6 +571,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.DraftAct, [act, target, text], cancellationToken);
 
+    [McpServerTool(Name = Desk.NoActionNeeded)]
+    [Description("For a repository's Desk: says that a matter salon told you of needs nothing from the user, and why. Refused from anything else.")]
+    public static Task<string> NoActionNeeded(
+        IHttpContextAccessor accessor,
+        [Description("One line of why no act is needed.")] string why,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Desk.NoActionNeeded, [why], cancellationToken);
+
     [McpServerTool(Name = SpecialistAgent.StartTask)]
     [Description("For a Specialist: starts a task of your own within your grant, without asking anyone. The task lands only when a person approves it. Refused from anything else.")]
     public static Task<string> StartTask(

@@ -1,0 +1,1 @@
+Your last reply gives the person no way to act on this matter. If it needs something from them, offer it now, with whichever of your tools fits. If it needs nothing from them, call {{noActionNeeded}} with one line of why.
