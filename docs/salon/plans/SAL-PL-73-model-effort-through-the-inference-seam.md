@@ -59,7 +59,7 @@ Read from the code at `90f1831d`. Nothing was run, and neither `claude` nor `cod
   - Read: `docs/salon/manual/providers.md`, "What an adapter does"
   - Read: account of SAL-PL-73d
   - Read: account of SAL-PL-73e
-- [ ] [[h]] {after g; human; spends} **Run one task at each provider's effort.** With an installed build of the landed work, give a model of each of `claude-code` and `codex` an `effort` in `salon.json`, start a `direct` task from the terminal on each, and run `salon explain` on the result. The run spends tokens of your accounts. This is the live check, of the Codex key `model_reasoning_effort` above all, which no one has run. Where either CLI rejects the effort setting or a level, tell the Desk which one and what it printed, so that the mapping of that adapter is mended.
+- [x] [[h]] {after g; human; spends} **Run one task at each provider's effort.** With an installed build of the landed work, give a model of each of `claude-code` and `codex` an `effort` in `salon.json`, start a `direct` task from the terminal on each, and run `salon explain` on the result. The run spends tokens of your accounts. This is the live check, of the Codex key `model_reasoning_effort` above all, which no one has run. Where either CLI rejects the effort setting or a level, tell the Desk which one and what it printed, so that the mapping of that adapter is mended.
 
 ## Verification
 
