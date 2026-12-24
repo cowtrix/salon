@@ -116,7 +116,8 @@ When an attempt ends, salon looks at what changed in its working copy:
   document, where the step is a reviewer's or may write nothing and a command left a file, and
   where a command changed a file that held the author's work: one the author had written, copied
   or moved to, or a committed one the author had deleted or moved away. A new file that the
-  author deleted and a command made again holds no work, and is only put back.
+  author deleted and a command made again holds no work, and is only put back. A file that git
+  ignores when the attempt ends is left as it is and ends nothing, as nothing of it is committed.
 
 [workflows.md](workflows.md) says which tools a step has, and [server.md](server.md#rights)
 which rights a step can be granted.

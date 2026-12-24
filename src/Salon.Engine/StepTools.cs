@@ -260,15 +260,21 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     /// <summary>
     /// What commands left that is still among <paramref name="changedPaths"/>, and what they took of the author's work,
-    /// whether or not it still shows as changed. This alone says for which of it the attempt ends.
+    /// where that no longer shows as changed and git does not ignore it: of an ignored file nothing could be committed.
+    /// This alone says for which of it the attempt ends.
     /// </summary>
     public CommandsLeft LeftByCommands(IReadOnlyList<string> changedPaths)
     {
         var changed = changedPaths.ToHashSet(StringComparer.Ordinal);
-        var calls = StillLeftBehind()
+        var still = StillLeftBehind();
+        var ignored = still.Any(call => call.Replaced.Count > 0)
+            ? _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.Ordinal)
+            : [];
+        var calls = still
             .Select(call => call with
             {
-                Paths = call.Paths.Where(p => changed.Contains(p.Key) || call.Replaced.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+                Paths = call.Paths.Where(p => changed.Contains(p.Key) || (call.Replaced.Contains(p.Key) && !ignored.Contains(p.Key)))
+                    .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
             })
             .Where(call => call.Paths.Count > 0)
             .ToList();
@@ -528,7 +534,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             }
 
             var marks = FileMark.OfAll(_worktree.Folder, before);
-            var authors = AuthorsAmong(before);
+            // Git's status leaves an ignored file out, so only the agent's own record says that the author wrote one.
+            var authors = AuthorsAmong([.. before, .. ignoredBefore.Keys.Intersect(AgentWroteSince(0), StringComparer.Ordinal)]);
             var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
             IResourceClaim? held = null;
             WaitingPlace? place = null;
@@ -618,7 +625,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 var left = changed.Union(hidden, StringComparer.Ordinal).ToList();
                 if (left.Count > 0)
                 {
-                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), changed.Where(authors.Contains).ToHashSet(StringComparer.Ordinal)));
+                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), left.Where(authors.Contains).ToHashSet(StringComparer.Ordinal)));
                 }
 
                 _append(Finished(started, result.ExitCode, result.Output, result.End switch

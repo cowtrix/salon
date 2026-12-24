@@ -352,6 +352,9 @@ public class ToolsTests
     [InlineData("delete", "src/folder/a.txt", "made\n", 1)]
     [InlineData("nothing", "docs/salon/roles/made.md", "made\n", 1)]
     [InlineData("nothing", "docs/salon/plans/TST-PL-3-a-plan.md", "made\n", 1)]
+    [InlineData("copy to", "src/copied.txt", "built\n", 1)]
+    [InlineData("move to", "src/moved.txt", "built\n", 1)]
+    [InlineData("move away", "src/folder/a.txt", "made\n", 1)]
     public async Task A_command_over_what_may_not_be_put_back_alone_still_ends_the_attempt(string authorDoes, string path, string written, int calls)
     {
         var runs = 0;
@@ -372,6 +375,18 @@ public class ToolsTests
             else if (authorDoes == "delete")
             {
                 await bench.Call(DeleteFiles.Tool, path);
+            }
+            else if (authorDoes == "copy to")
+            {
+                await bench.Call(CopyFiles.Copy, "src/folder/a.txt", path);
+            }
+            else if (authorDoes == "move to")
+            {
+                await bench.Call(CopyFiles.Move, "src/folder/a.txt", path);
+            }
+            else if (authorDoes == "move away")
+            {
+                await bench.Call(CopyFiles.Move, path, "src/moved.txt");
             }
 
             for (var i = 0; i < calls; i++)
@@ -412,6 +427,62 @@ public class ToolsTests
         Assert.Equal(["src/new.txt"], Assert.Single(events.OfType<FilesPutBack>()).ByCommand);
         Assert.False(repo.BranchHas(result.TaskBranch, "src/new.txt"));
         Assert.True(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+    }
+
+    /// <summary>The simulation reads the ignore file at the top only, so the author's scope takes it in.</summary>
+    private static Workflow WithIgnoreFileInScope => Direct with
+    {
+        Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Author ? s with { WriteScope = [.. s.WriteScope, ".gitignore"] } : s)],
+    };
+
+    [Fact]
+    public async Task A_file_of_the_authors_that_a_command_rewrote_and_the_author_then_ignored_ends_nothing()
+    {
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder => File.WriteAllText(Path.Combine(folder, "src", "out.txt"), "built\n"));
+
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            bench.Write("src/out.txt", "mine\n");
+            await bench.Call("test");
+            File.AppendAllText(bench.Full(".gitignore"), "src/out.txt\n");
+        }, WithTest("leave"), checks, WithIgnoreFileInScope);
+        using var _ = repo;
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/out.txt"));
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task A_commands_own_ignore_rule_does_not_hide_that_it_rewrote_the_authors_file()
+    {
+        var runs = 0;
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            if (++runs == 1)
+            {
+                File.AppendAllText(Path.Combine(folder, ".gitignore"), "\n*.gen\n");
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(folder, "src", "a.gen"), "built\n");
+            }
+        });
+
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            // Written before the command's rule, which no file tool of salon's would write under.
+            await bench.Call("edit_file", "src/a.gen", "", "mine\n");
+            await bench.Call("test");
+            await bench.Call("test");
+        }, WithTest("leave"), checks, WithIgnoreFileInScope);
+        using var _ = repo;
+
+        var events = repo.Events(result.TaskId);
+        Assert.Equal(["src/a.gen"], events.OfType<ScopeViolation>().First().Paths);
+        Assert.False(events.OfType<StepFinished>().First().Succeeded);
     }
 
     [Fact]
