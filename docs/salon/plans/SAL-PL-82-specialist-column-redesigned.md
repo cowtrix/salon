@@ -1,0 +1,136 @@
+# The Specialist's column is redesigned
+
+With a Specialist selected, the right-hand column puts the acts on it in the toolbar, keeps what needs
+the person above the body, and splits the rest into tabs that show as much as is asked for. The person's
+words (2026-12-25): "When specialists are selected, we don't follow the rule of state-change buttons
+living in the toolbar at the top. We also pack way too much into the inspector, the whole thing needs a
+revisit, putting into tabs, and a progressive disclosure pass."
+
+Territory: src/Salon.UI/**, src/Salon.Mock/**, tests/Salon.UI.Tests/**, docs/salon/styles/layout.md, docs/salon/manual/page.md
+
+Icon: 🎛️
+
+## What is there already
+
+Read from the code at `86c8bd93`. Nothing was run, and the page was not looked at.
+
+- `src/Salon.UI/World/WorldColumn.razor` draws `Components/Toolbar.razor` for a task, its steps, a Desk
+  and a repository. A Specialist gets a loose Message button, its model's line, then `SpecialistPanel`
+  and `SpecialistOperations`, one after the other.
+- `src/Salon.UI/World/SpecialistPanel.razor` draws why the Specialist is not working, a failed turn with
+  Retry, goal, progress, last turn, spending, plans, tasks, why it will take a turn, the count of
+  questions that wait, and notes.
+- `src/Salon.UI/World/SpecialistOperations.razor` draws the comparison with Confirm and Decline or
+  Activate, a list of moves with the reason each unavailable one is off, what runs, the listeners with
+  Edit and Remove, a form to set one, promotion, and a preview form. It reads the Specialist's state when
+  it is first drawn and after each act.
+- `src/Salon.UI/Acts.cs` names no Specialist. `SpecialistControlState` in
+  `src/Salon.Core/SpecialistActivation.cs` says why Pause, Resume, Rescan and Archive are unavailable.
+- `ISpecialistCommands` in `src/Salon.UI/SpecialistControls.cs` takes, for Activate, Confirm and
+  Decline, the difference the person was shown, and refuses where the definition changed since.
+- `docs/salon/styles/layout.md`: "The toolbar" names no Specialist, and "The right-hand column" says only
+  that "The person's moves on the Specialist are there too".
+- In `src/Salon.Mock`, only the scene `specialist-operations` and two Specialists of `specialist-states`
+  have a record that the person's acts read. `LookAsync` answers the others with "No Specialist is
+  listed".
+- No command of salon's command line for a listener was found. `docs/salon/manual/server.md` says the
+  person's side is an engine operation that the page offers.
+
+## Decided
+
+- The person (2026-12-25), quoted above.
+- The task that asks for this plan settles from those words: the buttons that change a Specialist's state
+  are in the toolbar under the title, the body is in tabs, and every part gets a progressive disclosure
+  pass as the style guide means it, not only a move into tabs.
+- The person (2026-12-24, choice 146 of SAL-TK-825): "Refused from the phone: adding a repository or
+  browsing folders, raising a budget, changing Specialists, and starting a task from the form."
+
+## The author's choices
+
+**The toolbar.** The order is: Activate or Confirm, Decline, Retry, Resume, Message, Pause, Abort,
+Rescan, then Archive, last and apart, as the act that ends the thing. Exactly one act is the main one: the
+first of Activate, a Confirm that waits, Retry, Resume and Message that is offered. An act that does not
+apply in the Specialist's state is left out, as the toolbar does for a task: the state badge and the
+banner under the toolbar already say why. Two acts differ.
+
+| Act | Offered | Unavailable |
+| --- | --- | --- |
+| Activate | Not active, with a difference | Left out |
+| Confirm, Decline | Active, with a difference; Decline left out once declined | Left out |
+| Retry | The last turn failed and nothing holds the next one | Left out |
+| Resume | Paused | Held by the repository's pause: withheld with that refusal, as a task's Resume is |
+| Message | The Specialist may be talked to | Left out |
+| Pause | Active and not paused by itself | Left out |
+| Abort | Active; asks in the toolbar first, as for a task | Left out |
+| Rescan | Active and able to run | Left out |
+| Archive | Active; asks in a dialog that names the Specialist | Work runs: shown disabled, with the refusal as its tip, and what runs is listed in Status |
+
+Archive is shown disabled for running work so that it does not come and go as turns start and end.
+
+**Activate, Confirm and Decline are in the toolbar, not beside the change.** `layout.md` decides a plan's
+change beside the change, because a plan may hold several things to decide. A Specialist has at most one
+difference at a time, so a toolbar button cannot mean another one, and the person's words put state
+buttons at the top. The comparison stands open above the tabs whenever any of the three is offered, so
+what the button accepts is on view.
+
+**Retry is in the toolbar too.** A task's Retry is there, and the failure stays in words above the tabs.
+
+**A declined difference stays above the tabs**, marked "Declined", for as long as Confirm is offered.
+
+**A comparison that is drawn is not swapped under the person.** The column follows the Specialist's state
+as it changes, but replaces a drawn comparison only when it is opened again or after an act.
+
+**Above the tabs**, in order: the toolbar, what the last act said, the model's line, why it cannot run
+(with the definition's problems and notes that cannot be read), a failed turn, the comparison that waits,
+and the questions that wait.
+
+**Tabs.** Status, Work, Notes and Listeners. Status is always drawn and opens first: it answers what the
+Specialist is for and what it is doing. Each other tab carries its count and is left out when empty, as in
+the Desk's column. The chosen tab is kept for each Specialist.
+
+| What the column shows today | Place |
+| --- | --- |
+| Why it is not working, problems, failed turn, questions that wait | Above the tabs |
+| Retry, Message, the moves | Toolbar |
+| The comparison, what was withdrawn, that it was declined | Above the tabs |
+| Why a move is unavailable | The banner, the withheld Resume or the tip of Archive, as in the first table |
+| Model | Above the tabs, as for a Desk |
+| Goal, progress, last turn, taking a turn, what runs, why it will take a turn, spending | Status |
+| Plans and tasks | Work, one count for both |
+| Notes | Notes |
+| Listeners, what was withdrawn from one, promotion, the forms | Listeners |
+| "Accepted here, and committed now." and "As committed, with its cap..." | Dropped: the column headings and the banner say both |
+| "No plan holds it.", "None delegated.", "No notes yet." | Dropped: an empty tab is left out |
+
+**A paired phone.** `SAL-PL-79d` refuses a paired phone a change of a Specialist and has the page offer it
+no control that would be refused. Moving a button changes nothing of what is refused: the column offers a
+paired phone each act exactly where `SAL-PL-79d` left the same act offered. Activate, Confirm, Decline and
+changes of listeners are changes of a Specialist, so the comparison is there to read without them.
+
+**Order with other plans.** `SAL-PL-82a` waits on `SAL-PL-79e`, the gate that carries `SAL-PL-79d`, so the
+acts move once and already know what a paired phone is offered. `SAL-PL-79d` itself waits on
+`SAL-PL-81k`, so the changes of SAL-PL-81 are in as well. The later steps of SAL-PL-79 and the open steps
+of SAL-PL-78 and SAL-PL-80 change other things in some of the same files, and are not waited on.
+
+**Scenes.** Authors and reviewers look at `specialists`, `specialist-states`, `specialist-operations`,
+`specialist-asks` and `specialist-failed`, at 390 and 1280 pixels wide.
+
+## Open
+
+- Which listener forms stay in the column, put to the person as choice 105 of SAL-TK-833. `SAL-PL-82c`
+  waits on the answer for its forms.
+
+## Steps
+
+- [ ] [[a]] {after SAL-PL-79e; large} **Specialist acts in the toolbar.** `src/Salon.UI/Acts.cs` defines what each state of a Specialist offers, in the order, main act and unavailable states of the first table of "The author's choices", taking pauses as `AddPauses` does. A new `src/Salon.UI/World/SpecialistColumn.razor` reads the Specialist's state, again when the feed says its phase, turn, tasks or failure changed, draws `Components/Toolbar.razor` and then what stands above the body, and keeps a drawn comparison until it is opened again or an act is made. The comparison shows the rows that differ, with the rows that are the same behind a control that says how many there are. `Toolbar.razor` makes the acts through `ISpecialistCommands`, and `WorldColumn.razor` draws no loose Message button for a Specialist. `SpecialistOperations.razor` becomes `SpecialistListeners.razor`, which keeps the listeners only, and `SpecialistPanel.razor` keeps the facts and notes. A paired phone is offered each act only where `SAL-PL-79d` left it offered. The scenes named in "The author's choices" give every Specialist a record that the acts read, so that each shows its real toolbar. The step keeps the rules of "The toolbar" in `docs/salon/styles/layout.md` and adds the Specialist to them, with why its difference is decided there and not beside the change, and rewrites what "The right-hand column" says of a Specialist. `docs/salon/manual/page.md` is updated where it says how a Specialist is operated. Tests copy `tests/Salon.UI.Tests/SpecialistOperationsTests.cs` and catch an act offered that the engine would refuse, a Confirm that sends another difference than the drawn one, an Archive made without its dialog, and a paired phone offered a change of a Specialist.
+  - Files: `src/Salon.UI/Acts.cs`, `src/Salon.UI/Components/Toolbar.razor`, `src/Salon.UI/World/**`, `src/Salon.UI/wwwroot/salon.css`, `src/Salon.Mock/**`, `tests/Salon.UI.Tests/**`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
+  - Same file: `SAL-PL-79g`, `SAL-PL-79j` and `SAL-PL-79m` change what the page does on a lost connection, how it installs and what it says when something waits. `SAL-PL-82a` changes a Specialist's column only.
+  - Same file: `SAL-PL-78c`, `SAL-PL-78d` and `SAL-PL-80b` change how a search tag and the sign of a changed file are drawn, which a Specialist's column does not use.
+- [ ] [[b]] {after a} **Specialist body in tabs.** `SpecialistColumn.razor` draws the tabs Status, Work, Notes and Listeners with `Components/TabStrip.razor`, as `WorldColumn.razor` draws the Desk's, with the items the second table of "The author's choices" gives each. A goal, a progress or a note longer than a few lines is shown with `Components/LongText.razor`. Why it will take a turn shows its first three reasons, and a control that says how many more there are shows the rest. Spending shows what the Specialist spent of its cap, and the repository's line under it. The listeners are drawn in their tab as `SAL-PL-82a` left them. The step keeps rules 16, 17 and 18 of `docs/salon/styles/visual.md`: no part is folded under a title alone. The scene `specialists` gains a long note and five reasons for a turn. "The right-hand column" of `layout.md` and the lines of `page.md` on what the column shows name the tabs. Tests copy `tests/Salon.UI.Tests/SpecialistTests.cs` and catch an item lost or in the wrong tab, an empty tab drawn, and a chosen tab carried to another Specialist or left on a tab that is gone.
+  - Files: `src/Salon.UI/World/**`, `src/Salon.UI/wwwroot/salon.css`, `src/Salon.Mock/Scenes.cs`, `tests/Salon.UI.Tests/**`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
+  - Same file: `SAL-PL-79g`, `SAL-PL-79j` and `SAL-PL-79m` change what the page does on a lost connection, how it installs and what it says when something waits, and nothing of a Specialist's tabs.
+  - Same file: `SAL-PL-80b` changes how the sign of a changed file is drawn, which a Specialist's column does not use.
+- [ ] [[c]] {after b; gate} **The redesigned Specialist column lands.** In `src/Salon.UI/World/SpecialistListeners.razor` each listener reads at a glance as its name, what it hears, where it comes from and who last changed it, with Remove on those the person may remove. No form stands open: what `SpecialistListeners.razor` keeps of setting, editing, promotion and preview, settled as "Open" says, is drawn when its button is pressed or when it has something to promote. `page.md` says what the tab offers. A test copies the listener test of `tests/Salon.UI.Tests/SpecialistOperationsTests.cs` as `SAL-PL-82a` leaves it, and catches a form drawn before it is asked for and a listener that cannot be removed. The person looks at the five scenes named in "The author's choices" at 390 and 1280 pixels wide.
+  - Files: `src/Salon.UI/World/SpecialistListeners.razor`, `src/Salon.UI/wwwroot/salon.css`, `tests/Salon.UI.Tests/**`, `docs/salon/manual/page.md`
+  - Read: account of SAL-PL-82a
+  - Read: account of SAL-PL-82b
