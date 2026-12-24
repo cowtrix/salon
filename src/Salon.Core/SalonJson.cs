@@ -419,9 +419,9 @@ public static class SalonJson
 
         if (rights.Search is { } search)
         {
-            if (string.IsNullOrWhiteSpace(search.Provider))
+            if (search.Provider != "tavily")
             {
-                throw new JsonException("rights.search must name its provider.");
+                throw new JsonException("rights.search.provider must be tavily, the one search provider salon has.");
             }
 
             Limit("rights.search queries", search.Queries);

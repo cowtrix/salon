@@ -39,7 +39,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
   is set; off by default), no query strings, no local, private or metadata addresses, caps on
   size, time and count.
-- `search` is planned, not built.
+- `search` is planned, not built. The one provider `rights.search` may name is `tavily`.
 
 ## The Desk
 

@@ -151,7 +151,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   keeping results. The agent that builds the client of SAL-PL-78b has no web access and works
   from the saved page.
 
-- [ ] [[b]] {after a} **Tavily search client.** Add `WebSearcher` in
+- [x] [[b]] {after a; by SAL-TK-839} **Tavily search client.** Add `WebSearcher` in
   `src/Salon.Engine/WebSearcher.cs`, which sends one query to Tavily as
   `research_notes/tavily_search_api.md` describes, asking for the cheapest kind of search, and
   returns a list of titles and URLs. `WebSearcher` drops any other text that Tavily sends.
