@@ -381,7 +381,7 @@ public sealed partial class PlanBranches(
                 _quoting.Record(repository, log, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -476,10 +476,14 @@ public sealed partial class PlanBranches(
     }
 
     /// <summary>What a run of checks said: the one that failed, if any, what is kept of what it said, and those that passed.</summary>
-    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null, IReadOnlyList<CheckTook>? Took = null);
+    private sealed record Ran(string? Failed, string Said, IReadOnlyList<string> Passed, FailureReport? Report = null, CheckRerun? Rerun = null, IReadOnlyList<string>? FailedTests = null, IReadOnlyList<CheckTook>? Took = null)
+    {
+        /// <summary>The advisory checks that were run, which are in none of the others; null where none was.</summary>
+        public IReadOnlyList<AdvisedCheck>? Advised { get; init; }
+    }
 
     /// <summary>
-    /// Runs checks in order on a commit, in a worktree of its own, to the first that fails, recording each as it
+    /// Runs checks in order on a commit, in a worktree of its own, to the first that fails and is not advisory, recording each as it
     /// begins, the first before the worktree is made: the log is to say a run is under way for as long as it can.
     /// One that waits its turn is recorded as waiting, and again once it has it.
     /// </summary>
@@ -539,18 +543,23 @@ public sealed partial class PlanBranches(
         repository.RemoveWorkingCopiesUnder(worktrees);
         List<string> passed = [];
         List<CheckTook> took = [];
-        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed], Took = [.. took], AwaitsTurn = waits });
+        List<AdvisedCheck> advised = [];
+        IReadOnlyList<AdvisedCheck>? Advised() => advised.Count > 0 ? [.. advised] : null;
+        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed], Advised = Advised(), Took = [.. took], AwaitsTurn = waits });
         Begin();
         var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
         {
             foreach (var name in checks)
             {
-                if (passed.Count > 0)
+                if (passed.Count > 0 || advised.Count > 0)
                 {
                     Begin();
                 }
 
+                // An advisory check's own limit, given to the command so that no wait before it counts.
+                var advisory = config.Advisory.TryGetValue(name, out var minutes);
+                var limit = CheckTimeout ?? (advisory ? TimeSpan.FromMinutes(Math.Min(minutes, SalonConfig.LongestStepTimeoutMinutes)) : null);
                 CheckOutcome outcome;
                 var started = _time.GetTimestamp();
                 var wait = new CheckWait(_time);
@@ -559,14 +568,37 @@ public sealed partial class PlanBranches(
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => DraftedPlans.SharedFolderOf(repository), Commands, Resources, CheckTimeout, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => DraftedPlans.SharedFolderOf(repository), Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 
-                took.Add(wait.Took(name, outcome.ExitCode, started));
+                var ended = wait.Took(name, outcome.ExitCode, started);
+                IReadOnlyList<string>? tests = outcome.Tests.Count > 0 ? outcome.Tests : null;
+                if (advisory)
+                {
+                    advised.Add(outcome.ExitCode == 0
+                        ? new AdvisedCheck(AdvisedOutcome.Passed, ended) { Rerun = outcome.Rerun }
+                        : new AdvisedCheck(CheckOutput.StopOf(outcome.Output) is null ? AdvisedOutcome.Failed : AdvisedOutcome.TimedOut, ended)
+                        {
+                            Output = CheckOutput.Kept(outcome.Output),
+                            Report = FailureReport.Of(config, name, outcome.Output),
+                            Rerun = outcome.Rerun,
+                            FailedTests = tests,
+                        });
+                }
+                else
+                {
+                    took.Add(ended);
+                }
+
                 if (outcome.ExitCode != 0)
                 {
-                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, outcome.Tests.Count > 0 ? outcome.Tests : null, took);
+                    if (advisory)
+                    {
+                        continue;
+                    }
+
+                    return new Ran(name, CheckOutput.Kept(outcome.Output), passed, FailureReport.Of(config, name, outcome.Output), outcome.Rerun, tests, took) { Advised = Advised() };
                 }
 
                 if (outcome.PassedUnchanged)
@@ -575,10 +607,13 @@ public sealed partial class PlanBranches(
                 }
 
                 UnchangedPassStore.Keep(DataFolder, repository.MainRootFolder, name, [.. outcome.Tests.Union(failedBefore?.Invoke(name) ?? [], StringComparer.Ordinal)], commit, taskId, _time);
-                passed.Add(name);
+                if (!advisory)
+                {
+                    passed.Add(name);
+                }
             }
 
-            return new Ran(null, "", passed, Took: took);
+            return new Ran(null, "", passed, Took: took) { Advised = Advised() };
         }
         finally
         {

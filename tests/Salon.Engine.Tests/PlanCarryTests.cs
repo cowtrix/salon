@@ -32,6 +32,11 @@ public class PlanCarryTests
 
     private static readonly SalonConfig AllNotes = Ignoring(("build", "notes/**"), ("test", "notes/**"), ("process", "notes/**"));
 
+    private static readonly SalonConfig Advising = Notes with { Advisory = new Dictionary<string, int> { ["process"] = 20 } };
+
+    // As Advising, but build ignores nothing, so no landing carries it.
+    private static readonly SalonConfig AdvisingAfresh = Ignoring(("process", "notes/**")) with { Advisory = Advising.Advisory };
+
     /// <summary>A plan with the work of its first step merged and checked: build and test passed on that commit.</summary>
     private static async Task<SimulatedTestRepo> Merged(SalonConfig config)
     {
@@ -408,6 +413,173 @@ public class PlanCarryTests
         Assert.Equal(["build"], ran.Checks);
         Assert.Equal([Build], checks.Table.CommandLines);
         Assert.Equal("b", ran.Gate);
+    }
+
+    [Theory]
+    [InlineData(AdvisedOutcome.Failed)]
+    [InlineData(AdvisedOutcome.TimedOut)]
+    public async Task An_advisory_check_that_does_not_pass_leaves_the_gate_shown_and_is_recorded_as_how_it_ended(AdvisedOutcome outcome)
+    {
+        using var repo = await Merged(Advising);
+        var commit = Tip(repo);
+        var checks = Checks(failing: Process);
+        if (outcome == AdvisedOutcome.TimedOut)
+        {
+            checks.Table.TimesOut(Process, "said");
+        }
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", commit);
+
+        var made = LastOfLanding(repo);
+        Assert.Null(made.Failed);
+        Assert.Empty(made.Passed);
+        var advised = Assert.Single(made.Advised!);
+        Assert.Equal(("process", outcome), (advised.Check, advised.Outcome));
+        Assert.Contains("said", advised.Output);
+        var state = Log(repo).State();
+        Assert.Equal(new PlanLanding("b", commit), state.Landing);
+        Assert.Null(state.LandingEscalation);
+        Assert.Equal(PlanRunEnd.Passed, state.LatestRun!.End);
+        var row = state.LatestRun.Checks.Single(r => r.Name == "process");
+        Assert.Equal((PlanCheckState.Failed, outcome, outcome == AdvisedOutcome.TimedOut ? -1 : 1), (row.State, row.Advisory, row.ExitCode));
+        Assert.Equal(advised.Output, row.Output);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public async Task A_blocking_check_after_an_advisory_one_runs_and_alone_says_whether_the_landing_failed(int advisory, int blocking)
+    {
+        using var repo = await Merged(AdvisingAfresh with { Landing = ["process", "build"] });
+        var checks = Checks();
+        checks.Table.Answers(Process, advisory, "said").Answers(Build, blocking, "broke");
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", Tip(repo));
+
+        var made = LastOfLanding(repo);
+        Assert.Equal(blocking == 0 ? null : "build", made.Failed);
+        Assert.Equal(blocking == 0 ? ["build"] : [], made.Passed);
+        Assert.Equal(advisory == 0 ? AdvisedOutcome.Passed : AdvisedOutcome.Failed, Assert.Single(made.Advised!).Outcome);
+        Assert.Equal(blocking == 0, Log(repo).State().Landing is not null);
+        Assert.Equal(["process", "build"], Log(repo).State().LatestRun!.Checks.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task An_advisory_check_that_failed_is_not_named_as_running_while_a_later_check_runs()
+    {
+        using var repo = await Merged(AdvisingAfresh with { Landing = ["process", "build"] });
+        var checks = Checks(failing: Process);
+        var held = checks.Table.Holds(Build);
+
+        var run = Runner(repo, checks).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        while (!checks.Table.CommandLines.Contains(Build))
+        {
+            await checks.Table.ArrivedAsync(Soon);
+        }
+
+        var state = Log(repo).State();
+        held.Release();
+        await run.WaitAsync(Soon);
+
+        Assert.Equal("build", state.Checking!.Running);
+        Assert.Equal(
+            [("process", PlanCheckState.Failed), ("build", PlanCheckState.Running)],
+            state.LatestRun!.Checks.Select(r => (r.Name, r.State)));
+    }
+
+    [Theory]
+    [InlineData(20, 20)]
+    [InlineData(int.MaxValue, SalonConfig.LongestStepTimeoutMinutes)]
+    public async Task An_advisory_check_is_stopped_after_its_own_minutes_and_a_blocking_one_after_the_ordinary_limit(int given, int minutes)
+    {
+        using var repo = await Merged(AdvisingAfresh with { Advisory = new Dictionary<string, int> { ["process"] = given } });
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", Tip(repo));
+
+        Assert.Equal(
+            [(Build, TimeSpan.FromMinutes(SalonConfig.DefaultCheckTimeoutMinutes)), (Process, TimeSpan.FromMinutes(minutes))],
+            checks.Table.Requests.Select(r => (r.CommandLine, r.Timeout)));
+    }
+
+    [Fact]
+    public async Task An_advisory_check_that_passed_is_carried_to_the_next_landing()
+    {
+        using var repo = await Merged(Advising);
+        var passed = Tip(repo);
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", passed);
+        var commit = TookIn(repo, Ignored);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", commit);
+
+        Assert.Empty(checks.Table.CommandLines);
+        Assert.Contains(new CarriedCheck("process", passed, 1), LastOfLanding(repo).Carried);
+    }
+
+    [Theory]
+    [InlineData(AdvisedOutcome.Failed)]
+    [InlineData(AdvisedOutcome.TimedOut)]
+    public async Task An_advisory_check_that_did_not_pass_at_a_landing_is_not_carried_from_an_older_pass(AdvisedOutcome outcome)
+    {
+        using var repo = await Merged(Advising);
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        var failed = TookIn(repo, Ignored);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        Log(repo).Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = failed, Advised = [new AdvisedCheck(outcome, new CheckTook("process", 1, 0))] });
+        var commit = TookIn(repo, "notes/b.md");
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", commit);
+
+        Assert.Equal([Process], checks.Table.CommandLines);
+    }
+
+    [Fact]
+    public async Task An_advisory_check_that_failed_on_asking_runs_again_at_the_next_landing_though_an_older_commit_passed()
+    {
+        using var repo = await Merged(Advising);
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        var asked = TookIn(repo, Ignored);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", asked);
+        using (var recheck = Runner(repo, Checks(failing: Process)).BeginRecheckAll(Log(repo)))
+        {
+            Assert.Null(Assert.Single(await recheck.RunAsync()).Failed);
+        }
+
+        var commit = TookIn(repo, "notes/b.md");
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", commit);
+
+        Assert.Equal([Process], checks.Table.CommandLines);
+    }
+
+    [Fact]
+    public async Task An_advisory_check_that_first_runs_and_fails_on_asking_again_is_recorded_and_the_gate_is_shown()
+    {
+        using var repo = await Merged(AdvisingAfresh);
+        var commit = Tip(repo);
+        await Runner(repo, Checks(failing: Build)).CheckLandingAsync(Log(repo), "b", commit);
+        Assert.Null(LastOfLanding(repo).Advised);
+
+        using var recheck = Runner(repo, Checks(failing: Process)).BeginRecheck(Log(repo));
+        var ran = Assert.Single(await recheck.RunAsync());
+
+        Assert.Null(ran.Failed);
+        Assert.Equal(["build"], ran.Passed);
+        var advised = Assert.Single(ran.Advised!);
+        Assert.Equal(("process", AdvisedOutcome.Failed, "said"), (advised.Check, advised.Outcome, advised.Output));
+        var state = Log(repo).State();
+        Assert.Equal(new PlanLanding("b", commit), state.Landing);
+        Assert.Equal(
+            [("build", PlanCheckState.Passed, null), ("process", PlanCheckState.Failed, AdvisedOutcome.Failed)],
+            state.LatestRun!.Checks.Select(r => (r.Name, r.State, r.Advisory)));
     }
 
     [Fact]

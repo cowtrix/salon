@@ -164,8 +164,8 @@ public sealed partial class PlanBranches
     }
 
     /// <summary>
-    /// A run stops at the first check that fails, so those listed after it have not run on that commit, and have not
-    /// passed there unless that run carried them.
+    /// A run stops at the first check that fails and is not advisory, so those listed after it have not run on that
+    /// commit, and have not passed there unless that run carried them.
     /// </summary>
     private IReadOnlyList<string> Unpassed(PlanLog log, SalonConfig config, BranchFailure of, BranchEscalation escalation)
     {
@@ -257,6 +257,7 @@ public sealed partial class PlanBranches
                     Checks = checks,
                     Failed = failed,
                     Passed = passed,
+                    Advised = run.Advised,
                     Output = said,
                     Report = report,
                     Rerun = rerun,
@@ -302,10 +303,13 @@ public sealed partial class PlanBranches
         log.Read().SelectMany(e => e switch
         {
             BranchChecked x when of == (x.TaskId.Length == 0 ? BranchFailure.AfterTakingIn : BranchFailure.AfterTask) && x.Commit == commit && x.Failed == check => x.FailedTests,
-            LandingChecked x when of == BranchFailure.ForLanding && x.Commit == commit && x.Failed == check => x.FailedTests,
-            BranchRechecked x when x.Of == of && x.Commit == commit && x.Failed == check => x.FailedTests,
+            LandingChecked x when of == BranchFailure.ForLanding && x.Commit == commit => x.Failed == check ? x.FailedTests : AdvisedTests(x.Advised, check),
+            BranchRechecked x when x.Of == of && x.Commit == commit => x.Failed == check ? x.FailedTests : AdvisedTests(x.Advised, check),
             _ => null,
         } ?? []);
+
+    private static IReadOnlyList<string>? AdvisedTests(IReadOnlyList<AdvisedCheck>? advised, string check) =>
+        advised?.FirstOrDefault(run => run.Check == check)?.FailedTests;
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);
 

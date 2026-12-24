@@ -453,9 +453,9 @@ public class CheckQueueTests
     private static readonly Address One = new("TST", "PL", 1);
     private const string PlanDocument = "docs/salon/plans/TST-PL-1-a-plan.md";
 
-    private static SimulatedTestRepo Approved()
+    private static SimulatedTestRepo Approved(SalonConfig? config = null)
     {
-        var repo = new SimulatedTestRepo(WithBuild(DefaultConfig, "echo ok", Small));
+        var repo = new SimulatedTestRepo(config ?? WithBuild(DefaultConfig, "echo ok", Small));
         repo.ConfigureUserName("test");
         repo.Write(PlanDocument, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.CommitPath(PlanDocument, "A plan");
@@ -512,6 +512,34 @@ public class CheckQueueTests
         Assert.Null(took.WaitedMs);
         Assert.Null(took.WaitedFor);
         Assert.Equal([CheckRuns.BranchCheckStep], queue.Requests.Select(r => r.Step));
+    }
+
+    [Fact]
+    public async Task An_advisory_checks_wait_for_its_turn_does_not_count_against_its_limit()
+    {
+        var ordinary = WithBuild(DefaultConfig, "echo ok", Small);
+        using var repo = Approved(ordinary with
+        {
+            Checks = new Dictionary<string, string>(ordinary.Checks) { ["slow"] = "echo ok" },
+            LandingOnly = new HashSet<string> { "slow" },
+            Landing = ["slow"],
+            CheckClaims = new Dictionary<string, IReadOnlyDictionary<string, int>>(ordinary.CheckClaims) { ["slow"] = Small },
+            Advisory = new Dictionary<string, int> { ["slow"] = 1 },
+        });
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        var log = new PlanLog(repo.Root, One);
+        var tip = repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
+        var queue = new FakeQueue { Hold = true };
+        var branches = TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, new SimulatedChecks(), queue);
+        branches.CheckTimeout = TimeSpan.FromMilliseconds(100);
+
+        var running = branches.CheckLandingAsync(log, "b", tip);
+        Assert.True(await queue.Waiting.WaitAsync(Hung));
+        await Task.Delay(400);
+        queue.Free.Release();
+        await running.WaitAsync(Hung);
+
+        Assert.Equal(AdvisedOutcome.Passed, Assert.Single(Assert.Single(log.Read().OfType<LandingChecked>()).Advised!).Outcome);
     }
 
     private static string TaskIdOf(SimulatedTestRepo repo) =>
