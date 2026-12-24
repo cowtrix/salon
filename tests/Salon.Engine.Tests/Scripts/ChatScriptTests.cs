@@ -179,6 +179,36 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         Assert.Equal("false", await ValueAsync(tab, "tall.scrollHeight > tall.clientHeight"));
     });
 
+    // The panel of a long conversation, hidden and then shown: 900 rows, each a message of several lines, one beside an action.
+    private const string LongPage = """
+        <!doctype html><html><body>
+          <div class="bar-panel"><section class="conversation" id="section" style="display: none">
+            <style>body { margin: 0 } .bar-panel:has(.actions-lane) .conversation .row > .message-cell { position: sticky; top: 2rem; align-self: start } .rows { display: flex; flex-direction: column; gap: 0.5rem } .row { display: grid; gap: 0.5rem 0.8rem; align-items: start; grid-template-columns: minmax(0, 1fr) } .bar-panel:has(.actions-lane) .conversation .row { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem) } p { margin: 0 }</style>
+            <div class="said-scroll" id="list" style="height: 400px; overflow-y: auto"><div class="rows" id="rows"></div></div>
+          </section></div>
+          <script type="module">
+            import * as chat from '/chat.js';
+            const words = '<b>the</b> <i>quick</i> <b>brown</b> <i>fox</i> <b>jumps</b> <i>over</i> <b>the</b> <i>lazy</i> <b>dog</b> '.repeat(12) +
+              '<span style="display: inline-flex; gap: 2px"><b>a</b><i>b</i><b>c</b></span> '.repeat(40);
+            rows.innerHTML = Array.from({ length: 900 }, (_, i) =>
+              `<div class="row"><div class="message-cell" id="m${i}"><p>${words}</p></div>` +
+              (i === 450 ? '<ol class="actions-lane"><li data-item="a" tabindex="-1">Act</li></ol>' : '<ol></ol>') + '</div>').join('');
+            chat.start(section);
+            window.started = true;
+          </script>
+        </body></html>
+        """;
+
+    [Fact]
+    public Task A_long_conversation_shown_after_being_hidden_answers_and_places_its_first_message_within_seconds() => scripts.RunAsync(LongPage, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the conversation started");
+
+        await tab.EvaluateAsync("section.style.display = 'block'");
+
+        await tab.WaitUntilAsync("m0.style.top === '32px'", "the first message placed");
+    });
+
     // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
     // Twenty rows of 60px in a list 100px high, each with an open action 40px high: those of rows 0, 1 and 15 are open. The view is a stub that records what it is told.
     private const string LanePage = """

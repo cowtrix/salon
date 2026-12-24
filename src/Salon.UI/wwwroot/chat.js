@@ -124,8 +124,15 @@ function stickMessages(list) {
     const size = () => {
         pending = false;
         const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 2;
-        for (const cell of cells) {
-            cell.style.top = `${Math.min(gap, list.clientHeight - cell.offsetHeight)}px`;
+        // All reads before any write, so the list is laid out once; and only a top that changes is written.
+        // All reads before any write, so the list is laid out once; and only a top that changes is written.
+        // All reads before any write, so the list is laid out once; and only a top that changes is written.
+        const room = list.clientHeight;
+        const tops = [...cells].map((cell) => [cell, `${Math.min(gap, room - cell.offsetHeight)}px`]);
+        for (const [cell, top] of tops) {
+            if (cell.style.top !== top) {
+                cell.style.top = top;
+            }
         }
     };
 
