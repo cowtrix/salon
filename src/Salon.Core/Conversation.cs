@@ -537,6 +537,11 @@ public sealed record ConversationState
     /// </summary>
     public int? TurnOf(long seq) => TurnsOf.TryGetValue(seq, out var turn) ? turn : null;
 
+    private ImmutableDictionary<int, (string? Cause, string? Subject)> Started { get; init; } = ImmutableDictionary<int, (string? Cause, string? Subject)>.Empty;
+
+    /// <summary>The <see cref="TurnStarted.Cause"/> and <see cref="TurnStarted.Subject"/> the turn began with. Both null for a turn not started in the log.</summary>
+    public (string? Cause, string? Subject) StartOf(int turn) => Started.GetValueOrDefault(turn);
+
     /// <summary>The line to which the acts of a turn belong: the last thing the agent said in it. Null where it said none.</summary>
     public Line? RowOf(int turn) => Lines.FindLast(l => l.From == Agent && l.Turn == turn);
 
@@ -644,6 +649,7 @@ public sealed record ConversationState
                 OpenUpTo = x.UpTo,
                 OpenWithheld = x.Withheld,
                 OpenCause = x.Cause,
+                Started = Started.SetItem(x.Turn, (x.Cause, x.Subject)),
                 OpenActs = 0,
                 OpenNoAction = null,
                 OpenedSession = x.Fresh,
