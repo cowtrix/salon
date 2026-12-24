@@ -62,11 +62,36 @@ public sealed class OwnerNews(
         var key = Owner.ReadyKey(step.Step);
         if (!conversation.Told.ContainsKey(key))
         {
-            Tell(settings, key, Owner.ReadyText(step.Step, step.Text, state.Territory, step.Of));
+            Tell(settings, key, Owner.ReadyText(step.Step, step.Text, state.Territory, step.Of, ChangedFiles(step, state)));
             return true;
         }
 
         return !conversation.Briefs.ContainsKey(step.Step) && Owner.Waits(conversation, key);
+    }
+
+    /// <summary>
+    /// What <see cref="Core.Owner.ChangedFiles"/> gives of a ready step between the commit the plan's branch was cut
+    /// at and the branch as it stands, so that merged tasks and what was taken in both count. Null too where that
+    /// cannot be told.
+    /// </summary>
+    private IReadOnlyList<string>? ChangedFiles(StepToStart step, PlanState state)
+    {
+        if (Addresses.ParseStep(step.Step) is not { } address || state is not { Base: { } from, Branch: { } branch, Document: { } path })
+        {
+            return null;
+        }
+
+        try
+        {
+            var tip = _repository!.ResolveBranch(branch);
+            return _repository.ReadFileAt(tip, path) is { } text
+                ? Core.Owner.ChangedFiles(Plans.Read(step.Plan, state.WithAdded(text)), address.Letter, _repository.PathsChanged(from, tip))
+                : null;
+        }
+        catch (SourceControlException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

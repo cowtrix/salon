@@ -131,13 +131,37 @@ public static class Owner
     /// <param name="step">The step's address, as <c>SAL-PL-1b</c>.</param>
     /// <param name="territory">The paths the plan's tasks may change, as they stand now.</param>
     /// <param name="of">For a part, its step's line; null for a step.</param>
-    public static string ReadyText(string step, string line, IReadOnlyList<string> territory, string? of = null) =>
+    /// <param name="changed">What <see cref="ChangedFiles"/> gave of the step; null where the owner is told nothing of it.</param>
+    public static string ReadyText(string step, string line, IReadOnlyList<string> territory, string? of = null, IReadOnlyList<string>? changed = null) =>
         (of is null
             ? $"Step {step} is ready to start. Its line, as the user approved it: \"{Quoted(line)}\". "
             : $"Part {step} is ready to start. Its line, as the task that split its step wrote it: \"{Quoted(line)}\". Its step's line, as the user approved it: \"{Quoted(of)}\". ")
-        + $"The plan's territory, outside which its brief asks for no change: {string.Join(", ", territory.Select(path => $"`{path}`"))}. "
+        + $"The plan's territory, outside which its brief asks for no change: {Listed(territory)}. "
+        + changed switch
+        {
+            null => "",
+            [] => "No file that the step's `Files:` item lists has changed since the plan was approved. ",
+            _ => $"Files that the step's `Files:` item lists and that have changed since the plan was approved: {Listed(changed)}. ",
+        }
         + $"Call `{Brief}` with what its task is to be told, written from the plan's branch as it now stands. "
         + $"If you end this turn without, salon starts the {(of is null ? "step" : "part")} with that line as its brief.";
+
+    /// <summary>
+    /// The paths among <paramref name="changed"/> that a step lists in its <c>Files:</c> items, a part's step's
+    /// items counted with its own. Null where no such item names a file.
+    /// </summary>
+    public static IReadOnlyList<string>? ChangedFiles(PlanDocument document, string letter, IReadOnlyList<string> changed)
+    {
+        if (document.Find(letter) is not { } step)
+        {
+            return null;
+        }
+
+        var listed = document.Steps.Where(s => s.Letter == step.Letter || s.Letter == step.Of).SelectMany(s => s.Files).ToList();
+        return listed.Count == 0 ? null : [.. changed.Where(path => listed.Any(file => Plans.SameFilePath(file, path)))];
+    }
+
+    private static string Listed(IReadOnlyList<string> paths) => string.Join(", ", paths.Select(path => $"`{path}`"));
 
     /// <summary>What a briefed step's task is told: the brief, then the step's line and what names the step.</summary>
     /// <param name="description">What the task would be told with no brief, which begins with the line.</param>

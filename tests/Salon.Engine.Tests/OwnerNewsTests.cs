@@ -111,6 +111,20 @@ public sealed class OwnerNewsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_ready_step_is_told_with_the_listed_files_that_merged_work_changed()
+    {
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n  - Files: `src/ok.txt`, `src/untouched.txt`\n- [ ] [[c]] {after b; gate} Land.\n");
+        await Start(repo, "t", "TST-PL-1a");
+        var step = Scheduler(repo).Next(Noon).First(s => s.Step == "TST-PL-1b");
+
+        Assert.True(News(repo).Holds(step));
+
+        var said = Assert.Single(SaidBySalon);
+        Assert.Contains("`src/ok.txt`", said);
+        Assert.DoesNotContain("`src/untouched.txt`", said);
+    }
+
+    [Fact]
     public void A_ready_part_is_told_with_the_territory_as_an_approved_change_left_it()
     {
         using var repo = Approved();
