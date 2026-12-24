@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Core;
@@ -85,6 +86,11 @@ public sealed class Program
         salon repos
         salon repos add [<path>]
         salon repos remove <key or path>
+        salon reach on https://<host name>
+        salon reach off
+        salon reach pair
+        salon reach devices
+        salon reach forget <device>
         salon install [<commit>] [--from <path>]
         salon status [--since <length of time or date>]
         salon status <address>
@@ -137,6 +143,8 @@ public sealed class Program
         plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at; --all runs every check at the tip, failed or not.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
+        reach lets paired devices use salon from away, and is off until reach on, which takes effect when the server next
+        starts. pair shows a one-time code; a device stays signed in until unused for 30 days or forgotten.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
         task, resume, retry, decide, budget, answer and merge return once a process of their own has the task in hand, and the
@@ -363,6 +371,11 @@ public sealed class Program
                 ["repos", "add"] => AddRepository(_working),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(Full(path)),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
+                ["reach", "on", var outside] => ReachOn(outside),
+                ["reach", "off"] => ReachOff(),
+                ["reach", "pair"] => PairDevice(),
+                ["reach", "devices"] => ListDevices(),
+                ["reach", "forget", var device] => ForgetDevice(device),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
@@ -887,6 +900,58 @@ public sealed class Program
     }
 
     private static string Line(ListedRepository repository) => $"{repository.Key}  {repository.Path}";
+
+    private Reach Reach => new(_data, _clock);
+
+    private int ReachOn(string address)
+    {
+        var host = Reach.On(address);
+        Out.WriteLine($"""
+            reach is on for https://{host}
+            Start the salon server again: this takes effect when it next starts.
+            Point the address at salon with Tailscale, on this machine:
+              tailscale serve --bg http://127.0.0.1:{Reach.Port}
+            """);
+        return Ok;
+    }
+
+    private int ReachOff()
+    {
+        Reach.Off();
+        Out.WriteLine("reach is off");
+        return Ok;
+    }
+
+    private int PairDevice()
+    {
+        var code = Reach.Pair();
+        Out.WriteLine(code);
+        Out.WriteLine($"Enter it on the device within {Reach.CodeLife.TotalMinutes:0} minutes. It pairs one device.");
+        return Ok;
+    }
+
+    private int ListDevices()
+    {
+        string Day(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, _clock.LocalTimeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+        foreach (var device in Reach.Devices())
+        {
+            Out.WriteLine($"{device.Id}  paired {Day(device.Paired)}, last used {Day(device.Used)}");
+        }
+
+        return Ok;
+    }
+
+    private int ForgetDevice(string id)
+    {
+        if (!Reach.Forget(id))
+        {
+            return Fail(SetupFailed, $"'{id}' is not a paired device. `salon reach devices` shows them.");
+        }
+
+        Out.WriteLine($"forgot {id}");
+        return Ok;
+    }
 
     private int PrintVersion()
     {
