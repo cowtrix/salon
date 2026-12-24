@@ -321,7 +321,10 @@
     </li>;
 
     private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
-        <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
+        @if (!compact)
+        {
+            <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
+        }
         @if (item.Tag is { } tag)
         {
             <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>

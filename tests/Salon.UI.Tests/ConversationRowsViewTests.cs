@@ -59,6 +59,30 @@ public class ConversationRowsViewTests : PlaneContext
     }
 
     [Fact]
+    public async Task An_action_in_the_lane_does_not_name_its_agent_above_its_card_where_its_row_has_a_message_or_a_heading()
+    {
+        Open("actions");
+        var cut = await DrawAsync(Desk, spread: true);
+
+        var open = Items.Where(i => i.Widget is { Open: true }).ToList();
+        Assert.Contains(open, i => i.Row is not null);
+        Assert.Contains(open, i => i.Row is null);
+        Assert.All(open, i => Assert.Empty(Li(cut, i.Id).QuerySelectorAll(":scope > .who")));
+        Assert.All(open.Where(i => i.Row is null), i => Assert.NotNull(Li(cut, i.Id).Closest(".row")!.QuerySelector(".row-belongs")));
+    }
+
+    [Fact]
+    public async Task An_action_outside_the_lane_names_its_agent_above_its_card()
+    {
+        Open("actions");
+        var cut = await DrawAsync(Desk, spread: false);
+
+        var open = Items.Where(i => i.Widget is { Open: true }).ToList();
+        Assert.NotEmpty(open);
+        Assert.All(open, i => Assert.Single(Li(cut, i.Id).QuerySelectorAll(":scope > .who")));
+    }
+
+    [Fact]
     public async Task An_answered_action_is_one_line_under_its_message_and_not_in_the_lane()
     {
         Open("actions");

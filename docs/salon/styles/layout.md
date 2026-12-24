@@ -107,7 +107,8 @@ page.
   message, not in the lane. An action no message prompted heads its own row, with what it
   belongs to as the heading; one with neither stands above the rows. Drafts are placed the same
   way. The panel grows to the right to hold the lane, and only while an action is open. No strip
-  is drawn there.
+  is drawn there. The message stays in view beside its actions until the last of them has
+  scrolled past, and each action names its agent once, in its header.
 - An open action in the lane is compact: its header, a title, one line (the start of its
   background, reason or line) and its answering buttons. Everything else, such as the long
   background, what each option leads to and costs, the replies and the sources, is behind a

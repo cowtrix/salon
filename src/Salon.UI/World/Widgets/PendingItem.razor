@@ -21,8 +21,10 @@
         {
             <p class="compact-line muted">@Line</p>
         }
-        @Buttons
-        <button type="button" class="details-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">Details</button>
+        <div class="compact-row">
+            @Buttons
+            <button type="button" class="details-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">Details</button>
+        </div>
         @if (Expanded)
         {
             <div class="details">@ChildContent</div>

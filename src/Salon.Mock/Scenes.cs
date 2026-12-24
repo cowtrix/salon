@@ -543,6 +543,11 @@ public static class Scenes
             "record", "The record exists for this.", "A long export is lost.", proceedsMeanwhile: true, row: stack);
         world.Ask(desk, "Desk", "May the batch size be raised to a thousand rows?", "Five hundred is slow on the yearly archive.", "DEM-TK-4", row: stack);
 
+        // A message taller than the list, with two actions.
+        var longer = world.Say(desk, "Desk", string.Join("\n\n", Enumerable.Range(1, 12).Select(n => $"Part {n} of the account of the export: it reads the record, checks each batch against the totals, and writes the result beside the work, where the next run finds it.")), prompt: "Waiting at a gate of DEM-PL-2");
+        world.Ask(desk, "Desk", "Should the account be kept with the export?", "It is long and few read it.", "DEM-TK-5", row: longer);
+        world.Ask(desk, "Desk", "May the account be cut to its first part?", "The rest repeats the first.", "DEM-TK-6", row: longer);
+
         // A one-line message beside a tall action.
         world.Say(desk, "you", "What do you make of the archive?", mine: true);
         var tall = world.Say(desk, "Desk", "The archive needs a choice.", prompt: "Escalated by SAL-TK-745");

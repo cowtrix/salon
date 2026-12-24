@@ -1077,14 +1077,16 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .bar-panel:has(.actions-lane) { right: auto; width: min(calc(100% + 28.8rem + 1.4rem), calc(100vw - 15rem)); }
 .bar-panel:has(.actions-lane) .conversation .row { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); }
 .conversation .message-cell { min-width: 0; }
+.bar-panel:has(.actions-lane) .conversation .row > .message-cell { align-self: start; max-height: calc(100vh - 14rem); overflow-y: auto; position: sticky; top: 2rem; }
 .conversation .actions-lane { align-self: start; display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; min-width: 0; padding: 0; }
 .conversation .actions-lane > li.holds-widget { background: none; outline: none; padding: 0; }
 .conversation .actions-lane .widget { margin-top: 0; }
 .conversation .actions-lane .compact-title { font-weight: 600; margin: 0.3rem 0 0; }
 .conversation .actions-lane .compact-line { margin: 0.1rem 0 0.3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation .actions-lane .compact-options { display: flex; flex-wrap: wrap; gap: 0.3rem; list-style: none; margin: 0.2rem 0; padding: 0; }
-.conversation .actions-lane .compact-buttons { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem; }
-.conversation .actions-lane .details-toggle { margin-top: 0.3rem; }
+.conversation .actions-lane .compact-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0; }
+.conversation .actions-lane .compact-options, .conversation .actions-lane .compact-buttons { display: contents; list-style: none; margin: 0; padding: 0; }
+.conversation .actions-lane .compact-options li { display: block; margin: 0; }
+.conversation .actions-lane .details-toggle { font-size: 0.8rem; padding: 0.1rem 0.6rem; }
 .conversation .actions-lane .details { margin-top: 0.3rem; }
 .conversation .row-belongs { color: var(--muted); font-size: 0.85rem; list-style: none; }
 .conversation .prompt { font-size: 0.8rem; margin-left: 0.4rem; }
