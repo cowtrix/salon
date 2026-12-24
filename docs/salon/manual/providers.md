@@ -64,7 +64,8 @@ To run a step, an adapter:
 
 These tests are in `tests/Shared/AdapterContractTests.cs`. Each adapter's test project links the
 file, and runs it against `tests/StubClaude`, which stands in for the harness. The adapter's own
-tests hold the rest, such as how its harness's stream is read. They are in the process tier.
+tests hold the rest, such as how its harness's stream is read. The shared tests are among the
+slow tests, which start a process.
 
 No shared test holds the directory a step runs in, nor that text, tool calls and changed files are
 reported. Each adapter's own tests do.

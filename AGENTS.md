@@ -128,7 +128,8 @@ selector, never by position: `{"do": "click", "name": "Notes", "role": "button"}
 
 A change to the conversation view, its scripts or its rows is looked at on the scene
 `long-conversation` as well as on `actions`, by the author before the work is done and by the
-reviewer. A load alone does not show the fault, as the conversation is not open yet. Open it in
+reviewer. A load alone does not show whether a long conversation is slow, as the conversation
+is not open yet. Open it in
 the chat panel, at a width of 1100 pixels or more: view `long-conversation`, path
 `/plane?at=demo%2F%40desk`, width 1280, steps `{"do": "click", "name": "Message", "role": "button"}`,
 `{"do": "wait", "ms": 3000}`, `{"do": "picture"}`. The page must answer in seconds there: a `look`

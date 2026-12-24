@@ -238,6 +238,18 @@ public sealed class LookToolTests
     public void A_step_of_over_ten_seconds_beyond_what_it_asked_to_wait_is_said_to_have_been_slow(string action, int asked, int seconds, string? said) =>
         Assert.Equal(said, PageLooker.SlowStep(3, new LookStep(action) { Ms = asked }, TimeSpan.FromSeconds(seconds)));
 
+    [Theory]
+    [InlineData(12, "The picture took 12 seconds.")]
+    [InlineData(10, null)]
+    public void A_picture_without_steps_of_over_ten_seconds_is_said_to_have_been_slow(int seconds, string? said) =>
+        Assert.Equal(said, PageLooker.SlowPicture(TimeSpan.FromSeconds(seconds)));
+
+    [Theory]
+    [InlineData(12, "The look at focus at the end took 12 seconds.")]
+    [InlineData(10, null)]
+    public void A_look_at_focus_at_the_end_of_over_ten_seconds_is_said_to_have_been_slow(int seconds, string? said) =>
+        Assert.Equal(said, PageLooker.SlowFocus(TimeSpan.FromSeconds(seconds)));
+
     [Fact]
     public void A_step_stopped_at_its_limit_is_said_to_have_had_no_answer() =>
         Assert.Equal("Step 3 (click): the page did not answer within 30 seconds.", PageLooker.Unanswered(3, new LookStep(LookStep.Click)));

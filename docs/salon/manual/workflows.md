@@ -237,8 +237,11 @@ shadow root. Where focus is on the page's body, the answer says so and that noth
 focused.
 A load or a step that takes more than 10 seconds is said beside the path's pictures: "The load
 took N seconds." or "Step 3 (click) took N seconds." The time a `wait` step asks for is not
-counted. A step that does not finish within 30 seconds is stopped, and the answer says "Step 3
-(click): the page did not answer within 30 seconds." The path's later steps are then not done,
+counted. The picture of a call that gives no steps and the look at focus at the end are named
+there as well where they take more than 10 seconds: "The picture took N seconds." and "The look
+at focus at the end took N seconds." A step that does not finish within 30 seconds is stopped,
+and the answer says "Step 3 (click): the page did not answer within 30 seconds." The path's
+later steps are then not done,
 the pictures already taken are kept, what holds focus at the end is not told, and the other
 paths are looked at as usual. The same 30 seconds hold for the picture of a call that gives no
 steps, and for the look at what holds focus at the end. Where that picture is stopped, the

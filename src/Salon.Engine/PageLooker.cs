@@ -178,10 +178,18 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         string? undone = null;
         if (request.Steps.Count == 0)
         {
+            clock.Restart();
             await LimitedAsync(() => PictureAsync($"{stem}.png"));
-            if (limit.IsCancellationRequested && files.Count == 0)
+            if (limit.IsCancellationRequested)
             {
-                remarks.Add(UnansweredPicture());
+                if (files.Count == 0)
+                {
+                    remarks.Add(UnansweredPicture());
+                }
+            }
+            else if (SlowPicture(clock.Elapsed) is { } slowPicture)
+            {
+                remarks.Add(slowPicture);
             }
         }
         else
@@ -203,6 +211,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         // A step or a picture stopped at its limit has spent the tab's token: the tab can be asked nothing more.
         if (!limit.IsCancellationRequested)
         {
+            clock.Restart();
             try
             {
                 string? held = null;
@@ -212,6 +221,11 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             catch (Exception e) when (e is InvalidOperationException or WebSocketException)
             {
                 focus.Add($"Focus at the end could not be told: {e.Message.ReplaceLineEndings(" ")}");
+            }
+
+            if (!limit.IsCancellationRequested && SlowFocus(clock.Elapsed) is { } slowFocus)
+            {
+                remarks.Add(slowFocus);
             }
         }
 
@@ -349,6 +363,12 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         var its = took - TimeSpan.FromMilliseconds(step.Ms);
         return its > SlowAfter ? $"Step {number} ({step.Do}) took {its.TotalSeconds:0} seconds." : null;
     }
+
+    /// <summary>What is said where the picture of a call without steps was slow; null where it was not.</summary>
+    internal static string? SlowPicture(TimeSpan took) => took > SlowAfter ? $"The picture took {took.TotalSeconds:0} seconds." : null;
+
+    /// <summary>What is said where the look at focus at the end was slow; null where it was not.</summary>
+    internal static string? SlowFocus(TimeSpan took) => took > SlowAfter ? $"The look at focus at the end took {took.TotalSeconds:0} seconds." : null;
 
     /// <summary>What is said of a step stopped at <see cref="StepWait"/>.</summary>
     internal static string Unanswered(int number, LookStep step) => Said(number, step, NoAnswer);
