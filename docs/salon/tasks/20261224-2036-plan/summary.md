@@ -4,11 +4,11 @@ address: SAL-TK-814
 workflow: plan
 stopped: gate
 started: 2026-12-24T09:36:46Z
-ended: 2026-12-24T09:53:54Z
+ended: 2026-12-24T09:59:51Z
 branch: sal/tk-814
 base: 896886b3d1e37083358692bac19e1c1210ebde69
-tokens: 382582
-by-model: claude-opus-5-5=142278, claude-sonnet-5-5=240304
+tokens: 523728
+by-model: claude-opus-5-5=198644, claude-sonnet-5-5=325084
 budget: 0
 ---
 
@@ -62,10 +62,15 @@ budget: 0
 | plan | 5 | claude-sonnet-5-5 | passed: I fixed both review findings in `SAL-PL-77`. I have no shell, so `salon plan check` has not run on this revision.  - **`SAL-PL-77g`:** the title is now `Document advisory landing checks`, as the review proposed. - **`SAL-PL-77d`:** I removed the stray ", ." after "beside `LandingOnly`".  I changed nothing else in the plan. It is in `docs/salon/plans/SAL-PL-77-long-conversation-scene-and-advisory-landing-check.md`, and I did not call `plan_note` this time. The note from the last attempt stands.  **Part 1** - `SAL-PL-77a` adds a `long-conversation` scene of about 900 Desk rows. The rows are of mixed kinds and heights, with open and ended actions near the top, the middle and the end. - `SAL-PL-77b` makes `look` say when a page took more than 10 seconds to answer. - `SAL-PL-77c` adds to `AGENTS.md` ("Looking at the page") and `page.md` how authors and reviewers come to use the scene. - I did not repeat the `ChatScriptTests` guard.  **Part 2** takes option d of Question 48, as the person chose on 2026-12-24: - `SAL-PL-77d` adds `"advisory": <minutes>` to a landing-only check. - `SAL-PL-77e` makes the landing run advisory checks and record them in a new `Advised` field. Advisory results never hold the gate, and a failed one is never carried to a later landing. - `SAL-PL-77f` shows the results in the Checks section on the plan and on the gate's step, and in `salon plan show`. - `SAL-PL-77g` updates SAL-CN-10, `AGENTS.md`, `CLAUDE.md` and `installing.md`. - `SAL-PL-77h` is the gate. - `SAL-PL-77j` is the person's step. It adds the process check with `"advisory": 20`, and a `"landing": ["build", "test", "process"]` list, to `docs/salon/salon.json`.  No question is open, and the plan waits on no other plan.  **Not verified** - The 20-minute limit and `-m:6` in `SAL-PL-77j` are guesses. Busy-machine time is unmeasured, and the 2-minute figure is from a quiet machine. - I found the test files named in `SAL-PL-77e` and `SAL-PL-77f` by search and did not confirm them. - I did not run `look` on the new scene. `SAL-PL-77a` does that. | 22564 | 1f00fec4 |
 | check | 4 | driver | passed: checks passed | 0 |  |
 | review | 3 | claude-opus-5-5 | passed: pass | 26888 |  |
+| plan | 6 | claude-sonnet-5-5 | passed: I revised `SAL-PL-77` for the three gaps in the 2026-12-24 note. I have no shell, so `salon plan check` has not run on it, and I did not run `look`. The plan is in `docs/salon/plans/SAL-PL-77-long-conversation-scene-and-advisory-landing-check.md`.  **Part 1: a long conversation for `look`** - **`SAL-PL-77a`** adds the `long-conversation` scene, with about 900 Desk rows of mixed kinds and heights. Open and ended actions stand near the top, the middle and the end. The scene opens the conversation in the chat panel at 1100 pixels or wider. It does this with the "Message" button, and the step gives the `look` steps: width 1280, click "Message", wait 3000 ms, picture. It now waits on `SAL-PL-77b`, so the author can report the time of each step. - **`SAL-PL-77b`** is no longer small. `look` now times the load and each step. When one takes more than 10 seconds, the result says which one. A step that does not answer within a new 30-second limit is stopped, and `look` answers "Step N (...): the page did not answer within 30 seconds." The step updates `docs/salon/manual/workflows.md`. It has first-tier tests of the pure sentence functions. The stop itself needs the headless browser and is not tested. - **`SAL-PL-77c`** adds the same chat-panel instructions and `look` steps to `AGENTS.md` ("Looking at the page") and `docs/salon/manual/page.md`. It now waits on `SAL-PL-77a`.  **Part 2: the advisory landing check (option d of Question 48)** - **`SAL-PL-77d`** adds the `"advisory": <minutes>` mark to a landing-only check. - **`SAL-PL-77e`** now says the limit is the command timeout inside `CheckRuns.RunAsync`. That timeout starts after the check's turn and its queue claim are granted. No timer wraps the whole check, so queue wait does not count. A test in `tests/Salon.Engine.Tests/CheckQueueTests.cs` holds a check in the queue past its limit and catches it showing as timed out. The step's files are now named: `CheckQueueTests.cs` and `PlanCarryTests.cs`, plus `PlanCarriedTests.cs` and the source files. It now waits only on `SAL-PL-77d`. - **`SAL-PL-77f`** shows advisory results at the gate and in `salon plan show`. `SAL-PL-77g` documents them, and `SAL-PL-77h` is the gate. - **`SAL-PL-77j`** is the person's step. It now says to run the process tier by hand, install the landed build and restart the server before adding the lines. Without that, `SalonJson.cs` refuses the unknown `advisory` key and the whole `salon.json`.  The plan waits on no other plan, and no question is open.  **Not verified** - **Queue-wait claim:** in the code I read, `CheckRuns.RunAsync` already applies its timeout only to the command, after the claim. The note says the limit now includes the wait. I wrote `SAL-PL-77e` to keep the limit on the command alone and to test that. The test should show whether the claim holds. - **"Message" steps:** the button steps come from `page.md`, not from a run. `SAL-PL-77a` must confirm them. - **Advisory limit:** the 20-minute limit and `-m:6` in `SAL-PL-77j` are guesses, because busy-machine time was not measured. | 62174 | d3efbed2 |
+| check | 5 | driver | failed: check failed: plans | 0 |  |
+| plan | 7 | claude-sonnet-5-5 | passed: I shortened the title of `SAL-PL-77b` to "Page looker: step timing and limit." It is 37 characters, under the 40-character limit that failed the check. I have no shell, so I did not run `salon plan check` again. I also did not run `look`, and I changed no other text of the plan.  The plan is in `docs/salon/plans/SAL-PL-77-long-conversation-scene-and-advisory-landing-check.md`.  **Part 1: a long conversation for `look`** - **`SAL-PL-77a`** adds the `long-conversation` scene. It has about 900 Desk rows of mixed kinds and heights, with open and ended actions near the top, the middle and the end. The scene opens the conversation in the chat panel at 1100 pixels wide or more, using the "Message" button. The `look` steps are width 1280, click "Message", wait 3000 ms, picture. It waits on `SAL-PL-77b`. - **`SAL-PL-77b`** times the load and each step of `look`. When one takes more than 10 seconds, the result says which. A step that gets no answer within a new 30-second limit is stopped, and `look` says so. The stop itself needs the headless browser, so only the sentences are tested, in the first tier. The step updates `docs/salon/manual/workflows.md`. - **`SAL-PL-77c`** adds the chat-panel instructions and `look` steps to `AGENTS.md` ("Looking at the page") and `docs/salon/manual/page.md`. It waits on `SAL-PL-77a`.  **Part 2: the advisory landing check (option d of Question 48, which the person took on 2026-12-24)** - **`SAL-PL-77d`** adds an `"advisory": <minutes>` mark to a landing-only check. - **`SAL-PL-77e`** keeps the advisory limit on the command alone, so queue wait does not count. A test in `tests/Salon.Engine.Tests/CheckQueueTests.cs` holds a check in the queue past its limit and catches it showing as timed out. - **`SAL-PL-77f`** shows advisory results at the gate and in `salon plan show`. - **`SAL-PL-77g`** documents them. - **`SAL-PL-77h`** is the gate. - **`SAL-PL-77j`** is the person's step. It tells them to run the process tier by hand, install the landed build and restart the server before adding the `salon.json` lines. Without that, `SalonJson.cs` refuses the unknown `advisory` key and the whole `salon.json`.  The plan waits on no other plan, and no question is open.  **Not verified** - **Queue-wait claim:** in the code I read, `CheckRuns.RunAsync` already applies its timeout only to the command, after the queue claim. The note says the limit now includes the wait. I wrote `SAL-PL-77e` to keep the limit on the command alone and to test that, so the test should show whether the claim holds. - **"Message" steps:** the button steps come from `page.md`, not from a run. `SAL-PL-77a` must confirm them. - **Advisory limit:** the 20-minute limit and `-m:6` in `SAL-PL-77j` are guesses, because busy-machine time was not measured. | 22606 | 3d873139 |
+| check | 6 | driver | passed: checks passed | 0 |  |
+| review | 4 | claude-opus-5-5 | passed: - unverified: The Desk's "Message" step was not run in look   SAL-PL-77a and SAL-PL-77c give the look steps width 1280, click "Message" (role button), wait 3000 ms, picture. page.md says a column offers Message (lines 100 and 317), and that rows are drawn from 1100 px (line 520). I did not run look to confirm that the button opens the Desk's conversation as rows. SAL-PL-77a tells the author to find other steps if the button is missing, and SAL-PL-77c takes the steps that SAL-PL-77a found. - unverified: Note 3's premise does not match CheckRuns.RunAsync   In src/Salon.Engine/PlanBranches.cs (lines 55–90), CheckRuns.RunAsync takes the turn (CheckTurn.TakeAsync) and the resource-queue claim before it starts the timeout. The timeout is set only on the CommandRequest. So today the limit already leaves out the wait. SAL-PL-77e keeps it that way and adds a CheckQueueTests test that holds the check in the queue past its limit. That meets the note, but the test guards behaviour that already holds rather than mending a fault. | 56366 |  |
 
 ## Texts that judged
 
-- review attempt 3: role `FEDD2CB87A00D9A5`, templates `3553F84D2A70BF19`
+- review attempt 4: role `FEDD2CB87A00D9A5`, templates `3553F84D2A70BF19`
 
 ## Checks
 
@@ -73,6 +78,8 @@ budget: 0
 - check attempt 2: `plans` exited 0
 - check attempt 3: `plans` exited 0
 - check attempt 4: `plans` exited 0
+- check attempt 5: `plans` exited 1
+- check attempt 6: `plans` exited 0
 
 ## Tool calls
 
@@ -84,12 +91,20 @@ budget: 0
 - review attempt 2: `read_file` 2, `search_files` 6, `list_files` 1
 - plan attempt 5: `search_files` 1
 - review attempt 3: `read_file` 2
+- plan attempt 6: `list_files` 2, `read_file` 6, `search_files` 12, `plan_note` 1
+- plan attempt 7: `search_files` 1, `read_file` 1
+- review attempt 4: `read_file` 6, `search_files` 7, `list_files` 1
 
 ## Loops
 
 - check back to plan, iteration 1
 - review back to plan, iteration 1
 - review back to plan, iteration 2
+- check back to plan, iteration 2
+
+## What the human did
+
+- at gate approve, sent the work back to plan: Three gaps to close; keep the rest as it is. (1) The freeze came on opening the chat panel with the Message button, not on loading the page. SAL-PL-77b must time each step that look does as well as the load, and say which was slow. A page that stops answering during a step must give an answer that says so, within a limit, and not hang. SAL-PL-77a and SAL-PL-77c must say to open the conversation in the chat panel at 1100 pixels wide or more, and give the look steps that do it. (2) SAL-PL-77j would break the settings: SalonJson.cs refuses a check with a key it does not know, so an installed build without SAL-PL-77d refuses the whole salon.json. The step must tell the person to run the process tier, install the landed build and restart the server before adding the lines. (3) A check's time limit now includes its wait for a turn in the resource queue, which SAL-PL-67 left open. The advisory limit must count only the time the check runs, so that a busy machine does not show a check as timed out before it began. Say so in SAL-PL-77e, with a test, and name every file it needs in the step and the territory.
 
 ## Friction
 
@@ -97,7 +112,8 @@ budget: 0
 - refused: plan attempt 2: `read_file` refused once: "Choose part (optionally whole), line with lines, or after or offset with count."
 - refused: review attempt 1: `read_file` refused once: "Choose part (optionally whole), line with lines, or after or offset with count."
 - refused: review attempt 1: `search_files` refused once: "Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include."
-- went round: attempts reached by loops, send-backs and retries: `plan` 4, `check` 4; 22564 weighted tokens
+- went round: attempts reached by loops, send-backs and retries: `plan` 6, `check` 6, `review` 4; 163710 weighted tokens
+- review finding: review attempt 4: passed with findings: "- unverified: The Desk's "Message" step was not run in look   SAL-PL-77a and SAL-PL-77c give the look steps width 1280, click "Message" (role button), wait 3000 ms, picture. page.md says a column offers Message (lines 100 and 317), and that rows are drawn from 1100 px (line 520). I did not run look to confirm that the button opens the Desk's conversation as rows. SAL-PL-77a tells the author to find other steps if the button is missing, and SAL-PL-77c takes the steps that SAL-PL-77a found. - unverified: Note 3's premise does not match CheckRuns.RunAsync   In src/Salon.Engine/PlanBranches.cs (lines 55–90), CheckRuns.RunAsync takes the turn (CheckTurn.TakeAsync) and the resource-queue claim before it starts the timeout. The timeout is set only on the CommandRequest. So today the limit already leaves out the wait. SAL-PL-77e keeps it that way and adds a CheckQueueTests test that holds the check in the queue past its limit. That meets the note, but the test guards behaviour that already holds rather than mending a fault."
 
 ## Files reported changed
 
