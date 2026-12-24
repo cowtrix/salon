@@ -242,6 +242,14 @@ public sealed class LookToolTests
     public void A_step_stopped_at_its_limit_is_said_to_have_had_no_answer() =>
         Assert.Equal("Step 3 (click): the page did not answer within 30 seconds.", PageLooker.Unanswered(3, new LookStep(LookStep.Click)));
 
+    [Fact]
+    public void A_picture_without_steps_stopped_at_its_limit_is_said_to_have_had_no_answer() =>
+        Assert.Equal("No picture was taken: the page did not answer within 30 seconds.", PageLooker.UnansweredPicture());
+
+    [Fact]
+    public void A_focus_at_the_end_stopped_at_its_limit_is_said_to_have_had_no_answer() =>
+        Assert.Equal("Focus at the end could not be told: the page did not answer within 30 seconds.", PageLooker.UnansweredFocus());
+
     [Theory]
     [InlineData("serve --no-build {view} {port}", true, true)]
     [InlineData("serve --no-build {view} {port}", false, false)]
