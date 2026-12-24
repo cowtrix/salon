@@ -58,10 +58,15 @@ public sealed class CopyToolTests
         }
     }
 
+    private const string PlanDocument = "docs/salon/plans/TST-PL-3-a-plan.md";
+
     internal static async Task<(SimulatedTestRepo Repo, TaskResult Result)> Run(
-        Func<Bench, Task> work, SalonConfig? config = null, SimulatedChecks? checks = null, Workflow? workflow = null)
+        Func<Bench, Task> work, SalonConfig? config = null, SimulatedChecks? checks = null, Workflow? workflow = null,
+        string[]? builds = null)
     {
         var repo = new SimulatedTestRepo(config);
+        repo.ConfigureUserName("test");
+        repo.Write(PlanDocument, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         repo.Write(".gitignore", "*.log\ncache/\n");
         repo.Write("src/folder/a.txt", "a\n");
         repo.Write("src/folder/kept.md", "kept\n");
@@ -71,7 +76,7 @@ public sealed class CopyToolTests
         var hands = new Hands(work);
         var driver = repo.Driver(hands);
         driver.Commands = checks ?? new SimulatedChecks();
-        var result = await driver.StartAsync(workflow ?? Direct, new TaskOptions());
+        var result = await driver.StartAsync(workflow ?? Direct, new TaskOptions { Builds = builds ?? [] });
         Assert.NotNull(hands.Ran);
         await hands.Ran;
         return (repo, result);
@@ -172,6 +177,24 @@ public sealed class CopyToolTests
 
         Assert.Empty(repo.Events(result.TaskId).OfType<ScopeViolation>());
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+    }
+
+    [Fact]
+    public async Task The_document_of_the_plan_a_task_builds_is_copied_and_neither_moved_nor_deleted()
+    {
+        var (repo, result) = await Run(async bench =>
+        {
+            await Refused(bench, CopyFiles.Move, "outside where this step may write", PlanDocument, "src/plan.md");
+            var before = bench.Everything();
+            var deleted = await bench.Call(DeleteFiles.Tool, PlanDocument);
+            Assert.True(deleted.Refused, deleted.Text);
+            Assert.Equal(before, bench.Everything());
+            await Done(bench, CopyFiles.Copy, PlanDocument, "src/plan.md");
+        }, builds: ["TST-PL-3a"]);
+        using var _ = repo;
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/plan.md"));
     }
 
     [Fact]

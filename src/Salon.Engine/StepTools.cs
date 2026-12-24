@@ -1047,7 +1047,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             .Distinct(StringComparer.Ordinal)
             .ToList();
         var ignored = _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var kept = _outsideScope(files);
+        var kept = NotToBeRemoved(files);
         foreach (var file in files)
         {
             var full = Path.Combine(_worktree.Folder, file);
@@ -1296,13 +1296,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return $"'{kept}' is outside where this step may write, or is protected.";
         }
 
-        if (moving && _outsideScope(files.Select(file => file.From).ToList()) is [var fixedInPlace, ..])
+        if (moving && NotToBeRemoved(files.Select(file => file.From).ToList()) is [var fixedInPlace, ..])
         {
             return $"'{fixedInPlace}' is outside where this step may write, or is protected, so it may be copied and not moved.";
         }
 
         return _repository.WouldIgnore(_worktree, targets) is [var unkept, ..] ? $"git would ignore '{unkept}'." : null;
     }
+
+    /// <summary>
+    /// Those of the paths that may not be removed. The plan's document is one even where the scope's question lets
+    /// it by: that question reads the text the file still holds, and the document is never taken away.
+    /// </summary>
+    private IReadOnlyList<string> NotToBeRemoved(IReadOnlyList<string> paths) =>
+        [.. _outsideScope(paths), .. paths.Where(path => _planDocument?.Holds(path) == true)];
 
     /// <summary>
     /// Why a path may be neither read nor written, whatever is there: it is or runs through a link, it is source
