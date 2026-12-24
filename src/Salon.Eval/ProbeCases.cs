@@ -71,6 +71,12 @@ public sealed record SaidLine
     /// <summary>The letter of a step, or part, of the plan's document that salon says is ready for a brief.</summary>
     public string? Ready { get; init; }
 
+    /// <summary>
+    /// With <see cref="Ready"/>, the paths that differ between the plan's base and its branch. Salon tells of those
+    /// the step lists, so an empty list says that none of them does.
+    /// </summary>
+    public IReadOnlyList<string> Changed { get; init; } = [];
+
     /// <summary>The key of something that has happened to the plan, as <see cref="Owner.Events"/> gives it from the case's log.</summary>
     public string? Event { get; init; }
 
