@@ -207,7 +207,7 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
 
         await tab.EvaluateAsync("wrap.dataset.open = ''");
 
-        // 2rem of the stylesheet's 15px root. The old script took 38 seconds here.
+        // 2rem of the stylesheet's 15px root.
         await tab.WaitUntilAsync("m0.style.top === '30px'", "the first message placed", TimeSpan.FromSeconds(10));
     }, width: 1500, height: 900);
 
