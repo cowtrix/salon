@@ -6,7 +6,7 @@ Where an escalation or a gate starts a Desk's turn and the turn ends with words 
 
 Request (2026-12-23): "Write a plan so that salon itself, not only the Desk's instructions, makes sure the Desk gives the person something to press when a turn calls for an act." The person's view that day: "an instruction to an agent will not hold this reliably, so the rule should be enforced in code, or at least be hard to ignore." The fault: turns started by an escalation of SAL-TK-745 and SAL-TK-748 ended with the Desk telling the person in prose to "approve change 2, then archive".
 
-Territory: docs/salon/concepts/SAL-CN-3-escalation.md, src/Salon.Core/Conversation.cs, src/Salon.Core/Desk.cs, src/Salon.Core/Texts/**, src/Salon.Engine/ConversationHost.cs, src/Salon.Engine/DeskRoom.cs, src/Salon.Cli/Program.cs, src/Salon.Tools.Mcp/McpToolServer.cs, src/Salon.Host/DeskFeed.cs, src/Salon.UI/IWorldFeed.cs, src/Salon.UI/World/**, src/Salon.UI/wwwroot/**, src/Salon.Mock/**, tests/**, docs/salon/manual/server.md, docs/salon/manual/page.md, docs/salon/styles/layout.md
+Territory: docs/salon/concepts/SAL-CN-3-escalation.md, src/Salon.Core/Conversation.cs, src/Salon.Core/Desk.cs, src/Salon.Core/Events.cs, src/Salon.Core/Texts/**, src/Salon.Engine/ConversationHost.cs, src/Salon.Engine/DeskRoom.cs, src/Salon.Cli/Program.cs, src/Salon.Tools.Mcp/McpToolServer.cs, src/Salon.Host/DeskFeed.cs, src/Salon.UI/IWorldFeed.cs, src/Salon.UI/World/**, src/Salon.UI/wwwroot/**, src/Salon.Mock/**, tests/**, docs/salon/manual/server.md, docs/salon/manual/page.md, docs/salon/styles/layout.md
 
 ## What is there already
 
