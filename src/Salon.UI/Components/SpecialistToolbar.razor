@@ -1,0 +1,177 @@
+@inject OptionalParts Parts
+
+@* A Specialist's row, drawn as Toolbar draws a task's, with the question before Abort and the Archive dialog. *@
+@{
+    var commands = Parts.Specialists;
+    var acts = Acts.For(Row.State);
+}
+
+@if (_aborting && commands is not null)
+{
+    <div class="toolbar" role="alertdialog" aria-label="Confirm aborting">
+        <span><b>Abort?</b> What runs now is ended</span>
+        <button type="button" class="danger" disabled="@_busy" @onclick="() => AbortAsync(commands)">Abort</button>
+        <button type="button" @ref="_keep" @onclick="() => _aborting = false">Cancel</button>
+    </div>
+}
+else if (acts.Count > 0)
+{
+    <div class="toolbar" role="group" aria-label="Acts">
+        @foreach (var act in acts)
+        {
+            if (act.Withheld)
+            {
+                <span @key="act.Kind" class="withheld" @attributes="Tip.On(act.Tip)">@act.Label</span>
+                continue;
+            }
+
+            <button @key="act.Kind" type="button" class="@Toolbar.Css(act)" disabled="@(act.Disabled || (_busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(act.Kind)">@act.Label</button>
+        }
+    </div>
+}
+
+@if (_archiving && commands is not null)
+{
+    <div class="modal-backdrop" @onkeydown="OnKey" @onclick="CloseArchive">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="@($"Archive {Row.Name}")" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
+            <h2>Archive @Row.Name?</h2>
+            <p>@Row.Name will take no more turns and dispatch no work. What it did stays in the plans.</p>
+            @if (Row.State.Control?.Running is { Any: true } running)
+            {
+                <p class="specialist-running">Running now: @running.Describe()</p>
+            }
+
+            @if (_refusal is { } refusal)
+            {
+                <div class="banner failed" role="alert">@refusal</div>
+            }
+
+            <div class="modal-foot">
+                <button type="button" @onclick="CloseArchive">Cancel</button>
+                <button type="button" class="primary" disabled="@_busy" @onclick="() => ArchiveAsync(commands)">Archive @Row.Name</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>A Specialist's row of acts: what settles them, what its buttons send, and how a move is made.</summary>
+    /// <param name="Shown">The difference that is drawn, which Activate, Confirm and Decline send.</param>
+    /// <param name="Run">Makes a move and takes in what it did; null where another move is still under way.</param>
+    public sealed record Held(
+        string Repository, string Name, SpecialistActState State, SpecialistDifference? Shown,
+        Func<ActKind, Func<Task<CommandOutcome>>, Task<CommandOutcome?>> Run);
+
+    private bool _busy;
+    private bool _aborting;
+    private bool _archiving;
+    private bool _focus;
+    private string? _refusal;
+    private ElementReference _keep;
+    private ElementReference _dialog;
+
+    [Parameter, EditorRequired]
+    public Held Row { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await (_archiving ? _dialog : _keep).FocusAsync();
+        }
+    }
+
+    private Task PressAsync(ActKind kind)
+    {
+        if (kind == ActKind.Message)
+        {
+            return OnMessage.InvokeAsync();
+        }
+
+        if (Parts.Specialists is not { } commands)
+        {
+            return Task.CompletedTask;
+        }
+
+        var (repository, name, shown) = (Row.Repository, Row.Name, Row.Shown);
+        switch (kind)
+        {
+            case ActKind.Abort:
+                (_aborting, _focus) = (true, true);
+                return Task.CompletedTask;
+            case ActKind.Archive:
+                (_archiving, _refusal, _focus) = (true, null, true);
+                return Task.CompletedTask;
+            case ActKind.Activate when shown is not null:
+                return MoveAsync(kind, () => commands.ActivateAsync(repository, name, shown));
+            case ActKind.Confirm when shown is not null:
+                return MoveAsync(kind, () => commands.ConfirmAsync(repository, name, shown));
+            case ActKind.Decline when shown is not null:
+                return MoveAsync(kind, () => commands.DeclineAsync(repository, name, shown));
+            case ActKind.Retry:
+                return MoveAsync(kind, () => commands.RetryTurnAsync(repository, name));
+            case ActKind.Resume:
+                return MoveAsync(kind, () => commands.ResumeAsync(repository, name));
+            case ActKind.Pause:
+                return MoveAsync(kind, () => commands.PauseAsync(repository, name));
+            case ActKind.Rescan:
+                return MoveAsync(kind, () => commands.RescanAsync(repository, name));
+            default:
+                return Task.CompletedTask;
+        }
+    }
+
+    private async Task<CommandOutcome?> MoveAsync(ActKind kind, Func<Task<CommandOutcome>> move)
+    {
+        if (_busy)
+        {
+            return null;
+        }
+
+        _busy = true;
+        try
+        {
+            return await Row.Run(kind, move);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task AbortAsync(ISpecialistCommands commands)
+    {
+        _aborting = false;
+        var (repository, name) = (Row.Repository, Row.Name);
+        return MoveAsync(ActKind.Abort, () => commands.AbortAsync(repository, name));
+    }
+
+    private async Task ArchiveAsync(ISpecialistCommands commands)
+    {
+        var (repository, name) = (Row.Repository, Row.Name);
+        // The engine checks again as it archives: what it refuses stays in the dialog.
+        switch (await MoveAsync(ActKind.Archive, () => commands.ArchiveAsync(repository, name)))
+        {
+            case { Done: true }:
+                CloseArchive();
+                break;
+            case { } refused:
+                _refusal = refused.Message;
+                break;
+        }
+    }
+
+    private void CloseArchive() => (_archiving, _refusal) = (false, null);
+
+    private void OnKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            CloseArchive();
+        }
+    }
+}

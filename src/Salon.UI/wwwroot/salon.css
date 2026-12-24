@@ -345,16 +345,19 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
 .grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 .grant-comparison tr.waits td { font-weight: 600; }
-.specialist-moves, .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
-.specialist-move { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.3rem; }
-.specialist-move .why { flex: 1 1 12rem; }
-.specialist-failure { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; }
-.specialist-failure > span { flex: 1 1 12rem; }
-.specialist-decide { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
-.specialist-listeners li > :not(b) { margin-left: 0.5rem; }
+.specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
+.grant-same > summary { cursor: pointer; margin: 0.25rem 0; }
+.specialist-listeners li { margin-bottom: 0.8rem; overflow-wrap: anywhere; }
+.specialist-listeners li > b { margin-right: 0.6rem; }
+.listener-from { display: block; font-size: 0.85rem; }
+.listener-acts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.listener-acts button, .listener-promotion button { font-size: 0.85rem; }
+.specialist-listeners .listener-acts { margin-top: 0.2rem; }
+.listener-promotion li { align-items: center; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.4rem; overflow-wrap: anywhere; }
 .grant-withdrawn { margin: 0.25rem 0; padding-left: 1.2rem; }
-.listener-form { display: grid; gap: 0.4rem; margin: 0.5rem 0; }
-.listener-form label, .listener-preview label { display: grid; gap: 0.15rem; }
+.listener-form, .listener-preview { display: grid; gap: 0.8rem; margin: 0.8rem 0; }
+.listener-form label, .listener-preview label { display: grid; gap: 0.2rem; }
+.listener-form label > span, .listener-preview label > span { color: var(--muted); font-size: 0.8rem; }
 
 /* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
 .long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }
@@ -955,9 +958,15 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column details.more-tasks > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
-.column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
-.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
-.column .desk-notes .notes-list > li > :is(code, time) { flex: none; }
+.column .desk-notes .notes-list > li, .column .specialist-notes > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
+.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown, .column .specialist-notes > li > .long-text, .column .specialist-notes > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .desk-notes .notes-list > li > :is(code, time), .column .specialist-notes > li > time { flex: none; }
+.column .specialist-notes { padding: 0; }
+.column .specialist > h3:first-child { margin-top: 0.6rem; }
+.column .specialist-reasons { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+/* The repository's line stands under the Specialist's, however short the two are. */
+.column .specialist-spend { flex-direction: column; }
+.column details.more-reasons > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }

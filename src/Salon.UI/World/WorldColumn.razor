@@ -212,9 +212,9 @@
         {
             // A plan's and a step's toolbar are drawn with their moves, and hold the act themselves.
             var planned = Parts.Moves is not null && node.Kind is NodeKind.Plan or NodeKind.PlanStep;
-            // A Specialist's questions are put in the bar only: the column says that they wait (see SpecialistPanel), and holds none.
+            // A Specialist's questions are put in the bar only: the column says that they wait (see SpecialistColumn), and holds none.
             var open = commands is null || speaker.Kind == NodeKind.Specialist ? new List<ConversationItem>() : World.Conversation(speaker.Id)?.OpenWidgets.ToList() ?? [];
-            var drawn = message is not null && !tooled && !planned;
+            var drawn = message is not null && !tooled && !planned && node.Kind != NodeKind.Specialist;
             if (drawn || open.Count > 0)
             {
                 <div class="talk">
@@ -243,20 +243,10 @@
         @Escalated(node)
 
         @* A plan has an owner only where it may be talked to. *@
-        @if ((node.Kind is NodeKind.Desk or NodeKind.Specialist || node is { Kind: NodeKind.Plan, MayBeTalkedTo: true }) && World.Model(node.Id) is { } model)
+        @* A Specialist's is drawn by its column, under its acts. *@
+        @if (node.Kind == NodeKind.Desk || node is { Kind: NodeKind.Plan, MayBeTalkedTo: true })
         {
-            <dl class="facts model-fact">
-                <div>
-                    <dt>@(node.Kind == NodeKind.Plan ? "Owner model" : "Model")</dt>
-                    <dd>
-                        @($"{model.Id} ")
-                        @if (model.ByDefault)
-                        {
-                            <span class="muted" @attributes='Tip.On("No model is set for this role")'>(heaviest by default)</span>
-                        }
-                    </dd>
-                </div>
-            </dl>
+            @ModelFact(node.Id, node.Kind == NodeKind.Plan ? "Owner model" : "Model")
         }
 
         @switch (node.Kind)
@@ -421,8 +411,10 @@
             case NodeKind.Specialist:
                 @if (World.Specialist(node.Id) is { } specialist)
                 {
-                    <SpecialistPanel @key="@($"specialist {node.Id}")" Picture="specialist" Repository="@(node.Repository ?? "")" Session="Session" />
-                    <SpecialistOperations @key="@($"specialist moves {node.Id}")" Repository="@(node.Repository ?? "")" Name="@specialist.Name" />
+                    <SpecialistColumn @key="@($"specialist {node.Id}")" Picture="specialist" Repository="@(node.Repository ?? "")" Session="Session" Message="@message" OnMessage="Session.Talk"
+                                      Tab="@_tabs.GetValueOrDefault(node.Id, "status")" TabChanged="id => _tabs[node.Id] = id">
+                        @ModelFact(node.Id, "Model")
+                    </SpecialistColumn>
                 }
 
                 break;
@@ -567,12 +559,12 @@
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 
-    // The tab each Desk has chosen, so that each finds it as it left it.
+    // The tab each Desk and Specialist has chosen, so that each finds it as it left it.
     private readonly Dictionary<string, string> _tabs = [];
 
     private const int RowsInPlace = 5;
 
-    private static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
+    internal static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
     {
         builder.AddContent(0, $"{label} ");
         builder.OpenElement(1, "span");
@@ -667,6 +659,25 @@
                 </li>
             }
         </ul>
+    };
+
+    private RenderFragment ModelFact(string nodeId, string term) => __builder =>
+    {
+        @if (World.Model(nodeId) is { } model)
+        {
+            <dl class="facts model-fact">
+                <div>
+                    <dt>@term</dt>
+                    <dd>
+                        @($"{model.Id} ")
+                        @if (model.ByDefault)
+                        {
+                            <span class="muted" @attributes='Tip.On("No model is set for this role")'>(heaviest by default)</span>
+                        }
+                    </dd>
+                </div>
+            </dl>
+        }
     };
 
     private RenderFragment Escalated(WorldNode node) => __builder =>
