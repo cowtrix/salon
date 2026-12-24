@@ -61,6 +61,7 @@ public static class ClaudeCommand
         [
             "-p", "--output-format", "stream-json", "--verbose",
             "--model", request.Model,
+            .. EffortArguments(request.Effort),
             "--restricted",
             "--permission-mode", "acceptEdits", "--permission-prompts", "none",
             "--tools", ConversationTools,
@@ -82,6 +83,9 @@ public static class ClaudeCommand
         return arguments;
     }
 
+    /// <summary>The level goes by its own name; with none set the flag is left out and Claude Code uses its default.</summary>
+    private static string[] EffortArguments(string? effort) => effort is null ? [] : ["--effort", effort];
+
     /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the step has tools to reach.</param>
     public static IReadOnlyList<string> Arguments(StepRequest request, string? mcpConfigPath = null)
     {
@@ -89,6 +93,7 @@ public static class ClaudeCommand
         [
             "-p", "--output-format", "stream-json", "--verbose",
             "--model", request.Model,
+            .. EffortArguments(request.Effort),
             "--restricted",
             "--permission-prompts", "none",
             "--tools", "",

@@ -11,6 +11,9 @@ public sealed record ProbeSettings
     /// <summary>The concrete name of the model.</summary>
     public required string Model { get; init; }
 
+    /// <summary>One of the neutral efforts, or null for the provider's default.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>The configuration whose weights tokens are counted with.</summary>
     public required SalonConfig Weights { get; init; }
 
@@ -85,7 +88,8 @@ public static class Probes
         {
             var pinned = baseline?.Results
                 .Where(r => r.Case == made.Name && r.Outcome != EvalOutcome.Blocked && r.Source.CaseMark == source.CaseMark
-                    && r.Source.Model == source.Model && r.Source.Provider == source.Provider)
+                    && r.Source.Model == source.Model && r.Source.Provider == source.Provider
+                    && r.Source.Effort == source.Effort)
                 .Select(r => (decimal)r.Tokens)
                 .ToList() ?? [];
             known += pinned.Count > 0 ? 1 : 0;
@@ -132,6 +136,7 @@ public static class Probes
         CaseMark = probe.Mark,
         Model = settings.Model,
         Provider = settings.Provider.Name,
+        Effort = settings.Effort,
     };
 
     private static async Task<(EvalResult Result, bool AtLimit)> OneAsync(ProbeSettings settings, PlannedProbe planned, CancellationToken cancellationToken)
@@ -166,6 +171,7 @@ public static class Probes
                         First = true,
                         Message = prepared.Text,
                         Model = settings.Model,
+                        Effort = settings.Effort,
                         WorkingDirectory = prepared.Working,
                         HomeDirectory = prepared.Home,
                         Timeout = settings.Timeout,

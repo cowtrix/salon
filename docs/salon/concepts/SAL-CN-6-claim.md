@@ -17,7 +17,9 @@ minutes, and ten minutes where that was never measured. Lowest goes first, ties 
 asked. The first in that order that does not fit still holds the rest, however small they are.
 The place an agent is told, the time it is told and the page's list follow this order. The claim is measured, on Windows: the largest
 of the last five runs of that kind of command in the repository, and a quarter more. A kind
-never measured claims a third of the budget, as does a look and every command off Windows.
+never measured claims a third of the budget, as does a look and every command off Windows. A check's run of
+selected tests is a kind apart from the whole check, measured on its own; before it is measured
+it claims, and is expected to take, what the whole check does.
 Memory is admitted against what the machine has free, less a tenth, less what the commands
 already admitted have yet to take; processors against the budget. The budget is three quarters
 of the machine, or what `budget.json` in the data folder says (`{ "memoryMb": N, "cpus": N }`),
@@ -31,3 +33,10 @@ and the machine's free memory does not. The time an agent's call waits in the qu
 count against its step's time, however long it is. Time over which calls wait together counts
 once, and the time between an answer that a call still waits and the agent's next call counts as
 the agent's own.
+
+Each wait records what held the line at its head, as the first waiter that does not fit lacked it:
+memory within the budget, memory the machine has free, or processors. Where it lacks several, the
+budget's memory comes before processors, and both before the machine's free memory. A granted check
+records how much of its wait went by with each. A check of a plan's branch, for a landing, a taking
+in or a task's merge, asks under the step name `branch check`, and the plan's log records beside the
+time it took how long it waited and for what; the time it took leaves the wait out.

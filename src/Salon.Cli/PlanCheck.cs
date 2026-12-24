@@ -66,11 +66,19 @@ public sealed class PlanCheck
         var current = CurrentPlans.Read(folder, () => opened.Value);
         var plans = current.Documents;
         WriteUnread(current);
-        var together = Plans.CheckTogether(plans);
-        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).ToList();
+        var together = Plans.CheckTogether(plans, drafted: DraftedPlans.Read(opened.Value, folder));
+        var unaddressed = PlanAddressing.Unaddressed(opened.Value)
+            .Select(path => new PlanProblem(PlanProblemCode.NoAddress, default, null, 0,
+                $"{path} has no address in its file name. Give it one: salon plan address {path}"));
+        var problems = plans.SelectMany(Plans.Binding).Concat(together.Problems).Concat(unaddressed).ToList();
         foreach (var problem in problems)
         {
-            output.WriteLine($"{problem.Plan}: {problem.Message}");
+            output.WriteLine(problem.Code == PlanProblemCode.NoAddress ? problem.Message : $"{problem.Plan}: {problem.Message}");
+        }
+
+        foreach (var note in together.Notes)
+        {
+            output.WriteLine(note);
         }
 
         var tasks = new Lazy<TaskArchive>(() => archives.For(opened.Value.MainRootFolder));
@@ -348,9 +356,16 @@ public sealed class PlanCheck
             }
         }
 
-        foreach (var after in state.Stranded.GroupBy(s => s.After))
+        foreach (var after in state.Stranded.GroupBy(s => (s.After, s.Reason)))
         {
-            output.WriteLine($"{after.Key} was declined, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
+            var because = after.Key.Reason switch
+            {
+                StrandReason.LandedWithoutLetter => "landed without the step they wait on",
+                StrandReason.DraftEnded => "was drafted by a task that ended without landing it",
+                StrandReason.Declined => "was declined",
+                var other => throw new ArgumentOutOfRangeException(nameof(state), other, null),
+            };
+            output.WriteLine($"{after.Key.After} {because}, so these steps cannot be met: {string.Join(", ", after.Select(s => s.Letter))}.");
         }
 
         if (state.Declined is { } declined)
@@ -534,7 +549,15 @@ public sealed class PlanCheck
             BranchFailure.AfterTask => run.TaskId.Length > 0 ? $"after {run.TaskId} was merged" : "after a task was merged",
             _ => $"after {into} was taken in",
         };
-        output.WriteLine($"Checks {(run.Rechecked ? "run again " : "")}{why}, at {Short(run.Commit)}:");
+        if (run.Checks.Count > 0 && run.Checks.All(check => check.State == PlanCheckState.Carried))
+        {
+            output.WriteLine($"No check was run {why}, at {Short(run.Commit)}; carried:");
+        }
+        else
+        {
+            output.WriteLine($"Checks {(run.Rechecked ? "run again " : "")}{why}, at {Short(run.Commit)}:");
+        }
+
         foreach (var check in run.Checks)
         {
             var time = check.DurationMs is { } ms ? $", {Took(ms)}" : "";
@@ -542,7 +565,7 @@ public sealed class PlanCheck
             {
                 PlanCheckState.Passed => "passed",
                 PlanCheckState.Failed => check.ExitCode is { } code ? $"failed, exit code {code}" : "failed",
-                PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
+                PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}{(by.Task is { } source ? $" ({source}'s check step)" : "")}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
                 PlanCheckState.Running => "running",
                 PlanCheckState.Waiting => "waiting its turn",
                 _ => "still to run",
@@ -665,7 +688,7 @@ public sealed class PlanCheck
     }
 
     /// <summary><c>salon plan recheck</c>: the person has the failed checks of a plan run again, on the commit they failed at.</summary>
-    public async Task<int> RecheckAsync(string address, IResourceQueue? resources, string? dataFolder)
+    public async Task<int> RecheckAsync(string address, bool all, IResourceQueue? resources, string? dataFolder)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -675,10 +698,12 @@ public sealed class PlanCheck
 
         var repository = PlanLandings.Open(folder, sourceControl);
         var checking = branches.For(repository, resources, dataFolder);
-        using var recheck = checking.BeginRecheck(new PlanLog(repository.MainRootFolder, plan));
+        var planLog = new PlanLog(repository.MainRootFolder, plan);
+        using var recheck = all ? checking.BeginRecheckAll(planLog) : checking.BeginRecheck(planLog);
         foreach (var failed in recheck.Failed)
         {
-            output.WriteLine($"{plan}: running {string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
+            var of = all ? $"every check{(failed.Of == BranchFailure.ForLanding ? " of the landing" : "")}: " : "";
+            output.WriteLine($"{plan}: running {of}{string.Join(", ", failed.Checks)} on {Short(failed.Commit)}.");
         }
 
         var log = new PlanLog(repository.MainRootFolder, plan);

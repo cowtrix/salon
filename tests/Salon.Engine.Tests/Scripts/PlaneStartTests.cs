@@ -29,6 +29,6 @@ public sealed class PlaneStartTests(ScriptFixture scripts)
         Assert.Equal("moveTo,resize,start,stop", (await tab.EvaluateAsync("exported"))?.ToString());
         Assert.Equal("translate(0px, 0px) scale(0.5)", (await tab.EvaluateAsync("document.querySelector('.plane-view').style.transform"))?.ToString());
         Assert.Equal("""["ViewSettled",0,0,1600,1200,0.5,false,0]""", (await tab.EvaluateAsync("JSON.stringify(told[0])"))?.ToString());
-        Assert.Equal("""{"x":0,"y":0,"zoom":0.5}""", (await tab.EvaluateAsync("sessionStorage.getItem('trial-view')"))?.ToString());
+        Assert.Equal("""{"x":0,"y":0,"zoom":0.5,"scene":""}""", (await tab.EvaluateAsync("sessionStorage.getItem('trial-view')"))?.ToString());
     });
 }

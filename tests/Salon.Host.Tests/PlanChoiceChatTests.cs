@@ -87,6 +87,8 @@ public sealed class PlanChoiceChatTests : IDisposable
 
         var asked = Assert.Single(Conversation().OpenWidgets);
         Assert.Equal("TST-PL-1e", asked.Id);
+        var item = Assert.Single(Conversation().Items, i => i.Id == "TST-PL-1e");
+        Assert.Equal(("Choice e of TST-PL-1", null), (item.Belongs, item.Row));
 
         var outcome = await Chat().AnswerAsync(Node, asked.Id, "b", "a pale one");
 
@@ -139,6 +141,8 @@ public sealed class PlanChoiceChatTests : IDisposable
 
         var asked = Assert.Single(Conversation().OpenWidgets);
         Assert.Equal("TST-PL-1n", asked.Id);
+        var waiting = Assert.Single(Conversation().Items, i => i.Id == "TST-PL-1n");
+        Assert.Equal(("Gate b of TST-PL-1", null), (waiting.Belongs, waiting.Row));
         Assert.True((await Chat().AnswerAsync(Node, asked.Id, "b", null)).Done);
         Assert.Empty(Conversation().OpenWidgets);
 

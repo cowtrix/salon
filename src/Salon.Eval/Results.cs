@@ -8,7 +8,8 @@ public static class Results
     /// one another. The commit may differ.
     /// </summary>
     public static bool Alike(EvalSource a, EvalSource b) =>
-        a.CaseMark == b.CaseMark && a.TextMark == b.TextMark && a.Model == b.Model && a.Provider == b.Provider;
+        a.CaseMark == b.CaseMark && a.TextMark == b.TextMark && a.Model == b.Model && a.Provider == b.Provider
+        && a.Effort == b.Effort;
 
     /// <summary>
     /// A resumed run skips a case only when this is true: each repeat from 1 to <paramref name="repeats"/> has a saved
@@ -41,8 +42,9 @@ public static class Results
             })
             .OrderBy(r => r.Case, StringComparer.Ordinal)
             .ThenBy(r => r.Source.Model, StringComparer.Ordinal)
+            .ThenBy(r => r.Source.Effort, StringComparer.Ordinal)
             .ThenBy(r => r.Repeat)];
 
-    internal static (string Case, string Model, string Provider) Of(EvalResult result) =>
-        (result.Case, result.Source.Model, result.Source.Provider);
+    internal static (string Case, string Model, string Provider, string? Effort) Of(EvalResult result) =>
+        (result.Case, result.Source.Model, result.Source.Provider, result.Source.Effort);
 }

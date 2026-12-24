@@ -53,6 +53,13 @@ public sealed record EvalSource
 
     public required string Model { get; init; }
     public required string Provider { get; init; }
+
+    /// <summary>
+    /// The effort the model ran at; for task evals, <c>level=effort</c> for each level that has one, in name order.
+    /// Null where none was set, and in results saved before this was recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Effort { get; init; }
 }
 
 /// <summary>One repeat of one case.</summary>

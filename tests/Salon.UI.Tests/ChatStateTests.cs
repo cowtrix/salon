@@ -186,6 +186,37 @@ public class DoneMessageInConversationTests : PlaneContext
         return Render<ConversationView>(p => p.Add(x => x.Id, DeskNode.Id).Add(x => x.Node, DeskNode).Add(x => x.Commands, _commands));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reply_shows_how_its_warning_ended_where_it_was_confirmed_or_unanswered_and_no_tip_otherwise_also_where_the_page_only_reads(bool readOnly)
+    {
+        ConversationItem Reply(string id, MessageActOutcome? outcome) => new(id, new WorldMessage("Desk", $"Reply {id}", Stamp) { ActOutcome = outcome });
+        Services.AddSingleton<IWorldFeed>(new OneConversationFeed(new Conversation(
+        [
+            Reply("a", new MessageActOutcome(ActOutcomeKind.Confirmed, "Nothing is left to do.")),
+            Reply("b", new MessageActOutcome(ActOutcomeKind.Unanswered)),
+            Reply("c", new MessageActOutcome(ActOutcomeKind.Offered)),
+            Reply("d", null),
+        ])));
+
+        var view = Render<ConversationView>(p =>
+        {
+            p.Add(x => x.Id, DeskNode.Id).Add(x => x.Node, DeskNode);
+            if (!readOnly)
+            {
+                p.Add(x => x.Commands, _commands);
+            }
+        });
+
+        var tips = view.FindAll("li").ToDictionary(li => li.QuerySelector("p")!.TextContent.Trim(), li => li.QuerySelectorAll(".act-outcome").ToList());
+        Assert.Equal(["No action needed"], tips["Reply a"].Select(t => t.TextContent.Trim()));
+        Assert.Contains("Nothing is left to do.", tips["Reply a"][0].OuterHtml);
+        Assert.Equal(["No action offered"], tips["Reply b"].Select(t => t.TextContent.Trim()));
+        Assert.Empty(tips["Reply c"]);
+        Assert.Empty(tips["Reply d"]);
+    }
+
     private static ConversationItem Proposal() =>
         new("P1", Widget: new ProposalWidget("Desk", Stamp, "Fix", "d", "direct", 0, "alongside", "", ProposalState.Open, null, ""));
 
@@ -226,6 +257,17 @@ public class DoneMessageInConversationTests : PlaneContext
 
         cut.WaitForAssertion(() => Assert.Equal(Message, cut.Find("article.choose > p.banner[role=alert]").TextContent));
         Assert.NotNull(cut.Find("article.choose > details.fold:not([open])"));
+    }
+
+    [Fact]
+    public void An_answered_choice_shows_its_fork_in_the_closed_fold_without_opening_it()
+    {
+        var chosen = new ChooseWidget("Desk", Stamp, "Which way?", [new ChoiceOption("a", "Split it", "Two tasks", "Low")], null, "", "", false, ChooseState.Chosen, "a", null);
+        Services.AddSingleton<IWorldFeed>(new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([new ConversationItem("F1", Widget: chosen)])));
+
+        var cut = Render<ConversationView>(p => p.Add(x => x.Id, DeskNode.Id).Add(x => x.Node, DeskNode).Add(x => x.Commands, _commands));
+
+        Assert.Equal("Which way?", cut.Find("article.choose > details.fold:not([open]) > summary").TextContent);
     }
 
     [Fact]

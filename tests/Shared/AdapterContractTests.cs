@@ -27,7 +27,7 @@ public abstract class AdapterContractTests : IDisposable
 
     private string Work => Path.Combine(_root, "work");
 
-    private string Out => Path.Combine(_root, "out");
+    protected string Out => Path.Combine(_root, "out");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
@@ -47,7 +47,7 @@ public abstract class AdapterContractTests : IDisposable
             Task.FromResult(new ToolCallResult("", 0));
     }
 
-    private StepRequest Request(string mode, AgentStepKind kind = AgentStepKind.Author, bool tools = false) => new()
+    protected StepRequest Request(string mode, AgentStepKind kind = AgentStepKind.Author, bool tools = false) => new()
     {
         TaskId = "r",
         StepId = kind == AgentStepKind.Verify ? "review" : "implement",
@@ -62,7 +62,7 @@ public abstract class AdapterContractTests : IDisposable
         ToolEndpoint = tools ? new ToolEndpoint(new Uri("http://127.0.0.1:5999/mcp"), Token) : null,
     };
 
-    private async Task<List<AgentEvent>> RunAsync(StepRequest request, CancellationToken cancellationToken = default)
+    protected async Task<List<AgentEvent>> RunAsync(StepRequest request, CancellationToken cancellationToken = default)
     {
         var events = new List<AgentEvent>();
         await foreach (var e in Provider(StubPath()).RunStepAsync(request, cancellationToken))

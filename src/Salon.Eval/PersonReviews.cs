@@ -3,9 +3,9 @@ using Salon.Engine;
 
 namespace Salon.Eval;
 
-/// <summary>What reviews are counted by. A mark or model the log does not hold is empty.</summary>
+/// <summary>What reviews are counted by. A mark or model the log does not hold is empty; no effort asked for is null.</summary>
 /// <param name="Role">The step of <see cref="StepLibrary"/> the reviewing step was taken from, or else its id.</param>
-public sealed record ReviewGroup(string RoleMark, string TextsMark, string Role, string Model);
+public sealed record ReviewGroup(string RoleMark, string TextsMark, string Role, string Model, string? Effort);
 
 /// <summary>A passing review that the person sent back or declined at a gate.</summary>
 /// <param name="Address">The task's address; empty where it has none.</param>
@@ -72,6 +72,7 @@ public static class PersonReviews
         var tallies = judged.GroupBy(j => j.Group)
             .OrderBy(g => g.Key.Role, StringComparer.Ordinal)
             .ThenBy(g => g.Key.Model, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.Effort, StringComparer.Ordinal)
             .ThenBy(g => g.Key.RoleMark, StringComparer.Ordinal)
             .ThenBy(g => g.Key.TextsMark, StringComparer.Ordinal)
             .Select(g => new ReviewTally(
@@ -100,7 +101,7 @@ public static class PersonReviews
                     Undecided(s.StepId);
                     break;
                 case StepFinished f when workflow.FindStep(f.StepId) is { Kind: StepKind.Verify } step && started.Remove((f.StepId, f.Attempt), out var start):
-                    var review = new Review(new ReviewGroup(start.RoleMark, start.TextsMark, step.Library ?? step.Id, start.Model ?? ""), f.StepId, f.Attempt);
+                    var review = new Review(new ReviewGroup(start.RoleMark, start.TextsMark, step.Library ?? step.Id, start.Model ?? "", start.Effort), f.StepId, f.Attempt);
                     if (f.NoAnswer)
                     {
                         judged.Add(new Judged(review.Group, Fate.NoAnswer));

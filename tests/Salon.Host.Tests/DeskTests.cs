@@ -1403,6 +1403,83 @@ public class DeskFeedTests : IDisposable
         Assert.DoesNotContain(conversation.OpenWidgets, i => i.Widget is EscalationWidget);
     }
 
+    private async Task<(FolderTaskFeed Tasks, DeskFeed Desks, string Key, PlanLog Log, PlanEscalationView Budget)> PlanEscalationToDesk()
+    {
+        var (tasks, desks, key) = Feed();
+        var repo = _repos[0];
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1, ["src/**"], TimeProvider.System);
+        var log = new PlanLog(repo.Root, plan);
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Writes("src/ok.txt", "nope", tokens: 10)))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "of-plan" });
+        tasks.Refresh();
+        var budget = Assert.Single(Assert.Single(tasks.Plans).Plan.Escalations, e => e.About == Escalations.Budget);
+        log.Append(TimeProvider.System, _ => new EscalationPassed { Key = budget.Key, About = budget.About, Text = budget.Text, From = Escalations.Owner, Line = "Not mine." });
+        log.Append(TimeProvider.System, _ => new EscalationPassed { Key = budget.Key, About = budget.About, Text = budget.Text, From = Escalations.Desk, Line = "Nor mine." });
+        tasks.Refresh();
+        return (tasks, desks, key, log, budget);
+    }
+
+    private static readonly DateTimeOffset PassedAt = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The Desk's turn that says something and passes the escalation up, as its room records it.</summary>
+    private void DeskPassesUp(string key, PlanEscalationView escalation)
+    {
+        var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = 0, Seq = 1, At = PassedAt.AddMinutes(-1) });
+        store.Append(new Said { From = ConversationState.Agent, Text = "That one is yours.", Seq = 2, At = PassedAt.AddSeconds(-5) });
+        store.Append(new PassedUp { Key = Escalations.DeskKey(new Address("TST", "PL", 1), escalation.Key), Line = "Nor mine.", Seq = 3, At = PassedAt });
+    }
+
+    [Fact]
+    public async Task An_escalation_stands_at_the_time_and_beside_the_message_of_the_Desks_turn_that_passed_it_up_whichever_server_draws_it()
+    {
+        var (tasks, desks, key, _, budget) = await PlanEscalationToDesk();
+        DeskPassesUp(key, budget);
+        desks.Refresh();
+
+        var first = Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Widget is EscalationWidget);
+
+        var later = new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, new Ago(TimeSpan.FromDays(-3)), TestEngine.Of<CommitHistoryReader>(_repos[0].Source));
+        later.Refresh();
+        var again = Assert.Single(later.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Widget is EscalationWidget);
+
+        Assert.Equal(PassedAt, first.Widget!.At);
+        Assert.Equal(PassedAt, again.Widget!.At);
+        Assert.Equal(("m2", null), (again.Row, again.Belongs));
+    }
+
+    [Fact]
+    public async Task An_escalation_the_Desk_has_no_pass_up_for_has_no_row_and_says_what_it_belongs_to()
+    {
+        var (_, desks, key, _, _) = await PlanEscalationToDesk();
+        desks.Refresh();
+
+        var item = Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Widget is EscalationWidget);
+
+        Assert.Null(item.Row);
+        Assert.StartsWith("Escalation of ", item.Belongs);
+    }
+
+    [Fact]
+    public async Task An_ended_escalation_keeps_the_row_of_the_turn_that_passed_it_up()
+    {
+        var (tasks, desks, key, log, budget) = await PlanEscalationToDesk();
+        DeskPassesUp(key, budget);
+        desks.Refresh();
+        Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Widget is EscalationWidget);
+        log.Append(TimeProvider.System, _ => new PlanBudgetRaised { Tokens = 1_000_000 });
+        tasks.Refresh();
+        desks.Refresh();
+
+        var item = Assert.Single(desks.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Widget is EscalationWidget);
+
+        Assert.Equal(EscalationState.Ended, ((EscalationWidget)item.Widget!).State);
+        Assert.Equal(("m2", PassedAt), (item.Row, item.Widget.At));
+    }
+
     [Fact]
     public void A_proposal_carries_its_PR_address_and_one_with_an_older_id_carries_none()
     {

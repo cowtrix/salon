@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
+using Salon.UI.Plane;
 using Salon.UI.World;
 
 namespace Salon.UI.Tests;
@@ -35,6 +36,7 @@ public class PlanColumnTests : PlaneContext
         public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => Take($"approve change {plan} {number}");
         public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => Take($"reject change {plan} {number} '{reason}'");
         public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => Take($"recheck {plan}");
+        public Task<CommandOutcome> RecheckAllAsync(string repository, Address plan) => Take($"recheck all {plan}");
         public Task<CommandOutcome> AddPlanBudgetAsync(string repository, Address plan, long tokens) => Take($"budget {plan} {tokens}");
         public Task<CommandOutcome> DeclineAsync(string repository, Address plan, string reason) => Take($"decline {plan} '{reason}'");
         public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => Take($"done {plan}{letter} '{note}'");
@@ -208,6 +210,34 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, $"Answered: recheck {First}");
     }
 
+    [Fact]
+    public void Every_check_is_asked_for_again_on_an_approved_plan_where_none_failed()
+    {
+        var cut = Column(true, Running());
+
+        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Check again");
+        Press(cut, Bar, "Check all again");
+
+        Answers(cut, $"Answered: recheck all {First}");
+    }
+
+    [Fact]
+    public void Every_check_is_not_asked_for_again_while_checks_run()
+    {
+        var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build"], Why = BranchFailure.AfterTask, At = DateTimeOffset.UnixEpoch };
+        var cut = Column(true, Running() with { Checks = new PlanChecksView(null, under, null, null) });
+
+        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Check all again");
+    }
+
+    [Fact]
+    public void Every_check_is_not_asked_for_again_of_a_declined_plan()
+    {
+        var cut = Column(true, new PlanView { Address = First, Title = "T", Declined = true, TasksUnderWay = 1 });
+
+        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Check all again");
+    }
+
     private static PlanView Unapproved(long? budget, params string[] refusals) =>
         new() { Address = First, Title = "T", Unapproved = true, Budget = budget, Territory = ["src/**"], Refusals = refusals };
 
@@ -226,6 +256,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
         Assert.Contains("Budget: 7,000 weighted tokens.", cut.Find(".plan-account").TextContent);
         Assert.False(cut.Find(".plan-account").HasAttribute("open"));
+        Assert.Equal("7,000", cut.Find(".plan-account summary .count").TextContent);
 
         Press(cut, Bar, "Approve");
         Answers(cut, "Answered: approve plan TST-PL-1 as written");
@@ -305,7 +336,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting });
 
         Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve", "Send back", "Add budget", "Revert…", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Approve", "Send back", "Add budget", "Check all again", "Revert…", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Assert.Empty(cut.FindAll(".plan-carried"));
         Decides(cut);
     }
@@ -531,6 +562,16 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("test failed", cut.Find(".plan-checks").TextContent);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_stopped_plan_shows_the_waiting_on_you_sign_unless_its_owner_mends_the_stop(bool ownerMends)
+    {
+        var cut = Column(true, Gated(Waiting) with { Doing = new PlanDoing(PlanDoingKind.Stopped, "Gate d waits on you") { OwnerMends = ownerMends } });
+
+        Assert.Equal(ownerMends ? PlaneIcons.Stalled : PlaneIcons.Sign(NodeState.AwaitingHuman).Path, cut.Find(".plan-doing path.sign-shape").GetAttribute("d"));
+    }
+
     [Fact]
     public async Task A_plan_header_and_a_step_header_say_the_address_once()
     {
@@ -563,7 +604,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve again", "Add budget", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Approve again", "Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Press(cut, Bar, "Approve again");
         Answers(cut, "Answered: approve demo TST-PL-1");
     }
@@ -574,7 +615,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Waits = false, Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Add budget", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
     }
 
     [Theory]
@@ -744,6 +785,21 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_dropped_step_is_a_mark_that_reads_dropped_and_not_waiting()
+    {
+        var plan = Running() with
+        {
+            Steps = [new PlanStepView { Letter = "c", Text = "Three.", State = PlanStepState.Dropped, Dropped = true }, new PlanStepView { Letter = "d", Text = "Four.", State = PlanStepState.Waiting }],
+        };
+        var cut = Column(true, plan);
+
+        var marks = cut.FindAll(".step-marks .step-mark");
+        Assert.Equal("c, dropped", marks[0].GetAttribute("aria-label"));
+        Assert.Contains("dropped", marks[0].ClassList);
+        Assert.DoesNotContain("dropped", marks[1].ClassList);
+    }
+
+    [Fact]
     public void A_plans_steps_are_marks_named_by_letter_and_state_and_a_choice_is_not_one_of_them()
     {
         var plan = Running() with
@@ -847,7 +903,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Counted(100, 5_000));
 
-        Assert.Equal(["Add budget", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Press(cut, Bar, "Add budget");
         Assert.Equal(["+10%", "+25%", "+50%", "Add", "Cancel"], Buttons(cut));
         AddOther(cut, "1234");
@@ -863,7 +919,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Counted(used, budget));
 
-        Assert.Equal([label, "Other amount", "Decline"], Buttons(cut).Where(one => one != "Message"));
+        Assert.Equal([label, "Other amount", "Check all again", "Decline"], Buttons(cut).Where(one => one != "Message"));
         Press(cut, Bar, label);
 
         Answers(cut, $"Answered: budget TST-PL-1 {tokens}");
@@ -962,7 +1018,7 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_long_approval_is_fields_below_the_toolbar_with_territory_and_calculation_folded_and_is_there_on_coming_back()
+    public async Task A_long_approval_is_fields_below_the_toolbar_with_long_territory_folded_and_short_calculation_open_and_is_there_on_coming_back()
     {
         string[] territory = [.. Enumerable.Range(1, 40).Select(n => $"src/Part{n}/**")];
         var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
@@ -975,15 +1031,31 @@ public class PlanColumnTests : PlaneContext
         Assert.True(moves.FindIndex(e => e.ClassList.Contains("plan-answer")) > moves.FindIndex(e => e.ClassList.Contains("toolbar")));
         Assert.Equal(["Steps", "Budget", "Branch"], cut.FindAll(".plan-answer dt").Select(t => t.TextContent));
         Assert.Equal(["4", "50,000", "tst/pl-1"], cut.FindAll(".plan-answer dd").Select(d => d.TextContent));
-        Assert.All(cut.FindAll(".plan-answer details"), d => Assert.False(d.HasAttribute("open")));
-        Assert.Equal(["Territory", "Budget calculation"], cut.FindAll(".plan-answer summary").Select(s => s.TextContent));
-        Assert.Contains("src/Part40/**", cut.Find(".plan-answer details").TextContent);
+        var details = cut.FindAll(".plan-answer details");
+        Assert.False(details[0].HasAttribute("open"));
+        Assert.Equal("40", details[0].QuerySelector("summary .count")!.TextContent);
+        Assert.True(details[1].HasAttribute("open"));
+        Assert.Equal("2", details[1].QuerySelector("summary .count")!.TextContent);
+        Assert.Contains("src/Part40/**", details[0].TextContent);
         Assert.DoesNotContain("The whole message.", cut.Find(".plan-answer").TextContent);
 
         await Select(cut, Second);
         Assert.Empty(cut.FindAll(".plan-answer"));
         await Select(cut, First);
         Assert.Equal("Approved", cut.Find(".plan-verdict").TextContent);
+    }
+
+    [Fact]
+    public void An_answer_detail_of_five_lines_or_fewer_is_open_and_a_longer_one_is_closed_with_its_count()
+    {
+        var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
+        {
+            Details = [new("Short", ["a", "b"]), new("Five", ["a", "b", "c", "d", "e"]), new("Long", [.. Enumerable.Range(1, 8).Select(n => $"line {n}")])],
+        }));
+
+        var details = cut.FindAll(".plan-answer details");
+        Assert.Equal([true, true, false], details.Select(d => d.HasAttribute("open")));
+        Assert.Equal(["2", "5", "8"], details.Select(d => d.QuerySelector("summary .count")!.TextContent));
     }
 
     [Theory]

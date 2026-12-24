@@ -28,6 +28,28 @@ public class HumanMovesSummaryTests
     }
 
     [Fact]
+    public void An_attempts_row_shows_its_effort_beside_the_model_and_weighs_its_tokens_by_the_model_alone()
+    {
+        var weights = new SalonConfig { Weights = new Dictionary<string, double> { ["model-b"] = 3 } };
+        TaskEvent[] events =
+        [
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "abc", Model = "model-b", Effort = "high" },
+            new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 10, OutputTokens = 10 },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Result = "r" },
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "abc", Model = "model-b" },
+            new UsageReported { StepId = "implement", Attempt = 2, InputTokens = 10, OutputTokens = 10 },
+            new StepFinished { StepId = "implement", Attempt = 2, Succeeded = true, Result = "r" },
+        ];
+
+        var rows = SummaryWriter.Write(Log(events), Templates.Load("reviewed"), weights).Split('\n')
+            .Where(l => l.StartsWith("| implement")).Select(l => l.Split('|', StringSplitOptions.TrimEntries)).ToList();
+
+        Assert.Equal(["model-b (high)", "model-b"], rows.Select(r => r[3]));
+        Assert.NotEqual("0", rows[0][5]);
+        Assert.Equal(rows[0][5], rows[1][5]);
+    }
+
+    [Fact]
     public void A_task_the_human_made_no_move_on_has_no_such_section()
     {
         var summary = Summary(

@@ -24,6 +24,18 @@
         .. unlisted is null ? [] : new ConversationItem?[] { null },
         .. (said ?? []).Where(i => i.Widget is not { Open: true }).Reverse(),
     ];
+
+    // A draft is edited and sent in the bar only, from a server that can act. Live ones stand first, newest first.
+    var allDrafts = Docked && Commands is not null ? conversation?.Drafts ?? [] : [];
+    var drafts = allDrafts.Where(d => d.Live).Reverse().Concat(allDrafts.Where(d => !d.Live).Reverse()).ToList();
+
+    // Where wide and rowed, each message heads a row with its actions beside it; what no row holds is drawn above them, as before.
+    var rowed = _spread && conversation is { Rowed: true };
+    var rows = rowed ? ConversationRows.Of([.. (said ?? []).AsEnumerable().Reverse()], drafts) : [];
+    var loose = rows.Where(r => r.Message is null && r.Belongs is null).ToList();
+    var body = rows.Where(r => r.Message is not null || r.Belongs is not null).ToList();
+    var looseItems = loose.Select(r => r.Actions[0].Item).OfType<ConversationItem>().ToList();
+    var shownDrafts = rowed ? loose.Select(r => r.Actions[0].Draft).OfType<DraftItem>().ToList() : drafts;
 }
 
 @if (said is not null || mayWrite)
@@ -52,6 +64,10 @@
             }
         }
         <div class="said-scroll" role="log">
+            @if (rowed)
+            {
+                @Marker(true, _above)
+            }
             @if (conversation is { Answering: true })
             {
                 <p class="answering" role="status"><span class="who">@(name ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
@@ -65,77 +81,96 @@
                 <p class="unanswered" role="status" @attributes='Tip.On("Send a message to retry")'>Not answered yet.</p>
             }
 
-            @* A draft is edited and sent in the bar only, from a server that can act. What waits stands first, newest first. *@
-            @if (Docked && Commands is not null && conversation?.Drafts is { Count: > 0 } drafts)
+            @if (shownDrafts.Count > 0)
             {
                 <div class="drafts" role="group" aria-label="Drafts from the Desk">
-                    @foreach (var draft in drafts.Where(d => d.Live).Reverse().Concat(drafts.Where(d => !d.Live).Reverse()))
+                    @foreach (var draft in shownDrafts)
                     {
                         <DraftView @key="draft.Id" Draft="draft" NodeId="@Id" Commands="Commands" />
                     }
                 </div>
             }
 
-            @if (shown.Length > 0)
+            @if (rowed && (rows.Count > 0 || unlisted is not null))
+            {
+                @if (looseItems.Count > 0)
+                {
+                    <ol class="said" reversed>
+                        @foreach (var item in looseItems)
+                        {
+                            @WidgetItem(item, item.Widget!, mayWrite)
+                        }
+                    </ol>
+                }
+                <div class="rows">
+                    @if (unlisted is not null)
+                    {
+                        <div class="row">
+                            <div class="message-cell"><ol class="said" reversed>@SentItem(unlisted)</ol></div>
+                        </div>
+                    }
+                    @foreach (var row in body)
+                    {
+                        <div class="row" @key="RowKey(row)">
+                            <div class="message-cell">
+                                <ol class="said" reversed>
+                                    @if (row.Message is { Message: { } head } headItem)
+                                    {
+                                        @MessageItem(headItem, head, true)
+                                    }
+                                    else
+                                    {
+                                        <li class="row-belongs"><strong>@row.Belongs</strong></li>
+                                    }
+                                </ol>
+                                @if (row.Actions.Any(a => !a.Open))
+                                {
+                                    <ul class="action-lines">
+                                        @foreach (var action in row.Actions.Where(a => !a.Open))
+                                        {
+                                            <li @key="action.Item?.Id ?? action.Draft!.Id" class="muted">@ActionLine(action)</li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                            @if (row.OpenActions is { Count: > 0 } open)
+                            {
+                                <ol class="actions-lane">
+                                    @foreach (var action in open)
+                                    {
+                                        @if (action.Item is { Widget: { } laneWidget } laneItem)
+                                        {
+                                            @WidgetItem(laneItem, laneWidget, mayWrite, true)
+                                        }
+                                        else if (action.Draft is { } draft)
+                                        {
+                                            <li @key="draft.Id" class="holds-widget" data-item="@draft.Id" tabindex="-1">
+                                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                                            </li>
+                                        }
+                                    }
+                                </ol>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else if (!rowed && shown.Length > 0)
             {
                 <ol class="said" reversed>
                     @foreach (var item in shown)
                     {
                         @if (item is null)
                         {
-                            <li @key="@("sent")" class="mine unlisted">
-                                <span class="who">You</span> <SentMark />
-                                <p>@unlisted</p>
-                            </li>
+                            @SentItem(unlisted!)
                         }
                         else if (item.Message is { } message)
                         {
-                            <li @key="item.Id" class="@(message.Mine ? "mine" : "")">
-                                <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
-                                @if (message.Mine)
-                                {
-                                    <p>@message.Text</p>
-                                }
-                                else
-                                {
-                                    <MarkdownText Text="@message.Text" />
-                                }
-                                @if (message.Sources is { } sources)
-                                {
-                                    @foreach (var source in sources)
-                                    {
-                                        <QuoteSourceView @key="source.Question" Id="@Id" Source="source" Named="sources.Count > 1" />
-                                    }
-                                }
-                                @if (message.Evidence is { } links)
-                                {
-                                    @foreach (var link in links)
-                                    {
-                                        <EvidenceView @key="(link.Message, link.Link)" Label="@EvidenceLabel(link, links)"
-                                                      Read="() => World.Evidence(Id, link.Message, link.Link)" />
-                                    }
-                                }
-                                @if (message.Report is { } report)
-                                {
-                                    var (word, icon, css) = VerdictWords.Of(report.Verdict);
-                                    <div class="result @css">
-                                        <AgentReport Verdict="@word" Icon="@icon" Findings="report.Findings" />
-                                    </div>
-                                }
-                            </li>
+                            @MessageItem(item, message, false)
                         }
                         else if (item.Widget is { } widget)
                         {
-                            <li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
-                                <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
-                                @if (item.Tag is { } tag)
-                                {
-                                    <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
-                                }
-                                <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
-                                    <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
-                                </CascadingValue>
-                            </li>
+                            @WidgetItem(item, widget, mayWrite)
                         }
                     }
                 </ol>
@@ -143,6 +178,10 @@
             else if (conversation is not { Answering: true })
             {
                 <p class="muted none">Nothing said yet.</p>
+            }
+            @if (rowed)
+            {
+                @Marker(false, _below)
             }
         </div>
         @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && waiting.Count > 0)
@@ -157,7 +196,7 @@
 
         <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
 
-        @if (waiting.Count > 0)
+        @if (waiting.Count > 0 && !rowed)
         {
             <nav class="waiting-strip" aria-label="Waiting on you in this conversation">
                 <span class="muted">Waiting on you</span>
@@ -175,11 +214,138 @@
     private readonly Dictionary<string, ElementReference> _widgets = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private ElementReference _element;
+    private string? _focusItem;
+    private bool _focusBox;
     private IJSObjectReference? _module;
     private string? _started;
     private string _text = "";
     private SentMove? _restored;
     private bool _disposed;
+    private bool _spread;
+    private int _above;
+    private int _below;
+    private DotNetObjectReference<ConversationView>? _self;
+
+    /// <summary>Called by the script as the window passes the width at which a rowed conversation is drawn in rows.</summary>
+    [JSInvokable]
+    public void SetSpread(bool spread)
+    {
+        if (_spread != spread)
+        {
+            _spread = spread;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Called by the script with how many open actions of the lane are out of sight above and below.</summary>
+    [JSInvokable]
+    public void SetHidden(int above, int below)
+    {
+        if (_above != above || _below != below)
+        {
+            (_above, _below) = (above, below);
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Called by the script when a marker takes the person to an action: a folded one is opened.</summary>
+    [JSInvokable]
+    public void Open(string itemId)
+    {
+        if (_expanded.Add(itemId))
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>The script goes to the nearest hidden action when this is pressed.</summary>
+    private RenderFragment Marker(bool above, int count) => @<div class="lane-marker @(above ? "above" : "below")">
+        @if (count > 0)
+        {
+            <button type="button" data-hidden="@(above ? "above" : "below")" aria-label="@count open @(count == 1 ? "action" : "actions") @(above ? "above" : "below")">@count @(above ? "above" : "below")</button>
+        }
+    </div>;
+
+    private RenderFragment SentItem(string text) => @<li @key="@("sent")" class="mine unlisted">
+        <span class="who">You</span> <SentMark />
+        <p>@text</p>
+    </li>;
+
+    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, bool rowed) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")">
+        <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
+        @if (rowed && message.Prompt is { Length: > 0 } prompt)
+        {
+            <span class="prompt muted">@prompt</span>
+        }
+        @if (message.Mine)
+        {
+            <p>@message.Text</p>
+        }
+        else
+        {
+            <MarkdownText Text="@message.Text" />
+        }
+        @if (message.Sources is { } sources)
+        {
+            @foreach (var source in sources)
+            {
+                <QuoteSourceView @key="source.Question" Id="@Id" Source="source" Named="sources.Count > 1" />
+            }
+        }
+        @if (message.Evidence is { } links)
+        {
+            @foreach (var link in links)
+            {
+                <EvidenceView @key="(link.Message, link.Link)" Label="@EvidenceLabel(link, links)"
+                              Read="() => World.Evidence(Id, link.Message, link.Link)" />
+            }
+        }
+        @if (message.ActOutcome is { } outcome)
+        {
+            @if (outcome.Outcome == ActOutcomeKind.Confirmed)
+            {
+                <span class="tag act-outcome" tabindex="0" @attributes="Tip.On(outcome.Line)">No action needed</span>
+            }
+            else if (outcome.Outcome == ActOutcomeKind.Unanswered)
+            {
+                <span class="tag act-outcome">No action offered</span>
+            }
+        }
+        @if (message.Report is { } report)
+        {
+            var (word, icon, css) = VerdictWords.Of(report.Verdict);
+            <div class="result @css">
+                <AgentReport Verdict="@word" Icon="@icon" Findings="report.Findings" />
+            </div>
+        }
+    </li>;
+
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
+        @if (!compact)
+        {
+            <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
+        }
+        @if (item.Tag is { } tag)
+        {
+            <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
+        }
+        <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
+            <CascadingValue TValue="bool" Name="Compact" Value="compact">
+                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+            </CascadingValue>
+        </CascadingValue>
+    </li>;
+
+    private static string RowKey(ConversationRow row) => row.Message?.Id ?? row.Actions[0].Item?.Id ?? row.Actions[0].Draft!.Id;
+
+    /// <summary>An action that is answered or ended, in one line.</summary>
+    private static string ActionLine(RowAction action) => action switch
+    {
+        { Item.Widget: { } s } when s.Summary == s.Label => $"{s.Label} · {s.Pending.ToString().ToLowerInvariant()}",
+        { Item.Widget: { } w } => $"{w.Label} · {Format.Cut(w.Summary, 60)} · {w.Pending.ToString().ToLowerInvariant()}",
+        { Draft: { } d } => $"Draft · {d.ActName} · {d.State.ToString().ToLowerInvariant()}",
+        _ => "",
+    };
 
     /// <summary>The id of the node or link whose conversation this is.</summary>
     [Parameter, EditorRequired]
@@ -236,6 +402,22 @@
     /// <summary>The script makes Enter send and keeps a way back to the newest; it is started again when the section is a new element.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_disposed && (_focusItem is not null || _focusBox))
+        {
+            var (item, box) = (_focusItem, _focusBox);
+            (_focusItem, _focusBox) = (null, false);
+            try
+            {
+                if (_module is not null && (item is not null || box))
+                {
+                    await _module.InvokeVoidAsync("focusAction", _element, item);
+                }
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+
         if (_disposed || _element.Id is null || _element.Id == _started)
         {
             return;
@@ -245,7 +427,8 @@
         try
         {
             _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/chat.js");
-            await _module.InvokeVoidAsync("start", _element);
+            _self ??= DotNetObjectReference.Create(this);
+            await _module.InvokeVoidAsync("start", _element, _self);
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException)
         {
@@ -256,13 +439,15 @@
     {
         _disposed = true;
         Sent.Changed -= OnSent;
+        _self?.Dispose();
         if (_module is not null)
         {
             try
             {
+                await _module.InvokeVoidAsync("stop", _element);
                 await _module.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception e) when (e is JSException or JSDisconnectedException)
             {
             }
         }
@@ -287,6 +472,12 @@
             parameters["CanAnswer"] = mayWrite;
         }
 
+        // A proposal that waits or is held keeps its two buttons in its header.
+        if (item.Widget is ProposalWidget { State: ProposalState.Waiting or ProposalState.Held })
+        {
+            parameters["CanAnswer"] = mayWrite;
+        }
+
         return parameters;
     }
 
@@ -297,13 +488,48 @@
             return "This cannot be answered here.";
         }
 
+        // Asked before the answer is sent, as the item leaves the lane once it is answered.
+        var after = FocusAfter(itemId);
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
             () => commands.AnswerAsync(node, itemId, option, text),
             new SentAnswer(text),
             () => SentMoves.Standing(world.Conversation(id)?.Items.FirstOrDefault(i => i.Id == itemId)?.Widget));
-        return outcome is { Message.Length: > 0 } ? outcome.Message : null;
+        if (outcome is { Message.Length: > 0 })
+        {
+            return outcome.Message;
+        }
+
+        if (outcome is not null && after is { } target && !_disposed)
+        {
+            (_focusItem, _focusBox) = target;
+            StateHasChanged();
+        }
+
+        return null;
+    }
+
+    /// <summary>Where the focus goes once an action of the lane is answered: the next open action of its row, then of the lane, then the box. Null where the item is not in the lane.</summary>
+    private (string? Item, bool Say)? FocusAfter(string answered)
+    {
+        if (!_spread || World.Conversation(Id) is not { Rowed: true } conversation)
+        {
+            return null;
+        }
+
+        var rows = ConversationRows.Of([.. conversation.Items.AsEnumerable().Reverse()], [])
+            .Where(r => r.Message is not null || r.Belongs is not null).ToList();
+        var at = rows.FindIndex(r => r.OpenActions.Any(a => a.Item?.Id == answered));
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var next = rows[at].OpenActions.SkipWhile(a => a.Item?.Id != answered).Skip(1)
+            .Concat(rows.Skip(at + 1).SelectMany(r => r.OpenActions))
+            .Select(a => a.Item?.Id).OfType<string>().FirstOrDefault();
+        return (next, next is null);
     }
 
     private static string AnswerKey(string node, string item) => $"answer {node} {item}";

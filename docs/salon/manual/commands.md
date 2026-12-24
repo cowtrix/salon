@@ -65,6 +65,10 @@ registered provider than the one that would run it. The message names the id and
 `claude-opus-4` on `codex` is refused, because Claude Code claims the prefix `claude-`. The
 provider is not called and nothing is recorded or spent. The match ignores case.
 
+A task is refused at its start in the same way where a model's effort, from its entry in
+`salon.json` or a `stepModels` value, is one that the provider does not take. The message names
+the provider, the model and the effort. A model with no effort is never refused for effort.
+
 The example includes extra levels for trying Terra and Astra in evals.
 The [trial weights](../plans/codex_adapter_plan.md) are estimates.
 SAL-CN-4 explains how the same weights apply across providers.
@@ -220,6 +224,9 @@ what it judges or checks, and for a gate who decides. Then come three parts:
 - **Recorded**: what the task's `workflow.json` and `events.jsonl` hold, each fact with its source.
   Every start of the attempt is shown in log order, with the calls, refusals and changed files
   of that start. A start with no finish is marked unfinished.
+  A start says the effort it asked its provider for and where it was chosen, a task's `stepModels`
+  or the model entry, or that it asked for none and the provider's default stood. A start logged
+  before efforts were recorded reads as the provider's default.
 - **Under today's rules**: what this build and this repository's settings say now, each with what
   it came from. It does not say what held when the step ran. The list of files refused today is
   not the driver's whole decision, and it says where it leaves something out.
@@ -348,8 +355,8 @@ Paths are resolved from the folder the command runs in.
 The output gives:
 
 - the workflow and its source;
-- the steps in workflow order, with each agent step's provider, model and weight and where the
-  model was chosen, and beneath a changed step what a plugin proposes;
+- the steps in workflow order, with each agent step's provider, model, weight and effort (where
+  one is set) and where the model was chosen, and beneath a changed step what a plugin proposes;
 - whether the two sides agree;
 - for each change, the author the step judges and its model, the old and the new model, and the
   chain from the profile to the plugin that supplies it. The same provider, model and weight under
@@ -406,12 +413,13 @@ is done.
 
 ```
 salon plan check                                              reads every plan with an address and says what its steps are refused for
-salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it
+salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it, though the plan check would refuse it; a step waits on it by that address
 salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished or declined plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
 salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
+salon plan recheck <address> [--all]                         runs the failed checks again on the commit they failed at, and refuses where none failed. `--all` runs every check at the tip instead, ignoring what was carried, and records it as a full run: a landing's checks where a landing is shown, held or approved at the tip, the ordinary ones otherwise. Refused for a plan not approved, one declined, and one whose checks are running
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
 salon plan answer <choice address> <letters or none>          answers a choice of ticks: `a c` or `none`, any words after them; the landing ticks the steps picked in their plans
 salon plan decide <address> approve                           at a plan's gate: lands what the plan's branch holds; refused while a choice there has no answer
@@ -423,6 +431,8 @@ salon plan decline <address> [--reason <text>]                ends an approved p
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
 
-`salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A failed check says that its output is on the plan's page; the command does not print it. A plan with no run prints no section.
+`salon plan check` refuses a document in `docs/salon/plans/` (its top level) that has no address in its file name, holds a step line and is not on the main branch, the branch checked out in the main checkout, and tells the author to run `salon plan address <file>`. A document already on the main branch is not refused, and one with no step line is not read. The refusal runs where `salon plan check` runs: the `check` step of the `plan` workflow, and by hand. A hand commit is not checked until `salon plan check` is run.
+
+`salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A carried check says the commit it passed at and how many paths changed since, and the task whose own check step passed it where a task did. Where every check of a run was carried, the heading says that no check was run, and the checks follow as carried. A failed check says that its output is on the plan's page; the command does not print it. A plan with no run prints no section.
 
 Where the checkout refused the merge of an approved landing, `salon plan show` says so beneath the landing: git's reason, then the files in the way and that they are to be committed, stashed or discarded in the folder, after which salon merges by itself.

@@ -24,6 +24,10 @@ belongs, by its prefix, to another registered provider than the one that would r
 message names the id and both providers: `claude-opus-4` on `codex` is refused, because Claude
 Code claims the prefix `claude-`. Nothing is recorded or spent.
 
+An eval is refused in the same way where `--model` or a task level names a model entry whose
+effort the provider does not take. The message names the provider, the model and the effort.
+A bare model id has no effort.
+
 - `probes` asks an agent one thing and scores what it does: cases of an owner, a Desk, an
   author, a verifying step and a Specialist.
 - `review` calibrates the reviewer on changes with one planted fault and on sound ones, and
@@ -31,7 +35,9 @@ Code claims the prefix `claude-`. Nothing is recorded or spent.
 - `tasks` runs a whole task on a small repository and checks what it made with a check the task
   never sees.
 - `reviews` compares reviews with the person's decisions: of the tasks on this machine, how often
-  a change that a review passed was approved, sent back or declined at a gate.
+  a change that a review passed was approved, sent back or declined at a gate. Reviews are
+  counted apart by model and effort; a heading reads `review on gpt-5 at high`, and a review with
+  no effort asked for, or from an older log, has none beside its model.
 
 A turn or an authoring step is scored by the first call of one of salon's tools that does more
 than read, or by the end with none; an author case may also ask whether files were changed. Not
@@ -52,6 +58,10 @@ All are the person's to run. Each refuses to run inside a task's step, which `SA
 - A repeat ends as pass, over budget, fail or blocked.
 - Each result is saved in `evals/results/<run>.jsonl` as it comes. `--resume <run>` runs only
   what is not saved.
+- A result records the model, the provider and the effort it ran at. For task evals the effort
+  is written `level=effort` for each level that has one. A result saved before efforts were
+  recorded has none. Results at different efforts are not reused for one another on `--resume`,
+  and the first line of a run names the effort beside the model where there is one.
 - The command exits with 5 where the provider's usage limit stopped it, and with 3 where the
   budget left repeats unstarted.
 
@@ -86,4 +96,7 @@ Desk, and read the passes before taking them for proof. How words match is in
 ## The baseline
 
 `salon eval pin <run>` pins a saved run as the baseline, in `evals/baseline.json`; commit it to
-keep it. A pinned case needs at least 3 answered repeats. Later runs are compared with it.
+keep it. A pinned case needs at least 3 answered repeats; a refusal names the case, model and
+effort that are short, as `b on gpt-5 at high has 2`. Later runs are compared with it, but
+only where model, provider and effort are the same: a run at `high` has nothing to compare with
+a baseline run at the provider's default.

@@ -88,6 +88,15 @@ an explicit `model` on a repository workflow step, then the project's role
 default. The built-in workflows fall back to their original levels.
 An author and its reviewer must use different concrete models.
 
+A model has a reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Any other value is
+refused. A step takes its effort from, in order, the `:effort` of its `stepModels` value, as
+`"plan": "deep:high"`, then the `effort` of the model's entry in `salon.json`, given in the object
+form beside `id` and `weight`, then none, which is the provider's default. A role takes the effort of
+the entry its `roleModels` value names; that value takes no `:effort`. A `stepModels` value is split
+at its last colon, so a model name in `salon.json` may not contain one. Weight stays by model
+id: an effort changes no weight. A launch refuses a model, weight or effort that differs from
+what the task was proposed with.
+
 Salon refuses to start a run where a model id it would use, at any level or role, belongs by its
 prefix to another registered provider than the one that would run it. The message names the id
 and both providers: `claude-opus-4` on `codex` is refused, because Claude Code claims the prefix
@@ -394,6 +403,39 @@ A call over the limit is refused with the count and the limit, and nothing runs.
 cannot be counted, because the listing failed (as a failed build does) or its output has no list,
 the selection is run and the answer says it was not counted: a failed build is reported by the
 run itself.
+
+### A check's ignores
+
+A check may name `ignores`: glob patterns of the paths it does not read. A check step skips a
+check whose `ignores` match every path the task changed, and salon carries a check over a
+commit in the same way:
+
+```json
+"test": { "run": "dotnet test -m:6", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/tasks/**"] }
+```
+
+A check is carried to a commit, not run there, where the newest commit behind it by ancestry
+at which a run says how the check stood passed it, and every path changed since, less the
+catalogue, matches its `ignores`. Which runs say how it stood depends on the commit:
+
+- for a task's merge, a taking in, or a recheck: the runs on the plan's branch, which are
+  those of a task's merge, a taking in and a recheck. A task's merge reads, besides, its own
+  check step, at the commit that step checked: its passes with no rerun and its failures. A
+  skipped check, and a pass that needed a rerun, count for nothing;
+- for a landing: the landings' runs, and the branch's runs for each check that is not
+  `landing: true`. A landing's run is read by no merge.
+
+A check that failed at the newest such commit is not carried. A check with no `ignores`
+always runs.
+
+A task's merge may carry every check and run none; that is recorded as a run with nothing
+passed and every check carried. A merge adds the plan's document, ticked, and the task's
+record under `docs/salon/tasks/`. So a check's `ignores` must cover both, as
+`docs/salon/plans/**` and `docs/salon/tasks/**` do above, for a merge to carry it; otherwise
+the check runs at every merge.
+
+`salon plan recheck <address> --all` runs every check at the branch's tip and ignores carries.
+It is recorded as a full run.
 
 ### Where there is no report
 

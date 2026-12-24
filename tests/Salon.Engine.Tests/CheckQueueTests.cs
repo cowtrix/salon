@@ -35,6 +35,8 @@ public class CheckQueueTests
         public bool ThrowOnAttach;
         public Process? Attached;
 
+        public WaitShares? Waited { get; init; }
+
         public void Attach(Process command)
         {
             Attached = command;
@@ -57,6 +59,7 @@ public class CheckQueueTests
         public CommandRuns? Runs { get; init; }
         public bool Throws;
         public bool Hold;
+        public WaitShares? Shares;
         public string? Broken;
         public readonly List<ResourceRequest> Requests = [];
         public readonly List<FakeClaim> Claims = [];
@@ -85,7 +88,7 @@ public class CheckQueueTests
                 await Free.WaitAsync(cancel);
             }
 
-            var claim = new FakeClaim(this) { ThrowOnAttach = Throws };
+            var claim = new FakeClaim(this) { ThrowOnAttach = Throws, Waited = Shares };
             lock (Claims)
             {
                 Claims.Add(claim);
@@ -151,6 +154,86 @@ public class CheckQueueTests
             Directory.Delete(data, recursive: true);
         }
     }
+
+    private const string OnlySome = "run some";
+    private const string Repo = "repo";
+    private static readonly MeasuredRun WholeRun = new(200, 1_000, 1_000);
+    private static readonly MeasuredRun SelectedRun = new(40, 100, 500);
+
+    private static async Task<ResourceRequest> RunSelected(SalonConfig config, FakeQueue queue, string selected = OnlySome)
+    {
+        var table = new TableCommandRunner().Answers(selected, 0, "ok", usage: new CommandUsage(30, 200));
+        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, () => null, table, queue, null, null, "task", "check", null, null, CancellationToken.None, selected: selected);
+        return queue.Requests[^1];
+    }
+
+    private static async Task WithRuns(Func<CommandRuns, Task> body)
+    {
+        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        try
+        {
+            await body(new CommandRuns(data));
+        }
+        finally
+        {
+            Directory.Delete(data, recursive: true);
+        }
+    }
+
+    [Fact]
+    public Task A_selected_run_once_measured_claims_and_is_expected_to_take_what_selected_runs_took() => WithRuns(async runs =>
+    {
+        runs.Record(Repo, CommandKinds.Check("build"), WholeRun);
+        runs.Record(Repo, CommandKinds.Check("build", selected: true), SelectedRun);
+        var queue = new FakeQueue { Runs = runs };
+
+        var request = await RunSelected(WithBuild("echo ok", null), queue);
+
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, [SelectedRun]), request.Claim);
+        Assert.Equal(QueueForecast.Takes([SelectedRun]), request.Takes);
+    });
+
+    [Fact]
+    public Task A_selected_run_never_measured_claims_and_is_expected_to_take_as_the_whole_check_does() => WithRuns(async runs =>
+    {
+        runs.Record(Repo, CommandKinds.Check("build"), WholeRun);
+        var queue = new FakeQueue { Runs = runs };
+
+        var request = await RunSelected(WithBuild("echo ok", null), queue);
+
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, [WholeRun]), request.Claim);
+        Assert.NotEqual(ClaimEstimate.Of(queue.Budget, []), request.Claim);
+        Assert.Equal(QueueForecast.Takes([WholeRun]), request.Takes);
+    });
+
+    [Fact]
+    public Task A_selected_run_never_measured_claims_what_the_whole_check_declares() => WithRuns(async runs =>
+    {
+        var queue = new FakeQueue { Runs = runs };
+
+        var request = await RunSelected(WithBuild("echo ok", Small), queue);
+
+        Assert.Equal(Small, request.Claim);
+    });
+
+    [Fact]
+    public Task A_selected_run_that_completes_is_recorded_under_its_own_kind_and_leaves_the_whole_checks_runs_alone() => WithRuns(async runs =>
+    {
+        runs.Record(Repo, CommandKinds.Check("build"), WholeRun);
+        var queue = new FakeQueue { Runs = runs };
+        var config = WithBuild("echo ok", null);
+
+        await RunSelected(config, queue);
+        var after = await RunSelected(config, queue);
+
+        Assert.Single(runs.Of(Repo, CommandKinds.Check("build")));
+        Assert.Equal(2, runs.Of(Repo, CommandKinds.Check("build", selected: true)).Count);
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, runs.Of(Repo, CommandKinds.Check("build", selected: true))), after.Claim);
+
+        var table = new TableCommandRunner().Answers("echo ok", 0, "ok", usage: new CommandUsage(30, 200));
+        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, () => null, table, queue, null, null, "task", "check", null, null, CancellationToken.None);
+        Assert.Equal(ClaimEstimate.Of(queue.Budget, [WholeRun]), queue.Requests[^1].Claim);
+    });
 
     [Fact]
     public async Task A_queue_that_cannot_be_read_ends_the_check_step_with_the_reason_in_the_tasks_log()
@@ -365,6 +448,70 @@ public class CheckQueueTests
         var events = repo.Events(TaskIdOf(repo));
         Assert.Single(events.OfType<ResourceQueued>());
         Assert.Empty(events.OfType<ResourceGranted>());
+    }
+
+    private static readonly Address One = new("TST", "PL", 1);
+    private const string PlanDocument = "docs/salon/plans/TST-PL-1-a-plan.md";
+
+    private static SimulatedTestRepo Approved()
+    {
+        var repo = new SimulatedTestRepo(WithBuild(DefaultConfig, "echo ok", Small));
+        repo.ConfigureUserName("test");
+        repo.Write(PlanDocument, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath(PlanDocument, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        return repo;
+    }
+
+    [Fact]
+    public async Task A_branch_check_of_a_tasks_merge_records_how_long_it_waited_and_for_what_and_its_own_time_leaves_the_wait_out()
+    {
+        using var repo = Approved();
+        var shares = new WaitShares(0, 300, 100);
+        var queue = new FakeQueue { Hold = true, Shares = shares };
+        using var stop = new CancellationTokenSource();
+        var releasing = Task.Run(async () =>
+        {
+            while (true)
+            {
+                await queue.Waiting.WaitAsync(stop.Token);
+                await Task.Delay(300);
+                queue.Free.Release();
+            }
+        });
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        driver.Resources = queue;
+
+        var result = await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] }).WaitAsync(Hung);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => releasing);
+
+        var took = Assert.Single(new PlanLog(repo.Root, One).Read().OfType<BranchChecked>(), c => c.TaskId == "t").Took!.Single(t => t.Check == "build");
+        Assert.True(took.WaitedMs >= 250, $"{took.WaitedMs} ms");
+        Assert.True(took.DurationMs < took.WaitedMs, $"{took.DurationMs} ms of its own, {took.WaitedMs} ms waited");
+        Assert.Equal(shares, took.WaitedFor);
+        Assert.Contains(CheckRuns.BranchCheckStep, queue.Requests.Select(r => r.Step));
+        Assert.DoesNotContain("plan", queue.Requests.Select(r => r.Step));
+        Assert.All(repo.Events(result.TaskId).OfType<ResourceGranted>(), g => Assert.Equal(shares, g.Shares));
+    }
+
+    [Fact]
+    public async Task A_branch_check_of_a_landing_that_did_not_wait_records_no_wait_and_asks_as_a_branch_check()
+    {
+        using var repo = Approved();
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        var log = new PlanLog(repo.Root, One);
+        var tip = repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
+        var queue = new FakeQueue();
+        var branches = TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, new SimulatedChecks(), queue);
+
+        await branches.CheckLandingAsync(log, "b", tip);
+
+        var took = Assert.Single(log.Read().OfType<LandingChecked>()).Took!.Single(t => t.Check == "build");
+        Assert.Null(took.WaitedMs);
+        Assert.Null(took.WaitedFor);
+        Assert.Equal([CheckRuns.BranchCheckStep], queue.Requests.Select(r => r.Step));
     }
 
     private static string TaskIdOf(SimulatedTestRepo repo) =>

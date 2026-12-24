@@ -29,7 +29,14 @@ internal static class ChecksLock
 /// <summary>A failed check of a plan's branch that is to be run again.</summary>
 /// <param name="Commit">The commit it failed at, which it is run on.</param>
 /// <param name="Checks">The one that failed and those that run left unrun, none it carried among them.</param>
-public sealed record FailedChecks(BranchFailure Of, string Commit, IReadOnlyList<string> Checks);
+public sealed record FailedChecks(BranchFailure Of, string Commit, IReadOnlyList<string> Checks)
+{
+    /// <summary>The gate of a landing's checks, where a full run is of one.</summary>
+    internal string? Gate { get; init; }
+
+    /// <summary>The task whose merge the tip's checks were of, for a full run of a task's checks.</summary>
+    internal string TaskId { get; init; } = "";
+}
 
 /// <summary>
 /// Failed checks of a plan, taken up to be run again. No other run of the plan's checks starts until this is
@@ -93,19 +100,66 @@ public sealed partial class PlanBranches
 
     private IDisposable? TakeChecks(PlanLog log) => ChecksLock.TryTake(Driver.WorktreeRootOf(repository.MainRootFolder, log.Plan.ToString()));
 
-    private static PlanState Failing(PlanLog log)
+    /// <summary>
+    /// Takes up every check at the tip of a plan's branch, to be run there whether or not one failed or was carried.
+    /// The landing's checks where a landing is shown, held, approved or failing at the tip, the ordinary ones
+    /// otherwise. No branch is moved. Throws <see cref="SalonSetupException"/>, saying why, where the plan is not
+    /// approved, was declined, or has checks running. This is the user's move only.
+    /// </summary>
+    public PlanRecheck BeginRecheckAll(PlanLog log)
+    {
+        var aborts = AbortStamp(log.Plan);
+        Approved(log, "no check of it can be run");
+        var running = TakeChecks(log) ?? throw Refused($"The checks of plan {log.Plan} are running already.");
+        try
+        {
+            var state = Approved(log, "no check of it can be run");
+            var config = ConfigLoader.Load(repository.MainRootFolder);
+            var tip = repository.ResolveBranch(state.Branch!);
+            var landing = state.Landing is { } shown && shown.Commit == tip ? shown.Gate
+                : state.HeldGate is { } held && held.Commit == tip ? held.Gate
+                : state.Approving is { } approving && approving.Commit == tip ? approving.Gate
+                : state.LandingEscalation is { } failing && failing.Commit == tip ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == tip)?.Gate
+                : null;
+            FailedChecks run;
+            if (landing is not null)
+            {
+                run = new FailedChecks(BranchFailure.ForLanding, tip, config.LandingChecks) { Gate = landing };
+            }
+            else
+            {
+                var taskId = log.Read().OfType<BranchChecked>().LastOrDefault(e => e.Commit == tip)?.TaskId ?? "";
+                run = new FailedChecks(taskId.Length > 0 ? BranchFailure.AfterTask : BranchFailure.AfterTakingIn, tip, config.OrdinaryChecks) { TaskId = taskId };
+            }
+
+            if (run.Checks.FirstOrDefault(name => name != Plans.CheckName && !config.Checks.ContainsKey(name)) is { } unknown)
+            {
+                throw Refused($"The repository has no check '{unknown}' any more, so it cannot be run.");
+            }
+
+            return new PlanRecheck([run], running, cancellationToken => RecheckAsync(log, config, [run], aborts, cancellationToken, all: true));
+        }
+        catch
+        {
+            running.Dispose();
+            throw;
+        }
+    }
+
+    private static PlanState Approved(PlanLog log, string consequence)
     {
         var state = log.State();
         if (!state.Approved)
         {
-            throw Refused($"Plan {log.Plan} is not approved, so no check of it has failed.");
+            throw Refused($"Plan {log.Plan} is not approved, so {consequence}.");
         }
 
-        if (state.Declined is not null)
-        {
-            throw Refused($"Plan {log.Plan} was declined, which ended it.");
-        }
+        return state.Declined is not null ? throw Refused($"Plan {log.Plan} was declined, which ended it.") : state;
+    }
 
+    private static PlanState Failing(PlanLog log)
+    {
+        var state = Approved(log, "no check of it has failed");
         return state.Failing is null ? throw Refused($"No check of plan {log.Plan} has failed, so there is none to run again.") : state;
     }
 
@@ -126,6 +180,7 @@ public sealed partial class PlanBranches
             .Select(e => e switch
             {
                 LandingChecked x when of == BranchFailure.ForLanding && x.Commit == escalation.Commit => x.Carried,
+                BranchChecked { TaskId.Length: > 0 } x when of == BranchFailure.AfterTask && x.Commit == escalation.Commit => x.Carried,
                 BranchChecked { TaskId.Length: 0 } x when of == BranchFailure.AfterTakingIn && x.Commit == escalation.Commit => x.Carried,
                 _ => null,
             })
@@ -154,20 +209,23 @@ public sealed partial class PlanBranches
         }
     }
 
-    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, string? aborts, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, string? aborts, CancellationToken cancellationToken, bool all = false)
     {
         List<BranchRechecked> recorded = [];
-        foreach (var (of, commit, checks) in failures)
+        foreach (var failure in failures)
         {
-            if (log.State() is var before && (before.Declined is not null || before.FailureOf(of)?.Commit != commit))
+            var (of, commit, checks) = failure;
+
+            // A full run has no standing failure to match.
+            if (log.State() is var before && (before.Declined is not null || (!all && before.FailureOf(of)?.Commit != commit)))
             {
                 continue;
             }
 
             // Asked for on the commit it failed at, so the branch moving on does not stop it.
-            var gate = of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
+            var gate = all ? failure.Gate : of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
-            var taskId = log.State().FailureOf(of)?.TaskId;
+            var taskId = all ? failure.TaskId : log.State().FailureOf(of)?.TaskId;
             var run = await RunInWorktreeAsync(
                 log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate, Rechecked = true }, aborts, cancellationToken,
                 name => FailedBefore(log, of, commit, name),
@@ -185,13 +243,15 @@ public sealed partial class PlanBranches
 
             var made = log.Append(_time, plan =>
             {
-                if (plan.Declined is not null || plan.FailureOf(of)?.Commit != commit)
+                if (plan.Declined is not null || (!all && plan.FailureOf(of)?.Commit != commit))
                 {
                     return null;
                 }
 
                 var result = new BranchRechecked
                 {
+                    All = all,
+                    TaskId = taskId ?? "",
                     Of = of,
                     Commit = commit,
                     Checks = checks,
@@ -207,7 +267,19 @@ public sealed partial class PlanBranches
                 };
 
                 // The gate is shown only where it would be due with the failure ended: never for a commit the branch has left.
-                return failed is null && gate is not null && repository.ResolveBranch(plan.Branch!) == commit && plan.Apply(result).LandingDue(gate, commit)
+                if (failed is not null || gate is null || repository.ResolveBranch(plan.Branch!) != commit)
+                {
+                    return result;
+                }
+
+                // A full run of a landing already shown or held shows or holds it again, as it was.
+                var there = new PlanLanding(gate, commit);
+                if (all && (plan.Landing == there || plan.HeldGate == there))
+                {
+                    return result with { Gate = gate, Held = plan.HeldGate == there };
+                }
+
+                return plan.Apply(result).LandingDue(gate, commit)
                     ? result with { Gate = gate, Held = HoldsGates && plan.Approving?.Gate != gate }
                     : result;
             });

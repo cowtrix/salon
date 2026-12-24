@@ -7,9 +7,9 @@
     <section class="machine @(machine.Problem is null ? "" : "troubled")" aria-label="Machine" @onkeydown="OnKeyDownAsync">
         <button type="button" class="machine-toggle" @ref="_toggle" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
             <span class="machine-meters">
-                @foreach (var (label, held, budget, load, words, tip) in Meters(machine))
+                @foreach (var (label, held, budget, load, words, tip, holds) in Meters(machine))
                 {
-                    <span class="machine-meter">
+                    <span class="machine-meter @(holds ? "holds-line" : "")">
                         <span class="machine-label">@label</span>
                         <MachineMeter Held="held" Budget="budget" Load="load" Label="@words" Tip="@tip" />
                     </span>
@@ -183,25 +183,43 @@
         }
     }
 
-    private static (string Label, int Held, int Budget, MachineLoad? Load, string Words, Tip Tip)[] Meters(MachineView m) =>
-    [
-        ("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad,
-            (m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")
-            + OtherUse(m.MemoryLoad, " MB"),
-            MeterTip("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad, " MB")),
-        ("Processors", m.UsedProcessors, m.Processors, m.CpuLoad,
-            (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")
-            + OtherUse(m.CpuLoad, ""),
-            MeterTip("Processors", m.UsedProcessors, m.Processors, m.CpuLoad, "")),
-    ];
+    private static (string Label, int Held, int Budget, MachineLoad? Load, string Words, Tip Tip, bool Holds)[] Meters(MachineView m)
+    {
+        var lacks = m.Waiters.Count > 0 ? m.Lacks : null;
+        var memory = lacks is Lack.BudgetMemory or Lack.MachineMemory;
+        var cpus = lacks is Lack.Processors;
+        var spoken = lacks switch
+        {
+            Lack.BudgetMemory => "memory budget",
+            Lack.MachineMemory => "memory free on the machine",
+            _ => "processors",
+        };
+        return
+        [
+            ("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad,
+                (m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")
+                + OtherUse(m.MemoryLoad, " MB") + (memory ? $". Holding the line: {spoken}" : ""),
+                MeterTip("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad, " MB", memory ? spoken : null), memory),
+            ("Processors", m.UsedProcessors, m.Processors, m.CpuLoad,
+                (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")
+                + OtherUse(m.CpuLoad, "") + (cpus ? $". Holding the line: {spoken}" : ""),
+                MeterTip("Processors", m.UsedProcessors, m.Processors, m.CpuLoad, "", cpus ? spoken : null), cpus),
+        ];
+    }
 
     private static string OtherUse(MachineLoad? load, string unit) =>
         load is null ? "" : string.Create(CultureInfo.InvariantCulture, $"; other use {load.Other:0.#}{unit}; machine {load.Total:0.#}{unit}");
 
     /// <summary>What salon holds of a resource, its budget and what is left of it; the budget and what is left only where the budget is known.</summary>
-    private static Tip MeterTip(string title, int held, int budget, MachineLoad? load, string unit)
+    private static Tip MeterTip(string title, int held, int budget, MachineLoad? load, string unit, string? holdsLine = null)
     {
-        var rows = new List<TipRow> { new("Used", $"{Number(held)}{unit}") };
+        var rows = new List<TipRow>();
+        if (holdsLine is not null)
+        {
+            rows.Add(new("Holding the line", holdsLine));
+        }
+
+        rows.Add(new("Used", $"{Number(held)}{unit}"));
         if (budget > 0)
         {
             rows.Add(new("Limit", $"{Number(budget)}{unit}"));
@@ -228,7 +246,7 @@
             rows.Add(new("Task", name));
         }
 
-        rows.Add(new("Step", entry.Step));
+        rows.Add(new("Step", StepName(entry)));
         if (claimed && entry.Command is { Length: > 0 } command)
         {
             rows.Add(new("Command", command));
@@ -254,6 +272,8 @@
         return string.Join(", ", new[] { memory, entry.Cpus > 0 ? Processors(entry.Cpus) : null }.OfType<string>());
     }
 
+    private static string StepName(MachineEntry entry) => entry.BranchCheck ? "Branch check" : entry.Step;
+
     private static string Processors(int n) => n == 1 ? "1 processor" : $"{n} processors";
 
     internal static string Ordinal(int n)
@@ -274,7 +294,7 @@
                 <div class="machine-name">@name</div>
             }
             <div class="machine-line">
-                <span class="machine-step">@entry.Step</span>
+                <span class="machine-step">@StepName(entry)</span>
                 <span class="machine-size">@Size(entry)</span>
             </div>
         </text>;

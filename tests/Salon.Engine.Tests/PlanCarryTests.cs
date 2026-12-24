@@ -191,7 +191,7 @@ public class PlanCarryTests
     [Fact]
     public async Task A_pass_on_a_commit_that_is_not_an_ancestor_is_not_carried()
     {
-        using var repo = await Merged(Ignoring(("build", "**"), ("process", "**")));
+        using var repo = await Merged(Ignoring(("process", "**")));
         MoveMain(repo, Ignored);
         var aside = repo.Head();
         Log(repo).Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = aside, Passed = ["build", "process"] });
@@ -204,21 +204,130 @@ public class PlanCarryTests
     }
 
     [Fact]
-    public async Task A_pass_of_the_branchs_checks_is_not_carried_to_a_landing()
+    public async Task A_pass_of_the_branchs_checks_is_carried_to_a_landing_but_a_check_for_landings_only_runs()
     {
-        using var repo = await Merged(Ignoring(("build", "**")));
+        using var repo = await Merged(Ignoring(("build", "**"), ("process", "**")));
+        var passed = Tip(repo);
         var checks = Checks();
 
-        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", passed);
 
-        Assert.Equal([Build, Process], checks.Table.CommandLines);
-        Assert.Empty(LastOfLanding(repo).Carried);
+        Assert.Equal([Process], checks.Table.CommandLines);
+        Assert.Equal([new CarriedCheck("build", passed, 0)], LastOfLanding(repo).Carried);
+    }
+
+    private static IReadOnlyList<CarriedCheck> Carry(SimulatedTestRepo repo, SalonConfig config, string commit, bool landing = false, IReadOnlyList<PlanBranches.CheckRun>? taskRuns = null) =>
+        PlanBranches.Carried(Opened(repo), Log(repo), landing, config, landing ? config.Landing! : config.OrdinaryChecks, commit, "task-1", taskRuns);
+
+    private static PlanBranches.CheckRun Ran(string commit, string? failed = null, params string[] passed) => new(commit, passed, failed);
+
+    [Fact]
+    public async Task A_task_result_carries_to_a_merge_whose_only_change_is_the_plans_document_and_names_the_task()
+    {
+        var config = Ignoring(("build", "docs/salon/plans/**"));
+        using var repo = await Merged(config);
+        var source = repo.Head();
+        MoveMain(repo, Document);
+
+        var carried = Carry(repo, config, repo.Head(), taskRuns: [Ran(source, null, "build", "test")]);
+
+        Assert.Equal([new CarriedCheck("build", source, 1) { Task = "task-1" }], carried);
+    }
+
+    [Fact]
+    public async Task A_task_result_does_not_carry_where_the_branch_moved_in_a_source_path()
+    {
+        var config = Ignoring(("build", "docs/salon/plans/**"));
+        using var repo = await Merged(config);
+        var source = repo.Head();
+        MoveMain(repo, Document, "src/a.cs");
+
+        Assert.Empty(Carry(repo, config, repo.Head(), taskRuns: [Ran(source, null, "build")]));
+    }
+
+    [Fact]
+    public async Task A_task_result_carries_where_the_branch_moved_only_in_ignored_paths()
+    {
+        using var repo = await Merged(Notes);
+        var source = repo.Head();
+        MoveMain(repo, Ignored, "notes/b.md");
+
+        var carried = Carry(repo, Notes, repo.Head(), taskRuns: [Ran(source, null, "build")]);
+
+        Assert.Equal([new CarriedCheck("build", source, 2) { Task = "task-1" }], carried);
+    }
+
+    [Fact]
+    public async Task A_task_pass_at_an_older_commit_is_not_carried_past_a_task_failure_at_a_newer_one()
+    {
+        using var repo = await Merged(Notes);
+        var older = repo.Head();
+        MoveMain(repo, Ignored);
+        var newer = repo.Head();
+        MoveMain(repo, "notes/b.md");
+
+        var passed = Carry(repo, Notes, repo.Head(), taskRuns: [Ran(newer, null, "build"), Ran(older, null, "build")]);
+        Assert.Equal([new CarriedCheck("build", newer, 1) { Task = "task-1" }], passed);
+        Assert.Empty(Carry(repo, Notes, repo.Head(), taskRuns: [Ran(newer, "build"), Ran(older, null, "build")]));
+    }
+
+    [Fact]
+    public async Task A_check_without_ignores_is_not_carried_from_a_task_result()
+    {
+        using var repo = await Merged(Notes);
+        var source = repo.Head();
+        MoveMain(repo, Ignored);
+
+        var carried = Carry(repo, Notes, repo.Head(), taskRuns: [Ran(source, null, "build", "test")]);
+
+        Assert.Equal(["build"], carried.Select(c => c.Check));
+    }
+
+    [Fact]
+    public async Task A_landing_carries_an_ordinary_check_from_the_branchs_pass_and_leaves_the_plans_carries_without_a_task()
+    {
+        using var repo = await Merged(Ignoring(("build", "**"), ("process", "**")));
+        var passed = Tip(repo);
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = passed, Passed = ["build", "test", "process"] });
+
+        var carried = Carry(repo, Ignoring(("build", "**"), ("process", "**")), passed, landing: true);
+
+        Assert.Equal([new CarriedCheck("build", passed, 0)], carried);
+        Assert.All(carried, c => Assert.Null(c.Task));
+    }
+
+    [Fact]
+    public async Task A_change_to_the_repositorys_config_between_the_pass_and_the_landing_has_the_check_run()
+    {
+        var config = Ignoring(("build", "notes/**"));
+        using var repo = await Merged(config);
+        var passed = Tip(repo);
+        var aside = TookIn(repo, Ignored);
+        Assert.Equal([new CarriedCheck("build", passed, 1)], Carry(repo, config, aside, landing: true));
+
+        var target = TookIn(repo, "docs/salon/salon.json");
+
+        Assert.Empty(Carry(repo, config, target, landing: true));
+    }
+
+    [Fact]
+    public async Task A_failed_branch_run_is_no_source_for_a_landing()
+    {
+        var config = Ignoring(("build", "notes/**"));
+        using var repo = await Merged(config);
+        var passed = Tip(repo);
+        var failed = TookIn(repo, Ignored);
+        var target = TookIn(repo, "notes/b.md");
+        Assert.Equal([new CarriedCheck("build", passed, 2)], Carry(repo, config, target, landing: true));
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = failed, Failed = "build" });
+
+        Assert.Empty(Carry(repo, config, target, landing: true));
     }
 
     [Fact]
     public async Task Nothing_is_carried_from_a_run_that_was_stopped()
     {
-        using var repo = await Merged(Ignoring(("build", "**"), ("process", "**")));
+        using var repo = await Merged(Ignoring(("process", "**")));
         var holding = Checks();
         holding.Table.Holds(Process);
         var run = Runner(repo, holding).CheckLandingAsync(Log(repo), "b", Tip(repo));

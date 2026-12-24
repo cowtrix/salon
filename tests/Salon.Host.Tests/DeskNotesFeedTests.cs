@@ -61,6 +61,45 @@ public class DeskNotesFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_warned_reply_carries_how_its_warning_ended_and_no_other_message_does()
+    {
+        var feed = Feed();
+        Directory.CreateDirectory(Folder);
+        var store = new EventStore(Path.Combine(Folder, ConversationHost.LogFile));
+        TaskEvent[] events =
+        [
+            new Said { From = ConversationState.Human, Text = "go" },
+            new TurnStarted { Turn = 1, SessionId = "11111111-1111-4111-8111-111111111111", Fresh = true, Cause = ActCauses.Escalation },
+            new Said { From = ConversationState.Agent, Text = "Looking." },
+            new Said { From = ConversationState.Agent, Text = "Settled, I think." },
+            new TurnFinished { Turn = 1, Succeeded = true },
+            new ActNudged { Turn = 1, FollowUp = 2 },
+            new TurnStarted { Turn = 2, SessionId = "11111111-1111-4111-8111-111111111111", Cause = ActCauses.Nudge },
+            new NoActionNeeded { Turn = 2, Line = "Nothing is left to do." },
+            new Said { From = ConversationState.Agent, Text = "Noted." },
+            new TurnFinished { Turn = 2, Succeeded = true },
+            new TurnStarted { Turn = 3, SessionId = "11111111-1111-4111-8111-111111111111", Cause = ActCauses.Escalation },
+            new Said { From = ConversationState.Agent, Text = "Another." },
+            new TurnFinished { Turn = 3, Succeeded = true },
+            new ActNudged { Turn = 3, FollowUp = 4 },
+            new TurnStarted { Turn = 4, SessionId = "11111111-1111-4111-8111-111111111111", Cause = ActCauses.Nudge },
+            new Said { From = ConversationState.Agent, Text = "Words only." },
+            new TurnFinished { Turn = 4, Succeeded = true },
+        ];
+        foreach (var e in events)
+        {
+            store.Append(e with { Seq = store.ReadAll().Count + 1, At = DateTimeOffset.UtcNow });
+        }
+
+        feed.Refresh();
+
+        var messages = feed.Conversation(WorldView.DeskNodeId(Key))!.Items.Select(i => i.Message!).ToDictionary(m => m.Text);
+        Assert.Equal(new MessageActOutcome(ActOutcomeKind.Confirmed, "Nothing is left to do."), messages["Settled, I think."].ActOutcome);
+        Assert.Equal(new MessageActOutcome(ActOutcomeKind.Unanswered), messages["Another."].ActOutcome);
+        Assert.Equal(["Looking.", "Noted.", "Words only.", "go"], messages.Values.Where(m => m.ActOutcome is null).Select(m => m.Text).Order());
+    }
+
+    [Fact]
     public void No_notes_file_gives_no_entries_and_no_problem()
     {
         var notes = Feed().Notes(WorldView.DeskNodeId(Key))!;

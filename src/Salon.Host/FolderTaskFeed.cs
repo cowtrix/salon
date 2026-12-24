@@ -186,13 +186,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             try
             {
-                RepositoryTasks? tasks;
-                lock (_gate)
-                {
-                    tasks = _watched.GetValueOrDefault(repository)?.Tasks;
-                }
-
-                return tasks?.ReadWhole(taskId);
+                return _snapshot.RepositoryTasksOf?.GetValueOrDefault(repository)?.ReadWhole(taskId);
             }
             catch (Exception e)
             {
@@ -405,7 +399,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
                     _problem,
                     [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
-                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive));
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive),
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!));
             }
         }
 
@@ -472,7 +467,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
-            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _outside, _activity, Reads, _time, repository.Tasks, _limits);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _outside, _activity, Reads, repository.Tasks, _limits);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -511,7 +506,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         IReadOnlyDictionary<(string Repository, string TaskId), TaskView> ById,
         string? Problem,
         IReadOnlyList<RepositoryPlan>? PlansOf = null,
-        IReadOnlyDictionary<string, TaskArchive>? Archives = null);
+        IReadOnlyDictionary<string, TaskArchive>? Archives = null,
+        IReadOnlyDictionary<string, RepositoryTasks>? RepositoryTasksOf = null);
 
     /// <summary>
     /// How the checkout's branch files stand, so that a branch made, moved or deleted by git, or a checkout changed,
@@ -542,35 +538,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
     private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        FeedReads reads, TimeProvider time, RepositoryTasks tasks, SpendingLimitFactory limits)
+        FeedReads reads, RepositoryTasks tasks, SpendingLimitFactory limits)
     {
         private readonly Dictionary<string, Read> _read = [];
 
         /// <summary>The stamp of each log whose plan is not approved or has no branch or document, which is not opened again until it moves.</summary>
         private readonly Dictionary<string, (long, DateTime)> _notShown = [];
-
-        /// <summary>What the repository answered to <c>ResolveBranch</c>, <c>BranchExists</c> and <c>Head</c>, by call and argument, with when.</summary>
-        private readonly Dictionary<string, (object? Answer, long At)> _asked = [];
-
-        /// <summary>How <see cref="PlanFiles.Stamp"/> stood at the last refresh.</summary>
-        private string? _filesStamp;
-
-        /// <summary>
-        /// The repository's answer to a call, as asked within <see cref="RepositoryLook"/>; asked again after that, or where
-        /// <see cref="_asked"/> was cleared because a stamp moved. An answer is kept only where the call returned.
-        /// </summary>
-        private T Ask<T>(string call, string argument, Func<T> ask)
-        {
-            var at = $"{call}:{argument}";
-            if (_asked.TryGetValue(at, out var held) && time.GetElapsedTime(held.At) < TimeSpan.FromMilliseconds(RepositoryLook))
-            {
-                return (T)held.Answer!;
-            }
-
-            var answer = ask();
-            _asked[at] = (answer, time.GetTimestamp());
-            return answer;
-        }
 
         private Salon.SourceControl.IRepository? _repository;
         private TaskArchive? _tasks;
@@ -595,12 +568,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
             var changed = false;
-            var files = $"{PlanFiles.Stamp(path)}#{RefsStamp(path)}";
-            if (files != _filesStamp)
-            {
-                _asked.Clear();
-                _filesStamp = files;
-            }
 
             foreach (var gone in _read.Keys.Except(names).ToList())
             {
@@ -637,11 +604,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     (long, DateTime) stamp = (found.Length, found.Written);
-                    if (before is not null && before.Stamp != stamp)
-                    {
-                        _asked.Clear();
-                    }
-
                     if (_notShown.TryGetValue(name, out var left) && left == stamp)
                     {
                         continue;
@@ -675,9 +637,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var opened = _repository;
                     // A finished plan has landed, so where its branch has been deleted the repository's branch holds all it did.
                     var landedIn = state.Into is { } target && PlanFiles.PathsOf(path, plan).Any(PlanFiles.IsFinished)
-                        && !Ask("BranchExists", branch, () => opened.BranchExists(branch)) ? target : null;
+                        && !opened.BranchExists(branch) ? target : null;
                     var readFrom = landedIn ?? branch;
-                    var tip = Ask("ResolveBranch", readFrom, () => opened.ResolveBranch(readFrom));
+                    var tip = opened.ResolveBranch(readFrom);
                     clock.Open += resolveAt - openAt;
                     clock.Resolves += Stopwatch.GetTimestamp() - resolveAt;
                     var now = Environment.TickCount64;
@@ -714,7 +676,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     text = state.WithAdded(text);
                     var fromAt = Stopwatch.GetTimestamp();
                     var repository = opened;
-                    var from = state.Into is { } into && Ask("BranchExists", into, () => repository.BranchExists(into)) ? Ask("ResolveBranch", into, () => repository.ResolveBranch(into)) : tip;
+                    var from = state.Into is { } into && repository.BranchExists(into) ? repository.ResolveBranch(into) : tip;
                     clock.Resolves += Stopwatch.GetTimestamp() - fromAt;
                     var unmet = false;
                     var ignored = false;
@@ -796,7 +758,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var files = PlanFiles.Stamp(path);
                 var headAt = Stopwatch.GetTimestamp();
                 var repository = _repository;
-                var head = files.Contains(".md:", StringComparison.Ordinal) ? Ask("Head", "", () => repository.Head()) : "";
+                var head = files.Contains(".md:", StringComparison.Ordinal) ? repository.Head() : "";
                 _clock!.Head += Stopwatch.GetTimestamp() - headAt;
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
                 // The tasks under way are read once; the stamp holds what they are for, so it moves when one starts or ends, not as a log grows.
@@ -841,11 +803,22 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var approved = current.OnBranches;
+                IReadOnlySet<Address> drafted;
+                try
+                {
+                    drafted = DraftedPlans.Read(_repository);
+                }
+                catch (SalonSetupException)
+                {
+                    // No prefix without salon.json; the plans stay on the page, as they do with its protected paths.
+                    drafted = new HashSet<Address>();
+                }
+
                 _unapproved = [.. unapproved.Select(r =>
                 {
                     var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(underWay, r.Document.Address).Count);
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(underWay, r.Document.Address).Count, drafted);
                     return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;
@@ -971,9 +944,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         /// <summary>Milliseconds before a plan with something unmet outside it is looked at again with nothing of its own moved.</summary>
         internal const long UnmetLook = 5000;
-
-        /// <summary>Milliseconds before the repository is asked again for a branch's tip, whether a branch exists or the commit checked out, with no plan log or document moved.</summary>
-        internal const long RepositoryLook = 5000;
 
         private readonly Dictionary<string, string> _warned = [];
 

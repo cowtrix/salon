@@ -17,6 +17,7 @@ public sealed class EvalCommandTests : IDisposable
     private readonly StringWriter _error = new();
     private readonly Dictionary<string, string> _environment = [];
     private int _providers;
+    private FakeProvider? _made;
 
     public EvalCommandTests()
     {
@@ -49,7 +50,7 @@ public sealed class EvalCommandTests : IDisposable
         Provider = (_, _) =>
         {
             _providers++;
-            return new FakeProvider(new FakeScript { Replies = [new FakeReply { ToolCalls = [new FakeToolCall { Tool = "brief" }], InputTokens = 60 }] });
+            return _made = new FakeProvider(new FakeScript { Replies = [new FakeReply { ToolCalls = [new FakeToolCall { Tool = "brief" }], InputTokens = 60 }] });
         },
         Serving = () => throw new InvalidOperationException("The fake needs nothing served."),
         Salon = _ => ("abc", false),
@@ -99,6 +100,22 @@ public sealed class EvalCommandTests : IDisposable
         Assert.False(Wrote);
     }
 
+    [Theory]
+    [InlineData("high", "review on model at high, instructions aaa, templates (missing):\n")]
+    [InlineData(null, "review on model, instructions aaa, templates (missing):\n")]
+    public async Task Reviews_name_the_effort_beside_the_model_only_where_one_was_asked_for(string? effort, string heading)
+    {
+        Log("judged",
+            new TaskStarted { TaskId = "judged", WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = "salon/judged", Address = "EXA-TK-1" },
+            new StepStarted { StepId = "review", Attempt = 1, BaseCommit = "1111111111", Model = "model", Effort = effort, RoleMark = "aaa" },
+            new StepFinished { StepId = "review", Attempt = 1, Succeeded = true },
+            new GateDecided { StepId = "approve", Approved = true, By = "someone" });
+
+        Assert.Equal(Program.Ok, await Eval("reviews"));
+
+        Assert.Contains(heading, _out.ToString().ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public async Task Reviews_take_nothing_more()
     {
@@ -124,6 +141,18 @@ public sealed class EvalCommandTests : IDisposable
         Assert.Contains("'claude-code'", said);
         Assert.Equal(0, _providers);
         Assert.False(Wrote);
+    }
+
+    [Theory]
+    [InlineData("deep", "high")]
+    [InlineData("gpt-5", null)]
+    public async Task An_eval_of_a_model_entry_runs_with_its_effort_and_a_bare_id_with_none(string model, string? effort)
+    {
+        Write("docs/salon/salon.json", """{ "models": { "deep": { "id": "gpt-5", "effort": "high" } } }""");
+
+        await Eval("probes", "--provider", "fake", "--model", model, "--budget", "1000");
+
+        Assert.Equal(effort, _made!.Turns.First().Effort);
     }
 
     [Fact]

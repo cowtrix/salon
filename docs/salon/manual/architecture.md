@@ -135,13 +135,21 @@ is held while its driver or its command lives, and a rerun of the check keeps it
 waits for its turn holds no claim, has no place in the queue, and its wait does not count
 against the check's time limit.
 
+Salon's server runs with the server garbage collector: the installed `salon.runtimeconfig.json`
+has `System.GC.Server` true, on purpose. Ten minutes after a start, with no task running, the
+two collectors on one build were read with `dotnet-counters`, as means over a minute. Workstation
+(`DOTNET_gcServer=0`): generation 2 289 MB, committed 524 MB, working set 662 MB, paused 0.9% of
+the time. Server: generation 2 250 MB, committed 490 MB, working set 630 MB, paused 0.4%. Processor
+time was alike. Workstation saves no memory, and the difference is small enough to be chance.
+
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
 
 The server's page feed keeps what lists show of every task, and no more of a finished one. A task
 that is merged, given up or declined, and that no process drives, holds no events, no transcript
 and no check output; its figures, `LatestTests` and queued-call flag stay. A refresh whose log
 stamp has not moved does not open its log. Opening such a task reads its log again, and the feed
-keeps the last four so read until their logs move or `salon.json` changes. A log that moves, as
+keeps the last four so read until their logs move or `salon.json` changes. Opening such a task
+does not wait for a refresh in progress. A log that moves, as
 after a retry, is read whole and followed like any other. A change of `salon.json` reads each
 finished task's log in turn, one at a time, to count its figures again. A plan that needs such a
 task's log reads it itself.
@@ -251,7 +259,8 @@ present and unreadable is refused.
 | `workflow.json` | the workflow's id and whether it was assembled; the step's kind, place, inputs, judged steps, checks and gate; its library step, role text, models, write scope, named territories and extra rights |
 | `task.json` | the task's address, and the provider to ask about today |
 | `TaskStarted` | the task's plan, the plan's territory and the Specialist that delegated it |
-| `StepStarted` | an attempt's start: the commit it began from, the model requested, the provider where the step is assigned one, the role and texts marks and the build |
+| `TerritoryTaken` | the plan's territory that a continue ran under, and the one before; an attempt ran under the last one taken before its start, else the start's |
+| `StepStarted` | an attempt's start: the commit it began from, the model and effort requested (no effort in older logs), the provider where the step is assigned one, the role and texts marks and the build |
 | `RightsGranted` | the rights the start was granted beyond the baseline |
 | `ToolCallStarted`, `ToolCallFinished` | a call by the tool's name, how it ended and its exit code. The finish names its start's sequence |
 | `ToolCallRefused` | a refused call, by the tool's name |
@@ -363,8 +372,8 @@ profile takes effect anywhere in salon.
 
 | Difference | When |
 |---|---|
-| model | a step's provider, model id or weight differs, or the proposed model is not mapped |
-| source only | the provider, id and weight are the same under another configured name, origin or supplier. Every supplied step is listed, even where its model does not change |
+| model | a step's provider, model id, weight or effort differs, or the proposed model is not mapped |
+| source only | the provider, id, weight and effort are the same under another configured name, origin or supplier. Every supplied step is listed, even where its model does not change |
 | definition | anything else in the workflow or a step differs, apart from step models and assignments (`A_difference_outside_what_is_described_is_not_missed`) |
 
 `ProfileComparison` finds these. The command treats a definition difference, or a difference that no

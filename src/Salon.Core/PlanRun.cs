@@ -331,8 +331,14 @@ public sealed record BranchConflicted : PlanEvent
 /// <param name="Changed">How many paths differ between the two commits.</param>
 public sealed record CarriedCheck(string Check, string From, int Changed)
 {
+    /// <summary>The task whose own check step passed it at <see cref="From"/>; null where the plan's branch's checks did.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Task { get; init; }
+
     /// <summary>The check, the commit it passed at and the paths changed since, as salon says them.</summary>
-    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]} ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
+    public string Said() => $"'{Check}' passed at {From[..Math.Min(12, From.Length)]}"
+        + (Task is { } task ? $" in task {task}'s check step" : "")
+        + $" ({Changed} {(Changed == 1 ? "path" : "paths")} changed since)";
 }
 
 /// <summary>What a run of a landing's checks, or of the branch's after a taking in, carried to a commit.</summary>
@@ -396,7 +402,7 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The checks that were run on the commit and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
 
-    /// <summary>The checks that were not run, being carried. None of a task's merge.</summary>
+    /// <summary>The checks that were not run, being carried. A task's merge may carry checks too.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
@@ -455,8 +461,19 @@ public sealed record BranchRechecked : PlanEvent
     public required BranchFailure Of { get; init; }
     public required string Commit { get; init; }
 
-    /// <summary>The checks asked for: the one that had failed and those it left unrun.</summary>
+    /// <summary>The checks asked for: the one that had failed and those it left unrun, or every check, for a full run.</summary>
     public required IReadOnlyList<string> Checks { get; init; }
+
+    /// <summary>
+    /// Every check was run at the plan's branch tip, whether or not one had failed there: a failure raises the
+    /// escalation of <see cref="Of"/> where none stood, and a pass ends it. No check was carried.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool All { get; init; }
+
+    /// <summary>The task whose merge the checks of a full run were of; empty otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string TaskId { get; init; } = "";
 
     /// <summary>The check that failed; null when all passed.</summary>
     public string? Failed { get; init; }
@@ -864,16 +881,33 @@ public sealed record PlanDeclined : PlanEvent
 }
 
 /// <summary>
-/// Steps of the plan can no longer be met: the plan they come after was declined before it landed what they
-/// wait on. An escalation of those steps.
+/// Steps of the plan can no longer be met: the plan they come after will not land what they wait on, for
+/// the <see cref="Reason"/>. An escalation of those steps.
 /// </summary>
 public sealed record StepsStranded : PlanEvent
 {
     /// <summary>The steps' letters.</summary>
     public required IReadOnlyList<string> Steps { get; init; }
 
-    /// <summary>The address of the plan that was declined.</summary>
+    /// <summary>The address of the plan they come after.</summary>
     public required string After { get; init; }
+
+    /// <summary>Why the steps are stranded. An event written before the reason was recorded has none, and reads as declined.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StrandReason? Reason { get; init; }
+}
+
+/// <summary>Why a step waits on what will never land.</summary>
+public enum StrandReason
+{
+    /// <summary>The plan was declined before it landed what the step waits on.</summary>
+    Declined,
+
+    /// <summary>The plan's document landed without the step's letter that another step waits on.</summary>
+    LandedWithoutLetter,
+
+    /// <summary>The task drafting the plan ended without landing its document.</summary>
+    DraftEnded,
 }
 
 /// <summary>The plan's budget was added to: by the person, or once by the repository's Desk.</summary>
@@ -976,8 +1010,8 @@ public sealed record LandingRejection(string Gate, string Commit, string Tag, st
 /// <summary>How a plan was declined.</summary>
 public sealed record PlanDecline(string By, string Reason, string Commit, string Tag);
 
-/// <summary>A step that can no longer be met, and the declined plan it comes after.</summary>
-public sealed record StrandedStep(string Letter, string After);
+/// <summary>A step that can no longer be met, the plan it comes after and why.</summary>
+public sealed record StrandedStep(string Letter, string After, StrandReason Reason = StrandReason.Declined);
 
 /// <summary>Why the plan's branch waits on someone: its checks failed after a merge.</summary>
 public sealed record BranchEscalation(string Commit, string TaskId, string Check, string Output)
@@ -1022,9 +1056,13 @@ public sealed record PlanState
     /// <summary>The same of the checks after a taking in.</summary>
     public IReadOnlyList<CarriedRun> TookInCarried { get; init; } = [];
 
-    /// <summary>What the checks of that kind carried to a commit; null where they carried none. A task's merge carries none.</summary>
+    /// <summary>The same of the checks after a task's merge.</summary>
+    public IReadOnlyList<CarriedRun> TaskCarried { get; init; } = [];
+
+    /// <summary>What the checks of that kind carried to a commit; null where they carried none.</summary>
     public CarriedRun? CarriedAt(BranchFailure of, string commit) => of switch
     {
+        BranchFailure.AfterTask => TaskCarried.FirstOrDefault(run => run.Commit == commit),
         BranchFailure.ForLanding => LandingCarried.FirstOrDefault(run => run.Commit == commit),
         BranchFailure.AfterTakingIn => TookInCarried.FirstOrDefault(run => run.Commit == commit),
         _ => null,
@@ -1220,8 +1258,45 @@ public sealed record PlanState
         _ => LandingEscalation,
     };
 
+    private PlanState RecheckedAll(BranchRechecked x)
+    {
+        BranchEscalation? Settled(BranchEscalation? standing) => x.Failed is { } failed
+            ? new BranchEscalation(x.Commit, x.TaskId, failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun }
+            : standing?.Commit == x.Commit ? null : standing;
+
+        var failing = x.Failed is not null;
+        return x.Of switch
+        {
+            BranchFailure.AfterTask => this with
+            {
+                TaskEscalation = Settled(TaskEscalation),
+                Landing = failing ? null : Landing,
+                HeldGate = failing ? null : HeldGate,
+                Approving = failing ? null : Approving,
+            },
+            BranchFailure.AfterTakingIn => this with
+            {
+                TookInEscalation = Settled(TookInEscalation),
+                TaskEscalation = x.Overtaken ? TaskEscalation : null,
+                Approving = failing ? null : Approving,
+            },
+            _ => this with
+            {
+                LandingEscalation = Settled(LandingEscalation),
+                Landing = failing ? null : !x.Held && x.Gate is { } gate ? new PlanLanding(gate, x.Commit) : Landing,
+                HeldGate = failing ? null : x.Held && x.Gate is { } held ? new PlanLanding(held, x.Commit) : HeldGate,
+                Approving = failing ? null : Approving,
+            },
+        };
+    }
+
     private PlanState Rechecked(BranchRechecked x)
     {
+        if (x.All)
+        {
+            return RecheckedAll(x);
+        }
+
         // A run of a commit that no failure of its kind is of says nothing: a newer one has taken that one's place.
         if (FailureOf(x.Of) is not { } standing || standing.Commit != x.Commit)
         {
@@ -1282,6 +1357,7 @@ public sealed record PlanState
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
+                TaskCarried = WithRun(TaskCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
                 HeldGate = x.Overtaken || x.Failed is null ? HeldGate : null,
@@ -1383,7 +1459,7 @@ public sealed record PlanState
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
             EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How) { Title = x.Title, Suggestion = x.Suggestion, To = x.To }] },
-            StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After))] },
+            StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After, x.Reason ?? StrandReason.Declined))] },
             _ => this,
         };
 
@@ -1627,7 +1703,7 @@ public static class PlanRuns
     /// <paramref name="plans"/>, which are every plan of the repository as committed. Each is held by itself to what
     /// <see cref="Plans.Binding"/> holds against it, and all of them to what they are refused for together.
     /// </summary>
-    public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths)
+    public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths, IReadOnlySet<Address>? drafted = null)
     {
         var refusals = new List<string>();
         var named = plans.Where(p => p.Address == plan).ToList();
@@ -1639,7 +1715,7 @@ public static class PlanRuns
         // A plan that waits on one that is refused could never finish.
         var needed = Needed(plan, plans);
         refusals.AddRange(plans.Where(p => needed.Contains(p.Address)).SelectMany(Plans.Binding)
-            .Concat(Plans.CheckTogether(plans).Problems.Where(p => needed.Contains(p.Plan)))
+            .Concat(Plans.CheckTogether(plans, drafted: drafted).Problems.Where(p => needed.Contains(p.Plan)))
             .Select(p => p.Plan == plan ? p.Message : $"{p.Plan}: {p.Message}")
             .Distinct());
         if (named.Count == 1 && !named[0].Steps.Any(s => s.Runs && !s.Ticked))

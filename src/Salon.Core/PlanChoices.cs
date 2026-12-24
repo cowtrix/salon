@@ -31,6 +31,17 @@ public sealed partial record PlanStep
     /// <summary>Why the recommended option is recommended; null where no line says.</summary>
     public string? Why => Beneath.FirstOrDefault(l => l.StartsWith("Why:", StringComparison.Ordinal))?[4..].Trim();
 
+    /// <summary>The paths its <c>Files:</c> items list, as written; empty where it has none.</summary>
+    public IReadOnlyList<string> Files => [.. Beneath.Where(l => l.StartsWith("Files:", StringComparison.Ordinal))
+        .SelectMany(l => l[6..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        .Select(p => p.Trim('`', ' '))];
+
+    /// <summary>Whether a <c>Files:</c> item is written, empty or not.</summary>
+    public bool HasFilesItem => Beneath.Any(l => l.StartsWith("Files:", StringComparison.Ordinal));
+
+    /// <summary>Why it may share a file with a step it does not come after, from its <c>Same file:</c> item; null where it has none.</summary>
+    public string? SameFile => Beneath.FirstOrDefault(l => l.StartsWith("Same file:", StringComparison.Ordinal))?[10..].Trim();
+
     public IReadOnlyList<DoesLine> Does => [.. Beneath.Select(Plans.DoesOf).OfType<DoesLine>()];
 
     public IReadOnlyList<GateRead> Reads => [.. Beneath.Select(GateLines.Parse).OfType<GateRead>()];
@@ -80,6 +91,8 @@ public static partial class Plans
     /// <summary>Whether an indented line beneath a step, given without its <c>- </c>, is one salon reads apart from the step's words.</summary>
     private static bool ReadApart(string line, bool choice) =>
         GateLines.Parse(line) is not null
+        || line.StartsWith("Files:", StringComparison.Ordinal)
+        || line.StartsWith("Same file:", StringComparison.Ordinal)
         || (choice && (OptionLine().IsMatch(line) || line.StartsWith("Why:", StringComparison.Ordinal) || line.StartsWith("Does:", StringComparison.Ordinal)));
 
     /// <summary>
@@ -138,6 +151,26 @@ public static partial class Plans
         ];
     }
 
+    /// <summary>
+    /// What is refused of the steps a change adds or rewrites, whether or not the plan is approved: a step that names a
+    /// step of another plan beside words of order and does not wait on it, and a step that lists a file another step
+    /// lists with neither coming after the other. The plan's other steps are not held to either. <paramref name="plans"/>
+    /// is the other plans.
+    /// </summary>
+    public static IReadOnlyList<PlanProblem> TogetherAdded(PlanDocument was, PlanDocument now, IReadOnlyList<PlanDocument> plans)
+    {
+        var held = now.Steps.Where(s => was.Find(s.Letter) is not { } stood || !Same(stood, s))
+            .Select(s => new StepAddress(now.Address, s.Letter)).ToHashSet();
+        var all = ByAddress([now, .. plans]);
+        var problems = new List<PlanProblem>();
+        CheckUnwrittenWaits(all, problems, held);
+        CheckSharedFiles(all, problems, held);
+        return [.. problems.Where(p => p.Plan == now.Address && p.Letter is not null && held.Contains(new StepAddress(p.Plan, p.Letter)))];
+    }
+
+    private static bool Same(PlanStep one, PlanStep other) =>
+        one.Text == other.Text && one.After.SequenceEqual(other.After) && one.Beneath.SequenceEqual(other.Beneath);
+
     private static Dictionary<Address, PlanDocument> ByAddress(IEnumerable<PlanDocument> plans)
     {
         var found = new Dictionary<Address, PlanDocument>();
@@ -163,6 +196,22 @@ public static partial class Plans
             if (!step.Gate && step.Reads.Count > 0)
             {
                 problems.Add(Refused(PlanProblemCode.BadRead, plan, step, $"{Called(step)} has a `Read:` line beneath it, and is not a gate."));
+            }
+
+            if (step.HasFilesItem)
+            {
+                if (step.Gate || step.Human || step.Choice || step.Dropped)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadFiles, plan, step, $"{Called(step)} has a `Files:` item, and is a gate, a step for the person, a choice or dropped. Only a step that salon runs lists files."));
+                }
+                else if (step.Files.Count == 0)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadFiles, plan, step, $"{Called(step)} has an empty `Files:` item."));
+                }
+                else if (step.Files.FirstOrDefault(IsBadPath) is { } bad)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadFiles, plan, step, $"{Called(step)} lists `{bad}` in `Files:`, which is absolute or holds `..`. Paths are relative to the repository, with forward slashes."));
+                }
             }
 
             if (!step.Choice)
@@ -310,6 +359,111 @@ public static partial class Plans
             }
         }
     }
+
+    /// <summary>
+    /// What steps are refused for that name a step of another plan beside words of order, and do not wait on it:
+    /// an order written only in words. Where the named step waits on the step, the order is written the other way.
+    /// </summary>
+    private static void CheckUnwrittenWaits(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems, IReadOnlySet<StepAddress> held)
+    {
+        foreach (var plan in plans.Values.Where(p => !p.Finished && !p.Declined))
+        {
+            foreach (var step in plan.Steps.Where(s => s is { Ticked: false, Dropped: false } && (!plan.Approved || held.Contains(new StepAddress(plan.Address, s.Letter)))))
+            {
+                var ordered = new List<(string Words, StepAddress Name)>();
+                foreach (var sentence in SentencesOf(step.Text))
+                {
+                    var words = Plans.WordsOfOrder.FirstOrDefault(w => sentence.Contains(w, StringComparison.OrdinalIgnoreCase));
+                    if (words is null)
+                    {
+                        continue;
+                    }
+
+                    var names = Named(plan, sentence, plans, found => !found.Dropped).Where(n => n.Plan != plan.Address);
+                    ordered.AddRange(names.Where(n => ordered.All(o => o.Name != n)).Select(n => (words, n)));
+                }
+
+                if (ordered.Count == 0)
+                {
+                    continue;
+                }
+
+                var at = new StepAddress(plan.Address, step.Letter);
+                var cross = false;
+                var waits = WaitedOn(at, plans, ref cross);
+                foreach (var (words, name) in ordered.Where(o => !waits.Contains(o.Name)))
+                {
+                    if (!WaitedOn(name, plans, ref cross).Contains(at))
+                    {
+                        problems.Add(Refused(PlanProblemCode.UnwrittenWait, plan, step,
+                            $"{Called(step)} names {name} beside the words \"{words}\", and does not wait on it. Add {name} to its braces as `after {name}`, or reword the step so that it does not name {name} beside words of order."));
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool IsBadPath(string path) =>
+        path.StartsWith('/') || path.StartsWith('\\') || (path.Length > 1 && path[1] == ':')
+        || path.Split('/', '\\').Contains("..");
+
+    /// <summary>Whether two listed paths are the same: equal, or one is <c>folder/**</c> and the other lies in <c>folder</c>.</summary>
+    public static bool SameFilePath(string one, string other) =>
+        one == other || Within(one, other) || Within(other, one);
+
+    private static bool Within(string folder, string path) =>
+        folder.EndsWith("/**", StringComparison.Ordinal) && path.StartsWith(folder[..^2], StringComparison.Ordinal);
+
+    /// <summary>
+    /// What steps are refused for that list a file another step lists, with neither coming after the other. Only the
+    /// later step is refused, or the earlier one where only that is in <paramref name="held"/> or in an unapproved plan.
+    /// A step of an approved plan that is not held is never refused, nor is one ticked or one with a <c>Same file:</c> item.
+    /// </summary>
+    private static void CheckSharedFiles(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems, IReadOnlySet<StepAddress> held)
+    {
+        var listed = plans.Values.Where(p => !p.Finished && !p.Declined)
+            .SelectMany(p => p.Steps.Select((s, i) => (Plan: p, Step: s, Index: i)))
+            .Where(l => l is { Step: { Ticked: false, Dropped: false, Choice: false, Human: false, Gate: false } } && l.Step.Files.Count > 0)
+            .ToList();
+        var waits = new Dictionary<StepAddress, HashSet<StepAddress>>();
+        HashSet<StepAddress> WaitsOf(StepAddress at)
+        {
+            if (!waits.TryGetValue(at, out var found))
+            {
+                var cross = false;
+                waits[at] = found = WaitedOn(at, plans, ref cross);
+            }
+
+            return found;
+        }
+
+        // A clash is reported on the later step, or on the earlier one where only that is held.
+        foreach (var later in listed.Where(l => l.Step.SameFile is null))
+        {
+            var at = new StepAddress(later.Plan.Address, later.Step.Letter);
+            var laterChecked = !later.Plan.Approved || held.Contains(at);
+            foreach (var earlier in listed.Where(e => e.Plan.Address == later.Plan.Address ? e.Index < later.Index : Before(e.Plan.Address, later.Plan.Address)))
+            {
+                var other = new StepAddress(earlier.Plan.Address, earlier.Step.Letter);
+                if (!laterChecked && (!held.Contains(other) || earlier.Step.SameFile is not null))
+                {
+                    continue;
+                }
+
+                var path = later.Step.Files.SelectMany(l => earlier.Step.Files.Where(e => SameFilePath(l, e)).Select(e => l == e ? l : $"{l}` and `{e}")).FirstOrDefault();
+                if (path is null || WaitsOf(at).Contains(other) || WaitsOf(other).Contains(at))
+                {
+                    continue;
+                }
+
+                var (on, step) = laterChecked ? (later.Plan, later.Step) : (earlier.Plan, earlier.Step);
+                problems.Add(Refused(PlanProblemCode.SharedFile, on, step,
+                    $"Step {(laterChecked ? at : other)} on line {step.Line} and step {(laterChecked ? other : at)} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {(laterChecked ? other : at)}`, or a `Same file:` item giving the reason they may share it."));
+            }
+        }
+    }
+
+    private static IEnumerable<string> SentencesOf(string text) => Regex.Split(text, @"(?<=[.!?])\s+|\r?\n");
 
     private static string Lower(string called) => char.ToLowerInvariant(called[0]) + called[1..];
 
@@ -565,10 +719,14 @@ public static partial class Plans
 
     /// <summary>The choices, among the plans given, that a step's words name.</summary>
     private static List<StepAddress> Named(PlanDocument plan, PlanStep step, Dictionary<Address, PlanDocument> plans) =>
-        [.. LinkedStep().Matches(step.Text).Select(m => new StepAddress(plan.Address, m.Groups[1].Value))
-            .Concat(StepNamed().Matches(step.Text).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>())
+        Named(plan, step.Text, plans, found => found is { Choice: true, Dropped: false });
+
+    /// <summary>The steps, among the plans given, that a text names and <paramref name="keep"/> holds of.</summary>
+    private static List<StepAddress> Named(PlanDocument plan, string text, Dictionary<Address, PlanDocument> plans, Func<PlanStep, bool> keep) =>
+        [.. LinkedStep().Matches(text).Select(m => new StepAddress(plan.Address, m.Groups[1].Value))
+            .Concat(StepNamed().Matches(text).Select(m => Addresses.ParseStep(m.Value)).OfType<StepAddress>())
             .Distinct()
-            .Where(name => plans.GetValueOrDefault(name.Plan)?.Find(name.Letter) is { Choice: true, Dropped: false })];
+            .Where(name => plans.GetValueOrDefault(name.Plan)?.Find(name.Letter) is { } found && keep(found))];
 
     private static PlanProblem NotWaitedOn(PlanDocument plan, PlanStep step, StepAddress name) => Refused(PlanProblemCode.NotWaitedOn, plan, step,
         $"{Called(step)} names choice {(name.Plan == plan.Address ? name.Letter : name.ToString())} in its words, and does not wait on it.");

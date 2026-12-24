@@ -1,8 +1,10 @@
 namespace Salon.Core;
 
 /// <summary>How a check that was run ended, and how long it took, recorded as it ended.</summary>
-/// <param name="DurationMs">From when the run took its turn to when it ended, a second run of the check included.</param>
-public sealed record CheckTook(string Check, int ExitCode, long DurationMs);
+/// <param name="DurationMs">From when the run took its turn to when it ended, a second run of the check included, less what it waited for its claim in the machine's queue.</param>
+/// <param name="WaitedMs">How long it waited in the machine's queue; null where it did not wait, and in a log written before this was kept.</param>
+/// <param name="WaitedFor">How much of <paramref name="WaitedMs"/> went by with the line held by each resource.</param>
+public sealed record CheckTook(string Check, int ExitCode, long DurationMs, long? WaitedMs = null, WaitShares? WaitedFor = null);
 
 /// <summary>Where one check of a run stands.</summary>
 public enum PlanCheckState
@@ -29,6 +31,12 @@ public sealed record PlanCheckRow(string Name, PlanCheckState State)
 {
     public int? ExitCode { get; init; }
     public long? DurationMs { get; init; }
+
+    /// <summary><see cref="CheckTook.WaitedMs"/>.</summary>
+    public long? WaitedMs { get; init; }
+
+    /// <summary><see cref="CheckTook.WaitedFor"/>.</summary>
+    public WaitShares? WaitedFor { get; init; }
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what a failed check said.</summary>
     public string Output { get; init; } = "";
@@ -177,6 +185,8 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
         {
             ExitCode = took?.LastOrDefault(t => t.Check == name)?.ExitCode,
             DurationMs = took?.LastOrDefault(t => t.Check == name)?.DurationMs,
+            WaitedMs = took?.LastOrDefault(t => t.Check == name)?.WaitedMs,
+            WaitedFor = took?.LastOrDefault(t => t.Check == name)?.WaitedFor,
             Rerun = unchanged.LastOrDefault(u => u.Commit == commit && u.Rerun.Check == name)?.Rerun,
         };
 
@@ -185,6 +195,8 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
         {
             ExitCode = took?.LastOrDefault(t => t.Check == name)?.ExitCode,
             DurationMs = took?.LastOrDefault(t => t.Check == name)?.DurationMs,
+            WaitedMs = took?.LastOrDefault(t => t.Check == name)?.WaitedMs,
+            WaitedFor = took?.LastOrDefault(t => t.Check == name)?.WaitedFor,
             Output = output,
             Report = report,
             Errors = errors,

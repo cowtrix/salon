@@ -54,6 +54,7 @@ public static class PlanSummary
         Section(sb, "Mends", state.Tasks.Where(task => task.Steps.Count == 0).Select(task => $"- {Name(task)}: {Ended(task, events)}"));
         Section(sb, "Landings", events.Select(Landing).Where(line => line is not null).Select(line => line!));
         Section(sb, "Carried after taking in", events.Select(TookIn).Where(line => line is not null).Select(line => line!));
+        Section(sb, "Carried after a task's merge", events.Select(TaskMerge).Where(line => line is not null).Select(line => line!));
         Section(sb, "Changes", events.Select(Change).Where(line => line is not null).Select(line => line!));
 
         sb.Append("## Escalations\n\n");
@@ -196,8 +197,12 @@ public static class PlanSummary
         _ => null,
     };
 
-    private static string? TookIn(PlanEvent e) => e is BranchChecked { Carried.Count: > 0 } x
+    private static string? TookIn(PlanEvent e) => e is BranchChecked { Carried.Count: > 0, TaskId.Length: 0 } x
         ? $"- {Stamp(x.At)} checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}"
+        : null;
+
+    private static string? TaskMerge(PlanEvent e) => e is BranchChecked { Carried.Count: > 0, TaskId.Length: > 0 } x
+        ? $"- {Stamp(x.At)} checks of task {x.TaskId}'s merge at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}"
         : null;
 
     private static string? Change(PlanEvent e) => e switch
@@ -225,7 +230,13 @@ public static class PlanSummary
         LandingRejected x => $"The landing at gate {x.Gate} was reverted.",
         LandingWithdrawn x => $"An approval of the landing at gate {x.Gate} was withdrawn.",
         ChangeRejected x => $"Change {x.Change} was declined.",
-        StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} was declined.",
+        StepsStranded x => $"{(x.Steps.Count == 1 ? "Step" : "Steps")} {string.Join(", ", x.Steps)} could no longer be met: {x.After} {(x.Reason ?? StrandReason.Declined) switch
+        {
+            StrandReason.LandedWithoutLetter => "landed without the step they wait on",
+            StrandReason.DraftEnded => "was drafted by a task that ended without landing it",
+            StrandReason.Declined => "was declined",
+            var other => throw new ArgumentOutOfRangeException(nameof(x), other, null),
+        }}.",
         PlanBudgetRaised x => $"The budget was added to{(x.Desk ? " by the Desk" : "")}.",
         _ => null,
     };

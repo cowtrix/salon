@@ -18,13 +18,16 @@ page.
   and a group in the list. There is no separate inbox.
 - A view writes a plan's address once.
 - A plan is called by its short title where it has one. Its full heading is in its details.
-- A task's name and icon stand wherever it is named.
+- A task's name and icon stand wherever it is named. A plan's icon stands in its square on the
+  plane, in place of the document sign, and before its title elsewhere.
 - An archived task is in no list, count or skin.
 
 ## Where each thing is read and answered
 
 - **A conversation with an agent takes place in the command bar, whatever opens it. It is
   never drawn in the right-hand column.**
+- A Desk reply that was warned it gave the person no way to act is marked on the reply, in
+  the bar, beside its evidence buttons.
 - What an agent asks the person and waits on is in the bar, in that agent's conversation:
   - a plan's questions and choices, at a gate and away from one, in its owner's;
   - a planning task's questions and choices, in that of the task's agent;
@@ -95,13 +98,34 @@ page.
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
 - In the panel the box is at the top.
-- Open items stand first, above the messages, newest first. The rest follow, newest first.
-  An item answered or ended goes back to its place in time order.
+- In a window under 1100 px, or a conversation that is not rowed: open items stand first, above
+  the messages, newest first. The rest follow, newest first. An item answered or ended goes back
+  to its place in time order. The strip "Waiting on you" is drawn.
+- In a window of at least 1100 px, a rowed conversation is drawn in rows, newest first, in the
+  one list. Each row is a message with its open actions beside it, in the actions lane of the
+  panel, to the right of the messages. An action answered or ended is one line under its
+  message, not in the lane. An action no message prompted heads its own row, with what it
+  belongs to as the heading; one with neither stands above the rows. Drafts are placed the same
+  way. The panel grows to the right to hold the lane, and only while an action is open. No strip
+  is drawn there. The message stays in view beside its actions until the last of them has
+  scrolled past, and each action names its agent once, in its header.
+- An open action in the lane is compact: its header, a title, one line (the start of its
+  background, reason or line) and its answering buttons. Everything else, such as the long
+  background, what each option leads to and costs, the replies and the sources, is behind a
+  "Details" button, which stays open once pressed. Every option of a fork keeps its button.
+  Actions of one row stack with a small gap. The one shape below holds, with the body folded.
+  A fork of ticks is not folded.
+- Once an action in the lane is answered, the focus goes to the next open action of the same
+  row, else to the next in the lane, else to the box to write in.
+- Where the list is scrolled away from the top, messages that arrive above do not move the rows
+  being read. At the top, the list stays at the top. "Newest ↑" still takes it there.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
-  answer in words is a reply in the item's thread. A Desk's draft is the exception: its
-  text is edited in the item, Enter there makes a new line, and nothing is a reply.
+  answer in words is a reply in the item's thread. A Desk's draft is an exception: its
+  text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
+  a proposal that waits or is held: on a page that may write, it keeps "Start now" and
+  "Drop wait" in its header, outside the fold, in one row that wraps.
 - The closed bar always shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.
@@ -137,12 +161,17 @@ page.
   not a button that acts. It shows only while the toolbar offers that act. An escalation's
   suggested act is a button of its item in the bar, and asks before it acts. The column
   draws no suggested toolbar.
-- A Desk's column shows what needs attention before what has happened: its counts, what
-  waits on the person, the active plans, then its notes and its commits.
-  - A plan listed as waiting is not listed again among the active ones.
-  - Notes and commits are folded, each under a heading with its count. A failure to read
-    the notes is never folded away.
-  - The repository's last commits are newest first, as a vertical history.
+- A Desk's column shows what needs attention before what has happened: its own problem, a
+  failed read of its notes and what waits on the person come first, then four tabs: Status,
+  Plans, Notes and Commits.
+  - The problems and what waits on the person are never folded or put in a tab.
+  - Every tab but Status carries its count, and a tab with none is left out. Status is always
+    drawn and is the default.
+  - Status holds what the Desk is doing, a row for each task under way (stalled first, then
+    paused, then running) with five in place and the rest behind one foldout that gives their
+    count and states, and the counts that are not zero.
+  - A plan listed as waiting is not listed again in Plans.
+  - The repository's last commits, in Commits, are newest first, as a vertical history.
 - A Specialist's column shows its state, goal, plans, progress, notes, delegated tasks,
   reasons, spend and how many questions wait. The person's moves on the Specialist are
   there too.
@@ -261,7 +290,7 @@ A report of a step's attempt is drawn in this order:
 - The current limit period comes first, then the range selector, then the figures it
   filters (by model, by repository, by day), then "Passed on rerun", marked "All time".
 - A test that passed on rerun is drawn the same on Usage and Friction: the method in words,
-  then the class with its namespace, with the exact name behind "Full name". The count is
+  then the class with its namespace, with the exact name shown after the class. The count is
   headed "Reruns".
 
 ## Width

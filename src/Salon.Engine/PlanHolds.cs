@@ -44,11 +44,20 @@ public sealed partial class PlanBranches
     internal static IReadOnlyList<string> BearingOnChecks(IReadOnlyList<string> paths) =>
         [.. paths.Where(path => path != Catalogue.RelativePath)];
 
+    internal int Kept => _incoming.Count;
+
     // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit.
     private IReadOnlyList<string>? Incoming(string tip, string from)
     {
         if (!_incoming.TryGetValue((tip, from), out var paths))
         {
+            // An answer is asked for again only while both commits are still the tip of a branch.
+            var tips = repository.BranchTips().Values.ToHashSet();
+            foreach (var key in _incoming.Keys.Where(key => !tips.Contains(key.Tip) || !tips.Contains(key.From)).ToList())
+            {
+                _incoming.Remove(key);
+            }
+
             var merged = repository.MergeCommits(tip, from, CommitLines.Message(CommitKind.TakeIn, from[..Math.Min(7, from.Length)]));
             _incoming[(tip, from)] = paths = merged is null ? null : repository.PathsChanged(tip, merged);
         }

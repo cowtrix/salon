@@ -104,6 +104,10 @@ names. It is kept in the plan's log until the landing's commit writes it into th
 document. A reverted landing drops it. `salon plan recheck` run from the command line holds
 no gate.
 
+The findings of a gate also include, for each step it waits on that lists its files in a `Files:`
+item (SAL-CN-7), each file the step's task changed that the step did not list, whatever the
+gate's `Read:` lines are. The plan's own document is not counted. No step is refused for it.
+
 ## Rules
 
 A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on
@@ -116,10 +120,12 @@ is an escalation about the branch, which holds the plan only at that gate; check
 failed are run again only when the branch has moved. A gate is under way (running on the page) while its landing's checks run or wait their turn, and
 until the landing is shown or its checks fail; checks run for a task's merge or for taking in leave
 the gate as it was. A gate shown stands though the
-repository's branch moves. It is withdrawn when a task is merged into the plan's branch,
-and the checks are then run again, or when a task's checks of its merge fail, which is an
-escalation of its own. A check given as `{ "run": "...", "landing": true }` is for
-landings only: `landing` must name it, and a workflow whose check step names it is refused.
+repository's branch moves. It is withdrawn when a task is merged into the plan's branch;
+the merge's checks are carried by the rule of a check's `ignores` and may run none, and a
+landing carries from the branch's runs for the checks that are not `landing: true`. It is
+also withdrawn when a task's checks of its merge fail, which is an escalation of its own.
+A check given as `{ "run": "...", "landing": true }` is for landings only: `landing`
+must name it, and a workflow whose check step names it is refused.
 
 `salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
 where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's

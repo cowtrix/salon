@@ -12,5 +12,6 @@ public static class CodexRegistration
         HarnessFolders: [".codex/**"],
         ClaimedModelPrefixes: [],
         TakesAnyModelId: false,
+        Efforts: ["low", "medium", "high", "xhigh", "max"],
         (options, _) => new CodexProvider(options.GetValueOrDefault("codex-path", "codex")));
 }

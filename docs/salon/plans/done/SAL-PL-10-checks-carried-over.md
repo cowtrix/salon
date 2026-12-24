@@ -42,7 +42,8 @@ Budget: 2,500,000
   checks were carried and from where, so a landing that ran nothing is not taken for one
   that ran.
 - A task's checks of its merge into the plan's branch are not carried: its merge is what
-  changed.
+  changed. SAL-PL-66 carries them where the task's own check step passed at an ancestor
+  and every changed path is ignored.
 - Which paths salon's own checks ignore is set in `salon.json` by hand, being protected
   from agents, once it is shown that no test reads them.
 - Running failed checks again on the same commit is the user's move only. The owner and

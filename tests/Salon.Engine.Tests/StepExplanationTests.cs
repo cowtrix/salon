@@ -130,6 +130,38 @@ public sealed class StepExplanationTests : IDisposable
         Assert.Null(older.Role);
     }
 
+    [Theory]
+    [InlineData("strong:high", "high", "high, chosen by a task's stepModels")]
+    [InlineData("strong", "high", "high, chosen by the model entry")]
+    [InlineData(null, null, "the provider's default")]
+    public void A_requested_effort_is_explained_by_where_it_was_chosen_and_none_is_the_providers_default(string? chosen, string? effort, string said)
+    {
+        var task = new SavedTask(
+            "t",
+            new Workflow
+            {
+                Id = "w",
+                Steps = [new Step { Id = "write", Kind = StepKind.Author }],
+                StepModels = chosen is null ? null : new Dictionary<string, string> { ["write"] = chosen },
+            },
+            null,
+            [new StepStarted { Seq = 2, StepId = "write", Attempt = 1, BaseCommit = "abc", Effort = effort }]);
+
+        var explanation = StepExplanation.Of(task, StepSelection.Select(task, "write", null, out _)!, [], Unread, NoTools, withRole: false);
+
+        Assert.Equal(said, Value(explanation, Fact.Effort));
+    }
+
+    [Fact]
+    public void A_step_with_no_start_in_the_log_has_no_known_effort()
+    {
+        var task = new SavedTask("t", new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author }] }, null, []);
+
+        var explanation = StepExplanation.Of(task, StepSelection.Select(task, "write", null, out _)!, [], Unread, NoTools, withRole: false);
+
+        Assert.Equal([Fact.Effort], Gaps(explanation, Fact.Effort));
+    }
+
     [Fact]
     public async Task A_review_a_check_and_a_gate_sent_back_each_lead_with_their_purpose()
     {

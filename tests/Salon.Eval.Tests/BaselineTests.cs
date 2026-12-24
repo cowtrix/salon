@@ -33,6 +33,17 @@ public sealed class BaselineTests : IDisposable
         Assert.False(File.Exists(BaselineFile));
     }
 
+    [Theory]
+    [InlineData("high", "b on model at high has 2")]
+    [InlineData(null, "b on model has 2")]
+    public void A_refused_pin_names_the_effort_that_is_short_where_one_is_set(string? effort, string expected)
+    {
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Baseline.Pin(_repository.Path, Made.Case("b", "pp", Made.Source(effort: effort))));
+
+        Assert.Contains(expected, refused.Message);
+    }
+
     [Fact]
     public void A_run_with_no_results_pins_nothing() =>
         Assert.Throws<InvalidOperationException>(() => Baseline.Pin(_repository.Path, []));

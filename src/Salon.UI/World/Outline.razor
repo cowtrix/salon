@@ -201,7 +201,7 @@
 
                     @if (node.Address is { } address && node.Kind is NodeKind.Task or NodeKind.Desk)
                     {
-                        <code class="address">@address</code>
+                        <AddressBadge Address="@address" Session="Session" Repository="@(node.Repository ?? "")" Plain="true" />
                     }
 
                     @if (!string.Equals(state, group, StringComparison.OrdinalIgnoreCase) && !WorldSession.Idle(node))

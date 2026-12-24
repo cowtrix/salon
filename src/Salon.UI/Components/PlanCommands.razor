@@ -90,7 +90,7 @@
             @if (plan.WorkedOut is { } reckoned)
             {
                 <details class="about plan-account" open="@(reckoned.Total is null && plan.Budget is null)">
-                    <summary>How it is worked out</summary>
+                    <summary>How it is worked out <span class="count">@(reckoned.Total is { } sum ? Number(sum) : "None")</span></summary>
                     <ul>
                         @foreach (var line in reckoned.Account())
                         {

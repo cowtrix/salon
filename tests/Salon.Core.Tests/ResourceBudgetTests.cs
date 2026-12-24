@@ -95,6 +95,32 @@ public class ResourceBudgetTests
     }
 
     [Fact]
+    public void The_first_waiter_that_does_not_fit_is_said_to_lack_the_resource_that_keeps_it()
+    {
+        Assert.Equal(Lack.BudgetMemory, Budget.Admit([Held(3000, 3000)], [Claim(2000, 1)], Machine).Lacks);
+        Assert.Equal(Lack.Processors, Budget.Admit([Held(100, 100, cpus: 3)], [Claim(100, 2)], Machine).Lacks);
+        Assert.Equal(Lack.MachineMemory, Budget.Admit([Held(1000, 400)], [Claim(1001, 1)], Machine).Lacks);
+    }
+
+    [Fact]
+    public void A_waiter_lacking_the_budgets_memory_and_processors_is_said_to_lack_memory_and_one_behind_it_changes_nothing()
+    {
+        var admission = Budget.Admit([Held(3000, 3000, cpus: 3)], [Claim(2000, 2), Claim(10, 1)], Machine);
+
+        Assert.Equal(Lack.BudgetMemory, admission.Lacks);
+        Assert.Empty(admission.Admitted);
+    }
+
+    [Fact]
+    public void Where_every_waiter_fits_nothing_is_lacked()
+    {
+        var admission = Budget.Admit([Held(1000, 400)], [Claim(500, 1)], Machine);
+
+        Assert.Null(admission.Lacks);
+        Assert.Equal([0], admission.Admitted);
+    }
+
+    [Fact]
     public void A_held_claim_whose_command_could_not_be_read_counts_its_whole_claim()
     {
         Assert.Equal([0], Budget.Admitted([Held(1000, null)], [Claim(600, 1)], Machine));

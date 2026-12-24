@@ -11,6 +11,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Templates\*.json" />
     <InternalsVisibleTo Include="Salon.Engine.Tests" />
+    <InternalsVisibleTo Include="Salon.Host" />
     <InternalsVisibleTo Include="Salon.Host.Tests" />
     <InternalsVisibleTo Include="queue-probe" />
   </ItemGroup>

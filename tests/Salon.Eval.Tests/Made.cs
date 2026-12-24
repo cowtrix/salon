@@ -18,8 +18,9 @@ internal sealed class TempFolder : IDisposable
 
 internal static class Made
 {
-    public static EvalSource Source(string text = "text", string caseMark = "case", string model = "model", string commit = "abc") => new()
+    public static EvalSource Source(string text = "text", string caseMark = "case", string model = "model", string commit = "abc", string? effort = null) => new()
     {
+        Effort = effort,
         Commit = commit,
         Changed = false,
         TextMark = text,

@@ -16,7 +16,8 @@ public static class CommandKinds
     /// <summary>An agent's call of <paramref name="tool"/>; a test run of selected tests is a kind apart from a whole one.</summary>
     public static string Tool(string tool, bool selected = false) => selected ? $"{tool} selected" : tool;
 
-    public static string Check(string name) => $"check {name}";
+    /// <summary>A repository's check <paramref name="name"/>; a run of selected tests is a kind apart from the whole check.</summary>
+    public static string Check(string name, bool selected = false) => selected ? $"check {name} selected" : $"check {name}";
 }
 
 /// <summary>What a command claims of the machine when its claim is not declared: an estimate from its recent runs.</summary>

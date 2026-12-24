@@ -31,6 +31,8 @@
   a plan's owner and a Specialist are drawn so (`PersistentMark`), on the plane, in its key and in the
   header of their conversation. A task's agents keep one ring and a glyph for their role.
   The signs of state (running, waiting on you) stay as they were.
+- **A plan's square holds its icon where it has one, as a task's circle does, and the document sign
+  where it has none.** The plan's name on the plane then leaves the icon out, as a task's does.
 - **A Specialist is a child of its repository's Desk, on the plane and in the list.** Each one
   committed or activated stands beside the Desk's other marks (`NodeKind.Specialist`,
   `WorldView.SpecialistNode`). The host reads them every few seconds (`SpecialistPictures`
@@ -96,8 +98,11 @@
   gives every listed repository a board node (`{repository}/@board/project`): a mark on the
   plane and a row of the list. Pressing either selects it, and a press on the mark points the
   bar at it, as a "Message" button in the column does. The bar (`BoardView`) lists the posts
-  newest first, each with its author, text, date, expiry, tags and what it is about, and with
-  "Expired" or "Withdrawn by" where it is no longer active. Archived posts are behind
+  newest first. Each post opens with a header like an email's: "From" its author (or "You"),
+  with the day and time, "To" its tags and "Subject" what it is about, the last two left out
+  where there are none. Then come the text, and the expiry, with its day and time, and
+  "Withdraw". Active posts come first; expired and withdrawn ones follow under a small
+  "Expired" heading, muted, and say "Expired" or "Withdrawn by". Archived posts are behind
   "Archived", closed. What the person sends is a post by the person with the default expiry
   and no tags, and "Withdraw" takes any post back (`ITaskCommands.WithdrawPostAsync`). The
   column draws no post. A board never waits on the person: it has no waiting mark, count or
@@ -158,6 +163,11 @@
   that is no longer offered is not drawn, and the item is ended once the escalation is
   answered elsewhere. A plan out of budget offers the amount the agent suggested, or else a
   quarter of its budget, or what brings it past what is used, whichever is more.
+- **A step whose wait will never be met is an escalation of its plan.** A step that waits on a
+  plan that was declined, or on a drafted plan whose document landed with no step of that
+  letter, is recorded stranded in its plan's log. It is one of the plan's escalations, to the
+  owner, keyed `stranded:<letter>:<plan>`, on the plan's node and in the column as any other,
+  and the step is not shown as held. Nothing new is drawn for a draft.
 - **A plan shows that something inside it waits.** While a task of a plan is escalated, over
   budget or at its provider's limit, and the person has not ended it, the plan and each step
   and part the task covers show "waiting inside" beside their state. On the plane the plan
@@ -169,7 +179,12 @@
   under way, the status is headed "Checks restarted" where a landing went round again and
   "Result dropped" where only a run's result was dropped, with the reason in the same hint. A
   failed check, blocked work and a required decision are written out. A header gives the plan's or step's
-  address once; a click or keyboard focus selects it whole, to be copied. The `quiet-plans`
+  address once, drawn as the address badge (`AddressBadge`). Where the address is the selected
+   node's own, a click or keyboard focus selects its text whole, to be copied. Where the page holds a task,
+   plan or plan step with that address (a part `X.n` finds step `X`), the badge is a button that selects
+   that node. Otherwise it is plain text. The same badge draws a waiting plan's or step's address in the Desk's
+   "Waiting on you" list, before a title aligned to the left, and a commit's address in the commit history; an outline row draws it plain, as
+   the row itself selects the node. The `quiet-plans`
   and `waiting-check` scenes show the status.
 - **The plan's latest run of checks is drawn as a Checks section** (`PlanChecksSection`, from
   `PlanChecksRun`), on the plan and on the gate's step, under `PlanDoingLine`. It says why the
@@ -178,7 +193,7 @@
   `CheckDetails`, `CheckRuns`): one that ended with its exit code and time, a failed one open
   with its report, errors, output and both runs; the one that runs with how long it has run,
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
-  marked as carried with where it passed. The `landing-checks` scene shows a landing part
+  marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. The `landing-checks` scene shows a landing part
   way through its checks, and `landing-failed` one that failed a check. `landing-refused`
   shows an approved landing the checkout refused: a stop that names the files in the way.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
@@ -222,7 +237,7 @@
   beside its name. The limits and the zone need the usage feed (`IUsageFeed`).
 - **A test that passed on rerun is named the same way on Usage and Friction**
   (`Components/TestName.razor`): the method in words, its parameters as written, and below
-  them the class with its namespace. "Full name" opens the exact name in a read-only field,
+  them the class with its namespace. The exact name follows the class on one line,
   to be selected and copied. A name in another form is shown as it is. Friction heads these
   "Passed on rerun"; its "Reruns" counts the friction items of each check and test. The
   `friction` scene shows both pages.
@@ -254,7 +269,10 @@
 - **The machine is in the header** (`MachineBlock`). Its button has meters of the memory and
   processors that are claimed, the number waiting, and a mark where there is a problem. Its
   panel lists the active claims, each with its task, time, step, size and command, and those
-  waiting with their place in line. Escape or a press outside closes it.
+  waiting with their place in line. While anything waits, the meter of the resource that holds
+  the line (what the first in line lacks, from `ResourceBudget.Admit`) is marked, with a tip
+  that says which. A check of a plan's branch reads "Branch check" where a task's entry gives
+  its step, and shows the plan's address, not a link. Escape or a press outside closes it.
 - **A wait for the machine is not a failure.** A check or a salon call that waits shows
   "Waiting for resources", its place in line and how long. A call that was answered that it
   still waits shows "Still waiting".
@@ -275,7 +293,8 @@
   actions are not touched. The `three-repositories` scene shows it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
-  point in the middle stay. A reload keeps which of the two it was.
+  point in the middle stay. A reload keeps which of the two it was. A kept view is given back
+  only to the scene it was kept in; any other scene opens fitted.
 - **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
   the screen. Where there is not room for all, the selected thing gets it first, then what
   waits on you, then what runs or is checked, and finished work last. A name goes under its
@@ -311,7 +330,9 @@
   Add budget and Decline, and one out of budget the amount to add (a quarter of the budget,
   or what clears what is used, whichever is more), Other amount and Decline. "Add budget"
   and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
-  again, and a step that is yours offers Complete step. Revert… asks with the number of
+  again. An approved plan that is not declined and has no checks running offers Check all
+  again, after Check again where both show; it runs every check at the tip, as
+  `salon plan recheck <address> --all` does. A step that is yours offers Complete step. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
   to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change. The
@@ -324,9 +345,10 @@
 - **A plan's move is answered below the toolbar,** on the plan and on the step it was made
   from, and the answer stays with the plan while something else is selected. A verdict
   alone takes the status's colour. Approving gives the steps, the weighted budget and the
-  branch as fields, with `Territory` and `Budget calculation` folded. A landing says
-  whether it landed, waits for the server to merge it, or was not merged. Warnings and what
-  to do next are never folded. Any other answer is its whole message, with its line breaks.
+  branch as fields, with each detail (`Territory`, `Budget calculation`) open where it has
+  five lines or fewer and otherwise folded with its line count. A landing says whether it
+  landed, waits for the server to merge it, or was not merged. Warnings and what to do next
+  are never folded. Any other answer is its whole message, with its line breaks.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
@@ -348,17 +370,27 @@
   that stays folded, and no change of the feed scrolls the list. Selecting something opens the
   way to it again. Where the plane left the keyboard on a plan that is folded here, the list
   shows it on the heading. The `long-history` scene shows it.
-- **A Desk's column** has its counts, what waits on the person, the active plans, its notes
-  and then the repository's commit history. **Active plans** are the repository's live plans
-  not already listed as waiting, each with its title as a link that selects it and its
-  state; those that ask something of the person, or hold something that waits, come first. The
-  group is left out when there is none. Notes and commits are each folded under their heading,
-  which counts the entries loaded; an opened one stays open while the page is up, for that
-  Desk only. Each note shows its id and time and its text as Markdown (HTML stays text): a short
-  single line in place, a longer one as a preview of its first line that opens whole in a dialog
-  titled "Desk note", its id, section and time, and closing it returns to that note's preview.
-  A note file that cannot be read says so without opening anything.
-  The history is the last 100 commits of the checked-out head, newest first, on
+- **A Desk's column** draws, from the top: the Desk's own problem, a failed read of its notes,
+  what waits on the person, then four tabs: Status, Plans, Notes and Commits. The problems and
+  what waits on the person are drawn whichever tab is chosen, and never folded or put in a tab.
+  Every tab but Status says how many entries it holds, and a tab with none is left out; Status
+  is always drawn and is the first shown. Where the chosen tab goes because its count fell to
+  zero, Status is shown. The chosen tab is kept for each Desk while the page is up.
+  - **Status** has what the Desk is doing, a row for each task of the repository that is under
+    way and does not wait on the person (stalled first, then paused, then running), and the
+    counts that are not zero: finished tasks, Specialists and boards, with the latest commit.
+    A row shows the task's address as a badge, its name, which selects the task, its current
+    step and its state. The first five rows are in place; the rest are behind one foldout whose
+    closed label gives their count and states, as "and 3 more: 2 running, 1 paused".
+  - **Plans** are the repository's live plans not already listed as waiting, each with its
+    address as a badge beside its title, which selects it, and its state; those that ask
+    something of the person, or hold something that waits, come first.
+  - **Notes** is drawn only where there is an entry. Each note shows its id and time and its
+    text as Markdown (HTML stays text): a short single line in place, a longer one as a preview
+    of its first line that opens whole in a dialog titled "Desk note", its id, section and time,
+    and closing it returns to that note's preview. A note file that cannot be read says so above
+    the tabs, and has no tab.
+  - **Commits** is the history: the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as
   a link to it, or as text where it is not on the page. A part of a step leads to its step.
@@ -480,13 +512,28 @@
 - **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
   `EscalationView`): a header with who put it and its kind, the body, the buttons that answer
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
-  answer and who gave it; or *ended*, greyed, folded to a line and with no buttons, where the
+  answer and who gave it, its head showing the item's question, fork, title or name on one
+   line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
-  first. An item answered or ended goes back to its place in time order.
+  first. An item answered or ended goes back to its place in time order. In a window of at
+  least 1100 px, a conversation marked rowed is drawn instead as rows, newest first: each
+  message with its open actions beside it, in the actions lane of the panel. An action
+  answered or ended is one line under its message; one no message prompted heads its own row
+  with what it belongs to; drafts are placed the same way. The panel grows to the right while
+  an action is open, and the "Waiting on you" strip is not drawn. An open action in the
+  lane is compact: its header, its title, one line and its buttons, with the rest (the long
+  background, what each option leads to and costs, the replies, the sources) behind a
+  "Details" button; every option of a fork keeps its button, and a fork of ticks is not
+  folded. A marker's press opens the action's details. When an action in the lane is
+  answered, the focus goes to the next open action of its row, else to the next in the lane,
+  else to the box to write in. Where the list is scrolled away from the top, messages that
+  arrive above leave the rows being read where they are; at the top it stays at the top. A
+  proposal that waits or is held is the one answered item that keeps buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
-  task anyway or end the wait; a dropped one is ended, with no buttons. Where the work it awaits
+  task anyway or end the wait. They stand in its header, outside the fold, in one row that
+  wraps, and only on a page that may write. A dropped one is ended, with no buttons. Where the work it awaits
   ended unmerged, the badge reads `Held: SAL-TK-5 was declined`, the item is open and the
   Desk's node shows as awaiting you. One that waits and is not held is not counted as open.
   The scene `waiting-proposals` shows one of each.
@@ -512,7 +559,7 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions beside the messages that prompted them, one with none, and one draft). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
 
@@ -612,6 +659,12 @@ attempt; where one attempt was started twice, each also names its start. The but
 what salon recorded, not from the reply's words, so a task the reply names without having read it
 has none. They show what the Desk was given, not that it used it well. They appear once the turn
 has ended, and stay on what a failed or stopped turn said. A turn that said nothing has none.
+
+Where salon warned a Desk reply that it gave you no way to act, the reply also carries a mark in
+the bar, beside its evidence buttons: "No action needed", with the Desk's line behind it, where
+the Desk confirmed that nothing is left to do (the mark takes focus, so the line shows by keyboard, and
+by a long press on touch, as well as under the pointer), and "No action offered" where it did neither. A
+warning that ended with a way to act marks nothing.
 
 A button opens the records as they are now, in the page's reading dialog, without asking the
 Desk, and also while it is busy or paused. It shows that start only:

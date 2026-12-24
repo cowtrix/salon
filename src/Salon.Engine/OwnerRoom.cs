@@ -49,7 +49,10 @@ public sealed class OwnerRoom
             Owner.Standing(plan, repository, checkout, branch, document, Owner.Tools),
             config?.CompressAt,
             Aside: _board.Told,
-            Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening());
+            Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening())
+        {
+            Effort = config is null ? null : ModelSelection.ConversationModel(config, "owner")?.Effort,
+        };
     }
 
     private readonly RoomBoard _board;
@@ -89,7 +92,7 @@ public sealed class OwnerRoom
     /// </summary>
     /// <param name="refusal">Another reason no turn may be given now, such as the repository's limit.</param>
     public Task<bool> RunTurnAsync(ConversationHost host, CancellationToken cancellationToken = default, Func<string?>? refusal = null) =>
-        host.RunTurnAsync(Settings, new OwnerTools(this, host), cancellationToken, first: () => { }, refusal: () => Ended() ?? refusal?.Invoke(), wakes: () => true, prepare: CheckOut);
+        host.RunTurnAsync(Settings, new OwnerTools(this, host), cancellationToken, first: () => { }, refusal: () => Ended() ?? refusal?.Invoke(), wakes: () => true, prepare: CheckOut, subject: () => Plan.ToString());
 
     /// <summary>Writes the files of the plan's branch into the folder the agent reads. Only the holder of the conversation's turn may call it.</summary>
     private Checkout CheckOut()

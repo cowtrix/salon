@@ -485,6 +485,16 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_plan_not_approved_lists_no_refusal_for_a_wait_on_a_drafted_plan()
+    {
+        const string Waits = "Territory: src/**\nBudget: 5,000\n\n- [ ] [[a]] {after TST-PL-2a} One.\n- [ ] [[b]] {gate} Land.\n";
+        var drafted = new HashSet<Address> { new("TST", "PL", 2) };
+
+        Assert.Empty(PlanView.OfUnapproved(Read(Waits), [Read(Waits)], "T", [], uncommitted: false, drafted: drafted).Refusals);
+        Assert.Contains(PlanView.OfUnapproved(Read(Waits), [Read(Waits)], "T", [], uncommitted: false).Refusals, r => r.Contains("TST-PL-2", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_stranded_step_waits()
     {
         var stranded = Approved(Text, new StepsStranded { Seq = 2, Steps = ["b"], After = "TST-PL-2" });
@@ -538,6 +548,20 @@ public class PlanViewTests
         Assert.Equal("TST-PL-1", node.Address);
         Assert.Equal(heading, node.Heading);
         Assert.Equal("Reports are kept, cleared and logged", PlanView.TitleOf(edited));
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("Icon: 🧭\n", "🧭")]
+    [InlineData("```\nIcon: 🧭\n```\n", null)]
+    public void A_plan_node_carries_the_icon_of_its_document(string line, string? icon)
+    {
+        var text = $"# Reports\n\nTerritory: src/**\n{line}\n- [ ] [[a]] {{gate}} Land.\n";
+
+        var plan = PlanView.OfUnapproved(Read(text), [Read(text)], PlanView.TitleOf(text), [], uncommitted: false);
+        var node = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", plan)]).Find(WorldView.PlanNodeId("demo", plan.Address))!;
+
+        Assert.Equal(icon, node.Icon);
     }
 
     [Theory]

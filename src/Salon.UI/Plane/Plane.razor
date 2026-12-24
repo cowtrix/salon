@@ -236,6 +236,7 @@
             maxZoom = MaxZoom,
             grid = GridStep,
             key = "salon.plane.view",
+            scene = _layout.Scope ?? "",
             show = Session.SelectedNode is { } selected ? Around(selected.Id) : null,
             first = Session.Repository is { } repository ? _layout.RegionOf(repository)?.Box : null,
         });
@@ -340,6 +341,7 @@
     /// What the module is to do for a change of scene: its number, the picture's bounds, the box the view ends on,
     /// and, where one scene holds the other, the box in the scene left and the box in this one that are the same
     /// thing: a mark and the bound it opens into. With those two the view starts with one where the other was.
+    /// Last comes the name of the scene, empty at the top, which the module keeps the view under.
     /// </summary>
     private string Passage(PlaneLayout before)
     {
@@ -361,7 +363,7 @@
         }
 
         _passages++;
-        return string.Join('|', [_passages.ToString(System.Globalization.CultureInfo.InvariantCulture), Written(_layout.Bounds), Written(SceneView()), Written(was), Written(now)]);
+        return string.Join('|', [_passages.ToString(System.Globalization.CultureInfo.InvariantCulture), Written(_layout.Bounds), Written(SceneView()), Written(was), Written(now), _layout.Scope ?? ""]);
 
         static Box Square(Mark mark) => new(mark.X - mark.R, mark.Y - mark.R, 2 * mark.R, 2 * mark.R);
 
@@ -502,6 +504,7 @@
 
         static int Strength(LinkState state) => state switch
         {
+            LinkState.Dropped => -1,
             LinkState.Waiting => 0,
             LinkState.Done => 1,
             LinkState.Live => 2,
@@ -565,7 +568,7 @@
     {
         NodeKind.PlanStep => $"{within.Address} {StepTitles.Of(within.Text ?? "")}",
         NodeKind.Task => Format.Title(within),
-        _ => within.Wait is { } wait ? $"{within.Label} ({wait.State})" : within.Label,
+        _ => within.Wait is { } wait ? $"{Format.Title(within)} ({wait.State})" : Format.Title(within),
     };
 
     /// <summary>The nearest thing drawn that is a node or holds it; null when nothing drawn does.</summary>
@@ -658,7 +661,7 @@
 
         var held = node.Kind switch
         {
-            NodeKind.Plan => world.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep),
+            NodeKind.Plan => world.Children(node.Id).Where(n => n.Kind == NodeKind.PlanStep && n.State != NodeState.Dropped),
             NodeKind.PlanStep => world.Children(node.Id).Where(n => n.Kind == NodeKind.Task),
             NodeKind.Task => world.Children(node.Id).Where(PlaneLayout.IsFlow),
             NodeKind.Agent => world.Children(node.Id),
