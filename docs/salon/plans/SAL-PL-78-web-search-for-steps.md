@@ -153,6 +153,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   redirect followed, a title closing the wrapper, an error shown as no results, and an unknown
   provider name accepted in `salon.json`.
   - Files: `src/Salon.Engine/WebSearcher.cs`, `src/Salon.Core/SalonJson.cs`, `tests/Salon.Engine.Tests/WebSearcherTests.cs`, `tests/Salon.Core.Tests/RightsConfigTests.cs`, `tests/Salon.Core.Tests/StepRightsTests.cs`
+  - Same file: SAL-PL-77d adds the `advisory` key of a check in `SalonJson.cs`, and SAL-PL-78b changes only which `rights.search.provider` is accepted.
 
 - [ ] [[c]] {after b; large} **`search` tool for a granted step.** `Rights.ToolsOf` adds
   `search` for a step holding the right, and `McpToolServer.cs` gains a `search` method.
@@ -179,6 +180,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   that a retry resets, a sent query that is not on the log, and a step without a key that
   spends tokens.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/Events.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Eval/TaskEvals.cs`, `src/Salon.Eval/ProbeTools.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/TestEngine.cs`, `tests/Salon.Engine.Tests/SearchToolTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
+  - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `src/Salon.UI/**`. SAL-PL-78c changes only how `Program.cs` passes the search key and what the tooltip of a `search` tag says in `ProposalView.razor`.
 
 - [ ] [[d]] {after c} **`fetch` reads a page a search found.** `Rights.ToolsOf` adds `fetch`
   for a step holding `search`, with or without `web-read`. `StepTools.FetchAsync` takes a URL
@@ -197,6 +199,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   one character read, a URL that only another step's search returned read, a found URL
   refused on a retry, and a redirect from a found URL to a private address followed.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Core/Texts/desk-rights-search.md`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/WebFetcher.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/SearchThenFetchTests.cs`, `docs/salon/manual/server.md`
+  - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.UI/**`, and SAL-PL-78d changes only what the tooltip of a `search` tag says in `ProposalView.razor`.
 
 - [ ] [[e]] **Rights given with a named workflow.** The Desk's `propose_task` takes a `rights`
   object with a named workflow, from a step's id to rights written as an assembled step writes
@@ -216,7 +219,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   starts without a right the preview showed, a task that starts with a right the preview did
   not show, and an unoffered right accepted.
   - Files: `src/Salon.Core/Desk.cs`, `src/Salon.Core/Texts/desk-rights.md`, `src/Salon.Engine/DeskRoom.cs`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Cli/TaskLauncher.cs`, `src/Salon.Cli/MachineCommands.cs`, `tests/Salon.Host.Tests/ProposalApprovalRightsTests.cs`, `docs/salon/manual/server.md`
-  - Same file: SAL-PL-78e and SAL-PL-78c add separate methods to `McpToolServer.cs`. SAL-PL-78e writes "The Desk" in `server.md`, and SAL-PL-78c and SAL-PL-78d write "Rights".
+  - Same file: SAL-PL-78e and SAL-PL-78c add separate methods to `McpToolServer.cs`. SAL-PL-78e writes "The Desk" in `server.md`, and SAL-PL-78c and SAL-PL-78d write "Rights". SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `tests/Salon.Host.Tests/**`, and SAL-PL-78e changes only how a proposed task is started and what the tests of a proposal's rights cover.
 
 - [ ] [[f]] {after d, e; gate} **Planning tasks can search and read.** Approve when a planning
   task can be proposed with `search`, a step so granted can search and read a page found, and a
