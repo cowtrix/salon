@@ -1085,10 +1085,10 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .action-lines { font-size: 0.8rem; list-style: none; margin: 0.2rem 0 0; padding: 0; }
 .conversation .action-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
-.conversation .lane-marker { display: flex; height: 0; justify-content: flex-end; position: sticky; z-index: 2; }
+.conversation .lane-marker { align-items: flex-start; display: flex; height: 0; justify-content: flex-end; position: sticky; z-index: 2; }
 .conversation .lane-marker.above { top: 0; }
 .conversation .lane-marker.below { bottom: 0; }
-.conversation .lane-marker button { font-size: 0.8rem; padding: 0.1rem 0.7rem; position: relative; }
+.conversation .lane-marker button { align-self: flex-start; font-size: 0.8rem; height: max-content; padding: 0.1rem 0.7rem; position: relative; }
 .conversation .lane-marker.above button { top: 0.2rem; }
 .conversation .lane-marker.below button { transform: translateY(-100%); top: -0.2rem; }
 .conversation .jump { align-self: center; display: none; top: 0.4rem; font-size: 0.8rem; padding: 0.1rem 0.7rem; position: absolute; z-index: 2; }
