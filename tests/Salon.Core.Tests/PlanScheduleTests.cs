@@ -378,6 +378,19 @@ public class PlanScheduleTests
     }
 
     [Fact]
+    public void The_owner_is_told_which_listed_files_of_a_ready_step_or_part_have_changed()
+    {
+        var document = Read("- [ ] [[a]] Build.\n  - Files: `src/a.cs`, `tests/**`\n  - [ ] [[a.1]] Half.\n    - Files: `src/b.cs`\n- [ ] [[b]] Rest.\n");
+        string[] changed = ["src/a.cs", "src/b.cs", "src/other.cs", "tests/t.cs"];
+
+        Assert.Equal(["src/a.cs", "tests/t.cs"], Owner.ChangedFiles(document, "a", changed));
+        Assert.Equal(["src/a.cs", "src/b.cs", "tests/t.cs"], Owner.ChangedFiles(document, "a.1", changed));
+        Assert.Empty(Owner.ChangedFiles(document, "a", ["src/other.cs"])!);
+        Assert.Null(Owner.ChangedFiles(document, "b", changed));
+        Assert.Contains("`src/a.cs`, `tests/t.cs`", Owner.ReadyText("TST-PL-1a", "Build.", ["src/**"], changed: ["src/a.cs", "tests/t.cs"]));
+    }
+
+    [Fact]
     public void A_step_after_a_split_step_waits_until_every_part_is_ticked()
     {
         var approved = Approved(Text.Replace("[[c]] {after b}", "[[c]]"));
