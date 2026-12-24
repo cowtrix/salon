@@ -31,6 +31,8 @@
   a plan's owner and a Specialist are drawn so (`PersistentMark`), on the plane, in its key and in the
   header of their conversation. A task's agents keep one ring and a glyph for their role.
   The signs of state (running, waiting on you) stay as they were.
+- **A plan's square holds its icon where it has one, as a task's circle does, and the document sign
+  where it has none.** The plan's name on the plane then leaves the icon out, as a task's does.
 - **A Specialist is a child of its repository's Desk, on the plane and in the list.** Each one
   committed or activated stands beside the Desk's other marks (`NodeKind.Specialist`,
   `WorldView.SpecialistNode`). The host reads them every few seconds (`SpecialistPictures`
@@ -177,8 +179,8 @@
   address once, drawn as the address badge (`AddressBadge`). Where the address is the selected
    node's own, a click or keyboard focus selects its text whole, to be copied. Where the page holds a task,
    plan or plan step with that address (a part `X.n` finds step `X`), the badge is a button that selects
-   that node. Otherwise it is plain text. The same badge draws a waiting step's address in the Desk's
-   "Waiting on you" list and a commit's address in the commit history; an outline row draws it plain, as
+   that node. Otherwise it is plain text. The same badge draws a waiting plan's or step's address in the Desk's
+   "Waiting on you" list, before a title aligned to the left, and a commit's address in the commit history; an outline row draws it plain, as
    the row itself selects the node. The `quiet-plans`
   and `waiting-check` scenes show the status.
 - **The plan's latest run of checks is drawn as a Checks section** (`PlanChecksSection`, from
@@ -642,7 +644,8 @@ has ended, and stay on what a failed or stopped turn said. A turn that said noth
 
 Where salon warned a Desk reply that it gave you no way to act, the reply also carries a mark in
 the bar, beside its evidence buttons: "No action needed", with the Desk's line behind it, where
-the Desk confirmed that nothing is left to do, and "No action offered" where it did neither. A
+the Desk confirmed that nothing is left to do (the mark takes focus, so the line shows by keyboard, and
+by a long press on touch, as well as under the pointer), and "No action offered" where it did neither. A
 warning that ended with a way to act marks nothing.
 
 A button opens the records as they are now, in the page's reading dialog, without asking the
