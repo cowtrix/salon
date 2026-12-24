@@ -55,6 +55,17 @@ what is happening and what to do next.
   the answer is kept and the person is told why no turn was taken.
 - It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
   SAL-CN-3 says what goes up to it. It decides no gate.
+- A turn that salon gives on its own word has a cause, written on the turn's `TurnStarted`:
+  `escalation` (a task or plan escalated to it), `gate` (a task waits at a gate that goes to
+  it) or `specialist` (a Specialist raised a matter). Where several apply, they come in that
+  order. A held word, a report of a task alone and the person's word have none. Such a turn
+  that ends well with no way for the person to act is warned of once: salon records
+  `ActNudged`, says the warning as itself and gives one more turn in the same call, with the
+  cause `nudge`. That turn is not followed up, whatever it does, and a gap left by an older
+  turn is never warned of later. What counts as a way to act is only `WaysToAct.Offers`. The Desk may instead call `no_action_needed`
+  with `why`, one line of at most as many characters as a `pass_up` line; it is refused where
+  no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
+  `Confirmed` with the line, or `Unanswered`.
 - A session grows with each turn. The Desk may end it with a note for the next one.
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.

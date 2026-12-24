@@ -368,6 +368,10 @@ public static class Desk
     public const string PassUp = Escalations.Tool;
     public const string ReadPlanChanges = "plan_changes";
     public const string DraftAct = DraftActs.Tool;
+    public const string NoActionNeeded = "no_action_needed";
+
+    /// <summary>What salon says to the Desk when a turn it gave on its own word ended with no way for the person to act.</summary>
+    public static string ActWarning() => Texts.Fill("act-warning", new Dictionary<string, string> { ["noActionNeeded"] = NoActionNeeded });
 
     /// <summary>
     /// What a Desk is given of the change to a plan that waits on the person. The step lines come last, so that a
@@ -492,7 +496,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -607,6 +611,7 @@ public static class Desk
             ["addPlanBudget"] = AddPlanBudget,
             ["planChanges"] = ReadPlanChanges,
             ["draftAct"] = DraftAct,
+            ["noActionNeeded"] = NoActionNeeded,
             ["draftLimit"] = $"{DraftActs.TextLimit}",
             ["listeners"] = SpecialistListening.Tool,
             ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),

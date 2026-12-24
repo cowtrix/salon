@@ -94,7 +94,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// <summary>Writes into the conversation's log something that is not a thing said: what the agent proposed, or what became of it.</summary>
     public void Record(ConversationSettings settings, TaskEvent e)
     {
-        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost)
+        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost or ActNudged)
         {
             throw new ArgumentException("What is said, and the events of a turn, are written by the conversation itself.", nameof(e));
         }
@@ -110,7 +110,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// </summary>
     public bool RecordIf(ConversationSettings settings, Func<ConversationState, bool> holds, TaskEvent e, (string From, string Text)? say = null)
     {
-        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost)
+        if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost or ActNudged)
         {
             throw new ArgumentException("What is said, and the events of a turn, are written by the conversation itself.", nameof(e));
         }
@@ -183,13 +183,18 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// Done once the turn is this process's alone and is certain to be given, before the agent is told
     /// anything: where salon says what it has to tell.
     /// </param>
+    /// <param name="needsAct">
+    /// Asked with <paramref name="wakes"/>, before <paramref name="first"/>: why salon gives this turn on its own word, one of
+    /// <see cref="ActCauses"/>, or null. A turn so caused that ends well with no way for the person to act is warned of once,
+    /// and given one more turn in the same call.
+    /// </param>
     /// <param name="refusal">Asked once a turn is due: why none may be given now, or null. A turn refused is recorded with the reason.</param>
     /// <param name="prepare">
     /// Done once a turn is certain to be given, while it is this process's alone: makes what the turn needs, such as
     /// the folder the agent reads, and what it returns is disposed of when the turn is over, however it ended. Where
     /// it throws, no turn is given, and the turn is recorded as refused with the exception's message.
     /// </param>
-    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null)
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null, Func<string?>? needsAct = null)
     {
         var conversations = provider as IConversationProvider;
         var holds = conversations is not null && provider!.Capabilities.HasFlag(ProviderCapabilities.Resume);
@@ -229,6 +234,9 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return false;
         }
 
+        // Before first, which tells the Desk of the escalation and so changes what the cause is judged by.
+        var cause = asked ? null : needsAct?.Invoke();
+
         // A turn is told of something said, so a wake with nothing yet said is for first to say.
         if (!asked && first is null)
         {
@@ -267,12 +275,21 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Disposed of before the turn is let go of, which is declared above and so ends after.
         using var ready = prepared;
-        var succeeded = await TurnAsync(conversations!, settings, store, tools, cancellationToken);
+        var succeeded = await TurnAsync(conversations!, settings, store, tools, cause, cancellationToken);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
         if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
-            await TurnAsync(conversations!, settings, store, tools, cancellationToken);
+            succeeded = await TurnAsync(conversations!, settings, store, tools, cause, cancellationToken);
+        }
+
+        // The warning is written after ActNudged, so that a rerun after a crash between them does not warn twice.
+        // Only the turn just given is warned of, and its follow-up is not followed up.
+        if (succeeded && ConversationState.Fold(All(store)) is { ActGap: { } gap, Turns: var given } && gap.Turn == given)
+        {
+            Append(store, new ActNudged { Turn = given, FollowUp = given + 1 });
+            Append(store, new Said { From = ConversationState.Salon, Text = Desk.ActWarning() });
+            await TurnAsync(conversations!, settings, store, tools, ActCauses.Nudge, cancellationToken);
         }
 
         return true;
@@ -310,7 +327,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return true;
     }
 
-    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, CancellationToken cancellationToken)
+    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, CancellationToken cancellationToken)
     {
         var state = ConversationState.Fold(All(store));
 
@@ -348,6 +365,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Effort = settings.Effort,
             Quoting = told.TellsQuotation(first) ? checkout : null,
             Withheld = withheld.Count > 0 ? withheld : null,
+            Cause = cause,
         });
 
         ToolEndpoint? endpoint = null;

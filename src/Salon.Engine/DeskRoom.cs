@@ -279,6 +279,29 @@ public sealed class DeskRoom
     }
 
     /// <summary>
+    /// Why the turn about to be given is salon's own, one of <see cref="ActCauses"/>, by the same things
+    /// <see cref="EscalationDue"/> looks at; null for the person's word, a held word and a report of a task alone.
+    /// Where several apply, an escalation comes before a gate and a gate before a Specialist.
+    /// </summary>
+    public string? ActCause()
+    {
+        var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
+        if (Desk.EscalationsDue(tasks, state).Any() || state.Told.Keys.Any(key => key.StartsWith("plan:", StringComparison.Ordinal) && Owner.Waits(state, key)))
+        {
+            return ActCauses.Escalation;
+        }
+
+        if (Desk.GatesDue(tasks, state).Any())
+        {
+            return ActCauses.Gate;
+        }
+
+        return state.Told.Keys.Any(key => key.StartsWith(Escalations.SpecialistKeys, StringComparison.Ordinal) && Owner.Waits(state, key))
+            ? ActCauses.Specialist
+            : null;
+    }
+
+    /// <summary>
     /// Records that a pause holds a turn on what the person said, once for each such word. The server gives no turn
     /// on a word of the person's by itself, so without this it would wait for the next.
     /// </summary>
@@ -511,6 +534,28 @@ public sealed class DeskRoom
             }
         }
 
+        private ToolCallResult ConfirmNoAction(string why)
+        {
+            why = Escalations.OneLine(why);
+            if (why.Length == 0)
+            {
+                return Refused("Say in a line why the user has nothing to do.");
+            }
+
+            if (why.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {why.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            if (ConversationHost.Read(room.Settings.Directory).OpenTurn is not { } turn)
+            {
+                return Refused("No turn is under way.");
+            }
+
+            host.Record(room.Settings, new NoActionNeeded { Turn = turn, Line = why });
+            return new ToolCallResult("Recorded. Nothing more is asked of you.", 0);
+        }
+
         private ToolCallResult PlanChangeWaiting(string given)
         {
             if (Addresses.Parse(given.Trim()) is not { Kind: Addresses.Plan } plan)
@@ -631,9 +676,10 @@ public sealed class DeskRoom
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
                 Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text),
+                Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
