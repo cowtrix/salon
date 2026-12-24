@@ -170,13 +170,14 @@ function stickMessages(list) {
     };
 }
 
-// Counts the open actions of the lane that are out of sight above and below the scroll area, and tells the view.
+// Counts the open actions, in the lane or inside messages, that are out of sight above and below the scroll area, and tells
+// the view.
 function watchLane(list, view) {
     let told = '';
     let pending = false;
     let frame = 0;
 
-    const items = () => [...list.querySelectorAll('.actions-lane > li')];
+    const items = () => [...list.querySelectorAll('[data-open-action]')];
 
     // Where an action is now: visible where half of it or half of the list shows, else above or below the list's middle.
     const place = (el, root) => {
@@ -213,7 +214,8 @@ function watchLane(list, view) {
 
     const changed = new MutationObserver(soon);
     const resized = new ResizeObserver(soon);
-    changed.observe(list, { childList: true, subtree: true });
+    // A fold opened in a card moves what is below it, and adds no element.
+    changed.observe(list, { childList: true, subtree: true, attributeFilter: ['open'] });
     resized.observe(list);
     list.addEventListener('scroll', soon, { passive: true });
     refresh();

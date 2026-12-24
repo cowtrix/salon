@@ -2,23 +2,43 @@
 
 @if (Item.Widget is { } widget)
 {
-    <article class="widget other" aria-label="A call to @widget.Tool by @widget.From">
-        <header>
-            <span class="tool">@widget.Tool</span>
-        </header>
-        @if (widget is OtherWidget { Arguments.Count: > 0 } other)
+    var label = $"A call to {widget.Tool} by {widget.From}";
+    var arguments = (widget as OtherWidget)?.Arguments ?? [];
+    if (Ended is null)
+    {
+        <article class="widget other" aria-label="@label">
+            <header>
+                <span class="tool">@widget.Tool</span>
+            </header>
+            @Facts(arguments)
+        </article>
+    }
+    else
+    {
+        <PendingItem State="widget.Pending" Kind="@widget.Tool" From="@widget.From" Class="other" Label="@label"
+                     Headline="@string.Join(" · ", arguments.Select(a => a.Value))" BadgeText="Ended">
+            @Facts(arguments)
+        </PendingItem>
+    }
+}
+
+@code {
+    private RenderFragment Facts(IReadOnlyList<KeyValuePair<string, string>> arguments) => __builder =>
+    {
+        @if (arguments.Count > 0)
         {
             <dl class="facts">
-                @foreach (var (name, value) in other.Arguments)
+                @foreach (var (name, value) in arguments)
                 {
                     <div><dt>@name</dt><dd>@value</dd></div>
                 }
             </dl>
         }
-    </article>
-}
+    };
 
-@code {
+    [CascadingParameter]
+    private EndedLine? Ended { get; set; }
+
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
 

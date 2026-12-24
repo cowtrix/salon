@@ -1104,7 +1104,15 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .action-lines { font-size: 0.8rem; list-style: none; margin: 0.2rem 0 0; padding: 0; }
 .conversation .action-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
-.conversation .said > li:has(> .inline-actions) { max-width: 100%; }
+.conversation .said > li:has(> .inline-actions, > .ended-cards) { max-width: 100%; }
+.conversation .ended-cards { display: flex; flex-direction: column; gap: 0.3rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.conversation .ended-cards > li { min-width: 0; outline: none; }
+.conversation .ended-cards .widget { margin-top: 0; }
+.widget.pending > .ended-line { align-items: baseline; background: none; border: 0; color: inherit; display: flex; gap: 0.4rem; padding: 0; text-align: left; white-space: nowrap; width: 100%; }
+.ended-line > * { flex: none; }
+.ended-line > .line-title { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.widget.pending > .ended-line > .state-line { flex: 0 1 auto; max-width: 45%; min-width: 0; }
+.conversation .answer-told { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; overflow-wrap: anywhere; }
 .conversation .inline-actions { display: flex; flex-direction: column; gap: 0.6rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
 .conversation .inline-actions > li { min-width: 0; outline: none; }
 .conversation .inline-actions .widget { margin-top: 0; }
