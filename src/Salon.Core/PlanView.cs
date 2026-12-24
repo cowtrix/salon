@@ -155,6 +155,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>The choices the gate asks, in the order written.</summary>
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
+    /// <summary>When what the gate shows, <see cref="Choices"/> among it, was recorded; null where there is no record. An answer leaves it.</summary>
+    public DateTimeOffset? QuotedAt { get; init; }
+
     /// <summary>What the plan's owner found, in the owner's own words.</summary>
     public IReadOnlyList<string> Findings { get; init; } = [];
 
@@ -480,6 +483,7 @@ public sealed record PlanView
             Refused = state.Approving == landing && state.Refusal is { } refusal && refusal.Gate == landing.Gate ? refusal : null,
             Quotes = record?.Quotes ?? [],
             Record = record is null ? null : new QuoteRecord(record.Seq, record.Commit),
+            QuotedAt = record?.At,
             Findings = state.FindingsOf(landing),
             Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open)
             {

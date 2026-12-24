@@ -458,7 +458,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             asked =
             [
                 .. plan.Choices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
-                .. (plan.Landing?.Choices ?? []).Select(choice => Asking(choice, plan.Address, $"Gate {plan.Landing!.Gate} of {plan.Address}")),
+                .. (plan.Landing?.Choices ?? []).Select(choice => Asking(choice, plan.Address, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
                 .. plan.EndedChoices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
             ];
         }
@@ -686,9 +686,9 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// A plan's choice as the owner's conversation holds it, its id the choice's address. One that can no longer be
     /// answered and has no answer is ended, as a withdrawn question is.
     /// </summary>
-    private static ConversationItem Asking(PlanChoiceView choice, Core.Address plan, string belongs)
+    private static ConversationItem Asking(PlanChoiceView choice, Core.Address plan, string belongs, DateTimeOffset? gateAt = null)
     {
-        var widget = QuestionWidgets.Of(choice, plan);
+        var widget = QuestionWidgets.Of(choice, plan, gateAt);
         return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget) { Belongs = belongs };
     }
 

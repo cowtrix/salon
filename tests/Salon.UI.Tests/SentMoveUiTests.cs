@@ -333,12 +333,7 @@ public class SentMessageUiTests : PlaneContext
             .First(one => one.Item.Widget is AskWidget { Open: true });
         var commands = new FakeCommands { Pending = new TaskCompletionSource<CommandOutcome>() };
         var held = $"li[data-item={item.Id}]";
-        IRenderedComponent<ConversationView> Opened()
-        {
-            var view = View(node, commands);
-            view.Find($"{held} button.thread-toggle").Click();
-            return view;
-        }
+        IRenderedComponent<ConversationView> Opened() => View(node, commands);
 
         var cut = Opened();
         cut.Find($"{held} textarea").Input("Yes");
