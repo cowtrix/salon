@@ -255,37 +255,120 @@ internal sealed class Store(string mainRoot, string sharedFolder, Func<DateTimeO
     /// <summary>
     /// The simulation's own diff format: for each changed path in order, <c>--- a/path</c> and <c>+++ b/path</c>
     /// (<c>/dev/null</c> for the side that has no file), an <c>@@ -old +new @@</c> line counting lines, then every line
-    /// of the old text with <c>-</c> and of the new text with <c>+</c>.
+    /// of the old text with <c>-</c> and of the new text with <c>+</c>. Copies and renames come after these, each under
+    /// git's <c>diff --git</c> and <c>copy</c> or <c>rename</c> lines, with the lines above only where it was edited.
     /// </summary>
     public static string Diff(IReadOnlyDictionary<string, string> from, IReadOnlyDictionary<string, string> to)
     {
+        var moves = Moves(from, to);
+        var moved = moves.Where(m => m.Kind == "rename").Select(m => m.From).ToHashSet(StringComparer.Ordinal);
+        var arrived = moves.Select(m => m.To).ToHashSet(StringComparer.Ordinal);
         var text = new StringBuilder();
         foreach (var path in from.Keys.Concat(to.Keys).Distinct().Order(StringComparer.Ordinal))
         {
             from.TryGetValue(path, out var before);
             to.TryGetValue(path, out var after);
-            if (before == after)
+            if (before != after && !moved.Contains(path) && !arrived.Contains(path))
             {
-                continue;
+                Whole(text, path, before, path, after);
+            }
+        }
+
+        foreach (var (kind, source, target) in moves.OrderBy(m => m.To, StringComparer.Ordinal))
+        {
+            text.Append($"diff --git a/{source} b/{target}\n");
+            var same = from[source] == to[target];
+            if (same)
+            {
+                text.Append("similarity index 100%\n");
             }
 
-            var old = before is null ? [] : Lines(before);
-            var now = after is null ? [] : Lines(after);
-            text.Append("--- ").Append(before is null ? "/dev/null" : "a/" + path).Append('\n');
-            text.Append("+++ ").Append(after is null ? "/dev/null" : "b/" + path).Append('\n');
-            text.Append($"@@ -{old.Length} +{now.Length} @@\n");
-            foreach (var line in old)
+            text.Append($"{kind} from {source}\n{kind} to {target}\n");
+            if (!same)
             {
-                text.Append('-').Append(line).Append('\n');
-            }
-
-            foreach (var line in now)
-            {
-                text.Append('+').Append(line).Append('\n');
+                Whole(text, source, from[source], target, to[target]);
             }
         }
 
         return text.ToString();
+    }
+
+    private static void Whole(StringBuilder text, string source, string? before, string target, string? after)
+    {
+        var old = before is null ? [] : Lines(before);
+        var now = after is null ? [] : Lines(after);
+        text.Append("--- ").Append(before is null ? "/dev/null" : "a/" + source).Append('\n');
+        text.Append("+++ ").Append(after is null ? "/dev/null" : "b/" + target).Append('\n');
+        text.Append($"@@ -{old.Length} +{now.Length} @@\n");
+        foreach (var line in old)
+        {
+            text.Append('-').Append(line).Append('\n');
+        }
+
+        foreach (var line in now)
+        {
+            text.Append('+').Append(line).Append('\n');
+        }
+    }
+
+    /// <summary>Which new paths are copies or renames, and of what: the unchanged ones first, then the removed files most alike.</summary>
+    private static List<(string Kind, string From, string To)> Moves(IReadOnlyDictionary<string, string> was, IReadOnlyDictionary<string, string> now)
+    {
+        var moves = new List<(string Kind, string From, string To)>();
+        var removed = was.Keys.Where(p => !now.ContainsKey(p)).Order(StringComparer.Ordinal).ToList();
+        var edited = new List<string>();
+        foreach (var path in now.Keys.Where(p => !was.ContainsKey(p)).Order(StringComparer.Ordinal))
+        {
+            var content = now[path];
+            if (removed.Find(p => was[p] == content) is { } gone)
+            {
+                removed.Remove(gone);
+                moves.Add(("rename", gone, path));
+            }
+            else if (content.Length > 0 && was.Where(e => e.Value == content).Select(e => e.Key).Order(StringComparer.Ordinal).FirstOrDefault() is { } source)
+            {
+                moves.Add(("copy", source, path));
+            }
+            else
+            {
+                edited.Add(path);
+            }
+        }
+
+        var alike = edited
+            .SelectMany(target => removed.Select(source => (Source: source, Target: target, Likeness: Likeness(was[source], now[target]))))
+            .Where(pair => pair.Likeness >= 0.5)
+            .OrderByDescending(pair => pair.Likeness)
+            .ToList();
+        foreach (var (source, target, _) in alike)
+        {
+            if (removed.Contains(source) && edited.Contains(target))
+            {
+                removed.Remove(source);
+                edited.Remove(target);
+                moves.Add(("rename", source, target));
+            }
+        }
+
+        return moves;
+    }
+
+    /// <summary>How much of the longer text is whole lines both have, roughly as git measures a rename.</summary>
+    private static double Likeness(string before, string after)
+    {
+        var left = Lines(before).CountBy(line => line, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
+        var shared = 0;
+        foreach (var line in Lines(after))
+        {
+            if (left.GetValueOrDefault(line) > 0)
+            {
+                left[line]--;
+                shared += line.Length + 1;
+            }
+        }
+
+        var longer = Math.Max(before.Length, after.Length);
+        return longer == 0 ? 0 : (double)shared / longer;
     }
 
     private static string[] Lines(string content) => content.Length == 0 ? [] : content.TrimEnd('\n').Split('\n');

@@ -8,7 +8,8 @@ public class ChangedFileTests
         "diff --git a/src/a.cs b/src/a.cs\nindex 1..2 100644\n--- a/src/a.cs\n+++ b/src/a.cs\n@@ -1,2 +1,3 @@\n same\n-old\n+new\n+more\n" +
         "diff --git a/src/new.cs b/src/new.cs\nnew file mode 100644\nindex 0..3\n--- /dev/null\n+++ b/src/new.cs\n@@ -0,0 +1 @@\n+one\n" +
         "diff --git a/src/gone.cs b/src/gone.cs\ndeleted file mode 100644\nindex 4..0\n--- a/src/gone.cs\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-one\n-two\n" +
-        "diff --git a/src/was.cs b/src/now.cs\nsimilarity index 100%\nrename from src/was.cs\nrename to src/now.cs\n";
+        "diff --git a/src/was.cs b/src/now.cs\nsimilarity index 100%\nrename from src/was.cs\nrename to src/now.cs\n" +
+        "diff --git a/src/a.cs b/src/twin.cs\nsimilarity index 100%\ncopy from src/a.cs\ncopy to src/twin.cs\n";
 
     [Fact]
     public void Each_file_of_a_diff_is_told_with_how_it_changed_and_its_lines()
@@ -19,6 +20,7 @@ public class ChangedFileTests
                 new ChangedFile("src/new.cs", ChangeKind.Added, 1, 0),
                 new ChangedFile("src/gone.cs", ChangeKind.Deleted, 0, 2),
                 new ChangedFile("src/now.cs", ChangeKind.Renamed, 0, 0),
+                new ChangedFile("src/twin.cs", ChangeKind.Copied, 0, 0),
             ],
             ChangedFile.Parse(Diff));
     }

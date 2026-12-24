@@ -56,12 +56,12 @@ public sealed class StepToolAccountTests : IDisposable
             Assert.Empty(today.Undecided);
         }
 
-        // The names docs/salon/plugin-design.md lists in "A worked comparison".
+        // The names docs/salon/plugin-design.md lists in "A worked comparison", with copy and move beside delete.
         if (capabilities == ProviderCapabilities.CallsTools)
         {
             string[] worked =
             [
-                "delete", "build", "test", "report", "name_task", "cannot_do", "describe_change", "plan_step",
+                "delete", "copy", "move", "build", "test", "report", "name_task", "cannot_do", "describe_change", "plan_step",
                 "send_report", "report_friction", "post", "read_board", "withdraw_post", "fetch", "read_log",
             ];
             Assert.Equal(worked, requests[0].Tools!.Names);

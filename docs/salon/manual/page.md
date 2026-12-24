@@ -239,7 +239,9 @@
   nothing. Folders fold. A pattern stands, marked "scope", on the folder its literal start
   names, or as a row of its own. A folder or file in the write scope carries ✎, which its
   contents do not repeat; a folder only partly covered has none. A file the attempt wrote
-  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". What
+  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". "Put
+  back" is on a file salon put back and kept the rest of the work: one written outside the
+  scope, or one a command left, in the scope or outside it. What
   matches is decided by `Globs`, as when a scope is enforced. A step that may write nothing
   says so. The task's change lists its files in the same tree, with no scope. The
   `write-scope` scene shows both.
@@ -576,7 +578,13 @@
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
   nothing: each item stays with the agent that put it.
-- **A task's change is a unified diff**, and "Wrap lines" says whether its lines fit the width.
+- **A task's change is a unified diff**, as the step that reviews it reads it. A new file with
+  the content of a file the change began with is shown as a copy, "copy from" and "copy to",
+  and a file moved unchanged as a rename, "rename from" and "rename to", neither with content
+  lines. A moved and edited file is a rename where git finds it one. An empty file is never a
+  copy. The person's git settings change none of this. The file tree marks a rename `→` and a
+  copy `⧉`.
+- **"Wrap lines" says whether a diff's lines fit the width.**
   On, which it is until the person turns it off, a continued row starts past the line's `+`, `-`
   or space, and a string with no break is broken. Off, each line keeps one row and the diff
   scrolls sideways. The browser keeps the choice. In a run of removed lines followed by added
