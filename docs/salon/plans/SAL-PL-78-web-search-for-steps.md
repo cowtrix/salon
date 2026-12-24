@@ -144,7 +144,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
 
 ## Steps
 
-- [ ] [[a]] {human} **Save Tavily's API page.** The person makes a Tavily account and key, and
+- [x] [[a]] {human} **Save Tavily's API page.** The person makes a Tavily account and key, and
   saves and commits the API reference of Tavily's search as
   `research_notes/tavily_search_api.md`: the address, headers and body of a request, the
   fields of an answer, the error answers, what one query costs, and what the terms say of
