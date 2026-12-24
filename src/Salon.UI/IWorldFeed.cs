@@ -296,6 +296,9 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
     /// <summary>The feed sets it where every item and draft carries a <see cref="ConversationItem.Row"/> or a <see cref="ConversationItem.Belongs"/>.</summary>
     public bool Rowed { get; init; }
 
+    /// <summary>The command bar's panel draws the rows in one column, each action inside its message. Only a made-up scene sets it.</summary>
+    public bool Inline { get; init; }
+
     /// <summary>The agent is taking its turn now.</summary>
     public bool Answering { get; init; }
 

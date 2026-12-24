@@ -4,7 +4,10 @@
 <article class="widget pending @Class" data-pending="@State.ToString().ToLowerInvariant()" aria-label="@Label">
     <header>
         <span class="tool">@Kind</span>
-        <span class="from">@From</span>
+        @if (From != Heading)
+        {
+            <span class="from">@From</span>
+        }
         <span class="state" @attributes='Tip.On(StateTip)'>
             <StatusBadge Kind="@Badge" Text="@BadgeText" />
             @if (Said is { Length: > 0 })
@@ -112,6 +115,10 @@
     /// <summary>What the last move answered. It is never folded away, as the move may be what ended the thing.</summary>
     [Parameter]
     public string? Told { get; set; }
+
+    /// <summary>The name that heads the message the item is drawn inside, which the item does not repeat. Null outside one.</summary>
+    [CascadingParameter(Name = "Heading")]
+    private string? Heading { get; set; }
 
     private string Badge => BadgeKind ?? State switch { PendingState.Open => "awaiting", PendingState.Answered => "passed", _ => "waiting" };
 }

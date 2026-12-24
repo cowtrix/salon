@@ -27,15 +27,17 @@
 
     // A draft is edited and sent in the bar only, from a server that can act. Live ones stand first, newest first.
     var allDrafts = Docked && Commands is not null ? conversation?.Drafts ?? [] : [];
-    var drafts = allDrafts.Where(d => d.Live).Reverse().Concat(allDrafts.Where(d => !d.Live).Reverse()).ToList();
+    var drafts = DraftOrder(allDrafts);
 
-    // Where wide and rowed, each message heads a row with its actions beside it; what no row holds is drawn above them, as before.
-    var rowed = _spread && conversation is { Rowed: true };
-    var rows = rowed ? ConversationRows.Of([.. (said ?? []).AsEnumerable().Reverse()], drafts) : [];
-    var loose = rows.Where(r => r.Message is null && r.Belongs is null).ToList();
-    var body = rows.Where(r => r.Message is not null || r.Belongs is not null).ToList();
+    // Inline, the bar draws rows at every width, each action inside its message, and every row as a message.
+    var inline = InlineIn(conversation);
+    // Otherwise, where wide and rowed, each message heads a row with its actions beside it; what no row holds is drawn above them, as before.
+    var rowed = !inline && _spread && conversation is { Rowed: true };
+    var rows = rowed || inline ? ConversationRows.Of([.. (said ?? []).AsEnumerable().Reverse()], drafts, inline) : [];
+    var loose = rowed ? rows.Where(r => r.Message is null && r.Belongs is null).ToList() : [];
+    var body = rows.Where(r => inline || r.Message is not null || r.Belongs is not null).ToList();
     var looseItems = loose.Select(r => r.Actions[0].Item).OfType<ConversationItem>().ToList();
-    var shownDrafts = rowed ? loose.Select(r => r.Actions[0].Draft).OfType<DraftItem>().ToList() : drafts;
+    var shownDrafts = inline ? [] : rowed ? loose.Select(r => r.Actions[0].Draft).OfType<DraftItem>().ToList() : drafts;
 }
 
 @if (said is not null || mayWrite)
@@ -123,39 +125,57 @@
                                         <li class="row-belongs"><strong>@row.Belongs</strong></li>
                                     }
                                 </ol>
-                                @if (row.Actions.Any(a => !a.Open))
-                                {
-                                    <ul class="action-lines">
-                                        @foreach (var action in row.Actions.Where(a => !a.Open))
-                                        {
-                                            <li @key="action.Item?.Id ?? action.Draft!.Id" class="muted">@ActionLine(action)</li>
-                                        }
-                                    </ul>
-                                }
+                                @EndedLines(row)
                             </div>
                             @if (row.OpenActions is { Count: > 0 } open)
                             {
-                                <ol class="actions-lane">
-                                    @foreach (var action in open)
-                                    {
-                                        @if (action.Item is { Widget: { } laneWidget } laneItem)
-                                        {
-                                            @WidgetItem(laneItem, laneWidget, mayWrite, true)
-                                        }
-                                        else if (action.Draft is { } draft)
-                                        {
-                                            <li @key="draft.Id" class="holds-widget" data-item="@draft.Id" tabindex="-1">
-                                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
-                                            </li>
-                                        }
-                                    }
-                                </ol>
+                                @OpenCards(open, mayWrite, true)
                             }
                         </div>
                     }
                 </div>
             }
-            else if (!rowed && shown.Length > 0)
+            else if (inline && (rows.Count > 0 || unlisted is not null))
+            {
+                <div class="rows">
+                    @if (unlisted is not null)
+                    {
+                        <div class="row">
+                            <ol class="said" reversed>@SentItem(unlisted)</ol>
+                        </div>
+                    }
+                    @foreach (var row in body)
+                    {
+                        <div class="row" @key="RowKey(row)">
+                            <ol class="said" reversed>
+                                @if (row.Message is { Message: { } head } headItem)
+                                {
+                                    @MessageItem(headItem, head, true, Within(row, head.From, mayWrite))
+                                }
+                                else
+                                {
+                                    var from = Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist }
+                                        ? name
+                                        : row.Actions[0].Item?.Widget?.From ?? name;
+                                    <li>
+                                        <span class="who">@from</span>
+                                        @if (row.At is { } at)
+                                        {
+                                            @(" ")<time class="muted">@Format.Time(at)</time>
+                                        }
+                                        @if (row.Belongs is { } belongs)
+                                        {
+                                            <span class="prompt muted">@belongs</span>
+                                        }
+                                        @Within(row, from, mayWrite)
+                                    </li>
+                                }
+                            </ol>
+                        </div>
+                    }
+                </div>
+            }
+            else if (!rowed && !inline && shown.Length > 0)
             {
                 <ol class="said" reversed>
                     @foreach (var item in shown)
@@ -196,7 +216,7 @@
 
         <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
 
-        @if (waiting.Count > 0 && !rowed)
+        @if (waiting.Count > 0 && !rowed && !inline)
         {
             <nav class="waiting-strip" aria-label="Waiting on you in this conversation">
                 <span class="muted">Waiting on you</span>
@@ -271,7 +291,7 @@
         <p>@text</p>
     </li>;
 
-    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, bool rowed) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")">
+    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, bool rowed, RenderFragment? within = null) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")">
         <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
         @if (rowed && message.Prompt is { Length: > 0 } prompt)
         {
@@ -318,10 +338,50 @@
                 <AgentReport Verdict="@word" Icon="@icon" Findings="report.Findings" />
             </div>
         }
+        @within
     </li>;
 
-    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
-        @if (!compact)
+    /// <summary>A row's actions inside its message. <paramref name="heading"/> is the name that heads it, which a card does not repeat.</summary>
+    private RenderFragment Within(ConversationRow row, string? heading, bool mayWrite) => @<CascadingValue TValue="string" Name="Heading" Value="heading">
+        @if (row.OpenActions is { Count: > 0 } open)
+        {
+            @OpenCards(open, mayWrite, false)
+        }
+        @EndedLines(row)
+    </CascadingValue>;
+
+    /// <summary>The open actions of a row: compact in the lane, full inside a message. <c>data-open-action</c> marks each.</summary>
+    private RenderFragment OpenCards(IReadOnlyList<RowAction> open, bool mayWrite, bool lane) => @<ol class="@(lane ? "actions-lane" : "inline-actions")">
+        @foreach (var action in open)
+        {
+            @if (action.Item is { Widget: { } widget } item)
+            {
+                @WidgetItem(item, widget, mayWrite, compact: lane, inRow: true)
+            }
+            else if (action.Draft is { } draft)
+            {
+                <li @key="draft.Id" class="holds-widget" data-item="@draft.Id" data-open-action tabindex="-1">
+                    <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                </li>
+            }
+        }
+    </ol>;
+
+    private RenderFragment EndedLines(ConversationRow row) => __builder =>
+    {
+        if (row.Actions.Any(a => !a.Open))
+        {
+            <ul class="action-lines">
+                @foreach (var action in row.Actions.Where(a => !a.Open))
+                {
+                    <li @key="action.Item?.Id ?? action.Draft!.Id" class="muted">@ActionLine(action)</li>
+                }
+            </ul>
+        }
+    };
+
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false, bool inRow = false) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@inRow" tabindex="-1" @ref="_widgets[item.Id]">
+        @if (!inRow)
         {
             <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
         }
@@ -510,16 +570,23 @@
         return null;
     }
 
-    /// <summary>Where the focus goes once an action of the lane is answered: the next open action of its row, then of the lane, then the box. Null where the item is not in the lane.</summary>
+    private bool InlineIn(Conversation? conversation) => Docked && conversation is { Inline: true };
+
+    private static List<DraftItem> DraftOrder(IReadOnlyList<DraftItem> drafts) =>
+        [.. drafts.Where(d => d.Live).Reverse(), .. drafts.Where(d => !d.Live).Reverse()];
+
+    /// <summary>Where the focus goes once an action of a row is answered: the next open action of its row, then of a later row, then the box. Null where no row holds the item.</summary>
     private (string? Item, bool Say)? FocusAfter(string answered)
     {
-        if (!_spread || World.Conversation(Id) is not { Rowed: true } conversation)
+        var conversation = World.Conversation(Id);
+        var inline = InlineIn(conversation);
+        if (conversation is null || !inline && !(_spread && conversation.Rowed))
         {
             return null;
         }
 
-        var rows = ConversationRows.Of([.. conversation.Items.AsEnumerable().Reverse()], [])
-            .Where(r => r.Message is not null || r.Belongs is not null).ToList();
+        var rows = ConversationRows.Of([.. conversation.Items.AsEnumerable().Reverse()], inline && Commands is not null ? DraftOrder(conversation.Drafts) : [], inline)
+            .Where(r => inline || r.Message is not null || r.Belongs is not null).ToList();
         var at = rows.FindIndex(r => r.OpenActions.Any(a => a.Item?.Id == answered));
         if (at < 0)
         {
@@ -528,7 +595,7 @@
 
         var next = rows[at].OpenActions.SkipWhile(a => a.Item?.Id != answered).Skip(1)
             .Concat(rows.Skip(at + 1).SelectMany(r => r.OpenActions))
-            .Select(a => a.Item?.Id).OfType<string>().FirstOrDefault();
+            .Select(a => a.Item?.Id ?? a.Draft?.Id).OfType<string>().FirstOrDefault();
         return (next, next is null);
     }
 

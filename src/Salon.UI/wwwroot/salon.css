@@ -1104,6 +1104,11 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .action-lines { font-size: 0.8rem; list-style: none; margin: 0.2rem 0 0; padding: 0; }
 .conversation .action-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
+.conversation .said > li:has(> .inline-actions) { max-width: 100%; }
+.conversation .inline-actions { display: flex; flex-direction: column; gap: 0.6rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.conversation .inline-actions > li { min-width: 0; outline: none; }
+.conversation .inline-actions .widget { margin-top: 0; }
+.conversation .inline-actions .widget.pending[data-pending="open"] { border-color: var(--line); border-left-color: var(--awaiting); }
 .conversation .lane-marker { align-items: flex-start; display: flex; height: 0; justify-content: flex-end; position: sticky; z-index: 2; }
 .conversation .lane-marker.above { top: 0; }
 .conversation .lane-marker.below { bottom: 0; }
