@@ -98,9 +98,11 @@
   gives every listed repository a board node (`{repository}/@board/project`): a mark on the
   plane and a row of the list. Pressing either selects it, and a press on the mark points the
   bar at it, as a "Message" button in the column does. The bar (`BoardView`) lists the posts
-  newest first, each with its author, text, date, expiry, tags and what it is about, and with
-  "Expired" or "Withdrawn by" where it is no longer active. Archived posts are behind
-  "Archived", closed. What the person sends is a post by the person with the default expiry
+  newest first. Each post opens with a header like an email's: "From" its author (or "You"),
+  with the date, "To" its tags and "Subject" what it is about, the last two left out where
+  there are none. Then come the text, and the expiry with "Withdraw". Active posts come
+  first; expired and withdrawn ones follow under a small "Expired" heading, muted, and
+  say "Expired" or "Withdrawn by". Archived posts are behind "Archived", closed. What the person sends is a post by the person with the default expiry
   and no tags, and "Withdraw" takes any post back (`ITaskCommands.WithdrawPostAsync`). The
   column draws no post. A board never waits on the person: it has no waiting mark, count or
   notice.
