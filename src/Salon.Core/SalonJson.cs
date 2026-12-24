@@ -27,6 +27,25 @@ public static class SalonJson
         Converters = { new JsonStringEnumConverter() },
     };
 
+    private static readonly JsonSerializerOptions Grants = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        AllowDuplicateProperties = false,
+        RespectNullableAnnotations = true,
+        // A misspelt key would otherwise narrow or widen a grant without a word.
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    /// <summary>
+    /// Reads the rights a proposal adds to a named workflow, by step id, each written as a step writes <c>rights</c>.
+    /// Throws <see cref="JsonException"/> for any other shape, a null, a step id or a key given twice, and an unknown key.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<StepRight>> ParseAddedRights(string json) =>
+        JsonSerializer.Deserialize<Dictionary<string, IReadOnlyList<StepRight>>>(json, Grants) is { } read
+        && read.Values.All(rights => rights is not null && rights.All(right => right is not null))
+            ? read
+            : throw new JsonException("The rights hold a null.");
+
     /// <summary>
     /// Reads a workflow. A step that names a step of the library and gives no kind, role or title of its own takes the
     /// library's; one that gives them keeps them, since a task's own record holds them as they were when it started.

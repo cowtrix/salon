@@ -200,7 +200,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Core/Texts/desk-rights-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/WebFetcher.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/SearchThenFetchTests.cs`, `docs/salon/manual/server.md`
   - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.UI/**`, and SAL-PL-78d changes only what the tooltip of a `search` tag says in `ProposalView.razor`.
 
-- [ ] [[e]] **Rights given with a named workflow.** The Desk's `propose_task` takes a `rights`
+- [x] [[e]] {by SAL-TK-829} **Rights given with a named workflow.** The Desk's `propose_task` takes a `rights`
   object with a named workflow, from a step's id to rights written as an assembled step writes
   rights. `DeskRoom` adds the rights to a copy of the named workflow and checks the copy with
   `Rights.Refusals`, so a right that `salon.json` does not offer, a host off the offered list

@@ -192,6 +192,13 @@ public static class Rights
             + (offered.Count == 0 ? "It offers none." : $"It offers: {string.Join(", ", offered)}.");
     }
 
+    /// <summary>
+    /// The workflow with rights added after its steps' own, by step id, so that <see cref="Refusals(Step, SalonConfig)"/>
+    /// sees a right given twice. An id the workflow lacks adds nothing: the caller refuses it.
+    /// </summary>
+    public static Workflow Adding(Workflow workflow, IReadOnlyDictionary<string, IReadOnlyList<StepRight>> added) =>
+        workflow with { Steps = [.. workflow.Steps.Select(s => added.TryGetValue(s.Id, out var more) ? s with { Rights = [.. s.Rights ?? [], .. more] } : s)] };
+
     /// <summary>The granted rights a step holds: an author's. A verifier holds none, whatever its step says.</summary>
     public static IReadOnlyList<StepRight> HeldBy(Step step) => step.Kind == StepKind.Author ? step.Rights ?? [] : [];
 
