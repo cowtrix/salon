@@ -127,6 +127,75 @@ fewer of their files.
 
 The figures of `salon measure` are the baseline from here.
 
+## Brief rule
+
+What `salon measure` gave for tasks run on builds that hold the brief rule of `SAL-PL-61k`, against
+the baseline above. Taken for `SAL-PL-61m`.
+
+- **Date:** 2026-12-24, with build `e6b97f657dba` of salon.
+- **Sample:** 73 finished attempts, started from 2026-12-23 18:48 to 2026-12-24 17:54, local time
+  (UTC+11). One was compressed.
+- **Builds:** `122afc55afe5` (55 attempts), `f9f25635a902` (14) and `80255b9ccac3` (4).
+- **Exclusions:** no attempt of these builds was left out, and none has a gap in its log.
+- **Claude Code:** 2.1.356 (2 attempts), 2.1.357 (64) and 2.1.358 (7), as the logs record it.
+- **Models:** the implementer was `claude-sonnet-5-5` throughout.
+
+```
+salon measure --build 122afc55afe5 --build f9f25635a902 --build 80255b9ccac3
+salon measure --build 815c45510e10 --build b0d779b70678
+```
+
+The second command measures the two baseline builds after the fall. It now gives 60 attempts, where
+the baseline had 51, because `b0d779b70678` ran more tasks after the baseline was taken.
+
+| Figure | Whole baseline | Two builds after the fall | Brief rule |
+|---|---|---|---|
+| Attempts | 145 | 60 | 73 |
+| Compressed | 50 | 2 | 1 |
+| Characters read per attempt | 184,147 | 53,861 | 40,928 |
+| Whole-file share | 75.9% | 36.3% | 38.6% |
+| Reread after compression | 72.1% | 27.5% | none read |
+| Read files named in the brief | 33.8% | 46.7% | 63.7% |
+| Changed files named in the brief | 40.4% | 52.6% | 74.1% |
+
+By size band, the two builds after the fall and then the brief rule. A band with fewer than 20
+attempts is weak evidence.
+
+| Changed files | Attempts | Compressed | Characters per attempt | Whole-file share | Read files named | Changed files named |
+|---|---|---|---|---|---|---|
+| 1 to 2 | 6, then 9 | 0, then 0 | 26,492, then 27,321 | 28%, then 44.5% | 56.7%, then 58.8% | 75%, then 86.7% |
+| 3 to 5 | 20, then 22 | 0, then 0 | 39,147, then 25,702 | 54.5%, then 38.1% | 50.8%, then 70.5% | 73.1%, then 88.4% |
+| 6 or more | 33, then 40 | 2, then 1 | 68,582, then 54,189 | 31%, then 38.3% | 44.8%, then 62.2% | 47.6%, then 70.3% |
+
+### Which tasks had a brief written under the rule
+
+A build that holds the rule also runs briefs written before it. The tasks were sorted by when their
+plan's document was first committed, against 2026-12-23 18:48, when the first of them started. The
+coverage here is a separate count: the files the first attempt reported as changed, and whether
+each path stands in the task's description.
+
+| Where the brief came from | Attempts | Changed files named in the brief |
+|---|---|---|
+| A plan first committed after the rule: SAL-PL-68 to SAL-PL-76 | 55 | 78.6% (346 of 440) |
+| An older plan: SAL-PL-66 and SAL-PL-67 | 12 | 83.3% (55 of 66) |
+| No plan | 6 | 34.6% (9 of 26) |
+
+### What it shows
+
+- Briefs name more of the files than they did, in every size band.
+- **It does not show that the rule caused this.** The two plans written before the rule did as well
+  on the same builds. That group is small, and is two plans only.
+- Reading per attempt fell in the two larger bands and not in the smallest.
+- It says nothing on compression, which had almost ended before the rule, or on rereading.
+- The builds, the tasks and Claude Code changed as well as the briefs. These are associations.
+- Tasks with no plan have the poorest briefs, on 6 attempts only.
+
+### What it means for file overviews
+
+`SAL-PL-60` was planned when 48 of 93 attempts were compressed. An attempt now reads about 41,000
+characters, of which about 16,000 are whole-file reads. That is the most that overviews could save
+for one attempt, and less in practice, as an overview has a size of its own.
+
 ## Output
 
 The totals of the nine builds together. The parts for each build are left out.
