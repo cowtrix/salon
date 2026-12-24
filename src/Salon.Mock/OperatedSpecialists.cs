@@ -53,6 +53,11 @@ internal static class OperatedSpecialists
         {
             held.Active = true;
             held.Accepted = quiet;
+            held.Edits =
+            [
+                .. SpecialistListening.Set(quiet, held.Edits, new SpecialistListener { Name = "notes", Paths = ["docs/notes/**"], Origin = "any" },
+                    SpecialistListening.Person, MockWorld.Start),
+            ];
         });
 
         // Quiet when the person asks to archive, and at work by the time they confirm.
