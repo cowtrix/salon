@@ -1072,6 +1072,18 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .said-scroll { display: flex; flex-direction: column; }
 .conversation.docked .said-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .conversation .said { margin: 0; }
+.conversation .rows { display: flex; flex-direction: column; gap: 0.5rem; }
+.conversation .row { align-items: start; display: grid; gap: 0.5rem 0.8rem; grid-template-columns: minmax(0, 1fr); }
+.bar-panel:has(.actions-lane) { max-width: calc(100vw - 1rem); right: auto; width: calc(100% + 28.8rem + 1.4rem); }
+.bar-panel:has(.actions-lane) .conversation .row { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); }
+.conversation .message-cell { min-width: 0; }
+.conversation .actions-lane { align-self: start; display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; min-width: 0; padding: 0; }
+.conversation .actions-lane > li.holds-widget { background: none; outline: none; padding: 0; }
+.conversation .actions-lane .widget { margin-top: 0; }
+.conversation .row-belongs { color: var(--muted); font-size: 0.85rem; list-style: none; }
+.conversation .prompt { font-size: 0.8rem; margin-left: 0.4rem; }
+.conversation .action-lines { font-size: 0.8rem; list-style: none; margin: 0.2rem 0 0; padding: 0; }
+.conversation .action-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
 .conversation .jump { align-self: center; display: none; top: 0.4rem; font-size: 0.8rem; padding: 0.1rem 0.7rem; position: absolute; z-index: 2; }
 .conversation.scrolled-away .jump { display: block; }

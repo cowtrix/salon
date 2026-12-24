@@ -2,11 +2,21 @@
 
 const started = new WeakSet();
 
-export function start(section) {
+// Wide enough for the panel to draw a conversation in rows, with the actions beside their messages.
+const spreadQuery = '(min-width: 1100px)';
+
+export function start(section, view) {
     if (!section || started.has(section)) {
         return;
     }
     started.add(section);
+
+    if (view) {
+        const wide = window.matchMedia(spreadQuery);
+        const tell = () => view.invokeMethodAsync('SetSpread', wide.matches).catch(() => wide.removeEventListener('change', tell));
+        wide.addEventListener('change', tell);
+        tell();
+    }
 
     // Enter sends and Shift+Enter makes a new line, in the box marked for it; other boxes keep Enter as a new line.
     section.addEventListener('keydown', (e) => {

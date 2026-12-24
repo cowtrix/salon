@@ -510,7 +510,12 @@
    line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
-  first. An item answered or ended goes back to its place in time order. A proposal that waits
+  first. An item answered or ended goes back to its place in time order. In a window of at
+  least 1100 px, a conversation marked rowed is drawn instead as rows, newest first: each
+  message with its open actions beside it, in the actions lane of the panel. An action
+  answered or ended is one line under its message; one no message prompted heads its own row
+  with what it belongs to; drafts are placed the same way. The panel grows to the right while
+  an action is open, and the "Waiting on you" strip is not drawn. A proposal that waits
   or is held is the one answered item that keeps buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the

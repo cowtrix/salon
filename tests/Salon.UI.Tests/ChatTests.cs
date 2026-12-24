@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using Salon.Core;
 using Salon.Mock;
 using Salon.UI.Components;
@@ -294,7 +295,7 @@ public class ChatTests : PlaneContext
         int Starts() => Script.Of("start").Count() - 1;
 
         Assert.Equal((1, 1), (Imports(), Starts()));
-        Assert.All(Script.Of("start"), a => Assert.IsType<ElementReference>(Assert.Single(a)));
+        Assert.Equal(Starts(), Script.Of("start").Count(a => a is [ElementReference, DotNetObjectReference<ConversationView>]));
 
         await Select(cut, Agent);
 

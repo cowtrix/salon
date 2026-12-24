@@ -98,8 +98,16 @@ page.
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
 - In the panel the box is at the top.
-- Open items stand first, above the messages, newest first. The rest follow, newest first.
-  An item answered or ended goes back to its place in time order.
+- In a window under 1100 px, or a conversation that is not rowed: open items stand first, above
+  the messages, newest first. The rest follow, newest first. An item answered or ended goes back
+  to its place in time order. The strip "Waiting on you" is drawn.
+- In a window of at least 1100 px, a rowed conversation is drawn in rows, newest first, in the
+  one list. Each row is a message with its open actions beside it, in the actions lane of the
+  panel, to the right of the messages. An action answered or ended is one line under its
+  message, not in the lane. An action no message prompted heads its own row, with what it
+  belongs to as the heading; one with neither stands above the rows. Drafts are placed the same
+  way. The panel grows to the right to hold the lane, and only while an action is open. No strip
+  is drawn there.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
