@@ -490,7 +490,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .Select(x => x.Item)
             .Concat(asked)
             .Concat(agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk
-                ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow())
+                ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow(), state,
+                    task => _tasks.Tasks.FirstOrDefault(t => t.Repository == desk.Key && t.TaskId == task)?.Reference ?? task)
                 : [])
             .Concat(agent == "Desk" ? PassedToDesk(id) : [])
             .ToList();
