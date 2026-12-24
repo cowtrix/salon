@@ -115,6 +115,17 @@
                                                       Read="() => World.Evidence(Id, link.Message, link.Link)" />
                                     }
                                 }
+                                @if (message.ActOutcome is { } outcome)
+                                {
+                                    @if (outcome.Outcome == ActOutcomeKind.Confirmed)
+                                    {
+                                        <span class="tag act-outcome" @attributes="Tip.On(outcome.Line)">No action needed</span>
+                                    }
+                                    else if (outcome.Outcome == ActOutcomeKind.Unanswered)
+                                    {
+                                        <span class="tag act-outcome">No action offered</span>
+                                    }
+                                }
                                 @if (message.Report is { } report)
                                 {
                                     var (word, icon, css) = VerdictWords.Of(report.Verdict);

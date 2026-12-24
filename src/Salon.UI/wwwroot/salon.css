@@ -198,6 +198,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .quote-source, .evidence-source { margin-top: 0.3rem; }
 .quote-source .long-open, .evidence-source .long-open { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: left; white-space: normal; }
 .evidence { overflow-wrap: anywhere; }
+.conversation .tag.act-outcome { display: inline-block; margin-top: 0.3rem; }
 .evidence h3 { font-size: 0.95rem; margin: 0.8rem 0 0.3rem; }
 .evidence h4 { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; }
 .evidence-origin + .evidence-origin { border-top: 1px solid var(--line); margin-top: 1rem; }

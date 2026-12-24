@@ -13,7 +13,13 @@ public sealed record WorldMessage(string From, string Text, DateTimeOffset At, b
 
     /// <summary>The starts whose evidence the agent was given in the turn this reply ended. Null for any other message.</summary>
     public IReadOnlyList<MessageEvidence>? Evidence { get; init; }
+
+    /// <summary>How the warning ended that this reply was given. Null for any other message and where it is not settled.</summary>
+    public MessageActOutcome? ActOutcome { get; init; }
 }
+
+/// <summary>How a warning that a reply left no way to act ended. <see cref="Line"/> is the Desk's line where it <see cref="ActOutcomeKind.Confirmed"/>.</summary>
+public sealed record MessageActOutcome(ActOutcomeKind Outcome, string Line = "");
 
 /// <summary>
 /// One start a reply's turn was given the evidence of. <see cref="Message"/> and <see cref="Link"/> name the recorded

@@ -92,7 +92,9 @@ not by a turn that ends or fails: the checks run again on that merge end it or f
 anew. The owner is told the end of what a failing check printed.
 The server then tells the Desk, with what the owner said, and gives it a turn; the Desk
 has no tool that acts on a plan, and its `pass_up`, or its turn ending, passes it to the
-user. Each passing is recorded in the plan's log, and `salon plan show` says what is
+user. A turn that ends in words, with no way for the user to act, is warned of by salon
+and given one more turn in the same call before the matter goes to the user; the Desk may
+call `no_action_needed` with a line of why, in place of offering a way to act. Each passing is recorded in the plan's log, and `salon plan show` says what is
 with the Desk or waits on the user, with what each agent said. Nothing a task or a plan
 does waits on an agent's turn that was not waiting before.
 
