@@ -16,8 +16,12 @@ public sealed record ChecksBegun : PlanEvent
     /// <summary>The checks the run is to make, in order.</summary>
     public required IReadOnlyList<string> Checks { get; init; }
 
-    /// <summary>Those of <see cref="Checks"/> the run has passed; the first of the others is running, or waits its turn.</summary>
+    /// <summary>Those of <see cref="Checks"/> the run has passed; the first that has not ended is running, or waits its turn.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
+
+    /// <summary>The advisory checks of <see cref="Checks"/> that have ended, however they did: none is in <see cref="Passed"/>. Null where none has.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AdvisedCheck>? Advised { get; init; }
 
     /// <summary>What the checks are for; of a recheck, the failure it runs again.</summary>
     public required BranchFailure Why { get; init; }
@@ -53,7 +57,7 @@ public sealed record ChecksBegun : PlanEvent
     public bool AwaitsTurn { get; init; }
 
     /// <summary>The check the run is at.</summary>
-    public string? Running => Checks.FirstOrDefault(check => !Passed.Contains(check));
+    public string? Running => Checks.FirstOrDefault(check => !Passed.Contains(check) && Advised?.Any(ended => ended.Check == check) != true);
 }
 
 /// <summary>A run of checks ended with nothing to record: it was cut off, or its result had no place.</summary>

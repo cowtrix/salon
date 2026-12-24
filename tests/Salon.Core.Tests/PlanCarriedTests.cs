@@ -61,6 +61,48 @@ public class PlanCarriedTests
         Assert.Contains("gate b: checks at 333333333333. No check was run there. Carried: 'build' passed at 111111111111 (1 path changed since).", summary);
     }
 
+    private static AdvisedCheck Advised(AdvisedOutcome outcome) => new(outcome, new CheckTook("process", outcome == AdvisedOutcome.Passed ? 0 : 1, 100));
+
+    [Theory]
+    [InlineData(AdvisedOutcome.Failed, "failed")]
+    [InlineData(AdvisedOutcome.TimedOut, "timed out")]
+    public void The_summary_names_an_advisory_check_that_did_not_pass_though_nothing_was_carried(AdvisedOutcome outcome, string said)
+    {
+        var summary = Summary(new LandingChecked { Gate = "b", Commit = Commit, Passed = ["build"], Advised = [Advised(outcome)] });
+
+        Assert.Contains($"## Landings\n\n- 2026-11-30T12:00:00Z gate b: checks at 333333333333. The advisory check 'process' {said}, which did not hold the gate.\n", summary);
+        Assert.Contains($"## Friction\n\n- The advisory check 'process' {said} for the landing at gate b, which did not hold the gate.\n", summary);
+    }
+
+    [Fact]
+    public void The_summary_names_an_advisory_check_that_did_not_pass_on_asking_again()
+    {
+        var summary = Summary(new BranchRechecked { Of = BranchFailure.ForLanding, Commit = Commit, Gate = "b", Checks = ["process", "test"], Passed = ["test"], Advised = [Advised(AdvisedOutcome.Failed)] });
+
+        Assert.Contains("- 2026-11-30T12:00:00Z gate b: checks run again at 333333333333. The advisory check 'process' failed, which did not hold the gate.\n", summary);
+        Assert.Contains("- The check 'test' was run again on asking, and passed. The advisory check 'process' failed, which did not hold the gate.\n", summary);
+    }
+
+    [Fact]
+    public void A_landing_where_an_advisory_check_ran_is_not_one_where_no_check_ran()
+    {
+        LandingChecked ran = new() { Gate = "b", Commit = Commit, Carried = [Build], Advised = [Advised(AdvisedOutcome.Passed)] };
+
+        Assert.DoesNotContain("No check was run there", Summary(ran));
+        Assert.False(Landing(ran).Carried!.NoneRan);
+    }
+
+    [Fact]
+    public void A_landing_logged_without_advisory_checks_reads_and_is_written_as_it_was()
+    {
+        const string line = """{"type":"landingChecked","gate":"b","commit":"3333333333334444","passed":["build"],"seq":1,"at":"2026-11-30T12:00:00+00:00"}""";
+
+        var read = Assert.IsType<LandingChecked>(JsonSerializer.Deserialize<PlanEvent>(line, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+
+        Assert.Null(read.Advised);
+        Assert.DoesNotContain("advised", JsonSerializer.Serialize(read, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
     [Fact]
     public void The_summary_names_what_was_carried_after_a_taking_in()
     {
