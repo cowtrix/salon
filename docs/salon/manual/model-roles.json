@@ -4,8 +4,8 @@
     "claude-code": {
       "models": {
         "haiku": { "id": "claude-haiku-5-5", "weight": 0.05 },
-        "sonnet": { "id": "claude-sonnet-5-5", "weight": 1 },
-        "opus": { "id": "claude-opus-5-5", "weight": 2, "effort": "high" },
+        "sonnet": { "id": "claude-sonnet-5-6", "weight": 1 },
+        "opus": { "id": "claude-opus-5-6", "weight": 2, "effort": "high" },
         "fable": { "id": "claude-fable-5-2", "weight": 4 }
       }
     },
