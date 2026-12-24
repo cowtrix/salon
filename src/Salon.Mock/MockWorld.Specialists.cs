@@ -120,7 +120,7 @@ public sealed partial class MockWorld
             return new CommandOutcome(false, $"The last turn of {specialist} did not fail, so there is nothing to retry.");
         }
 
-        _specialists[node] = picture with { Problem = null, TurnFailed = false, Turning = true };
+        Redraw(repository, picture with { Problem = null, TurnFailed = false, Turning = true });
         return new CommandOutcome(true, $"{specialist} takes its turn again.");
     });
 
@@ -271,7 +271,7 @@ public sealed partial class MockWorld
     {
         if (_specialists.TryGetValue(held.Node, out var picture))
         {
-            _specialists[held.Node] = picture with
+            Redraw(repository, picture with
             {
                 Phase = held.Phase,
                 Why = held.Phase switch
@@ -282,7 +282,23 @@ public sealed partial class MockWorld
                     SpecialistPhase.NotHolding => held.Standing.CannotRun()!,
                     _ => "",
                 },
-            };
+            });
+        }
+    }
+
+    /// <summary>Puts the picture, and the node made from it, in place of those there were.</summary>
+    private void Redraw(string repository, SpecialistPicture picture)
+    {
+        var node = WorldView.SpecialistNode(repository, picture);
+        _specialists[node.Id] = picture;
+        _extras[_extras.FindIndex(n => n.Id == node.Id)] = node with { ChangedAt = Now };
+        if (node.MayBeTalkedTo)
+        {
+            _talkable.Add(node.Id);
+        }
+        else
+        {
+            _talkable.Remove(node.Id);
         }
     }
 }

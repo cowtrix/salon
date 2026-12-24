@@ -486,8 +486,23 @@ public static class Scenes
             [
                 new("facts", "The invoice export writes a row count every thousand rows.", MockWorld.Start - TimeSpan.FromDays(3)),
                 new("rules", "Ask the Desk before changing the export's file format.", MockWorld.Start - TimeSpan.FromDays(1)),
+                new("facts",
+                    "The yearly archive is written month by month, and each month is a part of its own.\n\n" +
+                    "A part is either whole or written again, so resuming the archive needs the record to name the last month that was " +
+                    "finished, not the last row. A row count alone would leave half a month in the file.",
+                    MockWorld.Start - TimeSpan.FromHours(5)),
             ],
-            Reasons = ["The task Resumable export is at its gate.", "The plan DEM-PL-1 has a step ready: src/Exports/**"],
+            Reasons =
+            [
+                "The task Resumable export is at its gate.",
+                "The plan DEM-PL-1 has a step ready: src/Exports/**",
+                "A commit changed src/Exports/Invoices.cs.",
+                "A commit changed src/Exports/Statements.cs.",
+                "The task Retry with a limit failed its check.",
+                "The Desk sent it a message about the yearly archive.",
+                "A commit changed src/Exports/Archive.cs.",
+                "The plan DEM-PL-1 has a step ready: docs/exports.md",
+            ],
             LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
             Spend = new(180_000, 500_000, 420_000, 2_000_000),
             Questions = [new("exports-format", "Export file format", "The yearly archive may need a second file format. Should the Desk ask you?")],
@@ -500,8 +515,8 @@ public static class Scenes
             Notes = [new("facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(6))],
             Spend = new(12_000, 300_000, 420_000, 2_000_000),
         };
-        var exportsNode = world.AddSpecialist("demo", exports);
-        var reportsNode = world.AddSpecialist("demo", reports);
+        var exportsNode = AddOperated(world, exports, held => held.Running = new SpecialistWork(false, [$"{resumable.TaskId} {Named[Want(2)].Name}"]));
+        var reportsNode = AddOperated(world, reports);
         world.Say(exportsNode, "you", "How far is the yearly archive?", mine: true);
         world.Say(exportsNode, "Exports", "Invoices resume. I am waiting for the Desk to answer about the file format.");
         world.Say(reportsNode, "Reports", "Nothing is left for me. I will wake when a plan holds me.");
@@ -842,7 +857,7 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.AddDesk("demo", "Idle.");
-        var node = world.AddSpecialist("demo", new SpecialistPicture("Exports", SpecialistPhase.Active)
+        var node = AddOperated(world, new SpecialistPicture("Exports", SpecialistPhase.Active)
         {
             Goal = "Exports finish, and one that breaks is taken up where it stopped.",
             Progress = "Resuming works for invoices. Statements and the yearly archive are left.",
@@ -879,7 +894,7 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.AddDesk("demo", "Idle.");
-        world.AddSpecialist("demo", new SpecialistPicture("Migration", SpecialistPhase.Active)
+        AddOperated(world, new SpecialistPicture("Migration", SpecialistPhase.Active)
         {
             Goal = "The old importer's data is moved to the new tables.",
             Progress = "Nothing is moved yet.",
@@ -887,7 +902,7 @@ public static class Scenes
             TurnFailed = true,
             Spend = new(0, 300_000, 420_000, 2_000_000),
         });
-        world.AddSpecialist("demo", new SpecialistPicture("Reports", SpecialistPhase.Active)
+        AddOperated(world, new SpecialistPicture("Reports", SpecialistPhase.Active)
         {
             Goal = "Reports carry a totals row.",
             Progress = "Done: the totals row.",
@@ -904,25 +919,48 @@ public static class Scenes
         world.AddRepository("demo");
         world.AddDesk("demo", "Idle.");
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
-        world.AddSpecialist("demo", new SpecialistPicture("Dormant", SpecialistPhase.Inactive)
+        AddOperated(world, new SpecialistPicture("Dormant", SpecialistPhase.Inactive)
         {
             Why = "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
             Goal = "Invoices are archived each month.",
-        });
-        world.AddSpecialist("demo", new SpecialistPicture("Resting", SpecialistPhase.Paused)
+        }, held => (held.Active, held.Accepted) = (false, null));
+        AddOperated(world, new SpecialistPicture("Resting", SpecialistPhase.Paused)
         {
             Why = "Paused. It takes no new turn and dispatches nothing. Its tasks stop at their next safe point.",
             Goal = "Statements are checked against the ledger.",
             Spend = new(40_000, 300_000, 420_000, 2_000_000),
-        });
-        world.AddSpecialist("demo", new SpecialistPicture("Retired", SpecialistPhase.Archived)
+        }, held => held.Paused = true);
+        AddOperated(world, new SpecialistPicture("Retired", SpecialistPhase.Archived)
         {
             Why = "Archived on this machine. It takes no turn and dispatches nothing.",
             Goal = "The old importer is removed.",
-        });
+        }, held => held.Archived = true);
         AddUnrunnable(world, "Broken", "The cap of 3000000 is above the repository's limit of 2000000.");
         // Sound again after it was broken, so what was accepted is gone and waits to be confirmed.
         AddUnrunnable(world, "Returned");
+    }
+
+    /// <summary>A Specialist with the record its acts are read from: accepted here as committed, unless <paramref name="set"/> says otherwise.</summary>
+    private static string AddOperated(MockWorld world, SpecialistPicture picture, Action<MockOperated>? set = null)
+    {
+        var committed = new Specialist(
+            $"{SpecialistDefinition.Folder}/{picture.Name}.json",
+            new SpecialistDefinition
+            {
+                Name = picture.Name,
+                Parent = SpecialistDefinition.DeskParent,
+                Goal = picture.Goal,
+                Progress = picture.Progress.Length > 0 ? picture.Progress : "Nothing is done yet.",
+                Territory = "docs",
+                Workflows = ["light"],
+                Cap = picture.Spend?.Cap ?? 300_000,
+            },
+            ["docs/**"]);
+        var node = world.AddSpecialist("demo", picture);
+        var held = new MockOperated(node, picture.Name, committed) { Active = true, Accepted = committed };
+        set?.Invoke(held);
+        world.Operate("demo", held);
+        return node;
     }
 
     /// <summary>An active Specialist that cannot run, with the person's moves on it.</summary>

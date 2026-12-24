@@ -172,9 +172,23 @@ page.
     count and states, and the counts that are not zero.
   - A plan listed as waiting is not listed again in Plans.
   - The repository's last commits, in Commits, are newest first, as a vertical history.
-- A Specialist's column shows its state, goal, plans, progress, notes, delegated tasks,
-  reasons, spend and how many questions wait. The person's moves on the Specialist are
-  there too.
+- A Specialist's column shows, under the title, its toolbar and then what needs the person:
+  what the last act said, the model, why it cannot run, a failed turn, listeners that cannot
+  be read, its difference and how many questions wait. Then four tabs: Status, Work, Notes and
+  Listeners.
+  - Every tab but Status carries its count, and a tab with none is left out. Listeners is also
+    left out where the listeners cannot be read. Status is always drawn and is the default.
+  - The chosen tab is kept for each Specialist.
+  - Status holds its goal, progress, last turn, whether it takes a turn, what runs, why it
+    will take a turn, with five reasons in place and the rest behind a control that says how
+    many more there are, and what it spent of its cap with the repository's line under it.
+  - Work holds the plans that hold it and the tasks it delegated, under one count.
+  - Notes holds its local notes, and Listeners its listeners.
+  - A goal, progress or note longer than a few lines shows its first line and opens whole.
+- A Specialist's difference stands open wherever it has one and is not archived: the rows
+  that differ, the rows that are the same behind a count, and what was withdrawn already. A
+  declined one stays, marked "Declined". It is replaced only when the column is opened again
+  or after an act, so that what is read is what the buttons send.
 - A plan's move is answered in parts, below the toolbar, on the plan and on the step it was
   made from: a verdict, facts, warnings and folded details. Warnings and what to do next are
   never folded.
@@ -226,10 +240,19 @@ A report of a step's attempt is drawn in this order:
   has drafted: its send button is in the draft's item in the bar, and the toolbar's own
   button for the act stays.
 - A Desk and a repository have one that offers Message, Pause, Resume and Abort.
-- The main act is first. The act that ends the thing is last and apart. Revert is behind a
-  menu, and so are a plan's Pause owner and Abort owner.
+- A Specialist has one too: Activate, or Confirm and Decline while its difference waits;
+  Retry; Resume; Message; Confirm, once the difference is declined; Pause; Abort; Rescan;
+  Archive. An act its state has no use for is left out. Resume that the repository's pause
+  withholds is said, after Message, and Archive is disabled while work runs.
+- A Specialist's difference is decided in the toolbar and not beside the change, unlike a
+  plan's: a plan may hold several things to decide, and a Specialist has at most one
+  difference, so a button there cannot mean another.
+- The main act is first. The act that ends the thing is last and apart: Decline for a task or
+  a plan, and Archive for a Specialist, whose Decline refuses one difference and acts at
+  once. Revert is behind a menu, and so are a plan's Pause owner and Abort owner.
 - Opening a task at full width is an icon in the column's toolbar.
-- A note's field appears after its act is pressed. Approve carries none. Decline asks again.
+- A note's field appears after its act is pressed. Approve carries none. The Decline of a
+  task or a plan asks again, as do Abort and a Specialist's Archive.
 - What each state offers is in `src/Salon.UI/Acts.cs`, apart from the drawing.
 - A plan change is decided beside the change: Approve, then Decline.
 - A plan's choice is not answered from the toolbar. Approve is off while a choice of the

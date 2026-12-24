@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Salon.Cli;
 using Salon.Core;
@@ -457,18 +458,58 @@ public sealed class LauncherTests : IDisposable
         Assert.Contains($"salon {Version} is named as the version in use and is not in", output);
     }
 
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
     [Fact]
-    public void A_version_that_cannot_be_started_is_reported_in_one_line()
+    public async Task A_version_that_cannot_be_started_is_reported_in_one_line()
     {
         var folder = Path.Combine(_home, "versions", Version);
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, Commands.ExecutableName), "not a program");
         File.WriteAllText(Path.Combine(folder, "complete"), "");
         File.WriteAllText(Path.Combine(_home, "current"), Version + "\n");
+        var info = new ProcessStartInfo(Path.Combine(Commands.BuildOutput("src", "Salon.Launcher"), Launcher))
+        {
+            WorkingDirectory = _home,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        info.ArgumentList.Add("version");
+        info.Environment["SALON_HOME"] = _home;
 
-        var (exitCode, output) = Launch("0", "version");
+        // The launcher inherits this process's error mode, and a shell may have turned Windows' error boxes off.
+        var mode = OperatingSystem.IsWindows() ? SetErrorMode(0) : 0;
+        Process started;
+        try
+        {
+            started = Process.Start(info)!;
+        }
+        finally
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                SetErrorMode(mode);
+            }
+        }
 
-        Assert.Equal(4, exitCode);
+        using var launcher = started;
+        var error = launcher.StandardError.ReadToEndAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            await launcher.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Ending the launcher closes its box.
+            launcher.Kill(entireProcessTree: true);
+            await launcher.WaitForExitAsync();
+            Assert.Fail("The launcher was still running after 30 seconds: Windows has an error box open for it.");
+        }
+
+        var output = await error;
+        Assert.Equal(4, launcher.ExitCode);
         Assert.StartsWith($"salon {Version} could not be started from ", output);
         Assert.DoesNotContain("   at ", output);
     }

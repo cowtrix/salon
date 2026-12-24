@@ -54,7 +54,11 @@
     <span class="archived" @attributes='Tip.On("Hidden; /find still finds it")'><b>Archived</b></span>
 }
 
-@if (Plan is { } shownPlan && Moves is { } moves && MoveState is { } moveState)
+@if (Specialist is { } specialist)
+{
+    <SpecialistToolbar Row="specialist" OnMessage="OnMessage" />
+}
+else if (Plan is { } shownPlan && Moves is { } moves && MoveState is { } moveState)
 {
     @PlanRow(shownPlan, moves, moveState)
 }
@@ -242,6 +246,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 
     [Parameter]
     public PauseSubject? Subject { get; set; }
+
+    /// <summary>A Specialist: its row is drawn in place of this one's, from what this holds.</summary>
+    [Parameter]
+    public SpecialistToolbar.Held? Specialist { get; set; }
 
     private static readonly int[] Raises = [10, 25, 50];
 
@@ -624,7 +632,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used, where that is known.</summary>
     private static long Offered(TaskView task) => Math.Max(task.Budget, (task.WeightedTokens ?? 0) - task.Budget + 1);
 
-    private static string? Css(Act act) => act.Kind == ActKind.Message
+    internal static string? Css(Act act) => act.Kind == ActKind.Message
         ? act.Main ? "message primary" : "message"
         : act.Main ? "primary" : act.Ends ? "danger ends" : null;
 

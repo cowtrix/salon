@@ -1,0 +1,270 @@
+@namespace Salon.UI.World
+@inject OptionalParts Parts
+@inject ITaskFeed Feed
+
+@* A Specialist's column: its acts, then what needs the person, then what it holds in tabs. No conversation is held here: that is the command bar's. *@
+<Toolbar Specialist="Row()" OnMessage="OnMessage" />
+
+@if (_told is { } told)
+{
+    <div class="banner @(told.Done ? "passed" : "failed")" role="@(told.Done ? "status" : "alert")">@told.Message</div>
+}
+
+@ChildContent
+
+@if (_problem is { } problem)
+{
+    <div class="banner failed" role="alert">@problem</div>
+}
+
+@if (Picture.Why.Length > 0)
+{
+    <div class="banner specialist-why @(Picture.Phase == SpecialistPhase.NotHolding ? "failed" : "awaiting")" role="status">@Picture.Why</div>
+}
+
+@* Where it cannot run, the banner above says why. *@
+@if (_state?.Standing is { Problems.Count: > 0 } broken && broken.CannotRun() is null)
+{
+    <ul class="specialist-problems">
+        @foreach (var why in broken.Problems)
+        {
+            <li>@why</li>
+        }
+    </ul>
+}
+
+@if (Picture.NotesProblem is { } notesProblem)
+{
+    <div class="banner failed" role="alert">@notesProblem</div>
+}
+
+@if (Picture.Problem is { } failure && !_given)
+{
+    <div class="banner failed specialist-failure" role="alert">@failure@(Picture.Held is { } held ? $" {held}" : "")</div>
+}
+
+@if (_heard.Problem is { } unheard && unheard != _problem)
+{
+    <div class="banner failed" role="alert">@unheard</div>
+}
+
+@if (_drawn is { Difference: { } difference } drawn && _state?.Standing.Archived != true)
+{
+    var rows = SpecialistComparison.Of(difference);
+    var same = rows.Where(row => !row.Waits).ToList();
+    <section class="specialist-difference" aria-label="@(drawn.Active ? "Local grant" : "Definition")">
+        <h3>@(drawn.Active ? "Local grant" : "Definition")</h3>
+        @if (drawn.Declined)
+        {
+            <p class="muted grant-declined">Declined</p>
+        }
+
+        @Compared(rows.Where(row => row.Waits), drawn.Active)
+        @if (same.Count > 0)
+        {
+            <details class="grant-same">
+                <summary>@same.Count the same</summary>
+                @Compared(same, drawn.Active)
+            </details>
+        }
+
+        @if (drawn is { Active: true, Withdrawn.Count: > 0 })
+        {
+            <h4 @attributes='Tip.On("A permission withdrawn and committed again waits for you.")'>Withdrawn already</h4>
+            <ul class="grant-withdrawn">
+                @foreach (var row in drawn.Withdrawn)
+                {
+                    <li @key="row.Field">@row.Field: @row.Accepted, now @row.Committed</li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@if (Picture.Waiting > 0)
+{
+    <div class="banner awaiting specialist-waiting" role="status">@(Picture.Waiting == 1 ? "1 question waits" : $"{Picture.Waiting} questions wait") on you in the chat.</div>
+}
+
+@{
+    var tabs = new List<TabStrip.Tab> { new("status", builder => builder.AddContent(0, "Status")) };
+    if (Picture.Plans.Count + Picture.Tasks.Count is > 0 and var work)
+    {
+        tabs.Add(WorldColumn.CountedTab("work", "Work", work));
+    }
+
+    if (Picture is { NotesProblem: null, Notes.Count: > 0 })
+    {
+        tabs.Add(WorldColumn.CountedTab("notes", "Notes", Picture.Notes.Count));
+    }
+
+    if (_heard.Count is { } listeners)
+    {
+        tabs.Add(WorldColumn.CountedTab("listeners", "Listeners", listeners));
+    }
+
+    // A chosen tab that is not there, or not there yet, shows Status and stays chosen.
+    var chosen = tabs.Any(t => t.Id == Tab) ? Tab : "status";
+}
+
+<TabStrip Class="small" Label="Views of the Specialist" Prefix="specialist" Tabs="tabs" Selected="@chosen" SelectedChanged="TabChanged" />
+
+<div class="tab-panel" role="tabpanel" id="specialist-panel" aria-labelledby="@($"specialist-tab-{chosen}")" tabindex="0">
+    @if (chosen != "listeners")
+    {
+        <SpecialistPanel Picture="Picture" Session="Session" Tab="@chosen" Running="@(_state is { Standing.Archived: false } running ? running.Running : null)" />
+    }
+
+    @* Drawn under every tab: it reads the listeners, whose count the tab bears, and keeps what was typed in its forms. *@
+    @if (Parts.Specialists is not null)
+    {
+        <SpecialistListeners Repository="@Repository" Name="@Picture.Name" Shown="@(chosen == "listeners")" Cannot="@_state?.Standing.CannotRun()"
+                             Moved="_moves" OnRead="read => _heard = read" OnMoved="() => ReadAsync()" />
+    }
+</div>
+
+@code {
+    private SpecialistControlState? _state;
+    private string? _problem;
+    private CommandOutcome? _told;
+
+    // The standing whose difference is drawn: replaced when the column is opened and after an act, never by the feed,
+    // so that what is read and what the buttons send stay the same.
+    private SpecialistStanding? _drawn;
+    private bool _redraw;
+    private int _reads;
+    private int _moves;
+
+    // How many listeners there are, or why they cannot be read; neither until they have been.
+    private (int? Count, string? Problem) _heard;
+    private (SpecialistPhase, bool, bool, string?, long, DateTimeOffset?, string)? _seen;
+
+    // The turn was given again: the failure shown is the one before it, until the picture is of a later one or of a turn
+    // begun or done. A failure that comes again for the same reason has a later ProblemAt.
+    private bool _given;
+    private (long ProblemAt, bool Turning, bool Failed) _givenFrom;
+
+    [Parameter, EditorRequired]
+    public SpecialistPicture Picture { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    /// <summary>The label of the act that speaks to it; null where it may not be spoken to.</summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public EventCallback OnMessage { get; set; }
+
+    /// <summary>The tab the person chose, which what holds the column keeps.</summary>
+    [Parameter]
+    public string Tab { get; set; } = "status";
+
+    [Parameter]
+    public EventCallback<string> TabChanged { get; set; }
+
+    /// <summary>The model's line, drawn under the acts and what the last one said.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private (long, bool, bool) Failure => (Picture.ProblemAt, Picture.Turning, Picture.Problem is not null);
+
+    private bool Spent => Picture.Spend is { } spend && (spend.Spent >= spend.Cap || spend.RepositorySpent >= spend.RepositoryLimit);
+
+    private SpecialistToolbar.Held Row() => new(Repository, Picture.Name, new SpecialistActState
+    {
+        Control = Parts.Specialists is null ? null : _state,
+        Message = Message,
+        TurnFailed = Picture is { TurnFailed: true, Held: null } && !_given && !Spent,
+        Pause = Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is { } found
+            ? PauseHolds.Of(PauseSubject.Specialist(Picture.Name), found.Paused.Contains)
+            : null,
+    }, _drawn?.Difference, RunAsync);
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_given && Failure != _givenFrom)
+        {
+            (_given, _told) = (false, null);
+        }
+
+        var now = (Picture.Phase, Picture.Turning, Picture.TurnFailed, Picture.Problem, Picture.ProblemAt, Picture.LastTurn, string.Join('\n', Picture.Tasks));
+        if (_seen == now)
+        {
+            return Task.CompletedTask;
+        }
+
+        _seen = now;
+        return ReadAsync();
+    }
+
+    private async Task ReadAsync(bool redraw = false)
+    {
+        if (Parts.Specialists is not { } commands)
+        {
+            return;
+        }
+
+        _redraw |= redraw;
+        var read = ++_reads;
+        var found = await commands.LookAsync(Repository, Picture.Name);
+        // A read begun later has newer state.
+        if (read != _reads)
+        {
+            return;
+        }
+
+        (_state, _problem) = found;
+        if (_redraw || _drawn is null)
+        {
+            _drawn = _state?.Standing is { Difference: not null } standing ? standing : null;
+            _redraw = false;
+        }
+    }
+
+    private async Task<CommandOutcome?> RunAsync(ActKind kind, Func<Task<CommandOutcome>> move)
+    {
+        var from = Failure;
+        _told = null;
+        StateHasChanged();
+        var outcome = await move();
+        // A refused Archive is said in its dialog, which stays open.
+        if (kind != ActKind.Archive || outcome.Done)
+        {
+            _told = outcome;
+        }
+
+        if (kind == ActKind.Retry)
+        {
+            (_given, _givenFrom) = (outcome.Done, from);
+        }
+
+        _moves++;
+        await ReadAsync(redraw: true);
+        StateHasChanged();
+        return outcome;
+    }
+
+    private RenderFragment Compared(IEnumerable<GrantRow> rows, bool active) => __builder =>
+    {
+        <table class="grant-comparison">
+            <thead>
+                <tr><th scope="col">Field</th><th scope="col">Accepted here</th><th scope="col">Committed now</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr @key="row.Field" class="@(row.Waits && active ? "waits" : "")">
+                        <th scope="row">@row.Field</th>
+                        <td>@row.Accepted</td>
+                        <td>@row.Committed@(row.Waits && active ? " (waits for you)" : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    };
+}
