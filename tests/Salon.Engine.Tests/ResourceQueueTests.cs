@@ -629,7 +629,7 @@ public class ResourceQueueTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ahead);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => last);
-        Assert.Equal([new QueuePlace(2, 2), new QueuePlace(1, 1)], told);
+        Assert.Equal([new QueuePlace(2, 2) { Lacks = Lack.BudgetMemory }, new QueuePlace(1, 1) { Lacks = Lack.BudgetMemory }], told);
     }
 
     [Fact]
