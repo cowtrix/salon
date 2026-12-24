@@ -5,7 +5,7 @@
 @if (Parts.Specialists is not null)
 {
     <section class="specialist-operations" aria-label="@($"{Name}, listeners")">
-        @if (_problem is { } problem)
+        @if (_problem is { } problem && problem != Unread)
         {
             <div class="banner failed" role="alert">@problem</div>
         }
@@ -128,6 +128,10 @@
     /// <summary>Why it cannot run, which the column has said already.</summary>
     [Parameter]
     public string? Cannot { get; set; }
+
+    /// <summary>Why the Specialist could not be read, which the column has said already.</summary>
+    [Parameter]
+    public string? Unread { get; set; }
 
     /// <summary>How many moves the column has made: the listeners are read again after each.</summary>
     [Parameter]

@@ -85,7 +85,7 @@
 
 @if (Parts.Specialists is not null)
 {
-    <SpecialistListeners Repository="@Repository" Name="@Picture.Name" Cannot="@_state?.Standing.CannotRun()" Moved="_moves" OnMoved="() => ReadAsync()" />
+    <SpecialistListeners Repository="@Repository" Name="@Picture.Name" Cannot="@_state?.Standing.CannotRun()" Unread="@_problem" Moved="_moves" OnMoved="() => ReadAsync()" />
 }
 
 @code {

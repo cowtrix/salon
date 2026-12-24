@@ -137,6 +137,77 @@ public sealed class SpecialistToolbarTests : PlaneContext
         Assert.Contains("300,000 tokens", column.Find(".specialist-difference").TextContent);
     }
 
+    [Theory]
+    [InlineData("phase")]
+    [InlineData("turn")]
+    [InlineData("tasks")]
+    [InlineData("failure")]
+    public async Task The_acts_follow_a_specialist_that_changed_outside_the_column_when_the_feed_says_so(string said)
+    {
+        var column = Column("quiet");
+        var before = Picture("quiet");
+        Assert.Contains("Pause", Buttons(column));
+
+        await World.PauseAsync("demo", "quiet");
+        column.Render(p => p.Add(x => x.Picture, said switch
+        {
+            "phase" => before with { Phase = SpecialistPhase.Paused },
+            "turn" => before with { Turning = true },
+            "tasks" => before with { Tasks = [new("DEM-TK-9", "Another export")] },
+            _ => before with { Problem = "The turn was not given.", ProblemAt = 1 },
+        }));
+
+        column.WaitForAssertion(() => Assert.Contains("Resume", Buttons(column)));
+        Assert.DoesNotContain("Pause", Buttons(column));
+    }
+
+    [Fact]
+    public async Task A_paused_specialist_of_a_paused_repository_has_Resume_withheld_and_names_the_repository()
+    {
+        await World.PauseAsync("demo", "quiet");
+        await ((IPauseCommands)World).PauseAsync("demo", PauseNode.Repository);
+
+        var column = Column("quiet");
+
+        var withheld = column.Find(".toolbar .withheld");
+        Assert.Equal("Resume", withheld.TextContent);
+        Assert.Contains("held by the repository", withheld.OuterHtml);
+        Assert.DoesNotContain("Resume", Buttons(column));
+    }
+
+    [Theory]
+    [InlineData(300_000, 420_000)]
+    [InlineData(0, 2_000_000)]
+    public void No_Retry_is_offered_where_a_spending_limit_would_stop_the_turn(long spent, long repositorySpent)
+    {
+        var failed = Picture("quiet") with { TurnFailed = true, Problem = "The turn was not given.", Spend = new(0, 300_000, 420_000, 2_000_000) };
+        var column = Render<SpecialistColumn>(p => p.Add(x => x.Picture, failed).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+        Assert.Contains("Retry", Buttons(column));
+
+        column.Render(p => p.Add(x => x.Picture, failed with { Spend = new(spent, 300_000, repositorySpent, 2_000_000) }));
+
+        Assert.DoesNotContain("Retry", Buttons(column));
+    }
+
+    [Fact]
+    public void A_specialist_that_cannot_be_read_is_told_so_once()
+    {
+        var column = Render<SpecialistColumn>(p => p.Add(x => x.Picture, new SpecialistPicture("Unlisted", SpecialistPhase.Active))
+            .Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+
+        Assert.Equal("No Specialist 'Unlisted' is listed.", Assert.Single(column.FindAll(".banner.failed")).TextContent);
+    }
+
+    [Fact]
+    public void A_problem_with_the_listeners_alone_is_still_said()
+    {
+        _commands.ListenersProblem = "The listeners cannot be read.";
+
+        var column = Column("quiet");
+
+        Assert.Equal("The listeners cannot be read.", Assert.Single(column.FindAll(".banner.failed")).TextContent);
+    }
+
     [Fact]
     public void Declining_a_difference_acts_at_once_and_leaves_it_drawn_as_declined_and_open_to_confirm()
     {
@@ -243,7 +314,10 @@ public sealed class SpecialistToolbarTests : PlaneContext
 
         public Task<(SpecialistControlState? State, string? Problem)> LookAsync(string repository, string specialist) => inner.LookAsync(repository, specialist);
 
-        public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => inner.ListenersAsync(repository, specialist);
+        public string? ListenersProblem { get; set; }
+
+        public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) =>
+            ListenersProblem is { } problem ? Task.FromResult<(ListenerView?, string?)>((null, problem)) : inner.ListenersAsync(repository, specialist);
 
         public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => inner.ActivateAsync(repository, specialist, Keep(shown));
 
