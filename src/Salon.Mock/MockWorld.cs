@@ -352,12 +352,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             {
                 // As the owner's conversation holds them: the choices of the plan, ended where they can no longer be answered.
                 var plan = owned.Plan;
-                var asked = plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice =>
+                ConversationItem Asked(PlanChoiceView choice, string belongs, DateTimeOffset? gateAt = null)
                 {
-                    var widget = QuestionWidgets.Of(choice, plan.Address);
-                    return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget);
-                });
-                conversation = new Conversation([.. conversation.Items, .. asked]);
+                    var widget = QuestionWidgets.Of(choice, plan.Address, gateAt);
+                    return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget) { Belongs = belongs };
+                }
+
+                conversation = new Conversation(
+                [
+                    .. conversation.Items,
+                    .. plan.Choices.Select(choice => Asked(choice, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                    .. (plan.Landing?.Choices ?? []).Select(choice => Asked(choice, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
+                    .. plan.EndedChoices.Select(choice => Asked(choice, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                ]);
             }
 
             // As the Desk's conversation holds the escalations that wait on the person.
@@ -383,6 +390,11 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = conversation with { Rowed = true };
             }
 
+            if (conversation is not null && _inline.Contains(id))
+            {
+                conversation = conversation with { Inline = true };
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
@@ -391,6 +403,21 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
     /// <summary>Marks the conversation as one whose items and drafts all carry a row or a belonging, for a scene that keeps to that.</summary>
     internal void Rowed(string conversationId) => _rowed.Add(conversationId);
+
+    private readonly HashSet<string> _inline = new(StringComparer.Ordinal);
+
+    /// <summary>Sets whether the conversation's actions are drawn inside their messages.</summary>
+    internal void Inline(string conversationId, bool set = true)
+    {
+        if (set)
+        {
+            _inline.Add(conversationId);
+        }
+        else
+        {
+            _inline.Remove(conversationId);
+        }
+    }
 
     private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
@@ -530,6 +557,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         if (at < 0)
         {
             return new CommandOutcome(false, "There is nothing here with that id.");
+        }
+
+        // A proposal approved to wait is not open, and its two buttons are still answered.
+        if (items[at].Widget is ProposalWidget { State: ProposalState.Waiting or ProposalState.Held } queued && option is Widgets.StartNow or Widgets.DropWait)
+        {
+            items[at] = items[at] with { Widget = queued with { State = option == Widgets.StartNow ? ProposalState.Approved : ProposalState.Dropped } };
+            return new CommandOutcome(true, "");
         }
 
         if (items[at].Widget is not { Open: true } widget)
@@ -903,7 +937,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             Spent = budget is { } given ? new PlanSpent(0, given.Owner, given.Budget) : null,
             Steps = steps,
             Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate
-                ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done) }
+                ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done), QuotedAt = Start }
                 : null,
             TasksUnderWay = finished ? 0 : steps.Count(s => s.State == PlanStepState.Running),
         }));
@@ -1255,8 +1289,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         Raise(conversationId, new OtherWidget(tool, from, Now, arguments), row, belongs);
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
-    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null) =>
-        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
+    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null,
+        Workflow? assembled = null, string why = "") =>
+        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", assembled?.Id ?? "reviewed", 0, Salon.Core.Desk.Alongside, why, state, taskId, "", assembled, Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
 
     /// <summary>The sources an agent cites for the question or choices <paramref name="itemId"/>.</summary>
     internal void Sources(string conversationId, string itemId, params string[] sources) =>

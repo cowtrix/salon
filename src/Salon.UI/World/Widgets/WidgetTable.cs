@@ -4,6 +4,12 @@ namespace Salon.UI.World.Widgets;
 public delegate Task<string?> AnswerWidget(string? option, string? text);
 
 /// <summary>
+/// Given to an answered or ended item that is drawn as one line: whether the whole of it shows beneath the line, and
+/// what a press on the line does. A component that draws through <c>PendingItem</c> takes it from there.
+/// </summary>
+public sealed record EndedLine(bool Open, Microsoft.AspNetCore.Components.EventCallback Press);
+
+/// <summary>
 /// Which component draws the widget of which tool. A component is given <c>Item</c>, <c>CanAnswer</c>,
 /// <c>Answer</c>, <c>Expanded</c> and <c>OnExpand</c>, and reaches no feed and no command itself; the views of
 /// <c>ask</c> and <c>choose</c> take <c>CanWithdraw</c> and <c>CanFollowUp</c> too. A tool with no row is drawn

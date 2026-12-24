@@ -7,10 +7,14 @@
     var waits = proposal.State is ProposalState.Waiting or ProposalState.Held;
     var sent = _busy || Move is { AsSent: true };
     var compact = Compact && proposal.Pending == PendingState.Open;
+    // Drawn in full, an open proposal folds the workflow's steps and the description, and keeps what is approved in sight.
+    var inFull = open && !compact;
+    // Where the body may be out of sight, compact or shut behind its line, what a move answered is said outside it.
+    var toldOutside = compact || Ended is not null && proposal.Pending != PendingState.Open;
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")" Headline="@proposal.Name"
                  Compact="compact" Line="@(compact ? Format.Cut(proposal.Why.Length > 0 ? proposal.Why : proposal.Description, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
-                 Told="@(compact ? _refusal ?? Move?.Refusal : null)"
+                 Told="@(toldOutside ? _refusal ?? Move?.Refusal : null)" ActionsBesideLine="waits"
                  BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
                  BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {string.Join(", ", proposal.Waits ?? [])}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
                  Said="@(proposal.TaskId is { } started ? started : null)">
@@ -72,82 +76,16 @@
             <div><dt>Budget</dt><dd @attributes='Tip.On("Weighted tokens")'>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
             <div><dt>Run location</dt><dd @attributes="Tip.On(WhereNote(proposal.Where))">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
-        @if (proposal.Assembled is { } workflow)
+        @if (!inFull && proposal.Assembled is { } workflow)
         {
-            var authors = workflow.Steps.Count(s => s.Kind == StepKind.Author);
-            <ol class="assembled" aria-label="Workflow steps">
-                @foreach (var step in workflow.Steps)
-                {
-                    <li>
-                        <span class="step-id">@step.Id</span>
-                        @if (Called(step) != step.Id)
-                        {
-                            <span class="muted">@Called(step)</span>
-                        }
-
-                        @if (step.Assignment is { } choice)
-                        {
-                            <span class="tag" @attributes='Tip.On(choice.Effort is null ? "Model and token weight" : "Model, token weight and effort")'>@choice.Provider / @choice.Id ×@choice.Weight@(choice.Effort is null ? "" : $" {choice.Effort}")</span>
-                        }
-                        else if (step.Model.Length > 0)
-                        {
-                            <span class="tag" @attributes='Tip.On("Model level")'>@step.Model</span>
-                        }
-
-                        @if (step.Territories is { } territories)
-                        {
-                            <span class="tag" @attributes='Tip.On(string.Join(", ", step.WriteScope))'>@string.Join(", ", territories)</span>
-                        }
-                        else
-                        {
-                            @foreach (var pattern in step.WriteScope)
-                            {
-                                <span class="tag">@pattern</span>
-                            }
-                        }
-
-                        @foreach (var check in step.Checks)
-                        {
-                            <span class="tag">@check</span>
-                        }
-
-                        @foreach (var right in step.Rights ?? [])
-                        {
-                            <span class="tag right" @attributes="Tip.On(RightNote(right))">@RightText(right)</span>
-                        }
-
-                        @if (authors > 1 && step.Verifies.Count > 0)
-                        {
-                            <span class="muted">of @string.Join(", ", step.Verifies)</span>
-                        }
-
-                        @if (step.Inputs.Count > 0)
-                        {
-                            <span class="muted" @attributes='Tip.On("Given what these steps said")'>from @string.Join(", ", step.Inputs)</span>
-                        }
-
-                        @if (step.GoesToDesk)
-                        {
-                            <span class="tag" @attributes='Tip.On("The Desk reviews here; you decide")'>Desk</span>
-                        }
-                    </li>
-                }
-            </ol>
-            @if (workflow.Loops.Count > 0)
-            {
-                <ul class="assembled loops" aria-label="Loops">
-                    @foreach (var loop in workflow.Loops)
-                    {
-                        <li class="muted" @attributes='Tip.On($"When {loop.From} fails, back to {loop.BackTo}, at most {loop.Limit} times")'>@loop.From → @loop.BackTo ×@(loop.Limit)</li>
-                    }
-                </ul>
-            }
+            @Steps(workflow)
         }
 
-        @if (proposal.Assembled is null && proposal.Named is { } named && named.Steps.Any(s => s.Rights is { Count: > 0 }))
+        @* An assembled workflow's steps carry their rights as tags; listed here too where those are folded. *@
+        @if ((proposal.Assembled is null ? proposal.Named : inFull ? proposal.Assembled : null) is { } granting && granting.Steps.Any(s => s.Rights is { Count: > 0 }))
         {
             <ul class="assembled rights" aria-label="Rights this workflow grants">
-                @foreach (var step in named.Steps.Where(s => s.Rights is { Count: > 0 }))
+                @foreach (var step in granting.Steps.Where(s => s.Rights is { Count: > 0 }))
                 {
                     <li>
                         <span class="step-id">@step.Id</span>
@@ -176,11 +114,26 @@
         @if (open && CanAnswer)
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
-                <label>Description
-                    <textarea rows="8" aria-label="Task description" @attributes="@(Tip.On("The agent's brief"))" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
-                </label>
-                @if (!compact)
+                @if (compact)
                 {
+                    @DescriptionBox(sent)
+                }
+                else
+                {
+                    <details class="proposal-details" @key="Item.Id">
+                        <summary>Details</summary>
+                        @if (proposal.Assembled is { } folded)
+                        {
+                            @Steps(folded)
+                        }
+
+                        @DescriptionBox(sent)
+                    </details>
+                    @if (string.IsNullOrWhiteSpace(_description))
+                    {
+                        <p class="muted no-description">The description is empty</p>
+                    }
+
                     <button type="submit" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
                     <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
                     @if (sent)
@@ -189,6 +142,18 @@
                     }
                 }
             </form>
+        }
+        else if (inFull)
+        {
+            <details class="proposal-details" @key="Item.Id">
+                <summary>Details</summary>
+                @if (proposal.Assembled is { } folded)
+                {
+                    @Steps(folded)
+                }
+
+                <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
+            </details>
         }
         else
         {
@@ -204,7 +169,7 @@
             }
         }
 
-        @if (!compact && (_refusal ?? Move?.Refusal) is { } refusal)
+        @if (!toldOutside && (_refusal ?? Move?.Refusal) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -239,6 +204,9 @@
 
     private SentMove? _restored;
 
+    [CascadingParameter]
+    private EndedLine? Ended { get; set; }
+
     /// <summary>The answer sent to this, where one is held; null where this is drawn with nothing that holds them.</summary>
     [CascadingParameter]
     public SentMove? Move { get; set; }
@@ -258,6 +226,85 @@
             _description = text;
         }
     }
+
+    private RenderFragment DescriptionBox(bool sent) => __builder =>
+    {
+        <label>Description
+            <textarea rows="8" aria-label="Task description" @attributes="@(Tip.On("The agent's brief"))" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
+        </label>
+    };
+
+    private static RenderFragment Steps(Workflow workflow) => __builder =>
+    {
+        var authors = workflow.Steps.Count(s => s.Kind == StepKind.Author);
+        <ol class="assembled" aria-label="Workflow steps">
+            @foreach (var step in workflow.Steps)
+            {
+                <li>
+                    <span class="step-id">@step.Id</span>
+                    @if (Called(step) != step.Id)
+                    {
+                        <span class="muted">@Called(step)</span>
+                    }
+
+                    @if (step.Assignment is { } choice)
+                    {
+                        <span class="tag" @attributes='Tip.On(choice.Effort is null ? "Model and token weight" : "Model, token weight and effort")'>@choice.Provider / @choice.Id ×@choice.Weight@(choice.Effort is null ? "" : $" {choice.Effort}")</span>
+                    }
+                    else if (step.Model.Length > 0)
+                    {
+                        <span class="tag" @attributes='Tip.On("Model level")'>@step.Model</span>
+                    }
+
+                    @if (step.Territories is { } territories)
+                    {
+                        <span class="tag" @attributes='Tip.On(string.Join(", ", step.WriteScope))'>@string.Join(", ", territories)</span>
+                    }
+                    else
+                    {
+                        @foreach (var pattern in step.WriteScope)
+                        {
+                            <span class="tag">@pattern</span>
+                        }
+                    }
+
+                    @foreach (var check in step.Checks)
+                    {
+                        <span class="tag">@check</span>
+                    }
+
+                    @foreach (var right in step.Rights ?? [])
+                    {
+                        <span class="tag right" @attributes="Tip.On(RightNote(right))">@RightText(right)</span>
+                    }
+
+                    @if (authors > 1 && step.Verifies.Count > 0)
+                    {
+                        <span class="muted">of @string.Join(", ", step.Verifies)</span>
+                    }
+
+                    @if (step.Inputs.Count > 0)
+                    {
+                        <span class="muted" @attributes='Tip.On("Given what these steps said")'>from @string.Join(", ", step.Inputs)</span>
+                    }
+
+                    @if (step.GoesToDesk)
+                    {
+                        <span class="tag" @attributes='Tip.On("The Desk reviews here; you decide")'>Desk</span>
+                    }
+                </li>
+            }
+        </ol>
+        @if (workflow.Loops.Count > 0)
+        {
+            <ul class="assembled loops" aria-label="Loops">
+                @foreach (var loop in workflow.Loops)
+                {
+                    <li class="muted" @attributes='Tip.On($"When {loop.From} fails, back to {loop.BackTo}, at most {loop.Limit} times")'>@loop.From → @loop.BackTo ×@(loop.Limit)</li>
+                }
+            </ul>
+        }
+    };
 
     /// <summary>The library's name for a step that is the library's as it stands, and otherwise the step's kind.</summary>
     private static string Called(Step step) =>
