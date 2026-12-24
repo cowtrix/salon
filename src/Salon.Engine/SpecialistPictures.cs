@@ -50,7 +50,7 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
             SpecialistPhase.Archived => "Archived on this machine. It takes no turn and dispatches nothing.",
             SpecialistPhase.Inactive => "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
             SpecialistPhase.Paused => "Paused. It takes no new turn and dispatches nothing. Its tasks stop at their next safe point.",
-            SpecialistPhase.NotHolding => $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd(),
+            SpecialistPhase.NotHolding => standing.CannotRun()!,
             _ => "",
         };
         var shown = standing.Effective ?? standing.Retired ?? standing.Difference?.To;

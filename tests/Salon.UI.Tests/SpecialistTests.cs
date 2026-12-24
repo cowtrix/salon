@@ -60,6 +60,19 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
+    public void A_specialist_that_cannot_run_is_told_its_problem_once_in_its_column()
+    {
+        Scene("specialist-states");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select("demo/@specialist/broken");
+
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        column.WaitForAssertion(() => Assert.NotEmpty(column.FindAll(".specialist-moves")));
+        Assert.Equal(2, Text(column).Split("The cap of 3000000").Length);
+    }
+
+    [Fact]
     public void An_active_specialist_shows_no_banner()
     {
         Scene();

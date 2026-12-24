@@ -54,6 +54,40 @@ public sealed class SpecialistGrantsTests
     }
 
     [Fact]
+    public void Each_way_a_specialist_cannot_run_gives_its_own_reason_and_what_to_do_next()
+    {
+        const string File = "docs/salon/specialists/migration.json";
+        var definition = new SpecialistDefinition { Name = "migration" };
+        var sound = new Specialist(File, definition, []);
+        static string? Why(SpecialistActivation? activation, Specialist? committed, params string[] problems) =>
+            SpecialistGrants.Standing("migration", activation is null ? null : SpecialistGrants.Reduced(activation, committed), committed, problems).CannotRun();
+        var lapsed = SpecialistGrants.Reduced(Accepted(definition), null);
+
+        var broken = Why(Accepted(definition), null, "The cap is too high.", "The definition gives no goal.")!;
+        var neverActivated = Why(null, null, "The cap is too high.")!;
+        var gone = Why(Accepted(definition), null)!;
+        var returned = Why(lapsed, sound)!;
+        var declined = Why(lapsed with { Declined = new SpecialistDifference(null, sound).Fingerprint }, sound)!;
+
+        Assert.All([broken, neverActivated, gone, returned, declined], why => Assert.StartsWith("migration cannot run", why));
+        Assert.All([broken, neverActivated, gone], why => Assert.Contains(File, why));
+        Assert.Contains("The cap is too high. The definition gives no goal.", broken);
+        Assert.Contains("confirm", broken);
+        Assert.Contains("activate migration", neverActivated);
+        Assert.Contains("Restore", gone);
+        Assert.Contains("archive", gone);
+        Assert.All([returned, declined], why =>
+        {
+            Assert.Contains("Confirm", why);
+            Assert.DoesNotContain("cannot be used", why);
+            Assert.DoesNotContain("Correct", why);
+        });
+        Assert.Contains("declined", declined);
+        Assert.Null(Why(Accepted(definition), sound));
+        Assert.Null(Why(null, sound));
+    }
+
+    [Fact]
     public void A_listener_keeps_only_what_it_heard_before_and_still_does()
     {
         var accepted = new SpecialistDefinition

@@ -43,7 +43,10 @@
   (`Specialist: <name>`), the tasks it delegated (each a link), why it will take a turn
   and its local notes. A question it passed up is an item in the Desk's conversation,
   named for the Specialist. What belongs to one Specialist is never shown under another. Inactive, paused, archived and
-  not holding are told apart by the banner and the state name. The `specialists` scene
+  one that cannot run are told apart by the banner and the state name. Where a definition keeps
+  a Specialist from running, the state name is "cannot run" and the banner names the Specialist,
+  says why and what to do ([the three cases](server.md#why-a-specialist-cannot-run)). The
+  `specialist-states` scene has one of each, with two that cannot run. The `specialists` scene
   has two: Exports, with tasks, notes, spending and a question for the Desk, and Reports,
   which is idle.
 - **A Specialist's questions and forks are asked and answered in the bar.** What it put with
@@ -72,7 +75,9 @@
     something else waits, and goes when the person accepts or declines or nothing waits.
   - *Moves.* Pause, Resume, Abort, Rescan and Archive are always drawn. One that is unavailable is
     disabled with its reason beside it, and what is running is named. While the repository is
-    paused Resume is unavailable and names it. Abort asks again in a dialog.
+    paused Resume is unavailable and names it. Abort asks again in a dialog. Where it cannot run,
+    the banner says why once: beside Rescan the column says only that it cannot run, and it lists
+    no problems or listener refusal of its own.
   - *Archive* opens a dialog (`role="dialog"`, named for the Specialist) that names it and what
     runs. Cancel and Escape close it and change nothing. A refusal at confirmation, because
     work began after it was opened, stays in the dialog.

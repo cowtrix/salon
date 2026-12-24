@@ -371,7 +371,7 @@ public sealed class SpecialistDispatchTests : IDisposable
 
     [Theory]
     [InlineData("paused", "is paused")]
-    [InlineData("revoked", "Nothing may run")]
+    [InlineData("revoked", "migration cannot run")]
     [InlineData("spent", "of its cap of 100")]
     public async Task A_specialist_that_may_not_start_work_is_told_why_and_starts_nothing(string state, string why)
     {
