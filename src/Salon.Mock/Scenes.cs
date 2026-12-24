@@ -145,6 +145,7 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
+        (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions beside the messages that prompted them: stacked, tall, far up, ended, and one with no message", false), Actions),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "three tasks that build: two hold the machine and one waits behind them", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
@@ -494,6 +495,141 @@ public static class Scenes
             new("Matter", "Export file format"),
             new("Said", "The yearly archive may need a second file format. Should the Desk ask you?"),
         ]);
+    }
+
+    /// <summary>
+    /// The actions lane: the conversations of the Desk, of the owner of DEM-PL-2 and of a Specialist, each rowed, so that every
+    /// action and draft names a message of its conversation or says what it belongs to. The plans have no gate choices and the
+    /// Desk no escalations, which would add actions with neither.
+    /// </summary>
+    private static void Actions(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.Rowed(desk);
+
+        // A long run of old messages, with an open question tied to an early one.
+        string[] asked = ["Where is the export's record kept?", "Did the totals row land?", "Which tasks are waiting on me?", "Is the webhook retry safe to merge?", "What did the last gate say?"];
+        string[] told =
+        [
+            "The record is kept beside the export, in a file of its own.",
+            "The totals row landed with DEM-TK-3.",
+            "Two tasks wait at a gate, and one plan waits on a landing.",
+            "It is, once the retry has a limit.",
+            "It passed, with one note on the report's wording.",
+        ];
+        string early = "";
+        for (var i = 0; i < 14; i++)
+        {
+            world.Say(desk, "you", asked[i % asked.Length], mine: true);
+            var said = world.Say(desk, "Desk", told[i % told.Length]);
+            if (i == 1)
+            {
+                early = said;
+            }
+        }
+
+        world.Ask(desk, "Desk", "Should the record survive a change of checkout?", "The export writes it beside the work, and a new checkout starts without it.", "DEM-TK-3", row: early);
+
+        // A message with three actions that stack.
+        var stack = world.Say(desk, "Desk", "Three things wait on you for the export.", prompt: "Waiting at a gate of DEM-PL-2");
+        world.Propose(desk, "Desk", "Resume a broken export", "SAL-PR-1", ProposalState.Open, row: stack);
+        world.Offer(desk, "Desk", "How should the export resume?",
+            [
+                new("record", "From the record", "The export reads where it stopped", "A retry"),
+                new("again", "From the start", "The export begins again", "A retry"),
+            ],
+            "record", "The record exists for this.", "A long export is lost.", proceedsMeanwhile: true, row: stack);
+        world.Ask(desk, "Desk", "May the batch size be raised to a thousand rows?", "Five hundred is slow on the yearly archive.", "DEM-TK-4", row: stack);
+
+        // A one-line message beside a tall action.
+        world.Say(desk, "you", "What do you make of the archive?", mine: true);
+        var tall = world.Say(desk, "Desk", "The archive needs a choice.", prompt: "Escalated by SAL-TK-745");
+        world.Offer(desk, "Desk", "How should the yearly archive be written, given that it may reach several gigabytes?",
+            [
+                new("split", "Split it into one file for each month and write an index file beside them", "Each month can be resumed on its own and a reader opens only the month it wants, but a tool that expects one file must read the index first", "Rewriting every archive already written, which takes a night"),
+                new("single", "Keep one file for the year and stream it to the store as it is written", "A reader gets the whole year from one place, but a failure near the end costs the whole run", "Splitting it later, which means a migration"),
+                new("both", "Write one file and the months beside it", "Both readers are served and the store holds twice as much", "Dropping one of the two, which is a deletion only"),
+            ],
+            "split",
+            "The archive has grown past what one upload will hold in a single attempt. The store refuses an upload over five gigabytes, and the invoices of last year came to four. A larger customer would pass the limit in the first quarter. The monthly files also match how finance asks for the figures, and an export that stops can then take up at the month it reached, not at the start of the year.",
+            "A customer finds the limit before we do.", proceedsMeanwhile: false, row: tall);
+
+        // An action no message prompted.
+        world.Offer(desk, "DEM-PL-2", "How should gate b treat the old report writer?",
+            [
+                new("remove", "Remove it", "The new writer is the only one", "Restoring it from history"),
+                new("keep", "Keep it for a release", "Both writers run", "Removing it later"),
+            ],
+            "remove", "Two writers write the same file.", "A report is written twice.", proceedsMeanwhile: false, belongs: "Gate b of DEM-PL-2");
+
+        // Answered and ended actions, each beside its message.
+        var forked = world.Say(desk, "Desk", "The webhook retry has two ways to go.", prompt: "About DEM-TK-5");
+        var fork = world.Offer(desk, "Desk", "How many times is a webhook retried?",
+            [
+                new("three", "Three times", "A failed webhook is tried three times", "A one-line change"),
+                new("forever", "Until it works", "A failed webhook is retried without end", "A one-line change"),
+            ],
+            "three", "A limit stops a dead address being called for ever.", "A queue fills.", proceedsMeanwhile: true, row: forked);
+        world.Take(desk, fork, "Three times", "you");
+
+        var settled = world.Say(desk, "Desk", "I asked about the report's wording.");
+        var question = world.Ask(desk, "Desk", "Is the report's heading to be kept?", "The manual quotes it.", "DEM-TK-6", row: settled);
+        world.Reply(desk, question, "you", "Keep it.", mine: true);
+        world.Settle(desk, question);
+
+        var approved = world.Say(desk, "Desk", "I proposed a task for the totals.", prompt: "Escalated by SAL-TK-745");
+        world.Propose(desk, "Desk", "Add a totals row", "SAL-PR-2", ProposalState.Approved, row: approved);
+
+        var passed = world.Say(desk, "Desk", "I passed a matter to the Exports Specialist.");
+        world.Raise(desk, "Desk", "passed to a Specialist",
+        [
+            new("To", "Exports"),
+            new("Matter", "The archive's file format"),
+        ], row: passed);
+
+        var drafted = world.Say(desk, "Desk", "I drafted a note for the owner of DEM-PL-2.");
+        world.Draft(desk, new DraftItem("d1", "demo", "main", DraftActs.Message, "the owner of DEM-PL-2",
+            "Gate b needs one thing from you before it can pass.\nPlease say whether the old report writer may go.", MockWorld.Start, DraftState.Open) { Row = drafted });
+
+        // The owner of the second plan.
+        var steps = new[]
+        {
+            Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done),
+            Step("b", "**The landing.** The list lands.", PlanStepState.Waiting, gate: true),
+        };
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000), steps);
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000), steps);
+        var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 2));
+        world.MayTalkTo(owner);
+        world.Rowed(owner);
+        var ownerFrom = "Owner of DEM-PL-2";
+        world.Say(owner, "you", "Where is step a?", mine: true);
+        var ownerFirst = world.Say(owner, ownerFrom, "Step a is done and merged.", prompt: "About DEM-TK-8");
+        world.Ask(owner, ownerFrom, "Should the list show exports that failed?", "The step does not say.", "b", row: ownerFirst);
+        var ownerSecond = world.Say(owner, ownerFrom, "The page's width was settled before.");
+        world.Settle(owner, world.Ask(owner, ownerFrom, "Is the list to be sorted by date?", "The designs differ.", "a", row: ownerSecond));
+
+        // A Specialist.
+        var specialist = world.AddSpecialist("demo", new SpecialistPicture("Exports", SpecialistPhase.Active)
+        {
+            Goal = "Exports finish, and one that breaks is taken up where it stopped.",
+            Progress = "Resuming works for invoices. Statements are left.",
+        });
+        world.Rowed(specialist);
+        world.Say(specialist, "you", "How far are the statements?", mine: true);
+        var specialistFirst = world.Say(specialist, "Exports", "Invoices resume. Statements are not begun.", prompt: "About DEM-TK-2");
+        world.Offer(specialist, "Exports", "Which format do statements take?",
+            [
+                new("csv", "Comma-separated", "Statements read as invoices do", "A rewrite"),
+                new("json", "JSON lines", "Statements keep their nesting", "A rewrite"),
+            ],
+            "csv", "Invoices are already read that way.", "A format change later breaks readers.", proceedsMeanwhile: true, row: specialistFirst);
+        var specialistSecond = world.Say(specialist, "Exports", "The record format is settled.");
+        var done = world.Offer(specialist, "Exports", "Is the record kept in the export's folder?",
+            [new("yes", "Yes", "It sits beside the export", "A move")], "yes", "It is found there.", "A lost record.", proceedsMeanwhile: true, row: specialistSecond);
+        world.Take(specialist, done, "Yes", "you");
     }
 
     /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>

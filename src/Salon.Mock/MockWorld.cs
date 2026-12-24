@@ -372,9 +372,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = conversation with { Drafts = [.. drafts] };
             }
 
+            if (conversation is not null && _rowed.Contains(id))
+            {
+                conversation = conversation with { Rowed = true };
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
+
+    private readonly HashSet<string> _rowed = new(StringComparer.Ordinal);
+
+    /// <summary>Marks the conversation as one whose items and drafts all carry a row or a belonging, for a scene that keeps to that.</summary>
+    internal void Rowed(string conversationId) => _rowed.Add(conversationId);
 
     private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
@@ -1206,8 +1216,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>Takes a task out of the world, so that a scene that plays without end does not grow without end.</summary>
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
-    /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null, MessageActOutcome? outcome = null, string? prompt = null)
+    /// <summary>Something said in the conversation or on the board with the id given. Returns the item's id.</summary>
+    internal string Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null, MessageActOutcome? outcome = null, string? prompt = null)
     {
         var number = Items(id).Count + 1;
         var links = evidence?.Select((read, link) =>
@@ -1222,6 +1232,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         {
             _turns[id] = (8_000 + (400 * Items(id).Count), null);
         }
+
+        return $"m{number}";
     }
 
     /// <summary>A thread an agent opens in the conversation with the id given. Returns the item's id.</summary>
