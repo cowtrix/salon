@@ -473,12 +473,12 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         if (state is null)
         {
-            return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
+            return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) { Rowed = true } : null;
         }
 
         var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
         string? RowOf(long seq) => state.TurnOf(seq) is { } turn && state.RowOf(turn) is { } row ? $"m{row.Seq}" : null;
-        string? Unrowed(string how) => ofWhom is null ? null : $"{how} by {ofWhom}";
+        string Unrowed(string how) => $"{how} by {ofWhom ?? "the Desk"}";
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
                 new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line), ActOutcome = ActOutcomeOf(state, line), Prompt = PromptOf(state, line) })))
@@ -497,14 +497,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .ToList();
         return new Conversation(items)
         {
-            Rowed = ofWhom is not null,
+            Rowed = true,
             Answering = state.OpenTurn is not null,
             Abandoned = state.OpenTurn is not null && (_abandoned.Contains(id) || SpecialistOf(id)?.Picture.Abandoned == true),
             Problem = state.OpenTurn is null && state.LastProblem is { } problem ? (ofSpecialist ? SpecialistTurnLine.Reason(problem) : problem) : null,
             Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,
-            Drafts = agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } owner ? DraftsOf(owner.Key, state) : [],
+            Drafts = agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } owner ? DraftsOf(owner.Key, state, RowOf) : [],
         };
     }
 
@@ -512,14 +512,18 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// The Desk's drafts as the page draws them. A draft whose subject is no longer the one that waits has ended on the page, whoever moved
     /// the subject on, the toolbar included. The state read is the checkout's own, so another checkout's draft is none.
     /// </summary>
-    private IReadOnlyList<DraftItem> DraftsOf(string repository, ConversationState state) => [.. state.Drafts.Select(d => new DraftItem(
+    private IReadOnlyList<DraftItem> DraftsOf(string repository, ConversationState state, Func<long, string?> rowOf) => [.. state.Drafts.Select(d => new DraftItem(
         d.Made.Id, repository, d.Made.Checkout, d.Made.Act, d.Made.Target, d.Made.Text, d.Made.At,
         d.Sent is not null ? DraftState.Sent
             : d.Dismissed ? DraftState.Dismissed
             : d.Replaced ? DraftState.Replaced
             : !SubjectWaits(repository, d.Made) ? DraftState.Moved
             : d.Claim is not null ? DraftState.Sending
-            : DraftState.Open))];
+            : DraftState.Open)
+    {
+        Row = rowOf(d.Made.Seq),
+        Belongs = rowOf(d.Made.Seq) is null ? $"Draft for {d.Made.Target}" : null,
+    })];
 
     /// <summary>Whether what the draft was written for is still what waits: the same gate opening, escalation, landing or recipient.</summary>
     private bool SubjectWaits(string repository, DraftMade made)
@@ -671,7 +675,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                     new("From", picture.Name),
                     new("Matter", question.Title),
                     new("Said", question.Line),
-                ]))))
+                ]))
+            { Belongs = $"Passed up by {picture.Name}" }))
             : [];
 
     private TaskView? TaskOf(string nodeId) =>

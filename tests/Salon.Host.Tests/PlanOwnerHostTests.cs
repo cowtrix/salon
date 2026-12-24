@@ -259,7 +259,7 @@ public sealed class PlanOwnerFeedTests : IDisposable
     }
 
     [Fact]
-    public void The_desks_turn_is_prompted_by_its_cause_and_its_conversation_is_not_in_rows()
+    public void The_desks_turn_is_prompted_by_its_cause_and_its_conversation_is_in_rows()
     {
         Record(DeskRoom.Folder(_home, Key), Began(1, ActCauses.Escalation, "TST-TK-9"), Agent("Seen."), Began(2, ActCauses.Gate, "TST-TK-9"), Agent("Waiting."), Proposal("P1"));
 
@@ -268,7 +268,7 @@ public sealed class PlanOwnerFeedTests : IDisposable
         var desk = feed.Conversation(WorldView.DeskNodeId(Key))!;
 
         Assert.Equal(["Escalated by TST-TK-9", "Waiting at a gate of TST-TK-9"], desk.Messages.Select(m => m.Prompt));
-        Assert.False(desk.Rowed);
+        Assert.True(desk.Rowed);
         Assert.True(feed.Conversation(Node)!.Rowed);
         Assert.Equal(desk.Items.Single(i => i.Message?.Text == "Waiting.").Id, desk.Items.Single(i => i.Widget is not null).Row);
     }

@@ -69,7 +69,12 @@ public static partial class QuestionWidgets
             var tag = task.QuestionsNotRecorded.Contains(thread.Number) ? new ItemTag("Not yet recorded", "Kept; the task's process records it")
                 : task.QuestionsNotSeen.Contains(thread.Number) ? new ItemTag("Not yet seen", "The step is told at its next attempt")
                 : null;
-            return new ConversationItem($"q{thread.Number}", Widget: widget, Tag: tag);
+            // No message prompted it: the step that put it says where it belongs.
+            var step = $"Step {thread.Put.StepId} of {task.Reference}";
+            return new ConversationItem($"q{thread.Number}", Widget: widget, Tag: tag)
+            {
+                Belongs = thread.Put.Attempt > 1 ? $"{step}, attempt {thread.Put.Attempt}" : step,
+            };
         }),
     ];
 
