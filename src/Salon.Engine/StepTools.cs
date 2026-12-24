@@ -1408,31 +1408,31 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private string Spelled(string path)
     {
         var folder = _worktree.Folder;
-        var spelled = new List<string>();
-        foreach (var segment in path.Split('/'))
+        var segments = path.Split('/');
+        for (var i = 0; i < segments.Length; i++)
         {
             string? found = null;
             try
             {
                 found = Directory.EnumerateFileSystemEntries(folder)
                     .Select(Path.GetFileName)
-                    .FirstOrDefault(name => string.Equals(name, segment, StringComparison.OrdinalIgnoreCase));
+                    .FirstOrDefault(name => string.Equals(name, segments[i], StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
             }
 
+            // What follows a name that is not there is not there either, and keeps the case it was given in.
             if (found is null)
             {
-                spelled.Add(segment);
-                continue;
+                break;
             }
 
-            spelled.Add(found);
+            segments[i] = found;
             folder = Path.Combine(folder, found);
         }
 
-        return string.Join('/', spelled);
+        return string.Join('/', segments);
     }
 
     private ToolCallResult Described(IReadOnlyList<string> given)

@@ -238,6 +238,19 @@ public sealed class CopyToolTests
     }
 
     [Fact]
+    public async Task A_target_in_a_new_folder_is_named_as_it_was_given_although_a_like_name_stands_above_it()
+    {
+        var (repo, _) = await Run(async bench =>
+        {
+            await Done(bench, CopyFiles.Move, "src/existing.txt", "src/New/Existing.txt");
+
+            // Read from the folder's listing, as a path that differs only in case also exists on Windows.
+            Assert.Equal(["Existing.txt"], Directory.GetFiles(bench.Full("src/New")).Select(Path.GetFileName));
+        });
+        repo.Dispose();
+    }
+
+    [Fact]
     public async Task Ignored_files_in_a_folder_are_left_where_they_are_and_counted()
     {
         var (repo, result) = await Run(async bench =>
