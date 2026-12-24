@@ -85,6 +85,22 @@ public sealed class SpecialistFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_specialists_conversation_is_in_rows_and_an_act_it_made_with_no_message_says_who_asked()
+    {
+        Directory.CreateDirectory(Settings(Migration).Directory);
+        var store = new EventStore(Path.Combine(Settings(Migration).Directory, ConversationHost.LogFile));
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Seq = 1, At = at });
+        store.Append(new ForkPut { Id = "TST-PR-1", Fork = "Which database?", Options = [], Seq = 2, At = at });
+        Look();
+
+        var conversation = _feed.Conversation(IdOf(Migration))!;
+
+        Assert.True(conversation.Rowed);
+        Assert.Equal((null, "Asked by migration"), (conversation.Items.Single().Row, conversation.Items.Single().Belongs));
+    }
+
+    [Fact]
     public void The_desk_and_a_specialist_are_shown_the_model_salon_json_gives_them_as_it_is_now()
     {
         void Configure(string roleModels) => _repo.Write(SalonConfig.RelativePath, $$"""

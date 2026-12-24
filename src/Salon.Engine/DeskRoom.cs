@@ -302,6 +302,37 @@ public sealed class DeskRoom
     }
 
     /// <summary>
+    /// The address of the task or plan behind the cause <see cref="ActCause"/> names, by the same order: the first
+    /// task escalated, else the plan of the first escalation the Desk waits on, else the task at the first gate, else
+    /// the task of the first Specialist's matter, each in the order told. Null where none has an address, as for a Specialist's own matter.
+    /// </summary>
+    public string? ActSubject()
+    {
+        var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
+        if (Desk.EscalationsDue(tasks, state).FirstOrDefault() is { } escalated)
+        {
+            return escalated.TaskId;
+        }
+
+        var told = state.Told.OrderBy(pair => pair.Value).Select(pair => pair.Key).ToList();
+        if (told.FirstOrDefault(key => key.StartsWith("plan:", StringComparison.Ordinal) && Owner.Waits(state, key)) is { } planKey)
+        {
+            return planKey.Split(':')[1];
+        }
+
+        if (Desk.GatesDue(tasks, state).FirstOrDefault() is { } gated)
+        {
+            return gated.TaskId;
+        }
+
+        // A Specialist's task is told as `specialist:task:<id>:<standing>:<attempts>`; its own matter as `specialist:<name>:gap:<n>`.
+        return told.FirstOrDefault(key => key.StartsWith(Escalations.SpecialistKeys, StringComparison.Ordinal) && Owner.Waits(state, key)) is { } specialistKey
+            && specialistKey.Split(':') is [_, "task", { } taskId, ..]
+                ? taskId
+                : null;
+    }
+
+    /// <summary>
     /// Records that a pause holds a turn on what the person said, once for each such word. The server gives no turn
     /// on a word of the person's by itself, so without this it would wait for the next.
     /// </summary>

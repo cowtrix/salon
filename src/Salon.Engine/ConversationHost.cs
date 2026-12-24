@@ -188,13 +188,17 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// <see cref="ActCauses"/>, or null. A turn so caused that ends well with no way for the person to act is warned of once,
     /// and given one more turn in the same call.
     /// </param>
+    /// <param name="subject">
+    /// Asked with <paramref name="needsAct"/>: the address of the task or plan this turn is about, or null. It is written on the
+    /// turn and its follow-up, and is no cause: a turn with a subject and no cause is never warned of.
+    /// </param>
     /// <param name="refusal">Asked once a turn is due: why none may be given now, or null. A turn refused is recorded with the reason.</param>
     /// <param name="prepare">
     /// Done once a turn is certain to be given, while it is this process's alone: makes what the turn needs, such as
     /// the folder the agent reads, and what it returns is disposed of when the turn is over, however it ended. Where
     /// it throws, no turn is given, and the turn is recorded as refused with the exception's message.
     /// </param>
-    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null, Func<string?>? needsAct = null)
+    public async Task<bool> RunTurnAsync(ConversationSettings settings, IStepTools? tools = null, CancellationToken cancellationToken = default, Action? first = null, Func<string?>? refusal = null, Func<bool>? wakes = null, Func<IDisposable>? prepare = null, Func<string?>? needsAct = null, Func<string?>? subject = null)
     {
         var conversations = provider as IConversationProvider;
         var holds = conversations is not null && provider!.Capabilities.HasFlag(ProviderCapabilities.Resume);
@@ -236,6 +240,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Before first, which tells the Desk of the escalation and so changes what the cause is judged by.
         var cause = asked ? null : needsAct?.Invoke();
+        var about = asked ? null : subject?.Invoke();
 
         // A turn is told of something said, so a wake with nothing yet said is for first to say.
         if (!asked && first is null)
@@ -275,12 +280,12 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Disposed of before the turn is let go of, which is declared above and so ends after.
         using var ready = prepared;
-        var succeeded = await TurnAsync(conversations!, settings, store, tools, cause, cancellationToken);
+        var succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
         if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
-            succeeded = await TurnAsync(conversations!, settings, store, tools, cause, cancellationToken);
+            succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken);
         }
 
         // The warning is written after ActNudged, so that a rerun after a crash between them does not warn twice.
@@ -289,7 +294,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         {
             Append(store, new ActNudged { Turn = given, FollowUp = given + 1 });
             Append(store, new Said { From = ConversationState.Salon, Text = Desk.ActWarning() });
-            await TurnAsync(conversations!, settings, store, tools, ActCauses.Nudge, cancellationToken);
+            await TurnAsync(conversations!, settings, store, tools, ActCauses.Nudge, about, cancellationToken);
         }
 
         return true;
@@ -327,7 +332,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return true;
     }
 
-    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, CancellationToken cancellationToken)
+    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, string? subject, CancellationToken cancellationToken)
     {
         var state = ConversationState.Fold(All(store));
 
@@ -366,6 +371,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Quoting = told.TellsQuotation(first) ? checkout : null,
             Withheld = withheld.Count > 0 ? withheld : null,
             Cause = cause,
+            Subject = subject,
         });
 
         ToolEndpoint? endpoint = null;

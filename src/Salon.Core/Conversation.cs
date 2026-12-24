@@ -70,6 +70,10 @@ public sealed record TurnStarted : TaskEvent
     /// <summary>Why salon gave this turn on its own word, one of <see cref="ActCauses"/>. Null for a turn on the person's words, and in older logs.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Cause { get; init; }
+
+    /// <summary>The address of the task or plan this turn was about, where salon knew it. It sets no cause. Null for a turn on the person's words, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Subject { get; init; }
 }
 
 /// <summary>The words of <see cref="TurnStarted.Cause"/>.</summary>
@@ -304,6 +308,9 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     /// <summary>What the agent reported with this message. Null for a message sent with none, and in older logs.</summary>
     public MessageReport? Report { get; init; }
 
+    /// <summary>The turn that was open when this was said. Null where none was, and in logs where no turn was started before it.</summary>
+    public int? Turn { get; init; }
+
     /// <summary>The quoted passage the person asked about. Null for any other message.</summary>
     public QuoteReference? About { get; init; }
 
@@ -333,6 +340,9 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     /// </summary>
     public IReadOnlyList<long>? Answers { get; init; }
 }
+
+/// <summary>Where an escalation was passed up: the number of the pass-up in the log, its time, and the turn it was made in (null where none was open).</summary>
+public sealed record PassedAtEntry(long Seq, DateTimeOffset At, int? Turn);
 
 /// <summary>What a turn that salon gave on its own word left for the person to do, and the one place that says which events are a way to act.</summary>
 public static class WaysToAct
@@ -516,6 +526,25 @@ public sealed record ConversationState
     /// <summary>The escalations the agent has passed up, by the key it was told of each under, with its line.</summary>
     public ImmutableDictionary<string, string> Passed { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Where each of <see cref="Passed"/> was passed up, by the same key: its number in the log, its time and its turn.</summary>
+    public ImmutableDictionary<string, PassedAtEntry> PassedAt { get; init; } = ImmutableDictionary<string, PassedAtEntry>.Empty;
+
+    private ImmutableDictionary<long, int> TurnsOf { get; init; } = ImmutableDictionary<long, int>.Empty;
+
+    /// <summary>
+    /// The turn that was open when the event of that number in the log was appended, for a message, proposal, fork,
+    /// draft or pass-up. Null where no turn was open, or the event is none of these.
+    /// </summary>
+    public int? TurnOf(long seq) => TurnsOf.TryGetValue(seq, out var turn) ? turn : null;
+
+    private ImmutableDictionary<int, (string? Cause, string? Subject)> Started { get; init; } = ImmutableDictionary<int, (string? Cause, string? Subject)>.Empty;
+
+    /// <summary>The <see cref="TurnStarted.Cause"/> and <see cref="TurnStarted.Subject"/> the turn began with. Both null for a turn not started in the log.</summary>
+    public (string? Cause, string? Subject) StartOf(int turn) => Started.GetValueOrDefault(turn);
+
+    /// <summary>The line to which the acts of a turn belong: the last thing the agent said in it. Null where it said none.</summary>
+    public Line? RowOf(int turn) => Lines.FindLast(l => l.From == Agent && l.Turn == turn);
+
     /// <summary>The title and suggested act the agent gave with each of <see cref="Passed"/>, by the same key.</summary>
     public ImmutableDictionary<string, PassedNote> PassedWith { get; init; } = ImmutableDictionary<string, PassedNote>.Empty;
 
@@ -620,6 +649,7 @@ public sealed record ConversationState
                 OpenUpTo = x.UpTo,
                 OpenWithheld = x.Withheld,
                 OpenCause = x.Cause,
+                Started = Started.SetItem(x.Turn, (x.Cause, x.Subject)),
                 OpenActs = 0,
                 OpenNoAction = null,
                 OpenedSession = x.Fresh,
@@ -712,7 +742,7 @@ public sealed record ConversationState
                     : Acts,
             },
             OwnerActsReset x => this with { Acts = Acts.Remove(x.Task) },
-            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line), PassedWith = PassedWith.SetItem(x.Key, new PassedNote(x.Title, x.Suggestion)) },
+            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line), PassedAt = PassedAt.SetItem(x.Key, new PassedAtEntry(x.Seq, x.At, OpenTurn)), PassedWith = PassedWith.SetItem(x.Key, new PassedNote(x.Title, x.Suggestion)) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
@@ -769,6 +799,15 @@ public sealed record ConversationState
         if (OpenTurn is not null && WaysToAct.Offers(e))
         {
             next = next with { OpenActs = OpenActs + 1 };
+        }
+
+        if (OpenTurn is { } turn && e is Said or TaskProposed or ForkPut or DraftMade or PassedUp)
+        {
+            next = next with { TurnsOf = next.TurnsOf.SetItem(e.Seq, turn) };
+            if (e is Said && next.Lines.Count > 0 && next.Lines[^1].Seq == e.Seq)
+            {
+                next = next with { Lines = next.Lines.SetItem(next.Lines.Count - 1, next.Lines[^1] with { Turn = turn }) };
+            }
         }
 
         if (e is NoActionNeeded confirmed && confirmed.Turn == OpenTurn)

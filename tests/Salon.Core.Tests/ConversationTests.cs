@@ -106,6 +106,72 @@ public class ConversationFoldTests
 
     public static TheoryData<int> ActIndexes() => new() { 0, 1, 2, 3 };
 
+    [Fact]
+    public void An_act_and_a_message_of_one_turn_share_its_number_and_the_row_is_the_last_agent_line()
+    {
+        var state = Fold(Human("go"), Begin(1, 1), Agent("first"), Acts[0], Agent("second"), End(1));
+
+        Assert.Equal(1, state.TurnOf(4));
+        Assert.Equal(1, state.Lines.Single(l => l.Text == "first").Turn);
+        Assert.Null(state.Lines.Single(l => l.Text == "go").Turn);
+        Assert.Equal("second", state.RowOf(1)!.Text);
+    }
+
+    [Fact]
+    public void Two_acts_of_one_turn_give_the_same_row()
+    {
+        var state = Fold(Human("go"), Begin(1, 1), Agent("words"), Acts[0], Acts[1], End(1));
+
+        Assert.Equal(state.TurnOf(4), state.TurnOf(5));
+        Assert.Same(state.RowOf(state.TurnOf(4)!.Value), state.RowOf(state.TurnOf(5)!.Value));
+    }
+
+    [Fact]
+    public void A_turn_with_an_act_and_no_agent_message_has_no_row()
+    {
+        var state = Fold(Human("go"), Begin(1, 1), Salon("note"), Acts[2], End(1));
+
+        Assert.Equal(1, state.TurnOf(4));
+        Assert.Null(state.RowOf(1));
+    }
+
+    [Fact]
+    public void An_act_appended_with_no_turn_open_has_no_turn_and_a_pass_up_keeps_where_it_was_made()
+    {
+        var state = Fold(Begin(1, 0), Passed(null), End(1), Acts[0], Passed(null) with { Key = "k2" });
+
+        Assert.Null(state.TurnOf(4));
+        Assert.Equal(1, state.PassedAt["k"].Turn);
+        Assert.Null(state.PassedAt["k2"].Turn);
+        Assert.Equal(5, state.PassedAt["k2"].Seq);
+    }
+
+    [Fact]
+    public void A_log_with_no_subject_folds_to_the_same_rows_as_one_that_has_one()
+    {
+        var plain = Fold(Human("go"), Begin(1, 1), Agent("words"), Acts[0], End(1));
+        var named = Fold(Human("go"), Begin(1, 1) with { Subject = "SAL-TK-1" }, Agent("words"), Acts[0], End(1));
+
+        Assert.Equal(plain.RowOf(1), named.RowOf(1));
+        Assert.Equal(plain.TurnOf(4), named.TurnOf(4));
+    }
+
+    [Fact]
+    public void A_subject_is_written_where_set_and_read_back_and_left_out_where_null()
+    {
+        var with = SalonJson.SerializeEvent(new TurnStarted { Turn = 1, SessionId = "s", Subject = "SAL-PL-3" } with { Seq = 1, At = Start });
+        var without = SalonJson.SerializeEvent(new TurnStarted { Turn = 1, SessionId = "s" } with { Seq = 1, At = Start });
+
+        Assert.Equal("SAL-PL-3", Assert.IsType<TurnStarted>(SalonJson.ParseEvent(with)).Subject);
+        Assert.DoesNotContain("subject", without);
+    }
+
+    [Fact]
+    public void A_subject_alone_leaves_no_gap()
+    {
+        Assert.Null(Fold(Begin(1, 0) with { Subject = "SAL-TK-1" }, Agent("words"), End(1)).ActGap);
+    }
+
     [Theory]
     [InlineData(ActCauses.Escalation)]
     [InlineData(ActCauses.Gate)]

@@ -36,7 +36,13 @@ public static class EscalationWidgets
     /// The items of a repository's Desk for its plans' escalations that wait on the person. <paramref name="seen"/> holds
     /// each by item id as last drawn; one it holds that no longer waits is ended, and stays in the conversation.
     /// </summary>
-    public static IReadOnlyList<ConversationItem> Items(string repository, IEnumerable<RepositoryPlan> plans, Dictionary<string, EscalationWidget> seen, DateTimeOffset now)
+    /// <remarks>
+    /// Where <paramref name="desk"/> holds the Desk's pass-up of an escalation, its time is the pass-up's and its row is the last message of the
+    /// turn that passed it up. Without one it keeps the time it was first seen and says what it belongs to, with
+    /// <paramref name="referenceOf"/> naming a task by the reference the page shows.
+    /// </remarks>
+    public static IReadOnlyList<ConversationItem> Items(string repository, IEnumerable<RepositoryPlan> plans, Dictionary<string, EscalationWidget> seen, DateTimeOffset now,
+        ConversationState? desk = null, Func<string, string>? referenceOf = null)
     {
         lock (seen)
         {
@@ -56,7 +62,32 @@ public static class EscalationWidgets
                 seen[id] = widget with { State = EscalationState.Ended };
             }
 
-            return [.. seen.Where(s => s.Value.Repository == repository).OrderBy(s => s.Value.At).ThenBy(s => s.Key, StringComparer.Ordinal).Select(s => new ConversationItem(s.Key, Widget: s.Value))];
+            foreach (var (id, widget) in seen.Where(s => s.Value.Repository == repository).ToList())
+            {
+                if (desk?.PassedAt.GetValueOrDefault(Escalations.DeskKey(widget.Plan, widget.Key)) is { } passed)
+                {
+                    seen[id] = widget with { At = passed.At };
+                }
+            }
+
+            return [.. seen.Where(s => s.Value.Repository == repository).OrderBy(s => s.Value.At).ThenBy(s => s.Key, StringComparer.Ordinal).Select(s => ItemOf(s.Key, s.Value, desk, referenceOf))];
         }
+    }
+
+    private static ConversationItem ItemOf(string id, EscalationWidget widget, ConversationState? desk, Func<string, string>? referenceOf)
+    {
+        var passed = desk?.PassedAt.GetValueOrDefault(Escalations.DeskKey(widget.Plan, widget.Key));
+        if (passed?.Turn is { } turn && desk!.RowOf(turn) is { } row)
+        {
+            return new ConversationItem(id, Widget: widget) { Row = $"m{row.Seq}" };
+        }
+
+        if (desk is null)
+        {
+            return new ConversationItem(id, Widget: widget);
+        }
+
+        var of = widget.TaskId is { } task ? (referenceOf?.Invoke(task) ?? task) : widget.Step is { } step ? $"{widget.Plan}{step}" : widget.Plan.ToString();
+        return new ConversationItem(id, Widget: widget) { Belongs = $"Escalation of {of}" };
     }
 }
