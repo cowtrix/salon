@@ -16,7 +16,7 @@ nothing. That is a fault of its own, which SAL-PL-78c mends. The built-in `plan`
 no right, and a proposal cannot add one, so a planning task proposed with that workflow can
 neither search nor read.
 
-Territory: src/**, tests/**, docs/salon/manual/server.md, docs/salon/manual/evals.md
+Territory: src/**, tests/**, docs/salon/manual/server.md, docs/salon/manual/evals.md, docs/salon/manual/architecture.md
 
 Icon: 🔎
 
@@ -51,6 +51,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
 - `docs/salon/.gitignore` keeps everything in a task's folder out of git but `summary.md` and
   `outcome.md`.
 - `docs/salon/manual/server.md`, "Rights", says "`search` is planned, not built."
+- `docs/salon/manual/architecture.md`, "Project state", lists what a task's folder holds.
 
 ## Decided
 
@@ -100,13 +101,8 @@ Read from the code at `cd9b6abd`. Nothing was run.
   Desk gives the right with a proposal, the preview shows the right, and the approval is the
   grant. The built-in `plan` workflow is given no right, because every right is stated per
   task, and a repository that offers no `search` would refuse the workflow.
-- **A grant of `search` is enough to read what was found.** The step is given `fetch` for the
-  URLs that its searches returned, with no grant of `web-read`. A grant of `web-read` adds
-  hosts. `Rights.Refusals` refuses `web-read` with no host, so requiring `web-read` would make
-  the Desk name a host that the task may not need.
-- **How a found URL is read.** The URL must equal a returned URL character for character. A
-  URL returned in an earlier attempt of the same step counts. A redirect from a found URL is
-  followed to any public host, because the server chooses the redirect and the agent does not.
+- **Which URL counts as found.** The URL must equal a returned URL character for character. A
+  URL returned in an earlier attempt of the same step counts.
 - **A search returns titles and URLs only**, as the shape of 29 November has them. Salon drops
   any page text that Tavily sends with a result. Reading a page is a `fetch`, logged and
   counted apart.
@@ -182,19 +178,17 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/Events.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Eval/TaskEvals.cs`, `src/Salon.Eval/ProbeTools.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/TestEngine.cs`, `tests/Salon.Engine.Tests/SearchToolTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
   - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `src/Salon.UI/**`. SAL-PL-78c changes only how `Program.cs` passes the search key and what the tooltip of a `search` tag says in `ProposalView.razor`.
 
-- [ ] [[d]] {after c} **`fetch` reads a page a search found.** `Rights.ToolsOf` adds `fetch`
-  for a step holding `search`, with or without `web-read`. `StepTools.FetchAsync` takes a URL
-  that equals, character for character, a URL returned by a `search` of the same step in any
-  attempt. `TaskState` holds the returned URLs from the field of `ToolCallFinished` that
-  SAL-PL-78c defines. Any other URL is held to the hosts that `web-read` grants, and is
-  refused where the step has no `web-read`. A found URL and its redirects need no granted
-  host. `WebFetcher` still refuses a query string, credentials, a local or private address,
-  and a redirect to any of these. The limits are those of `rights.web-read`, or the defaults
-  of `WebReadConfig` where `salon.json` offers no `web-read`, and every fetch counts toward
-  one count. The template `web-search.md` tells the step to give a found URL as returned. The
-  template `desk-rights-search.md` and the tooltip in `ProposalView.razor` say that a step
-  granted `search` also reads the pages found. The "Rights" section of
-  `docs/salon/manual/server.md` says the same. Tests copy
+- [ ] [[d]] {after c} **`fetch` reads a page a search found.** `StepTools.FetchAsync` reads a
+  URL that equals, character for character, a URL returned by a `search` of the same step in
+  any attempt, without the URL's host being granted. `TaskState` holds the returned URLs from
+  the field of `ToolCallFinished` that SAL-PL-78c defines. Any other URL is held to the hosts
+  that `web-read` grants, and is refused where the step has no `web-read`. `WebFetcher` still
+  refuses a query string, credentials, a local or private address, and a redirect to any of
+  these. Every fetch counts toward one count, under the limits of `rights.web-read`. The
+  template `web-search.md` tells the step to give a found URL as returned. The template
+  `desk-rights-search.md` and the tooltip in `ProposalView.razor` say how a step granted
+  `search` reads the pages found. The "Rights" section of `docs/salon/manual/server.md` says
+  the same. Tests copy
   `tests/Salon.Engine.Tests/FetchToolTests.cs` and catch a found URL refused, a URL altered by
   one character read, a URL that only another step's search returned read, a found URL
   refused on a retry, and a redirect from a found URL to a private address followed.
@@ -243,10 +237,14 @@ Read from the code at `cd9b6abd`. Nothing was run.
 - [ ] [[h]] {after g; small} **Keep the text of searches and fetches.** `StepTools` writes the
   whole text that each `search` and each `fetch` returned to a file of its own under
   `sources/` in the task's folder, with the query or the URL, the final URL after redirects and
-  the time. The task's log keeps the 4,000-character bound and gains the final URL. Tests catch
-  a page longer than the bound of the log that is not kept whole, a later attempt writing over
-  the file of an earlier attempt, and a redirected fetch recorded only under the URL asked for.
-  - Files: `src/Salon.Engine/StepTools.cs`, `tests/Salon.Engine.Tests/KeptSourcesTests.cs`, `docs/salon/manual/server.md`
+  the time. The task's log keeps the 4,000-character bound and gains the final URL. The
+  "Rights" section of `docs/salon/manual/server.md` says that the whole text of each search
+  and fetch is kept, and where. The passage of "Project state" in
+  `docs/salon/manual/architecture.md` that lists what a task's folder holds gains `sources/`,
+  and says that the files of `sources/` are not committed. Tests catch a page longer than the
+  bound of the log that is not kept whole, a later attempt writing over the file of an earlier
+  attempt, and a redirected fetch recorded only under the URL asked for.
+  - Files: `src/Salon.Engine/StepTools.cs`, `tests/Salon.Engine.Tests/KeptSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/architecture.md`
 
 - [ ] [[j]] {after h} **Reviewer reads the kept sources.** Add a tool `read_sources` for a
   verifier whose `verifies` names a step holding `search` or `web-read`. `read_sources` lists
@@ -255,7 +253,10 @@ Read from the code at `cd9b6abd`. Nothing was run.
   so the verifier holds no right. `Rights.ToolsOf` takes one step, so each caller of
   `Rights.ToolsOf` says whether a verified step holds a web right. A new template
   `src/Salon.Core/Texts/web-sources-review.md` tells the verifier to check each claim from the
-  web against the kept text and to report a claim that no kept source bears out. Tests catch a
+  web against the kept text and to report a claim that no kept source bears out. The
+  "Rights" section of `docs/salon/manual/server.md` says that a reviewer of a step with a web
+  right is given `read_sources` and still holds no right, and `docs/salon/manual/evals.md`
+  lists `read_sources` with the tools that only read. Tests catch a
   verifier of ungranted steps offered `read_sources`, a verifier reading the sources of a step
   outside its `verifies`, and kept text returned without the untrusted mark.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-sources-review.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Eval/PreparedProbe.cs`, `src/Salon.Eval/ProbeTools.cs`, `tests/Salon.Engine.Tests/ReadSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
