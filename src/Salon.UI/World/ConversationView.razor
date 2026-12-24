@@ -295,7 +295,8 @@
     /// <summary>An action that is answered or ended, in one line.</summary>
     private static string ActionLine(RowAction action) => action switch
     {
-        { Item.Widget: { } w } => $"{w.Label} · {Format.Cut(w.Summary, 60)} · {w.Pending.ToString().ToLowerInvariant()}",
+        { Item.Widget: { } s } when s.Summary == s.Label => $"{s.Label} · {s.Pending.ToString().ToLowerInvariant()}",
+         { Item.Widget: { } w } => $"{w.Label} · {Format.Cut(w.Summary, 60)} · {w.Pending.ToString().ToLowerInvariant()}",
         { Draft: { } d } => $"Draft · {d.ActName} · {d.State.ToString().ToLowerInvariant()}",
         _ => "",
     };

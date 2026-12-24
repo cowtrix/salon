@@ -1074,7 +1074,7 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .said { margin: 0; }
 .conversation .rows { display: flex; flex-direction: column; gap: 0.5rem; }
 .conversation .row { align-items: start; display: grid; gap: 0.5rem 0.8rem; grid-template-columns: minmax(0, 1fr); }
-.bar-panel:has(.actions-lane) { max-width: calc(100vw - 1rem); right: auto; width: calc(100% + 28.8rem + 1.4rem); }
+.bar-panel:has(.actions-lane) { right: auto; width: min(calc(100% + 28.8rem + 1.4rem), calc(100vw - 15rem)); }
 .bar-panel:has(.actions-lane) .conversation .row { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); }
 .conversation .message-cell { min-width: 0; }
 .conversation .actions-lane { align-self: start; display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; min-width: 0; padding: 0; }
