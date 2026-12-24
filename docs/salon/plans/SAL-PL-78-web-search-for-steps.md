@@ -38,6 +38,11 @@ Read from the code at `cd9b6abd`. Nothing was run.
 - `WebFetcher` in `src/Salon.Engine/WebFetcher.cs` refuses a query string and credentials,
   checks the host and address of every redirect, and returns text marked `untrusted-content`.
   Its transport, `IWebTransport`, makes a GET with no headers.
+- `StepTools.FetchAsync` takes its limits from `rights.web-read`, and refuses a step with no
+  `web-read` grant. The `fetch` tool's description in `src/Salon.Tools.Mcp/McpToolServer.cs`
+  says that only a step holding `web-read` may call it. `ToolAccount` in
+  `src/Salon.Core/ToolAccount.cs` counts `fetch` among a step's tools by
+  `Rights.WebReadGrant`.
 - The programs read environment variables through the `Variables` registration in
   `src/Salon.Cli/Composition.cs`. `Shell.StartInfo` removes every `SALON_` variable from a
   project's commands, and `PageLooker` starts the page's server through `Shell.StartInfo`.
@@ -87,6 +92,15 @@ Read from the code at `cd9b6abd`. Nothing was run.
   option a, "Environment variable": "You set SALON_SEARCH_KEY where the salon server and
   command are started, and restart the server. Salon writes the key nowhere, and already keeps
   SALON_ variables from a project's build and test."
+- **Choice 591 of SAL-TK-824: Reading with `search` alone.** The person, 24 December 2026,
+  took option a, "`search` is enough": "A step granted `search` also gets `fetch` for the exact
+  URLs its searches returned. A `web-read` grant only adds named hosts. This changes the 29
+  November rule that reading is held separately."
+- **Choice 592 of SAL-TK-824: Redirects of a found URL.** The person, 24 December 2026, took
+  option a, "Same host or granted": "A redirect is followed within the found URL's own host,
+  with or without `www.`, or to a granted host. Any other is refused, naming the target. Keeps
+  the 29 November rule, with the found URL's host counting as listed. Some pages that moved to
+  another domain stay unread."
 
 ## The author's choices
 
@@ -103,6 +117,10 @@ Read from the code at `cd9b6abd`. Nothing was run.
   task, and a repository that offers no `search` would refuse the workflow.
 - **Which URL counts as found.** The URL must equal a returned URL character for character. A
   URL returned in an earlier attempt of the same step counts.
+- **Limits of a read with no `web-read`.** Where `salon.json` offers `search` and no
+  `web-read`, a fetch runs under the default limits of `WebReadConfig`: 20 fetches, 30 seconds
+  and 1,000,000 bytes. A step granted `search` then reads what it found without a second entry
+  in `salon.json`.
 - **A search returns titles and URLs only**, as the shape of 29 November has them. Salon drops
   any page text that Tavily sends with a result. Reading a page is a `fetch`, logged and
   counted apart.
@@ -178,21 +196,31 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/Events.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Eval/TaskEvals.cs`, `src/Salon.Eval/ProbeTools.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/TestEngine.cs`, `tests/Salon.Engine.Tests/SearchToolTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
   - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `src/Salon.UI/**`. SAL-PL-78c changes only how `Program.cs` passes the search key and what the tooltip of a `search` tag says in `ProposalView.razor`.
 
-- [ ] [[d]] {after c} **`fetch` reads a page a search found.** `StepTools.FetchAsync` reads a
-  URL that equals, character for character, a URL returned by a `search` of the same step in
-  any attempt, without the URL's host being granted. `TaskState` holds the returned URLs from
-  the field of `ToolCallFinished` that SAL-PL-78c defines. Any other URL is held to the hosts
-  that `web-read` grants, and is refused where the step has no `web-read`. `WebFetcher` still
-  refuses a query string, credentials, a local or private address, and a redirect to any of
-  these. Every fetch counts toward one count, under the limits of `rights.web-read`. The
-  template `web-search.md` tells the step to give a found URL as returned. The template
-  `desk-rights-search.md` and the tooltip in `ProposalView.razor` say how a step granted
-  `search` reads the pages found. The "Rights" section of `docs/salon/manual/server.md` says
-  the same. Tests copy
-  `tests/Salon.Engine.Tests/FetchToolTests.cs` and catch a found URL refused, a URL altered by
-  one character read, a URL that only another step's search returned read, a found URL
-  refused on a retry, and a redirect from a found URL to a private address followed.
-  - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Core/Texts/desk-rights-search.md`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/WebFetcher.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/SearchThenFetchTests.cs`, `docs/salon/manual/server.md`
+- [ ] [[d]] {after c} **`fetch` reads a page a search found.** `Rights.ToolsOf` adds `fetch`
+  once for a step holding `search`, `web-read` or both, whether or not `salon.json` offers
+  `web-read`. `StepTools.FetchAsync` reads a URL that equals, character for character, a URL
+  returned by a `search` of the same step in any attempt, without the URL's host being
+  granted. `TaskState` holds the returned URLs from the field of `ToolCallFinished` that
+  SAL-PL-78c defines. Any other URL is held to the hosts that `web-read` grants, and is refused
+  where the step has no `web-read`. `WebFetcher` follows a redirect of a found URL only to the
+  found URL's own host, with or without `www.`, or to a host that `web-read` grants, or to any
+  host where the step was granted `any`. `WebFetcher` refuses every other redirect of a found
+  URL, and the refusal names the target URL. A URL that is not found keeps the redirect rule of
+  today. `WebFetcher` still refuses a query string, credentials and a local or private address,
+  at the first request and at every redirect. Every fetch counts toward one count, under the
+  limits of `rights.web-read`, or the defaults of `WebReadConfig` where `salon.json` offers no
+  `web-read`. The description of `fetch` in `McpToolServer.cs` and the account of tools in
+  `ToolAccount.cs` cover a step that holds only `search`. The template `web-search.md` tells
+  the step to give a found URL as returned. The template `desk-rights-search.md` and the
+  tooltip in `ProposalView.razor` say that a step granted `search` reads the pages found. The
+  "Rights" section of `docs/salon/manual/server.md` says which URLs such a step reads, where a
+  redirect may go, and which limits hold. Tests copy
+  `tests/Salon.Engine.Tests/FetchToolTests.cs` and catch a step granted only `search` given no
+  `fetch`, a found URL refused, a URL altered by one character read, a URL that only another
+  step's search returned read, a found URL refused on a retry, a redirect of a found URL to
+  another host that is not granted followed, and a redirect between a host and its `www.` form
+  or to a granted host refused.
+  - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Core/Texts/desk-rights-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/WebFetcher.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/SearchThenFetchTests.cs`, `docs/salon/manual/server.md`
   - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.UI/**`, and SAL-PL-78d changes only what the tooltip of a `search` tag says in `ProposalView.razor`.
 
 - [ ] [[e]] **Rights given with a named workflow.** The Desk's `propose_task` takes a `rights`
@@ -213,7 +241,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   starts without a right the preview showed, a task that starts with a right the preview did
   not show, and an unoffered right accepted.
   - Files: `src/Salon.Core/Desk.cs`, `src/Salon.Core/Texts/desk-rights.md`, `src/Salon.Engine/DeskRoom.cs`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Cli/TaskLauncher.cs`, `src/Salon.Cli/MachineCommands.cs`, `tests/Salon.Host.Tests/ProposalApprovalRightsTests.cs`, `docs/salon/manual/server.md`
-  - Same file: SAL-PL-78e and SAL-PL-78c add separate methods to `McpToolServer.cs`. SAL-PL-78e writes "The Desk" in `server.md`, and SAL-PL-78c and SAL-PL-78d write "Rights". SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `tests/Salon.Host.Tests/**`, and SAL-PL-78e changes only how a proposed task is started and what the tests of a proposal's rights cover.
+  - Same file: In `McpToolServer.cs`, SAL-PL-78e changes `propose_task`, SAL-PL-78c adds `search` and SAL-PL-78d changes the description of `fetch`. SAL-PL-78e writes "The Desk" in `server.md`, and SAL-PL-78c and SAL-PL-78d write "Rights". SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `tests/Salon.Host.Tests/**`, and SAL-PL-78e changes only how a proposed task is started and what the tests of a proposal's rights cover.
 
 - [ ] [[f]] {after d, e; gate} **Planning tasks can search and read.** Approve when a planning
   task can be proposed with `search`, a step so granted can search and read a page found, and a
