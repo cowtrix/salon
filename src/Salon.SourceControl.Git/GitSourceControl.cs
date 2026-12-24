@@ -518,7 +518,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     public void WriteDiff(string from, string to, string file)
     {
         var (a, b) = (Resolve(from), Resolve(to));
-        Must(_main, null, "diff", "--no-color", "--no-ext-diff", "--no-textconv", $"--output={Path.GetFullPath(file)}", a, b, "--");
+        Difference(a, b, Path.GetFullPath(file));
     }
 
     public string? ReadDiff(string from, string to)
@@ -528,8 +528,68 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return null;
         }
 
-        var result = git.Run(["diff", "--no-color", "--no-ext-diff", "--no-textconv", a, b, "--"], _main);
-        return result.ExitCode == 0 ? result.Stdout : null;
+        try
+        {
+            return Difference(a, b, null);
+        }
+        catch (SourceControlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The difference between two commits: written to <paramref name="file"/> where one is given, and returned where not.
+    /// Git holds renames and copies to one likeness, so no one run gives exact copies and also renames of edited files.
+    /// One run finds the copies, and their new paths are left out of the run that finds the renames.
+    /// </summary>
+    private string Difference(string from, string to, string? file)
+    {
+        // Spelled out so that no setting of the person's has a say.
+        string[] diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-l0"];
+        string[] copying = [.. diff, "--find-copies=100%", "--find-copies-harder", "--no-rename-empty", "--diff-filter=C"];
+        string[] output = file is null ? [] : [$"--output={file}"];
+        string[] renaming = [.. diff, "--find-renames", .. output];
+
+        var copied = Must(_main, null, [.. copying, "--name-only", "-z", from, to, "--"]).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        if (copied.Length == 0)
+        {
+            return Must(_main, null, [.. renaming, from, to, "--"]);
+        }
+
+        // An index of its own holds the second commit without the copies.
+        var index = Path.Combine(Path.GetTempPath(), $"salon-diff-{Guid.NewGuid():N}");
+        var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index };
+        try
+        {
+            Must(_main, environment, "read-tree", to);
+            foreach (var batch in copied.Chunk(50))
+            {
+                Must(_main, environment, ["update-index", "--force-remove", "--", .. batch]);
+            }
+
+            var rest = Must(_main, environment, [.. renaming, "--cached", from, "--"]);
+            var copies = Must(_main, null, [.. copying, from, to, "--"]);
+            if (file is null)
+            {
+                return rest + copies;
+            }
+
+            try
+            {
+                File.AppendAllText(file, copies);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new SourceControlException($"The file '{file}' cannot be written: {e.Message}");
+            }
+
+            return "";
+        }
+        finally
+        {
+            File.Delete(index);
+        }
     }
 
     public void Export(string commit, string folder)

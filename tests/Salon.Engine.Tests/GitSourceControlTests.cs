@@ -1,3 +1,4 @@
+using Salon.Core;
 using Salon.SourceControl;
 
 namespace Salon.Engine.Tests;
@@ -465,6 +466,43 @@ public sealed class GitSourceControlTests : IDisposable
         Assert.Throws<SourceControlException>(() => _source.WriteDiff(first, second, Path.Combine(Scratch("none"), "no", "such", "folder", "out.diff")));
         Assert.Null(_source.ReadDiff(first, "0123456789abcdef0123456789abcdef01234567"));
         Assert.Null(_source.ReadDiff("nowhere", second));
+    }
+
+    // Real git: its settings, its binary files and its quoting of paths are what is tested.
+    [Theory]
+    [InlineData("false")]
+    [InlineData("copies")]
+    public void A_diff_shows_copies_and_renames_whatever_the_persons_settings(string renames)
+    {
+        var picture = "PNG\0\u0001\u0002 not text\n";
+        var page = string.Concat(Enumerable.Range(1, 12).Select(n => $"line {n} of the page\n"));
+        _repo.Write("art/portrait.png", picture);
+        _repo.Write("page.txt", page);
+        _repo.Write("other.txt", page.Replace("page", "other"));
+        _repo.Write("kept.txt", page.Replace("page", "kept"));
+        _repo.Commit("start");
+        var first = _source.Head();
+        _repo.Write("art/pörträt copy.png", picture);
+        _repo.Write("kept.txt", page.Replace("page", "kept") + "edited\n");
+        _repo.Write("near kept.txt", page.Replace("page", "kept") + "similar\n");
+        File.Delete(Path.Combine(_repo.Root, "page.txt"));
+        File.Delete(Path.Combine(_repo.Root, "other.txt"));
+        _repo.Write("moved page.txt", page + "one more\n");
+        _repo.Write("moved other.txt", page.Replace("page", "other") + "one more\n");
+        _repo.Commit("copied and moved");
+        var second = _source.Head();
+        _repo.Git("config", "diff.renames", renames);
+        _repo.Git("config", "diff.renameLimit", "1");
+
+        var diff = _source.ReadDiff(first, second)!;
+
+        Assert.Contains("copy from art/portrait.png\n", diff);
+        Assert.DoesNotContain("Binary files", diff);
+        Assert.Contains(new ChangedFile("moved page.txt", ChangeKind.Renamed, 1, 0), ChangedFile.Parse(diff));
+        Assert.Contains(new ChangedFile("moved other.txt", ChangeKind.Renamed, 1, 0), ChangedFile.Parse(diff));
+        Assert.Contains(new ChangedFile("near kept.txt", ChangeKind.Added, 13, 0), ChangedFile.Parse(diff));
+        Assert.Equal(5, ChangedFile.Parse(diff).Count);
+        Assert.False(_source.HasUncommittedChanges());
     }
 
     [Fact]

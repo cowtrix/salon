@@ -11,7 +11,8 @@ public class ChangeSignTests : BunitContext
     private const string Diff =
         "diff --git a/src/a.cs b/src/a.cs\nnew file mode 100644\n--- /dev/null\n+++ b/src/a.cs\n@@ -0,0 +1,2 @@\n+one\n+two\n" +
         "diff --git a/src/b.cs b/src/b.cs\n--- a/src/b.cs\n+++ b/src/b.cs\n@@ -1 +1 @@\n-old\n+new\n" +
-        "diff --git a/src/c.cs b/src/c.cs\ndeleted file mode 100644\n--- a/src/c.cs\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n";
+        "diff --git a/src/c.cs b/src/c.cs\ndeleted file mode 100644\n--- a/src/c.cs\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n" +
+        "diff --git a/src/a.cs b/src/d.cs\nsimilarity index 100%\ncopy from src/a.cs\ncopy to src/d.cs\n";
 
     private readonly FakeFeed _feed = new();
 
@@ -29,13 +30,13 @@ public class ChangeSignTests : BunitContext
 
         var view = Render<ChangeView>(parameters => parameters.Add(p => p.Repository, FakeFeed.Demo).Add(p => p.TaskId, task.TaskId));
 
-        view.WaitForAssertion(() => Assert.Equal(3, view.FindAll("li.tree-file").Count));
+        view.WaitForAssertion(() => Assert.Equal(4, view.FindAll("li.tree-file").Count));
         // The stylesheet colours a sign by how the file changed, which its class says.
-        Assert.Equal(["change-kind added", "change-kind edited", "change-kind deleted"], view.FindAll("ul.files .change-kind").Select(s => s.ClassName));
-        Assert.Equal(["Added", "Edited", "Deleted"], view.FindAll("ul.files .change-kind").Select(s => s.GetAttribute("aria-label")));
-        Assert.Equal(["+", "~", "−"], view.FindAll("ul.files .change-kind").Select(s => s.TextContent));
-        Assert.Equal(["a.cs", "b.cs", "c.cs"], view.FindAll("li.tree-file code").Select(c => c.TextContent));
-        Assert.Equal(["+2 −0", "+1 −1", "+0 −1"], view.FindAll("li.tree-file .muted").Select(c => c.TextContent));
+        Assert.Equal(["change-kind added", "change-kind edited", "change-kind deleted", "change-kind copied"], view.FindAll("ul.files .change-kind").Select(s => s.ClassName));
+        Assert.Equal(["Added", "Edited", "Deleted", "Copied"], view.FindAll("ul.files .change-kind").Select(s => s.GetAttribute("aria-label")));
+        Assert.Equal(["+", "~", "−", "⧉"], view.FindAll("ul.files .change-kind").Select(s => s.TextContent));
+        Assert.Equal(["a.cs", "b.cs", "c.cs", "d.cs"], view.FindAll("li.tree-file code").Select(c => c.TextContent));
+        Assert.Equal(["+2 −0", "+1 −1", "+0 −1", "+0 −0"], view.FindAll("li.tree-file .muted").Select(c => c.TextContent));
         // The change has no write scope, so no file is said to be in or out of one.
         Assert.Empty(view.FindAll(".scope-mark, .tree-flag"));
     }
