@@ -257,7 +257,6 @@ public class ChatTests : PlaneContext
     public void Only_the_conversations_own_box_sends_on_enter_and_a_thread_or_something_else_does_not()
     {
         var cut = View(Agent);
-        Expand(cut, "w2");
 
         Assert.Single(cut.FindAll("textarea[data-enter-sends]"));
         Assert.NotNull(cut.Find("section.conversation > form.say textarea[data-enter-sends]"));
@@ -322,7 +321,8 @@ public class ChatTests : PlaneContext
         Assert.Equal(open.Question, article.QuerySelector(".ask-question")!.TextContent);
         Assert.Contains(open.Blocks, article.QuerySelector(".blocks")!.TextContent);
         Assert.Contains("Waiting on you", article.QuerySelector("header")!.TextContent);
-        Assert.Contains("No replies yet", article.QuerySelector("button.thread-toggle")!.TextContent);
+        // With no earlier reply there is nothing to fold.
+        Assert.Null(article.QuerySelector("button.thread-toggle"));
         Assert.Contains("1 reply", Li(cut, one).QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("2 replies", Li(cut, "w3").QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("Answered", Li(cut, "w3").QuerySelector("header")!.TextContent);
@@ -330,7 +330,7 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public void A_collapsed_thread_shows_no_replies_background_or_box_and_the_toggle_opens_and_closes_it()
+    public void A_collapsed_answered_thread_shows_no_replies_background_or_box_and_the_toggle_opens_and_closes_it()
     {
         var cut = View(Agent);
         var thread = Widget<AskWidget>(Agent, "w3");
@@ -344,7 +344,6 @@ public class ChatTests : PlaneContext
         Assert.Equal("true", Li(cut, "w3").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
         Assert.Equal(thread.Background, Li(cut, "w3").QuerySelector(".background")!.TextContent);
         Assert.Equal(thread.Replies.Select(r => r.Text), Li(cut, "w3").QuerySelectorAll(".thread ol.said li p").Select(p => p.TextContent));
-        Assert.Equal("false", Li(cut, "w2").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
 
         Expand(cut, "w3");
 
@@ -353,10 +352,24 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public void A_reply_box_is_there_only_when_the_thread_is_open_and_can_be_answered()
+    public void An_open_question_shows_its_background_and_box_at_once_and_folds_only_its_earlier_replies()
+    {
+        var long_ = $"What stands in the way.\n{new string('x', 300)}";
+        var ask = new AskWidget("a", MockWorld.Start, "Q?", long_, "", AskState.Open, [new WorldMessage("a", "Still stuck.", MockWorld.Start, false)]);
+
+        var cut = RenderAsk(this, ask, expanded: false);
+
+        // A long background shows its first line, which opens the whole.
+        Assert.Equal("What stands in the way.", cut.Find(".background .first-line").TextContent);
+        Assert.Single(cut.FindAll("form textarea"));
+        Assert.Contains("1 reply", cut.Find("button.thread-toggle").TextContent);
+        Assert.DoesNotContain("Still stuck.", cut.Markup);
+    }
+
+    [Fact]
+    public void A_reply_box_is_there_only_where_the_question_can_be_answered()
     {
         var cut = View(Agent);
-        Expand(cut, "w2");
         Expand(cut, "w3");
 
         Assert.Single(Li(cut, "w2").QuerySelectorAll(".thread form.say textarea"));
@@ -373,11 +386,10 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public void Replying_sends_the_words_to_the_node_and_item_with_no_option_and_clears_the_box()
+    public void An_open_question_is_replied_to_with_nothing_opened_first_and_the_words_go_to_its_node_and_item()
     {
         var commands = new FakeCommands();
         var cut = View(Agent, commands);
-        Expand(cut, "w2");
 
         Assert.True(Li(cut, "w2").QuerySelector(".thread form.say button")!.HasAttribute("disabled"));
         Li(cut, "w2").QuerySelector(".thread textarea")!.Input("Skip it");
@@ -393,7 +405,6 @@ public class ChatTests : PlaneContext
     {
         var commands = new FakeCommands { Answer = new CommandOutcome(false, Samples.Markup) };
         var cut = View(Agent, commands);
-        Expand(cut, "w2");
 
         Li(cut, "w2").QuerySelector(".thread textarea")!.Input("Skip it");
         Li(cut, "w2").QuerySelector(".thread form.say")!.Submit();
@@ -408,7 +419,6 @@ public class ChatTests : PlaneContext
     {
         var commands = new FakeCommands();
         var cut = View(Agent, commands);
-        Expand(cut, "w2");
 
         Li(cut, "w2").QuerySelector(".thread textarea")!.Input("   ");
         Li(cut, "w2").QuerySelector(".thread form.say")!.Submit();
@@ -576,11 +586,10 @@ public class ChatTests : PlaneContext
     {
         var recorded = new FakeCommands();
         var cut = View(Agent, recorded, talk: talk, withCommands: commands);
-        Expand(cut, "w2");
 
         Assert.Empty(cut.FindAll("form, textarea, details:not(.fold), button[aria-label^='Take the option']"));
         Assert.Empty(cut.FindAll("section.conversation > form.say"));
-        Assert.Equal(["thread-toggle"], Li(cut, "w2").QuerySelectorAll("button").Select(b => b.ClassName));
+        Assert.Empty(Li(cut, "w2").QuerySelectorAll("button"));
 
         // The strip still lists what waits, and its buttons only open the widget.
         var strip = cut.FindAll("nav.waiting-strip button");
@@ -634,6 +643,9 @@ public class ChatTests : PlaneContext
     [Fact]
     public void Going_to_a_widget_from_the_strip_opens_it_and_gives_its_item_the_focus()
     {
+        // An earlier reply gives the open question something to open.
+        World.Reply(Agent, "w2", "implement", "Still stuck.");
+        World.Show();
         var cut = View(Agent);
         Assert.Equal("-1", Li(cut, "w2").GetAttribute("tabindex"));
         Assert.Equal("false", Li(cut, "w2").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
@@ -661,7 +673,6 @@ public class ChatTests : PlaneContext
 
         cut.Find("li[data-item=w4] button[aria-label^='Take the option']").Click();
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("nav.waiting-strip button")));
-        cut.Find("li[data-item=w2] button.thread-toggle").Click();
         cut.Find("li[data-item=w2] .thread textarea").Input("Skip it");
         cut.Find("li[data-item=w2] .thread form").Submit();
         World.Advance(MockWorld.Start);
@@ -745,7 +756,6 @@ public class ChatTests : PlaneContext
     public void Everything_that_can_be_pressed_in_a_widget_or_the_strip_is_a_native_control()
     {
         var cut = View(Agent);
-        Expand(cut, "w2");
         var desk = View(Desk);
 
         foreach (var view in new[] { cut, desk })

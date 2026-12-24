@@ -52,6 +52,21 @@ internal static class MockWorkflows
         ],
     };
 
+    /// <summary>As <see cref="Research"/>, put together for one task from the library's steps, with a reviewer that may read any host.</summary>
+    public static readonly Workflow ResearchAssembled = Research with
+    {
+        Id = Assembly.Id,
+        Steps =
+        [
+            .. Research.Steps.Select(s => s with
+            {
+                Library = s.Id,
+                Role = StepLibrary.Find(s.Id)!.Role,
+                Rights = s.Id == "review" ? [new StepRight { Name = Rights.WebRead, Any = true }] : s.Rights,
+            }),
+        ],
+    };
+
     /// <summary>As <see cref="Reviewed"/>, with an author whose role is long.</summary>
     public static readonly Workflow LongRole = Reviewed with
     {
@@ -145,7 +160,7 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
-        (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions beside the messages that prompted them: stacked, tall, far up, ended, and one with no message", false), Actions),
+        (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
         (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel, at a width of 1100 pixels or more", false), LongConversation),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "two tasks hold the machine, a third waits for its memory and a branch check waits behind it", false), Queue),
@@ -499,9 +514,10 @@ public static class Scenes
     }
 
     /// <summary>
-    /// The actions lane: the conversations of the Desk, of the owner of DEM-PL-2 and of a Specialist, each rowed, so that every
-    /// action and draft names a message of its conversation or says what it belongs to. The plans have no gate choices and the
-    /// Desk no escalations, which would add actions with neither.
+    /// Actions drawn inside their messages: the conversations of the Desk, of the owner of DEM-PL-2 and of a Specialist, each
+    /// inline, and each rowed, so that every action and draft names a message of its conversation or says what it belongs to.
+    /// DEM-PL-2 waits at a gate that asks three choices, the last of ticks, recorded before what its owner has said. The Desk
+    /// has no escalations, which would add actions with neither.
     /// </summary>
     private static void Actions(MockWorld world)
     {
@@ -509,6 +525,7 @@ public static class Scenes
         var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
         world.Rowed(desk);
+        world.Inline(desk);
 
         // A long run of old messages, with an open question tied to an early one.
         string[] asked = ["Where is the export's record kept?", "Did the totals row land?", "Which tasks are waiting on me?", "Is the webhook retry safe to merge?", "What did the last gate say?"];
@@ -588,6 +605,9 @@ public static class Scenes
         var approved = world.Say(desk, "Desk", "I proposed a task for the totals.", prompt: "Escalated by SAL-TK-745");
         world.Propose(desk, "Desk", "Add a totals row", "SAL-PR-2", ProposalState.Approved, row: approved);
 
+        var queued = world.Say(desk, "Desk", "I queued the retry of a broken upload behind the export.");
+        world.Propose(desk, "Desk", "Retry an upload the store refused", "SAL-PR-4", ProposalState.Waiting, waits: ["SAL-PR-1"], row: queued);
+
         var passed = world.Say(desk, "Desk", "I passed a matter to the Exports Specialist.");
         world.Raise(desk, "Desk", "passed to a Specialist",
         [
@@ -599,6 +619,11 @@ public static class Scenes
         world.Draft(desk, new DraftItem("d1", "demo", "main", DraftActs.Message, "the owner of DEM-PL-2",
             "Gate b needs one thing from you before it can pass.\nPlease say whether the old report writer may go.", MockWorld.Start, DraftState.Open) { Row = drafted });
 
+        // A proposal whose own workflow holds rights to the web.
+        var researched = world.Say(desk, "Desk", "I put a workflow together for the export of a large year.");
+        world.Propose(desk, "Desk", "Resume an export the store cut off", "SAL-PR-3", ProposalState.Open, row: researched,
+            assembled: MockWorkflows.ResearchAssembled, why: "The store's limit is written only in its pages on the web.");
+
         // The owner of the second plan.
         var steps = new[]
         {
@@ -606,10 +631,42 @@ public static class Scenes
             Step("b", "**The landing.** The list lands.", PlanStepState.Waiting, gate: true),
         };
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000), steps);
-        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000), steps);
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000),
+            steps[0],
+            steps[1] with { State = PlanStepState.AtGate });
+        world.AskingAtGate(
+            new GateChoice("c", "How many exports does the page list?",
+            [
+                new("a", true, "The last fifty", "Older exports are found by search", "A setting"),
+                new("b", false, "All of them", "The page slows as they grow", "Paging to write"),
+            ])
+            {
+                Text = "**How many exports does the page list?**",
+                Why = "Few look past the last week.",
+            },
+            new GateChoice("d", "Who sees another's export?",
+            [
+                new("a", false, "Its starter only", "Others ask for the file", "A check to remove"),
+                new("b", false, "Anyone", "A list shows what everyone exported", "A check to add, and a migration"),
+            ])
+            {
+                Text = "**Who sees another's export?**",
+            },
+            new GateChoice("e", "Which of these are done by this plan?", [])
+            {
+                Text = "**Which of these are done by this plan?**",
+                Does = ["Does: DEM-PL-2a, DEM-PL-2b"],
+                Ticks =
+                [
+                    new("a", new(new("DEM", "PL", 2), "a"), null, null) { Line = "- [ ] [[a]] **Exports are listed.** The page lists each export." },
+                    new("b", null, "R1", "docs/export.md") { Line = "- [ ] R1. A person finds an export they started." },
+                ],
+            });
+        world.ShownAs(plan => plan with { Landing = plan.Landing! with { QuotedAt = MockWorld.Start.AddMinutes(-10) } });
         var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 2));
         world.MayTalkTo(owner);
         world.Rowed(owner);
+        world.Inline(owner);
         var ownerFrom = "Owner of DEM-PL-2";
         world.Say(owner, "you", "Where is step a?", mine: true);
         var ownerFirst = world.Say(owner, ownerFrom, "Step a is done and merged.", prompt: "About DEM-TK-8");
@@ -626,6 +683,7 @@ public static class Scenes
             Progress = "Resuming works for invoices. Statements are left.",
         });
         world.Rowed(specialist);
+        world.Inline(specialist);
         world.Say(specialist, "you", "How far are the statements?", mine: true);
         var specialistFirst = world.Say(specialist, "Exports", "Invoices resume. Statements are not begun.", prompt: "About DEM-TK-2");
         world.Offer(specialist, "Exports", "Which format do statements take?",

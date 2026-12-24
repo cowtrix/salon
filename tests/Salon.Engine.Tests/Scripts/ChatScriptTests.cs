@@ -225,11 +225,11 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
             import * as chat from '/chat.js';
             window.calls = [];
             window.view = { invokeMethodAsync: (name, ...args) => { calls.push([name, ...args]); return Promise.resolve(); } };
-            window.addRow = (id, open) => {
+            window.addRow = (id, open, actions = 'actions-lane') => {
               const row = document.createElement('div');
               row.className = 'row';
               row.style.height = '60px';
-              row.innerHTML = open ? `<ol class="actions-lane"><li data-item="${id}" tabindex="-1" style="height: 40px">${id}</li></ol>` : 'message';
+              row.innerHTML = open ? `<ol class="${actions}"><li data-item="${id}" data-open-action tabindex="-1" style="height: 40px">${id}</li></ol>` : 'message';
               list.append(row);
             };
             for (let i = 0; i < 20; i++) {
@@ -291,6 +291,38 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         await tab.WaitUntilAsync("document.activeElement.getAttribute('data-item') === 'row15'", "the action focused");
         await tab.WaitUntilAsync("list.scrollTop > 0 && document.activeElement.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom", "the action in view");
         Assert.Equal("""["Open","row15"]""", await ValueAsync(tab, "JSON.stringify(calls.filter(c => c[0] === 'Open').at(-1))"));
+    });
+
+    [Fact]
+    public Task Actions_inside_their_messages_are_counted_and_the_marker_below_goes_to_the_nearest() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("(() => { list.replaceChildren(); for (let i = 0; i < 20; i++) addRow('in' + i, [0, 12, 15].includes(i), 'inline-actions'); })()");
+        await HiddenAsync(tab, 0, 2);
+
+        await tab.ClickAsync(PageTarget.Selected("#down"));
+
+        await tab.WaitUntilAsync("document.activeElement.getAttribute('data-item') === 'in12'", "the nearer action below focused");
+    });
+
+    [Fact]
+    public Task With_no_action_left_the_focus_goes_to_the_command_bars_box_where_the_conversation_has_none() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("(() => { const bar = document.createElement('div'); bar.className = 'bar-panel'; bar.innerHTML = '<textarea class=\"bar-input\"></textarea>'; document.body.append(bar); bar.append(section); })()");
+
+        await tab.EvaluateAsync("chat.focusAction(section, null)");
+
+        Assert.Equal("bar-input", await ValueAsync(tab, "document.activeElement.className"));
+    });
+
+    [Fact]
+    public Task A_fold_opened_above_an_action_that_pushes_it_out_of_sight_counts_it() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("list.insertAdjacentHTML('afterbegin', '<details id=\"fold\"><summary>Note</summary><div style=\"height: 200px\"></div></details>')");
+        await HiddenAsync(tab, 0, 1);
+
+        await tab.EvaluateAsync("fold.open = true");
+
+        await HiddenAsync(tab, 0, 3);
     });
 
     [Fact]
