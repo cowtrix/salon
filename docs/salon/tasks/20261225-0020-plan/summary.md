@@ -4,11 +4,11 @@ address: SAL-TK-833
 workflow: plan
 stopped: gate
 started: 2026-12-24T13:21:03Z
-ended: 2026-12-24T13:50:08Z
+ended: 2026-12-24T14:14:43Z
 branch: sal/tk-833
 base: 86c8bd93a3c915da5447e63b3ad42e2e9c298fa5
-tokens: 1309416
-by-model: claude-opus-5-6=395393, claude-sonnet-5-6=518630
+tokens: 1965691
+by-model: claude-opus-5-6=581548, claude-sonnet-5-6=802595
 budget: 0
 ---
 
@@ -59,15 +59,19 @@ budget: 0
 | plan | 3 | claude-sonnet-5-6 (high) | passed: The plan is written in `docs/salon/plans/SAL-PL-82-specialist-column-redesigned.md`, with the six review points mended and your answer to choice 105 recorded. I changed no code, and no question is left open.  **One thing to weigh before you approve:** nothing in this plan can start until SAL-PL-79n lands, and that waits on your trial on a phone (SAL-PL-79f). The task asked for this order, because both plans change the same page files. Moving the wait back to SAL-PL-79e would start it sooner, with a risk of the two plans merging over each other.  **What the plan settles** - **Toolbar:** the order is Activate (or Confirm and Decline), Retry, Resume, Message, Pause, Abort, Rescan, then Archive, last and apart.     - The main act is always first. A change you have declined loses that place, and its Confirm moves after Message.     - Archive is the only act drawn as the ending one.     - Acts that don't apply are left out, except two. Resume is withheld, with the reason, while the repository is paused. Archive is shown disabled while work is running. - **Above the tabs:** what the last act said, the model, why it can't run, a failed turn, any difference between what you accepted and what is committed, and waiting questions. - **Tabs:** Status (opens first), Work, Notes and Listeners. Empty tabs are left out, except Status. - **Listeners:** all the controls stay, and each form opens only when you press its button. - **Paired phone:** it is offered only what SAL-PL-79d already allows, and can still read that difference.  **Steps**  \| Step \| What it does \| \| --- \| --- \| \| SAL-PL-82a \| Moves the acts into the toolbar. \| \| SAL-PL-82b \| Splits the body into tabs; up to five reasons for a turn show before the rest are folded. \| \| SAL-PL-82c \| Opens the listener forms only on request, and adds a local listener to a test scene so Promote can be seen. \| \| SAL-PL-82d \| The gate where you look at the result. \|  **Changed since the review** - **Toolbar order:** there is now one order, with the main act first. - **Ending act:** Decline is now a plain button and Archive is the ending one. - **Wait:** the order with SAL-PL-79 is now a wait on SAL-PL-79n, not a note that the steps don't clash. - **Listener step:** it now names the style rules it follows. Set and Preview are not main buttons. - **Missing sentence:** "A permission withdrawn and committed again waits for you." becomes a tip on the "Withdrawn already" heading.  **Judgement calls you might want to change** - **Retry** is in the toolbar, as it is for a task, rather than beside the failed turn. - **Confirm, Decline and Activate** are in the toolbar rather than beside the comparison, which stays open above the tabs. - **A change you have declined** stays above the tabs for as long as the difference lasts.  **Not verified:** I couldn't run the plan check or look at the page, so everything about current behaviour comes from reading the code and documents. | 135900 | 01d08e92 |
 | check | 2 | driver | passed: checks passed | 0 |  |
 | review | 2 | claude-opus-5-6 (high) | passed: - unverified: Plan read against the code only   I compared the claims of SAL-PL-82 with the source, the style guides, the manual and the plans it waits on by reading. I built and ran nothing and looked at no scene, so how the column looks today at 390 and 1280 pixels is not confirmed. Of SAL-PL-78 and SAL-PL-80 I read the steps, not the work they will leave. | 408142 |  |
+| plan | 4 | claude-sonnet-5-6 (high) | passed: I reordered `SAL-PL-82` so it can start as soon as you approve it. The change is in `docs/salon/plans/SAL-PL-82-specialist-column-redesigned.md`.  **Your four points** 1. **No wait on the phone plan:** `SAL-PL-82a` no longer waits on `SAL-PL-79n` or any other step. 2. **Paired phone:** the steps and tests no longer mention what a phone is offered. The plan now says `SAL-PL-79d` applies its limits to the toolbar and the Listeners tab afterwards, and that the comparison can be read without an act being offered. 3. **Overlaps:** each path shared with `SAL-PL-79`, `SAL-PL-80` and `SAL-PL-81` now has its reason in a "Same file" item. `SAL-PL-78` shares none. I found no clash that needs a new wait.     - To keep the `Toolbar.razor` change small, the Specialist's buttons go in a new file, `SpecialistToolbar.razor`. The overlap with `SAL-PL-79a` is named. 4. **File lists:** the wide `World/**`, mock and test entries now name the files each step changes.  I also recorded your words on the order under "Decided".  **The plan as it stands** - **Toolbar:** the main act comes first and Archive sits last, apart. Retry, Activate, Confirm and Decline are all in the toolbar. - **Above the tabs:** failures, the comparison and waiting questions stay there. - **Tabs:** Status, Work, Notes and Listeners. All listener controls stay, and a form opens only when its button is pressed. - **Steps:** buttons into the toolbar, then tabs, then listener forms, then your gate.  **Still to do:** once the plan is on main, the owner of `SAL-PL-79` needs to be asked to make `SAL-PL-79d` wait on `SAL-PL-82d`. Until then that wait doesn't exist, although the "Same file" items already describe it as coming. I changed no other plan.  **Not checked** - I couldn't run the plan check; salon runs it next. - I judged the overlaps from the other plans' text, not from what `SAL-PL-79a` is actually changing. - I didn't look at the page. | 283965 | 4096ac2a |
+| check | 3 | driver | passed: checks passed | 0 |  |
+| review | 3 | claude-opus-5-6 (high) | passed: - unverified: Overlaps judged from the other plans' text   The "Same file" reasons of SAL-PL-82 were compared by reading with the steps and `Files:` items of SAL-PL-78, SAL-PL-79, SAL-PL-80 and SAL-PL-81, and with the code as it stands in this worktree. The work SAL-PL-79a may already have done in `src/Salon.UI/Components/Toolbar.razor` was not seen. Nothing was built or run, and no scene was looked at. - follow-up: SAL-PL-82b may need WorldColumn.razor for its tabs   The plan says the chosen tab is kept for each Specialist, as the Desk's is. The Desk's choice is kept in `_tabs` in `src/Salon.UI/World/WorldColumn.razor` (line 571), which the `Files:` item of SAL-PL-82b does not list. If the Specialist's part of the column is removed when another kind of node is selected, a choice kept inside it is lost, and the step would then need `WorldColumn.razor` or `WorldSession.cs`. The step's text does not say it changes either file, and a file changed but not listed is only reported at the plan's gate, so this does not hold the plan back. | 372310 |  |
 
 ## Texts that judged
 
-- review attempt 2: role `FEDD2CB87A00D9A5`, templates `3553F84D2A70BF19`
+- review attempt 3: role `FEDD2CB87A00D9A5`, templates `3553F84D2A70BF19`
 
 ## Checks
 
 - check attempt 1: `plans` exited 0
 - check attempt 2: `plans` exited 0
+- check attempt 3: `plans` exited 0
 
 ## Tool calls
 
@@ -76,22 +80,33 @@ budget: 0
 - review attempt 1: `read_file` 17, `list_files` 3, `search_files` 14
 - plan attempt 3: `list_files` 2, `read_file` 9, `search_files` 7, `plan_note` 1
 - review attempt 2: `read_file` 21, `search_files` 11, `list_files` 3
+- plan attempt 4: `list_files` 6, `read_file` 25, `search_files` 29, `plan_note` 1
+- review attempt 3: `read_file` 14, `list_files` 2, `search_files` 16, 1 refused
 
 ## Session compressions
 
 - plan attempt 1: 1
 - review attempt 1: 1
 - review attempt 2: 1
+- plan attempt 4: 1
+- review attempt 3: 1
 
 ## Loops
 
 - review back to plan, iteration 1
+
+## What the human did
+
+- at gate approve, sent the work back to plan: The person wants this redesign before the phone plan, 2026-12-25. Change only the order and what follows from it. 1. SAL-PL-82a waits on no step of SAL-PL-79 and on no open gate, so that it can start when the plan is approved. 2. SAL-PL-79d will wait on SAL-PL-82d instead: the owner of SAL-PL-79 is asked for that change once this plan is on main. So take out what the steps, their tests and The authors choices say of a paired phone being offered only what SAL-PL-79d left, and say instead that SAL-PL-79d applies its limits to the toolbar and the Listeners tab afterwards, and that the comparison can be read without an act being offered. 3. The steps now run beside open steps of SAL-PL-78, SAL-PL-79, SAL-PL-80 and SAL-PL-81. Compare their Files items with the steps of this plan, and give each shared path a true reason in a Same file item. SAL-PL-79a, being built now, changes what a decision in Toolbar.razor names: keep the change to Toolbar.razor small, and name that overlap. SAL-PL-81g and SAL-PL-81h change the conversation, its widgets, salon.css and the command bar section of layout.md. Where a real clash is left that no reason answers, say which and add the narrowest wait. 4. Narrow a wide Files item, such as src/Salon.UI/World/** or tests/Salon.UI.Tests/**, to the files the step changes where they are known. Everything else in the plan stands as the review passed it.
 
 ## Friction
 
 - refused: plan attempt 1: `search_files` refused 2 times: "Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include."
 - refused: plan attempt 2: `edit_file` refused once: "Give text that occurs exactly once in this file."
 - review finding: review attempt 2: passed with findings: "- unverified: Plan read against the code only   I compared the claims of SAL-PL-82 with the source, the style guides, the manual and the plans it waits on by reading. I built and ran nothing and looked at no scene, so how the column looks today at 390 and 1280 pixels is not confirmed. Of SAL-PL-78 and SAL-PL-80 I read the steps, not the work they will leave."
+- waited: 13 min in all to start or for the machine's resources
+- refused: review attempt 3: `read_file` refused once: "Choose part (optionally whole), line with lines, or after or offset with count."
+- review finding: review attempt 3: passed with findings: "- unverified: Overlaps judged from the other plans' text   The "Same file" reasons of SAL-PL-82 were compared by reading with the steps and `Files:` items of SAL-PL-78, SAL-PL-79, SAL-PL-80 and SAL-PL-81, and with the code as it stands in this worktree. The work SAL-PL-79a may already have done in `src/Salon.UI/Components/Toolbar.razor` was not seen. Nothing was built or run, and no scene was looked at. - follow-up: SAL-PL-82b may need WorldColumn.razor for its tabs   The plan says the chosen tab is kept for each Specialist, as the Desk's is. The Desk's choice is kept in `_tabs` in `src/Salon.UI/World/WorldColumn.razor` (line 571), which the `Files:` item of SAL-PL-82b does not list. If the Specialist's part of the column is removed when another kind of node is selected, a choice kept inside it is lost, and the step would then need `WorldColumn.razor` or `WorldSession.cs`. The step's text does not say it changes either file, and a file changed but not listed is only reported at the plan's gate, so this does not hold the plan back."
 
 ## Files reported changed
 
