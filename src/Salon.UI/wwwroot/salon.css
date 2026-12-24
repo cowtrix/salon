@@ -1150,6 +1150,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .widget .stake { color: var(--awaiting); }
 .widget .thread-toggle { align-self: flex-start; background: none; border: 0; color: var(--accent); font-size: 0.85rem; padding: 0; }
 .widget .thread { border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 0.5rem; padding-left: 0.6rem; }
+/* A box with no replies above it stands on the card as it is. */
+.widget.ask .thread:has(> .say:only-child) { border-left: 0; padding-left: 0; }
 .widget .options { display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; padding: 0; }
 .widget .option { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; font-size: 0.87rem; gap: 0.2rem; padding: 0.45rem 0.6rem; }
 .widget .option.elevated { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
@@ -1158,7 +1160,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .widget .option button { align-self: flex-start; margin-top: 0.2rem; padding: 0.15rem 0.7rem; }
 .tag.recommended { border-color: var(--accent); color: var(--accent); }
 .tag.taken { border-color: var(--passed); color: var(--passed); }
-.widget .something-else summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+.widget .something-else summary, .widget .proposal-details > summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+.widget .proposal-details[open] > summary { margin-bottom: 0.4rem; }
 .widget label.option-head input { margin: 0; }
 .widget .send-ticks { align-self: flex-start; }
 .widget .say { margin-top: 0.4rem; }

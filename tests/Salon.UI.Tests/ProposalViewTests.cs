@@ -57,6 +57,35 @@ public class ProposalViewTests : BunitContext
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Contains("Waiting on you", cut.Find("header").TextContent);
         Assert.Empty(cut.FindAll(".description"));
+        // The description is behind "Details", closed at first. What is approved on stands outside it.
+        var details = Assert.Single(cut.FindAll("details"));
+        Assert.Equal("Details", details.QuerySelector("summary")!.TextContent);
+        Assert.False(details.HasAttribute("open"));
+        Assert.NotNull(details.QuerySelector("textarea"));
+        Assert.Empty(details.QuerySelectorAll("button, p.fork, dl.facts, .why"));
+    }
+
+    [Fact]
+    public void A_proposal_is_approved_with_its_details_folded_and_an_emptied_box_says_why_it_cannot_be()
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Open(), answer: (option, text) =>
+        {
+            answers.Add((option, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.Find("form").Submit();
+
+        Assert.Equal([("approve", "Do the thing\nin full")], answers);
+        Assert.False(cut.Find("details").HasAttribute("open"));
+        Assert.Empty(cut.FindAll(".no-description"));
+
+        cut.Find("textarea").Input("  ");
+
+        var note = cut.Find("p.no-description");
+        Assert.Null(note.Closest("details"));
+        Assert.True(cut.FindAll("form button")[0].HasAttribute("disabled"));
     }
 
     [Theory]

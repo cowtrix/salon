@@ -523,7 +523,13 @@
    line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
-  first. An item answered or ended goes back to its place in time order. In a window of at
+  first. An item answered or ended goes back to its place in time order. Drawn in full, as
+  everywhere but the lane below, an open question shows its background (a long one by its first
+  line, which opens the whole text), what it blocks and its reply box, with only earlier
+  replies folded, behind a button that counts them. A proposal still to be decided shows its
+  name, facts, warnings, reason, "Approve" and "Decline", with the workflow's steps and the
+  description behind "Details"; where the description has been emptied, a line says why
+  "Approve" is off. In a window of at
   least 1100 px, a conversation marked rowed is drawn instead as rows, newest first: each
   message with its open actions beside it, in the actions lane of the panel. An action
   answered or ended is one line under its message; one no message prompted heads its own row
