@@ -56,8 +56,10 @@ dotnet run --project src/Salon.Cli -- serve --mock <scene>    a made-up world on
 A running `salon serve` from the source tree holds the build output open: stop it before building.
 
 - **Install with `salon install`, not `dotnet run`**, and **run the process tier before
-  installing**: no check of a task or a landing runs it. Run it while the machine is quiet:
-  `dotnet test -m:1 --filter "Tier=process"`. Uncommitted changes are never installed.
+  installing**: no check of a task runs it, and where `salon.json` marks its check advisory, a
+  plan's landing shows its result but a failure there does not hold the gate. Run it while the
+  machine is quiet: `dotnet test -m:1 --filter "Tier=process"`. Uncommitted changes are never
+  installed.
 - **Salon's own tasks use the installed build.** A task on this repository is started with
   `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
 - **One server per machine.** The machine's server is always an installed build.

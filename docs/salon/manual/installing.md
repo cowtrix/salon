@@ -18,9 +18,11 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
 - `salon` on the path is a launcher in `salon/bin` that starts the version in use. It is put
   there by the first install and not replaced after; delete `bin` and install again to replace it.
 - Uncommitted changes are never installed.
-- **Run the process tier before installing**, while the machine is quiet:
-  `dotnet test -m:1 --filter "Tier=process"`. No check of a task or a plan's landing runs it, so
-  a merge may have broken a test that starts git, salon or a server.
+- **Run the slow tests before installing**, while the machine is quiet:
+  `dotnet test -m:1 --filter "Tier=process"`. No check of a task runs them. Where this
+  repository's `salon.json` marks these slow tests advisory, a plan's landing shows their
+  result, but a failure there does not hold the gate. So a merge may have broken a test that
+  starts git, salon or a server.
 - **Salon's own tasks use the installed build.** A task on this repository is started with
   `salon`, not with `dotnet run`, so that it does not execute the code it is changing.
 - A task is continued by the build in use. `resume`, `decide`, `retry`, `update`, `decline`,

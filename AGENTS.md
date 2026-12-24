@@ -58,9 +58,11 @@ a process or waits seconds on a real clock, `slow` when it publishes a build, `l
 spends money, `flaky` when it failed only because the machine was busy and waits to be fixed.
 `TestTierTests` fails for an unmarked test that reaches a process;
 `docs/salon/plans/test_tiers_plan.md` has the rest. Run the tests of what you changed; the
-process tier only where you changed what starts git, salon or a server. No check of a task or a
-plan's landing runs the process tier: it is run by hand before an install. A process test that
-fails only because the machine is busy is marked `flaky`, not fixed on the way to a gate.
+process tier only where you changed what starts git, salon or a server. No check of a task runs
+the process tier. Where `salon.json` marks its check advisory, a plan's landing shows its result,
+and a failure there does not hold the gate; the tier is still run by hand before an install. A
+process test that fails only because the machine is busy is marked `flaky`, not fixed on the way
+to a gate.
 
 The `process` tier needs Edge or Chrome on the machine. The page's scripts
 (`src/Salon.UI/wwwroot/*.js`) are tested by running them in that browser, headless:
