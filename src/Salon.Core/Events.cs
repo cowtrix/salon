@@ -75,6 +75,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(BranchTagged), "branchTagged")]
 [JsonDerivedType(typeof(Said), "said")]
 [JsonDerivedType(typeof(TurnStarted), "turnStarted")]
+[JsonDerivedType(typeof(ActNudged), "actNudged")]
+[JsonDerivedType(typeof(NoActionNeeded), "noActionNeeded")]
 [JsonDerivedType(typeof(TurnFinished), "turnFinished")]
 [JsonDerivedType(typeof(TurnRefused), "turnRefused")]
 [JsonDerivedType(typeof(TurnUsage), "turnUsage")]

@@ -19,7 +19,20 @@ public class ConversationEventTests
         { new TurnCompressed { Turn = 4 }, "turnCompressed" },
         { new HandedOver { Turn = 2, Note = "keep\nthis" }, "handedOver" },
         { new TurnUsage { Turn = 2, InputTokens = 3, SessionTokens = 9 }, "turnUsage" },
+        { new TurnStarted { Turn = 5, SessionId = "s", Cause = ActCauses.Escalation }, "turnStarted" },
+        { new ActNudged { Turn = 5, FollowUp = 6 }, "actNudged" },
+        { new NoActionNeeded { Turn = 6, Line = "Nothing to decide." }, "noActionNeeded" },
     };
+
+    [Fact]
+    public void A_started_turn_with_no_cause_is_written_without_one_and_a_line_without_one_reads_as_before()
+    {
+        var written = SalonJson.SerializeEvent(new TurnStarted { Turn = 1, SessionId = "s" } with { Seq = 1, At = At });
+        var parsed = Assert.IsType<TurnStarted>(SalonJson.ParseEvent(written));
+
+        Assert.DoesNotContain("cause", written);
+        Assert.Null(parsed.Cause);
+    }
 
     [Fact]
     public void A_message_report_is_one_line_and_comes_back_with_its_verdict_and_findings()
@@ -78,6 +91,120 @@ public class ConversationFoldTests
     private static TurnStarted Begin(int turn, long upTo, string session = S1, bool fresh = false) => new() { Turn = turn, SessionId = session, UpTo = upTo, Fresh = fresh };
 
     private static TurnFinished End(int turn, bool ok = true, string problem = "") => new() { Turn = turn, Succeeded = ok, Problem = problem };
+
+    private static TurnStarted Caused(int turn, string? cause) => Begin(turn, 0) with { Cause = cause };
+
+    private static PassedUp Passed(SuggestedAct? suggestion) => new() { Key = "k", Line = "l", Suggestion = suggestion };
+
+    private static readonly TaskEvent[] Acts =
+    [
+        new TaskProposed { Id = "p1", Name = "n", Description = "d", Workflow = "direct" },
+        new ForkPut { Id = "f1", Fork = "which", Options = [] },
+        new DraftMade { Id = "SAL-PR-1", Act = "send_back", Target = "SAL-TK-1", Subject = "s", Text = "t", Checkout = "c" },
+        new PassedUp { Key = "k", Line = "l", Suggestion = new SuggestedAct("retry", null, "r") },
+    ];
+
+    public static TheoryData<int> ActIndexes() => new() { 0, 1, 2, 3 };
+
+    [Theory]
+    [InlineData(ActCauses.Escalation)]
+    [InlineData(ActCauses.Gate)]
+    [InlineData(ActCauses.Specialist)]
+    public void A_turn_on_salons_word_that_ended_well_with_only_words_leaves_a_gap(string cause)
+    {
+        var state = Fold(Caused(1, cause), Agent("words"), Reported(1, "r"), Passed(null), End(1));
+
+        Assert.Equal(new ActGapped(1, cause), state.ActGap);
+    }
+
+    [Theory]
+    [MemberData(nameof(ActIndexes))]
+    public void A_turn_that_left_a_way_to_act_leaves_no_gap(int act)
+    {
+        Assert.Null(Fold(Caused(1, ActCauses.Escalation), Acts[act], End(1)).ActGap);
+    }
+
+    [Fact]
+    public void A_way_to_act_after_the_turn_ended_does_not_count_for_it()
+    {
+        Assert.NotNull(Fold(Caused(1, ActCauses.Gate), End(1), Acts[0]).ActGap);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ActCauses.Nudge)]
+    public void A_turn_with_no_cause_or_a_nudge_leaves_no_gap(string? cause)
+    {
+        Assert.Null(Fold(Caused(1, cause), Agent("words"), End(1)).ActGap);
+    }
+
+    [Fact]
+    public void A_turn_that_failed_was_aborted_or_hit_the_limit_leaves_no_gap()
+    {
+        Assert.Null(Fold(Caused(1, ActCauses.Escalation), End(1, ok: false, problem: "x")).ActGap);
+        Assert.Null(Fold(Caused(1, ActCauses.Escalation), End(1) with { Aborted = true }).ActGap);
+        Assert.Null(Fold(Caused(1, ActCauses.Escalation), End(1, ok: false) with { AtLimit = true }).ActGap);
+    }
+
+    [Fact]
+    public void A_turn_that_said_no_action_is_needed_leaves_no_gap()
+    {
+        Assert.Null(Fold(Caused(1, ActCauses.Escalation), new NoActionNeeded { Turn = 1, Line = "done" }, End(1)).ActGap);
+    }
+
+    [Fact]
+    public void Warning_clears_the_gap_and_the_follow_up_cannot_leave_another()
+    {
+        var state = Fold(Caused(1, ActCauses.Escalation), End(1), new ActNudged { Turn = 1, FollowUp = 2 }, Caused(2, ActCauses.Nudge), Agent("words"), End(2));
+
+        Assert.Null(state.ActGap);
+    }
+
+    [Fact]
+    public void An_outcome_is_unsettled_until_the_follow_up_finishes()
+    {
+        var state = Fold(Caused(1, ActCauses.Escalation), End(1), new ActNudged { Turn = 1, FollowUp = 2 }, Caused(2, ActCauses.Nudge));
+
+        Assert.Equal([new ActOutcome(1, 2, null)], state.ActOutcomes);
+    }
+
+    [Fact]
+    public void A_follow_up_that_left_a_way_to_act_settles_as_offered_even_where_it_also_confirmed()
+    {
+        var state = Fold(Caused(1, ActCauses.Escalation), End(1), new ActNudged { Turn = 1, FollowUp = 2 }, Caused(2, ActCauses.Nudge),
+            Acts[0], new NoActionNeeded { Turn = 2, Line = "x" }, End(2));
+
+        Assert.Equal([new ActOutcome(1, 2, ActOutcomeKind.Offered)], state.ActOutcomes);
+    }
+
+    [Fact]
+    public void A_follow_up_that_confirmed_settles_with_the_line()
+    {
+        var state = Fold(Caused(1, ActCauses.Escalation), End(1), new ActNudged { Turn = 1, FollowUp = 2 }, Caused(2, ActCauses.Nudge),
+            new NoActionNeeded { Turn = 2, Line = "Nothing to do." }, End(2));
+
+        Assert.Equal([new ActOutcome(1, 2, ActOutcomeKind.Confirmed, "Nothing to do.")], state.ActOutcomes);
+    }
+
+    [Fact]
+    public void A_follow_up_that_did_neither_or_did_not_end_well_settles_as_unanswered()
+    {
+        var nudge = new ActNudged { Turn = 1, FollowUp = 2 };
+        var said = Fold(Caused(1, ActCauses.Escalation), End(1), nudge, Caused(2, ActCauses.Nudge), Agent("words"), End(2));
+        var failed = Fold(Caused(1, ActCauses.Escalation), End(1), nudge, Caused(2, ActCauses.Nudge), Acts[0], End(2, ok: false));
+
+        Assert.Equal(ActOutcomeKind.Unanswered, said.ActOutcomes[0].Outcome);
+        Assert.Equal(ActOutcomeKind.Unanswered, failed.ActOutcomes[0].Outcome);
+    }
+
+    [Fact]
+    public void A_way_to_act_is_a_proposal_a_fork_a_draft_or_a_pass_up_with_a_suggestion_and_nothing_else()
+    {
+        Assert.All(Acts, e => Assert.True(WaysToAct.Offers(e)));
+        Assert.False(WaysToAct.Offers(Passed(null)));
+        Assert.False(WaysToAct.Offers(Reported(1, "r")));
+        Assert.False(WaysToAct.Offers(Agent("words")));
+    }
 
     private static TurnUsage Held(int turn, long tokens) => new() { Turn = turn, InputTokens = 100_000, SessionTokens = tokens };
 
