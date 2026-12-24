@@ -705,7 +705,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         if (Sent.On(DecideKey(task)) is { AsSent: false, What: Decision decision } refused && !ReferenceEquals(refused, _restoredDecision))
         {
             _restoredDecision = refused;
-            if (_note.Length == 0)
+            // Not over another opening of the gate, where a press would send it for work it was not written for.
+            if (_note.Length == 0 && decision.Gate == task.GateRecord)
             {
                 _note = decision.Note;
                 _open = decision.Button == ActKind.SendBack ? ActKind.SendBack : _open;
@@ -875,20 +876,20 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         }
 
         var (repository, taskId, note) = (Task!.Repository, Task.TaskId, _note);
-        return SendDecisionAsync(ActKind.SendBack, note, () => commands.InterveneAsync(repository, taskId, Intervention.SendBack, note, gate: gateRecord));
+        return SendDecisionAsync(new Decision(ActKind.SendBack, note, gateRecord), () => commands.InterveneAsync(repository, taskId, Intervention.SendBack, note, gate: gateRecord));
     }
 
     private System.Threading.Tasks.Task DecideAsync(ITaskCommands commands, bool approve, ActKind button, string note, long gateRecord)
     {
         var (repository, taskId) = (Task!.Repository, Task.TaskId);
-        return SendDecisionAsync(button, note, () => commands.DecideAsync(repository, taskId, approve, note, gateRecord));
+        return SendDecisionAsync(new Decision(button, note, gateRecord), () => commands.DecideAsync(repository, taskId, approve, note, gateRecord));
     }
 
-    private System.Threading.Tasks.Task SendDecisionAsync(ActKind button, string note, Func<System.Threading.Tasks.Task<CommandOutcome>> send)
+    private System.Threading.Tasks.Task SendDecisionAsync(Decision decision, Func<System.Threading.Tasks.Task<CommandOutcome>> send)
     {
         _message = null;
         var (feed, repository, taskId) = (Feed, Task!.Repository, Task.TaskId);
-        return Sent.SendAsync(DecideKey(Task), send, new Decision(button, note), () => SentMoves.Standing(feed.Find(repository, taskId)));
+        return Sent.SendAsync(DecideKey(Task), send, decision, () => SentMoves.Standing(feed.Find(repository, taskId)));
     }
 
     private System.Threading.Tasks.Task InterveneAsync(ITaskCommands commands, Intervention what, ActKind button, long tokens = 0)
@@ -993,7 +994,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         <a class="full-width icon-button" href="@FullWidth" aria-label="Open at full width" @attributes='Tip.On("Open at full width")'><Icon Name="maximize-2" /></a>
     };
 
-    private sealed record Decision(ActKind Button, string Note);
+    private sealed record Decision(ActKind Button, string Note, long Gate);
 
     private sealed record Move(Intervention Intervention, ActKind Button, bool Waits, string Note, string After, long Tokens);
 }

@@ -335,6 +335,25 @@ public class DecideTests : BunitContext
         Assert.Equal([12L], _commands.Gates);
     }
 
+    [Theory]
+    [InlineData(7, "for the first")]
+    [InlineData(12, null)]
+    public void A_refused_send_back_puts_its_note_back_only_over_the_gate_opening_it_was_written_for(long drawn, string? restored)
+    {
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        var first = Samples.AtGate() with { GateRecord = 7 };
+        var gate = Render<Toolbar>(parameters => parameters.Add(p => p.Task, first));
+        Button(gate, "Send back").Click();
+        gate.Find("input").Change("for the first");
+        Button(gate, "Send back").Click();
+
+        gate.Render(parameters => parameters.Add(p => p.Task, first with { GateRecord = drawn }));
+        _commands.Pending.SetResult(new CommandOutcome(false, "Refused."));
+
+        gate.WaitForAssertion(() => Assert.Equal("Refused.", gate.Find(".banner.failed").TextContent));
+        Assert.Equal(restored, gate.FindAll("input").SingleOrDefault()?.GetAttribute("value"));
+    }
+
     [Fact]
     public void Approve_sends_the_decision_once_and_does_not_ask()
     {
