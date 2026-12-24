@@ -146,6 +146,7 @@ public static class Scenes
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions beside the messages that prompted them: stacked, tall, far up, ended, and one with no message", false), Actions),
+        (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel, at a width of 1100 pixels or more", false), LongConversation),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "two tasks hold the machine, a third waits for its memory and a branch check waits behind it", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
@@ -637,6 +638,102 @@ public static class Scenes
         var done = world.Offer(specialist, "Exports", "Is the record kept in the export's folder?",
             [new("yes", "Yes", "It sits beside the export", "A move")], "yes", "It is found there.", "A lost record.", proceedsMeanwhile: true, row: specialistSecond);
         world.Take(specialist, done, "yes", "you");
+    }
+
+    /// <summary>
+    /// A Desk conversation of 900 rows, for a fault of the page that only a long one shows: messages of mixed height, with calls
+    /// and ended drafts here and there, and actions beside the rows drawn about 20th, about 450th and among the last 10.
+    /// </summary>
+    private static void LongConversation(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.Rowed(desk);
+
+        string[] asked =
+        [
+            "Where is the export's record kept?",
+            "Go on.",
+            "Did the totals row land? I would like to know before the next gate is put to me.",
+            "Which tasks are waiting on me?",
+            "Is the webhook retry safe to merge, or should it wait until a limit is set on how many times it tries? The last one ran all night.",
+        ];
+        string[] told =
+        [
+            "The record is kept beside the export, in a file of its own.",
+            "It did.",
+            "Two tasks wait at a gate, and one plan waits on a landing. Neither task holds the other up, so they may be taken in either order.",
+            "It is, once the retry has a limit.",
+            "It passed, with one note on the report's wording: the heading says totals where the manual says sums, and the manual is what people read first.",
+            "I will look.",
+            "The check failed on a test that has passed unchanged before.",
+        ];
+
+        // The oldest first, and drawn newest first. A turn of the loop makes one row and each of the three places two more: 900.
+        int[] places = [3, 447, 875];
+        string[] matters = ["the yearly export", "the statement export", "the invoice export"];
+        for (var i = 0; i < 894; i++)
+        {
+            if (Array.IndexOf(places, i) is var place and >= 0)
+            {
+                ActionsAt(world, desk, place, matters[place]);
+            }
+
+            if (i % 31 == 13)
+            {
+                world.Raise(desk, "Desk", "passed to a Specialist",
+                [
+                    new("To", "Exports"),
+                    new("Matter", told[i % told.Length]),
+                ], belongs: $"DEM-TK-{3 + (i % 5)}");
+            }
+            else if (i % 3 == 0)
+            {
+                world.Say(desk, "you", asked[i % asked.Length], mine: true);
+            }
+            else
+            {
+                var said = world.Say(desk, "Desk", i % 4 == 1
+                    ? string.Join("\n\n", Enumerable.Range(1, 2 + (i % 7)).Select(n => $"Part {n} of the account. {told[(i + n) % told.Length]} {told[(i + (3 * n)) % told.Length]}"))
+                    : told[i % told.Length]);
+                if (i % 47 == 4)
+                {
+                    world.Draft(desk, new DraftItem($"d{i}", "demo", "main", DraftActs.Message, "the owner of DEM-PL-2",
+                        "Please say whether the old report writer may go.", MockWorld.Start, i % 2 == 0 ? DraftState.Sent : DraftState.Dismissed) { Row = said });
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Two rows of <see cref="LongConversation"/>: a message with an open question, fork and proposal stacked beside it, and one
+    /// with an ended one of each.
+    /// </summary>
+    private static void ActionsAt(MockWorld world, string desk, int place, string matter)
+    {
+        var open = world.Say(desk, "Desk", $"Three things wait on you for {matter}.", prompt: "Waiting at a gate of DEM-PL-2");
+        world.Ask(desk, "Desk", $"May the batch size be raised to a thousand rows for {matter}?", "Five hundred is slow.", "DEM-TK-4", row: open);
+        world.Offer(desk, "Desk", $"How should {matter} resume?",
+            [
+                new("record", "From the record", "It reads where it stopped", "A retry"),
+                new("again", "From the start", "It begins again", "A retry"),
+            ],
+            "record", "The record exists for this.", "A long run is lost.", proceedsMeanwhile: true, row: open);
+        world.Propose(desk, "Desk", $"Resume {matter} where it stopped", $"SAL-PR-{(2 * place) + 1}", ProposalState.Open, row: open);
+
+        var ended = world.Say(desk, "Desk", $"Three things about {matter} are settled.", prompt: "About DEM-TK-5");
+        var fork = world.Offer(desk, "Desk", $"How many times is {matter} retried?",
+            [
+                new("three", "Three times", "A failed run is tried three times", "A one-line change"),
+                new("forever", "Until it works", "A failed run is retried without end", "A one-line change"),
+            ],
+            "three", "A limit stops a lost cause.", "A queue fills.", proceedsMeanwhile: true, row: ended);
+        world.Take(desk, fork, "three", "you");
+        var question = world.Ask(desk, "Desk", $"Is the heading of {matter} to be kept?", "The manual quotes it.", "DEM-TK-6", row: ended);
+        world.Reply(desk, question, "you", "Keep it.", mine: true);
+        world.Settle(desk, question);
+        world.Propose(desk, "Desk", $"Add a totals row to {matter}", $"SAL-PR-{(2 * place) + 2}", ProposalState.Approved, row: ended);
     }
 
     /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>
