@@ -840,13 +840,13 @@ public sealed class WorldSession
         : node.Kind == NodeKind.Plan ? PlanStateName(node.State)
         : StateName(node.State);
 
-    /// <summary>Where a Specialist stands, in a word: inactive, paused, archived and not holding are told apart from active.</summary>
+    /// <summary>Where a Specialist stands, in a word: inactive, paused, archived and one that cannot run are told apart from active.</summary>
     private static string SpecialistStateName(WorldNode node) => node.Phase switch
     {
         SpecialistPhase.Inactive => "inactive",
         SpecialistPhase.Paused => "paused",
         SpecialistPhase.Archived => "archived",
-        SpecialistPhase.NotHolding => "not holding",
+        SpecialistPhase.NotHolding => "cannot run",
         _ => node.State == NodeState.Running ? "taking a turn" : "active",
     };
 

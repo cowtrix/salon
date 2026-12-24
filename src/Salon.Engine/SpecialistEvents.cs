@@ -40,9 +40,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         var grant = held.Standing.Active ? held.Standing.Effective : held.Committed;
         if (grant is null)
         {
-            return new([], null, Unable: held.Standing.Active
-                ? $"Nothing may run on {held.Standing.Name}: its committed definition does not hold."
-                : $"{held.Standing.Name} has no committed definition that holds.");
+            return new([], null, Unable: held.Standing.CannotRun() ?? $"{held.Standing.Name} has no definition committed on the branch checked out.");
         }
 
         var rules = SpecialistListening.Rules(grant, held.Standing.Active ? held.Record!.Edits : []);
@@ -163,7 +161,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         standing.Effective is not null ? null
         : standing.Archived ? $"{standing.Name} is archived."
         : !standing.Active ? $"{standing.Name} is not active on this machine."
-        : $"Nothing may run on {standing.Name}: its committed definition does not hold.";
+        : standing.CannotRun();
 
     private static string NoBaseline(string name) => $"{name} has no baseline to look from. Take a fresh one.";
 

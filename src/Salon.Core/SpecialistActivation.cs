@@ -44,7 +44,7 @@ public sealed record SpecialistDifference(Specialist? From, Specialist To)
 /// <param name="Effective">What it may do now, and toward which objective. Null where nothing may run on it.</param>
 /// <param name="Difference">What waits for the person to activate or confirm, or null.</param>
 /// <param name="Declined">The person has declined <paramref name="Difference"/>. It may still be confirmed.</param>
-/// <param name="Problems">Why the committed definition does not hold. Empty where it does, or there is none.</param>
+/// <param name="Problems">What is wrong with the committed definition. Empty where it is sound, or there is none.</param>
 public sealed record SpecialistStanding(
     string Name, bool Active, Specialist? Effective, SpecialistDifference? Difference, bool Declined, IReadOnlyList<string> Problems)
 {
@@ -62,6 +62,30 @@ public sealed record SpecialistStanding(
 
     /// <inheritdoc cref="SpecialistActivation.Withdrawn"/>
     public IReadOnlyList<GrantRow> Withdrawn { get; init; } = [];
+
+    /// <summary>
+    /// Why its definition keeps anything from running on it, and what the person can do; null where it does not, or it
+    /// is archived, or it is not active and nothing is wrong. It is read on the page, in a terminal and by agents.
+    /// </summary>
+    public string? CannotRun()
+    {
+        if (Archived || Effective is not null || (!Active && Problems.Count == 0))
+        {
+            return null;
+        }
+
+        var file = $"{SpecialistDefinition.Folder}/{Name}.json";
+        if (Problems.Count > 0)
+        {
+            // A problem may lie in salon.json, so the definition's file is not said to be the one to correct.
+            var then = Active ? "confirm the definition" : $"activate {Name}";
+            return $"{Name} cannot run: its definition, {file}, cannot be used. {string.Join(" ", Problems)} Correct what is wrong and commit it, then {then} on salon's page.";
+        }
+
+        return Difference is null
+            ? $"{Name} cannot run: its definition, {file}, is not committed on the branch checked out. Restore and commit the file, or check out a branch that has it, then confirm the definition on salon's page. If {Name} is no longer wanted, archive it."
+            : $"{Name} cannot run until its definition is confirmed. The definition was missing or had a problem, so what was accepted before no longer counts. {(Declined ? "It was declined, and may still be confirmed: review it" : "Review it")} and press Confirm on salon's page.";
+    }
 }
 
 /// <summary>What of a Specialist is under way: a turn of its own, and the tasks it delegated that are running (SAL-CN-5).</summary>
@@ -87,7 +111,7 @@ public sealed record SpecialistControlState(
             standing, running,
             gone ?? (standing.Paused ? $"{name} is already paused." : null),
             gone ?? (standing.Paused ? null : $"{name} is not paused."),
-            gone ?? (standing.Effective is null ? $"Nothing may run on {name}: its committed definition does not hold." : null),
+            gone ?? standing.CannotRun(),
             gone ?? (running.Any ? $"{name} has running work: {running.Describe()}." : null));
     }
 }

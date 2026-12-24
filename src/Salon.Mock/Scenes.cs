@@ -224,7 +224,7 @@ public static class Scenes
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
         (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
-        (new("specialist-states", "four Specialists of one repository that do not work: one inactive, one paused, one archived and one whose definition does not hold", false), SpecialistStates),
+        (new("specialist-states", "five Specialists of one repository that do not work: one inactive, one paused, one archived, one whose definition has a problem and one whose definition waits to be confirmed", false), SpecialistStates),
         (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), world =>
         {
             OperatedSpecialists.Build(world);
@@ -765,10 +765,34 @@ public static class Scenes
             Why = "Archived on this machine. It takes no turn and dispatches nothing.",
             Goal = "The old importer is removed.",
         });
-        world.AddSpecialist("demo", new SpecialistPicture("Broken", SpecialistPhase.NotHolding)
+        AddUnrunnable(world, "Broken", "The cap of 3000000 is above the repository's limit of 2000000.");
+        // Sound again after it was broken, so what was accepted is gone and waits to be confirmed.
+        AddUnrunnable(world, "Returned");
+    }
+
+    /// <summary>An active Specialist that cannot run, with the person's moves on it.</summary>
+    private static void AddUnrunnable(MockWorld world, string name, params string[] problems)
+    {
+        var committed = new Specialist(
+            $"{SpecialistDefinition.Folder}/{name}.json",
+            new SpecialistDefinition
+            {
+                Name = name,
+                Parent = SpecialistDefinition.DeskParent,
+                Goal = "Exports finish.",
+                Progress = "Every export can be resumed.",
+                Territory = "docs",
+                Workflows = ["light"],
+                Cap = 300_000,
+            },
+            ["docs/**"]);
+        var held = new MockOperated(WorldView.SpecialistNodeId("demo", name), name, committed) { Active = true, Problems = problems };
+        world.AddSpecialist("demo", new SpecialistPicture(name, held.Phase)
         {
-            Why = "Its committed definition does not hold. Its cap is above the repository's limit.",
+            Why = held.Standing.CannotRun()!,
+            Goal = problems.Length == 0 ? committed.Definition.Goal : "",
         });
+        world.Operate("demo", held);
     }
 
     private static void PlanResults(MockWorld world)

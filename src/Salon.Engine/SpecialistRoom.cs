@@ -109,11 +109,10 @@ public sealed class SpecialistRoom
     }
 
     /// <summary>Why a Specialist with no grant in effect can be run or said nothing.</summary>
-    public static string NothingRuns(SpecialistStanding standing)
-    {
-        var why = standing.Archived ? "It is archived." : !standing.Active ? "It is not active." : $"Its committed definition does not hold. {string.Join(" ", standing.Problems)}".TrimEnd();
-        return $"Nothing may run on the Specialist {standing.Name} on this machine. {why}";
-    }
+    public static string NothingRuns(SpecialistStanding standing) =>
+        !standing.Archived && standing.Active
+            ? standing.CannotRun()!
+            : $"Nothing may run on the Specialist {standing.Name} on this machine. It is {(standing.Archived ? "archived" : "not active")}.";
 
     /// <summary>
     /// Why a turn asked for now would not be taken, or null: a turn is under way, or <see cref="TakeTurnAsync"/> would hold
