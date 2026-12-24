@@ -7,6 +7,7 @@
 /r/<key>                   one repository's list
 /r/<key>/tasks/<task-id>   one task at full width
 /usage                     what was spent: against each limit, by model, by repository and by day
+/pair                      on the reach port alone: a device enters its pairing code
 ?at=<node id>              on /plane, /list and /r/<key>: what is selected
 ```
 
@@ -20,6 +21,11 @@
   first and then keeps it live over a connection. A component takes a server service
   directly, such as `ITaskFeed`. What only the browser can do is done by the scripts in
   `Salon.UI/wwwroot`.
+- **The pairing page is the one page without that render mode.** `/pair` (`PairPage.razor` in
+  `Salon.Host`) is drawn once, with a field for the code and none of the page's places or
+  scripts: a device that is not paired gets no connection to the server
+  ([the reach port](server.md#reach-from-away)). The machine's own port has nothing to pair,
+  and there `/pair` is not found.
 - **The plane draws one scene at a time.** `WorldSession.Scope` is the nearest plan, plan
   step or task that holds something, at or above the selection. `PlaneLayout.Of(world,
   scope)` lays out that thing's inside within its bound, and the top where there is no

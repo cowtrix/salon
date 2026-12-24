@@ -4,8 +4,8 @@ Read this before you plan, review or build anything drawn on the page. It says w
 thing goes. `visual.md` says how it looks and `language.md` how it is worded.
 
 The places are the command bar, the right-hand column, the plane, the list (also called the
-outline) and the toolbar. A task also has a page at full width, and spending has the Usage
-page.
+outline) and the toolbar. A task also has a page at full width, spending has the Usage
+page, and a phone that is not yet paired has the pairing page, which has none of the places.
 
 ## The page
 

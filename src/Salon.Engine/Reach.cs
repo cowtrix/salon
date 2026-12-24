@@ -103,6 +103,9 @@ public sealed class Reach(string dataFolder, TimeProvider time)
         return (document with { Code = null, Devices = [.. document.Devices, added] }, new PairedDevice(Shown(added), secret));
     });
 
+    /// <summary>As <see cref="Recognise"/>, but records no use.</summary>
+    public ReachDevice? Find(string secret) => Of(Read(), Hash(secret)) is { } found ? Shown(found) : null;
+
     /// <summary>
     /// The device that has this secret, whose use is then recorded. Null when no device has it, the device was forgotten or
     /// went unused for <see cref="IdleLife"/>, or reach is off.
@@ -110,12 +113,10 @@ public sealed class Reach(string dataFolder, TimeProvider time)
     public ReachDevice? Recognise(string secret)
     {
         var hash = Hash(secret);
-        Device? Of(Document document) =>
-            document.Host is null ? null : document.Devices.FirstOrDefault(device => Same(device.Hash, hash) && SignedIn(device));
 
         bool Due(Device device) => time.GetUtcNow() - device.Used >= UseRecordedEvery;
 
-        if (Of(Read()) is not { } found)
+        if (Of(Read(), hash) is not { } found)
         {
             return null;
         }
@@ -128,7 +129,7 @@ public sealed class Reach(string dataFolder, TimeProvider time)
         // Read again under the lock: it may have been forgotten since.
         return Change<ReachDevice?>(document =>
         {
-            if (Of(document) is not { } device)
+            if (Of(document, hash) is not { } device)
             {
                 return (document, null);
             }
@@ -139,6 +140,9 @@ public sealed class Reach(string dataFolder, TimeProvider time)
     }
 
     private bool SignedIn(Device device) => time.GetUtcNow() - device.Used < IdleLife;
+
+    private Device? Of(Document document, string hash) =>
+        document.Host is null ? null : document.Devices.FirstOrDefault(device => Same(device.Hash, hash) && SignedIn(device));
 
     private static ReachDevice Shown(Device device) => new(device.Id, device.Paired, device.Used);
 

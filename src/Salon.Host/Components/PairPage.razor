@@ -1,0 +1,34 @@
+@* What a device that is not paired is shown. It has no render mode, no script and none of salon's places: such a device
+   gets no connection to the server. *@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Pair · salon</title>
+    <link rel="stylesheet" href="/_content/Salon.UI/salon.css" />
+</head>
+
+<body>
+    <main class="pair">
+        <h1>Pair this device</h1>
+        <form method="post" action="/pair">
+            <label for="code">Code</label>
+            <input id="code" name="code" required autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button type="submit">Pair</button>
+        </form>
+        @if (Refusal is not null)
+        {
+            <p role="alert">@Refusal</p>
+        }
+    </main>
+</body>
+
+</html>
+
+@code {
+    [Parameter]
+    public string? Refusal { get; set; }
+}

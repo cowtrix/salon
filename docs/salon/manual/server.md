@@ -20,9 +20,14 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
-- The server listens on this machine alone and refuses a request from another host or origin.
-  It takes one user for granted: a program on the machine that sends no origin is not refused,
-  and can do what the page can.
+- The server listens on the loopback address of this machine alone, on its port and, where
+  [reach](#reach-from-away) is on, on 5142.
+  - Its own port, 5140 unless told, refuses a request from another host or origin, and one
+    that carries a proxy's headers (`X-Forwarded-For`, `X-Forwarded-Host`,
+    `X-Forwarded-Proto`, `Forwarded` or `Tailscale-User-Login`), so that a proxy pointed at it
+    shows nothing. It takes one user for granted: a program on the machine that sends no origin
+    is not refused, and can do what the page can.
+  - The reach port takes a paired device's request from outside, by way of the proxy.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
 
@@ -30,8 +35,7 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 
 Reach lets you use salon from a phone, over your own [Tailscale](https://tailscale.com)
 network. It is off until you turn it on. The commands are in
-[commands.md](commands.md#reach-from-away). The server does not yet listen on the reach port,
-5142, so no phone can reach salon yet.
+[commands.md](commands.md#reach-from-away).
 
 To set it up:
 
@@ -63,6 +67,23 @@ What salon keeps and when it shuts a device out:
 - All of it is in `reach.json` in salon's data folder, which holds hashes and no code or secret
   of a device. Where the file cannot be read, reach counts as off and no device as paired, and
   salon names the file.
+
+What the reach port does:
+
+- A server has it only where reach is on as the server starts. It keeps the host name it
+  started with: after `salon reach on` with another name, start the server again.
+- It takes that name or `localhost` or `127.0.0.1` as the request's host, and no origin but
+  `https://` and the name. A `POST` or a WebSocket with no origin is refused.
+- A device that is not paired gets the pairing page at `/pair` and its stylesheet, and nothing
+  else. Another page asked for leads to `/pair`; every other request is refused. A wrong, used
+  or expired code gets the same short answer.
+- A paired device gets salon's page. Within 5 seconds of `salon reach forget`, `salon reach off`
+  or its 30 days unused running out, its open page is cut off and cannot connect again. What an
+  open page sends over its connection is no use of the device: loading a page is.
+- A `reach.json` that cannot be read for a moment refuses the request made then and signs no
+  device out. An open page is cut off where the file still cannot be read a few seconds later.
+- A server that starts while the file cannot be read has no reach port, and prints why. Start
+  it again once the file is mended.
 
 ## Rights
 

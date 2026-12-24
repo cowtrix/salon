@@ -678,6 +678,12 @@ public sealed class Program
                 .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
             return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
         }
+        catch (ReachPortInUseException e)
+        {
+            return Fail(SetupFailed, e.Port == port
+                ? $"Port {port} is the one phones reach salon on. Serve on another with --port."
+                : $"Port {e.Port}, which phones reach salon on, is in use. Free it, or turn reach off: salon reach off.");
+        }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
             return Fail(SetupFailed, $"Port {port} is in use by something that is not this salon server. Free it, or serve on another with --port.");
