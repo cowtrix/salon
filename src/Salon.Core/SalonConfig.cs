@@ -84,6 +84,13 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlySet<string> Alone { get; init; } = new HashSet<string>();
 
+    /// <summary>
+    /// The checks given with an <c>"advisory"</c>, each of them for landings only, by name: the check's own limit in whole
+    /// minutes. The failure of such a check does not hold a landing.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, int> Advisory { get; init; } = new Dictionary<string, int>();
+
     /// <summary>Whether a run of the check waits while another run of it in the repository is under way: of each marked alone or for landings only.</summary>
     public bool TakesTurns(string check) => Alone.Contains(check) || LandingOnly.Contains(check);
 

@@ -388,6 +388,40 @@ public sealed record CheckPassedUnchanged : PlanEvent
         + (Rerun.Fault is { } fault ? $", the first run having been a fault ({fault})." : ".");
 }
 
+/// <summary>How an advisory check ended. None of these holds a landing.</summary>
+public enum AdvisedOutcome
+{
+    Passed,
+    Failed,
+    TimedOut,
+}
+
+/// <summary>
+/// One run of an advisory check (<see cref="SalonConfig.Advisory"/>). It alone says how the check stood: an advisory
+/// check is in no record's passed or failed checks.
+/// </summary>
+/// <param name="Took">Its name, its exit code and how long it took.</param>
+public sealed record AdvisedCheck(AdvisedOutcome Outcome, CheckTook Took)
+{
+    [JsonIgnore]
+    public string Check => Took.Check;
+
+    /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what a check that did not pass said.</summary>
+    public string Output { get; init; } = "";
+
+    /// <summary><see cref="BranchChecked.Report"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailureReport? Report { get; init; }
+
+    /// <summary>The two runs of a check that was run again: it did not pass either time, or passed unchanged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRerun? Rerun { get; init; }
+
+    /// <summary><see cref="BranchChecked.FailedTests"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedTests { get; init; }
+}
+
 /// <summary>What the repository's checks said of the plan's branch after a merge, each run there or carried.</summary>
 public sealed record BranchChecked : PlanEvent
 {
@@ -480,6 +514,10 @@ public sealed record BranchRechecked : PlanEvent
 
     /// <summary>The checks of those asked for that were run and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
+
+    /// <summary><see cref="LandingChecked.Advised"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AdvisedCheck>? Advised { get; init; }
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
@@ -626,6 +664,10 @@ public sealed record LandingChecked : PlanEvent
 
     /// <summary>The checks that were run on the commit and passed.</summary>
     public IReadOnlyList<string> Passed { get; init; } = [];
+
+    /// <summary>The advisory checks that were run on the commit, however they ended. Null where none was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AdvisedCheck>? Advised { get; init; }
 
     /// <summary>The checks that were not run, being carried.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
@@ -1386,7 +1428,7 @@ public sealed record PlanState
                 Landing = x.Held ? null : new PlanLanding(x.Gate, x.Commit),
                 HeldGate = x.Held ? new PlanLanding(x.Gate, x.Commit) : null,
                 LandingEscalation = null,
-                LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, x.Passed.Count == 0),
+                LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, x is { Passed.Count: 0, Advised: null }),
             },
             LandingChecked x => this with
             {

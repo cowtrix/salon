@@ -15,6 +15,7 @@ internal sealed record LookJob(LookRequest Request, string WorkingDirectory, str
 
 /// <summary>One page looked at: the files of its pictures, in the order taken, or why there is none.</summary>
 /// <param name="Title">The page's title when the last picture was taken.</param>
+/// <param name="Failure">Why there is no picture, or what else is to be said of the pictures: that the page was slow or unfinished.</param>
 internal sealed record LookedPage(string Path, IReadOnlyList<string> Files, string Title, IReadOnlyList<string> Errors, string? Failure)
 {
     /// <summary>The step that could not be done, and why; null where every step was.</summary>
@@ -45,6 +46,12 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
 {
     internal static readonly TimeSpan ServeWait = TimeSpan.FromSeconds(120);
     internal static readonly TimeSpan LoadWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a step may take before it is given up.</summary>
+    internal static readonly TimeSpan StepWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>A load or a step that takes longer than this is said to have.</summary>
+    internal static readonly TimeSpan SlowAfter = TimeSpan.FromSeconds(10);
 
     /// <summary>How long is waited before the picture taken after a last step that is not one.</summary>
     internal static readonly TimeSpan LastWait = TimeSpan.FromSeconds(1);
@@ -149,11 +156,20 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
     /// <param name="files">Is given each picture's file once it is written, so that they are known should the rest fail.</param>
     private static async Task<LookedPage> ShootAsync(HeadlessBrowser browser, LookRequest request, string origin, string path, string stem, List<string> files, CancellationToken token)
     {
-        await using var tab = await browser.OpenTabAsync(token);
+        // The tab takes one token for all it is asked, so a step's limit is put on this one and lifted when the step ends.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var tab = await browser.OpenTabAsync(limit.Token);
         await tab.EmulateAsync(request.Width, request.Height, request.Dark);
+        var clock = Stopwatch.StartNew();
         if (await tab.LoadAsync(origin + path, LoadWait) is { } refused)
         {
             return new LookedPage(path, files, "", [], $"The page did not load: {refused}");
+        }
+
+        var remarks = new List<string>();
+        if (SlowLoad(clock.Elapsed) is { } slowLoad)
+        {
+            remarks.Add(slowLoad);
         }
 
         await Task.Delay(TimeSpan.FromSeconds(request.Settle), token);
@@ -162,7 +178,19 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         string? undone = null;
         if (request.Steps.Count == 0)
         {
-            await PictureAsync($"{stem}.png");
+            clock.Restart();
+            await LimitedAsync(() => PictureAsync($"{stem}.png"));
+            if (limit.IsCancellationRequested)
+            {
+                if (files.Count == 0)
+                {
+                    remarks.Add(UnansweredPicture());
+                }
+            }
+            else if (SlowPicture(clock.Elapsed) is { } slowPicture)
+            {
+                remarks.Add(slowPicture);
+            }
         }
         else
         {
@@ -178,17 +206,35 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             }
         }
 
-        try
+        token.ThrowIfCancellationRequested();
+
+        // A step or a picture stopped at its limit has spent the tab's token: the tab can be asked nothing more.
+        if (!limit.IsCancellationRequested)
         {
-            focus.Add($"Focus at the end: {await tab.FocusAsync()}");
-        }
-        catch (Exception e) when (e is InvalidOperationException or WebSocketException)
-        {
-            focus.Add($"Focus at the end could not be told: {e.Message.ReplaceLineEndings(" ")}");
+            clock.Restart();
+            try
+            {
+                string? held = null;
+                await LimitedAsync(async () => held = await tab.FocusAsync());
+                focus.Add(held is null ? UnansweredFocus() : $"Focus at the end: {held}");
+            }
+            catch (Exception e) when (e is InvalidOperationException or WebSocketException)
+            {
+                focus.Add($"Focus at the end could not be told: {e.Message.ReplaceLineEndings(" ")}");
+            }
+
+            if (!limit.IsCancellationRequested && SlowFocus(clock.Elapsed) is { } slowFocus)
+            {
+                remarks.Add(slowFocus);
+            }
         }
 
-        var unfinished = files.Count > 0 && !tab.Loaded ? "The page had not finished loading when its picture was taken." : null;
-        return new LookedPage(path, files, title, tab.Errors, unfinished) { Undone = undone, Focus = focus };
+        if (files.Count > 0 && !tab.Loaded)
+        {
+            remarks.Add("The page had not finished loading when its picture was taken.");
+        }
+
+        return new LookedPage(path, files, title, tab.Errors, remarks.Count == 0 ? null : string.Join(' ', remarks)) { Undone = undone, Focus = focus };
 
         async Task PictureAsync(string file)
         {
@@ -198,8 +244,43 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             title = now;
         }
 
+        // Asks the page with StepWait as the limit. Where the limit passes, the tab's token is spent, even if the answer
+        // came just then: limit says so.
+        async Task LimitedAsync(Func<Task> ask)
+        {
+            limit.CancelAfter(StepWait);
+            try
+            {
+                await ask();
+            }
+            catch (OperationCanceledException) when (limit.IsCancellationRequested && !token.IsCancellationRequested)
+            {
+            }
+
+            limit.CancelAfter(Timeout.InfiniteTimeSpan);
+            token.ThrowIfCancellationRequested();
+        }
+
         // Null once the step is done; else what is said of it.
         async Task<string?> TryAsync(int number, LookStep step)
+        {
+            var clock = Stopwatch.StartNew();
+            string? said = null;
+            await LimitedAsync(async () => said = await DoAsync(number, step));
+            if (limit.IsCancellationRequested)
+            {
+                return Unanswered(number, step);
+            }
+
+            if (SlowStep(number, step, clock.Elapsed) is { } slow)
+            {
+                remarks.Add(slow);
+            }
+
+            return said;
+        }
+
+        async Task<string?> DoAsync(int number, LookStep step)
         {
             try
             {
@@ -271,6 +352,34 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
     }
 
     private static string Said(int number, LookStep step, string why) => $"Step {number} ({step.Do}): {why.ReplaceLineEndings(" ")}";
+
+    /// <summary>What is said of a load that was slow; null of one that was not.</summary>
+    internal static string? SlowLoad(TimeSpan took) => took > SlowAfter ? $"The load took {took.TotalSeconds:0} seconds." : null;
+
+    /// <summary>What is said of a step that was slow; null of one that was not.</summary>
+    internal static string? SlowStep(int number, LookStep step, TimeSpan took)
+    {
+        // The time a wait asks for is not the page's slowness.
+        var its = took - TimeSpan.FromMilliseconds(step.Ms);
+        return its > SlowAfter ? $"Step {number} ({step.Do}) took {its.TotalSeconds:0} seconds." : null;
+    }
+
+    /// <summary>What is said where the picture of a call without steps was slow; null where it was not.</summary>
+    internal static string? SlowPicture(TimeSpan took) => took > SlowAfter ? $"The picture took {took.TotalSeconds:0} seconds." : null;
+
+    /// <summary>What is said where the look at focus at the end was slow; null where it was not.</summary>
+    internal static string? SlowFocus(TimeSpan took) => took > SlowAfter ? $"The look at focus at the end took {took.TotalSeconds:0} seconds." : null;
+
+    /// <summary>What is said of a step stopped at <see cref="StepWait"/>.</summary>
+    internal static string Unanswered(int number, LookStep step) => Said(number, step, NoAnswer);
+
+    /// <summary>What is said where the picture of a call without steps is stopped at <see cref="StepWait"/>.</summary>
+    internal static string UnansweredPicture() => $"No picture was taken: {NoAnswer}";
+
+    /// <summary>What is said where the look at focus at the end is stopped at <see cref="StepWait"/>.</summary>
+    internal static string UnansweredFocus() => $"Focus at the end could not be told: {NoAnswer}";
+
+    private static string NoAnswer => $"the page did not answer within {StepWait.TotalSeconds:0} seconds.";
 
     /// <summary>What is said of a step whose target cannot be acted on.</summary>
     internal static string Said(int number, LookStep step, TargetRefusedException refused)

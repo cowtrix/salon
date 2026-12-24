@@ -102,11 +102,22 @@
         _ => "Taking in, run again",
     };
 
-    private RenderFragment Ended(PlanCheckRow row, ReportEnd end) => @<text>
-        <span class="dot" aria-hidden="true"></span><b>@row.Name</b>:
-        <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(end)</span> <span class="word">@(end == ReportEnd.Passed ? "passed" : "failed")</span></span>
-        <span class="muted">@(row.ExitCode is { } exit ? $"exit {exit}" : "")@(row.ExitCode is not null && row.DurationMs is not null ? " · " : "")@(row.DurationMs is { } ms ? Format.Duration(TimeSpan.FromMilliseconds(ms)) : "")</span>
-    </text>;
+    private RenderFragment Ended(PlanCheckRow row, ReportEnd end)
+    {
+        var timedOut = row.Advisory == AdvisedOutcome.TimedOut;
+        string?[] figures =
+        [
+            // A check stopped at its limit gave no exit code of its own.
+            row.ExitCode is { } exit && !timedOut ? $"exit {exit}" : null,
+            row.DurationMs is { } ms ? Format.Duration(TimeSpan.FromMilliseconds(ms)) : null,
+            row.Advisory is not null ? "does not hold the gate" : null,
+        ];
+        return @<text>
+            <span class="dot" aria-hidden="true"></span><b>@row.Name</b>:
+            <span class="verdict"><span aria-hidden="true">@ReportWords.Sign(end)</span> <span class="word">@(timedOut ? "timed out" : end == ReportEnd.Passed ? "passed" : "failed")</span></span>
+            <span class="muted">@string.Join(" · ", figures.OfType<string>())</span>
+        </text>;
+    }
 
     private static string Twice(PlanCheckRow row) => row.Rerun is not { } rerun ? ""
         : row.PassedUnchanged ? $"It failed, then passed unchanged: run again {(rerun.Tests.Count == 0 ? "was" : "were")} {rerun.Again()}."

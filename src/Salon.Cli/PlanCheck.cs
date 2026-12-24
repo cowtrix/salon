@@ -561,15 +561,18 @@ public sealed class PlanCheck
         foreach (var check in run.Checks)
         {
             var time = check.DurationMs is { } ms ? $", {Took(ms)}" : "";
+            var unheld = check.Advisory is AdvisedOutcome.Failed or AdvisedOutcome.TimedOut ? ", does not hold the gate" : "";
             output.WriteLine($"  {check.Name}: {check.State switch
             {
                 PlanCheckState.Passed => "passed",
+                // A check stopped at its limit gave no exit code of its own.
+                PlanCheckState.Failed when check.Advisory == AdvisedOutcome.TimedOut => "timed out",
                 PlanCheckState.Failed => check.ExitCode is { } code ? $"failed, exit code {code}" : "failed",
                 PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}{(by.Task is { } source ? $" ({source}'s check step)" : "")}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
                 PlanCheckState.Running => "running",
                 PlanCheckState.Waiting => "waiting its turn",
                 _ => "still to run",
-            }}{time}");
+            }}{time}{unheld}");
             if (check.State == PlanCheckState.Failed)
             {
                 output.WriteLine("    Its output is on the plan's page.");

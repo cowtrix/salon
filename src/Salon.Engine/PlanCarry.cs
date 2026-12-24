@@ -43,9 +43,10 @@ public sealed partial class PlanBranches
             var from = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (var run in runs.Where(run => !run.OfBranch || ordinary.Contains(name)))
             {
-                if (run.Passed.Contains(name) || run.Failed == name)
+                var failed = run.Failed == name || run.Unpassed.Contains(name);
+                if (run.Passed.Contains(name) || failed)
                 {
-                    stood[run.Commit] = run.Failed != name;
+                    stood[run.Commit] = !failed;
                     from[run.Commit] = run.TaskId;
                 }
             }
@@ -78,16 +79,26 @@ public sealed partial class PlanBranches
     /// <summary>What an event says was run, where it is of a landing's checks or of the branch's, as asked; a landing's also takes the branch's, marked. A stopped run says nothing.</summary>
     private static CheckRun? RunOf(PlanEvent e, bool landing) => e switch
     {
-        LandingChecked x when landing => new CheckRun(x.Commit, x.Passed, x.Failed),
+        LandingChecked x when landing => Advised(new CheckRun(x.Commit, x.Passed, x.Failed), x.Advised),
         BranchChecked x => new CheckRun(x.Commit, x.Passed, x.Failed) { OfBranch = landing },
-        BranchRechecked x when x.Of == BranchFailure.ForLanding => landing ? new CheckRun(x.Commit, x.Passed, x.Failed) : null,
+        BranchRechecked x when x.Of == BranchFailure.ForLanding => landing ? Advised(new CheckRun(x.Commit, x.Passed, x.Failed), x.Advised) : null,
         BranchRechecked x => new CheckRun(x.Commit, x.Passed, x.Failed) { OfBranch = landing },
         _ => null,
+    };
+
+    /// <summary>The run with what its advisory checks said of the commit: a pass stands as any pass, and what did not pass ends the carrying of an earlier one.</summary>
+    private static CheckRun Advised(CheckRun run, IReadOnlyList<AdvisedCheck>? advised) => advised is null ? run : run with
+    {
+        Passed = [.. run.Passed, .. advised.Where(check => check.Outcome == AdvisedOutcome.Passed).Select(check => check.Check)],
+        Unpassed = [.. advised.Where(check => check.Outcome != AdvisedOutcome.Passed).Select(check => check.Check)],
     };
 
     /// <summary>A run of checks: a commit, the names that passed there and the one that failed. <see cref="OfBranch"/> marks the branch's own run read for a landing.</summary>
     internal sealed record CheckRun(string Commit, IReadOnlyList<string> Passed, string? Failed)
     {
+        /// <summary>The advisory checks that did not pass.</summary>
+        public IReadOnlyList<string> Unpassed { get; init; } = [];
+
         public string? TaskId { get; init; }
 
         public bool OfBranch { get; init; }

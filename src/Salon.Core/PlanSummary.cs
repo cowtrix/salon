@@ -186,8 +186,10 @@ public static class PlanSummary
 
     private static string? Landing(PlanEvent e) => e switch
     {
-        LandingChecked { Carried.Count: > 0 } x =>
-            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}",
+        LandingChecked x when x.Carried.Count > 0 || DidNotHold(x.Advised).Length > 0 =>
+            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}{(x.Carried.Count > 0 ? $" {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0, Advised: null }).Said()}" : "")}",
+        BranchRechecked x when DidNotHold(x.Advised).Length > 0 =>
+            $"- {Stamp(x.At)} {(x.Gate is { } gate ? $"gate {gate}: " : "")}checks run again at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}",
         ChoiceAnswered x => $"- {Stamp(x.At)} {(x.Gate is null ? "" : $"gate {x.Gate}: ")}choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",
         LandingApproved x => $"- {Stamp(x.At)} gate {x.Gate}: approved{By(x.By)}.",
         LandingRevised x => $"- {Stamp(x.At)} gate {x.Gate}: sent back{By(x.By)}: {OneLine(x.Note)}",
@@ -218,8 +220,9 @@ public static class PlanSummary
         BranchChecked { Failed: { } check, Overtaken: false, TaskId.Length: > 0 } x =>
             $"The check '{check}' failed on the plan's branch after the merge of {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)}.{Twice(x.Rerun)}",
         BranchChecked { Failed: { } check, Overtaken: false } x => $"The check '{check}' failed on the plan's branch after it took in {state.Into}.{Twice(x.Rerun)}",
-        LandingChecked { Failed: { } check } x => $"The check '{check}' failed for the landing at gate {x.Gate}.{Twice(x.Rerun)}",
-        BranchRechecked x => $"The check '{x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.{Twice(x.Rerun)}",
+        LandingChecked x when x.Failed is not null || DidNotHold(x.Advised).Length > 0 =>
+            $"{(x.Failed is { } check ? $"The check '{check}' failed for the landing at gate {x.Gate}.{Twice(x.Rerun)}" : "")}{DidNotHold(x.Advised, $" for the landing at gate {x.Gate}")}".TrimStart(),
+        BranchRechecked x => $"The check '{x.Checks.FirstOrDefault(name => x.Advised?.Any(advised => advised.Check == name) != true) ?? x.Checks[0]}' was run again on asking{By(x.By)}{(x.Failed is { } check ? $", and '{check}' failed" : ", and passed")}.{Twice(x.Rerun)}{DidNotHold(x.Advised)}",
         CheckPassedUnchanged x => x.Said(),
         ChecksStopped x => $"{(x.Gate is { } gate ? $"The checks for the landing at gate {gate}" : $"The checks on the plan's branch after it took in {state.Into}")} {(x.Ended ? "ended and their result was dropped" : "were stopped")}: the branch moved from {Short(x.Commit)} to {Short(x.MovedTo)}.",
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
@@ -242,6 +245,11 @@ public static class PlanSummary
     };
 
     private static string Twice(CheckRerun? rerun) => rerun is null ? "" : $" It failed twice: the second run ran {rerun.Again()}.";
+
+    /// <summary>A sentence, led by a space, for each advisory check that did not pass.</summary>
+    private static string DidNotHold(IReadOnlyList<AdvisedCheck>? advised, string at = "") =>
+        string.Concat((advised ?? []).Where(check => check.Outcome != AdvisedOutcome.Passed).Select(check =>
+            $" The advisory check '{check.Check}' {(check.Outcome == AdvisedOutcome.TimedOut ? "timed out" : "failed")}{at}, which did not hold the gate.{Twice(check.Rerun)}"));
 
     private static void Section(StringBuilder sb, string title, IEnumerable<string> lines)
     {

@@ -58,9 +58,11 @@ a process or waits seconds on a real clock, `slow` when it publishes a build, `l
 spends money, `flaky` when it failed only because the machine was busy and waits to be fixed.
 `TestTierTests` fails for an unmarked test that reaches a process;
 `docs/salon/plans/test_tiers_plan.md` has the rest. Run the tests of what you changed; the
-process tier only where you changed what starts git, salon or a server. No check of a task or a
-plan's landing runs the process tier: it is run by hand before an install. A process test that
-fails only because the machine is busy is marked `flaky`, not fixed on the way to a gate.
+process tier only where you changed what starts git, salon or a server. No check of a task runs
+the process tier. Where `salon.json` marks its check advisory, a plan's landing shows its result,
+and a failure there does not hold the gate; the tier is still run by hand before an install. A
+process test that fails only because the machine is busy is marked `flaky`, not fixed on the way
+to a gate.
 
 The `process` tier needs Edge or Chrome on the machine. The page's scripts
 (`src/Salon.UI/wwwroot/*.js`) are tested by running them in that browser, headless:
@@ -123,6 +125,17 @@ lists the scenes and how the page is built.
 `text`, `press` with `key`, `wheel` and `drag` with `by` as `[x, y]`, `wait` with `ms`, and
 `picture`. A step names its target by its spoken `name`, with `role` if wanted, or by a `css`
 selector, never by position: `{"do": "click", "name": "Notes", "role": "button"}`.
+
+A change to the conversation view, its scripts or its rows is looked at on the scene
+`long-conversation` as well as on `actions`, by the author before the work is done and by the
+reviewer. A load alone does not show whether a long conversation is slow, as the conversation
+is not open yet. Open it in
+the chat panel, at a width of 1100 pixels or more: view `long-conversation`, path
+`/plane?at=demo%2F%40desk`, width 1280, steps `{"do": "click", "name": "Message", "role": "button"}`,
+`{"do": "wait", "ms": 3000}`, `{"do": "picture"}`. The page must answer in seconds there: a `look`
+that says a load or a step took long, or that the page did not answer, is a fault to report.
+`look` names a time only over 10 seconds, and may miss a freeze that ends during the `wait`: an
+answer with no such note does not show that the page was quick.
 
 ## Commits
 

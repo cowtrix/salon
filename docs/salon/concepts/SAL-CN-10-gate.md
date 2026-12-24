@@ -114,9 +114,9 @@ A plan at a gate starts no step. A gate is reached when every step it waits on i
 the plan's branch, and whatever it comes after outside the plan is met. Once every task of
 the plan has ended, the plan's branch takes in the repository's branch if that has moved,
 and the landing's checks are run on it: those `salon.json` names in
-`"landing": ["build", "process"]`, or the checks a task runs where it names none. When they
-pass the landing is recorded in the plan's log as shown, and when one fails none is and it
-is an escalation about the branch, which holds the plan only at that gate; checks that
+`"landing": ["build", "process"]`, or the checks a task runs where it names none. When those
+not advisory pass the landing is recorded in the plan's log as shown, and when one of them
+fails none is and it is an escalation about the branch, which holds the plan only at that gate; checks that
 failed are run again only when the branch has moved. A gate is under way (running on the page) while its landing's checks run or wait their turn, and
 until the landing is shown or its checks fail; checks run for a task's merge or for taking in leave
 the gate as it was. A gate shown stands though the
@@ -126,6 +126,17 @@ landing carries from the branch's runs for the checks that are not `landing: tru
 also withdrawn when a task's checks of its merge fail, which is an escalation of its own.
 A check given as `{ "run": "...", "landing": true }` is for landings only: `landing`
 must name it, and a workflow whose check step names it is refused.
+
+Such a check may be advisory, as `{ "run": "...", "landing": true, "advisory": 20 }`: a whole
+number of minutes from 1, refused without `"landing": true`. It runs among the landing's
+checks, in the order `landing` names them, and its result is shown with theirs, in the Checks
+section and in `salon plan show`. Its failure or timeout does not hold the gate and is not
+carried to a later run: where this concept speaks of a landing's checks failing, it is not
+counted. A check that is not advisory ends the run when it fails, so an advisory check after it
+does not run. The minutes are the advisory check's own limit, on its run alone and not its wait
+for a turn. The gate is shown only after it ends, so it can delay a gate though it cannot fail
+one. Like any check it is run once more after some failures, as a fault or a few named tests
+that failed, so the delay can reach about twice its minutes, and its waits come on top.
 
 `salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
 where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
