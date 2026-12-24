@@ -877,4 +877,44 @@ public class WaitingToStartTests
         var names = new Workflow { Id = "w", Steps = [new Step { Id = "check", Kind = StepKind.Check, Checks = ["build", "process"] }] };
         Assert.Contains("'process', which salon.json keeps for landings only", Assert.Single(Preflight.Check(names, config)).Message);
     }
+
+    [Fact]
+    public void An_advisory_check_is_read_with_its_minutes_and_keeps_them_when_written_back()
+    {
+        const string Json = """{ "checks": { "process": { "run": "p", "landing": true, "advisory": 20 } }, "landing": ["process"] }""";
+        var config = SalonJson.ParseConfig(Json);
+        var written = SalonJson.ParseConfig(SalonJson.Serialize(config));
+
+        Assert.Equal(20, config.Advisory["process"]);
+        Assert.Equal(20, written.Advisory["process"]);
+        Assert.Contains("process", written.LandingOnly);
+        Assert.Equal("p", written.Checks["process"]);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    [InlineData("\"20\"")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("2147483648")]
+    public void An_advisory_that_is_not_a_positive_whole_number_of_minutes_is_refused(string minutes)
+    {
+        var refused = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(
+            "{ \"checks\": { \"process\": { \"run\": \"p\", \"landing\": true, \"advisory\": " + minutes + " } }, \"landing\": [\"process\"] }"));
+
+        Assert.Contains("'process' has an advisory that is not a whole number of minutes", refused.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(", \"landing\": false")]
+    public void An_advisory_on_a_check_that_is_not_for_landings_only_is_refused(string landing)
+    {
+        var refused = Assert.Throws<JsonException>(() => SalonJson.ParseConfig(
+            "{ \"checks\": { \"process\": { \"run\": \"p\", \"advisory\": 20" + landing + " } } }"));
+
+        Assert.Contains("'process' has an advisory and no \"landing\": true", refused.Message);
+    }
 }

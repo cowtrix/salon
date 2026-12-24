@@ -163,7 +163,8 @@ public static class SalonJson
         Dictionary<string, IReadOnlyDictionary<string, int>> claims = [];
         Dictionary<string, IReadOnlyList<string>> ignores = [];
         HashSet<string> landingOnly = [], alone = [];
-        var readers = In("checks", () => CheckForms(document, out claims, out ignores, out landingOnly, out alone));
+        Dictionary<string, int> advisory = [];
+        var readers = In("checks", () => CheckForms(document, out claims, out ignores, out landingOnly, out alone, out advisory));
         In("tools", () => { ToolClaims(document); return true; });
         using (var raw = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
         {
@@ -174,7 +175,7 @@ public static class SalonJson
         }
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights, Efforts = efforts, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
+        config = config with { Weights = weights, Efforts = efforts, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone, Advisory = advisory };
         if (registered is not null)
         {
             config = config with { Registered = registered };
@@ -603,13 +604,15 @@ public static class SalonJson
     /// (null for none) by check name. A reader the lookup does not know is refused.
     /// </summary>
     private static Dictionary<string, string?> CheckForms(JsonNode? document, out Dictionary<string, IReadOnlyDictionary<string, int>> claims,
-        out Dictionary<string, IReadOnlyList<string>> ignores, out HashSet<string> landingOnly, out HashSet<string> alone)
+        out Dictionary<string, IReadOnlyList<string>> ignores, out HashSet<string> landingOnly, out HashSet<string> alone,
+        out Dictionary<string, int> advisory)
     {
         var readers = new Dictionary<string, string?>();
         claims = [];
         ignores = [];
         landingOnly = [];
         alone = [];
+        advisory = [];
         if (document is not JsonObject root || root["checks"] is not JsonObject checks)
         {
             return readers;
@@ -622,11 +625,11 @@ public static class SalonJson
                 continue;
             }
 
-            if (form.Any(p => p.Key is not ("run" or "reads" or "claims" or "ignores" or "landing" or "alone"))
+            if (form.Any(p => p.Key is not ("run" or "reads" or "claims" or "ignores" or "landing" or "alone" or "advisory"))
                 || form["run"] is not JsonValue run || run.GetValueKind() != JsonValueKind.String
                 || form["reads"] is not (null or JsonValue))
             {
-                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads, claims, ignores, landing and alone.");
+                throw new JsonException($"The check '{name}' must be its command line, or an object with a run and optionally a reads, claims, ignores, landing, alone and advisory.");
             }
 
             if (Marked(form, "landing", name))
@@ -637,6 +640,13 @@ public static class SalonJson
             if (Marked(form, "alone", name))
             {
                 alone.Add(name);
+            }
+
+            if (form.ContainsKey("advisory"))
+            {
+                advisory[name] = landingOnly.Contains(name)
+                    ? ReadAdvisory(form["advisory"], name)
+                    : throw new JsonException($"The check '{name}' has an advisory and no \"landing\": true. Only a check for landings only may be advisory.");
             }
 
             if (form["claims"] is { } givenClaims)
@@ -682,6 +692,14 @@ public static class SalonJson
         return mark.GetValueKind() is JsonValueKind.True or JsonValueKind.False
             ? mark.GetValue<bool>()
             : throw new JsonException($"The check '{check}' has a {key} that is not true or false.");
+    }
+
+    private static int ReadAdvisory(JsonNode? node, string check)
+    {
+        var minutes = node is JsonValue number && number.GetValueKind() == JsonValueKind.Number ? number.GetValue<double>() : 0;
+        return minutes >= 1 && minutes <= int.MaxValue && minutes == Math.Floor(minutes)
+            ? (int)minutes
+            : throw new JsonException($"The check '{check}' has an advisory that is not a whole number of minutes from 1 to {int.MaxValue}.");
     }
 
     private static List<string> ReadIgnores(JsonNode? node, string check)
@@ -773,7 +791,7 @@ public static class SalonJson
     public static string Serialize(SalonConfig config)
     {
         if (config.Providers.Count == 0 && config.Weights.Count == 0 && config.Efforts.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.CheckIgnores.Count == 0
-            && config.LandingOnly.Count == 0 && config.Alone.Count == 0)
+            && config.LandingOnly.Count == 0 && config.Alone.Count == 0 && config.Advisory.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
@@ -816,7 +834,7 @@ public static class SalonJson
         }
 
         var checks = document["checks"]!.AsObject();
-        var objects = config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Concat(config.CheckIgnores.Keys).Concat(config.LandingOnly).Concat(config.Alone);
+        var objects = config.CheckReaders.Keys.Concat(config.CheckClaims.Keys).Concat(config.CheckIgnores.Keys).Concat(config.LandingOnly).Concat(config.Alone).Concat(config.Advisory.Keys);
         foreach (var name in objects.Distinct().Where(config.Checks.ContainsKey))
         {
             var form = new JsonObject { ["run"] = config.Checks[name] };
@@ -849,6 +867,11 @@ public static class SalonJson
             if (config.Alone.Contains(name))
             {
                 form["alone"] = true;
+            }
+
+            if (config.Advisory.TryGetValue(name, out var advisory))
+            {
+                form["advisory"] = advisory;
             }
 
             checks[name] = form;
