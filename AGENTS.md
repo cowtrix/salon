@@ -124,6 +124,16 @@ lists the scenes and how the page is built.
 `picture`. A step names its target by its spoken `name`, with `role` if wanted, or by a `css`
 selector, never by position: `{"do": "click", "name": "Notes", "role": "button"}`.
 
+A change to the conversation view, its scripts or its rows is looked at on the scene
+`long-conversation` as well as on `actions`, by the author before the work is done and by the
+reviewer. A load alone does not show the fault, as the conversation is not open yet. Open it in
+the chat panel, at a width of 1100 pixels or more: view `long-conversation`, path
+`/plane?at=demo%2F%40desk`, width 1280, steps `{"do": "click", "name": "Message", "role": "button"}`,
+`{"do": "wait", "ms": 3000}`, `{"do": "picture"}`. The page must answer in seconds there: a `look`
+that says a load or a step took long, or that the page did not answer, is a fault to report.
+`look` names a time only over 10 seconds, and may miss a freeze that ends during the `wait`: an
+answer with no such note does not show that the page was quick.
+
 ## Commits
 
 A commit message opens with a prefix in brackets, the address the commit serves and its
