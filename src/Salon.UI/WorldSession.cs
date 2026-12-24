@@ -42,6 +42,12 @@ public sealed class WorldSession
     /// </summary>
     public Dictionary<string, string> DraftEdits { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The words of drafts that were edited and then sent or dismissed, by the same key. None is a kept edit: it is only
+    /// what the ended item shows until the page is left, however often it is drawn anew.
+    /// </summary>
+    public Dictionary<string, string> EndedDraftTexts { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The id of a draft whose text is to have the focus once it is drawn; set when the option that made it live is taken.</summary>
     public string? DraftToFocus { get; set; }
 

@@ -605,6 +605,9 @@ public static class Scenes
         var approved = world.Say(desk, "Desk", "I proposed a task for the totals.", prompt: "Escalated by SAL-TK-745");
         world.Propose(desk, "Desk", "Add a totals row", "SAL-PR-2", ProposalState.Approved, row: approved);
 
+        var queued = world.Say(desk, "Desk", "I queued the retry of a broken upload behind the export.");
+        world.Propose(desk, "Desk", "Retry an upload the store refused", "SAL-PR-4", ProposalState.Waiting, waits: ["SAL-PR-1"], row: queued);
+
         var passed = world.Say(desk, "Desk", "I passed a matter to the Exports Specialist.");
         world.Raise(desk, "Desk", "passed to a Specialist",
         [

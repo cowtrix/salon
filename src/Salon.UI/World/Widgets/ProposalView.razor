@@ -9,10 +9,12 @@
     var compact = Compact && proposal.Pending == PendingState.Open;
     // Drawn in full, an open proposal folds the workflow's steps and the description, and keeps what is approved in sight.
     var inFull = open && !compact;
+    // Where the body may be out of sight, compact or shut behind its line, what a move answered is said outside it.
+    var toldOutside = compact || Ended is not null && proposal.Pending != PendingState.Open;
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")" Headline="@proposal.Name"
                  Compact="compact" Line="@(compact ? Format.Cut(proposal.Why.Length > 0 ? proposal.Why : proposal.Description, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
-                 Told="@(compact ? _refusal ?? Move?.Refusal : null)"
+                 Told="@(toldOutside ? _refusal ?? Move?.Refusal : null)" ActionsBesideLine="waits"
                  BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
                  BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {string.Join(", ", proposal.Waits ?? [])}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
                  Said="@(proposal.TaskId is { } started ? started : null)">
@@ -167,7 +169,7 @@
             }
         }
 
-        @if (!compact && (_refusal ?? Move?.Refusal) is { } refusal)
+        @if (!toldOutside && (_refusal ?? Move?.Refusal) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -201,6 +203,9 @@
     public EventCallback<bool> OnExpand { get; set; }
 
     private SentMove? _restored;
+
+    [CascadingParameter]
+    private EndedLine? Ended { get; set; }
 
     /// <summary>The answer sent to this, where one is held; null where this is drawn with nothing that holds them.</summary>
     [CascadingParameter]

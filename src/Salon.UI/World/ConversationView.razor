@@ -66,7 +66,7 @@
             }
         }
         @* Outside the list: the focus has moved on by now, so inside it this would be out of sight. *@
-        @if (_answerTold is { } answered && answered.Id == Id)
+        @if (_answerTold is { } answered && answered.Id == Id && ReferenceEquals(answered.LastSent, sending?.What))
         {
             <p class="answer-told" role="status">@answered.Message</p>
         }
@@ -240,7 +240,8 @@
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     // The answered and ended lines that are open, held apart from _expanded so that folding a thread does not shut its card.
     private readonly HashSet<string> _openLines = new(StringComparer.Ordinal);
-    private (string Id, string Message)? _answerTold;
+    // With what was last sent to the node when it was told: a message sent since, from anywhere on the page, ends it.
+    private (string Id, string Message, object? LastSent)? _answerTold;
     private ElementReference _element;
     private string? _focusItem;
     private bool _focusBox;
@@ -604,6 +605,9 @@
             () => SentMoves.Standing(world.Conversation(id)?.Items.FirstOrDefault(i => i.Id == itemId)?.Widget));
         if (outcome is { Done: false })
         {
+            // What an earlier answer was told must not stand beside this refusal.
+            _answerTold = null;
+            StateHasChanged();
             return outcome.Message.Length > 0 ? outcome.Message : "That was refused.";
         }
 
@@ -616,7 +620,7 @@
         // leaves its place, so that is said above the list and is no refusal; elsewhere the card stays and says it.
         var words = outcome.Message.Length > 0 ? outcome.Message : null;
         var stays = after is null && !inline;
-        _answerTold = !stays && words is not null ? (id, words) : null;
+        _answerTold = !stays && words is not null ? (id, words, Sent.On(SentMoves.MessageTo(node))?.What) : null;
         if (after is { } target)
         {
             (_focusItem, _focusBox) = target;

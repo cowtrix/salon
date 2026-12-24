@@ -7,16 +7,22 @@
 <article class="widget pending @Class" data-pending="@State.ToString().ToLowerInvariant()" aria-label="@Label">
     @if (line is not null)
     {
-        <button type="button" class="ended-line" aria-expanded="@(line.Open ? "true" : "false")" @onclick="line.Press">
-            <span aria-hidden="true">@(line.Open ? "▾" : "▸")</span>
-            <span class="tool">@Kind</span>
-            <span class="line-title" @attributes="Tip.On(Headline)">@Headline</span>
-            <StatusBadge Kind="@Badge" Text="@BadgeText" />
-            @if (Said is { Length: > 0 })
+        <div class="ended-row">
+            <button type="button" class="ended-line" aria-expanded="@(line.Open ? "true" : "false")" @onclick="line.Press">
+                <span aria-hidden="true">@(line.Open ? "▾" : "▸")</span>
+                <span class="tool">@Kind</span>
+                <span class="line-title" @attributes="Tip.On(Headline)">@Headline</span>
+                <StatusBadge Kind="@Badge" Text="@BadgeText" />
+                @if (Said is { Length: > 0 })
+                {
+                    <span class="state-line">@Said</span>
+                }
+            </button>
+            @if (ActionsBesideLine)
             {
-                <span class="state-line">@Said</span>
+                @Actions
             }
-        </button>
+        </div>
     }
     @if (line is null || line.Open)
     {
@@ -39,7 +45,10 @@
                     }
                 </span>
             }
-            @Actions
+            @if (line is null || !ActionsBesideLine)
+            {
+                @Actions
+            }
         </header>
     }
     @if (line is not null)
@@ -121,6 +130,10 @@
     /// <summary>What sits at the end of the header: a withdrawing button and the mark of a move on its way.</summary>
     [Parameter]
     public RenderFragment? Actions { get; set; }
+
+    /// <summary>Set where the item still has moves though it is drawn as one line: the actions stand beside the line, not behind it.</summary>
+    [Parameter]
+    public bool ActionsBesideLine { get; set; }
 
     /// <summary>Set where the item is open in the actions lane: a title, one line and the buttons, with the body behind "Details".</summary>
     [Parameter]

@@ -71,17 +71,33 @@ else
 
     protected override void OnInitialized()
     {
-        _loaded = Edits.TryGetValue(Key, out var kept);
+        _loaded = Edits.TryGetValue(Key, out var kept) || Parts.Session?.EndedDraftTexts.TryGetValue(Key, out kept) == true;
         _text = _loaded ? kept! : Draft.Text;
     }
 
     protected override void OnParametersSet()
     {
         // Sent or dismissed, whoever did it, no edit is kept; it stays on this item until the page is left.
-        if (Draft.State is DraftState.Sent or DraftState.Dismissed && Edits.Remove(Key))
+        if (Draft.State is DraftState.Sent or DraftState.Dismissed && LetGo())
         {
             _ = ForgetAsync();
         }
+    }
+
+    /// <summary>Lets go of the kept edit, holding its words for the ended item. False where none was kept.</summary>
+    private bool LetGo()
+    {
+        if (!Edits.Remove(Key, out var text))
+        {
+            return false;
+        }
+
+        if (Parts.Session is { } session)
+        {
+            session.EndedDraftTexts[Key] = text;
+        }
+
+        return true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -175,7 +191,7 @@ else
             if (ends is { } state)
             {
                 _local = state;
-                Edits.Remove(Key);
+                LetGo();
                 await ForgetAsync();
             }
         }

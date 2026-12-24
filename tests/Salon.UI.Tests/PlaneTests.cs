@@ -179,6 +179,12 @@ public sealed class FakeScript : IJSRuntime
                 return default!;
             }
 
+            if (identifier == "localStorage.removeItem")
+            {
+                Stored.Remove((string)args![0]!);
+                return default!;
+            }
+
             return Stored.TryGetValue((string)args![0]!, out var value) ? (TValue)(object)value : default!;
         }
 

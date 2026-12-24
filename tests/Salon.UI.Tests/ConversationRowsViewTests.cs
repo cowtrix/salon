@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Mock;
 using Salon.UI.World;
@@ -162,10 +163,147 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.DoesNotContain(cut.FindAll(".failed"), e => e.TextContent.Contains(Said));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_words_of_a_taken_answer_do_not_stay_beside_a_later_refusal(bool inline)
+    {
+        var (cut, commands, stack) = await ToldOfAnAnswerAsync(inline);
+
+        commands.Answer = new CommandOutcome(false, "Not now.");
+        Answer(cut, stack[1]);
+
+        cut.WaitForAssertion(() => Assert.Contains("Not now.", Li(cut, stack[1].Id).TextContent));
+        Assert.Empty(cut.FindAll(".answer-told"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_words_of_a_taken_answer_go_once_a_message_is_sent_from_elsewhere_on_the_page(bool inline)
+    {
+        var (cut, commands, _) = await ToldOfAnAnswerAsync(inline);
+
+        await cut.InvokeAsync(() => Services.GetRequiredService<SentMoves>().SayAsync(commands, Desk, "And the footer?", World.Conversation(Desk)));
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".answer-told")));
+    }
+
+    /// <summary>The Desk in rows with a message already sent to it and one action answered since, with something said of it above the list.</summary>
+    private async Task<(IRenderedComponent<ConversationView> Cut, FakeCommands Commands, IReadOnlyList<ConversationItem> Stack)> ToldOfAnAnswerAsync(bool inline)
+    {
+        if (inline)
+        {
+            Open("actions");
+        }
+        else
+        {
+            OpenLane();
+        }
+
+        var stack = LaneRows().First(r => r.Count >= 2);
+        var commands = new FakeCommands { Answer = new CommandOutcome(true, "") };
+        var cut = await DrawAsync(Desk, spread: !inline, commands);
+        await cut.InvokeAsync(() => Services.GetRequiredService<SentMoves>().SayAsync(commands, Desk, "Before the answer.", World.Conversation(Desk)));
+
+        commands.Answer = new CommandOutcome(true, "The Desk has not taken its turn: paused.");
+        Answer(cut, stack[0]);
+
+        cut.WaitForAssertion(() => Assert.Contains("paused", cut.Find("[role=status].answer-told").TextContent));
+        return (cut, commands, stack);
+    }
+
     private static readonly DateTimeOffset Then = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
 
-    /// <summary>An inline conversation of these items and drafts, of a node of this kind.</summary>
-    private IRenderedComponent<ConversationView> DrawInline(NodeKind kind, ITaskCommands commands, IReadOnlyList<ConversationItem> items, params DraftItem[] drafts)
+    private static ProposalWidget Queued() =>
+        new("Desk", Then, "Retry a refused upload", "Make it resume.", "reviewed", 0, Salon.Core.Desk.Alongside, "", ProposalState.Waiting, null, "", Waits: ["SAL-PR-1"]);
+
+    private static List<AngleSharp.Dom.IElement> WaitMoves(IRenderedComponent<ConversationView> cut) =>
+        [.. Li(cut, "p1").QuerySelectorAll("button").Where(b => b.TextContent is "Start now" or "Drop wait")];
+
+    [Theory]
+    [InlineData("Start now", Widgets.StartNow)]
+    [InlineData("Drop wait", Widgets.DropWait)]
+    public void Inline_a_waiting_proposals_buttons_are_pressed_without_opening_its_line(string button, string option)
+    {
+        var commands = new FakeCommands();
+        var cut = DrawInline(NodeKind.Desk, commands, [new("p1", Widget: Queued())]);
+
+        Assert.NotNull(Li(cut, "p1").QuerySelector("button[aria-expanded=false]"));
+        Assert.Equal(["Start now", "Drop wait"], WaitMoves(cut).Select(b => b.TextContent));
+        Assert.All(WaitMoves(cut), b => Assert.Null(b.ParentElement!.Closest("button")));
+
+        WaitMoves(cut).Single(b => b.TextContent == button).Click();
+
+        Assert.Equal(("demo/n", "p1", option, null), Assert.Single(commands.Answered));
+
+        Li(cut, "p1").QuerySelector("button[aria-expanded=false]")!.Click();
+
+        Assert.NotNull(Li(cut, "p1").QuerySelector("dl.facts"));
+        Assert.Equal(["Start now", "Drop wait"], WaitMoves(cut).Select(b => b.TextContent));
+    }
+
+    [Fact]
+    public void Inline_a_refused_press_beside_a_shut_line_says_why()
+    {
+        var commands = new FakeCommands { Answer = new CommandOutcome(false, "The store is busy.") };
+        var cut = DrawInline(NodeKind.Desk, commands, [new("p1", Widget: Queued())]);
+
+        WaitMoves(cut)[0].Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("The store is busy.", Li(cut, "p1").QuerySelector("[role=alert]")!.TextContent));
+        Assert.NotNull(Li(cut, "p1").QuerySelector("button[aria-expanded=false]"));
+    }
+
+    [Fact]
+    public void Inline_a_waiting_proposal_has_no_buttons_on_a_page_that_may_not_write()
+    {
+        var cut = DrawInline(NodeKind.Desk, null, [new("p1", Widget: Queued())]);
+
+        Assert.NotNull(Li(cut, "p1").QuerySelector("button[aria-expanded=false]"));
+        Assert.Empty(WaitMoves(cut));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Inline_a_dismissed_draft_opens_to_the_text_as_edited(bool here)
+    {
+        var draft = new DraftItem("d1", "demo", "main", DraftActs.Message, "DEM-TK-9", "A word.", Then, DraftState.Open);
+        var other = draft with { Id = "d2", Text = "Another.", State = DraftState.Dismissed };
+        var feed = new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([]) { Rowed = true, Inline = true, Drafts = [draft] });
+        Open("actions", _ => feed);
+        var node = new WorldNode { Id = "demo/n", Kind = NodeKind.Desk, Label = "Desk", Repository = "demo", MayBeTalkedTo = true };
+        IRenderedComponent<ConversationView> Draw() => Render<ConversationView>(p => p
+            .Add(x => x.Id, node.Id)
+            .Add(x => x.Node, node)
+            .Add(x => x.Commands, new DraftCommands())
+            .Add(x => x.Docked, true));
+        static string? Text(IRenderedComponent<ConversationView> cut, string id)
+        {
+            Li(cut, id).QuerySelector("button[aria-expanded=false]")?.Click();
+            return Li(cut, id).QuerySelector("textarea.draft-text")!.GetAttribute("value");
+        }
+
+        var cut = Draw();
+        cut.Find("textarea.draft-text").Input("My version.");
+        if (here)
+        {
+            Li(cut, "d1").QuerySelectorAll("button").Single(b => b.TextContent == "Dismiss").Click();
+        }
+
+        feed.Now = feed.Now with { Drafts = [draft with { State = DraftState.Dismissed }, other] };
+        cut.Render();
+
+        Assert.Equal("My version.", Text(cut, "d1"));
+        Assert.Equal("Another.", Text(cut, "d2"));
+
+        cut.Dispose();
+        Assert.Equal("My version.", Text(Draw(), "d1"));
+    }
+
+    /// <summary>An inline conversation of these items and drafts, of a node of this kind. With no commands the page may not write.</summary>
+    private IRenderedComponent<ConversationView> DrawInline(NodeKind kind, ITaskCommands? commands, IReadOnlyList<ConversationItem> items, params DraftItem[] drafts)
     {
         Open("actions", _ => new OneConversationFeed(new Conversation(items) { Rowed = true, Inline = true, Drafts = drafts }));
         var node = new WorldNode { Id = "demo/n", Kind = kind, Label = "Desk", Repository = "demo", MayBeTalkedTo = true };

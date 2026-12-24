@@ -559,6 +559,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             return new CommandOutcome(false, "There is nothing here with that id.");
         }
 
+        // A proposal approved to wait is not open, and its two buttons are still answered.
+        if (items[at].Widget is ProposalWidget { State: ProposalState.Waiting or ProposalState.Held } queued && option is Widgets.StartNow or Widgets.DropWait)
+        {
+            items[at] = items[at] with { Widget = queued with { State = option == Widgets.StartNow ? ProposalState.Approved : ProposalState.Dropped } };
+            return new CommandOutcome(true, "");
+        }
+
         if (items[at].Widget is not { Open: true } widget)
         {
             return new CommandOutcome(false, "That is not waiting for an answer.");

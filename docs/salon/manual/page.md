@@ -545,8 +545,9 @@
   proposal that waits or is held is the one answered item that keeps buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
-  task anyway or end the wait. They stand in its header, outside the fold, in one row that
-  wraps, and only on a page that may write. A dropped one is ended, with no buttons. Where the work it awaits
+  task anyway or end the wait. They stand in its header, outside the fold, or beside its line
+  where it is drawn as one line, in one row that wraps, and only on a page that may write. A
+  dropped one is ended, with no buttons. Where the work it awaits
   ended unmerged, the badge reads `Held: SAL-TK-5 was declined`, the item is open and the
   Desk's node shows as awaiting you. One that waits and is not held is not counted as open.
   The scene `waiting-proposals` shows one of each.
