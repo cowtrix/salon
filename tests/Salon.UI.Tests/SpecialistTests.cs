@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
@@ -51,7 +52,7 @@ public class SpecialistTests : PlaneContext
         foreach (var name in new[] { "dormant", "resting", "retired", "broken" })
         {
             Session.Select($"demo/@specialist/{name}");
-            var banner = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist .banner").Single();
+            var banner = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".column .specialist-why").Single();
             banners.Add(banner.TextContent);
             Assert.Equal(name == "broken", banner.ClassList.Contains("failed"));
         }
@@ -68,7 +69,7 @@ public class SpecialistTests : PlaneContext
 
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
-        column.WaitForAssertion(() => Assert.NotEmpty(column.FindAll(".specialist-moves")));
+        column.WaitForAssertion(() => Assert.NotEmpty(column.FindAll(".toolbar button")));
         Assert.Equal(2, Text(column).Split("The cap of 3000000").Length);
     }
 
@@ -77,7 +78,7 @@ public class SpecialistTests : PlaneContext
     {
         Scene();
         Session.Select(Exports);
-        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist .banner"));
+        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".column .specialist-why"));
     }
 
     [Theory]
@@ -259,18 +260,23 @@ public class SpecialistTests : PlaneContext
         Session.Select("demo/@specialist/migration");
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
-        var failure = column.Find(".specialist-failure");
-        Assert.DoesNotContain("<workflow>", failure.TextContent);
-        Assert.Equal("Retry", failure.QuerySelector("button")!.TextContent);
+        Assert.DoesNotContain("<workflow>", column.Find(".specialist-failure").TextContent);
 
-        failure.QuerySelector("button")!.Click();
+        Retries(column).Single().Click();
 
         column.WaitForAssertion(() =>
         {
-            Assert.Contains("takes its turn again", column.Find(".specialist .banner.passed").TextContent);
+            Assert.Contains("takes its turn again", column.Find(".column .banner.passed").TextContent);
             Assert.Empty(column.FindAll(".specialist-failure"));
+            Assert.Empty(Retries(column));
         });
     }
+
+    private static IEnumerable<IElement> Retries<TComponent>(IRenderedComponent<TComponent> cut)
+        where TComponent : IComponent => cut.FindAll(".toolbar button").Where(b => b.TextContent == "Retry");
+
+    private IRenderedComponent<SpecialistColumn> Column(SpecialistPicture picture) =>
+        Render<SpecialistColumn>(p => p.Add(x => x.Picture, picture).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
 
     [Fact]
     public void A_retry_that_fails_again_for_the_same_reason_shows_the_failure_and_retry_again_and_a_redraw_alone_does_not()
@@ -278,9 +284,9 @@ public class SpecialistTests : PlaneContext
         Scene("specialist-failed");
         Services.AddSingleton<ISpecialistCommands>(new GivingRetries(World));
         var failed = new SpecialistPicture("Migration", SpecialistPhase.Active) { Problem = "The provider refused.", TurnFailed = true, ProblemAt = 7 };
-        var panel = Render<SpecialistPanel>(p => p.Add(x => x.Picture, failed).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+        var panel = Column(failed);
 
-        panel.Find(".specialist-retry").Click();
+        Retries(panel).Single().Click();
 
         Assert.Contains("takes its turn again", panel.Find(".banner.passed").TextContent);
         Assert.Empty(panel.FindAll(".specialist-failure"));
@@ -293,7 +299,7 @@ public class SpecialistTests : PlaneContext
 
         panel.Render(p => p.Add(x => x.Picture, failed with { ProblemAt = 9 }));
         Assert.Contains("The provider refused.", panel.Find(".specialist-failure").TextContent);
-        Assert.NotNull(panel.Find(".specialist-retry"));
+        Assert.Single(Retries(panel));
         Assert.Empty(panel.FindAll(".banner.passed"));
     }
 
@@ -306,14 +312,14 @@ public class SpecialistTests : PlaneContext
         {
             Problem = "The provider's usage limit was reached.", TurnFailed = true, Held = "Held at the provider's usage limit until 2026-12-17 13:00 UTC.",
         };
-        var panel = Render<SpecialistPanel>(p => p.Add(x => x.Picture, held).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+        var panel = Column(held);
 
         Assert.Contains("until 2026-12-17 13:00 UTC", panel.Find(".specialist-failure").TextContent);
-        Assert.Empty(panel.FindAll(".specialist-retry"));
+        Assert.Empty(Retries(panel));
 
         panel.Render(p => p.Add(x => x.Picture, held with { Held = null }));
 
-        Assert.NotNull(panel.Find(".specialist-retry"));
+        Assert.Single(Retries(panel));
     }
 
     /// <summary>Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.</summary>
@@ -357,7 +363,7 @@ public class SpecialistTests : PlaneContext
         Services.AddSingleton<ISpecialistCommands>(World);
         Session.Select("demo/@specialist/reports");
 
-        Assert.Empty(Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist-retry"));
+        Assert.Empty(Retries(Render<WorldColumn>(p => p.Add(x => x.Session, Session))));
     }
 
     [Fact]

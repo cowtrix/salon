@@ -1,0 +1,274 @@
+using AngleSharp.Dom;
+using Bunit;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
+using Salon.UI.World;
+
+namespace Salon.UI.Tests;
+
+/// <summary>What each state of a Specialist offers.</summary>
+public sealed class SpecialistActsTests
+{
+    private const string RepositoryHolds = "The Specialist Exports is held by the repository. Resume that instead.";
+
+    private static string Shown(IReadOnlyList<Act> acts) => string.Join("|", acts.Select(a =>
+        a.Label + (a.Main ? "*" : "") + (a.Withheld ? "?" : "") + (a.Disabled ? "-" : "") + (a.Ends ? "!" : "")));
+
+    private static SpecialistActState State(
+        bool active = true, bool difference = false, bool declined = false, bool paused = false, bool archived = false,
+        bool failed = false, bool repositoryPaused = false, bool work = false, bool unable = false)
+    {
+        var grant = new Specialist("docs/salon/specialists/exports.json", new SpecialistDefinition { Name = "exports", Cap = 1 }, []);
+        var standing = new SpecialistStanding("exports", active, unable ? null : grant, difference ? new SpecialistDifference(active ? grant : null, grant) : null, declined, [])
+        {
+            Paused = paused,
+            Archived = archived,
+        };
+        return new SpecialistActState
+        {
+            Control = SpecialistControlState.Of(standing, new SpecialistWork(work, [])),
+            Message = archived ? null : "Message",
+            TurnFailed = failed,
+            Pause = PauseHolds.Of(PauseSubject.Specialist("Exports"), node => repositoryPaused && node == PauseNode.Repository),
+        };
+    }
+
+    [Fact]
+    public void Each_state_offers_its_acts_in_order_with_the_main_one_first()
+    {
+        Assert.Equal("Activate*|Message", Shown(Acts.For(State(active: false, difference: true))));
+        Assert.Equal("Message*|Pause|Abort|Rescan|Archive!", Shown(Acts.For(State())));
+        Assert.Equal("Confirm*|Decline|Retry|Message|Pause|Abort|Rescan|Archive!", Shown(Acts.For(State(difference: true, failed: true))));
+        Assert.Equal("Retry*|Message|Confirm|Pause|Abort|Rescan|Archive!", Shown(Acts.For(State(difference: true, declined: true, failed: true))));
+        Assert.Equal("Resume*|Message|Abort|Rescan|Archive!", Shown(Acts.For(State(paused: true))));
+        Assert.Equal("Confirm*|Decline|Resume|Message|Abort|Rescan|Archive!", Shown(Acts.For(State(difference: true, paused: true))));
+        Assert.Equal("Message*|Resume?|Confirm|Pause|Abort|Rescan|Archive!", Shown(Acts.For(State(difference: true, declined: true, repositoryPaused: true))));
+        Assert.Equal("", Shown(Acts.For(State(archived: true, difference: true))));
+    }
+
+    [Fact]
+    public void Nothing_is_offered_that_the_engine_would_refuse()
+    {
+        // A turn is not given to what is paused, by itself or by its repository, or cannot run.
+        Assert.DoesNotContain(Acts.For(State(failed: true, paused: true)), a => a.Kind == ActKind.Retry);
+        Assert.DoesNotContain(Acts.For(State(failed: true, unable: true)), a => a.Kind is ActKind.Retry or ActKind.Rescan);
+        var held = Acts.For(State(failed: true, repositoryPaused: true));
+        Assert.DoesNotContain(held, a => a.Kind == ActKind.Retry);
+        Assert.Equal(RepositoryHolds, held.Single(a => a is { Kind: ActKind.Resume, Withheld: true }).Tip);
+        var archive = Acts.For(State(work: true)).Single(a => a.Kind == ActKind.Archive);
+        Assert.True(archive.Disabled);
+        Assert.Contains("has running work", archive.Tip);
+    }
+
+    [Fact]
+    public void Where_no_act_is_one_to_be_taken_first_none_is_the_main_one()
+    {
+        var state = State(difference: true, declined: true, repositoryPaused: true) with { Message = null };
+
+        Assert.DoesNotContain(Acts.For(state), a => a.Main);
+    }
+}
+
+/// <summary>The person's acts on a Specialist, made from its column and walked in the mock's operating scene.</summary>
+public sealed class SpecialistToolbarTests : PlaneContext
+{
+    private readonly Recording _commands;
+
+    public SpecialistToolbarTests()
+    {
+        Open("specialist-operations");
+        _commands = new Recording(World);
+        Services.AddSingleton<ISpecialistCommands>(_commands);
+    }
+
+    private SpecialistPicture Picture(string name) => World.Specialist($"demo/@specialist/{name}")!;
+
+    private IRenderedComponent<SpecialistColumn> Column(string name) =>
+        Render<SpecialistColumn>(p => p.Add(x => x.Picture, Picture(name)).Add(x => x.Repository, "demo").Add(x => x.Session, Session).Add(x => x.Message, "Message"));
+
+    private static IElement Button(IRenderedComponent<SpecialistColumn> column, string text) =>
+        column.FindAll(".toolbar button").Single(b => b.TextContent == text);
+
+    private static string[] Buttons(IRenderedComponent<SpecialistColumn> column) =>
+        [.. column.FindAll(".toolbar button").Select(b => b.TextContent)];
+
+    [Fact]
+    public void A_difference_stands_drawn_with_what_is_the_same_behind_a_count_and_what_was_withdrawn()
+    {
+        var column = Column("mixed");
+
+        Assert.Equal("Local grant", column.Find(".specialist-difference h3").TextContent);
+        var waiting = column.FindAll(".specialist-difference > table tr.waits");
+        Assert.NotEmpty(waiting);
+        Assert.All(waiting, row => Assert.Contains("waits for you", row.TextContent));
+        var same = column.Find(".grant-same");
+        Assert.Equal($"{same.QuerySelectorAll("tbody tr").Length} the same", same.QuerySelector("summary")!.TextContent);
+        Assert.Contains("Cap: 300,000 tokens, now 150,000 tokens", column.Find(".grant-withdrawn").TextContent);
+    }
+
+    [Fact]
+    public void Confirm_sends_the_difference_that_is_drawn_and_then_nothing_waits()
+    {
+        var column = Column("mixed");
+        var drawn = _commands.Look("mixed").Standing.Difference!;
+
+        Button(column, "Confirm").Click();
+
+        column.WaitForAssertion(() => Assert.Empty(column.FindAll(".specialist-difference")));
+        Assert.Equal(drawn.Fingerprint, _commands.Sent!.Fingerprint);
+        Assert.Contains("now holds what was shown", column.Find(".banner.passed").TextContent);
+    }
+
+    [Fact]
+    public void State_read_again_from_the_feed_leaves_the_drawn_difference_and_what_the_buttons_send()
+    {
+        var column = Column("dormant");
+        var drawn = _commands.Look("dormant").Standing.Difference!;
+        _commands.Change("dormant");
+
+        column.Render(p => p.Add(x => x.Picture, Picture("dormant") with { Turning = true }));
+
+        Assert.Contains("200,000 tokens", column.Find(".specialist-difference").TextContent);
+        Button(column, "Activate").Click();
+        column.WaitForAssertion(() => Assert.Contains("has changed since it was shown", column.Find(".banner.failed").TextContent));
+        Assert.Equal(drawn.Fingerprint, _commands.Sent!.Fingerprint);
+        // A refused act draws the difference as it now is.
+        Assert.Contains("300,000 tokens", column.Find(".specialist-difference").TextContent);
+    }
+
+    [Fact]
+    public void Declining_a_difference_acts_at_once_and_leaves_it_drawn_as_declined_and_open_to_confirm()
+    {
+        var column = Column("mixed");
+
+        Button(column, "Decline").Click();
+
+        column.WaitForAssertion(() => Assert.Equal("Declined", column.Find(".grant-declined").TextContent));
+        Assert.Empty(column.FindAll("[role=alertdialog], [role=dialog]"));
+        Assert.Contains("Confirm", Buttons(column));
+        Assert.DoesNotContain("Decline", Buttons(column));
+    }
+
+    [Fact]
+    public void Abort_asks_in_the_toolbar_and_does_nothing_until_confirmed()
+    {
+        var column = Column("quiet");
+
+        Button(column, "Abort").Click();
+        Button(column, "Cancel").Click();
+        Assert.Empty(column.FindAll(".banner.passed"));
+
+        Button(column, "Abort").Click();
+        Assert.Equal("Confirm aborting", column.Find(".toolbar").GetAttribute("aria-label"));
+        Button(column, "Abort").Click();
+
+        column.WaitForAssertion(() => Assert.Contains("is paused", column.Find(".banner.passed").TextContent));
+    }
+
+    [Fact]
+    public void Archive_asks_in_a_dialog_that_names_the_specialist_and_escape_or_cancel_changes_nothing()
+    {
+        var column = Column("quiet");
+
+        Button(column, "Archive").Click();
+        Assert.Equal("Archive Quiet", column.Find("[role=dialog]").GetAttribute("aria-label"));
+        column.Find(".modal-backdrop").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.Empty(column.FindAll("[role=dialog]"));
+
+        Button(column, "Archive").Click();
+        column.Find(".modal-foot button").Click();
+
+        Assert.Empty(column.FindAll("[role=dialog], .banner.passed"));
+        Assert.Equal(SpecialistPhase.Active, Picture("quiet").Phase);
+    }
+
+    [Fact]
+    public void Confirming_the_archive_of_a_quiet_specialist_archives_it()
+    {
+        var column = Column("quiet");
+        Button(column, "Archive").Click();
+
+        column.Find(".modal-foot button.primary").Click();
+
+        column.WaitForAssertion(() => Assert.Contains("is archived", column.Find(".banner.passed").TextContent));
+        Assert.Empty(column.FindAll("[role=dialog]"));
+        Assert.Equal(SpecialistPhase.Archived, Picture("quiet").Phase);
+    }
+
+    [Fact]
+    public void An_archive_refused_because_work_began_stays_in_the_dialog_and_archives_nothing()
+    {
+        var column = Column("racing");
+        Button(column, "Archive").Click();
+
+        column.Find(".modal-foot button.primary").Click();
+
+        column.WaitForAssertion(() => Assert.Contains("DEM-TK-5", column.Find("[role=dialog] .banner.failed").TextContent));
+        Assert.Equal(SpecialistPhase.Active, Picture("racing").Phase);
+        Assert.True(Button(column, "Archive").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_specialist_at_work_says_what_runs()
+    {
+        var column = Column("busy");
+
+        Assert.Contains("DEM-TK-4", column.Find(".specialist-running").TextContent);
+    }
+
+    [Fact]
+    public void The_column_of_a_specialist_has_no_message_button_outside_its_toolbar()
+    {
+        Services.AddSingleton<ITaskCommands>(World);
+        Session.Select("demo/@specialist/quiet");
+
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        Assert.NotNull(column.Find(".toolbar button.message"));
+        Assert.Empty(column.FindAll(".talk button.message"));
+    }
+
+    /// <summary>The mock's commands, keeping the difference that was last sent.</summary>
+    private sealed class Recording(ISpecialistCommands inner) : ISpecialistCommands
+    {
+        public SpecialistDifference? Sent { get; private set; }
+
+        public SpecialistControlState Look(string name) => inner.LookAsync("demo", name).Result.State!;
+
+        /// <summary>Commits another definition, as the mock does once a difference has been sent for the first time.</summary>
+        public void Change(string name) => _ = inner.ActivateAsync("demo", name, new SpecialistDifference(null, Look(name).Standing.Difference!.To with { Path = "" })).Result;
+
+        private SpecialistDifference Keep(SpecialistDifference shown) => Sent = shown;
+
+        public Task<(SpecialistControlState? State, string? Problem)> LookAsync(string repository, string specialist) => inner.LookAsync(repository, specialist);
+
+        public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => inner.ListenersAsync(repository, specialist);
+
+        public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => inner.ActivateAsync(repository, specialist, Keep(shown));
+
+        public Task<CommandOutcome> ConfirmAsync(string repository, string specialist, SpecialistDifference shown) => inner.ConfirmAsync(repository, specialist, Keep(shown));
+
+        public Task<CommandOutcome> DeclineAsync(string repository, string specialist, SpecialistDifference shown) => inner.DeclineAsync(repository, specialist, Keep(shown));
+
+        public Task<CommandOutcome> SetListenerAsync(string repository, string specialist, SpecialistListener listener) => inner.SetListenerAsync(repository, specialist, listener);
+
+        public Task<CommandOutcome> RemoveListenerAsync(string repository, string specialist, string listener) => inner.RemoveListenerAsync(repository, specialist, listener);
+
+        public Task<CommandOutcome> PromoteAsync(string repository, string specialist, IReadOnlyList<string> listeners) => inner.PromoteAsync(repository, specialist, listeners);
+
+        public Task<(IReadOnlyList<string> Lines, string? Problem)> PreviewAsync(string repository, string specialist, string? since) => inner.PreviewAsync(repository, specialist, since);
+
+        public Task<CommandOutcome> RetryTurnAsync(string repository, string specialist) => inner.RetryTurnAsync(repository, specialist);
+
+        public Task<CommandOutcome> PauseAsync(string repository, string specialist) => inner.PauseAsync(repository, specialist);
+
+        public Task<CommandOutcome> ResumeAsync(string repository, string specialist) => inner.ResumeAsync(repository, specialist);
+
+        public Task<CommandOutcome> AbortAsync(string repository, string specialist) => inner.AbortAsync(repository, specialist);
+
+        public Task<CommandOutcome> RescanAsync(string repository, string specialist) => inner.RescanAsync(repository, specialist);
+
+        public Task<CommandOutcome> ArchiveAsync(string repository, string specialist) => inner.ArchiveAsync(repository, specialist);
+    }
+}

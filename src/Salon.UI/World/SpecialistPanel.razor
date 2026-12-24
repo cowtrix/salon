@@ -1,29 +1,7 @@
 @namespace Salon.UI.World
-@inject OptionalParts Parts
 
-@* What a Specialist holds, read only; the one move made from here is Retry, on a turn that failed. Every text is written as text and so is escaped. Its questions and forks are asked and answered in the chat bar, so only a count of them stands here. *@
+@* What a Specialist holds, read only. Every text is written as text and so is escaped. *@
 <section class="specialist" aria-label="@($"{Picture.Name}, what it holds")">
-    @if (Picture.Why.Length > 0)
-    {
-        <div class="banner @(Picture.Phase == SpecialistPhase.NotHolding ? "failed" : "awaiting")" role="status">@Picture.Why</div>
-    }
-
-    @if (Picture.Problem is { } problem && !_given)
-    {
-        <div class="banner failed specialist-failure" role="alert">
-            <span>@problem@(Picture.Held is { } held ? $" {held}" : "")</span>
-            @if (Picture.TurnFailed && Picture.Held is null && Parts.Specialists is { } commands)
-            {
-                <button type="button" class="specialist-retry" disabled="@_busy" @attributes='Tip.On("Give the turn again")' @onclick="() => RetryAsync(commands)">Retry</button>
-            }
-        </div>
-    }
-
-    @if (_message is { } message)
-    {
-        <div class="banner @(message.Done ? "passed" : "failed")" role="@(message.Done ? "status" : "alert")">@message.Message</div>
-    }
-
     <dl class="facts specialist-facts">
         @if (Picture.Goal.Length > 0)
         {
@@ -43,6 +21,11 @@
         @if (Picture.Turning)
         {
             <div><dt>Now</dt><dd>Taking a turn</dd></div>
+        }
+
+        @if (Running is { Any: true } running)
+        {
+            <div><dt>Running</dt><dd class="specialist-running">@running.Describe()</dd></div>
         }
     </dl>
 
@@ -101,79 +84,37 @@
         </ul>
     }
 
-    @if (Picture.Waiting > 0)
+    @* Notes that cannot be read are told of above. *@
+    @if (Picture.NotesProblem is null)
     {
-        <div class="banner awaiting specialist-waiting" role="status">@(Picture.Waiting == 1 ? "1 question waits" : $"{Picture.Waiting} questions wait") on you in the chat.</div>
-    }
-
-    <h3>Notes <span class="count">@Picture.Notes.Count</span></h3>
-    @if (Picture.NotesProblem is { } notesProblem)
-    {
-        <div class="banner failed" role="alert">@notesProblem</div>
-    }
-    else if (Picture.Notes.Count == 0)
-    {
-        <p class="muted">No notes yet.</p>
-    }
-    else
-    {
-        <ul class="notes-list specialist-notes">
-            @foreach (var note in Picture.Notes)
-            {
-                <li>
-                    <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
-                    <span class="note-text">@note.Text</span>
-                </li>
-            }
-        </ul>
+        <h3>Notes <span class="count">@Picture.Notes.Count</span></h3>
+        @if (Picture.Notes.Count == 0)
+        {
+            <p class="muted">No notes yet.</p>
+        }
+        else
+        {
+            <ul class="notes-list specialist-notes">
+                @foreach (var note in Picture.Notes)
+                {
+                    <li>
+                        <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
+                        <span class="note-text">@note.Text</span>
+                    </li>
+                }
+            </ul>
+        }
     }
 </section>
 
 @code {
-    private bool _busy;
-    private CommandOutcome? _message;
-
-    // The turn was given again: the failure shown is the one before it, until the picture is of a later one or of a turn
-    // begun or done. A failure that comes again for the same reason has a later ProblemAt.
-    private bool _given;
-    private (long ProblemAt, bool Turning, bool Failed) _givenFrom;
-
-    protected override void OnParametersSet()
-    {
-        if (_given && (Picture.ProblemAt, Picture.Turning, Picture.Problem is not null) != _givenFrom)
-        {
-            (_given, _message) = (false, null);
-        }
-    }
-
     [Parameter, EditorRequired]
     public SpecialistPicture Picture { get; set; } = default!;
 
+    /// <summary>What runs for it now; null where that is not known.</summary>
     [Parameter]
-    public string Repository { get; set; } = "";
-
-    private async Task RetryAsync(ISpecialistCommands commands)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        _busy = true;
-        var from = (Picture.ProblemAt, Picture.Turning, Picture.Problem is not null);
-        try
-        {
-            _message = await commands.RetryTurnAsync(Repository, Picture.Name);
-            _given = _message.Done;
-            _givenFrom = from;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
+    public SpecialistWork? Running { get; set; }
 
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
-
 }

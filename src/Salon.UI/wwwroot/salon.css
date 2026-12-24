@@ -345,12 +345,8 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
 .grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 .grant-comparison tr.waits td { font-weight: 600; }
-.specialist-moves, .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
-.specialist-move { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.3rem; }
-.specialist-move .why { flex: 1 1 12rem; }
-.specialist-failure { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; }
-.specialist-failure > span { flex: 1 1 12rem; }
-.specialist-decide { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
+.grant-same > summary { cursor: pointer; margin: 0.25rem 0; }
 .specialist-listeners li > :not(b) { margin-left: 0.5rem; }
 .grant-withdrawn { margin: 0.25rem 0; padding-left: 1.2rem; }
 .listener-form { display: grid; gap: 0.4rem; margin: 0.5rem 0; }

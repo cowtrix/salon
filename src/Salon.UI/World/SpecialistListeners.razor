@@ -1,0 +1,204 @@
+@namespace Salon.UI.World
+@inject OptionalParts Parts
+
+@* A Specialist's listeners on this machine, and the person's moves on them. *@
+@if (Parts.Specialists is not null)
+{
+    <section class="specialist-operations" aria-label="@($"{Name}, listeners")">
+        @if (_problem is { } problem)
+        {
+            <div class="banner failed" role="alert">@problem</div>
+        }
+
+        @if (_message is { } message)
+        {
+            <div class="banner @(message.Done ? "passed" : "failed")" role="@(message.Done ? "status" : "alert")">@message.Message</div>
+        }
+
+        @if (_listeners is { } view)
+        {
+            <h3>Listeners <span class="count">@view.Rules.Count</span></h3>
+            @if (view.Unable is { } unable && unable != Cannot)
+            {
+                <p class="muted">@unable</p>
+            }
+
+            <ul class="specialist-listeners">
+                @foreach (var rule in view.Rules)
+                {
+                    <li @key="rule.Listener.Name">
+                        <b>@rule.Listener.Name</b>
+                        <span>@string.Join(", ", rule.Listener.Assignment.Concat(rule.Listener.Paths)); origin @rule.Listener.Origin</span>
+                        <span class="muted">@rule.From@(rule.By is { } by && rule.At is { } at ? $", last changed by {by} {Format.Day(at)}" : "")</span>
+                        @if (rule.From != SpecialistListening.Intrinsic)
+                        {
+                            <button type="button" class="as-link" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
+                            <button type="button" class="as-link" disabled="@_busy" @onclick="() => RemoveAsync(rule.Listener.Name)">Remove</button>
+                        }
+                    </li>
+                }
+            </ul>
+            @foreach (var edit in view.Edits.Where(e => e.Withdrawn.Count > 0))
+            {
+                <p class="muted">Withdrawn from @edit.Name, being outside what the Specialist now concerns: @string.Join(", ", edit.Withdrawn).</p>
+            }
+
+            @if (view.Unable is null)
+            {
+                <form class="listener-form" aria-label="Set a listener" @onsubmit="SetAsync">
+                    <label>Name <input type="text" @bind="_name" /></label>
+                    <label>Events <input type="text" @bind="_events" placeholder="task-landed, message" /></label>
+                    <label>Paths <input type="text" @bind="_paths" placeholder="docs/**" /></label>
+                    <label>Origin
+                        <select @bind="_origin">
+                            @foreach (var origin in SpecialistListener.Origins)
+                            {
+                                <option value="@origin">@origin</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="submit" disabled="@_busy">Set</button>
+                </form>
+            }
+
+            @if (view.Promotion.Count > 0)
+            {
+                <h4>Promotion would change</h4>
+                <ul class="listener-promotion">
+                    @foreach (var change in view.Promotion)
+                    {
+                        <li @key="change.Name">
+                            @(change.Local is null ? $"Remove {change.Name}" : change.Shared is null ? $"Add {change.Name}" : $"Replace {change.Name}")
+                            <button type="button" class="as-link" disabled="@_busy" @onclick="() => PromoteAsync(change.Name)">Promote</button>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <h4>Preview</h4>
+            <form class="listener-preview" aria-label="Preview" @onsubmit="PreviewAsync">
+                <label>Since <input type="text" @bind="_since" placeholder="a commit, or the baseline" /></label>
+                <button type="submit" disabled="@_busy">Preview</button>
+            </form>
+            @if (_previewProblem is { } previewProblem)
+            {
+                <p class="muted">@previewProblem</p>
+            }
+
+            @if (_preview is { } lines)
+            {
+                @if (lines.Count == 0)
+                {
+                    <p class="muted">Nothing would earn a turn.</p>
+                }
+                else
+                {
+                    <ul class="specialist-preview">
+                        @foreach (var line in lines)
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                }
+            }
+        }
+    </section>
+}
+
+@code {
+    private ListenerView? _listeners;
+    private string? _problem;
+    private CommandOutcome? _message;
+    private bool _busy;
+    private int? _read;
+    private string _name = "";
+    private string _events = "";
+    private string _paths = "";
+    private string _origin = "any";
+    private string _since = "";
+    private IReadOnlyList<string>? _preview;
+    private string? _previewProblem;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    /// <summary>Why it cannot run, which the column has said already.</summary>
+    [Parameter]
+    public string? Cannot { get; set; }
+
+    /// <summary>How many moves the column has made: the listeners are read again after each.</summary>
+    [Parameter]
+    public int Moved { get; set; }
+
+    /// <summary>Called after a move here, so that the column reads the Specialist again.</summary>
+    [Parameter]
+    public EventCallback OnMoved { get; set; }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_read == Moved)
+        {
+            return Task.CompletedTask;
+        }
+
+        _read = Moved;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Parts.Specialists is { } commands)
+        {
+            (_listeners, _problem) = await commands.ListenersAsync(Repository, Name);
+        }
+    }
+
+    private async Task Do(Func<Task<CommandOutcome>> act)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _message = await act();
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+        await OnMoved.InvokeAsync();
+    }
+
+    private Task RemoveAsync(string listener) => Do(() => Parts.Specialists!.RemoveListenerAsync(Repository, Name, listener));
+
+    private Task PromoteAsync(string listener) => Do(() => Parts.Specialists!.PromoteAsync(Repository, Name, [listener]));
+
+    private Task SetAsync() => Do(() => Parts.Specialists!.SetListenerAsync(Repository, Name, new SpecialistListener
+    {
+        Name = _name.Trim(),
+        Assignment = Words(_events),
+        Paths = Words(_paths),
+        Origin = _origin,
+    }));
+
+    private void Edit(SpecialistListener listener)
+    {
+        (_name, _events, _paths, _origin) = (listener.Name, string.Join(", ", listener.Assignment), string.Join(", ", listener.Paths), listener.Origin);
+    }
+
+    private static string[] Words(string text) => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    private async Task PreviewAsync()
+    {
+        var (lines, problem) = await Parts.Specialists!.PreviewAsync(Repository, Name, _since);
+        (_preview, _previewProblem) = (problem is null ? lines : null, problem);
+    }
+}
