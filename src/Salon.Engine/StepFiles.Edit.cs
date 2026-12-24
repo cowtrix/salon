@@ -13,6 +13,13 @@ public sealed partial class StepFiles
         }
     }
 
+    /// <summary>A file that was copied or moved to <paramref name="path"/> is listed as the others are: where it is text.</summary>
+    internal void Written(string path)
+    {
+        Deleted(path);
+        Add(Path.Combine(_working, path), path);
+    }
+
     public ToolCallResult Edit(IReadOnlyList<string> given, Func<string, bool> writable)
     {
         static ToolCallResult Refused(string why) => new(why, null, Refused: true);

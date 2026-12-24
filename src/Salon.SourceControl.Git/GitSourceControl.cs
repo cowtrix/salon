@@ -653,6 +653,37 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         Must(copy.Folder, InCopy(copy), "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
+    public IReadOnlyList<string> WouldIgnore(WorkingCopy copy, IReadOnlyList<string> paths)
+    {
+        var environment = InCopy(copy);
+        var covered = new List<string>();
+        // In batches, as a command line holds only so much.
+        foreach (var batch in paths.Chunk(50))
+        {
+            // The rules alone: set against the index, git takes a path with a bracket in it for a pattern.
+            string[] arguments = ["-c", "core.quotePath=false", "check-ignore", "--no-index", "--", .. batch];
+            var result = git.Run(arguments, copy.Folder, environment);
+            // 1 says that no path of them is ignored.
+            if (result.ExitCode is not (0 or 1))
+            {
+                throw new SourceControlException($"git {string.Join(' ', arguments)} failed ({result.ExitCode}): {result.Output.Trim()}");
+            }
+
+            covered.AddRange(result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')));
+        }
+
+        if (covered.Count == 0)
+        {
+            return covered;
+        }
+
+        // A tracked file is committed whatever the rules say, also while it is deleted.
+        var tracked = Must(copy.Folder, environment, "ls-files", "-z")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        return covered.Where(path => !tracked.Contains(path)).ToList();
+    }
+
     public string? CommitAll(WorkingCopy copy, CommitMessage message)
     {
         var text = Text(message);

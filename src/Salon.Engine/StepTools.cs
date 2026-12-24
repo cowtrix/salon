@@ -259,6 +259,22 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// A tool of salon's wrote or removed this path between commands, so it is no longer what an earlier call left, even
+    /// where it has the size and time that call left: a copy keeps the time of its source.
+    /// </summary>
+    private void Wrote(string path)
+    {
+        AgentWrote(path);
+        for (var i = 0; i < _leftBehind.Count; i++)
+        {
+            _leftBehind[i] = _leftBehind[i] with
+            {
+                Paths = _leftBehind[i].Paths.Where(p => !p.Key.Equals(path, StringComparison.OrdinalIgnoreCase)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            };
+        }
+    }
+
     private int AgentWrites()
     {
         lock (_agentWrote)
@@ -308,7 +324,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     return Refuse(tool, [path], edit.Text);
                 }
 
-                AgentWrote(path);
+                Wrote(path);
                 _append(new FileChanged { StepId = _step.Id, Attempt = _attempt, Path = path });
                 return edit;
             }
@@ -344,6 +360,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == DeleteFiles.Tool)
             {
                 return Delete(select);
+            }
+
+            if (tool is CopyFiles.Copy or CopyFiles.Move)
+            {
+                return CopyOrMove(tool, select);
             }
 
             if (tool == DescribeChange.Tool)
@@ -1062,6 +1083,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             foreach (var file in files)
             {
                 File.Delete(Path.Combine(_worktree.Folder, file));
+                Wrote(file);
                 _files?.Deleted(file);
                 deleted.Add(file);
             }
@@ -1076,6 +1098,284 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var text = $"Deleted: {string.Join(", ", deleted)}.";
         _append(Finished(started, 0, text, ToolCallFinished.Completed));
         return new ToolCallResult(text, 0);
+    }
+
+    /// <summary>
+    /// Copies or moves files of the worktree. Every path of every pair is checked first, and one that fails refuses the
+    /// call whole. What it writes and removes is the agent's change, like a file it edits.
+    /// </summary>
+    private ToolCallResult CopyOrMove(string tool, IReadOnlyList<string> given)
+    {
+        var moving = tool == CopyFiles.Move;
+        var paths = given.Select(path => path ?? "").ToList();
+        // One entry for each pair, so that the log holds every pair of a call.
+        var asked = paths.Chunk(2)
+            .Take(CopyFiles.MostPairs + 1)
+            .Select(pair => string.Join(" → ", Shown(pair)))
+            .ToList();
+        var nothing = $" Nothing was {(moving ? "moved" : "copied")}.";
+        if (!Names.Contains(tool))
+        {
+            return RefuseShown(tool, asked, $"This step does not write files, and is given no {tool}.");
+        }
+
+        if (CopyFiles.Refusal(paths) is { } why)
+        {
+            return RefuseShown(tool, asked, why + nothing);
+        }
+
+        var pairs = paths.Chunk(2).Select(pair => (From: Spelled(Resolved(pair[0])), To: Spelled(Resolved(pair[1])))).ToList();
+        var files = new List<(string From, string To)>();
+        var folders = new List<string>();
+        var stayed = 0;
+        string? refusal;
+        try
+        {
+            refusal = Taken(moving, pairs, files, folders, ref stayed);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException)
+        {
+            refusal = e.Message;
+        }
+
+        if (refusal is not null)
+        {
+            return RefuseShown(tool, asked, refusal + nothing);
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = asked });
+        var written = new List<string>();
+        try
+        {
+            foreach (var (from, to) in files)
+            {
+                var source = Path.Combine(_worktree.Folder, from);
+                var target = Path.Combine(_worktree.Folder, to);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                if (moving)
+                {
+                    File.Move(source, target);
+                    Wrote(from);
+                    _files?.Deleted(from);
+                }
+                else
+                {
+                    File.Copy(source, target);
+                }
+
+                // Spelled again, as a folder another pair made may differ in case from this pair's path.
+                var made = Spelled(to);
+                Wrote(made);
+                _files?.Written(made);
+                written.Add(made);
+            }
+
+            if (moving)
+            {
+                foreach (var folder in folders)
+                {
+                    RemoveEmptied(Path.Combine(_worktree.Folder, folder));
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            var said = $"{e.Message} {(moving ? "Moved" : "Copied")} before it: {(written.Count == 0 ? "none" : string.Join(", ", written))}.";
+            _append(Finished(started, -1, said, ToolCallFinished.Failed));
+            return new ToolCallResult($"{tool} could not be carried out: {said}", null);
+        }
+
+        var text = $"{(moving ? "Moved" : "Copied")} {(written.Count == 1 ? "1 file" : $"{written.Count} files")}: {string.Join(", ", pairs.Select(pair => $"{pair.From} to {pair.To}"))}.";
+        if (stayed > 0)
+        {
+            text += $" Ignored files inside the named folders stayed where they are: {stayed}.";
+        }
+
+        _append(Finished(started, 0, text, ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
+    }
+
+    /// <summary>Why the pairs are not copied or moved, or null when they are. Writes nothing.</summary>
+    /// <param name="files">Takes each file the call writes, with where it comes from.</param>
+    /// <param name="folders">Takes each source that is a folder.</param>
+    /// <param name="stayed">Counts the ignored files inside the source folders, which are not taken.</param>
+    private string? Taken(bool moving, IReadOnlyList<(string From, string To)> pairs, List<(string From, string To)> files, List<string> folders, ref int stayed)
+    {
+        // Ignoring case, as two such paths are one on Windows.
+        static bool Within(string path, string folder) =>
+            path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+
+        for (var i = 0; i < pairs.Count; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                if (Within(pairs[i].To, pairs[j].To) || Within(pairs[j].To, pairs[i].To))
+                {
+                    return $"'{pairs[j].To}' and '{pairs[i].To}' are the same target, or one is inside the other.";
+                }
+
+                if (moving && (Within(pairs[i].From, pairs[j].From) || Within(pairs[j].From, pairs[i].From)))
+                {
+                    return $"'{pairs[j].From}' and '{pairs[i].From}' are the same source, or one is inside the other.";
+                }
+            }
+        }
+
+        var ignored = _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var left = StillLeftBehind().SelectMany(call => call.Paths.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (from, to) in pairs)
+        {
+            if ((Barred(from) ?? Barred(to)) is { } barred)
+            {
+                return barred;
+            }
+
+            var source = Path.Combine(_worktree.Folder, from);
+            var folder = Directory.Exists(source);
+            if (!folder && !File.Exists(source))
+            {
+                return $"'{from}' is not a file or a folder of the worktree.";
+            }
+
+            if (Path.Exists(Path.Combine(_worktree.Folder, to)))
+            {
+                return $"'{to}' exists already, and nothing is overwritten.";
+            }
+
+            for (var end = to.IndexOf('/'); end >= 0; end = to.IndexOf('/', end + 1))
+            {
+                if (File.Exists(Path.Combine(_worktree.Folder, to[..end])))
+                {
+                    return $"'{to[..end]}' is a file, so nothing can be written under it.";
+                }
+            }
+
+            var taken = new List<string>();
+            if (folder)
+            {
+                if (Within(to, from))
+                {
+                    return $"'{to}' is inside '{from}', the folder it would come from.";
+                }
+
+                var inside = new List<string>();
+                if (Walk(source, from, inside) is { } held)
+                {
+                    return held;
+                }
+
+                taken.AddRange(inside.Where(file => !ignored.Contains(file)));
+                stayed += inside.Count - taken.Count;
+                folders.Add(from);
+            }
+            else if (ignored.Contains(from))
+            {
+                return $"'{from}' is ignored by git.";
+            }
+            else
+            {
+                taken.Add(from);
+            }
+
+            if (taken.FirstOrDefault(left.Contains) is { } made)
+            {
+                return $"'{made}' is as a command left it, and salon does not keep what a command wrote.";
+            }
+
+            files.AddRange(taken.Select(file => (file, to + file[from.Length..])));
+        }
+
+        if (files.Count > CopyFiles.MostFiles)
+        {
+            return $"The call would write {files.Count} files, and one call writes at most {CopyFiles.MostFiles}.";
+        }
+
+        var targets = files.Select(file => file.To).ToList();
+        if (_outsideScope(targets) is [var kept, ..])
+        {
+            return $"'{kept}' is outside where this step may write, or is protected.";
+        }
+
+        if (moving && _outsideScope(files.Select(file => file.From).ToList()) is [var fixedInPlace, ..])
+        {
+            return $"'{fixedInPlace}' is outside where this step may write, or is protected, so it may be copied and not moved.";
+        }
+
+        return _repository.WouldIgnore(_worktree, targets) is [var unkept, ..] ? $"git would ignore '{unkept}'." : null;
+    }
+
+    /// <summary>
+    /// Why a path may be neither read nor written, whatever is there: it is or runs through a link, it is source
+    /// control's own, or it names a file by another name than the one it has, as a Windows short name does.
+    /// </summary>
+    private string? Barred(string path)
+    {
+        var folder = _worktree.Folder;
+        foreach (var segment in path.Split('/'))
+        {
+            if (segment.Equals(_worktree.PrivateEntry, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"'{path}' is source control's own.";
+            }
+
+            var full = Path.Combine(folder, segment);
+            if (new DirectoryInfo(full).LinkTarget is not null || new FileInfo(full).LinkTarget is not null)
+            {
+                return $"'{path}' is a link, or is reached through one.";
+            }
+
+            if (Path.Exists(full) && !Directory.EnumerateFileSystemEntries(folder).Any(entry => string.Equals(Path.GetFileName(entry), segment, StringComparison.OrdinalIgnoreCase)))
+            {
+                return $"'{path}' is not the name the file system has. Give the whole name.";
+            }
+
+            folder = full;
+        }
+
+        return null;
+    }
+
+    /// <summary>Takes the files under a folder, or says why the folder is not taken. A link is never walked into.</summary>
+    private string? Walk(string folder, string path, List<string> files)
+    {
+        foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos().OrderBy(e => e.Name, StringComparer.Ordinal))
+        {
+            var inner = $"{path}/{entry.Name}";
+            if (entry.LinkTarget is not null)
+            {
+                return $"'{inner}' is a link, and a folder that holds one is neither copied nor moved.";
+            }
+
+            if (entry.Name.Equals(_worktree.PrivateEntry, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"'{inner}' is source control's own.";
+            }
+
+            if (entry is not DirectoryInfo)
+            {
+                files.Add(inner);
+            }
+            else if (Walk(entry.FullName, inner, files) is { } why)
+            {
+                return why;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Removes the folders a move emptied, as a later target may not be a folder that is still there.</summary>
+    private static void RemoveEmptied(string folder)
+    {
+        foreach (var inner in Directory.GetDirectories(folder))
+        {
+            RemoveEmptied(inner);
+        }
+
+        if (!Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            Directory.Delete(folder);
+        }
     }
 
     /// <summary>The path without empty and `.` segments, and with each `..` taken against the segment before it.</summary>
@@ -1432,13 +1732,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
     }
 
-    private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason)
+    // What was asked for is the caller's to choose, so only a bounded part of it goes in the log.
+    private ToolCallResult Refuse(string tool, IReadOnlyList<string> select, string reason) => RefuseShown(tool, Shown(select), reason);
+
+    /// <param name="shown">What was asked for, already bounded.</param>
+    private ToolCallResult RefuseShown(string tool, List<string> shown, string reason)
     {
-        // What was asked for is the caller's to choose, so only a bounded part of it goes in the log.
-        var shown = select
-            .Take(ToolCommands.MostNames + 1)
-            .Select(name => name is null ? "" : name.Length <= ToolCommands.LongestName ? name : name[..ToolCommands.LongestName])
-            .ToList();
         _append(new ToolCallRefused { StepId = _step.Id, Attempt = _attempt, Tool = Short(tool), Select = shown, Reason = reason });
         return new ToolCallResult($"Refused: {reason}", null, Refused: true);
     }

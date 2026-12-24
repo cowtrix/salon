@@ -82,7 +82,7 @@ public class ToolsTests
 
         Assert.All(provider.Requests, request =>
         {
-            Assert.Equal(request.StepId == "implement" ? [DeleteFiles.Tool, "build", "test", "report", "name_task", "cannot_do", "describe_change", "send_report", "report_friction", .. BoardTools.All] : ["build", "test", "report", "send_report", "report_friction"], request.Tools!.Names);
+            Assert.Equal(request.StepId == "implement" ? [DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, "build", "test", "report", "name_task", "cannot_do", "describe_change", "send_report", "report_friction", .. BoardTools.All] : ["build", "test", "report", "send_report", "report_friction"], request.Tools!.Names);
             Assert.Null(request.ToolEndpoint);
             Assert.Contains("## Running things", request.Prompt);
             Assert.Contains("- `build`", request.Prompt);
@@ -100,7 +100,7 @@ public class ToolsTests
 
         var result = await Driven(repo, provider).StartAsync(workflow, new TaskOptions());
 
-        Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "send_report", "report_friction", .. BoardTools.All], provider.Requests[0].Tools!.Names);
+        Assert.Equal([DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, "name_task", "cannot_do", "describe_change", "send_report", "report_friction", .. BoardTools.All], provider.Requests[0].Tools!.Names);
         Assert.Contains("## Running things", provider.Requests[0].Prompt);
         Assert.DoesNotContain("- `build`", provider.Requests[0].Prompt);
         Assert.DoesNotContain("- `test`", provider.Requests[0].Prompt);

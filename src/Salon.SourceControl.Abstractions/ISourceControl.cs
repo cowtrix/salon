@@ -313,6 +313,12 @@ public interface IRepository
     IReadOnlyList<string> IgnoredFiles(WorkingCopy copy);
 
     /// <summary>
+    /// Of paths from the copy's root, with forward slashes, where no file is: those an ignore rule would keep out of a
+    /// commit once a file were written there. A path the commit holds is not among them, whatever the rules say.
+    /// </summary>
+    IReadOnlyList<string> WouldIgnore(WorkingCopy copy, IReadOnlyList<string> paths);
+
+    /// <summary>
     /// Commits everything changed in the working copy, new files and deletions included and ignored files left out,
     /// with the author given to <see cref="ISourceControl.Open"/>, and returns the new commit's id. Null, with nothing
     /// made, when nothing changed. Throws when the commit cannot be made.

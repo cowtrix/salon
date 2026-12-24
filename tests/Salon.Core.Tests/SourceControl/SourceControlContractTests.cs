@@ -1523,6 +1523,29 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void WouldIgnore_names_the_paths_a_file_written_there_would_be_ignored_at_and_none_the_commit_holds()
+    {
+        var repo = Make();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Assert.Empty(repo.R.WouldIgnore(copy, []));
+        Assert.Empty(repo.R.WouldIgnore(copy, ["new.txt", "dir/new.txt", "no/such/folder/new.txt"]));
+
+        Assert.Equal(
+            ["café.log", "no/such/build/out.bin", "no/such/folder/[id].log"],
+            Sorted(repo.R.WouldIgnore(copy, ["new.txt", "no/such/folder/[id].log", "no/such/build/out.bin", "café.log", "a.txt"])));
+
+        // More paths than one command line is given.
+        var many = Enumerable.Range(1, 200).Select(i => $"made/{i:000}.log").ToList();
+        Assert.Equal(many, Sorted(repo.R.WouldIgnore(copy, many)));
+
+        // A commit holds this one in spite of the rules, so writing it anew is kept.
+        Write(copy.Folder, "kept.log", "kept\n");
+        repo.R.CommitFile(copy, "kept.log", Said("kept in spite of the rules"));
+        File.Delete(Path.Combine(copy.Folder, "kept.log"));
+        Assert.Equal(["other.log"], repo.R.WouldIgnore(copy, ["kept.log", "other.log"]));
+    }
+
+    [Fact]
     public void CommitAll_commits_changed_deleted_and_new_files_and_no_ignored_one_by_the_author()
     {
         var repo = Make();
