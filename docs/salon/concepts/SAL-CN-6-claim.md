@@ -17,7 +17,10 @@ minutes, and ten minutes where that was never measured. Lowest goes first, ties 
 asked. The first in that order that does not fit still holds the rest, however small they are.
 The place an agent is told, the time it is told and the page's list follow this order. The claim is measured, on Windows: the largest
 of the last five runs of that kind of command in the repository, and a quarter more. A kind
-never measured claims a third of the budget, as does a look and every command off Windows. A check's run of
+never measured claims a third of the budget, as does every command off Windows. A look is a kind like
+any other, measured as the server it starts, the browser and all that both start, together. A look that
+showed no page, was stopped or ran out of time is not recorded; one of which a step could not be done
+is. A check's run of
 selected tests is a kind apart from the whole check, measured on its own; before it is measured
 it claims, and is expected to take, what the whole check does.
 Memory is admitted against what the machine has free, less a tenth, less what the commands
