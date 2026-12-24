@@ -556,12 +556,18 @@ public sealed record ScopeViolation : TaskEvent
     public IReadOnlyList<string> Paths { get; init; } = [];
 }
 
-/// <summary>Files an author wrote outside where it may, which salon put back as they were before the attempt. The rest of its work stands.</summary>
+/// <summary>
+/// Files salon put back as they were before the attempt, the rest of whose work stands: those a command of the attempt
+/// left, and those written outside where it may.
+/// </summary>
 public sealed record FilesPutBack : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public IReadOnlyList<string> Paths { get; init; } = [];
+
+    /// <summary>Those of <see cref="Paths"/> that a command left. The others were written outside where the step may write.</summary>
+    public IReadOnlyList<string> ByCommand { get; init; } = [];
 }
 
 public sealed record CheckResult : TaskEvent

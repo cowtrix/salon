@@ -28,7 +28,15 @@ internal readonly record struct FileMark(long Length, long WrittenTicks)
 }
 
 /// <summary>Files a tool call left changed in the worktree, as they were when it ended.</summary>
-internal sealed record LeftBehind(long Call, string Tool, IReadOnlyDictionary<string, FileMark?> Paths);
+/// <param name="Replaced">Those of the paths that held the author's work when a command changed them.</param>
+internal sealed record LeftBehind(long Call, string Tool, IReadOnlyDictionary<string, FileMark?> Paths, IReadOnlySet<string> Replaced);
+
+/// <summary>What commands left that the attempt's end has to deal with.</summary>
+/// <param name="Ends">The paths that may not be put back with the rest kept, each with why. Where there is one the attempt ends.</param>
+internal sealed record CommandsLeft(IReadOnlyList<LeftBehind> Calls, IReadOnlyDictionary<string, string> Ends)
+{
+    public IReadOnlyList<string> Paths => Calls.SelectMany(call => call.Paths.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+}
 
 /// <summary>A carried-out call to build or test, kept for the attempt so that <c>report</c> can be asked about it. Numbered from 1.</summary>
 internal sealed record RecordedCall(int Number, string Tool, string Output, CommandReport? Report);
@@ -101,6 +109,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly List<LeftBehind> _leftBehind = [];
     private readonly List<RecordedCall> _calls = [];
     private readonly List<string> _agentWrote = [];
+    private readonly IReadOnlyList<string> _protectedPaths;
     private Dictionary<string, FileMark?> _ignored;
     private bool _closed;
     private WebFetcher? _fetcher;
@@ -195,6 +204,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _append = append;
         _afterStarted = afterStarted;
         _files = files;
+        // Only a drafting task is given a definition to check.
+        _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), definition is not null);
         Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
@@ -246,6 +257,59 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             })
             .Where(call => call.Paths.Count > 0)
             .ToList();
+
+    /// <summary>
+    /// What commands left that is still among <paramref name="changedPaths"/>, and what they took of the author's work,
+    /// where that no longer shows as changed and git does not ignore it: of an ignored file nothing could be committed.
+    /// This alone says for which of it the attempt ends.
+    /// </summary>
+    public CommandsLeft LeftByCommands(IReadOnlyList<string> changedPaths)
+    {
+        var changed = changedPaths.ToHashSet(StringComparer.Ordinal);
+        var still = StillLeftBehind();
+        var ignored = still.Any(call => call.Replaced.Count > 0)
+            ? _repository.IgnoredFiles(_worktree).ToHashSet(StringComparer.Ordinal)
+            : [];
+        var calls = still
+            .Select(call => call with
+            {
+                Paths = call.Paths.Where(p => changed.Contains(p.Key) || (call.Replaced.Contains(p.Key) && !ignored.Contains(p.Key)))
+                    .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            })
+            .Where(call => call.Paths.Count > 0)
+            .ToList();
+        var ends = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var call in calls)
+        {
+            foreach (var path in call.Paths.Keys)
+            {
+                var why = call.Replaced.Contains(path) ? "the author had written or removed it before the command changed it"
+                    : _step is not { Kind: StepKind.Author, WriteScope.Count: > 0 } ? "this step may change no file"
+                    : Policy.IsProtected(_protectedPaths, path) ? "it is protected"
+                    : _planDocument?.Holds(path) == true ? "it is the plan's document"
+                    : null;
+                if (why is not null)
+                {
+                    ends[path] = why;
+                }
+            }
+        }
+
+        return new(calls, ends);
+    }
+
+    /// <summary>
+    /// Those of the changed paths that hold the author's work: all but what is still as a command left it, unless that
+    /// command changed the author's work. A committed file the author removed is changed, and a new one is not.
+    /// </summary>
+    private HashSet<string> AuthorsAmong(IReadOnlyList<string> changed)
+    {
+        var left = StillLeftBehind();
+        var authors = changed.ToHashSet(StringComparer.Ordinal);
+        authors.ExceptWith(left.SelectMany(call => call.Paths.Keys));
+        authors.UnionWith(left.SelectMany(call => call.Paths.Keys.Where(call.Replaced.Contains)));
+        return authors;
+    }
 
     /// <summary>
     /// The agent's own file tool is writing this path. An agent is not always waiting on a call it made, so a
@@ -452,7 +516,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
             var agentWrites = AgentWrites();
             var before = _repository.ChangedPaths(_worktree);
-            var outside = _outsideScope([.. before, .. WrittenWhereGitDoesNotLook()]);
+            var ignoredBefore = Ignored();
+            var outside = _outsideScope([.. before, .. WrittenWhereGitDoesNotLook(ignoredBefore)]);
             if (outside.Count > 0)
             {
                 return Refuse(tool, select, _step.Kind == StepKind.Verify
@@ -469,6 +534,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             }
 
             var marks = FileMark.OfAll(_worktree.Folder, before);
+            // Git's status leaves an ignored file out, so only the agent's own record says that the author wrote one.
+            var authors = AuthorsAmong([.. before, .. ignoredBefore.Keys.Intersect(AgentWroteSince(0), StringComparer.Ordinal)]);
             var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
             IResourceClaim? held = null;
             WaitingPlace? place = null;
@@ -545,11 +612,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, result);
-                var changed = ChangedBy(marks).Except(AgentWroteSince(agentWrites), StringComparer.Ordinal).ToList();
+                var agentWrote = AgentWroteSince(agentWrites);
+                var changed = ChangedBy(marks).Except(agentWrote, StringComparer.Ordinal).ToList();
                 _ignored = Ignored();
-                if (changed.Count > 0)
+                // A command may hide what it writes behind an ignore rule of its own, which shows again once the rule
+                // is put back. Where no command has left anything there is no such rule to put back.
+                var hidden = changed.Count == 0 && _leftBehind.Count == 0 ? [] : _ignored
+                    .Where(now => !(ignoredBefore.TryGetValue(now.Key, out var was) && was == now.Value)
+                        && !(marks.TryGetValue(now.Key, out var seen) && seen == now.Value)
+                        && !agentWrote.Contains(now.Key))
+                    .Select(now => now.Key);
+                var left = changed.Union(hidden, StringComparer.Ordinal).ToList();
+                if (left.Count > 0)
                 {
-                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, changed)));
+                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), left.Where(authors.Contains).ToHashSet(StringComparer.Ordinal)));
                 }
 
                 _append(Finished(started, result.ExitCode, result.Output, result.End switch
@@ -774,8 +850,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// Ignored files made or written since the attempt began or the last call ended. Git's status leaves them out,
     /// and a build may read them, so they are held to the write scope like any other file.
     /// </summary>
-    private List<string> WrittenWhereGitDoesNotLook() =>
-        Ignored().Where(now => !_ignored.TryGetValue(now.Key, out var was) || was != now.Value).Select(now => now.Key).ToList();
+    private List<string> WrittenWhereGitDoesNotLook(Dictionary<string, FileMark?> ignored) =>
+        ignored.Where(now => !_ignored.TryGetValue(now.Key, out var was) || was != now.Value).Select(now => now.Key).ToList();
 
     /// <summary>Paths the call made dirty, and paths already dirty that it wrote again.</summary>
     private List<string> ChangedBy(Dictionary<string, FileMark?> before)

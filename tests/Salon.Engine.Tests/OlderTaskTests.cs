@@ -101,6 +101,8 @@ public class OlderTaskTests
 
         Assert.Null(read.Problem);
         Assert.Equal(log.Select(e => e.Kind), read.Events.Select(e => e.GetType()));
+        // A put-back recorded without saying which files a command left is one of files outside the scope.
+        Assert.Empty(Assert.Single(read.Events.OfType<FilesPutBack>()).ByCommand);
     }
 
     [Fact]

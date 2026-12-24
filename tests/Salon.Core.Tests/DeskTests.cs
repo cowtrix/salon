@@ -564,6 +564,20 @@ public class DeskStatusTests
     }
 
     [Fact]
+    public void A_file_a_command_left_is_not_said_to_be_written_outside_where_the_attempt_may()
+    {
+        var view = TaskViewTests.View("at the gate");
+        var steps = view.Steps.Select(s => s.Step.Id == "implement"
+            ? s with { Attempts = [.. s.Attempts.SkipLast(1), s.Attempts[^1] with { PutBack = ["notes.txt", "made.txt"], PutBackByCommand = ["made.txt"] }] }
+            : s).ToList();
+
+        var lines = Desk.Status(view with { Steps = steps }, Flow).Split('\n');
+
+        Assert.DoesNotContain("made.txt", Assert.Single(lines, l => l.Contains("outside where it may", StringComparison.Ordinal)));
+        Assert.Contains("command", Assert.Single(lines, l => l.Contains("made.txt", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void A_path_cannot_pass_for_a_line_of_the_status_and_files_never_committed_are_left_out()
     {
         var view = TaskViewTests.View("at the gate");

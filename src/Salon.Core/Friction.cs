@@ -444,8 +444,18 @@ public static class Friction
             .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt,
                 $"wrote outside the write scope: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}"))
             .Concat(reading.Log.OfType<FilesPutBack>()
-                .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt,
-                    $"wrote outside the write scope, and salon put back: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}")));
+                .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt, PutBack(v))));
+
+    /// <summary>One item for a put-back, which says of each path why: written outside the write scope, or left by a command.</summary>
+    private static string PutBack(FilesPutBack put)
+    {
+        static string Listed(IEnumerable<string> paths) => string.Join(", ", paths.Select(p => $"`{p}`"));
+
+        var beyond = put.Paths.Except(put.ByCommand).ToList();
+        var outside = beyond.Count == 0 ? null : $"wrote outside the write scope, and salon put back: {Listed(beyond)}";
+        var left = put.ByCommand.Count == 0 ? null : $"a command left files, and salon put them back: {Listed(put.ByCommand)}";
+        return string.Join("; ", new[] { outside, left }.OfType<string>());
+    }
 
     private static IEnumerable<Found> ReviewFindings(Reading reading) =>
         reading.Log.OfType<StepFinished>()

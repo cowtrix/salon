@@ -218,7 +218,9 @@
   nothing. Folders fold. A pattern stands, marked "scope", on the folder its literal start
   names, or as a row of its own. A folder or file in the write scope carries ✎, which its
   contents do not repeat; a folder only partly covered has none. A file the attempt wrote
-  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". What
+  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". "Put
+  back" is on a file salon put back and kept the rest of the work: one written outside the
+  scope, or one a command left, in the scope or outside it. What
   matches is decided by `Globs`, as when a scope is enforced. A step that may write nothing
   says so. The task's change lists its files in the same tree, with no scope. The
   `write-scope` scene shows both.
