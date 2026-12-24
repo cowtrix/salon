@@ -572,7 +572,7 @@ public static class Scenes
                 new("forever", "Until it works", "A failed webhook is retried without end", "A one-line change"),
             ],
             "three", "A limit stops a dead address being called for ever.", "A queue fills.", proceedsMeanwhile: true, row: forked);
-        world.Take(desk, fork, "Three times", "you");
+        world.Take(desk, fork, "three", "you");
 
         var settled = world.Say(desk, "Desk", "I asked about the report's wording.");
         var question = world.Ask(desk, "Desk", "Is the report's heading to be kept?", "The manual quotes it.", "DEM-TK-6", row: settled);
@@ -609,7 +609,9 @@ public static class Scenes
         var ownerFirst = world.Say(owner, ownerFrom, "Step a is done and merged.", prompt: "About DEM-TK-8");
         world.Ask(owner, ownerFrom, "Should the list show exports that failed?", "The step does not say.", "b", row: ownerFirst);
         var ownerSecond = world.Say(owner, ownerFrom, "The page's width was settled before.");
-        world.Settle(owner, world.Ask(owner, ownerFrom, "Is the list to be sorted by date?", "The designs differ.", "a", row: ownerSecond));
+        var sorted = world.Ask(owner, ownerFrom, "Is the list to be sorted by date?", "The designs differ.", "a", row: ownerSecond);
+        world.Reply(owner, sorted, "you", "Yes, newest first.", mine: true);
+        world.Settle(owner, sorted);
 
         // A Specialist.
         var specialist = world.AddSpecialist("demo", new SpecialistPicture("Exports", SpecialistPhase.Active)
@@ -629,7 +631,7 @@ public static class Scenes
         var specialistSecond = world.Say(specialist, "Exports", "The record format is settled.");
         var done = world.Offer(specialist, "Exports", "Is the record kept in the export's folder?",
             [new("yes", "Yes", "It sits beside the export", "A move")], "yes", "It is found there.", "A lost record.", proceedsMeanwhile: true, row: specialistSecond);
-        world.Take(specialist, done, "Yes", "you");
+        world.Take(specialist, done, "yes", "you");
     }
 
     /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>
