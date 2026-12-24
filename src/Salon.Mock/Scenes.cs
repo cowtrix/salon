@@ -199,7 +199,7 @@ public static class Scenes
         (new("plan-task-asks", "a plan that runs, with the task of its step waiting on a question", false), PlanTaskAsks),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
-        (new("landing-checks", "a plan whose landing is part way through its checks: two carried, one from a task, two passed, one running and one left", false), LandingChecks),
+        (new("landing-checks", "a plan whose landing is part way through its checks: two carried, one from a task, two passed, an advisory check failed, one running and one left", false), LandingChecks),
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
@@ -2068,7 +2068,7 @@ public static class Scenes
             Step("b", "**Landing.** The faster tests land.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
     }
 
-    /// <summary>A landing's checks part way: one carried, two passed, one running and one left.</summary>
+    /// <summary>A landing's checks part way: two carried, two passed, an advisory one failed, one running and one left.</summary>
     private static void LandingChecks(MockWorld world)
     {
         ChecksPlan(world);
@@ -2079,6 +2079,14 @@ public static class Scenes
             new PlanCheckRow("lint", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("lint", "4c1f09d2e7b8", 1) { Task = "DEM-TK-4" } },
             new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },
             new PlanCheckRow("test", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 185_000 },
+            new PlanCheckRow("browser", PlanCheckState.Failed)
+            {
+                Advisory = AdvisedOutcome.Failed,
+                ExitCode = 1,
+                DurationMs = 251_000,
+                Output = MockOutput.TestFailed,
+                Report = new FailureReport("Failed: 1 of 12 tests.\nDemo.Tests.PageTests.The_queue_page_shows_each_waiting_claim_in_the_order_it_will_be_granted", "1 test failed"),
+            },
             new PlanCheckRow("process", PlanCheckState.Running),
             new PlanCheckRow("slow", PlanCheckState.ToRun),
         ])

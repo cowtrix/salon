@@ -127,6 +127,37 @@ public class PlanChecksSectionTests : BunitContext
     }
 
     [Theory]
+    [InlineData(AdvisedOutcome.Passed, PlanCheckState.Passed, 0, "passed")]
+    [InlineData(AdvisedOutcome.Failed, PlanCheckState.Failed, 1, "failed")]
+    [InlineData(AdvisedOutcome.TimedOut, PlanCheckState.Failed, -1, "timed out")]
+    public void An_advisory_check_says_how_it_ended_and_that_it_does_not_hold_the_gate(AdvisedOutcome outcome, PlanCheckState state, int code, string said)
+    {
+        var failed = state == PlanCheckState.Failed;
+        var cut = Draw(Landing(
+            new PlanCheckRow("test", PlanCheckState.Failed) { ExitCode = 1, DurationMs = 74_000 },
+            new PlanCheckRow("browser", state)
+            {
+                Advisory = outcome,
+                ExitCode = code,
+                DurationMs = 431_000,
+                Output = failed ? "the whole log" : "",
+                Report = failed ? new FailureReport("1 of 12 tests failed", "1 failed") : null,
+            }) with { End = PlanRunEnd.Passed });
+
+        var checks = cut.FindAll("details.check");
+        var advisory = checks[1];
+        var summary = advisory.QuerySelector("summary")!.TextContent;
+        Assert.Equal(said, advisory.QuerySelector(".word")!.TextContent);
+        Assert.Contains("7m 11s", summary);
+        Assert.Contains("does not hold the gate", summary);
+        Assert.DoesNotContain("exit -1", summary);
+        Assert.Equal(failed, advisory.HasAttribute("open"));
+        Assert.Equal(failed, advisory.TextContent.Contains("1 of 12 tests failed"));
+        Assert.Equal(failed, advisory.TextContent.Contains("the whole log"));
+        Assert.DoesNotContain("does not hold the gate", checks[0].TextContent);
+    }
+
+    [Theory]
     [InlineData(BranchFailure.AfterTask, "r1", null, "r1")]
     [InlineData(BranchFailure.AfterTakingIn, "", "fa03c1490d2e", "fa03c14")]
     public void A_run_says_why_it_ran_and_a_landing_names_its_gate(BranchFailure why, string task, string? from, string said)

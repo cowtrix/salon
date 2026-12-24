@@ -125,6 +125,26 @@ public class PlanChecksBegunTests
         Assert.DoesNotContain("CS1002 in the output", shown.Split("Checks after")[1]);
     }
 
+    [Theory]
+    [InlineData(AdvisedOutcome.Passed, 0, "  e2e: passed, 1m 15s")]
+    [InlineData(AdvisedOutcome.Failed, 1, "  e2e: failed, exit code 1, 1m 15s, does not hold the gate\n    Its output is on the plan's page.")]
+    [InlineData(AdvisedOutcome.TimedOut, -1, "  e2e: timed out, 1m 15s, does not hold the gate\n    Its output is on the plan's page.")]
+    public void Plan_show_says_how_an_advisory_check_ended_where_it_ran_and_that_it_holds_nothing(AdvisedOutcome outcome, int code, string said)
+    {
+        using var repo = Approved();
+        Log(repo).Append(TimeProvider.System, _ => new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build", "e2e", "test"], Why = BranchFailure.ForLanding, Gate = "b" });
+        Log(repo).Append(TimeProvider.System, _ => new LandingChecked
+        {
+            Commit = "867d7771a2b3", Gate = "b", Passed = ["build", "test"],
+            Advised = [new AdvisedCheck(outcome, new CheckTook("e2e", code, 75_000)) { Output = code == 0 ? "" : "the advisory output" }],
+        });
+
+        var shown = Shown(repo);
+
+        Assert.Contains($"  build: passed\n{said}\n  test: passed", shown.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("the advisory output", shown);
+    }
+
     [Fact]
     public void Plan_show_says_a_check_was_carried_and_from_where()
     {
