@@ -78,13 +78,17 @@ public static partial class QuestionWidgets
         }),
     ];
 
-    /// <summary>A plan's choice and its answer. It has no thread, and words given as an answer are not in the widget.</summary>
-    public static ChooseWidget Of(PlanChoiceView choice, Address plan)
+    /// <summary>
+    /// A plan's choice and its answer. It has no thread, and words given as an answer are not in the widget.
+    /// <paramref name="gateAt"/> is when a gate's choice was recorded, and is its time whether answered or not. A choice
+    /// with none has the time of its answer, and the default, which means unknown, while open.
+    /// </summary>
+    public static ChooseWidget Of(PlanChoiceView choice, Address plan, DateTimeOffset? gateAt = null)
     {
         var (asked, answer) = (choice.Choice, choice.Answer);
         return new ChooseWidget(
             $"{plan}{asked.Step}",
-            answer?.At ?? default,
+            gateAt ?? answer?.At ?? default,
             StepTitles.Plain(asked.Text),
             [.. asked.Options.Select(o => new ChoiceOption(o.Letter, o.Label, o.LeadsTo, o.CostToUndo))],
             asked.Options.FirstOrDefault(o => o.Recommended)?.Letter,

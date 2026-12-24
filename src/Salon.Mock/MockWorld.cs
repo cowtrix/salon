@@ -352,12 +352,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             {
                 // As the owner's conversation holds them: the choices of the plan, ended where they can no longer be answered.
                 var plan = owned.Plan;
-                var asked = plan.Choices.Concat(plan.Landing?.Choices ?? []).Concat(plan.EndedChoices).Select(choice =>
+                ConversationItem Asked(PlanChoiceView choice, string belongs, DateTimeOffset? gateAt = null)
                 {
-                    var widget = QuestionWidgets.Of(choice, plan.Address);
-                    return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget);
-                });
-                conversation = new Conversation([.. conversation.Items, .. asked]);
+                    var widget = QuestionWidgets.Of(choice, plan.Address, gateAt);
+                    return new ConversationItem(widget.From, Widget: choice is { MayAnswer: false, Answer: null } ? widget with { State = ChooseState.Withdrawn } : widget) { Belongs = belongs };
+                }
+
+                conversation = new Conversation(
+                [
+                    .. conversation.Items,
+                    .. plan.Choices.Select(choice => Asked(choice, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                    .. (plan.Landing?.Choices ?? []).Select(choice => Asked(choice, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
+                    .. plan.EndedChoices.Select(choice => Asked(choice, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                ]);
             }
 
             // As the Desk's conversation holds the escalations that wait on the person.
@@ -903,7 +910,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             Spent = budget is { } given ? new PlanSpent(0, given.Owner, given.Budget) : null,
             Steps = steps,
             Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate
-                ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done) }
+                ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done), QuotedAt = Start }
                 : null,
             TasksUnderWay = finished ? 0 : steps.Count(s => s.State == PlanStepState.Running),
         }));
