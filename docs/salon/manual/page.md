@@ -39,18 +39,22 @@
   in `Salon.Engine`, kept by `DeskFeed`); showing them writes nothing and adds no control.
   Pressing one selects it and, where it may be talked to (active or paused), opens its
   conversation in the bar. The column (`SpecialistColumn`) has its
-  [toolbar and what needs the person](#specialist-column) above its body. The body
-  (`SpecialistPanel`, then `SpecialistListeners`) shows its goal, progress, last turn, what
-  runs, spending against its cap and the repository's limit, the plans that hold it
-  (`Specialist: <name>`), the tasks it delegated (each a link), why it will take a turn,
-  its local notes and its listeners. A question it passed up is an item in the Desk's conversation,
+  [toolbar and what needs the person](#specialist-column) above its body. The body is in four
+  tabs (`TabStrip`, filled by `SpecialistPanel` and `SpecialistListeners`): Status, with its
+  goal, progress, last turn, what runs, why it will take a turn and spending against its cap
+  and the repository's limit; Work, with the plans that hold it (`Specialist: <name>`) and the
+  tasks it delegated (each a link); Notes, with its local notes; and Listeners. A tab with
+  nothing in it is left out. `WorldColumn` keeps the chosen tab for each Specialist. A goal,
+  progress or note longer than a few lines shows its first line and opens whole (`LongText`).
+  Where there are more than five reasons for a turn, a control says how many more and shows
+  them. A question it passed up is an item in the Desk's conversation,
   named for the Specialist. What belongs to one Specialist is never shown under another. Inactive, paused, archived and
   one that cannot run are told apart by the banner and the state name. Where a definition keeps
   a Specialist from running, the state name is "cannot run" and the banner names the Specialist,
   says why and what to do ([the three cases](server.md#why-a-specialist-cannot-run)). The
   `specialist-states` scene has one of each, with two that cannot run. The `specialists` scene
-  has two: Exports, with tasks, notes, spending and a question for the Desk, and Reports,
-  which is idle.
+  has two: Exports, with tasks, notes (one of them long), spending, eight reasons for a turn
+  and a question for the Desk, and Reports, which is idle.
 - **A Specialist's questions and forks are asked and answered in the bar.** What it put with
   `ask` and `choose` is in its conversation (`DeskFeed.Conversation`), drawn by `AskView` and
   `ChooseView` as the Desk's forks are, from the Specialist's name, with the sources it
@@ -70,8 +74,9 @@
     state has no use for is left out, and the main one stands first. Abort asks again in the
     toolbar. While the repository is paused Resume is withheld, and says so.
   - *Above the body,* in order: what the last act said, the model, why it cannot run (with
-    the definition's problems and notes that cannot be read), a failed turn, the difference
-    and the questions that wait. Where it cannot run, the banner says why once.
+    the definition's problems and notes that cannot be read), a failed turn, listeners that
+    cannot be read, the difference and the questions that wait. Where it cannot run, the
+    banner says why once.
   - *Definition and Activate.* An inactive Specialist shows its committed definition and cap
     (`SpecialistComparison`). Activate acts on the difference shown. If the definition
     changed meanwhile, the refusal is shown and the difference is drawn again.
@@ -90,8 +95,8 @@
     (`role="dialog"`, named for the Specialist) that names it and what runs. Cancel and
     Escape close it and change nothing. A refusal at confirmation, because work began after
     it was opened, stays in the dialog.
-  - *Listeners.* Each rule is listed with its origin (intrinsic, shared or local) and who last
-    changed a local one. Set, Edit and Remove stay in the Specialist's scope, and a refusal
+  - *Listeners.* In their tab, each rule is listed with its origin (intrinsic, shared or
+    local) and who last changed a local one. Set, Edit and Remove stay in the Specialist's scope, and a refusal
     is shown as the engine words it. Promotion lists what it would change, and Promote
     starts a task of the `specialist` workflow, which a person approves at its gate. Preview
     shows what a rescan would find and consumes nothing.

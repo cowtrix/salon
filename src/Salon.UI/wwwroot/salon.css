@@ -951,9 +951,15 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column details.more-tasks > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
-.column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
-.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
-.column .desk-notes .notes-list > li > :is(code, time) { flex: none; }
+.column .desk-notes .notes-list > li, .column .specialist-notes > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
+.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown, .column .specialist-notes > li > .long-text, .column .specialist-notes > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .desk-notes .notes-list > li > :is(code, time), .column .specialist-notes > li > time { flex: none; }
+.column .specialist-notes { padding: 0; }
+.column .specialist > h3:first-child { margin-top: 0.6rem; }
+.column .specialist-reasons { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+/* The repository's line stands under the Specialist's, however short the two are. */
+.column .specialist-spend { flex-direction: column; }
+.column details.more-reasons > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }

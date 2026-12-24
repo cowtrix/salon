@@ -173,9 +173,18 @@ page.
   - A plan listed as waiting is not listed again in Plans.
   - The repository's last commits, in Commits, are newest first, as a vertical history.
 - A Specialist's column shows, under the title, its toolbar and then what needs the person:
-  what the last act said, the model, why it cannot run, a failed turn, its difference and how
-  many questions wait. Below are its goal, progress, what runs, spend, plans, delegated
-  tasks, reasons, notes and listeners.
+  what the last act said, the model, why it cannot run, a failed turn, listeners that cannot
+  be read, its difference and how many questions wait. Then four tabs: Status, Work, Notes and
+  Listeners.
+  - Every tab but Status carries its count, and a tab with none is left out. Listeners is also
+    left out where the listeners cannot be read. Status is always drawn and is the default.
+  - The chosen tab is kept for each Specialist.
+  - Status holds its goal, progress, last turn, whether it takes a turn, what runs, why it
+    will take a turn, with five reasons in place and the rest behind a control that says how
+    many more there are, and what it spent of its cap with the repository's line under it.
+  - Work holds the plans that hold it and the tasks it delegated, under one count.
+  - Notes holds its local notes, and Listeners its listeners.
+  - A goal, progress or note longer than a few lines shows its first line and opens whole.
 - A Specialist's difference stands open wherever it has one and is not archived: the rows
   that differ, the rows that are the same behind a count, and what was withdrawn already. A
   declined one stays, marked "Declined". It is replaced only when the column is opened again

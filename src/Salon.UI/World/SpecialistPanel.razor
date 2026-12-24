@@ -1,115 +1,115 @@
 @namespace Salon.UI.World
 
-@* What a Specialist holds, read only. Every text is written as text and so is escaped. *@
+@* What a Specialist holds under one of its column's tabs, read only. Every text is escaped, also where LongText draws it as Markdown. *@
 <section class="specialist" aria-label="@($"{Picture.Name}, what it holds")">
-    <dl class="facts specialist-facts">
-        @if (Picture.Goal.Length > 0)
-        {
-            <div><dt>Goal</dt><dd class="specialist-goal">@Picture.Goal</dd></div>
-        }
-
-        @if (Picture.Progress.Length > 0)
-        {
-            <div><dt>Progress</dt><dd>@Picture.Progress</dd></div>
-        }
-
-        @if (Picture.LastTurn is { } last)
-        {
-            <div><dt>Last turn</dt><dd><time datetime="@last.ToString("o")">@Format.Day(last)</time></dd></div>
-        }
-
-        @if (Picture.Turning)
-        {
-            <div><dt>Now</dt><dd>Taking a turn</dd></div>
-        }
-
-        @if (Running is { Any: true } running)
-        {
-            <div><dt>Running</dt><dd class="specialist-running">@running.Describe()</dd></div>
-        }
-    </dl>
-
-    @if (Picture.Spend is { } spend)
+    @switch (Tab)
     {
-        <h3>Spending</h3>
-        <dl class="facts specialist-spend">
-            <div><dt>Its cap</dt><dd>@spend.Spent.ToString("N0") of @spend.Cap.ToString("N0") tokens</dd></div>
-            @if (spend.RepositoryLimit is { } limit)
+        case "work":
+            @if (Picture.Plans.Count > 0)
             {
-                <div><dt>The repository</dt><dd>@((spend.RepositorySpent ?? 0).ToString("N0")) of @limit.ToString("N0") tokens</dd></div>
+                <h3>Plans <span class="count">@Picture.Plans.Count</span></h3>
+                <ul class="waiting-list specialist-plans">
+                    @foreach (var plan in Picture.Plans)
+                    {
+                        <li @key="plan">@plan</li>
+                    }
+                </ul>
             }
-        </dl>
-    }
 
-    <h3>Plans <span class="count">@Picture.Plans.Count</span></h3>
-    @if (Picture.Plans.Count == 0)
-    {
-        <p class="muted">No plan holds it.</p>
-    }
-    else
-    {
-        <ul class="waiting-list specialist-plans">
-            @foreach (var plan in Picture.Plans)
+            @if (Picture.Tasks.Count > 0)
             {
-                <li @key="plan">@plan</li>
+                <h3>Tasks <span class="count">@Picture.Tasks.Count</span></h3>
+                <ul class="waiting-list specialist-tasks">
+                    @foreach (var task in Picture.Tasks)
+                    {
+                        <li @key="task.TaskId">
+                            <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">@task.Label</button>
+                        </li>
+                    }
+                </ul>
             }
-        </ul>
-    }
 
-    <h3>Tasks <span class="count">@Picture.Tasks.Count</span></h3>
-    @if (Picture.Tasks.Count == 0)
-    {
-        <p class="muted">None delegated.</p>
-    }
-    else
-    {
-        <ul class="waiting-list specialist-tasks">
-            @foreach (var task in Picture.Tasks)
-            {
-                <li @key="task.TaskId">
-                    <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">@task.Label</button>
-                </li>
-            }
-        </ul>
-    }
-
-    @if (Picture.Reasons.Count > 0)
-    {
-        <h3>Why it will take a turn <span class="count">@Picture.Reasons.Count</span></h3>
-        <ul class="specialist-reasons">
-            @foreach (var reason in Picture.Reasons)
-            {
-                <li>@reason</li>
-            }
-        </ul>
-    }
-
-    @* Notes that cannot be read are told of above. *@
-    @if (Picture.NotesProblem is null)
-    {
-        <h3>Notes <span class="count">@Picture.Notes.Count</span></h3>
-        @if (Picture.Notes.Count == 0)
-        {
-            <p class="muted">No notes yet.</p>
-        }
-        else
-        {
+            break;
+        case "notes":
+            // Two notes may be alike in all they hold, so a key is the note and which of its like it is.
+            var alike = new Dictionary<SpecialistNote, int>();
             <ul class="notes-list specialist-notes">
                 @foreach (var note in Picture.Notes)
                 {
-                    <li>
+                    var nth = alike[note] = alike.GetValueOrDefault(note) + 1;
+                    <li @key="(note, nth)">
                         <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
-                        <span class="note-text">@note.Text</span>
+                        <LongText Text="@note.Text" Title="@($"Note · {note.Section} · {Format.Day(note.At)}")" />
                     </li>
                 }
             </ul>
-        }
+            break;
+        default:
+            <dl class="facts specialist-facts">
+                @if (Picture.Goal.Length > 0)
+                {
+                    <div><dt>Goal</dt><dd class="specialist-goal"><LongText Text="@Picture.Goal" Title="Goal" /></dd></div>
+                }
+
+                @if (Picture.Progress.Length > 0)
+                {
+                    <div><dt>Progress</dt><dd><LongText Text="@Picture.Progress" Title="Progress" /></dd></div>
+                }
+
+                @if (Picture.LastTurn is { } last)
+                {
+                    <div><dt>Last turn</dt><dd><time datetime="@last.ToString("o")">@Format.Day(last)</time></dd></div>
+                }
+
+                @if (Picture.Turning)
+                {
+                    <div><dt>Now</dt><dd>Taking a turn</dd></div>
+                }
+
+                @if (Running is { Any: true } running)
+                {
+                    <div><dt>Running</dt><dd class="specialist-running">@running.Describe()</dd></div>
+                }
+            </dl>
+
+            @if (Picture.Reasons.Count > 0)
+            {
+                <h3>Why it will take a turn <span class="count">@Picture.Reasons.Count</span></h3>
+                @ReasonList(Picture.Reasons.Take(ReasonsInPlace))
+                @if (Picture.Reasons.Count > ReasonsInPlace)
+                {
+                    <details class="more-reasons">
+                        <summary>and @(Picture.Reasons.Count - ReasonsInPlace) more</summary>
+                        @ReasonList(Picture.Reasons.Skip(ReasonsInPlace))
+                    </details>
+                }
+            }
+
+            @if (Picture.Spend is { } spend)
+            {
+                <h3>Spending</h3>
+                <dl class="facts specialist-spend">
+                    <div><dt>Its cap</dt><dd>@spend.Spent.ToString("N0") of @spend.Cap.ToString("N0") tokens</dd></div>
+                    @if (spend.RepositoryLimit is { } limit)
+                    {
+                        <div><dt>The repository</dt><dd>@((spend.RepositorySpent ?? 0).ToString("N0")) of @limit.ToString("N0") tokens</dd></div>
+                    }
+                </dl>
+            }
+
+            break;
     }
 </section>
 
 @code {
+    private const int ReasonsInPlace = 5;
+
     [Parameter, EditorRequired]
     public SpecialistPicture Picture { get; set; } = default!;
+
+    /// <summary>"status", "work" or "notes".</summary>
+    [Parameter, EditorRequired]
+    public string Tab { get; set; } = "";
 
     /// <summary>What runs for it now; null where that is not known.</summary>
     [Parameter]
@@ -117,4 +117,14 @@
 
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
+
+    private static RenderFragment ReasonList(IEnumerable<string> reasons) => __builder =>
+    {
+        <ul class="specialist-reasons">
+            @foreach (var reason in reasons)
+            {
+                <li>@reason</li>
+            }
+        </ul>
+    };
 }

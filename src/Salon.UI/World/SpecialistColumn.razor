@@ -2,7 +2,7 @@
 @inject OptionalParts Parts
 @inject ITaskFeed Feed
 
-@* A Specialist's column: its acts, then what needs the person, then what it holds. No conversation is held here: that is the command bar's. *@
+@* A Specialist's column: its acts, then what needs the person, then what it holds in tabs. No conversation is held here: that is the command bar's. *@
 <Toolbar Specialist="Row()" OnMessage="OnMessage" />
 
 @if (_told is { } told)
@@ -15,6 +15,11 @@
 @if (_problem is { } problem)
 {
     <div class="banner failed" role="alert">@problem</div>
+}
+
+@if (_heard.Problem is { } unheard && unheard != _problem)
+{
+    <div class="banner failed" role="alert">@unheard</div>
 }
 
 @if (Picture.Why.Length > 0)
@@ -81,12 +86,42 @@
     <div class="banner awaiting specialist-waiting" role="status">@(Picture.Waiting == 1 ? "1 question waits" : $"{Picture.Waiting} questions wait") on you in the chat.</div>
 }
 
-<SpecialistPanel Picture="Picture" Session="Session" Running="@(_state is { Standing.Archived: false } running ? running.Running : null)" />
+@{
+    var tabs = new List<TabStrip.Tab> { new("status", builder => builder.AddContent(0, "Status")) };
+    if (Picture.Plans.Count + Picture.Tasks.Count is > 0 and var work)
+    {
+        tabs.Add(WorldColumn.CountedTab("work", "Work", work));
+    }
 
-@if (Parts.Specialists is not null)
-{
-    <SpecialistListeners Repository="@Repository" Name="@Picture.Name" Cannot="@_state?.Standing.CannotRun()" Unread="@_problem" Moved="_moves" OnMoved="() => ReadAsync()" />
+    if (Picture is { NotesProblem: null, Notes.Count: > 0 })
+    {
+        tabs.Add(WorldColumn.CountedTab("notes", "Notes", Picture.Notes.Count));
+    }
+
+    if (_heard.Count is { } listeners)
+    {
+        tabs.Add(WorldColumn.CountedTab("listeners", "Listeners", listeners));
+    }
+
+    // A chosen tab that is not there, or not there yet, shows Status and stays chosen.
+    var chosen = tabs.Any(t => t.Id == Tab) ? Tab : "status";
 }
+
+<TabStrip Class="small" Label="Views of the Specialist" Prefix="specialist" Tabs="tabs" Selected="@chosen" SelectedChanged="TabChanged" />
+
+<div class="tab-panel" role="tabpanel" id="specialist-panel" aria-labelledby="@($"specialist-tab-{chosen}")" tabindex="0">
+    @if (chosen != "listeners")
+    {
+        <SpecialistPanel Picture="Picture" Session="Session" Tab="@chosen" Running="@(_state is { Standing.Archived: false } running ? running.Running : null)" />
+    }
+
+    @* Drawn under every tab: it reads the listeners, whose count the tab bears, and keeps what was typed in its forms. *@
+    @if (Parts.Specialists is not null)
+    {
+        <SpecialistListeners Repository="@Repository" Name="@Picture.Name" Shown="@(chosen == "listeners")" Cannot="@_state?.Standing.CannotRun()"
+                             Moved="_moves" OnRead="read => _heard = read" OnMoved="() => ReadAsync()" />
+    }
+</div>
 
 @code {
     private SpecialistControlState? _state;
@@ -99,6 +134,9 @@
     private bool _redraw;
     private int _reads;
     private int _moves;
+
+    // How many listeners there are, or why they cannot be read; neither until they have been.
+    private (int? Count, string? Problem) _heard;
     private (SpecialistPhase, bool, bool, string?, long, DateTimeOffset?, string)? _seen;
 
     // The turn was given again: the failure shown is the one before it, until the picture is of a later one or of a turn
@@ -121,6 +159,13 @@
 
     [Parameter]
     public EventCallback OnMessage { get; set; }
+
+    /// <summary>The tab the person chose, which what holds the column keeps.</summary>
+    [Parameter]
+    public string Tab { get; set; } = "status";
+
+    [Parameter]
+    public EventCallback<string> TabChanged { get; set; }
 
     /// <summary>The model's line, drawn under the acts and what the last one said.</summary>
     [Parameter]

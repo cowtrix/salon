@@ -2,14 +2,10 @@
 @inject OptionalParts Parts
 
 @* A Specialist's listeners on this machine, and the person's moves on them. *@
-@if (Parts.Specialists is not null)
+@* What a move said is drawn even where the listeners can no longer be read, and so have no tab to be shown in. *@
+@if (Parts.Specialists is not null && (Shown || (_listeners is null && _message is not null)))
 {
     <section class="specialist-operations" aria-label="@($"{Name}, listeners")">
-        @if (_problem is { } problem && problem != Unread)
-        {
-            <div class="banner failed" role="alert">@problem</div>
-        }
-
         @if (_message is { } message)
         {
             <div class="banner @(message.Done ? "passed" : "failed")" role="@(message.Done ? "status" : "alert")">@message.Message</div>
@@ -17,7 +13,6 @@
 
         @if (_listeners is { } view)
         {
-            <h3>Listeners <span class="count">@view.Rules.Count</span></h3>
             @if (view.Unable is { } unable && unable != Cannot)
             {
                 <p class="muted">@unable</p>
@@ -107,7 +102,6 @@
 
 @code {
     private ListenerView? _listeners;
-    private string? _problem;
     private CommandOutcome? _message;
     private bool _busy;
     private int? _read;
@@ -129,9 +123,13 @@
     [Parameter]
     public string? Cannot { get; set; }
 
-    /// <summary>Why the Specialist could not be read, which the column has said already.</summary>
+    /// <summary>Whether anything is drawn; the listeners are read either way.</summary>
     [Parameter]
-    public string? Unread { get; set; }
+    public bool Shown { get; set; } = true;
+
+    /// <summary>Told after each read how many listeners there are, or why they cannot be read, which this does not say.</summary>
+    [Parameter]
+    public EventCallback<(int? Count, string? Problem)> OnRead { get; set; }
 
     /// <summary>How many moves the column has made: the listeners are read again after each.</summary>
     [Parameter]
@@ -156,7 +154,8 @@
     {
         if (Parts.Specialists is { } commands)
         {
-            (_listeners, _problem) = await commands.ListenersAsync(Repository, Name);
+            (_listeners, var problem) = await commands.ListenersAsync(Repository, Name);
+            await OnRead.InvokeAsync((_listeners?.Rules.Count, problem));
         }
     }
 

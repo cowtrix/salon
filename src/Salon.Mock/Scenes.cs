@@ -471,8 +471,23 @@ public static class Scenes
             [
                 new("facts", "The invoice export writes a row count every thousand rows.", MockWorld.Start - TimeSpan.FromDays(3)),
                 new("rules", "Ask the Desk before changing the export's file format.", MockWorld.Start - TimeSpan.FromDays(1)),
+                new("facts",
+                    "The yearly archive is written month by month, and each month is a part of its own.\n\n" +
+                    "A part is either whole or written again, so resuming the archive needs the record to name the last month that was " +
+                    "finished, not the last row. A row count alone would leave half a month in the file.",
+                    MockWorld.Start - TimeSpan.FromHours(5)),
             ],
-            Reasons = ["The task Resumable export is at its gate.", "The plan DEM-PL-1 has a step ready: src/Exports/**"],
+            Reasons =
+            [
+                "The task Resumable export is at its gate.",
+                "The plan DEM-PL-1 has a step ready: src/Exports/**",
+                "A commit changed src/Exports/Invoices.cs.",
+                "A commit changed src/Exports/Statements.cs.",
+                "The task Retry with a limit failed its check.",
+                "The Desk sent it a message about the yearly archive.",
+                "A commit changed src/Exports/Archive.cs.",
+                "The plan DEM-PL-1 has a step ready: docs/exports.md",
+            ],
             LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
             Spend = new(180_000, 500_000, 420_000, 2_000_000),
             Questions = [new("exports-format", "Export file format", "The yearly archive may need a second file format. Should the Desk ask you?")],

@@ -411,7 +411,8 @@
             case NodeKind.Specialist:
                 @if (World.Specialist(node.Id) is { } specialist)
                 {
-                    <SpecialistColumn @key="@($"specialist {node.Id}")" Picture="specialist" Repository="@(node.Repository ?? "")" Session="Session" Message="@message" OnMessage="Session.Talk">
+                    <SpecialistColumn @key="@($"specialist {node.Id}")" Picture="specialist" Repository="@(node.Repository ?? "")" Session="Session" Message="@message" OnMessage="Session.Talk"
+                                      Tab="@_tabs.GetValueOrDefault(node.Id, "status")" TabChanged="id => _tabs[node.Id] = id">
                         @ModelFact(node.Id, "Model")
                     </SpecialistColumn>
                 }
@@ -558,12 +559,12 @@
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 
-    // The tab each Desk has chosen, so that each finds it as it left it.
+    // The tab each Desk and Specialist has chosen, so that each finds it as it left it.
     private readonly Dictionary<string, string> _tabs = [];
 
     private const int RowsInPlace = 5;
 
-    private static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
+    internal static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
     {
         builder.AddContent(0, $"{label} ");
         builder.OpenElement(1, "span");

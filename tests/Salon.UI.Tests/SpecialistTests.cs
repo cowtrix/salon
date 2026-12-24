@@ -28,6 +28,21 @@ public class SpecialistTests : PlaneContext
 
     private static string Text(IRenderedComponent<WorldColumn> column) => column.Find(".column-detail").TextContent;
 
+    private static string Panel<TComponent>(IRenderedComponent<TComponent> cut)
+        where TComponent : IComponent => cut.Find("[role=tabpanel]").TextContent;
+
+    private static string[] TabsOf<TComponent>(IRenderedComponent<TComponent> cut)
+        where TComponent : IComponent => [.. cut.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim())];
+
+    private static string Chosen<TComponent>(IRenderedComponent<TComponent> cut)
+        where TComponent : IComponent => cut.Find("[role=tab][aria-selected=true]").TextContent.Split(' ')[0];
+
+    private static void Choose<TComponent>(IRenderedComponent<TComponent> cut, string name)
+        where TComponent : IComponent => cut.FindAll("[role=tab]").Single(tab => tab.TextContent.StartsWith(name, StringComparison.Ordinal)).Click();
+
+    /// <summary>A long text is not drawn whole where it stands, so what would give it away is its opening words.</summary>
+    private static string Opening(string text) => text[..Math.Min(40, text.Length)];
+
     [Theory]
     [InlineData("dormant", false)]
     [InlineData("resting", true)]
@@ -145,21 +160,220 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public void The_column_shows_a_specialists_goal_spending_tasks_reasons_and_notes_and_not_the_question_it_passed_up()
+    public void Each_thing_a_specialist_holds_is_in_its_tab_and_the_question_it_passed_up_is_in_none()
     {
         Scene();
+        Services.AddSingleton<ISpecialistCommands>(World);
+        var exports = World.Specialist(Exports)!;
         Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
-        var text = Text(Render<WorldColumn>(p => p.Add(x => x.Session, Session)));
+        var status = Panel(column);
+        Assert.Equal("Status", Chosen(column));
+        Assert.Contains(exports.Goal, status);
+        Assert.Contains(exports.Progress, status);
+        Assert.Contains("Last turn", status);
+        Assert.Contains("Resumable export", column.Find("[role=tabpanel] .specialist-running").TextContent);
+        Assert.Contains("is at its gate", status);
+        Assert.Contains("180,000 of 500,000", status);
+        Assert.Contains("420,000 of 2,000,000", status);
+        Assert.DoesNotContain("DEM-PL-1-exports-resume", status);
+        Assert.DoesNotContain("Ask the Desk before changing", status);
+        Assert.Empty(column.FindAll(".specialist-tasks li, .specialist-listeners li"));
+        Assert.DoesNotContain("Export file format", status);
 
-        Assert.Contains("Exports finish", text);
-        Assert.Contains("180,000 of 500,000", text);
-        Assert.Contains("420,000 of 2,000,000", text);
-        Assert.Contains("DEM-PL-1-exports-resume", text);
-        Assert.Contains("is at its gate", text);
-        Assert.DoesNotContain("Export file format", text);
-        Assert.Contains("Ask the Desk before changing", text);
-        Assert.Equal(2, Render<WorldColumn>(p => p.Add(x => x.Session, Session)).FindAll(".specialist-tasks li").Count);
+        Choose(column, "Work");
+        Assert.Contains("DEM-PL-1-exports-resume", Panel(column));
+        Assert.Equal(2, column.FindAll(".specialist-tasks li").Count);
+        Assert.DoesNotContain(exports.Goal, Panel(column));
+        Assert.DoesNotContain("Export file format", Panel(column));
+
+        Choose(column, "Notes");
+        Assert.All(exports.Notes, note => Assert.Contains(Opening(note.Text), Panel(column)));
+        Assert.Empty(column.FindAll(".specialist-tasks li, .specialist-listeners li"));
+        Assert.DoesNotContain("Export file format", Panel(column));
+
+        Choose(column, "Listeners");
+        Assert.Equal(3, column.FindAll("[role=tabpanel] .specialist-listeners li").Count);
+        Assert.DoesNotContain(exports.Goal, Panel(column));
+        Assert.DoesNotContain("Ask the Desk before changing", Panel(column));
+
+        var turning = Column(exports with { Turning = true });
+        Assert.Contains("Taking a turn", Panel(turning));
+    }
+
+    [Fact]
+    public void Each_tab_but_status_has_its_count_and_one_with_nothing_in_it_is_not_drawn()
+    {
+        Scene();
+        Services.AddSingleton<ISpecialistCommands>(World);
+        var exports = World.Specialist(Exports)!;
+
+        // Salon gives every Specialist three listeners.
+        Assert.Equal(["Status", "Work 3", "Notes 3", "Listeners 3"], TabsOf(Column(exports)));
+        Assert.Equal(["Status", "Notes 1", "Listeners 3"], TabsOf(Column(World.Specialist(Reports)!)));
+        Assert.Equal(["Status", "Work 2", "Listeners 3"], TabsOf(Column(exports with { Plans = [], NotesProblem = "The notes cannot be read." })));
+        Assert.Equal(["Status"], TabsOf(Column(new SpecialistPicture("Unlisted", SpecialistPhase.Active))));
+    }
+
+    [Theory]
+    [InlineData(true, false, "Plans 1")]
+    [InlineData(false, true, "Tasks 2")]
+    public void Work_leaves_out_plans_or_tasks_where_there_are_none(bool plans, bool tasks, string heading)
+    {
+        Scene();
+        var exports = World.Specialist(Exports)!;
+
+        var column = Column(exports with { Plans = plans ? exports.Plans : [], Tasks = tasks ? exports.Tasks : [] }, "work");
+
+        Assert.Equal(heading, Assert.Single(column.FindAll("[role=tabpanel] h3")).TextContent);
+    }
+
+    [Theory]
+    [InlineData(5, 0)]
+    [InlineData(8, 3)]
+    public void Five_reasons_for_a_turn_stand_in_place_and_any_more_are_behind_a_control_that_says_how_many(int reasons, int more)
+    {
+        Scene();
+        var exports = World.Specialist(Exports)!;
+        var given = exports.Reasons.Take(reasons).ToList();
+
+        var column = Column(exports with { Reasons = given });
+
+        Assert.Equal(given.Take(5), column.FindAll("[role=tabpanel] section > .specialist-reasons li").Select(li => li.TextContent));
+        Assert.Equal(given.Skip(5), column.FindAll("[role=tabpanel] details li").Select(li => li.TextContent));
+        Assert.Equal(more == 0 ? [] : [$"and {more} more"], column.FindAll("[role=tabpanel] summary").Select(s => s.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void A_long_goal_progress_or_note_shows_its_first_line_and_opens_whole()
+    {
+        Scene();
+        var exports = World.Specialist(Exports)!;
+        var goal = "Exports finish.\nAnd a broken one is taken up.";
+        var progress = string.Join(' ', Enumerable.Repeat("Invoices resume.", 20));
+        var column = Column(exports with { Goal = goal, Progress = progress });
+
+        Assert.Equal(2, column.FindAll("[role=tabpanel] .long-preview").Count);
+        Assert.DoesNotContain("taken up", Panel(column));
+
+        var note = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        Session.Select(Exports);
+        note.Render();
+        Choose(note, "Notes");
+        Assert.DoesNotContain("half a month", Panel(note));
+
+        Assert.Single(note.FindAll("[role=tabpanel] .long-preview")).Click();
+
+        Assert.Contains("half a month", note.Find("[role=dialog]").TextContent);
+    }
+
+    [Fact]
+    public void A_chosen_tab_is_kept_for_its_own_specialist_while_other_nodes_are_selected()
+    {
+        Scene();
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        Choose(column, "Notes");
+
+        Session.Select(Reports);
+        column.Render();
+        Assert.Equal("Status", Chosen(column));
+        Choose(column, "Listeners");
+
+        Session.Select(Desk);
+        column.Render();
+        Session.Select(Exports);
+        column.Render();
+        Assert.Equal("Notes", Chosen(column));
+
+        Session.Select(Reports);
+        column.Render();
+        Assert.Equal("Listeners", Chosen(column));
+    }
+
+    [Fact]
+    public async Task A_kept_listeners_tab_is_returned_to_once_the_listeners_are_read()
+    {
+        Scene();
+        var commands = new GivingRetries(World);
+        Services.AddSingleton<ISpecialistCommands>(commands);
+        Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        Choose(column, "Listeners");
+        Session.Select(Reports);
+        column.Render();
+
+        commands.Holding = new TaskCompletionSource();
+        Session.Select(Exports);
+        column.Render();
+        Assert.Equal("Status", Chosen(column));
+
+        await column.InvokeAsync(commands.Holding.SetResult);
+
+        column.WaitForAssertion(() => Assert.Equal("Listeners", Chosen(column)));
+    }
+
+    [Fact]
+    public void A_chosen_tab_that_goes_gives_way_to_status()
+    {
+        Scene();
+        var exports = World.Specialist(Exports)!;
+        var column = Column(exports, "work");
+        Assert.Equal("Work", Chosen(column));
+
+        column.Render(p => p.Add(x => x.Picture, exports with { Plans = [], Tasks = [] }));
+
+        Assert.Equal("Status", Chosen(column));
+        Assert.Contains(exports.Goal, Panel(column));
+    }
+
+    [Fact]
+    public void The_mocks_pill_beside_a_specialists_name_follows_pause_and_resume()
+    {
+        Scene("specialist-operations");
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select("demo/@specialist/quiet");
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        // The page shows the session what the feed holds now, as it does when the feed says it changed.
+        bool PausedBeside(string act)
+        {
+            column.FindAll(".toolbar button").Single(b => b.TextContent == act).Click();
+            Session.Show(World.World);
+            column.Render();
+            return column.Find(".column-head").TextContent.Contains("paused", StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.True(PausedBeside("Pause"));
+        Assert.False(PausedBeside("Resume"));
+    }
+
+    [Fact]
+    public void The_count_of_listeners_follows_a_move_on_one_and_an_act_in_the_toolbar()
+    {
+        Scene();
+        Services.AddSingleton<ISpecialistCommands>(World);
+        Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        Choose(column, "Listeners");
+
+        column.FindAll(".listener-form input")[0].Change("notes");
+        column.FindAll(".listener-form input")[2].Change("docs/notes/**");
+        column.Find(".listener-form").Submit();
+        column.WaitForAssertion(() => Assert.Contains("Listeners 4", TabsOf(column)));
+
+        // What a move said is still there after another tab was looked at.
+        Choose(column, "Status");
+        Choose(column, "Listeners");
+        Assert.Contains("notes is set", Panel(column));
+
+        // Set elsewhere, so only the read after the toolbar's act can bring it.
+        Choose(column, "Status");
+        World.SetListenerAsync("demo", "Exports", new SpecialistListener { Name = "guides", Paths = ["docs/guides/**"], Origin = "any" });
+        column.FindAll(".toolbar button").Single(b => b.TextContent == "Pause").Click();
+
+        column.WaitForAssertion(() => Assert.Contains("Listeners 5", TabsOf(column)));
     }
 
     [Fact]
@@ -187,20 +401,28 @@ public class SpecialistTests : PlaneContext
     public void One_specialists_column_and_conversation_never_hold_what_belongs_to_another(string selected, string other)
     {
         Scene();
+        Services.AddSingleton<ISpecialistCommands>(World);
         var mine = World.Specialist(selected)!;
         var theirs = World.Specialist(other)!;
         Session.SelectToTalk(selected);
 
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
         var bar = Render<CommandBar>();
-        var shown = Text(column) + bar.Find(".bar-panel").TextContent;
+        var shown = bar.Find(".bar-panel").TextContent;
+        var tasks = "";
+        foreach (var tab in TabsOf(column))
+        {
+            Choose(column, tab);
+            shown += Text(column);
+            tasks += string.Concat(column.FindAll(".specialist-tasks li").Select(li => li.TextContent));
+        }
 
         Assert.Contains(mine.Goal, shown);
         Assert.DoesNotContain(theirs.Goal, shown);
         Assert.DoesNotContain(theirs.Progress, shown);
-        Assert.All(theirs.Notes, note => Assert.DoesNotContain(note.Text, shown));
+        Assert.All(theirs.Notes, note => Assert.DoesNotContain(Opening(note.Text), shown));
         Assert.All(theirs.Reasons, reason => Assert.DoesNotContain(reason, shown));
-        Assert.All(theirs.Tasks, task => Assert.DoesNotContain(task.Label, column.FindAll(".specialist-tasks li").Select(li => li.TextContent).Aggregate("", (a, b) => a + b)));
+        Assert.All(theirs.Tasks, task => Assert.DoesNotContain(task.Label, tasks));
         Assert.All(theirs.Questions, question => Assert.DoesNotContain(question.Title, shown));
         Assert.DoesNotContain($"{theirs.Spend!.Spent:N0} of", shown);
         Assert.DoesNotContain(World.Conversation(other)!.Items.Select(i => i.Message?.Text).First(t => t is not null)!, shown);
@@ -275,8 +497,8 @@ public class SpecialistTests : PlaneContext
     private static IEnumerable<IElement> Retries<TComponent>(IRenderedComponent<TComponent> cut)
         where TComponent : IComponent => cut.FindAll(".toolbar button").Where(b => b.TextContent == "Retry");
 
-    private IRenderedComponent<SpecialistColumn> Column(SpecialistPicture picture) =>
-        Render<SpecialistColumn>(p => p.Add(x => x.Picture, picture).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+    private IRenderedComponent<SpecialistColumn> Column(SpecialistPicture picture, string tab = "status") =>
+        Render<SpecialistColumn>(p => p.Add(x => x.Picture, picture).Add(x => x.Repository, "demo").Add(x => x.Session, Session).Add(x => x.Tab, tab));
 
     [Fact]
     public void A_retry_that_fails_again_for_the_same_reason_shows_the_failure_and_retry_again_and_a_redraw_alone_does_not()
@@ -322,12 +544,25 @@ public class SpecialistTests : PlaneContext
         Assert.Single(Retries(panel));
     }
 
-    /// <summary>Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.</summary>
+    /// <summary>
+    /// Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.
+    /// Where <see cref="Holding"/> is set, the listeners are answered only once it is, as a host that is slow to read them does.
+    /// </summary>
     private sealed class GivingRetries(ISpecialistCommands inner) : ISpecialistCommands
     {
+        public TaskCompletionSource? Holding { get; set; }
+
         public Task<CommandOutcome> RetryTurnAsync(string repository, string specialist) => Task.FromResult(new CommandOutcome(true, $"{specialist} takes its turn again."));
 
-        public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) => inner.ListenersAsync(repository, specialist);
+        public async Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist)
+        {
+            if (Holding is { } held)
+            {
+                await held.Task;
+            }
+
+            return await inner.ListenersAsync(repository, specialist);
+        }
 
         public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => inner.ActivateAsync(repository, specialist, shown);
 
@@ -372,6 +607,7 @@ public class SpecialistTests : PlaneContext
         Scene();
         Session.Select(Exports);
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        Choose(column, "Work");
 
         column.FindAll(".specialist-tasks li button").First().Click();
 
