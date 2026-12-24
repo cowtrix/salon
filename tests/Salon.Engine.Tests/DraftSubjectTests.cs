@@ -5,7 +5,7 @@ using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-/// <summary>A send from a Desk's draft through the driver: the shared command checks the subject in the move that appends.</summary>
+/// <summary>A send from a Desk's draft, or a decision from the page, through the driver: each is checked in the move that appends.</summary>
 public class DraftSubjectTests
 {
     private const string Several = "First line.\nSecond line.\n\nFourth line.";
@@ -67,6 +67,38 @@ public class DraftSubjectTests
         Assert.Equal(before, repo.Events("r").Count);
         Assert.Single(repo.Events("r").OfType<GateSentBack>());
         Assert.True((await driver.SendBackAsync("r", Several, draft: new DraftActs.Send(GateNow(repo), "TST-DR-2", false))).Outcome == TaskOutcome.AwaitingGate);
+    }
+
+    [Fact]
+    public async Task A_decision_from_the_page_on_an_earlier_gate_opening_is_refused_and_one_on_the_opening_that_waits_goes_through()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing, Writes("src/ok.txt", "pass again"))));
+        await driver.StartAsync(Late, new TaskOptions { TaskId = "r" });
+        long Opened() => repo.Events("r").OfType<GateOpened>().Last().Seq;
+        var shown = Opened();
+        await driver.SendBackAsync("r", "one");
+        var before = repo.Events("r").Count;
+
+        foreach (var decide in new Func<Task>[]
+        {
+            () => driver.DecideAsync("r", approve: true, shown: shown),
+            () => driver.DecideAsync("r", approve: false, "no", shown: shown),
+            () => driver.SendBackAsync("r", "two", shown: shown),
+        })
+        {
+            var refused = await Assert.ThrowsAsync<SalonSetupException>(decide);
+            Assert.Equal((SetupError.NothingToActOn, SalonSetupException.WorkChanged), (refused.Error, refused.Message));
+        }
+
+        Assert.Equal(before, repo.Events("r").Count);
+
+        await driver.DecideAsync("r", approve: true, shown: Opened());
+
+        Assert.Single(repo.Events("r").OfType<GateDecided>());
+        // The next gate waits now, and a decision that names none, as from a terminal, is taken for it.
+        Assert.Equal(TaskOutcome.Approved, (await driver.DecideAsync("r", approve: true)).Outcome);
     }
 
     [Fact]

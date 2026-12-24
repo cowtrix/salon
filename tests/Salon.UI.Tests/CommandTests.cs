@@ -43,15 +43,20 @@ internal sealed class FakeCommands : ITaskCommands
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason)
+    /// <summary>The gate each decision and intervention named, in the order they were asked.</summary>
+    public List<long?> Gates { get; } = [];
+
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null)
     {
         Decided.Add((repository, taskId, approve, reason));
+        Gates.Add(gate);
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0)
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null)
     {
         Intervened.Add((repository, taskId, what, note, tokens));
+        Gates.Add(gate);
         return Pending?.Task ?? Task.FromResult(Answer);
     }
 
@@ -296,6 +301,58 @@ public class DecideTests : BunitContext
         Render<Toolbar>(parameters => parameters.Add(p => p.Task, Samples.AtGate() with { Repository = "other", TaskId = "r1" }));
 
     private static AngleSharp.Dom.IElement Button(IRenderedComponent<Toolbar> gate, string label) => gate.Button(label);
+
+    [Theory]
+    [InlineData("Approve")]
+    [InlineData("Decline")]
+    [InlineData("Send back")]
+    public void A_decision_names_the_gate_opening_that_was_drawn(string act)
+    {
+        var gate = Render<Toolbar>(parameters => parameters.Add(p => p.Task, Samples.AtGate() with { GateRecord = 7 }));
+
+        Button(gate, act).Click();
+        if (act != "Approve")
+        {
+            gate.Find("input").Change("not this");
+            Button(gate, act).Click();
+        }
+
+        Assert.Equal([7L], _commands.Gates);
+    }
+
+    [Fact]
+    public void A_note_typed_for_one_gate_opening_is_not_left_to_be_sent_to_the_next()
+    {
+        var first = Samples.AtGate() with { GateRecord = 7 };
+        var gate = Render<Toolbar>(parameters => parameters.Add(p => p.Task, first));
+        Button(gate, "Send back").Click();
+        gate.Find("input").Change("for the first");
+
+        gate.Render(parameters => parameters.Add(p => p.Task, first with { GateRecord = 12 }));
+
+        Assert.Empty(gate.FindAll("input"));
+        Button(gate, "Approve").Click();
+        Assert.Equal([12L], _commands.Gates);
+    }
+
+    [Theory]
+    [InlineData(7, "for the first")]
+    [InlineData(12, null)]
+    public void A_refused_send_back_puts_its_note_back_only_over_the_gate_opening_it_was_written_for(long drawn, string? restored)
+    {
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        var first = Samples.AtGate() with { GateRecord = 7 };
+        var gate = Render<Toolbar>(parameters => parameters.Add(p => p.Task, first));
+        Button(gate, "Send back").Click();
+        gate.Find("input").Change("for the first");
+        Button(gate, "Send back").Click();
+
+        gate.Render(parameters => parameters.Add(p => p.Task, first with { GateRecord = drawn }));
+        _commands.Pending.SetResult(new CommandOutcome(false, "Refused."));
+
+        gate.WaitForAssertion(() => Assert.Equal("Refused.", gate.Find(".banner.failed").TextContent));
+        Assert.Equal(restored, gate.FindAll("input").SingleOrDefault()?.GetAttribute("value"));
+    }
 
     [Fact]
     public void Approve_sends_the_decision_once_and_does_not_ask()

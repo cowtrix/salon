@@ -22,7 +22,11 @@ public interface IPlanMoves
     /// Approves the landing that waits. Done when it lands, or when the approval is recorded and the server will
     /// land it; not done, though recorded, when it could not be merged as things stand.
     /// </summary>
-    Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Refused();
+    /// <param name="shown">
+    /// The <see cref="Salon.Core.PlanLandingView.Commit"/> of the landing the decision was made on: it is refused where
+    /// another landing waits, or none. Null names no landing. So for sending back and reverting.
+    /// </param>
+    Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan, string? shown = null) => Refused();
 
     /// <summary>
     /// Answers a choice that the plan asks, named by its letter, with an option's letter or else words, in place of
@@ -31,10 +35,10 @@ public interface IPlanMoves
     Task<CommandOutcome> AnswerChoiceAsync(string repository, Address plan, string choice, string? option, string? words) => Refused();
 
     /// <summary>Sends the landing that waits back with a note saying what is to change.</summary>
-    Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => Refused();
+    Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note, string? shown = null) => Refused();
 
     /// <summary>Reverts the landing that waits, which sets the stretch back. The reason may be empty.</summary>
-    Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => Refused();
+    Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason, string? shown = null) => Refused();
 
     /// <summary>Approves the change to the plan that waits, named by its number.</summary>
     Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => Refused();

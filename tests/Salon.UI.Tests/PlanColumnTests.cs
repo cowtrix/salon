@@ -30,9 +30,18 @@ public class PlanColumnTests : PlaneContext
         }
 
         public Task<CommandOutcome> ApprovePlanAsync(string repository, Address plan, long? budget) => Take($"approve plan {plan} {budget?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "as written"}");
-        public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Take($"approve {repository} {plan}");
-        public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => Take($"send back {plan} '{note}'");
-        public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => Take($"reject {plan} '{reason}'");
+        /// <summary>The landing each decision of one named, in the order they were asked.</summary>
+        public List<string?> Named { get; } = [];
+
+        private Task<CommandOutcome> Take(string asked, string? shown)
+        {
+            Named.Add(shown);
+            return Take(asked);
+        }
+
+        public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan, string? shown = null) => Take($"approve {repository} {plan}", shown);
+        public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note, string? shown = null) => Take($"send back {plan} '{note}'", shown);
+        public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason, string? shown = null) => Take($"reject {plan} '{reason}'", shown);
         public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => Take($"approve change {plan} {number}");
         public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => Take($"reject change {plan} {number} '{reason}'");
         public Task<CommandOutcome> RecheckAsync(string repository, Address plan) => Take($"recheck {plan}");
@@ -508,6 +517,8 @@ public class PlanColumnTests : PlaneContext
         Press(cut, Bar, "Revert");
         Answers(cut, "Answered: reject TST-PL-1 'Wrong way.'");
         Assert.Equal(3, _moves.Asked.Count);
+        // Each names the landing that was drawn.
+        Assert.Equal(["abc123", "abc123", "abc123"], _moves.Named);
     }
 
     [Theory]

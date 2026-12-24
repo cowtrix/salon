@@ -39,7 +39,7 @@ which ticks its own steps, is not ticked: `salon plan decide` and `salon plan sh
 plan lands all the same.
 
 Approving is refused while a choice has no answer, and the refusal names those. Sending back,
-reverting and declining are not. Where an approval waits for the repository's branch to be taken in and the
+reverting and declining are not refused for that. Where an approval waits for the repository's branch to be taken in and the
 gate as then shown has a choice with no answer, nothing is merged: the approval is withdrawn and
 the gate stays shown. The landing's commit ticks each answered choice and writes its answer under
 "Decided" in the plan's document, headed with the choice's address and title, so that what waits
@@ -197,3 +197,6 @@ Revert… in a menu, which asks with the number of steps that lose their ticks. 
 of the gate has no answer Approve is off and says how many wait. A choice is answered in the
 command bar, in the plan owner's conversation, by its own options or in words, never from the
 toolbar or the column; `salon plan answer` remains in the terminal and changes the same record.
+The page's Approve, Send back and Revert of a landing name the landing that was shown, and are
+refused where another landing waits than that one: nothing is recorded and salon says that the
+work has changed. A choice with no answer still refuses approving alone.

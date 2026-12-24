@@ -68,9 +68,9 @@ internal sealed class AddingCommands(HeldList list, string added) : ITaskCommand
 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Add();
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Add();
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => Add();
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) => Add();
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null) => Add();
 
     public Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "") => Add();
 
@@ -106,9 +106,9 @@ internal sealed class WaitingCommands : ITaskCommands
 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Wait();
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Wait();
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => Wait();
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) => Wait();
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null) => Wait();
 
     public Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "") => Wait();
 

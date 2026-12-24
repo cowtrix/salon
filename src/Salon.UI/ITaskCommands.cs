@@ -74,13 +74,18 @@ public interface ITaskCommands
     Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget);
 
     /// <summary>Done once the decision is in the task's log.</summary>
-    Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason);
+    /// <param name="gate">
+    /// The <see cref="Salon.Core.TaskView.GateRecord"/> of the gate the decision was made on: it is refused where another
+    /// gate waits, or none. Null names no gate.
+    /// </param>
+    Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null);
 
     /// <summary>
     /// Makes one of the human's moves on a task. Done once the move is in the task's log and the task is being
     /// driven on. Refused for a task that is not in the state the move belongs to.
     /// </summary>
-    Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
+    /// <param name="gate">As for <see cref="DecideAsync"/>, for a send back; no other move takes it.</param>
+    Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null) =>
         Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
 
     /// <summary>

@@ -1757,7 +1757,7 @@ public sealed class DeskPageTests : IDisposable
 
         public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Task.FromResult(new CommandOutcome(false, "no"));
 
-        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Task.FromResult(new CommandOutcome(false, "no"));
+        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => Task.FromResult(new CommandOutcome(false, "no"));
 
         public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(new CommandOutcome(false, "no"));
 

@@ -22,11 +22,11 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) =>
         FreshAsync(() => inner.StartAsync(repository, description, workflow, budget));
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>
-        FreshAsync(() => inner.DecideAsync(repository, taskId, approve, reason));
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) =>
+        FreshAsync(() => inner.DecideAsync(repository, taskId, approve, reason, gate));
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
-        FreshAsync(() => inner.InterveneAsync(repository, taskId, what, note, tokens));
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null) =>
+        FreshAsync(() => inner.InterveneAsync(repository, taskId, what, note, tokens, gate));
 
     public Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "") =>
         FreshAsync(() => inner.RetryAfterAsync(repository, taskId, after, note));
