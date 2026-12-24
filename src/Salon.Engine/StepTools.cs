@@ -336,12 +336,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         bool Mendable(IEnumerable<string> paths) => paths.Any(path => NotToBeRemoved([path]).Count == 0);
 
         var advice = new List<string>();
-        if (Mendable(ending.Intersect(left.Calls.SelectMany(call => call.Replaced), StringComparer.Ordinal)))
-        {
-            advice.Add("Where you had written such a file before a command changed it, write the file again. Where you had removed it, delete it again.");
-        }
-
-        if (Names.Contains(DeleteFiles.Tool) && Mendable(back))
+        if (Names.Contains(DeleteFiles.Tool))
         {
             var makers = new[] { ToolCommands.EditFile, CopyFiles.Copy, CopyFiles.Move }.Where(Names.Contains).Select(name => $"`{name}`").ToList();
             if (!Names.Contains(ToolCommands.EditFile))
@@ -349,7 +344,17 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 makers.Insert(0, "your file tool");
             }
 
-            advice.Add($"To keep a file, remove it with `{DeleteFiles.Tool}`, then make it with {string.Join(", ", makers.SkipLast(1))} or {makers[^1]}.");
+            var with = $"{string.Join(", ", makers.SkipLast(1))} or {makers[^1]}";
+            // No file tool writes over what a command wrote, so the file is removed first.
+            if (Mendable(ending.Intersect(left.Calls.SelectMany(call => call.Replaced), StringComparer.Ordinal)))
+            {
+                advice.Add($"Where you had written such a file before a command changed it, remove it with `{DeleteFiles.Tool}` if it is still there, then make it again with {with}. Where you had removed it, delete it again.");
+            }
+
+            if (Mendable(back))
+            {
+                advice.Add($"To keep {(ending.Count == 0 ? "a file" : "one of the other files")}, remove it with `{DeleteFiles.Tool}`, then make it with {with}.");
+            }
         }
 
         if (_step.Kind == StepKind.Author && _outsideScope([".gitignore"]).Count == 0)

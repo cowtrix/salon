@@ -464,8 +464,9 @@ public class ToolsTests
     [InlineData("ignored", true, false)]
     [InlineData("removed", false, false)]
     [InlineData("written again", false, true)]
-    // As the warning advises.
+    // As the warning advises, of a file the command made and of one of the author's that it rewrote.
     [InlineData("made again", false, true)]
+    [InlineData("made again", true, true)]
     public async Task Every_command_warns_of_a_left_file_until_it_is_ignored_removed_or_written_again(string how, bool authorsFirst, bool kept)
     {
         var runs = 0;
@@ -482,7 +483,7 @@ public class ToolsTests
         {
             if (authorsFirst)
             {
-                bench.Write("src/left.txt", "mine\n");
+                Assert.False((await bench.Call("edit_file", "src/left.txt", "", "mine\n")).Refused);
             }
 
             var first = await bench.Call("test");
@@ -497,9 +498,15 @@ public class ToolsTests
                 await bench.Call(DeleteFiles.Tool, "src/left.txt");
             }
 
-            if (how is "written again" or "made again")
+            if (how == "written again")
             {
                 bench.Write("src/left.txt", "mine again\n");
+            }
+
+            if (how == "made again")
+            {
+                var made = await bench.Call("edit_file", "src/left.txt", "", "mine again\n");
+                Assert.False(made.Refused, made.Text);
             }
 
             var after = await bench.Call("test");
@@ -566,9 +573,39 @@ public class ToolsTests
             Assert.DoesNotContain("src/a.txt", warning[0]);
             // Five paths in all, the one that ends the attempt among them.
             Assert.Contains("src/d.txt and 2 more", warning[1]);
-            Assert.Contains("write the file again", warning[^1]);
+            Assert.Contains("`delete`", warning[^1]);
         }, WithTest("leave"), checks);
         using var _ = repo;
+    }
+
+    [Fact]
+    public async Task A_file_of_the_authors_that_a_command_removed_can_be_made_again()
+    {
+        var runs = 0;
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            if (runs++ == 0)
+            {
+                File.Delete(Path.Combine(folder, "src", "mine.txt"));
+            }
+        });
+
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            await bench.Call("edit_file", "src/mine.txt", "", "mine\n");
+            var warned = await bench.Call("test");
+
+            var made = await bench.Call("edit_file", "src/mine.txt", "", "mine again\n");
+
+            Assert.Contains("will be discarded", Warning(warned)[0]);
+            Assert.False(made.Refused, made.Text);
+            Assert.Empty(Warning(await bench.Call("test")));
+        }, WithTest("leave"), checks);
+        using var _ = repo;
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/mine.txt"));
     }
 
     [Fact]
@@ -589,6 +626,26 @@ public class ToolsTests
             Assert.Contains("docs/salon/roles/made.md", warning);
             Assert.DoesNotContain("again", warning);
             Assert.DoesNotContain("`delete`", warning);
+        }, WithTest("leave"), checks);
+        using var _ = repo;
+    }
+
+    [Fact]
+    public async Task Where_a_protected_file_is_left_beside_another_the_way_to_keep_is_said_of_the_other_alone()
+    {
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "docs", "salon", "roles"));
+            File.WriteAllText(Path.Combine(folder, "docs", "salon", "roles", "made.md"), "made\n");
+            File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "built\n");
+        });
+
+        var (repo, _) = await CopyToolTests.Run(async bench =>
+        {
+            var warning = Warning(await bench.Call("test"));
+
+            Assert.Contains("To keep one of the other files, remove it with `delete`", warning[^1]);
         }, WithTest("leave"), checks);
         using var _ = repo;
     }
