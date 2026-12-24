@@ -181,18 +181,19 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
 
     // The panel of a long conversation, hidden and then shown: 900 rows, each a message of several lines, one beside an action.
     private const string LongPage = """
-        <!doctype html><html><body>
-          <div class="bar-panel"><section class="conversation" id="section" style="display: none">
-            <style>body { margin: 0 } .bar-panel:has(.actions-lane) .conversation .row > .message-cell { position: sticky; top: 2rem; align-self: start } .rows { display: flex; flex-direction: column; gap: 0.5rem } .row { display: grid; gap: 0.5rem 0.8rem; align-items: start; grid-template-columns: minmax(0, 1fr) } .bar-panel:has(.actions-lane) .conversation .row { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem) } p { margin: 0 }</style>
-            <div class="said-scroll" id="list" style="height: 400px; overflow-y: auto"><div class="rows" id="rows"></div></div>
-          </section></div>
+        <!doctype html><html><head><link rel="stylesheet" href="/salon.css"></head><body>
+          <div class="bar-wrap" id="wrap" style="position: relative; width: 45rem; margin-left: 15rem">
+            <div class="bar-panel" style="position: absolute; top: 3rem">
+              <section class="conversation docked" id="section"><div class="said-scroll" id="list"><div class="rows" id="rows"></div></div></section>
+            </div>
+          </div>
           <script type="module">
             import * as chat from '/chat.js';
-            const words = '<b>the</b> <i>quick</i> <b>brown</b> <i>fox</i> <b>jumps</b> <i>over</i> <b>the</b> <i>lazy</i> <b>dog</b> '.repeat(12) +
-              '<span style="display: inline-flex; gap: 2px"><b>a</b><i>b</i><b>c</b></span> '.repeat(40);
+            const sentence = 'The step was <code>checked</code> and a <strong>reviewer</strong> read it again. ';
+            const paragraph = `<p>${sentence.repeat(4)}</p>`;
             rows.innerHTML = Array.from({ length: 900 }, (_, i) =>
-              `<div class="row"><div class="message-cell" id="m${i}"><p>${words}</p></div>` +
-              (i === 450 ? '<ol class="actions-lane"><li data-item="a" tabindex="-1">Act</li></ol>' : '<ol></ol>') + '</div>').join('');
+              `<div class="row"><div class="message-cell" id="m${i}"><article class="said agent">${paragraph}${paragraph}</article></div>` +
+              (i === 450 ? '<ol class="actions-lane"><li data-item="a" tabindex="-1">Act</li></ol>' : '') + '</div>').join('');
             chat.start(section);
             window.started = true;
           </script>
@@ -204,10 +205,11 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
     {
         await tab.WaitUntilAsync("window.started", "the conversation started");
 
-        await tab.EvaluateAsync("section.style.display = 'block'");
+        await tab.EvaluateAsync("wrap.dataset.open = ''");
 
-        await tab.WaitUntilAsync("m0.style.top === '32px'", "the first message placed");
-    });
+        // 2rem of the stylesheet's 15px root. The old script took 38 seconds here.
+        await tab.WaitUntilAsync("m0.style.top === '30px'", "the first message placed", TimeSpan.FromSeconds(10));
+    }, width: 1500, height: 900);
 
     // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
     // Twenty rows of 60px in a list 100px high, each with an open action 40px high: those of rows 0, 1 and 15 are open. The view is a stub that records what it is told.
