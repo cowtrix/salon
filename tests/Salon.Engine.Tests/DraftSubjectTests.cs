@@ -89,7 +89,7 @@ public class DraftSubjectTests
         })
         {
             var refused = await Assert.ThrowsAsync<SalonSetupException>(decide);
-            Assert.Equal((SetupError.NothingToActOn, Driver.WorkChanged), (refused.Error, refused.Message));
+            Assert.Equal((SetupError.NothingToActOn, SalonSetupException.WorkChanged), (refused.Error, refused.Message));
         }
 
         Assert.Equal(before, repo.Events("r").Count);

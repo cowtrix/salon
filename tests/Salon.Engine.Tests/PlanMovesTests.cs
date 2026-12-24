@@ -264,9 +264,9 @@ public class PlanMovesTests
         Assert.NotEqual(first, second);
         var before = Log(repo).Read().Count;
 
-        Refused(Driver.WorkChanged, await moves.ApproveLandingAsync(Key, One, first));
-        Refused(Driver.WorkChanged, await moves.SendBackLandingAsync(Key, One, "Again.", first));
-        Refused(Driver.WorkChanged, await moves.RejectLandingAsync(Key, One, "Not this.", first));
+        Refused(SalonSetupException.WorkChanged, await moves.ApproveLandingAsync(Key, One, first));
+        Refused(SalonSetupException.WorkChanged, await moves.SendBackLandingAsync(Key, One, "Again.", first));
+        Refused(SalonSetupException.WorkChanged, await moves.RejectLandingAsync(Key, One, "Not this.", first));
 
         Assert.Equal(before, Log(repo).Read().Count);
         Assert.Empty(repo.Tags());
@@ -282,6 +282,18 @@ public class PlanMovesTests
     }
 
     [Fact]
+    public async Task A_revert_cut_off_after_the_branch_was_set_back_is_finished_by_one_naming_its_landing()
+    {
+        using var repo = await Shown();
+        var shown = State(repo).Landing!.Commit;
+        repo.Source.Open(repo.Root, new("test", "test@localhost")).AdvanceBranch("tst/pl-1", repo.Head(), shown);
+
+        Done("is reverted", await Moves(repo).RejectLandingAsync(Key, One, "Not this.", shown));
+
+        Assert.Equal(shown, State(repo).Rejected!.Commit);
+    }
+
+    [Fact]
     public async Task A_refusal_of_another_landing_does_not_say_that_an_approval_is_recorded_where_one_already_is()
     {
         using var repo = await Shown();
@@ -292,7 +304,7 @@ public class PlanMovesTests
         var outcome = await Moves(repo).ApproveLandingAsync(Key, One, "0000000");
 
         Assert.False(outcome.Done, outcome.Message);
-        Assert.Equal(Driver.WorkChanged, outcome.Message);
+        Assert.Equal(SalonSetupException.WorkChanged, outcome.Message);
     }
 
     [Fact]

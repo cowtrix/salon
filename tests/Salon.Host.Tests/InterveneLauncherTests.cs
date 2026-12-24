@@ -176,7 +176,7 @@ public class InterveneLauncherTests
             var (exit, output) = await launch.RunLastAsync();
 
             Assert.NotEqual(0, exit);
-            Assert.Contains(Driver.WorkChanged, output);
+            Assert.Contains(SalonSetupException.WorkChanged, output);
             StandIn.NeverDriving(output);
         }
 

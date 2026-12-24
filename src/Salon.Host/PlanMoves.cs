@@ -106,7 +106,7 @@ public sealed class PlanMoves(
             landed = landings.Approve(opened, plan, Spending(folder), shown);
         }
         // A landing that changed records nothing, whatever approval of the other one the log holds.
-        catch (Exception e) when (e is not SalonSetupException { Message: Driver.WorkChanged }
+        catch (Exception e) when (e is not SalonSetupException { Message: SalonSetupException.WorkChanged }
             && new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
         {
             return new CommandOutcome(false, $"The approval is recorded, and the landing is not known to be merged: {e.Message}")

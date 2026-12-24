@@ -327,7 +327,7 @@ public sealed class PlanLandings(
     {
         if (shown is not null && shown != stands)
         {
-            throw Refused(Driver.WorkChanged);
+            throw Refused(SalonSetupException.WorkChanged);
         }
     }
 

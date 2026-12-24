@@ -125,9 +125,6 @@ internal sealed class DriverInterruptedException() : Exception("The driver was i
 
 public sealed class Driver
 {
-    /// <summary>Refuses a decision on a gate or a landing where what waits is no longer what the decision was made on.</summary>
-    public const string WorkChanged = "The work has changed since it was shown, so nothing is decided. Look at it again.";
-
     private readonly IRepository _repo;
     private readonly ISourceControl _sourceControl;
     private readonly IAgentProvider _provider;
@@ -2332,7 +2329,7 @@ public sealed class Driver
             if (State is not { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }
                 || _store.ReadAll().OfType<GateOpened>().LastOrDefault(g => g.StepId == gate)?.Seq != record)
             {
-                throw new SalonSetupException(SetupError.NothingToActOn, WorkChanged);
+                throw new SalonSetupException(SetupError.NothingToActOn, SalonSetupException.WorkChanged);
             }
         }
 
