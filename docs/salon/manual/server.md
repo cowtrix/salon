@@ -26,6 +26,44 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
 
+## Reach from away
+
+Reach lets you use salon from a phone, over your own [Tailscale](https://tailscale.com)
+network. It is off until you turn it on. The commands are in
+[commands.md](commands.md#reach-from-away). The server does not yet listen on the reach port,
+5142, so no phone can reach salon yet.
+
+To set it up:
+
+1. Make a Tailscale account, install Tailscale on the machine and the phone, and turn on HTTPS
+   for your network.
+2. At the machine, run `salon reach on https://<the machine's full name>`, such as
+   `https://laptop.tail1234.ts.net`.
+3. Start the salon server again.
+4. Run the `tailscale serve` command that salon printed. It points the address at port 5142 on
+   this machine.
+5. Run `salon reach pair` and enter the code on the phone, once.
+
+Know these three things before you turn it on:
+
+- **The machine's name is made public.** Turning on HTTPS publishes it in a public ledger, where
+  anyone can read it.
+- **Traffic is encrypted from end to end**, between your devices.
+- **The free plan of Tailscale is for non-commercial use only.**
+
+What salon keeps and when it shuts a device out:
+
+- A pairing code pairs one device. It lasts ten minutes and dies after five wrong tries. One
+  code is live at a time: a second `salon reach pair` replaces the first.
+- A device stays signed in until it has gone unused for 30 days. `salon reach devices` names each
+  by a short id, with when it was paired and last used; its last use is recorded at most once
+  an hour. `salon reach forget <device>` shuts one out at once.
+- `salon reach off` takes effect at once and ends a live code. The paired devices are kept, shut
+  out until reach is on again; the 30 days go on counting.
+- All of it is in `reach.json` in salon's data folder, which holds hashes and no code or secret
+  of a device. Where the file cannot be read, reach counts as off and no device as paired, and
+  salon names the file.
+
 ## Rights
 
 - An author with a write scope holds the right `write`. It gives the tool `delete`, which
