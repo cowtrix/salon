@@ -83,6 +83,49 @@ public sealed class DraftSubjectFeedTests : IDisposable
         Moves(DraftState.Moved, "the draft to be seen to have moved on");
     }
 
+    /// <summary>A turn of the Desk that said something, then made a draft, and a draft made outside any turn.</summary>
+    private async Task<long> DraftsInAndOutOfATurn()
+    {
+        await StartAtGate();
+        var subject = DraftActs.GateSubject("look", Last<GateOpened>());
+        var host = new ConversationSettings(_world.Folder, _world.Repo.Root, "model-a", "");
+        _host.Say(host, ConversationState.Human, "hello");
+        var store = new EventStore(Path.Combine(_world.Folder, ConversationHost.LogFile));
+        long Next() => store.ReadAll()[^1].Seq + 1;
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, UpTo = 1, Seq = Next(), At = DateTimeOffset.UnixEpoch });
+        store.Append(new Said { From = ConversationState.Agent, Text = "First.", Seq = Next(), At = DateTimeOffset.UnixEpoch });
+        var last = Next();
+        store.Append(new Said { From = ConversationState.Agent, Text = "Second.", Seq = last, At = DateTimeOffset.UnixEpoch });
+        Draft(DraftActs.SendBack, "t", subject, id: "in-turn");
+        store.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = Next(), At = DateTimeOffset.UnixEpoch });
+        Draft(DraftActs.SendBack, "t", subject, id: "outside");
+        Open();
+        Until.True(() => _tasks.Find(_world.Key, "t") is not null, "the task to be read");
+        return last;
+    }
+
+    [Fact]
+    public async Task A_draft_made_in_a_turn_stands_beside_the_last_message_of_the_turn_and_the_desks_conversation_is_rowed()
+    {
+        var last = await DraftsInAndOutOfATurn();
+
+        var conversation = _feed.Conversation(Node)!;
+
+        var draft = conversation.Drafts.Single(d => d.Id == "in-turn");
+        Assert.Equal(($"m{last}", null), (draft.Row, draft.Belongs));
+        Assert.True(conversation.Rowed);
+    }
+
+    [Fact]
+    public async Task A_draft_made_in_no_turn_has_no_row_and_says_what_it_is_for()
+    {
+        await DraftsInAndOutOfATurn();
+
+        var draft = _feed.Conversation(Node)!.Drafts.Single(d => d.Id == "outside");
+
+        Assert.Equal((null, "Draft for t"), (draft.Row, draft.Belongs));
+    }
+
     [Fact]
     public async Task A_send_back_draft_has_moved_on_when_the_gate_was_sent_back_and_opened_again()
     {

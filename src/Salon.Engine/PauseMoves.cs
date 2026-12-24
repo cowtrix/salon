@@ -531,7 +531,7 @@ public sealed class PauseMoves(
                 return "stalled, and waits on you as before.";
             }
 
-            var seq = state.LastSeq;
+            var seq = Math.Max(state.LastSeq, log.HighestSkippedSeq());
             void Append(TaskEvent e) => log.Append(e with { Seq = ++seq, At = time.GetLocalNow() });
 
             // As the next one to drive it would have recorded, before the mark that says so is cleared.

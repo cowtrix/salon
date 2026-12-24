@@ -22,6 +22,17 @@ The registration declares:
 - its **harness folders**, globs of the folders its harness keeps settings in. They are protected
   in every run, whichever provider the run uses;
 - the **model-id prefixes** it claims, and whether it **takes any model id**;
+- the neutral **efforts** it takes, from `low`, `medium`, `high`, `xhigh` and `max`. The fake
+  provider, Claude Code and Codex take all five. Claude
+  Code takes `--effort <level>` with the same five names, from `claude --help` of Claude Code
+  2.1.357 (23 December 2026): "--effort <level>  Effort level for the current session (low,
+  medium, high, xhigh, max)". A level is passed by its own name, straight after `--model`, in a
+  step's command and a conversation's alike. No flag is passed where no effort is set.
+  Codex takes `-c model_reasoning_effort=<level>` in a step's command, with the same five names
+  and no setting where no effort is set. Its list comes from the supported reasoning levels in
+  Codex's `models_cache.json`, read on 23 December 2026, which lists them for every model in it;
+  the `ultra` and `persistent` that some models also list stay out. The key is not confirmed by
+  running Codex until a live run by the person (SAL-PL-73h);
 - its **factory**, which makes the provider from the values given for its options.
 
 Salon refuses, before any command runs, a list in which two adapters declare the same option or
@@ -31,6 +42,10 @@ and the adapters.
 A task is refused at its start where a model id it would use belongs, by prefix, to another
 registered provider than the one that runs it, unless the one that runs it takes any id. The
 match ignores case. [commands.md](commands.md) gives the message.
+
+An effort that is not on the list of the provider that runs the model is refused in the same
+place, before the run: a task or turn at its start, and an eval before its provider is made. A
+model with no effort runs at the provider's default and is never refused for effort.
 
 ### The duties of a step
 

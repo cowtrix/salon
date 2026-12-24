@@ -144,6 +144,9 @@ public sealed record StartRecord
     public required string BaseCommit { get; init; }
     public required string? Model { get; init; }
 
+    /// <summary>The effort the start asked for; null where it asked for none, and in older logs.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>Named only for a step assigned a provider of its own.</summary>
     public required string? Provider { get; init; }
 
@@ -180,6 +183,7 @@ public sealed record StartRecord
             At = started.At,
             BaseCommit = started.BaseCommit,
             Model = started.Model,
+            Effort = started.Effort,
             Provider = started.Provider,
             RoleMark = Said(started.RoleMark),
             TextsMark = Said(started.TextsMark),

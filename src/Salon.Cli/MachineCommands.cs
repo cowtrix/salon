@@ -101,7 +101,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         CommandOutcome started;
         try
         {
-            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id);
+            started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id,
+                started: (child, childStarted) => ProposalAnswers.Child(host, desk, asked.Id, child, childStarted));
         }
         catch
         {
@@ -111,8 +112,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         if (!started.Done)
         {
-            ProposalAnswers.Release(host, desk, asked.Id);
-            return started;
+            return ProposalAnswers.Release(host, desk, asked.Id) ? started with { Message = $"{started.Message} The proposal stays claimed while its task's process runs." } : started;
         }
 
         PostApproved(launcher.Root, asked, started.TaskId!);
@@ -373,7 +373,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             var sends = Sends(nodeId, desk, launcher);
             var (done, message) = await sends.SendAsync(draftId, text, async (made, send, sent) =>
             {
-                var outcome = await ActAsync(repository, launcher, archive, made, send, sent);
+                var outcome = await ActAsync(repository, launcher, archive, made, send, sent, (child, childStarted) => sends.Child(draftId, child, childStarted));
                 return (outcome.Done, outcome.Message);
             }, made => TargetHolds(launcher.Root, archive, made, desk, repository));
             return new CommandOutcome(done, message);
@@ -422,7 +422,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         new(new ConversationHost(provider: null, time), desk, new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root),
             Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
 
-    private async Task<CommandOutcome> ActAsync(string repository, TaskLauncher launcher, TaskArchive archive, DraftMade made, DraftActs.Send send, string text)
+    private async Task<CommandOutcome> ActAsync(string repository, TaskLauncher launcher, TaskArchive archive, DraftMade made, DraftActs.Send send, string text, Action<int, DateTimeOffset?> started)
     {
         switch (made.Act)
         {
@@ -430,9 +430,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 var taskId = Addresses.Parse(made.Target) is { Kind: Addresses.Task } task ? archive.TaskIdOf(task) : made.Target;
                 return taskId is null
                     ? new CommandOutcome(false, $"There is no task {made.Target} here.")
-                    : await launcher.InterveneAsync(taskId, made.Act == DraftActs.SendBack ? Intervention.SendBack : Intervention.Retry, text, 0, send);
+                    : await launcher.InterveneAsync(taskId, made.Act == DraftActs.SendBack ? Intervention.SendBack : Intervention.Retry, text, 0, send, started);
             case DraftActs.SendBackLanding when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
-                return await launcher.SendBackLandingAsync(plan, text, send);
+                return await launcher.SendBackLandingAsync(plan, text, send, started);
             case DraftActs.Message when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
                 return await SayToOwnerAsync(repository, plan, text, send);
             case DraftActs.Message:
@@ -683,7 +683,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     CommandOutcome started;
                     try
                     {
-                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id);
+                        started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, Desk.Dispatcher, assembled, builds: asked.Builds, rewrites: asked.Rewrites, reshapes: asked.Reshaped, proposal: asked.Id,
+                            started: (child, childStarted) => ProposalAnswers.Child(host, desk, asked.Id, child, childStarted));
                     }
                     catch
                     {
@@ -693,8 +694,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     if (!started.Done)
                     {
-                        ProposalAnswers.Release(host, desk, asked.Id);
-                        return started;
+                        return ProposalAnswers.Release(host, desk, asked.Id) ? started with { Message = $"{started.Message} The proposal stays claimed while its task's process runs." } : started;
                     }
 
                     PostApproved(launcher.Root, asked, started.TaskId!);
@@ -782,7 +782,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         return new ProposalStarted(false, refusal, null, null);
                     }
 
-                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped, proposal: asked.Id);
+                    var started = await launcher.StartAsync(description, asked.Workflow, asked.Budget > 0 ? asked.Budget : null, $"Specialist {name}", now, reshapes: asked.Reshaped, proposal: asked.Id,
+                        started: (child, childStarted) => ProposalAnswers.Child(host, settings, asked.Id, child, childStarted));
                     return new ProposalStarted(started.Done, started.Message, started.TaskId, started.TaskId is null ? null : Reference(launcher.Root, started.TaskId));
                 }, new BoardPosts(dataFolder, sourceControl, time));
             }

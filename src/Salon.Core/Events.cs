@@ -60,6 +60,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
 [JsonDerivedType(typeof(TaskPaused), "taskPaused")]
 [JsonDerivedType(typeof(TaskResumed), "taskResumed")]
+[JsonDerivedType(typeof(TerritoryTaken), "territoryTaken")]
 [JsonDerivedType(typeof(DriverDied), "driverDied")]
 [JsonDerivedType(typeof(TaskFinished), "taskFinished")]
 [JsonDerivedType(typeof(SummaryRecorded), "summaryRecorded")]
@@ -74,6 +75,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(BranchTagged), "branchTagged")]
 [JsonDerivedType(typeof(Said), "said")]
 [JsonDerivedType(typeof(TurnStarted), "turnStarted")]
+[JsonDerivedType(typeof(ActNudged), "actNudged")]
+[JsonDerivedType(typeof(NoActionNeeded), "noActionNeeded")]
 [JsonDerivedType(typeof(TurnFinished), "turnFinished")]
 [JsonDerivedType(typeof(TurnRefused), "turnRefused")]
 [JsonDerivedType(typeof(TurnUsage), "turnUsage")]
@@ -115,6 +118,16 @@ public abstract record TaskEvent
 {
     public long Seq { get; init; }
     public DateTimeOffset At { get; init; }
+
+    /// <summary>
+    /// Whether a build that never saw this event may read past its line. It is written as <c>"passable":true</c>, only
+    /// where true. An event is marked only where a build that skipped it would show the same task and act in the same
+    /// way: no budget, limit, gate, wait, resume, check, landing or decision reads it, no fold of
+    /// <see cref="TaskState"/> or <see cref="TaskView"/> changes because of it, and no <see cref="Delivery"/> turns
+    /// on it. Where the author is unsure, the event is not marked.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public virtual bool Passable => false;
 }
 
 /// <summary>A plan a task rewrites in place, and its document as a path in the repository.</summary>
@@ -338,6 +351,9 @@ public sealed record StepStarted : TaskEvent
     public required string BaseCommit { get; init; }
 
     public string? Model { get; init; }
+
+    /// <summary>The effort salon asked the provider for; null where it asked for none, and in older logs.</summary>
+    public string? Effort { get; init; }
 
     /// <summary>The mark of the instructions the attempt's agent was given; empty for a step with no agent, and in a log from before marks.</summary>
     public string RoleMark { get; init; } = "";
@@ -826,6 +842,17 @@ public sealed record TaskPaused : TaskEvent
     public bool Aborted { get; init; }
 }
 
+/// <summary>
+/// A continued task of a plan takes the territory the plan holds now, in place of the one it ran under. It is
+/// recorded only where the two differ. It is not marked passable: a build that skipped it would enforce the wrong
+/// permissions without saying so, so a build that does not know it must refuse the log.
+/// </summary>
+public sealed record TerritoryTaken : TaskEvent
+{
+    public required IReadOnlyList<string> Territory { get; init; }
+    public required IReadOnlyList<string> Previous { get; init; }
+}
+
 /// <summary>A paused task that nothing holds any longer is driven on.</summary>
 public sealed record TaskResumed : TaskEvent
 {
@@ -965,4 +992,7 @@ public sealed record SessionCompressed : TaskEvent
     public required string Trigger { get; init; }
 
     public long TokensBefore { get; init; }
+
+    /// <summary>Only shown: a compression follows a request that reached the model, which the log holds other output of.</summary>
+    public override bool Passable => true;
 }

@@ -6,7 +6,12 @@ Kind `CN`: a project term with an agreed meaning.
 
 A **plan** with an address is a document of steps that salon carries out by itself once the
 user approves it: on a branch of its own (SAL-CN-9), within the territory and budget it names.
-A plan written without an address, `<feature>_plan.md`, is followed by hand.
+A plan written without an address, `<feature>_plan.md`, is followed by hand. A plan drafted by hand gets its address
+with `salon plan address` before its first step is written, though its document is not whole. A step of another plan
+waits on such a draft by its address, with or without a letter: the plan check passes the wait and says that the plan is a
+draft, and the step is held until the drafted plan's step is done. The plan can be approved at any time.
+`salon plan check` refuses a new document in `docs/salon/plans/` that has a step line and no address in its file name, and
+passes one already on the main branch. A hand commit is not checked until `salon plan check` is run.
 
 ## The plan's document
 
@@ -26,12 +31,16 @@ Approving the plan as committed is the grant, and the approval prints the territ
 A line `Display title: Report clearing`, also outside any step, is optional. The page shows it
 where the plan is listed or selected, and keeps the heading in the plan's details. Where the
 line is absent or blank, the heading is shown. The plan's summary commit keeps the heading.
-Addresses do not change with it. A second such line is refused. An
-approved change of territory is written into that line. An approved plan has a branch,
+Addresses do not change with it. A second such line is refused.
+A line `Icon: 🧭`, also outside any step, is optional. It is one emoji, which the planner chooses,
+and the page shows it before the plan's title wherever that is shown, except on the plane, where it
+stands in the plan's square in place of the document sign. A second `Icon:` line, or
+one that is not a single emoji, is a plan problem. A plan with no icon is shown by its title alone. An
+approved change of territory is written into the `Territory:` line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
 
 A step's text may run over indented lines, which are joined. A `Why:`, `Does:` or `Read:` item
-is read apart. A step's title is the bold run its text begins with, ending in a full stop, at
+is read apart, and so are a step's `Files:` and `Same file:` items. A step's title is the bold run its text begins with, ending in a full stop, at
 most 40 characters: `**Retry after a merge.**`. A step with none is called by its first words.
 The plan's check refuses a longer title.
 
@@ -45,6 +54,27 @@ that it also reaches through another of its written waits. Where C is `after A, 
 a task, and any path through one of these, are not counted. No wait is inferred between a split
 step and its parts, though a part's own waits are examined. Like any rule about one plan, it
 binds a plan not yet approved, and a change to an approved plan only for the waits it adds.
+
+The check, run over the plans together, also refuses a wait written only in words. A step that
+is not ticked or dropped, of a plan not yet approved, names a step of another plan in a
+sentence of its text that holds a word of order (such as "only after"), and its braces do not
+wait on that step, directly or through others. It is not refused where the named step waits on
+it, for the order is then written the other way. Only the step's own text is read, not its
+`Why:`, `Does:` or `Read:` lines. There is no mark to excuse it: the author adds the wait or
+rewords the step. A change to an approved plan is held to it for the steps the change adds or
+rewrites; the plan's other steps are not.
+
+A step lists the files it changes in `- Files: path, path`, as written in the repository, with
+forward slashes. Two paths are the same where they are equal, or where one is `folder/**` and the
+other lies in `folder`; no other pattern is read. The check, run over the plans together, refuses
+`SharedFile`: two steps that are not ticked or dropped, of plans not finished or declined, list
+the same path, and neither comes after the other by any chain of waits, across plans and gates.
+It is reported on the step of the higher plan number, or the later letter within a plan. It is
+never reported on a ticked step, nor on a step of an approved plan, except one that a change to
+the plan adds or rewrites; such steps are compared with all the same. A `- Same file: <reason>` item on the step clears it. A step with no `Files:` item is not
+compared. `BadFiles` refuses a `Files:` item on a gate, a `human` step, a choice or a dropped
+step, an empty item, and a path that is absolute or holds `..`. A task that changes a file its
+step does not list is told so at its gate (SAL-CN-10); the step is not refused.
 
 ## Rewriting plans
 
@@ -164,6 +194,19 @@ left, is refused. Like `salon plan finish`, the command moves nothing on no bran
 merge or rebase under way, with the document not committed, or with the plan's address on more
 than one document. Undoing is moving the file back and committing it; there is no command to
 restore.
+
+A plan drafted and not yet approved can end without giving what a wait names in three ways: it
+is declined, its document lands with no step of the letter the wait names, or the task
+drafting it is declined or rejected and its document is not on the repository's branch.
+The last is recorded as the task ends, unless another task of the same address is still
+under way. In each case
+each approved plan with a step waiting on it has the step recorded in its log as never to be
+met, as for an approved plan, and salon posts to the board, tagged with that plan's owner,
+which step waits on what. The wait is never removed or rewritten, nothing starts the step,
+and the step stays held until its braces are changed; `salon plan check` then refuses the wait
+as a step that is not there or a plan that was declined. A document that lands with the
+letter strands nothing. A plan not approved has no log, so a step of it that waits on a
+draft is not recorded; the plan check refuses its wait.
 
 A plan that ends has a summary, `docs/salon/plan-runs/SAL-PL-1/summary.md`, written from
 the plan's log: each step and the tasks that did it, the landings and changes and what was

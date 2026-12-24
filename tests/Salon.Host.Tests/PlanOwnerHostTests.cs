@@ -204,6 +204,90 @@ public sealed class PlanOwnerFeedTests : IDisposable
         Assert.Equal(((long?)40, (DateTimeOffset?)began), (open.ContextTokens, open.TurnSince));
     }
 
+    private void Record(string folder, params TaskEvent[] events)
+    {
+        Directory.CreateDirectory(folder);
+        var store = new EventStore(Path.Combine(folder, ConversationHost.LogFile));
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        for (var seq = 1; seq <= events.Length; seq++)
+        {
+            store.Append(events[seq - 1] with { Seq = seq, At = at.AddMinutes(seq) });
+        }
+    }
+
+    private static TurnStarted Began(int turn, string? cause = null, string? subject = null) =>
+        new() { Turn = turn, SessionId = "s", Fresh = turn == 1, Cause = cause, Subject = subject };
+
+    private static Said Agent(string text) => new() { From = ConversationState.Agent, Text = text };
+
+    private static Said Person(string text) => new() { From = ConversationState.Human, Text = text };
+
+    private static TaskProposed Proposal(string id) => new() { Id = id, Name = "n", Description = "d", Workflow = "direct" };
+
+    private static ForkPut Fork(string id) => new() { Id = id, Fork = "Which database?", Options = [] };
+
+    [Fact]
+    public void An_action_stands_beside_the_last_message_of_its_turn_and_those_of_one_turn_stack()
+    {
+        Record(Folder, Began(1), Agent("First."), Proposal("P1"), Agent("Second."), Fork("TST-PR-1"), Proposal("P2"));
+
+        var items = Feed().Conversation(Node)!.Items;
+
+        var second = items.Single(i => i.Message?.Text == "Second.").Id;
+        Assert.Equal([second, second, second], items.Where(i => i.Widget is not null).Select(i => i.Row));
+        Assert.All(items.Where(i => i.Widget is not null), i => Assert.Null(i.Belongs));
+    }
+
+    [Fact]
+    public void A_turn_that_made_an_act_and_said_nothing_leaves_it_with_no_row_and_says_who_it_is_from()
+    {
+        Record(Folder, Began(1), Proposal("P1"), Fork("TST-PR-1"));
+
+        var items = Feed().Conversation(Node)!.Items;
+
+        Assert.Equal([(null, "Proposed by TST-PL-1"), (null, "Asked by TST-PL-1")], items.Select(i => (i.Row, i.Belongs)));
+    }
+
+    [Fact]
+    public void An_owners_messages_are_prompted_by_their_turns_subject_and_the_persons_are_not()
+    {
+        Record(Folder, Began(1), Person("Hello."), Agent("Hi."), Began(2, subject: "TST-TK-1"), Agent("Looked."), Began(3), Agent("Again."));
+
+        var messages = Feed().Conversation(Node)!.Messages.ToList();
+
+        Assert.Equal([null, null, "About TST-TK-1", null], messages.Select(m => m.Prompt));
+    }
+
+    [Fact]
+    public void The_desks_turn_is_prompted_by_its_cause_and_its_conversation_is_in_rows()
+    {
+        Record(DeskRoom.Folder(_home, Key), Began(1, ActCauses.Escalation, "TST-TK-9"), Agent("Seen."), Began(2, ActCauses.Gate, "TST-TK-9"), Agent("Waiting."), Proposal("P1"));
+
+        var feed = Feed();
+        feed.Refresh();
+        var desk = feed.Conversation(WorldView.DeskNodeId(Key))!;
+
+        Assert.Equal(["Escalated by TST-TK-9", "Waiting at a gate of TST-TK-9"], desk.Messages.Select(m => m.Prompt));
+        Assert.True(desk.Rowed);
+        Assert.True(feed.Conversation(Node)!.Rowed);
+        Assert.Equal(desk.Items.Single(i => i.Message?.Text == "Waiting.").Id, desk.Items.Single(i => i.Widget is not null).Row);
+    }
+
+    [Fact]
+    public void An_older_log_with_no_subject_gives_rows_by_the_same_rule()
+    {
+        Directory.CreateDirectory(Folder);
+        var store = new EventStore(Path.Combine(Folder, ConversationHost.LogFile));
+        var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        store.Append(new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Seq = 1, At = at });
+        store.Append(new Said { From = ConversationState.Agent, Text = "Done.", Seq = 2, At = at });
+        store.Append(Proposal("P1") with { Seq = 3, At = at });
+
+        var items = Feed().Conversation(Node)!.Items;
+
+        Assert.Equal(("m2", null), (items.Single(i => i.Widget is not null).Row, items.Single(i => i.Message is not null).Message!.Prompt));
+    }
+
     [Fact]
     public void The_note_left_for_the_owner_is_read_again_and_one_that_cannot_be_read_says_why()
     {

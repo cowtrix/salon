@@ -55,6 +55,17 @@ what is happening and what to do next.
   the answer is kept and the person is told why no turn was taken.
 - It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
   SAL-CN-3 says what goes up to it. It decides no gate.
+- A turn that salon gives on its own word has a cause, written on the turn's `TurnStarted`:
+  `escalation` (a task or plan escalated to it), `gate` (a task waits at a gate that goes to
+  it) or `specialist` (a Specialist raised a matter). Where several apply, they come in that
+  order. A held word, a report of a task alone and the person's word have none. Such a turn
+  that ends well with no way for the person to act is warned of once: salon records
+  `ActNudged`, says the warning as itself and gives one more turn in the same call, with the
+  cause `nudge`. That turn is not followed up, whatever it does, and a gap left by an older
+  turn is never warned of later. What counts as a way to act is only `WaysToAct.Offers`. The Desk may instead call `no_action_needed`
+  with `why`, one line of at most as many characters as a `pass_up` line; it is refused where
+  no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
+  `Confirmed` with the line, or `Unanswered`.
 - A session grows with each turn. The Desk may end it with a note for the next one.
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.
@@ -86,9 +97,19 @@ what is happening and what to do next.
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
   log's lock. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
-  with `Released` if the task does not start; a claimed proposal is refused a withdrawal, in
+  with `Released` if the task does not start, but a start that fails or times out leaves the claim
+  while the child process recorded on it still runs; a claimed proposal is refused a withdrawal, in
   whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
-  it starts. It changes no task, plan or branch.
+  it starts. The claim names the process that made it. Once the task's process is started, a
+  second `ProposalClaimed` replaces the claim with that process, and its start time, added. A
+  claimer that gives up while that process runs, and may run on itself, rewrites the claim with
+  process zero and the child kept, repeating its check and write under the log's lock until the
+  claim is released or so kept, so that no claim names a claimer that runs on and has given up.
+  A claim whose own process has ended, or that names none, is settled: where a task's log names the proposal, that task
+  is recorded; otherwise a claim whose task process still runs is left, with no time limit,
+  since that process may yet write the task's start, and any other claim is released. A window
+  stays: the few instructions between starting the process and recording it. An older build reads
+  such a claim as its claimer's alone. It changes no task, plan or branch.
   The call is refused for an address that is unknown or not in this Desk's conversation (a
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as
@@ -179,8 +200,17 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
   salon compares them: line ends as `\n`, and no space at either end. A log that holds the id refuses
   a second send.
 - Where the process of a claim has ended with no outcome recorded, the next send settles it: the
-  draft is recorded as sent if the target's log holds its id, and otherwise the claim is released and
-  the send goes ahead.
+  draft is recorded as sent if the target's log holds its id. Otherwise the claim is released and
+  the send goes ahead, unless the process started for the act still runs, since that process may yet
+  write the id. Send back, retry and a landing's send back run the act in such a process, and once
+  it is started a second `DraftClaimed` replaces the claim with that process, and its start time,
+  added; it replaces only a claim of the same process, or one whose act's process it repeats with
+  `Process` 0, and not one of a draft that has ended. There
+  is no time limit on a live process's claim. A send that fails, throws or times out while the act's
+  process still runs leaves the claim with no claimer (`Process` 0), and the next send settles it
+  once that process ends, though the server runs on. A failure to record the act's process does not
+  fail the send. An older build reads such a claim as its claimer's alone.
+  A message is written to the room's log by the claimer itself, so it names no process.
 - Dismiss records the draft as dismissed, and tells the Desk at its next turn without waking it. It
   is refused for a draft that has ended.
 - Return to Desk says the changed text to the Desk as the person's message naming the draft, which
@@ -785,12 +815,14 @@ what a model does or what Nova holds.
 
 ## How the feed reads
 
-- **The look interval.** For each approved plan the feed asks the repository for its branch's
-  tip, whether the branch it lands into exists, and which commit is checked out. It keeps each
-  answer and asks again only after 5 seconds, or at once when the plan's log or a plan
-  document has changed. A quiet refresh therefore asks git nothing.
-- A branch that moves with no plan log or document changing, such as a landing, is seen up to
-  that interval later.
+- **The branch list.** Each refresh asks the repository once for every branch and the commit it
+  is at, and once for the commit checked out. Each plan's branch tip and whether the branch it
+  lands into exists are answered from that list, so a refresh asks git a few times, not once
+  for each plan. The answers are dropped at the start of the next refresh.
+- A branch that moves is seen in the next refresh, however soon.
+- **A document at a commit.** What a commit holds never changes, so the feed reads a plan's
+  document at a commit once and keeps it across refreshes, up to 512 reads, the oldest dropped
+  first. A refresh with nothing moved reads no document again.
 - **A plan's escalations.** What waits in a plan is read again task by task. The feed keeps a
   view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
   again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
@@ -799,7 +831,8 @@ what a model does or what Nova holds.
   takes no identity then: the next reading sets it, and takes the log for replaced only where
   its first event differs from the one read first.
   A plan task's view is built from what that reading has, where the log has not moved since.
-  The repository is asked once for each branch tip, branch and commit each plan needs.
+  The repository is asked once for the branches and their tips, and once for each plan document
+  at its tip.
 - **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
   stamp. A reading takes the activations' lock, loads the committed definitions, lists and reads
   the unfinished plans at head, and counts the period's logs again for each active or paused

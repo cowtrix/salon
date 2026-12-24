@@ -46,9 +46,9 @@ public sealed class PersonReviewsTests : IDisposable
 
     private ReviewTally Tally() => Assert.Single(Read().Tallies);
 
-    private static TaskEvent[] Review(int attempt = 1, bool passed = true, string step = "review", bool noAnswer = false, string mark = "role", string model = "model") =>
+    private static TaskEvent[] Review(int attempt = 1, bool passed = true, string step = "review", bool noAnswer = false, string mark = "role", string model = "model", string? effort = null) =>
     [
-        new StepStarted { StepId = step, Attempt = attempt, BaseCommit = "1111111111", Model = model, RoleMark = mark, TextsMark = "texts" },
+        new StepStarted { StepId = step, Attempt = attempt, BaseCommit = "1111111111", Model = model, Effort = effort, RoleMark = mark, TextsMark = "texts" },
         new StepFinished { StepId = step, Attempt = attempt, Succeeded = passed, NoAnswer = noAnswer },
     ];
 
@@ -72,7 +72,28 @@ public sealed class PersonReviewsTests : IDisposable
 
         Assert.Equal(3, tallies.Count);
         Assert.All(tallies, tally => Assert.Equal((1, 0, 0, 0), Counts(tally)));
-        Assert.Contains(tallies, tally => tally.Group == new ReviewGroup("other", "texts", "review", "model"));
+        Assert.Contains(tallies, tally => tally.Group == new ReviewGroup("other", "texts", "review", "model", null));
+    }
+
+    [Fact]
+    public void A_review_at_an_effort_is_not_counted_with_one_at_none_and_a_log_from_before_groups_as_none()
+    {
+        Reviewed("1", [.. Review(effort: "high"), Approve()]);
+        Reviewed("2", [.. Review(), Approve()]);
+        Reviewed("3", [.. Review(), Approve()]);
+        Reviewed("4");
+        File.AppendAllText(Path.Combine(Folder("4"), "events.jsonl"), """
+            {"type":"stepStarted","stepId":"review","attempt":1,"baseCommit":"1111111111","model":"model","roleMark":"role","textsMark":"texts","seq":2,"at":"2026-12-01T12:00:00+00:00"}
+            {"type":"stepFinished","stepId":"review","attempt":1,"succeeded":true,"seq":3,"at":"2026-12-01T12:01:00+00:00"}
+            {"type":"gateDecided","stepId":"approve","approved":true,"seq":4,"at":"2026-12-01T12:02:00+00:00"}
+
+            """.ReplaceLineEndings("\n"));
+
+        var tallies = Read().Tallies;
+
+        Assert.Equal(2, tallies.Count);
+        Assert.Equal(1, tallies.Single(t => t.Group.Effort == "high").Approved);
+        Assert.Equal(3, tallies.Single(t => t.Group.Effort is null).Approved);
     }
 
     [Fact]
@@ -207,7 +228,7 @@ public sealed class PersonReviewsTests : IDisposable
 
         var tally = Tally();
 
-        Assert.Equal(new ReviewGroup("", "", "review", ""), tally.Group);
+        Assert.Equal(new ReviewGroup("", "", "review", "", null), tally.Group);
         Assert.Equal((1, 0, 0, 0), Counts(tally));
     }
 

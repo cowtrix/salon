@@ -102,7 +102,10 @@ public sealed class SpecialistRoom
             sources.Told(state) is var told && _board.Told(state) is { } posts ? $"{told}\n\n{posts}".Trim() : told;
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
-            config?.CompressAt, Aside: Told, Opening: Told);
+            config?.CompressAt, Aside: Told, Opening: Told)
+        {
+            Effort = config is null ? null : ModelSelection.ConversationModel(config, "specialist")?.Effort,
+        };
     }
 
     /// <summary>Why a Specialist with no grant in effect can be run or said nothing.</summary>

@@ -2,7 +2,11 @@ namespace Salon.Core;
 
 public sealed record ProviderModels(
     IReadOnlyDictionary<string, string> Models,
-    IReadOnlyDictionary<string, double> Weights);
+    IReadOnlyDictionary<string, double> Weights)
+{
+    /// <summary>The effort of a model, by its level name. One left out has none.</summary>
+    public IReadOnlyDictionary<string, string> Efforts { get; init; } = new Dictionary<string, string>();
+}
 
 public sealed record SalonConfig
 {
@@ -23,6 +27,13 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, double> Weights { get; init; } = new Dictionary<string, double>();
 
+    /// <summary>
+    /// The reasoning effort of a model by its level name. One left out has none, which is the provider's default.
+    /// In the document it is the <c>effort</c> of a model given as an object with its <c>id</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string> Efforts { get; init; } = new Dictionary<string, string>();
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, ProviderModels> Providers { get; init; } = new Dictionary<string, ProviderModels>();
 
@@ -31,6 +42,10 @@ public sealed record SalonConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, string> SelectedModels =>
         Provider is null ? new Dictionary<string, string>() : Providers.GetValueOrDefault(Provider)?.Models ?? Models;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, string> SelectedEfforts =>
+        Provider is null ? new Dictionary<string, string>() : Providers.TryGetValue(Provider, out var profile) ? profile.Efforts : Efforts;
 
     /// <summary>What the repository may spend in each period, in weighted tokens. Null means cost is not minded.</summary>
     public LimitConfig? Limit { get; init; }

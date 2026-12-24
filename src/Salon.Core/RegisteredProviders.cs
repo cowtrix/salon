@@ -4,11 +4,13 @@ namespace Salon.Core;
 /// <param name="HarnessFolders">Globs of the folders its harness keeps settings in.</param>
 /// <param name="ClaimedModelPrefixes">Prefixes of the model ids only this provider runs.</param>
 /// <param name="TakesAnyModelId">It runs whatever id it is given.</param>
+/// <param name="Efforts">The neutral efforts it takes, of <see cref="Effort.All"/>. No effort is the provider's default, which it always takes.</param>
 public sealed record RegisteredProvider(
     string Name,
     IReadOnlyList<string> HarnessFolders,
     IReadOnlyList<string> ClaimedModelPrefixes,
-    bool TakesAnyModelId);
+    bool TakesAnyModelId,
+    IReadOnlyList<string> Efforts);
 
 /// <summary>The providers the program registers, as plain data that the program hands to Core.</summary>
 public sealed record RegisteredProviders(IReadOnlyList<RegisteredProvider> All)
@@ -30,6 +32,11 @@ public sealed record RegisteredProviders(IReadOnlyList<RegisteredProvider> All)
 
         return All.FirstOrDefault(p => p != own && Claims(p, modelId));
     }
+
+    /// <summary>Whether <paramref name="provider"/> takes <paramref name="effort"/>. No effort and a provider that is not registered are taken.</summary>
+    public bool Takes(string provider, string? effort) =>
+        effort is null || All.FirstOrDefault(p => p.Name == provider) is not { } own
+        || own.Efforts.Contains(effort, StringComparer.OrdinalIgnoreCase);
 
     private static bool Claims(RegisteredProvider provider, string modelId) =>
         provider.ClaimedModelPrefixes.Any(prefix => modelId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));

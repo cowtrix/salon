@@ -67,6 +67,12 @@ public interface IRepository
     bool BranchExists(string branch);
 
     /// <summary>
+    /// Every branch's short name, slashes kept, with the id of the commit it is at, as one answer. Empty when there
+    /// are no branches. Never throws for a missing branch.
+    /// </summary>
+    IReadOnlyDictionary<string, string> BranchTips();
+
+    /// <summary>
     /// Makes a branch at a commit, only if no branch of that name exists. Throws when it exists, even if at that
     /// commit, or when the commit is not there. Nothing is changed when it throws.
     /// </summary>

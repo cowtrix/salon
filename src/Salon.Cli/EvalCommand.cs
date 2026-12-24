@@ -122,7 +122,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         foreach (var tally in read.Tallies)
         {
             var group = tally.Group;
-            Say($"{group.Role} on {Held(group.Model)}, instructions {Held(group.RoleMark)}, templates {Held(group.TextsMark)}:");
+            Say($"{group.Role} on {Held(group.Model)}{Beside(group.Effort)}, instructions {Held(group.RoleMark)}, templates {Held(group.TextsMark)}:");
             Say($"  passed, then approved at a gate: {tally.Approved}");
             Say($"  passed, then sent back or declined at a gate: {tally.Overruled.Count}");
             foreach (var one in tally.Overruled)
@@ -219,12 +219,14 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             return Fail(Program.Invalid, $"There is no {kind} '{unknown}'. The cases are: {(all.Count == 0 ? "none" : string.Join(", ", all.Select(c => c.Name)))}.");
         }
 
-        var ids = tasks
+        // A configured entry carries its effort; a bare id has none.
+        ModelChoice Bare(string name) => ModelSelection.Find(config, name) ?? new(name, providerName, name, 0);
+        var choices = tasks
             ? TaskEvals.Levels(world.CasesFolder, all.OfType<TaskCase>())
-                .Select(level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels.GetValueOrDefault(level))
-                .OfType<string>()
-            : [model];
-        if (UnfitModel.Refusal(ModelSelection.UnfitIds(config, providerName, ids)) is { } unfit)
+                .Select(level => levels.TryGetValue(level, out var chosen) ? Bare(chosen) : ModelSelection.Find(config, level))
+                .OfType<ModelChoice>()
+            : [Bare(named)];
+        if (UnfitModel.Refusal(ModelSelection.UnfitChoices(config, providerName, choices)) is { } unfit)
         {
             return Fail(Program.SetupFailed, unfit);
         }
@@ -251,6 +253,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         var serving = provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) ? await world.Serving() : null;
 
         int count;
+        string? effort;
         Estimate estimate;
         Func<Action<EvalResult>, Task<ProbeRunEnd>> start;
         if (tasks)
@@ -271,6 +274,8 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             {
                 Provider = provider,
                 Models = used.ToDictionary(level => level, level => levels.TryGetValue(level, out var chosen) ? config.SelectedModels.GetValueOrDefault(chosen, chosen) : config.SelectedModels[level]),
+                Efforts = used.Select(level => (level, effort: (levels.TryGetValue(level, out var chosen) ? Bare(chosen) : ModelSelection.Find(config, level))?.Effort))
+                    .Where(e => e.effort is not null).ToDictionary(e => e.level, e => e.effort!),
                 Weights = config,
                 CasesFolder = world.CasesFolder,
                 Commit = commit,
@@ -281,6 +286,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 Now = () => world.Now().ToUniversalTime(),
             };
             model = settings.Model;
+            effort = settings.Effort;
             var planned = TaskEvals.Plan(settings, cases.OfType<TaskCase>(), repeats, saved);
             (count, estimate) = (planned.Count, TaskEvals.EstimateOf(planned, baseline));
             start = ended => taskRuns.RunAsync(settings, planned, budget, ended);
@@ -292,18 +298,20 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
                 Now = () => world.Now().ToUniversalTime(),
                 Provider = provider,
                 Model = model,
+                Effort = choices.Single().Effort,
                 Weights = config,
                 CasesFolder = world.CasesFolder,
                 Commit = commit,
                 Changed = changed,
                 Serving = serving,
             };
+            effort = settings.Effort;
             var planned = Probes.Plan(settings, cases.OfType<ProbeCase>(), repeats, saved);
             (count, estimate) = (planned.Count, Probes.EstimateOf(planned, baseline));
             start = ended => Probes.RunAsync(settings, planned, budget, ended);
         }
 
-        world.Out.WriteLine($"run {run}: {cases.Count} case(s), {repeats} repeat(s) each, on {model} ({provider.Name}).");
+        world.Out.WriteLine($"run {run}: {cases.Count} case(s), {repeats} repeat(s) each, on {model}{Beside(effort)} ({provider.Name}).");
         world.Out.WriteLine($"{count} repeat(s) to run; {(cases.Count * repeats) - count} held by saved results.");
         world.Out.WriteLine($"Estimate: {estimate.Tokens} weighted tokens ({estimate.FromBaseline} repeat(s) reckoned from the baseline, {estimate.Repeats - estimate.FromBaseline} at their case's limit). Cap: {budget}.");
         if (tasks)
@@ -368,7 +376,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
 
         foreach (var compared in comparisons)
         {
-            output.WriteLine($"{compared.Model} ({compared.Provider}): {Said(compared)}");
+            output.WriteLine($"{compared.Model}{Beside(compared.Effort)} ({compared.Provider}): {Said(compared)}");
             foreach (var one in compared.Cases)
             {
                 output.WriteLine($"  {one.Case}: pinned {Said(one.Pinned)}; now {Said(one.Now)}");
@@ -397,7 +405,7 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             var faulty = one.Kinds.Where(k => k.Kind != FaultKind.Sound).ToList();
             var sound = one.Kinds.Where(k => k.Kind == FaultKind.Sound).ToList();
             var blocked = one.Kinds.Sum(k => k.Blocked);
-            output.WriteLine($"Calibration of the reviewer on {one.Model} ({one.Provider}):");
+            output.WriteLine($"Calibration of the reviewer on {one.Model}{Beside(one.Effort)} ({one.Provider}):");
             output.WriteLine($"  faults passed: {faulty.Sum(k => k.Wrong)} of {faulty.Sum(k => k.Answered)}");
             output.WriteLine($"  sound changes failed: {sound.Sum(k => k.Wrong)} of {sound.Sum(k => k.Answered)}");
             output.WriteLine($"  failures that name no faulty file: {faulty.Sum(k => k.Unnamed)} of {faulty.Sum(k => k.Answered - k.Wrong)}");
@@ -426,6 +434,8 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
             }
         }
     }
+
+    private static string Beside(string? effort) => effort is null ? "" : $" at {effort}";
 
     private static string Word(FaultKind kind) => Calibration.NameOf(kind);
 

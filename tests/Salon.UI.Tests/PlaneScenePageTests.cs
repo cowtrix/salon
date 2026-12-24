@@ -531,7 +531,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var drawn = cut.FindAll("path.link.comesbefore");
         Assert.Equal(within.Select(Session.SpokenName).Order(), drawn.Select(p => p.GetAttribute("aria-label")!).Order());
-        Assert.Equal([LinkState.Live, LinkState.Waiting], within.Select(l => l.State).Distinct().OrderBy(s => s.ToString()));
+        Assert.Equal([LinkState.Dropped, LinkState.Live, LinkState.Waiting], within.Select(l => l.State).Distinct().OrderBy(s => s.ToString()));
         Assert.Equal(drawn.Count, cut.FindAll("path.chevrons.comesbefore").Count);
         Assert.Equal(drawn.Count, cut.FindAll("path.link").Count);
 
@@ -731,10 +731,10 @@ public class PlaneScenePageTests : PlaneContext
         var marks = Marks(cut);
         var plan = Plan();
 
-        Assert.Equal(States(world.Children(plan.Id)), Ring(marks[plan.Id]));
-        Assert.Equal(8, Ring(marks[plan.Id]).Count);
+        Assert.Equal(States(world.Children(plan.Id).Where(n => n.State != NodeState.Dropped)), Ring(marks[plan.Id]));
+        Assert.Equal(7, Ring(marks[plan.Id]).Count);
         Assert.True(Ring(marks[plan.Id]).Distinct().Count() > 1);
-        AssertRing(marks[plan.Id], layout.Find(plan.Id)!.R, 8, "rect");
+        AssertRing(marks[plan.Id], layout.Find(plan.Id)!.R, 7, "rect");
 
         var tasks = marks.Keys.Select(id => world.Find(id)!).Where(n => n.Kind == NodeKind.Task).ToList();
         var large = tasks.Where(t => layout.Find(t.Id)!.R >= PlaneLayout.PartRadius).ToList();
@@ -822,9 +822,21 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
+    public void A_plans_ring_has_no_piece_for_a_dropped_step()
+    {
+        var made = MadePlan.World(3, _ => []);
+        var dropped = MadePlan.Step(1);
+        var world = new WorldView([.. made.Nodes.Select(n => n.Id == dropped ? n with { State = NodeState.Dropped } : n)], [.. made.Links]);
+
+        var cut = Draw(world);
+
+        AssertRing(Marks(cut)[MadePlan.Plan], cut.Instance.Layout.Find(MadePlan.Plan)!.R, 2, "rect");
+    }
+
+    [Fact]
     public void The_pieces_of_a_ring_are_in_the_order_of_what_is_held_each_with_the_class_of_its_state()
     {
-        NodeState[] states = [NodeState.Passed, NodeState.Running, NodeState.Failed, NodeState.Waiting, NodeState.Escalated, NodeState.AwaitingHuman, NodeState.Passed, NodeState.Paused, NodeState.Pausing];
+        NodeState[] states = [NodeState.Passed, NodeState.Running, NodeState.Failed, NodeState.Waiting, NodeState.Escalated, NodeState.AwaitingHuman, NodeState.Passed, NodeState.Paused, NodeState.Pausing, NodeState.Dropped];
         var made = Made.World(new Shape("r", 1, 0, Parts: states.Length));
         var task = Made.TaskId("r", "L00");
         var world = new WorldView(
@@ -833,7 +845,7 @@ public class PlaneScenePageTests : PlaneContext
 
         var cut = Draw(world);
 
-        Assert.Equal(["passed", "running", "failed", "waiting", "escalated", "awaiting", "passed", "paused", "pausing"], Ring(Marks(cut)[task]));
+        Assert.Equal(["passed", "running", "failed", "waiting", "escalated", "awaiting", "passed", "paused", "pausing", "dropped"], Ring(Marks(cut)[task]));
         Assert.Equal(Enum.GetValues<NodeState>().Length, Ring(Marks(cut)[task]).Distinct().Count());
     }
 
@@ -1084,7 +1096,7 @@ public class PlaneScenePageTests : PlaneContext
         AssertSame(cut.Instance.Layout.Bounds, Passage(cut).Bounds);
         Assert.Null(Passage(cut).Was);
         Assert.Null(Passage(cut).Now);
-        Assert.EndsWith("||", cut.Find("g.plane-view").GetAttribute("data-passage"));
+        Assert.EndsWith($"|||{tasks[1].Id}", cut.Find("g.plane-view").GetAttribute("data-passage"));
 
         var left = cut.Instance.Layout.Bound!.Box;
         Enter(cut, null);

@@ -19,6 +19,7 @@ public class ProviderRegistrationTests
         HarnessFolders: [],
         ClaimedModelPrefixes: [],
         TakesAnyModelId: false,
+        Efforts: [],
         (options, _) => (make ?? (_ => throw new InvalidOperationException("Not made.")))(options));
 
     [Theory]
@@ -146,6 +147,72 @@ public class ProviderRegistrationTests
         Assert.Equal(unfit, ModelSelection.UnfitForRole(config with { RoleModels = new Dictionary<string, string>() }, provider, "desk").Count);
     }
 
+    [Theory]
+    [InlineData("codex", "low", true)]
+    [InlineData("codex", "medium", true)]
+    [InlineData("codex", "high", true)]
+    [InlineData("codex", "xhigh", true)]
+    [InlineData("codex", "max", true)]
+    [InlineData("claude-code", "low", true)]
+    [InlineData("claude-code", "medium", true)]
+    [InlineData("claude-code", "high", true)]
+    [InlineData("claude-code", "xhigh", true)]
+    [InlineData("claude-code", "max", true)]
+    [InlineData("codex", null, true)]
+    [InlineData("claude-code", null, true)]
+    [InlineData("fake", "low", true)]
+    [InlineData("fake", "medium", true)]
+    [InlineData("fake", "high", true)]
+    [InlineData("fake", "xhigh", true)]
+    [InlineData("fake", "max", true)]
+    public void A_provider_takes_an_effort_only_where_its_registration_lists_it_and_always_takes_none(string provider, string? effort, bool takes)
+    {
+        Assert.Equal(takes, ProviderRegistrations.Shipped.ForCore.Takes(provider, effort));
+    }
+
+    [Fact]
+    public void A_provider_whose_registration_lists_no_effort_takes_none_but_the_absence_of_one()
+    {
+        var registered = new ProviderRegistrations([MadeUp("made-up", "made-option")]).ForCore;
+
+        Assert.False(registered.Takes("made-up", "low"));
+        Assert.True(registered.Takes("made-up", null));
+    }
+
+    [Fact]
+    public void An_effort_of_a_model_entry_or_of_stepModels_is_unfit_where_the_provider_takes_none_and_a_model_without_one_is_fit()
+    {
+        var plain = Mapped("third-harness", ("cheap", "gpt-5"), ("strong", "gpt-5"), ("verifier", "gpt-5")) with { Registered = WithThird().ForCore };
+        Assert.Empty(ModelSelection.Unfit(plain, "third-harness", CommandedRepo.Unchecked));
+
+        var entry = plain with { Efforts = new Dictionary<string, string> { ["spare"] = "high" }, Models = new Dictionary<string, string>(plain.Models) { ["spare"] = "gpt-5" } };
+        var refused = Assert.Single(ModelSelection.Unfit(entry, "third-harness", CommandedRepo.Unchecked));
+        Assert.Equal(("gpt-5", "third-harness", null, "high"), (refused.Id, refused.Provider, refused.ClaimedBy, refused.Effort));
+        Assert.Contains("'gpt-5'", refused.Message);
+        Assert.Contains("'third-harness'", refused.Message);
+        Assert.Contains("'high'", refused.Message);
+
+        var step = CommandedRepo.Unchecked.Steps.First(s => s.RunsOnProvider);
+        var staged = CommandedRepo.Unchecked with { StepModels = new Dictionary<string, string> { [step.Id] = "strong:max" } };
+        Assert.Equal("max", Assert.Single(ModelSelection.Unfit(plain, "third-harness", staged)).Effort);
+        Assert.Empty(ModelSelection.Unfit(plain with { Provider = "fake" }, "fake", staged));
+    }
+
+    [Theory]
+    [InlineData("third-harness", 1)]
+    [InlineData("codex", 0)]
+    [InlineData("claude-code", 0)]
+    [InlineData("fake", 0)]
+    public void A_conversation_role_is_unfit_where_its_model_has_an_effort_the_provider_does_not_take(string provider, int unfit)
+    {
+        var config = Mapped(provider, ("strong", "model-x")) with { Registered = WithThird().ForCore, Efforts = new Dictionary<string, string> { ["strong"] = "high" } };
+        var named = config with { RoleModels = new Dictionary<string, string> { ["desk"] = "strong" } };
+
+        Assert.Equal(unfit, ModelSelection.UnfitForRole(named, provider, "desk").Count);
+        Assert.Equal(unfit, ModelSelection.UnfitForRole(config, provider, "desk").Count);
+        Assert.Empty(ModelSelection.UnfitForRole(named with { Efforts = new Dictionary<string, string>() }, provider, "desk"));
+    }
+
     [Fact]
     public async Task A_provider_that_is_registered_is_taken_by_the_command_line_with_its_name_and_option()
     {
@@ -174,6 +241,7 @@ public class ProviderRegistrationTests
         HarnessFolders: [".third/**"],
         ClaimedModelPrefixes: ["third-"],
         TakesAnyModelId: false,
+        Efforts: [],
         (options, _) => new FakeProvider(SimulatedTestRepo.Script(CommandedRepo.Passing)));
 
     private static ProviderRegistrations WithThird() =>

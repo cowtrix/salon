@@ -92,7 +92,9 @@ not by a turn that ends or fails: the checks run again on that merge end it or f
 anew. The owner is told the end of what a failing check printed.
 The server then tells the Desk, with what the owner said, and gives it a turn; the Desk
 has no tool that acts on a plan, and its `pass_up`, or its turn ending, passes it to the
-user. Each passing is recorded in the plan's log, and `salon plan show` says what is
+user. A turn that ends in words, with no way for the user to act, is warned of by salon
+and given one more turn in the same call before the matter goes to the user; the Desk may
+call `no_action_needed` with a line of why, in place of offering a way to act. Each passing is recorded in the plan's log, and `salon plan show` says what is
 with the Desk or waits on the user, with what each agent said. Nothing a task or a plan
 does waits on an agent's turn that was not waiting before.
 
@@ -126,7 +128,9 @@ Desk") is the one exception: a text the Desk wrote for a retry with a note, a se
 message, which the person reads, may edit and sends; nothing is sent without their press. Calls with only `about` and
 `line`, and escalations and logs from before the title, still work and are drawn as they were.
 The person answers in the command bar: an escalation that waits on the person is a pending
-item in the conversation of the one who passed it up, with its title, the reason and the
+item in the conversation of the one who passed it up. On a wide page it stands beside the Desk's
+message of the turn that passed it up, at that time; with none it stands in a row of its own
+saying what it belongs to. It has its title, the reason and the
 suggested act as its button, asked about before it acts. The column keeps the detail (title,
 who has it, its text folded behind a button that opens it) and a way to the bar, and draws no
 suggested act. An act the toolbar no longer offers is not drawn, and the item ends once the

@@ -23,6 +23,7 @@ public sealed record ProviderOption(string Name, string Placeholder, ProviderOpt
 /// <param name="HarnessFolders">Globs of the folders the harness keeps its settings in, which no agent may change.</param>
 /// <param name="ClaimedModelPrefixes">Prefixes of the model ids that only this provider runs.</param>
 /// <param name="TakesAnyModelId">The provider runs whatever model id it is given.</param>
+/// <param name="Efforts">The neutral efforts of <see cref="Effort.All"/> that the provider takes. A model with no effort runs at the provider's default.</param>
 /// <param name="Make">Makes the provider from the values given for its options, by option name.</param>
 public sealed record ProviderRegistration(
     string Name,
@@ -32,8 +33,9 @@ public sealed record ProviderRegistration(
     IReadOnlyList<string> HarnessFolders,
     IReadOnlyList<string> ClaimedModelPrefixes,
     bool TakesAnyModelId,
+    IReadOnlyList<string> Efforts,
     Func<IReadOnlyDictionary<string, string>, TimeProvider, IAgentProvider> Make)
 {
     /// <summary>What Core needs of the registration.</summary>
-    public RegisteredProvider Registered => new(Name, HarnessFolders, ClaimedModelPrefixes, TakesAnyModelId);
+    public RegisteredProvider Registered => new(Name, HarnessFolders, ClaimedModelPrefixes, TakesAnyModelId, Efforts);
 }

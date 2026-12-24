@@ -9,7 +9,7 @@ public class RegisteredProvidersCopyTests
     {
         static string[] Describe(Salon.Core.RegisteredProviders registered) =>
         [
-            .. registered.All.Select(p => $"{p.Name}|{string.Join(",", p.HarnessFolders)}|{string.Join(",", p.ClaimedModelPrefixes)}|{p.TakesAnyModelId}").Order(StringComparer.Ordinal)
+            .. registered.All.Select(p => $"{p.Name}|{string.Join(",", p.HarnessFolders)}|{string.Join(",", p.ClaimedModelPrefixes)}|{p.TakesAnyModelId}|{string.Join(",", p.Efforts)}").Order(StringComparer.Ordinal)
         ];
 
         Assert.Equal(Describe(Salon.Cli.ProviderRegistrations.Shipped.ForCore), Describe(TestProviders.Registered));

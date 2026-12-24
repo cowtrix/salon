@@ -59,7 +59,7 @@ public sealed record Baseline
         var few = results.GroupBy(Eval.Results.Of)
             .Select(g => (g.Key, Answered: g.Count(r => r.Outcome != EvalOutcome.Blocked)))
             .Where(g => g.Answered < FewestRepeats)
-            .Select(g => $"{g.Key.Case} on {g.Key.Model} has {g.Answered}")
+            .Select(g => $"{g.Key.Case} on {g.Key.Model}{(g.Key.Effort is null ? "" : $" at {g.Key.Effort}")} has {g.Answered}")
             .ToList();
         return few.Count == 0 ? null
             : $"A baseline needs at least {FewestRepeats} answered repeats of each case: {string.Join(", ", few)}.";

@@ -153,6 +153,11 @@ public sealed class CodexProvider(string executable) : IAgentProvider
         Add("exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
             "--sandbox", "read-only", "--model", request.Model);
         Set("approval_policy", "never");
+        if (request.Effort is { } effort)
+        {
+            Set("model_reasoning_effort", effort);
+        }
+
         Set("project_doc_max_bytes", 0);
         Set("web_search", "disabled");
         foreach (var feature in new[] { "shell_tool", "apps", "plugins", "goals", "hooks" })

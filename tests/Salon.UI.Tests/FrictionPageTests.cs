@@ -110,9 +110,9 @@ public class FrictionPageTests : BunitContext
             ((IFrictionFeed)world).Config("demo"));
         Assert.NotEmpty(tests);
         var listed = cut.FindAll("section.friction-passed tr.friction-test")
-            .Select(r => (Name: r.QuerySelector("textarea")!.GetAttribute("value"), Times: r.QuerySelectorAll("td")[2].TextContent.Trim()))
+            .Select(r => (Name: r.QuerySelector(".test-exact, .test-unread")!.TextContent, Times: r.QuerySelectorAll("td")[2].TextContent.Trim()))
             .ToList();
-        Assert.Equal(tests.Order().Select(test => ((string?)test, "2")), listed.OrderBy(r => r.Name));
+        Assert.Equal(tests.Order().Select(test => (test, "2")), listed.OrderBy(r => r.Name));
         Assert.Contains(rows, r => r is ["build", "", "1"]);
     }
 

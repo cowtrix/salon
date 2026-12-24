@@ -226,6 +226,9 @@ public sealed record PlanView
     /// <summary>What the plan is called where it is listed: its display title, or its heading where it has none.</summary>
     public string Title { get; init; } = "";
 
+    /// <summary>The emoji its document gives for it; null where it gives none.</summary>
+    public string? Icon { get; init; }
+
     /// <summary>The heading of its document, which says the whole of what the plan is for.</summary>
     public string Heading { get; init; } = "";
 
@@ -383,6 +386,7 @@ public sealed record PlanView
             Address = document.Address,
             Title = WithoutAddress(document.DisplayTitle ?? title, document.Address),
             Heading = WithoutAddress(title, document.Address),
+            Icon = document.Icon,
             Runs = state.Approved && !declined && !landed,
             Landed = landed,
             Finished = finished,
@@ -425,9 +429,9 @@ public sealed record PlanView
     /// <paramref name="uncommitted"/>: the document differs from what is committed, which is what is approved.
     /// <paramref name="approved"/> is the approved plans, beside whose steps its own may run.
     /// </summary>
-    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null, int tasksUnderWay = 0)
+    public static PlanView OfUnapproved(PlanDocument document, IReadOnlyList<PlanDocument> plans, string title, IReadOnlyList<string> protectedPaths, bool uncommitted, PlanBudget? workedOut = null, IReadOnlyList<PlanOnBranch>? approved = null, int tasksUnderWay = 0, IReadOnlySet<Address>? drafted = null)
     {
-        var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths).ToList();
+        var refusals = PlanRuns.Refusals(document.Address, plans, document.Budget ?? 1, document.Territory ?? [], protectedPaths, drafted).ToList();
         if (uncommitted)
         {
             refusals.Add("Its document has changes that are not committed.");

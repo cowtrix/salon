@@ -53,6 +53,44 @@ public sealed class ConversationHostChecksTests : IDisposable
         }
     }
 
+    private Task<bool> GiveTurn(Talk.Scripted provider, bool human, string? cause, string? subject)
+    {
+        var host = TestEngine.Conversations(provider);
+        if (human)
+        {
+            host.Say(Settings, ConversationState.Human, "hello");
+        }
+
+        return host.RunTurnAsync(Settings, first: () => host.Say(Settings, ConversationState.Salon, "Told."), wakes: () => true, needsAct: () => cause, subject: () => subject);
+    }
+
+    [Fact]
+    public async Task A_turn_with_a_cause_and_a_subject_writes_both_and_one_on_the_persons_words_writes_neither()
+    {
+        await GiveTurn(new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true))), human: false, ActCauses.Escalation, "SAL-TK-7");
+        await GiveTurn(new Talk.Scripted(_ => Talk.Events(new AgentFinished("", true))), human: true, ActCauses.Escalation, "SAL-TK-7");
+
+        var turns = Log().OfType<TurnStarted>().ToList();
+        Assert.Equal((ActCauses.Escalation, "SAL-TK-7"), (turns[0].Cause, turns[0].Subject));
+        Assert.Equal(ActCauses.Nudge, turns[1].Cause);
+        Assert.Equal("SAL-TK-7", turns[1].Subject);
+        Assert.Null(turns[^1].Cause);
+        Assert.Null(turns[^1].Subject);
+    }
+
+    [Fact]
+    public async Task A_turn_with_a_subject_and_no_cause_that_ends_with_no_act_is_not_warned_where_an_escalation_turn_is()
+    {
+        await GiveTurn(new Talk.Scripted(_ => Talk.Events(new AgentText("Seen."), new AgentFinished("", true))), human: false, cause: null, "SAL-PL-3");
+
+        Assert.Empty(Log().OfType<ActNudged>());
+        Assert.Single(Log().OfType<TurnStarted>());
+
+        await GiveTurn(new Talk.Scripted(_ => Talk.Events(new AgentText("Seen."), new AgentFinished("", true))), human: false, ActCauses.Escalation, "SAL-PL-3");
+
+        Assert.Single(Log().OfType<ActNudged>());
+    }
+
     [Fact]
     public async Task The_provider_is_given_the_conversations_own_folder_as_home_and_the_working_directory_to_read_and_the_compression_size()
     {

@@ -6,7 +6,8 @@
 @{
     var board = World.Board(Id);
     var posts = board?.Posts.Reverse().ToList() ?? [];
-    var listed = posts.Where(p => p.Standing != BoardStanding.Archived).OrderBy(p => p.Standing).ToList();
+    var active = posts.Where(p => p.Standing == BoardStanding.Active).ToList();
+    var expired = posts.Where(p => p.Standing == BoardStanding.Expired).ToList();
     var archived = posts.Where(p => p.Standing == BoardStanding.Archived).ToList();
 }
 
@@ -22,18 +23,29 @@
             <p class="banner failed" role="alert">@_refused</p>
         }
 
-        @if (listed.Count > 0)
+        @if (active.Count > 0)
         {
             <ol class="said">
-                @foreach (var post in listed)
+                @foreach (var post in active)
                 {
                     <li @key="post.Id" class="@(Mine(post) ? "mine" : "")">@Drawn(post)</li>
                 }
             </ol>
         }
-        else if (board?.Problem is null)
+        else if (expired.Count == 0 && board?.Problem is null)
         {
             <p class="muted none">No posts.</p>
+        }
+
+        @if (expired.Count > 0)
+        {
+            <h4 class="board-expired-head muted">Expired</h4>
+            <ol class="said board-expired">
+                @foreach (var post in expired)
+                {
+                    <li @key="post.Id" class="@(Mine(post) ? "mine" : "")">@Drawn(post)</li>
+                }
+            </ol>
         }
 
         @if (archived.Count > 0)
@@ -68,7 +80,21 @@
     private static string Name(string agent) => agent == Person ? "you" : agent;
 
     private RenderFragment Drawn(BoardEntry post) => @<text>
-        <span class="who">@(Mine(post) ? "You" : post.Author)</span> <time class="muted">@Format.Time(post.At)</time>
+        <dl class="board-head">
+            <dt>From</dt>
+            <dd>@(Mine(post) ? "You" : post.Author) <time class="muted">@Format.Day(post.At)</time></dd>
+            @if (post.Tags.Count > 0)
+            {
+                <dt>To</dt>
+                <dd>@string.Join(", ", post.Tags.Select(Name))</dd>
+            }
+
+            @if (post.About.Count > 0)
+            {
+                <dt>Subject</dt>
+                <dd>@string.Join(", ", post.About)</dd>
+            }
+        </dl>
         @if (post.WithdrawnBy is { } by)
         {
             <span class="tag">Withdrawn by @Name(by)</span>
@@ -88,17 +114,7 @@
         }
 
         <div class="board-facts muted">
-            <span>@(post.Standing == BoardStanding.Active ? "Until" : "Expiry") @Format.Time(post.Expires)</span>
-            @if (post.Tags.Count > 0)
-            {
-                <span>For @string.Join(", ", post.Tags.Select(Name))</span>
-            }
-
-            @if (post.About.Count > 0)
-            {
-                <span>About @string.Join(", ", post.About)</span>
-            }
-
+            <span>@(post.Standing == BoardStanding.Active ? "Until" : "Expiry") @Format.Day(post.Expires)</span>
             @if (Commands is not null && post.WithdrawnBy is null)
             {
                 <button type="button" class="as-link" disabled="@(_withdrawing == post.Id)" @onclick="() => WithdrawAsync(post.Id)">Withdraw</button>

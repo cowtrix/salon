@@ -32,6 +32,9 @@ public enum NodeState
 
     /// <summary>Held by a pause, while work of it still runs to its safe point.</summary>
     Pausing,
+
+    /// <summary>Left out of the work: ended without having run, and waiting on nothing.</summary>
+    Dropped,
 }
 
 public enum LinkKind
@@ -53,6 +56,9 @@ public enum LinkState
     Live,
     Done,
     Refused,
+
+    /// <summary>Into a step that was dropped: no wait is left to meet.</summary>
+    Dropped,
 }
 
 public sealed record Progress(int Done, int Total);
@@ -394,6 +400,7 @@ public sealed class WorldView
                 Address = plan.Address.ToString(),
                 Label = plan.Title.Length > 0 ? $"{plan.Address} {plan.Title}" : plan.Address.ToString(),
                 Heading = plan.Heading.Length > 0 && plan.Heading != plan.Title ? plan.Heading : null,
+                Icon = plan.Icon,
                 State = plan.Finished ? NodeState.Passed : plan.Declined ? NodeState.Failed : plan.Runs ? NodeState.Running
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.
@@ -678,6 +685,7 @@ public sealed class WorldView
         PlanStepState.Done => NodeState.Passed,
         PlanStepState.Running => NodeState.Running,
         PlanStepState.AtGate => NodeState.AwaitingHuman,
+        PlanStepState.Dropped => NodeState.Dropped,
         _ => NodeState.Waiting,
     };
 
@@ -686,6 +694,7 @@ public sealed class WorldView
     {
         PlanStepState.Done => LinkState.Done,
         PlanStepState.Running or PlanStepState.AtGate => LinkState.Live,
+        PlanStepState.Dropped => LinkState.Dropped,
         _ => LinkState.Waiting,
     };
 

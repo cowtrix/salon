@@ -118,6 +118,34 @@ public class PlaneLabelTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_plan_shows_its_icon_in_its_square_or_else_the_document_sign_and_its_label_holds_no_icon()
+    {
+        var cut = await Drawn("busy-desk");
+
+        var plans = cut.FindAll(".mark.plan");
+
+        Assert.Contains(plans, p => World.World.Find(NodeId(p))!.Icon is { Length: > 0 });
+        Assert.Contains(plans, p => World.World.Find(NodeId(p))!.Icon is null or { Length: 0 });
+        Assert.All(plans, p =>
+        {
+            var node = World.World.Find(NodeId(p))!;
+            var glyph = p.QuerySelector(":scope > path.glyph");
+            var icon = p.QuerySelector(":scope > text.icon");
+            if (string.IsNullOrEmpty(node.Icon))
+            {
+                Assert.Equal(PlaneIcons.Kind(node), glyph!.GetAttribute("d"));
+                Assert.Null(icon);
+            }
+            else
+            {
+                Assert.Null(glyph);
+                Assert.Equal(node.Icon, icon!.TextContent);
+                Assert.DoesNotContain(node.Icon, p.QuerySelector(":scope > text.label")?.TextContent ?? "");
+            }
+        });
+    }
+
+    [Fact]
     public async Task The_count_of_what_waits_on_the_human_is_on_the_centre_mark()
     {
         var cut = await Drawn("three-repositories");

@@ -101,9 +101,13 @@ public sealed record ProposalClaimed : TaskEvent
     /// <summary>The task did not start, and the proposal waits on the person again.</summary>
     public bool Released { get; init; }
 
-    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process.</summary>
+    /// <summary>The process that made the claim, and when it started. Zero in a log from before they were recorded, which names no process, and in a claim whose claimer gave it up while the child process runs.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
+
+    /// <summary>The process started for the task, and when it started; null until it is. A claim that names a child is left, though its claimer has ended, while the child runs.</summary>
+    public int? ChildProcess { get; init; }
+    public DateTimeOffset? ChildStarted { get; init; }
 }
 
 /// <summary>The human approved a proposal, as it was or with what it asks for changed, or turned it down.</summary>
@@ -214,8 +218,14 @@ public sealed record DraftClaimed : TaskEvent
 
     /// <summary>The words being sent, so that a send cut off after the target took them is recorded with them.</summary>
     public string Text { get; init; } = "";
+
+    /// <summary>The claimer's process; zero marks a claim its claimer gave up while the act's process runs, which no process holds.</summary>
     public int Process { get; init; }
     public DateTimeOffset? ProcessStarted { get; init; }
+
+    /// <summary>The process started for the act, which writes the draft's id in the target's log, and when it started; null until it is. A claim that names a child is left, though its claimer has ended, while the child runs.</summary>
+    public int? ChildProcess { get; init; }
+    public DateTimeOffset? ChildStarted { get; init; }
 }
 
 /// <summary>A send of a draft was refused, or found to have sent nothing, so the draft is open again.</summary>
@@ -358,6 +368,10 @@ public static class Desk
     public const string PassUp = Escalations.Tool;
     public const string ReadPlanChanges = "plan_changes";
     public const string DraftAct = DraftActs.Tool;
+    public const string NoActionNeeded = "no_action_needed";
+
+    /// <summary>What salon says to the Desk when a turn it gave on its own word ended with no way for the person to act.</summary>
+    public static string ActWarning() => Texts.Fill("act-warning", new Dictionary<string, string> { ["noActionNeeded"] = NoActionNeeded });
 
     /// <summary>
     /// What a Desk is given of the change to a plan that waits on the person. The step lines come last, so that a
@@ -482,7 +496,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -597,6 +611,7 @@ public static class Desk
             ["addPlanBudget"] = AddPlanBudget,
             ["planChanges"] = ReadPlanChanges,
             ["draftAct"] = DraftAct,
+            ["noActionNeeded"] = NoActionNeeded,
             ["draftLimit"] = $"{DraftActs.TextLimit}",
             ["listeners"] = SpecialistListening.Tool,
             ["sendReport"] = Texts.Fill("report-message", new Dictionary<string, string> { ["tool"] = AgentReports.Tool, ["longest"] = $"{AgentReports.LongestTitle}" }).TrimEnd('\n'),
@@ -636,7 +651,8 @@ public static class Desk
         {
             var choice = ModelSelection.Find(config, name)!;
             var rate = choice.Weight == 1 ? "" : FormattableString.Invariant($" ×{choice.Weight}");
-            return $"`{name}` ({choice.Id}){rate}";
+            var effort = choice.Effort is null ? "" : $" effort {choice.Effort}";
+            return $"`{name}` ({choice.Id}){rate}{effort}";
         }));
     }
 

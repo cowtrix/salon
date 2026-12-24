@@ -16,6 +16,7 @@ public abstract class EvalTasksCase : IDisposable
     protected readonly StringWriter Out = new();
     protected readonly StringWriter Error = new();
     protected readonly Dictionary<string, string> Environment = [];
+    protected FakeProvider? Fake;
     protected FakeAttempt Implement = new() { Files = { ["src/answer.txt"] = "fixed\n" }, InputTokens = 60 };
 
     protected EvalTasksCase(string check, params string[] known)
@@ -54,7 +55,7 @@ public abstract class EvalTasksCase : IDisposable
         Error = Error,
         Variable = Environment.GetValueOrDefault,
         Providers = ProviderRegistrations.Shipped,
-        Provider = (_, _) => new FakeProvider(new FakeScript { Steps = { ["implement"] = [Implement] } }),
+        Provider = (_, _) => Fake = new FakeProvider(new FakeScript { Steps = { ["implement"] = [Implement] } }),
         Serving = () => throw new InvalidOperationException("The fake needs nothing served."),
         Salon = _ => ("abc", false),
         CasesFolder = Path.Combine(Root, "cases"),
@@ -111,6 +112,19 @@ public sealed class EvalTasksCommandTests : EvalTasksCase
         await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "1");
 
         Assert.Equal(30, Assert.Single(Saved()).Tokens);
+    }
+
+    [Fact]
+    public async Task A_task_eval_on_a_model_with_an_effort_sends_it_and_saves_it()
+    {
+        Write("docs/salon/salon.json", """{ "models": { "strong": { "id": "one", "effort": "high" }, "verifier": "two" } }""");
+        Implement = new FakeAttempt { NoAnswer = true, InputTokens = 60 };
+
+        await Eval("tasks", "--provider", "fake", "--budget", "1000", "--repeats", "1");
+
+        Assert.Equal("strong=high", Assert.Single(Saved()).Source.Effort);
+        Assert.Equal("high", Assert.Single(Fake!.Requests, r => r.StepId == "implement").Effort);
+        Assert.Contains("on strong=one, verifier=two at strong=high (fake).", Out.ToString());
     }
 
     [Fact]

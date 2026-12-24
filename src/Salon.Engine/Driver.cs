@@ -1165,6 +1165,7 @@ public sealed class Driver
     {
         var log = new EventStore(Path.Combine(directory, "events.jsonl"));
         var state = TaskState.Fold(log.ReadAll());
+        state = state with { LastSeq = Math.Max(state.LastSeq, log.HighestSkippedSeq()) };
         foreach (var move in new KeptReplies(directory).Pending(state))
         {
             var stamped = move with { Seq = state.LastSeq + 1 };
@@ -1199,7 +1200,8 @@ public sealed class Driver
                     $"Branch '{state.TaskBranch}' is checked out here. Switch to another branch before continuing the task.");
             }
 
-            // The models a task started with are the ones it finishes with, whatever salon.json says now.
+            // The pin is for models only: those a task started with are the ones it finishes with, whatever salon.json
+            // says now. Its territory is not pinned; a continue takes the plan's.
             config = ConfigLoader.Load(_repo.RootFolder);
             ConfigLoader.Require(workflow, config, inPlan: state.Plan is not null, pinned: state.Models);
         }
@@ -1209,9 +1211,17 @@ public sealed class Driver
             throw;
         }
 
-        var task = new Work(this, taskId, state.Specialist is null ? workflow.WithinTerritory(state.Territory) : workflow, config);
+        // A continued task of a plan runs under the territory the plan holds now; the task's own is kept where the
+        // plan's log cannot be read or holds none.
+        var territory = PlanTerritoryNow(state) is { Count: > 0 } now ? now : state.Territory;
+        var task = new Work(this, taskId, state.Specialist is null ? workflow.WithinTerritory(territory) : workflow, config);
         task.Holding(held);
         task.Replay();
+        if (state.Plan is not null && territory is not null && !(state.Territory ?? []).SequenceEqual(territory))
+        {
+            task.Append(new TerritoryTaken { Territory = territory, Previous = state.Territory ?? [] });
+        }
+
         if (held.Unfinished)
         {
             // A driver an abort set out to end did not die, though the abort may not have recorded what it cut.
@@ -1229,6 +1239,24 @@ public sealed class Driver
         task.TakeUpRecord();
         task.TakeIn();
         return task;
+    }
+
+    /// <summary>The territory of the plan the task is of, as its log holds it now; null where the task has no plan or the log cannot be read.</summary>
+    private IReadOnlyList<string>? PlanTerritoryNow(TaskState state)
+    {
+        if (Addresses.Parse(state.Plan) is not { } address)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new PlanLog(_repo.MainRootFolder, address).State().Territory;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The bounds of a task a Specialist delegated, under its grant as it stands now; or why there is none.</summary>
@@ -1470,7 +1498,12 @@ public sealed class Driver
         /// <summary>The log of the plan the task is of; null for a task that has no plan.</summary>
         private PlanLog? Plan => Addresses.Parse(State.Plan) is { } plan ? new PlanLog(Repo.MainRootFolder, plan) : null;
 
-        public void Replay() => State = TaskState.Fold(_store.ReadAll());
+        /// <summary>The next event is numbered above any passable line of an unknown type that the read skips.</summary>
+        public void Replay()
+        {
+            var state = TaskState.Fold(_store.ReadAll());
+            State = state with { LastSeq = Math.Max(state.LastSeq, _store.HighestSkippedSeq()) };
+        }
 
         /// <summary>Safe to call from any thread: tool calls arrive on their own while the driver records the agent's output.</summary>
         public TaskEvent Append(TaskEvent e)
@@ -1953,6 +1986,11 @@ public sealed class Driver
         private void RecordMergedOfNoPlan(Merged merged)
         {
             Append(merged);
+            if (State.BaseCommit is { } began)
+            {
+                StrandedWaits.Landed(Repo, driver._time, driver.Posts, began, merged.Commit);
+            }
+
             if (State.Reshapes.Count > 0)
             {
                 driver.Posts.Reshaping(Repo, State.Reshapes, taskId, State.Address, State.BaseCommit, Reshape.Landed);
@@ -2547,6 +2585,28 @@ public sealed class Driver
                 path => Path.Combine(worktree.Folder, path) is var file && File.Exists(file) ? File.ReadAllText(file) : null);
         }
 
+        /// <summary>
+        /// The paths the plan's <c>Files:</c> items list for the steps the task builds, as the worktree's copy of the
+        /// plan's document has them; null where the task builds no step, or none of its steps lists any.
+        /// </summary>
+        private IReadOnlyList<string>? ListedFiles(WorkingCopy worktree)
+        {
+            if (PlanStepTool.Built(State) is not var (plan, letters))
+            {
+                return null;
+            }
+
+            var text = PlanFiles.PathsOf(worktree.Folder, plan).Where(path => path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal))
+                .Select(path => Path.Combine(worktree.Folder, path)).Where(File.Exists).Select(File.ReadAllText).FirstOrDefault();
+            if (text is null)
+            {
+                return null;
+            }
+
+            var listed = Plans.Read(plan, text).Steps.Where(s => letters.Contains(s.Letter)).SelectMany(s => s.Files).Distinct(StringComparer.Ordinal).ToList();
+            return listed.Count == 0 ? null : listed;
+        }
+
         /// <summary>A commit on top of <paramref name="commit"/> that holds the plan's document as ticked; the commit itself when nothing was ticked.</summary>
         private string Ticked(string commit, string document, string text, string ticked) =>
             ticked == text ? commit : Written(commit, document, ticked,
@@ -2907,6 +2967,7 @@ public sealed class Driver
                 BaseCommit = head,
                 Model = model,
                 Provider = step.Assignment?.Provider,
+                Effort = step.Assignment?.Effort,
                 RoleMark = step.RunsOnProvider ? TextMarks.OfRole(step.Role) : "",
                 TextsMark = TextMarks.OfBuiltInTemplates,
                 BuildVersion = driver.BuildVersion,
@@ -2986,7 +3047,11 @@ public sealed class Driver
             try
             {
                 return await CheckRuns.RunAsync(
+<<<<<<< b2a8b162721b7767f10fadcf6e74c3741270c3a6
                     config, name, worktree, Repo.MainRootFolder, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? CheckRuns.BranchCheckStep,
+=======
+                    config, name, worktree, Repo.MainRootFolder, () => DraftedPlans.SharedFolderOf(Repo), driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
+>>>>>>> 80255b9ccac3a8c9df41df3b869b31a2bdcb2161
                     (place, claim) =>
                     {
                         waitingSince = Stopwatch.GetTimestamp();
@@ -3312,8 +3377,9 @@ public sealed class Driver
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
                     Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
-                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id))),
+                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id)), ListedFiles(worktree)),
                     Model = model,
+                    Effort = step.Assignment?.Effort,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
                     WorkingDirectory = worktree.Folder,
                     ScratchDirectory = scratch,
@@ -3536,16 +3602,17 @@ public sealed class Driver
             var files = commit is null
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
         }
 
         /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>
-        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board)
+        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listed)
         {
             var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
             // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
             var state = authority is null ? State : State with { Territory = null };
-            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board);
+            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board, listed);
             return authority is null ? prompt : $"{prompt}\n\n{authority.Told()}";
         }
 
@@ -3652,6 +3719,19 @@ public sealed class Driver
             if (State.Finished && (State.GivenUp || State.Outcome != TaskOutcome.Approved))
             {
                 driver._planTasks.Drop(Plan, taskId, State.GivenUp || State.Outcome == TaskOutcome.Rejected ? "It was declined." : $"It ended {State.Outcome}.");
+            }
+
+            // Recorded again each time a finished task is settled; a step already stranded is not recorded or posted twice.
+            if (State.Finished && (State.GivenUp || State.Outcome == TaskOutcome.Rejected) && Addresses.Parse(State.WritesPlan) is { Kind: Addresses.Plan } drafted)
+            {
+                try
+                {
+                    StrandedWaits.DraftEnded(Repo, driver._time, driver.Posts, drafted);
+                }
+                catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // Left unrecorded: the next time the task is settled tries again.
+                }
             }
 
             if (State is { Finished: true, Tag: null, TaskBranch: { } branch } && (State.GivenUp || State.Outcome == TaskOutcome.Rejected))

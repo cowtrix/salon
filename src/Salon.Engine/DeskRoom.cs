@@ -55,7 +55,10 @@ public sealed class DeskRoom
             var told = string.Join("\n\n", new[] { Desk.SizeTold(state.SessionTokens, config?.CompressAt), _board.Told(state) }.Where(t => !string.IsNullOrWhiteSpace(t)));
             return told.Length == 0 ? null : told;
         }
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told);
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told)
+        {
+            Effort = config is null ? null : ModelSelection.ConversationModel(config, "desk")?.Effort,
+        };
     }
 
     private readonly RoomBoard _board;
@@ -273,6 +276,60 @@ public sealed class DeskRoom
     {
         var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
         return Desk.EscalationsDue(tasks, state).Any() || Desk.GatesDue(tasks, state).Any() || state.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(state, key));
+    }
+
+    /// <summary>
+    /// Why the turn about to be given is salon's own, one of <see cref="ActCauses"/>, by the same things
+    /// <see cref="EscalationDue"/> looks at; null for the person's word, a held word and a report of a task alone.
+    /// Where several apply, an escalation comes before a gate and a gate before a Specialist.
+    /// </summary>
+    public string? ActCause()
+    {
+        var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
+        if (Desk.EscalationsDue(tasks, state).Any() || state.Told.Keys.Any(key => key.StartsWith("plan:", StringComparison.Ordinal) && Owner.Waits(state, key)))
+        {
+            return ActCauses.Escalation;
+        }
+
+        if (Desk.GatesDue(tasks, state).Any())
+        {
+            return ActCauses.Gate;
+        }
+
+        return state.Told.Keys.Any(key => key.StartsWith(Escalations.SpecialistKeys, StringComparison.Ordinal) && Owner.Waits(state, key))
+            ? ActCauses.Specialist
+            : null;
+    }
+
+    /// <summary>
+    /// The address of the task or plan behind the cause <see cref="ActCause"/> names, by the same order: the first
+    /// task escalated, else the plan of the first escalation the Desk waits on, else the task at the first gate, else
+    /// the task of the first Specialist's matter, each in the order told. Null where none has an address, as for a Specialist's own matter.
+    /// </summary>
+    public string? ActSubject()
+    {
+        var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
+        if (Desk.EscalationsDue(tasks, state).FirstOrDefault() is { } escalated)
+        {
+            return escalated.TaskId;
+        }
+
+        var told = state.Told.OrderBy(pair => pair.Value).Select(pair => pair.Key).ToList();
+        if (told.FirstOrDefault(key => key.StartsWith("plan:", StringComparison.Ordinal) && Owner.Waits(state, key)) is { } planKey)
+        {
+            return planKey.Split(':')[1];
+        }
+
+        if (Desk.GatesDue(tasks, state).FirstOrDefault() is { } gated)
+        {
+            return gated.TaskId;
+        }
+
+        // A Specialist's task is told as `specialist:task:<id>:<standing>:<attempts>`; its own matter as `specialist:<name>:gap:<n>`.
+        return told.FirstOrDefault(key => key.StartsWith(Escalations.SpecialistKeys, StringComparison.Ordinal) && Owner.Waits(state, key)) is { } specialistKey
+            && specialistKey.Split(':') is [_, "task", { } taskId, ..]
+                ? taskId
+                : null;
     }
 
     /// <summary>
@@ -508,6 +565,28 @@ public sealed class DeskRoom
             }
         }
 
+        private ToolCallResult ConfirmNoAction(string why)
+        {
+            why = Escalations.OneLine(why);
+            if (why.Length == 0)
+            {
+                return Refused("Say in a line why the user has nothing to do.");
+            }
+
+            if (why.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {why.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            if (ConversationHost.Read(room.Settings.Directory).OpenTurn is not { } turn)
+            {
+                return Refused("No turn is under way.");
+            }
+
+            host.Record(room.Settings, new NoActionNeeded { Turn = turn, Line = why });
+            return new ToolCallResult("Recorded. Nothing more is asked of you.", 0);
+        }
+
         private ToolCallResult PlanChangeWaiting(string given)
         {
             if (Addresses.Parse(given.Trim()) is not { Kind: Addresses.Plan } plan)
@@ -628,9 +707,10 @@ public sealed class DeskRoom
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
                 Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text),
+                Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -901,7 +981,7 @@ public sealed class DeskRoom
                 }
                 catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
                 {
-                    return Refused("Give stepModels as an object mapping each agent step id to one model name.");
+                    return Refused("Give stepModels as an object mapping each agent step id to a model name, which may be followed by `:effort`.");
                 }
 
                 if (room._config is null)

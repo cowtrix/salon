@@ -325,7 +325,7 @@ public class RepositoryBadgeTests : BunitContext
 
         Assert.Equal(Style("demo"), Style("demo"));
         Assert.NotEqual(Style("demo"), Style("other"));
-        Assert.Matches(@"^background: hsl\(\d{1,3} 42% 42%\)$", Style(new string('z', 400)));
+        Assert.Matches(@"^background: hsl\(\d{1,3} 42% 30%\)$", Style(new string('z', 400)));
     }
 
     [Fact]

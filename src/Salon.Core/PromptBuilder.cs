@@ -36,7 +36,8 @@ public static class PromptBuilder
     /// <param name="workflow">The workflow as the task runs it, whose standing text then begins the prompt. Null leaves it out.</param>
     /// <param name="inWorktree">Whether the step's folder is a copy salon made for it.</param>
     /// <param name="board">The board's active posts by others, for an author. A Verify step is told none of them.</param>
-    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null, IReadOnlyList<BoardPost>? board = null)
+    /// <param name="listedFiles">The paths the plan's <c>Files:</c> items list for the steps the task builds. Null or empty says nothing.</param>
+    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null)
     {
         var sb = new StringBuilder();
         if (workflow is not null)
@@ -117,6 +118,12 @@ public static class PromptBuilder
         }
 
         RetryNotes(sb, step, state, note);
+
+        if (step.Kind == StepKind.Author && listedFiles is { Count: > 0 })
+        {
+            sb.Append("\n## Files the plan lists for the step\n\n");
+            sb.Append($"The plan's `Files:` item for the step lists {Listed(listedFiles)}. A file you change that it does not list is reported at the plan's gate; say in your last message why the step changed it.\n");
+        }
 
         if (step.Kind == StepKind.Author)
         {

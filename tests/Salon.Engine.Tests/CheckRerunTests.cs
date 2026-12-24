@@ -41,7 +41,7 @@ public class CheckRerunTests
         CheckReruns.RunAsync(
             config,
             "test",
-            selected => CheckRuns.RunAsync(config, "test", Path.GetTempPath(), Path.GetTempPath(), table, null, null, null, "task", "check", null, null, CancellationToken.None, selected: selected),
+            selected => CheckRuns.RunAsync(config, "test", Path.GetTempPath(), Path.GetTempPath(), () => null, table, null, null, null, "task", "check", null, null, CancellationToken.None, selected: selected),
             () => changed);
 
     [Fact]

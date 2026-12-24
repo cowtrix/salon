@@ -238,7 +238,7 @@ by Tab alone unverified.
   - Read: `docs/salon/manual/page.md`, "Ask about a landing"
   - Read: account of SAL-PL-57g
   - Read: account of SAL-PL-57f
-- [ ] [[j]] {after h; human} **Run the new Desk eval cases.** Run the cases of `SAL-PL-57f` as
+- [x] [[j]] {after h; human} **Run the new Desk eval cases.** Run the cases of `SAL-PL-57f` as
   `docs/salon/manual/evals.md` says, and read the replies of any that fail. Each run spends tokens.
 
 ## Verification

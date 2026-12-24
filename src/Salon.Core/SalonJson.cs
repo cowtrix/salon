@@ -157,7 +157,7 @@ public static class SalonJson
     private static SalonConfig Parse(string json, RegisteredProviders? registered)
     {
         var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-        var weights = In("models", () => Weights(document));
+        var (weights, efforts) = In("models", () => Weights(document));
         var providers = In("providers", () => Providers(document));
         In("rights", () => { CheckRightsShape(document); return true; });
         Dictionary<string, IReadOnlyDictionary<string, int>> claims = [];
@@ -174,7 +174,7 @@ public static class SalonJson
         }
 
         var config = document.Deserialize<SalonConfig>(Indented) ?? throw new JsonException("The configuration document is empty.");
-        config = config with { Weights = weights, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
+        config = config with { Weights = weights, Efforts = efforts, Providers = providers, CheckReaders = readers, CheckClaims = claims, CheckIgnores = ignores, LandingOnly = landingOnly, Alone = alone };
         if (registered is not null)
         {
             config = config with { Registered = registered };
@@ -527,45 +527,63 @@ public static class SalonJson
                 throw new JsonException($"The provider '{name}' must give a models map and nothing else.");
             }
 
-            var weights = Weights(profile);
+            var (weights, efforts) = Weights(profile);
             var ids = models.Deserialize<Dictionary<string, string>>(Indented)!;
             if (ids.Any(m => string.IsNullOrWhiteSpace(m.Key) || string.IsNullOrWhiteSpace(m.Value)))
             {
                 throw new JsonException($"The provider '{name}' needs a level and an id for each model.");
             }
 
-            result.Add(name, new(ids, weights));
+            result.Add(name, new(ids, weights) { Efforts = efforts });
         }
 
         return result;
     }
 
     /// <summary>Takes the weight out of each model given as an object, leaving its id in its place.</summary>
-    private static Dictionary<string, double> Weights(JsonNode? document)
+    private static (Dictionary<string, double> Weights, Dictionary<string, string> Efforts) Weights(JsonNode? document)
     {
         var weights = new Dictionary<string, double>();
+        var efforts = new Dictionary<string, string>();
         if (document is not JsonObject root || root["models"] is not JsonObject models)
         {
-            return weights;
+            return (weights, efforts);
         }
 
         foreach (var (name, value) in models.ToList())
         {
+            if (name.Contains(':'))
+            {
+                throw new JsonException($"The model name '{name}' must not contain ':', which gives an effort in a task's stepModels.");
+            }
+
             if (value is not JsonObject profile)
             {
                 continue;
             }
 
-            if (profile.Any(p => p.Key is not ("id" or "weight"))
+            if (profile.Any(p => p.Key is not ("id" or "weight" or "effort"))
                 || profile["id"] is not JsonValue id || id.GetValueKind() != JsonValueKind.String
-                || profile["weight"] is not (null or JsonValue))
+                || profile["weight"] is not (null or JsonValue)
+                || profile["effort"] is not (null or JsonValue))
             {
-                throw new JsonException($"The model '{name}' must be its id, or an object with an id and a weight.");
+                throw new JsonException($"The model '{name}' must be its id, or an object with an id, a weight and an effort.");
             }
 
-            if (profile["weight"] is JsonValue given)
+            if (profile["effort"] is JsonValue effort)
             {
-                var weight = given.GetValueKind() == JsonValueKind.Number ? given.GetValue<double>() : 0;
+                var given = effort.GetValueKind() == JsonValueKind.String ? effort.GetValue<string>() : null;
+                if (!Effort.IsKnown(given))
+                {
+                    throw new JsonException($"The effort of the model '{name}' must be {Effort.Listed}.");
+                }
+
+                efforts[name] = given!;
+            }
+
+            if (profile["weight"] is JsonValue shown)
+            {
+                var weight = shown.GetValueKind() == JsonValueKind.Number ? shown.GetValue<double>() : 0;
                 if (weight is not (> 0 and < double.PositiveInfinity))
                 {
                     throw new JsonException($"The weight of the model '{name}' must be a number greater than zero.");
@@ -577,7 +595,7 @@ public static class SalonJson
             models[name] = id.GetValue<string>();
         }
 
-        return weights;
+        return (weights, efforts);
     }
 
     /// <summary>
@@ -754,34 +772,45 @@ public static class SalonJson
 
     public static string Serialize(SalonConfig config)
     {
-        if (config.Providers.Count == 0 && config.Weights.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.CheckIgnores.Count == 0
+        if (config.Providers.Count == 0 && config.Weights.Count == 0 && config.Efforts.Count == 0 && config.CheckReaders.Count == 0 && config.CheckClaims.Count == 0 && config.CheckIgnores.Count == 0
             && config.LandingOnly.Count == 0 && config.Alone.Count == 0)
         {
             return JsonSerializer.Serialize(config, Indented);
         }
 
         var document = JsonSerializer.SerializeToNode(config, Indented)!;
-        WriteWeights(document["models"]!.AsObject(), config.Weights);
+        WriteWeights(document["models"]!.AsObject(), config.Weights, config.Efforts);
         if (config.Providers.Count > 0)
         {
             var providers = new JsonObject();
             foreach (var (name, profile) in config.Providers)
             {
                 var models = JsonSerializer.SerializeToNode(profile.Models, Indented)!.AsObject();
-                WriteWeights(models, profile.Weights);
+                WriteWeights(models, profile.Weights, profile.Efforts);
                 providers[name] = new JsonObject { ["models"] = models };
             }
 
             document["providers"] = providers;
         }
 
-        static void WriteWeights(JsonObject models, IReadOnlyDictionary<string, double> weights)
+        static void WriteWeights(JsonObject models, IReadOnlyDictionary<string, double> weights, IReadOnlyDictionary<string, string> efforts)
         {
-            foreach (var (name, weight) in weights)
+            foreach (var name in weights.Keys.Concat(efforts.Keys).Distinct())
             {
                 if (models[name] is JsonValue id)
                 {
-                    models[name] = new JsonObject { ["id"] = id.GetValue<string>(), ["weight"] = weight };
+                    var written = new JsonObject { ["id"] = id.GetValue<string>() };
+                    if (weights.TryGetValue(name, out var weight))
+                    {
+                        written["weight"] = weight;
+                    }
+
+                    if (efforts.TryGetValue(name, out var effort))
+                    {
+                        written["effort"] = effort;
+                    }
+
+                    models[name] = written;
                 }
             }
         }
@@ -836,6 +865,58 @@ public static class SalonJson
     public static PlanEvent ParsePlanEvent(string line) =>
         JsonSerializer.Deserialize<PlanEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
 
-    public static TaskEvent ParseEvent(string line) =>
-        JsonSerializer.Deserialize<TaskEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
+    public static TaskEvent ParseEvent(string line)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<TaskEvent>(line, Line) ?? throw new JsonException("The event line is empty.");
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException && UnknownType(line) is not null)
+        {
+            throw new NotSupportedException($"the event type \"{UnknownType(line)}\" is not known to this build; a newer build wrote it", e);
+        }
+    }
+
+    /// <summary>
+    /// Whether the line is a JSON object of a type this build does not know that says <c>"passable":true</c>
+    /// (<see cref="TaskEvent.Passable"/>). A line without a type, or not JSON, is not. <see cref="ParseEvent"/> throws
+    /// <see cref="NotSupportedException"/> for an unknown type, and <see cref="JsonException"/> for a damaged line.
+    /// </summary>
+    public static bool IsPassableUnknown(string line)
+    {
+        if (UnknownType(line) is null)
+        {
+            return false;
+        }
+
+        using var document = JsonDocument.Parse(line);
+        return document.RootElement.TryGetProperty("passable", out var passable) && passable.ValueKind == JsonValueKind.True;
+    }
+
+    private static readonly HashSet<string> KnownTypes =
+    [
+        .. typeof(TaskEvent).GetCustomAttributes(typeof(JsonDerivedTypeAttribute), inherit: false)
+            .Cast<JsonDerivedTypeAttribute>()
+            .Select(a => (string)a.TypeDiscriminator!),
+    ];
+
+    /// <summary>The <c>type</c> of a JSON object line where this build knows no such event; null for any other line.</summary>
+    private static string? UnknownType(string line)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(line);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("type", out var type)
+                && type.ValueKind == JsonValueKind.String
+                && type.GetString() is { } name
+                && !KnownTypes.Contains(name)
+                    ? name
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

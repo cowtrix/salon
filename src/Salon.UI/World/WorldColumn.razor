@@ -122,7 +122,7 @@
                 }
                 else if (untitled)
                 {
-                    @AddressCode(node.Address!)
+                    <AddressBadge Address="node.Address!" Session="Session" Repository="@(node.Repository ?? "")" />
                 }
                 else if (planTitle is not null)
                 {
@@ -190,7 +190,7 @@
 
             @if (node.Address is { } address && !untitled)
             {
-                @AddressCode(address)
+                <AddressBadge Address="@address" Session="Session" Repository="@(node.Repository ?? "")" />
             }
         </header>
 
@@ -273,25 +273,50 @@
                 var plans = held.Where(n => n is { Kind: NodeKind.Plan, Live: true } && !waiting.Contains(n))
                     .OrderByDescending(n => n.WaitsInside || n.WaitingFor is not null)
                     .ToList();
+                // The tasks under way that do not wait on the person: stalled first, then paused, then running.
+                var rows = held.Where(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)
+                    .OrderBy(n => n.Stalled ? 0 : n.State is NodeState.Paused or NodeState.Pausing ? 1 : 2)
+                    .ToList();
+                var deskNotes = World.Notes(node.Id);
+                var noteCount = deskNotes is { Problem: null } ? deskNotes.Entries.Count : 0;
+                var commits = World.CommitHistory(node.Id) ?? [];
+                var tabs = new List<TabStrip.Tab> { new("status", builder => builder.AddContent(0, "Status")) };
+                if (plans.Count > 0)
+                {
+                    tabs.Add(CountedTab("plans", "Plans", plans.Count));
+                }
+
+                if (noteCount > 0)
+                {
+                    tabs.Add(CountedTab("notes", "Notes", noteCount));
+                }
+
+                if (commits.Count > 0)
+                {
+                    tabs.Add(CountedTab("commits", "Commits", commits.Count));
+                }
+
+                var chosen = _tabs.GetValueOrDefault(node.Id, "status");
+                if (!tabs.Any(t => t.Id == chosen))
+                {
+                    chosen = "status";
+                }
+
+                var finished = held.Count(n => n.Kind == NodeKind.Task && !n.Live);
+                var specialists = held.Count(n => n.Kind == NodeKind.Specialist);
+                var boards = held.Count(n => n.Kind == NodeKind.Board);
+                var desk = World.Desk(node.Id);
+                var counted = finished > 0 || specialists > 0 || boards > 0 || commits.Count > 0;
                 @if (node.Problem is { } wrong)
                 {
                     <div class="banner failed" role="alert">@wrong</div>
                 }
 
-                @if (World.Desk(node.Id) is { } desk)
+                @if (deskNotes?.Problem is { } notesProblem)
                 {
-                    <p class="doing">@desk.Doing</p>
+                    <div class="banner failed" role="alert">@notesProblem</div>
                 }
 
-                <dl class="facts desk-facts">
-                    <div><dt>Running</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman && !n.Stalled && n.State != NodeState.Paused)</dd></div>
-                    <div><dt>Finished</dt><dd>@held.Count(n => n.Kind == NodeKind.Task && !n.Live)</dd></div>
-                    @if (held.Any(n => n is { Kind: NodeKind.Plan, Live: true }))
-                    {
-                        <div><dt>Plans</dt><dd>@held.Count(n => n is { Kind: NodeKind.Plan, Live: true })</dd></div>
-                    }
-                    <div><dt>Boards</dt><dd>@held.Count(n => n.Kind == NodeKind.Board)</dd></div>
-                </dl>
                 @if (waiting.Count > 0)
                 {
                     <h3>Waiting on you <span class="count">@waiting.Count</span></h3>
@@ -299,7 +324,11 @@
                         @foreach (var one in waiting)
                         {
                             <li @key="one.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.PlanStep ? $"{one.Address} {StepTitles.Of(one.Text ?? "")}" : one.Label)</button>
+                                @if (one.Kind is NodeKind.Plan or NodeKind.PlanStep && one.Address is { } oneAddress)
+                                {
+                                    <AddressBadge Address="@oneAddress" Session="Session" Repository="@(one.Repository ?? "")" />
+                                }
+                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.Plan ? PlanTitle(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
                                 @* A plan's state is not said by its place here: it may be not approved, or running. *@
                                 @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
                                 {
@@ -311,14 +340,25 @@
                     </ul>
                 }
 
-                @if (plans.Count > 0)
+                <TabStrip Class="small" Label="Views of the Desk" Prefix="desk" Tabs="tabs" Selected="@chosen" SelectedChanged="id => _tabs[node.Id] = id" />
+
+                <div class="tab-panel" role="tabpanel" id="desk-panel" aria-labelledby="@($"desk-tab-{chosen}")" tabindex="0">
+                @switch (chosen)
                 {
-                    <h3>Active plans</h3>
+                    case "plans":
                     <ul class="desk-plans">
                         @foreach (var plan in plans)
                         {
+                            var title = PlanName(plan);
                             <li @key="plan.Id">
-                                <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@plan.Label</button>
+                                @if (plan.Address is { } planAddress)
+                                {
+                                    <AddressBadge Address="@planAddress" Session="Session" Repository="@(plan.Repository ?? "")" />
+                                }
+                                @if (title.Length > 0)
+                                {
+                                    <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@PlanTitle(plan)</button>
+                                }
                                 <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
                                 @if (plan.OwnerPausedBy is not null && plan.PausedBy is null)
                                 {
@@ -336,24 +376,46 @@
                             </li>
                         }
                     </ul>
-                }
+                        break;
+                    case "notes":
+                        <DeskNotesPanel Notes="deskNotes!" />
+                        break;
+                    case "commits":
+                        <CommitHistory Commits="commits" Session="Session" Repository="@node.Repository" />
+                        break;
+                    default:
+                        @if (desk is not null && counted)
+                        {
+                            <p class="doing">@desk.Doing</p>
+                        }
 
-                @if (World.Notes(node.Id) is { } deskNotes)
-                {
-                    var notesFold = $"notes {node.Id}";
-                    <DeskNotesPanel @key="notesFold" Notes="deskNotes" Open="_unfolded.Contains(notesFold)" OnToggle="() => Fold(notesFold)" />
-                }
+                        @TaskRows(rows)
 
-                @if (World.CommitHistory(node.Id) is { Count: > 0 } commits)
-                {
-                    var commitsFold = $"commits {node.Id}";
-                    <CommitHistory @key="commitsFold" Commits="commits" Session="Session" Repository="@node.Repository" Open="_unfolded.Contains(commitsFold)" OnToggle="() => Fold(commitsFold)" />
+                        <dl class="facts desk-facts">
+                            @if (!counted)
+                            {
+                                <div><dt>Doing</dt><dd class="doing">@(desk?.Doing ?? "Idle.")</dd></div>
+                            }
+                            @if (finished > 0)
+                            {
+                                <div><dt>Finished</dt><dd>@finished</dd></div>
+                            }
+                            @if (specialists > 0)
+                            {
+                                <div><dt>Specialists</dt><dd>@specialists</dd></div>
+                            }
+                            @if (boards > 0)
+                            {
+                                <div><dt>Boards</dt><dd>@boards</dd></div>
+                            }
+                            @if (commits.Count > 0)
+                            {
+                                <div><dt>Latest commit</dt><dd>@commits[0].Subject <time class="muted" datetime="@commits[0].Time.ToString("o")">@Format.Day(commits[0].Time)</time></dd></div>
+                            }
+                        </dl>
+                        break;
                 }
-
-                @if (commands is not null && folder is { Missing: false })
-                {
-                    <StartTask Commands="commands" Repositories="[folder]" />
-                }
+                </div>
 
                 break;
             case NodeKind.Specialist:
@@ -472,6 +534,12 @@
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
 
+    // A plan's label opens with its address, which its badge shows.
+    private static string PlanName(WorldNode plan) =>
+        plan.Address is { } prefix && plan.Label.StartsWith(prefix, StringComparison.Ordinal) ? plan.Label[prefix.Length..].Trim() : plan.Label;
+
+    private static string PlanTitle(WorldNode plan) => plan.Icon is { Length: > 0 } icon ? $"{icon} {PlanName(plan)}" : PlanName(plan);
+
     [Parameter]
     public bool Wide { get; set; }
 
@@ -495,29 +563,73 @@
     [Parameter]
     public EventCallback OnBack { get; set; }
 
-    private const string AboutDesk = "The repository's agent. It proposes tasks and starts none without approval.";
+    private const string AboutDesk = "Powers: reads the repository, proposes tasks, puts choices to you. Responsibility: repository-level orchestration, project management, holistic design.";
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
 
-    // Which of the Desks' folds are open, so that each Desk has its own and finds it as it left it.
-    private readonly HashSet<string> _unfolded = [];
+    // The tab each Desk has chosen, so that each finds it as it left it.
+    private readonly Dictionary<string, string> _tabs = [];
 
-    private void Fold(string fold)
+    private const int RowsInPlace = 5;
+
+    private static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
     {
-        if (!_unfolded.Remove(fold))
+        builder.AddContent(0, $"{label} ");
+        builder.OpenElement(1, "span");
+        builder.AddAttribute(2, "class", "count");
+        builder.AddContent(3, count);
+        builder.CloseElement();
+    });
+
+    /// <summary>The tasks under way, the first few in place and the rest behind a foldout that says how many and in what state.</summary>
+    private RenderFragment TaskRows(IReadOnlyList<WorldNode> rows) => __builder =>
+    {
+        @if (rows.Count > 0)
         {
-            _unfolded.Add(fold);
+            var rest = rows.Skip(RowsInPlace).ToList();
+            <ul class="desk-tasks">
+                @foreach (var one in rows.Take(RowsInPlace))
+                {
+                    @TaskRow(one)
+                }
+            </ul>
+            @if (rest.Count > 0)
+            {
+                var states = new[] { ("running", rest.Count(n => !n.Stalled && n.State is not (NodeState.Paused or NodeState.Pausing))),
+                    ("paused", rest.Count(n => !n.Stalled && n.State is NodeState.Paused or NodeState.Pausing)),
+                    ("stalled", rest.Count(n => n.Stalled)) };
+                <details class="more-tasks">
+                    <summary>and @rest.Count more: @string.Join(", ", states.Where(s => s.Item2 > 0).Select(s => $"{s.Item2} {s.Item1}"))</summary>
+                    <ul class="desk-tasks">
+                        @foreach (var one in rest)
+                        {
+                            @TaskRow(one)
+                        }
+                    </ul>
+                </details>
+            }
         }
-    }
+    };
+
+    private RenderFragment TaskRow(WorldNode one) => __builder =>
+    {
+        var step = one.Repository is { } repository && one.TaskId is { } id ? Tasks.Find(repository, id)?.CurrentStep : null;
+        <li @key="one.Id">
+            @if (one.Address is { } address)
+            {
+                <AddressBadge Address="@address" Session="Session" Repository="@(one.Repository ?? "")" />
+            }
+            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
+            @if (step is not null)
+            {
+                <code class="current-step">@step</code>
+            }
+            <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
+        </li>
+    };
 
     private PlanMoveState MovesOn(string planNode) =>
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
-
-    // Focus selects the whole address, so that one press or a Tab to it is enough to copy it.
-    private static RenderFragment AddressCode(string address) => __builder =>
-    {
-        <code class="address" tabindex="0" onfocus="getSelection().selectAllChildren(this)" onclick="getSelection().selectAllChildren(this)" @attributes='Tip.On("How to refer to this")'>@address</code>
-    };
 
     private static string Crumb(WorldNode node) => node.Label.Length > 0 ? node.Label : node.Id;
 

@@ -50,6 +50,9 @@ public sealed record TurnStarted : TaskEvent
 
     public string Model { get; init; } = "";
 
+    /// <summary>The effort salon asked the provider for; null where it asked for none, and in older logs.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>
     /// The checkout whose quoted passages this turn was told of: in a pending question, or, for a session it began,
     /// in what was said before or handed over. Null where it was told of none.
@@ -63,6 +66,42 @@ public sealed record TurnStarted : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<long>? Withheld { get; init; }
+
+    /// <summary>Why salon gave this turn on its own word, one of <see cref="ActCauses"/>. Null for a turn on the person's words, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Cause { get; init; }
+
+    /// <summary>The address of the task or plan this turn was about, where salon knew it. It sets no cause. Null for a turn on the person's words, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Subject { get; init; }
+}
+
+/// <summary>The words of <see cref="TurnStarted.Cause"/>.</summary>
+public static class ActCauses
+{
+    public const string Escalation = "escalation";
+    public const string Gate = "gate";
+    public const string Specialist = "specialist";
+
+    /// <summary>The turn that follows a turn which ended with no way for the person to act.</summary>
+    public const string Nudge = "nudge";
+}
+
+/// <summary>A turn that salon gave on its own word ended well and left the person no way to act: warned it once, in the turn <see cref="FollowUp"/>.</summary>
+public sealed record ActNudged : TaskEvent
+{
+    /// <summary>The turn warned.</summary>
+    public required int Turn { get; init; }
+
+    /// <summary>The number of the turn given to answer the warning.</summary>
+    public required int FollowUp { get; init; }
+}
+
+/// <summary>The agent said in the turn <see cref="Turn"/> that nothing is left for the person to do, and why in <see cref="Line"/>.</summary>
+public sealed record NoActionNeeded : TaskEvent
+{
+    public required int Turn { get; init; }
+    public string Line { get; init; } = "";
 }
 
 /// <summary>What an agent of a conversation reported with a message: how it went, and its findings.</summary>
@@ -269,6 +308,9 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     /// <summary>What the agent reported with this message. Null for a message sent with none, and in older logs.</summary>
     public MessageReport? Report { get; init; }
 
+    /// <summary>The turn that was open when this was said. Null where none was, and in logs where no turn was started before it.</summary>
+    public int? Turn { get; init; }
+
     /// <summary>The quoted passage the person asked about. Null for any other message.</summary>
     public QuoteReference? About { get; init; }
 
@@ -299,6 +341,33 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
     public IReadOnlyList<long>? Answers { get; init; }
 }
 
+/// <summary>Where an escalation was passed up: the number of the pass-up in the log, its time, and the turn it was made in (null where none was open).</summary>
+public sealed record PassedAtEntry(long Seq, DateTimeOffset At, int? Turn);
+
+/// <summary>What a turn that salon gave on its own word left for the person to do, and the one place that says which events are a way to act.</summary>
+public static class WaysToAct
+{
+    public static bool Offers(TaskEvent e) => e is TaskProposed or ForkPut or DraftMade or PassedUp { Suggestion: not null };
+}
+
+/// <summary>A turn ended well with no way to act, by its cause.</summary>
+public sealed record ActGapped(int Turn, string Cause);
+
+/// <summary>How the follow-up to a warned turn ended.</summary>
+public enum ActOutcomeKind
+{
+    Offered,
+    Confirmed,
+    Unanswered,
+}
+
+/// <summary>A warned turn and its follow-up. <see cref="Outcome"/> is null until the follow-up finishes; <see cref="Line"/> is the line of a confirmation.</summary>
+public sealed record ActOutcome(int Turn, int FollowUp, ActOutcomeKind? Outcome, string Line = "")
+{
+    /// <summary>The number in the log of the warned turn's last agent message; 0 where it said none.</summary>
+    public long Reply { get; init; }
+}
+
 /// <summary>The state of a conversation, rebuilt by folding its log in order. The log is salon's record; a provider's kept session is a copy of it.</summary>
 public sealed record ConversationState
 {
@@ -323,6 +392,20 @@ public sealed record ConversationState
 
     /// <summary>The turn that was started and has not finished: under way, or cut off.</summary>
     public int? OpenTurn { get; init; }
+
+    /// <summary>The turn that ended well with no way to act, until it is warned of. Null otherwise.</summary>
+    public ActGapped? ActGap { get; init; }
+
+    /// <summary>One entry for each warned turn, settled when its follow-up finishes.</summary>
+    public ImmutableList<ActOutcome> ActOutcomes { get; init; } = [];
+
+    private ImmutableHashSet<int> Nudged { get; init; } = [];
+
+    private string? OpenCause { get; init; }
+
+    private int OpenActs { get; init; }
+
+    private string? OpenNoAction { get; init; }
 
     /// <summary>When the turn in <see cref="OpenTurn"/> was started. Null when none is open.</summary>
     public DateTimeOffset? OpenSince { get; init; }
@@ -443,6 +526,25 @@ public sealed record ConversationState
     /// <summary>The escalations the agent has passed up, by the key it was told of each under, with its line.</summary>
     public ImmutableDictionary<string, string> Passed { get; init; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Where each of <see cref="Passed"/> was passed up, by the same key: its number in the log, its time and its turn.</summary>
+    public ImmutableDictionary<string, PassedAtEntry> PassedAt { get; init; } = ImmutableDictionary<string, PassedAtEntry>.Empty;
+
+    private ImmutableDictionary<long, int> TurnsOf { get; init; } = ImmutableDictionary<long, int>.Empty;
+
+    /// <summary>
+    /// The turn that was open when the event of that number in the log was appended, for a message, proposal, fork,
+    /// draft or pass-up. Null where no turn was open, or the event is none of these.
+    /// </summary>
+    public int? TurnOf(long seq) => TurnsOf.TryGetValue(seq, out var turn) ? turn : null;
+
+    private ImmutableDictionary<int, (string? Cause, string? Subject)> Started { get; init; } = ImmutableDictionary<int, (string? Cause, string? Subject)>.Empty;
+
+    /// <summary>The <see cref="TurnStarted.Cause"/> and <see cref="TurnStarted.Subject"/> the turn began with. Both null for a turn not started in the log.</summary>
+    public (string? Cause, string? Subject) StartOf(int turn) => Started.GetValueOrDefault(turn);
+
+    /// <summary>The line to which the acts of a turn belong: the last thing the agent said in it. Null where it said none.</summary>
+    public Line? RowOf(int turn) => Lines.FindLast(l => l.From == Agent && l.Turn == turn);
+
     /// <summary>The title and suggested act the agent gave with each of <see cref="Passed"/>, by the same key.</summary>
     public ImmutableDictionary<string, PassedNote> PassedWith { get; init; } = ImmutableDictionary<string, PassedNote>.Empty;
 
@@ -546,6 +648,10 @@ public sealed record ConversationState
                 OpenSince = x.At,
                 OpenUpTo = x.UpTo,
                 OpenWithheld = x.Withheld,
+                OpenCause = x.Cause,
+                Started = Started.SetItem(x.Turn, (x.Cause, x.Subject)),
+                OpenActs = 0,
+                OpenNoAction = null,
                 OpenedSession = x.Fresh,
                 StandingMark = x.Standing,
                 Shortened = false,
@@ -636,7 +742,7 @@ public sealed record ConversationState
                     : Acts,
             },
             OwnerActsReset x => this with { Acts = Acts.Remove(x.Task) },
-            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line), PassedWith = PassedWith.SetItem(x.Key, new PassedNote(x.Title, x.Suggestion)) },
+            PassedUp x => this with { Passed = Passed.SetItem(x.Key, x.Line), PassedAt = PassedAt.SetItem(x.Key, new PassedAtEntry(x.Seq, x.At, OpenTurn)), PassedWith = PassedWith.SetItem(x.Key, new PassedNote(x.Title, x.Suggestion)) },
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
@@ -652,6 +758,8 @@ public sealed record ConversationState
             ForkPut x => this with { Forks = Forks.Add(new Fork(x, null) { Checkout = SessionCheckout }) },
             DraftMade x => this with { Drafts = Drafted(x) },
             DraftClaimed x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Sendable) is >= 0 and var at =>
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Claim = x }) },
+            DraftClaimed x when Drafts.FindIndex(d => d.Made.Id == x.Id && !d.Ended && d.Claim is { } c && (c.Process == x.Process && c.ProcessStarted == x.ProcessStarted || x.Process == 0 && x.ChildProcess is not null && c.ChildProcess == x.ChildProcess && c.ChildStarted == x.ChildStarted)) is >= 0 and var at =>
                 this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Claim = x }) },
             DraftReleased x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Claim is not null) is >= 0 and var at =>
                 this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Claim = null }) },
@@ -687,6 +795,58 @@ public sealed record ConversationState
             SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0 },
             _ => this,
         };
+
+        if (OpenTurn is not null && WaysToAct.Offers(e))
+        {
+            next = next with { OpenActs = OpenActs + 1 };
+        }
+
+        if (OpenTurn is { } turn && e is Said or TaskProposed or ForkPut or DraftMade or PassedUp)
+        {
+            next = next with { TurnsOf = next.TurnsOf.SetItem(e.Seq, turn) };
+            if (e is Said && next.Lines.Count > 0 && next.Lines[^1].Seq == e.Seq)
+            {
+                next = next with { Lines = next.Lines.SetItem(next.Lines.Count - 1, next.Lines[^1] with { Turn = turn }) };
+            }
+        }
+
+        if (e is NoActionNeeded confirmed && confirmed.Turn == OpenTurn)
+        {
+            next = next with { OpenNoAction = confirmed.Line };
+        }
+
+        if (e is ActNudged nudged)
+        {
+            next = next with
+            {
+                ActGap = null,
+                Nudged = Nudged.Add(nudged.Turn),
+                ActOutcomes = ActOutcomes.Add(new ActOutcome(nudged.Turn, nudged.FollowUp, null)
+                {
+                    Reply = Lines.FindLast(l => l.From == Agent && l.Seq > OpenFrom)?.Seq ?? 0,
+                }),
+            };
+        }
+
+        if (e is TurnFinished closed && closed.Turn == OpenTurn)
+        {
+            var well = closed is { Succeeded: true, Aborted: false, AtLimit: false };
+            var at = ActOutcomes.FindIndex(o => o.FollowUp == closed.Turn && o.Outcome is null);
+            if (at >= 0)
+            {
+                var settled = !well ? ActOutcomes[at] with { Outcome = ActOutcomeKind.Unanswered }
+                    : OpenActs > 0 ? ActOutcomes[at] with { Outcome = ActOutcomeKind.Offered }
+                    : OpenNoAction is not null ? ActOutcomes[at] with { Outcome = ActOutcomeKind.Confirmed, Line = OpenNoAction }
+                    : ActOutcomes[at] with { Outcome = ActOutcomeKind.Unanswered };
+                next = next with { ActOutcomes = next.ActOutcomes.SetItem(at, settled) };
+            }
+
+            if (well && OpenActs == 0 && OpenNoAction is null && !Nudged.Contains(closed.Turn)
+                && OpenCause is ActCauses.Escalation or ActCauses.Gate or ActCauses.Specialist)
+            {
+                next = next with { ActGap = new ActGapped(closed.Turn, OpenCause) };
+            }
+        }
 
         if (e is TurnFinished { Succeeded: true, Aborted: false, AtLimit: false } ended && ended.Turn == OpenTurn)
         {

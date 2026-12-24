@@ -5,7 +5,7 @@
     Drawn?.Invoke(Node.Id);
     var (sign, signPath) = Node.Stalled ? ("awaiting", PlaneIcons.Stalled) : Node.Checking ? ("running", PlaneIcons.Checking) : PlaneIcons.Sign(Node.State);
     var r = Place.R;
-    var glyph = PlaneIcons.Kind(Node);
+    var glyph = Node is { Kind: NodeKind.Plan, Icon.Length: > 0 } ? "" : PlaneIcons.Kind(Node);
     var held = Held.Length == 0 ? [] : Held.Split(' ');
     var raised = Step ? PlaneIcons.N(-PlaneShape.GlyphRaise(r)) : null;
     var lift = Step ? $"translate(0, {raised}) " : "";

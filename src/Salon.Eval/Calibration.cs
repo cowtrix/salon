@@ -23,6 +23,9 @@ public sealed record Miss(MissKind What, FaultKind Fault, EvalResult Result);
 /// <param name="Kinds">One count for each kind the results hold, in the order of <see cref="FaultKind"/>.</param>
 public sealed record Calibration(string Model, string Provider, IReadOnlyList<KindCount> Kinds, IReadOnlyList<Miss> Misses)
 {
+    /// <summary>The effort the reviewer ran at, as <see cref="EvalSource.Effort"/>.</summary>
+    public string? Effort { get; init; }
+
     /// <summary>
     /// Counts what stands of the saved results. A result of a case that is not among <paramref name="cases"/> as it
     /// was run is not counted, since what is right of it is not known.
@@ -32,15 +35,16 @@ public sealed record Calibration(string Model, string Provider, IReadOnlyList<Ki
         var known = cases.ToDictionary(c => c.Name);
         return [.. Results.Standing(saved)
             .Where(r => known.TryGetValue(r.Case, out var one) && one.Mark == r.Source.CaseMark)
-            .GroupBy(r => (r.Source.Model, r.Source.Provider))
+            .GroupBy(r => (r.Source.Model, r.Source.Provider, r.Source.Effort))
             .OrderBy(g => g.Key.Model, StringComparer.Ordinal)
-            .Select(g => Of(g.Key.Model, g.Key.Provider, known, [.. g]))];
+            .ThenBy(g => g.Key.Effort, StringComparer.Ordinal)
+            .Select(g => Of(g.Key.Model, g.Key.Provider, g.Key.Effort, known, [.. g]))];
     }
 
     /// <summary>The kind as a case file writes it.</summary>
     public static string NameOf(FaultKind kind) => JsonSerializer.Serialize(kind, EvalJson.Line).Trim('"');
 
-    private static Calibration Of(string model, string provider, Dictionary<string, ReviewCase> cases, IReadOnlyList<EvalResult> results)
+    private static Calibration Of(string model, string provider, string? effort, Dictionary<string, ReviewCase> cases, IReadOnlyList<EvalResult> results)
     {
         var misses = results.Select(r => (Case: cases[r.Case], Result: r))
             .Select(one => MissOf(one.Case, one.Result) is { } what ? new Miss(what, one.Case.Fault, one.Result) : null)
@@ -55,7 +59,7 @@ public sealed record Calibration(string Model, string Provider, IReadOnlyList<Ki
                 misses.Count(m => m.Fault == g.Key && m.What == MissKind.FileNotNamed),
                 g.Count(r => r.Outcome == EvalOutcome.Blocked)))
             .ToList();
-        return new Calibration(model, provider, kinds, misses);
+        return new Calibration(model, provider, kinds, misses) { Effort = effort };
     }
 
     // A case is scored by its verdict, so a result over budget gave the right one.

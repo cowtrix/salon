@@ -152,6 +152,23 @@ public sealed class CatalogueSimulatedTests : IDisposable
     }
 
     [Fact]
+    public void Many_commits_on_the_repositorys_branch_leave_no_more_answers_kept_than_a_plan_under_way_asks_for()
+    {
+        _world.Open().CreateBranch("sal/pl-1", _world.CommitInCopy("plan", "src/plan.txt", "x"));
+        var branches = TestEngine.Branches(_world.Open(), _world.Source);
+        var by = new Salon.SourceControl.Signature("Person", "person@example.invalid");
+
+        for (var i = 0; i < 5; i++)
+        {
+            Put("README.md", $"change {i}");
+            _world.Source.CommitMainCheckout(_world.Root, $"by hand {i}", by);
+            branches.HoldsAllOf(_world.Open().ResolveBranch("sal/pl-1"), _world.Open().Head());
+        }
+
+        Assert.Equal(1, branches.Kept);
+    }
+
+    [Fact]
     public void The_highest_number_in_use_is_respected()
     {
         Assert.Equal(11, Fresh().Mint(Addresses.Task, inUse: 10).Number);

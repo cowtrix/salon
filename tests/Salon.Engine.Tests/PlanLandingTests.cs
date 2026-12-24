@@ -23,11 +23,11 @@ public class PlanLandingTests
         Landing = ["build", "process"],
     };
 
-    private static SimulatedTestRepo Approved(SalonConfig? config = null)
+    private static SimulatedTestRepo Approved(SalonConfig? config = null, string text = Text)
     {
         var repo = new SimulatedTestRepo(config);
         repo.ConfigureUserName("test");
-        repo.Write(Document, Text);
+        repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         return repo;
@@ -77,6 +77,28 @@ public class PlanLandingTests
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Single(Log(repo).Read().OfType<LandingChecked>());
         Assert.Equal(2, asked.CommandLines.Count);
+    }
+
+    [Fact]
+    public async Task A_plan_whose_last_gate_has_landed_is_not_compared_with_the_repositorys_branch_as_it_moves()
+    {
+        using var repo = Approved(text: "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        var (shower, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(shower));
+        Assert.Null(await shower.CheckAsync(One));
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        Assert.Single(Log(repo).State().Landed);
+
+        // A scheduler that has asked for nothing so far, as a server just started.
+        var (scheduler, _) = Scheduler(repo);
+        for (var i = 0; i < 3; i++)
+        {
+            MoveMain(repo, "notes.txt", $"moved {i}\n");
+            Assert.Empty(Next(scheduler));
+        }
+
+        Assert.Equal(0, scheduler.Kept);
     }
 
     [Fact]
@@ -785,6 +807,36 @@ public class PlanLandingTests
         Assert.Equal(2, Log(repo).Read().OfType<BranchTookIn>().Count());
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Equal(["TST-PL-1a", "TST-PL-1b", "TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
+    public void A_plan_with_a_step_after_a_drafted_plan_is_approved_and_that_step_is_not_started()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Catalogue.RelativePath, "{\"prefix\":\"TST\",\"next\":{\"PL\":3}}\n");
+        repo.Write(Document, "# A plan\n\n- [ ] [[a]] {after TST-PL-2a} Build on the draft.\n- [ ] [[b]] {after TST-PL-2} After all of it.\n- [ ] [[c]] Free.\n- [ ] [[d]] {gate} Land.\n");
+        repo.CommitPath(Document, "A plan");
+
+        Assert.Equal([new Address("TST", "PL", 2)], DraftedPlans.Read(repo.Root, () => null));
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var (scheduler, _) = Scheduler(repo);
+
+        Assert.True(Log(repo).State().Approved);
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
+    public void A_minted_plan_address_is_still_a_draft_after_the_catalogue_file_is_put_back_to_a_lower_number()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var catalogue = new Catalogue(repo.Root, "TST", repo.Source);
+        Address[] minted = [catalogue.Mint(Addresses.Plan), catalogue.Mint(Addresses.Plan), catalogue.Mint(Addresses.Plan)];
+
+        repo.Write(Catalogue.RelativePath, "{\"prefix\":\"TST\",\"next\":{\"PL\":2}}\n");
+
+        Assert.Equal(minted, DraftedPlans.Read(PlanLandings.Open(repo.Root, repo.Source)).OrderBy(a => a.Number));
     }
 
     [Fact]

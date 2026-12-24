@@ -143,6 +143,177 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         await AwayAsync(tab, false);
     });
 
+    // A list 300px high of two rows: a message of 100px and one of 600px, each beside actions 1000px high. The style the page gives a message is repeated.
+    private const string MessagePage = """
+        <!doctype html><html><body>
+          <section class="conversation" id="section">
+            <style>body { margin: 0 } .message-cell { position: sticky; top: 2rem; align-self: start } .row { display: grid; grid-template-columns: 1fr 1fr; align-items: start }</style>
+            <div class="said-scroll" id="list" style="height: 300px; overflow-y: auto">
+              <div class="row"><div class="message-cell" id="short" style="height: 100px"></div><ol style="height: 1000px; margin: 0"></ol></div>
+              <div class="row"><div class="message-cell" id="tall" style="height: 600px"></div><ol style="height: 1000px; margin: 0"></ol></div>
+            </div>
+          </section>
+          <script type="module">
+            import * as chat from '/chat.js';
+            chat.start(section);
+            window.started = true;
+          </script>
+        </body></html>
+        """;
+
+    [Fact]
+    public Task A_message_taller_than_the_list_is_read_to_its_end_by_scrolling_the_list_and_a_short_one_keeps_its_place() => scripts.RunAsync(MessagePage, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the conversation started");
+        await tab.WaitUntilAsync("tall.style.top !== ''", "the messages placed");
+
+        // The short message waits 32px from the top of the list while its actions go on.
+        await tab.EvaluateAsync("list.scrollTop = 400");
+        await SettleAsync(tab);
+        Assert.Equal("32", await ValueAsync(tab, "Math.round(short.getBoundingClientRect().top - list.getBoundingClientRect().top)"));
+
+        // The tall message's end is at the foot of the list, as its actions go on past it.
+        await tab.EvaluateAsync("list.scrollTop = 1300");
+        await SettleAsync(tab);
+        Assert.Equal("300", await ValueAsync(tab, "Math.round(tall.getBoundingClientRect().bottom - list.getBoundingClientRect().top)"));
+        Assert.Equal("false", await ValueAsync(tab, "tall.scrollHeight > tall.clientHeight"));
+    });
+
+    // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
+    // Twenty rows of 60px in a list 100px high, each with an open action 40px high: those of rows 0, 1 and 15 are open. The view is a stub that records what it is told.
+    private const string LanePage = """
+        <!doctype html><html><body>
+          <section class="conversation" id="section">
+            <style>body, ol { margin: 0; padding: 0 } li { list-style: none }</style>
+            <div class="said-scroll" id="list" style="height: 100px; overflow-y: auto; overflow-anchor: none"></div>
+            <button type="button" data-hidden="above" id="up">above</button>
+            <button type="button" data-hidden="below" id="down">below</button>
+          </section>
+          <script type="module">
+            import * as chat from '/chat.js';
+            window.calls = [];
+            window.view = { invokeMethodAsync: (name, ...args) => { calls.push([name, ...args]); return Promise.resolve(); } };
+            window.addRow = (id, open) => {
+              const row = document.createElement('div');
+              row.className = 'row';
+              row.style.height = '60px';
+              row.innerHTML = open ? `<ol class="actions-lane"><li data-item="${id}" tabindex="-1" style="height: 40px">${id}</li></ol>` : 'message';
+              list.append(row);
+            };
+            for (let i = 0; i < 20; i++) {
+              addRow('row' + i, [0, 1, 15].includes(i));
+            }
+            chat.start(section, view);
+            Object.assign(window, { chat });
+            window.started = true;
+          </script>
+        </body></html>
+        """;
+
+    private Task RunLaneAsync(Func<BrowserTab, Task> test) => scripts.RunAsync(LanePage, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the conversation started");
+        await test(tab);
+    });
+
+    private static Task HiddenAsync(BrowserTab tab, int above, int below) =>
+        tab.WaitUntilAsync($"JSON.stringify(calls.filter(c => c[0] === 'SetHidden').at(-1)) === '[\"SetHidden\",{above},{below}]'", $"{above} above and {below} below");
+
+    [Fact]
+    public Task An_action_far_down_the_list_is_counted_below_and_those_in_sight_are_not_counted() => RunLaneAsync(async tab =>
+    {
+        await HiddenAsync(tab, 0, 1);
+    });
+
+    [Fact]
+    public Task The_counts_follow_the_list_as_it_is_scrolled() => RunLaneAsync(async tab =>
+    {
+        await HiddenAsync(tab, 0, 1);
+
+        await tab.EvaluateAsync("list.scrollTop = 900");
+        await HiddenAsync(tab, 2, 0);
+
+        await tab.EvaluateAsync("list.scrollTop = 0");
+        await HiddenAsync(tab, 0, 1);
+    });
+
+    [Fact]
+    public Task The_counts_are_true_after_a_jump_the_length_of_the_list_that_shows_no_action_between() => RunLaneAsync(async tab =>
+    {
+        await HiddenAsync(tab, 0, 1);
+
+        await tab.EvaluateAsync("list.scrollTop = list.scrollHeight");
+        await HiddenAsync(tab, 3, 0);
+
+        await tab.EvaluateAsync("list.scrollTop = 0");
+        await HiddenAsync(tab, 0, 1);
+    });
+
+    [Fact]
+    public Task Pressing_the_marker_below_brings_the_nearest_hidden_action_into_view_and_focuses_it() => RunLaneAsync(async tab =>
+    {
+        await HiddenAsync(tab, 0, 1);
+
+        await tab.ClickAsync(PageTarget.Selected("#down"));
+
+        await tab.WaitUntilAsync("document.activeElement.getAttribute('data-item') === 'row15'", "the action focused");
+        await tab.WaitUntilAsync("list.scrollTop > 0 && document.activeElement.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom", "the action in view");
+        Assert.Equal("""["Open","row15"]""", await ValueAsync(tab, "JSON.stringify(calls.filter(c => c[0] === 'Open').at(-1))"));
+    });
+
+    [Fact]
+    public Task Pressing_the_marker_above_goes_to_the_nearest_hidden_action_above() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("list.scrollTop = 900");
+        await HiddenAsync(tab, 2, 0);
+
+        await tab.ClickAsync(PageTarget.Selected("#up"));
+
+        await tab.WaitUntilAsync("document.activeElement.getAttribute('data-item') === 'row1'", "the nearer action above focused");
+    });
+
+    [Fact]
+    public Task A_row_added_with_an_open_action_changes_the_counts_and_one_removed_changes_them_back() => RunLaneAsync(async tab =>
+    {
+        await HiddenAsync(tab, 0, 1);
+
+        await tab.EvaluateAsync("addRow('late', true)");
+        await HiddenAsync(tab, 0, 2);
+
+        await tab.EvaluateAsync("list.querySelector('[data-item=late]').closest('.row').remove()");
+        await HiddenAsync(tab, 0, 1);
+    });
+
+    private static Task<string> TopOfAsync(BrowserTab tab, string row) =>
+        ValueAsync(tab, $"String(Math.round(document.getElementById('{row}').getBoundingClientRect().top - list.getBoundingClientRect().top))");
+
+    [Fact]
+    public Task A_row_added_above_while_the_list_is_scrolled_away_leaves_the_row_being_read_where_it_was() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("document.querySelectorAll('.row').forEach((r, i) => r.id = 'r' + i)");
+        await tab.EvaluateAsync("list.scrollTop = 330");
+        await AwayAsync(tab, true);
+        await SettleAsync(tab);
+        var before = await TopOfAsync(tab, "r6");
+
+        await tab.EvaluateAsync("(() => { const row = document.createElement('div'); row.className = 'row'; row.style.height = '90px'; row.textContent = 'arrived'; list.prepend(row); })()");
+        await SettleAsync(tab);
+
+        Assert.Equal(before, await TopOfAsync(tab, "r6"));
+        Assert.Equal("420", await ValueAsync(tab, "list.scrollTop"));
+    });
+
+    [Fact]
+    public Task A_row_added_at_the_top_while_the_list_is_at_the_top_leaves_it_there() => RunLaneAsync(async tab =>
+    {
+        await SettleAsync(tab);
+
+        await tab.EvaluateAsync("(() => { const row = document.createElement('div'); row.className = 'row'; row.style.height = '90px'; row.textContent = 'arrived'; list.prepend(row); })()");
+        await SettleAsync(tab);
+
+        Assert.Equal("0", await ValueAsync(tab, "list.scrollTop"));
+    });
+
     [Fact]
     public Task Starting_twice_does_what_starting_once_does() => RunAsync(async tab =>
     {

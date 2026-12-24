@@ -378,9 +378,19 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = conversation with { Drafts = [.. drafts] };
             }
 
+            if (conversation is not null && _rowed.Contains(id))
+            {
+                conversation = conversation with { Rowed = true };
+            }
+
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
         }
     }
+
+    private readonly HashSet<string> _rowed = new(StringComparer.Ordinal);
+
+    /// <summary>Marks the conversation as one whose items and drafts all carry a row or a belonging, for a scene that keeps to that.</summary>
+    internal void Rowed(string conversationId) => _rowed.Add(conversationId);
 
     private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
@@ -1212,8 +1222,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>Takes a task out of the world, so that a scene that plays without end does not grow without end.</summary>
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
-    /// <summary>Something said in the conversation or on the board with the id given.</summary>
-    internal void Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null)
+    /// <summary>Something said in the conversation or on the board with the id given. Returns the item's id.</summary>
+    internal string Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null, MessageActOutcome? outcome = null, string? prompt = null)
     {
         var number = Items(id).Count + 1;
         var links = evidence?.Select((read, link) =>
@@ -1221,30 +1231,32 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             _evidenceRead[(id, number, link)] = read;
             return new MessageEvidence(number, link, read.Evidence!.Task, read.Evidence.Step, read.Evidence.Attempt, read.Start!.Seq);
         }).ToList();
-        Append(id, $"m{number}", new WorldMessage(from, text, Now, mine, report) { Sources = sources, Evidence = links }, null);
+        Append(id, $"m{number}", new WorldMessage(from, text, Now, mine, report) { Sources = sources, Evidence = links, ActOutcome = outcome, Prompt = prompt }, null, null, null);
 
         // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
         if (!mine)
         {
             _turns[id] = (8_000 + (400 * Items(id).Count), null);
         }
+
+        return $"m{number}";
     }
 
     /// <summary>A thread an agent opens in the conversation with the id given. Returns the item's id.</summary>
-    internal string Ask(string conversationId, string from, string question, string background, string blocks) =>
-        Raise(conversationId, new AskWidget(from, Now, question, background, blocks, AskState.Open, []));
+    internal string Ask(string conversationId, string from, string question, string background, string blocks, string? row = null, string? belongs = null) =>
+        Raise(conversationId, new AskWidget(from, Now, question, background, blocks, AskState.Open, []), row, belongs);
 
     /// <summary>Choices an agent offers in the conversation with the id given. Returns the item's id.</summary>
-    internal string Offer(string conversationId, string from, string fork, IReadOnlyList<ChoiceOption> options, string? elevated, string why, string stake, bool proceedsMeanwhile) =>
-        Raise(conversationId, new ChooseWidget(from, Now, fork, options, elevated, why, stake, proceedsMeanwhile, ChooseState.Open, null, null));
+    internal string Offer(string conversationId, string from, string fork, IReadOnlyList<ChoiceOption> options, string? elevated, string why, string stake, bool proceedsMeanwhile, string? row = null, string? belongs = null) =>
+        Raise(conversationId, new ChooseWidget(from, Now, fork, options, elevated, why, stake, proceedsMeanwhile, ChooseState.Open, null, null), row, belongs);
 
     /// <summary>A call to a tool the page does not know. Returns the item's id.</summary>
-    internal string Raise(string conversationId, string from, string tool, IReadOnlyList<KeyValuePair<string, string>> arguments) =>
-        Raise(conversationId, new OtherWidget(tool, from, Now, arguments));
+    internal string Raise(string conversationId, string from, string tool, IReadOnlyList<KeyValuePair<string, string>> arguments, string? row = null, string? belongs = null) =>
+        Raise(conversationId, new OtherWidget(tool, from, Now, arguments), row, belongs);
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
-    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null) =>
-        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address, Waits: waits, HeldWhy: heldWhy));
+    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null) =>
+        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
 
     /// <summary>The sources an agent cites for the question or choices <paramref name="itemId"/>.</summary>
     internal void Sources(string conversationId, string itemId, params string[] sources) =>
@@ -1282,15 +1294,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return items;
     }
 
-    private string Raise(string conversationId, Widget widget)
+    private string Raise(string conversationId, Widget widget, string? row, string? belongs)
     {
         var id = $"w{Items(conversationId).Count + 1}";
-        Append(conversationId, id, null, widget);
+        Append(conversationId, id, null, widget, row, belongs);
         return id;
     }
 
-    private void Append(string conversationId, string id, WorldMessage? message, Widget? widget) =>
-        Items(conversationId).Add(new ConversationItem(id, message, widget));
+    private void Append(string conversationId, string id, WorldMessage? message, Widget? widget, string? row, string? belongs) =>
+        Items(conversationId).Add(new ConversationItem(id, message, widget) { Row = row, Belongs = belongs });
 
     private void Change(string conversationId, string itemId, Func<Widget, Widget> change)
     {

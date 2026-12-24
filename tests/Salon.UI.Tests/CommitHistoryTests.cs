@@ -12,7 +12,7 @@ public class CommitHistoryTests : PlaneContext
         Open("plans");
         var cut = RenderList();
         cut.InvokeAsync(() => Session.Select("demo/@desk")).GetAwaiter().GetResult();
-        cut.WaitForElement("aside.column .commit-history button.fold-head").Click();
+        cut.WaitForElement("aside.column #desk-tab-commits").Click();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("aside.column .commit-history li")));
         return cut;
     }
