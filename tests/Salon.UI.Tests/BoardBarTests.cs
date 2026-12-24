@@ -27,6 +27,19 @@ public class BoardBarTests : PlaneContext
     }
 
     [Fact]
+    public void A_post_shows_the_day_and_time_it_was_posted_and_the_day_and_time_it_expires()
+    {
+        Open("concept");
+        Session.Select(Board);
+
+        var cut = Render<CommandBar>();
+
+        var text = cut.FindAll("li").Single(li => li.TextContent.Contains("a retried charge keeps its first id")).TextContent;
+        Assert.Matches(@"From\s*the step implement of DEM-TK-1\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}", text);
+        Assert.Matches(@"Until \d{4}-\d{2}-\d{2} \d{2}:\d{2}", text);
+    }
+
+    [Fact]
     public void To_and_Subject_are_left_out_of_a_post_that_has_none()
     {
         Open("concept");

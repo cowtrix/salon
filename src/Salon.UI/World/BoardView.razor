@@ -82,7 +82,7 @@
     private RenderFragment Drawn(BoardEntry post) => @<text>
         <dl class="board-head">
             <dt>From</dt>
-            <dd>@(Mine(post) ? "You" : post.Author) <time class="muted">@Format.Time(post.At)</time></dd>
+            <dd>@(Mine(post) ? "You" : post.Author) <time class="muted">@Format.Day(post.At)</time></dd>
             @if (post.Tags.Count > 0)
             {
                 <dt>To</dt>
@@ -114,7 +114,7 @@
         }
 
         <div class="board-facts muted">
-            <span>@(post.Standing == BoardStanding.Active ? "Until" : "Expiry") @Format.Time(post.Expires)</span>
+            <span>@(post.Standing == BoardStanding.Active ? "Until" : "Expiry") @Format.Day(post.Expires)</span>
             @if (Commands is not null && post.WithdrawnBy is null)
             {
                 <button type="button" class="as-link" disabled="@(_withdrawing == post.Id)" @onclick="() => WithdrawAsync(post.Id)">Withdraw</button>
