@@ -61,11 +61,19 @@ internal sealed class BrowserProcess : IAsyncDisposable
 
     internal Process Process { get; }
 
+    /// <summary>Whether the browser was born in the job it was to be measured in.</summary>
+    internal bool Measured { get; private init; }
+
     /// <summary>Starts the browser. What it prints is not read for anything.</summary>
     /// <param name="inJob">False starts it as where the system refuses the job.</param>
-    internal static BrowserProcess Start(string executable, IReadOnlyList<string> arguments, bool inJob = true)
+    /// <param name="within">
+    /// A job that the browser's own is to be nested in, so that what the browser takes is counted there; 0 for none.
+    /// Where the system refuses that, the browser is started in its own job alone.
+    /// </param>
+    internal static BrowserProcess Start(string executable, IReadOnlyList<string> arguments, bool inJob = true, nint within = 0)
     {
-        if (inJob && OperatingSystem.IsWindows() && StartInJob(executable, arguments) is { } tied)
+        if (inJob && OperatingSystem.IsWindows()
+            && ((within != 0 ? StartInJob(executable, arguments, within) : null) ?? StartInJob(executable, arguments, 0)) is { } tied)
         {
             return tied;
         }
@@ -345,7 +353,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
     }
 
     /// <summary>Null where the system would not make the job, or would not start the program in it.</summary>
-    private static BrowserProcess? StartInJob(string executable, IReadOnlyList<string> arguments)
+    private static BrowserProcess? StartInJob(string executable, IReadOnlyList<string> arguments, nint within)
     {
         var job = CreateJobObjectW(0, null);
         if (job == 0)
@@ -357,12 +365,14 @@ internal sealed class BrowserProcess : IAsyncDisposable
         nint size = 0;
         InitializeProcThreadAttributeList(0, 1, 0, ref size);
         var attributes = Marshal.AllocHGlobal(size);
-        var jobs = Marshal.AllocHGlobal(IntPtr.Size);
+        // The process joins the jobs in the order listed, so the one that is to hold the other's comes first.
+        nint[] listed = within == 0 ? [job] : [within, job];
+        var jobs = Marshal.AllocHGlobal(listed.Length * IntPtr.Size);
         var initialized = false;
         ProcessInformation made = default;
         try
         {
-            Marshal.WriteIntPtr(jobs, job);
+            Marshal.Copy(listed, 0, jobs, listed.Length);
             initialized = InitializeProcThreadAttributeList(attributes, 1, 0, ref size);
             // The handles are given as none: the browser is handed nothing of this process's.
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Flags = UseStandardHandles, Attributes = attributes };
@@ -370,7 +380,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
             // Named in the attributes, the job holds the process from its first instant, so nothing it starts is outside.
             if (!initialized
                 || !SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimits>())
-                || !UpdateProcThreadAttribute(attributes, 0, JobList, jobs, IntPtr.Size, 0, 0)
+                || !UpdateProcThreadAttribute(attributes, 0, JobList, jobs, listed.Length * IntPtr.Size, 0, 0)
                 || !CreateProcessW(null, line, 0, 0, false, ExtendedStartupInfoPresent | CreateNoWindow, 0, null, ref startup, out made))
             {
                 CloseHandle(job);
@@ -382,7 +392,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
                 // While the handle from its start is open, the id is no other process's.
                 var process = Process.GetProcessById(made.ProcessId);
                 _ = process.SafeHandle;
-                return new BrowserProcess(process, job, null);
+                return new BrowserProcess(process, job, null) { Measured = within != 0 };
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
             {

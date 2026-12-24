@@ -11,7 +11,8 @@ namespace Salon.Engine;
 /// <param name="Folder">Where the pictures go, and the folders the call needs while it runs.</param>
 /// <param name="Call">A number that tells this call's files from another's in the same folder.</param>
 /// <param name="Started">Called with the process that serves the page, for the resource queue's attach.</param>
-internal sealed record LookJob(LookRequest Request, string WorkingDirectory, string Folder, long Call, TimeSpan Timeout, Action<Process>? Started = null);
+/// <param name="JobName">A name for the job the look is measured by, so that the queue can read what it holds.</param>
+internal sealed record LookJob(LookRequest Request, string WorkingDirectory, string Folder, long Call, TimeSpan Timeout, Action<Process>? Started = null, string? JobName = null);
 
 /// <summary>One page looked at: the files of its pictures, in the order taken, or why there is none.</summary>
 /// <param name="Title">The page's title when the last picture was taken.</param>
@@ -28,7 +29,14 @@ internal sealed record LookedPage(string Path, IReadOnlyList<string> Files, stri
 /// <param name="Failure">Why no page was looked at; null when each page has its own outcome.</param>
 /// <param name="Served">What the command that serves the page printed.</param>
 /// <param name="ServingEnded">Whether the command that serves the page ended before the page answered.</param>
-internal sealed record LookResult(IReadOnlyList<LookedPage> Pages, string? Failure, string Served, TimeSpan Duration, ToolProcessEnd End, bool ServingEnded = false);
+internal sealed record LookResult(IReadOnlyList<LookedPage> Pages, string? Failure, string Served, TimeSpan Duration, ToolProcessEnd End, bool ServingEnded = false)
+{
+    /// <summary>
+    /// What the server, the browser and everything they started took together; null where not all of that was
+    /// measured, and where the look did not reach its end.
+    /// </summary>
+    public CommandUsage? Usage { get; init; }
+}
 
 /// <summary>Carries out a call to <c>look</c>.</summary>
 internal interface IPageLooker
@@ -68,6 +76,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         var profile = Path.Combine(job.Folder, $"look-{job.Call}-browser");
         var served = new CutText(ToolProcess.OutputHead, ToolProcess.OutputLimit - ToolProcess.OutputHead);
         Process? server = null;
+        CommandMeasure? measure = null;
         HeadlessBrowser? browser = null;
         var reading = Task.CompletedTask;
         try
@@ -93,6 +102,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             }
 
             server = Process.Start(info) ?? throw new InvalidOperationException($"Could not start '{info.FileName}'.");
+            measure = CommandMeasure.Of(server, job.JobName);
             try
             {
                 job.Started?.Invoke(server);
@@ -111,7 +121,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
                 return Failed(notServed) with { ServingEnded = server.HasExited };
             }
 
-            browser = await HeadlessBrowser.StartAsync(executable, profile, browserStarted, deadline.Token);
+            browser = await HeadlessBrowser.StartAsync(executable, profile, browserStarted, deadline.Token, measure);
             var pages = new List<LookedPage>();
             for (var i = 0; i < job.Request.Paths.Count; i++)
             {
@@ -127,7 +137,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
                 }
             }
 
-            return new LookResult(pages, null, served.ToString(), clock.Elapsed, ToolProcessEnd.Completed);
+            return new LookResult(pages, null, served.ToString(), clock.Elapsed, ToolProcessEnd.Completed) { Usage = browser.Measured ? measure?.Read() : null };
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
@@ -146,6 +156,7 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             }
 
             await HeadlessBrowser.EndAsync(server);
+            measure?.Dispose();
             await HeadlessBrowser.DiscardAsync(home);
         }
 
