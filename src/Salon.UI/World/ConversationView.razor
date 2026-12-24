@@ -65,8 +65,13 @@
                 <p class="banner failed" role="alert">@told</p>
             }
         }
+        @* Outside the list: the focus has moved on by now, so inside it this would be out of sight. *@
+        @if (_answerTold is { } answered && answered.Id == Id)
+        {
+            <p class="answer-told" role="status">@answered.Message</p>
+        }
         <div class="said-scroll" role="log">
-            @if (rowed)
+            @if (rowed || inline)
             {
                 @Marker(true, _above)
             }
@@ -199,7 +204,7 @@
             {
                 <p class="muted none">Nothing said yet.</p>
             }
-            @if (rowed)
+            @if (rowed || inline)
             {
                 @Marker(false, _below)
             }
@@ -233,6 +238,9 @@
 @code {
     private readonly Dictionary<string, ElementReference> _widgets = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
+    // The answered and ended lines that are open, held apart from _expanded so that folding a thread does not shut its card.
+    private readonly HashSet<string> _openLines = new(StringComparer.Ordinal);
+    private (string Id, string Message)? _answerTold;
     private ElementReference _element;
     private string? _focusItem;
     private bool _focusBox;
@@ -347,8 +355,43 @@
         {
             @OpenCards(open, mayWrite, false)
         }
-        @EndedLines(row)
+        @EndedCards(row, mayWrite)
     </CascadingValue>;
+
+    /// <summary>A row's answered and ended actions inside its message: each one line, which opens to the whole card.</summary>
+    private RenderFragment EndedCards(ConversationRow row, bool mayWrite) => __builder =>
+    {
+        if (row.Actions.Any(a => !a.Open))
+        {
+            <ul class="ended-cards">
+                @foreach (var action in row.Actions.Where(a => !a.Open))
+                {
+                    @if (action.Item is { Widget: { } widget } item)
+                    {
+                        @WidgetItem(item, widget, mayWrite, inRow: true, ended: Line(item.Id))
+                    }
+                    else if (action.Draft is { } draft)
+                    {
+                        <li @key="draft.Id" class="holds-widget" data-item="@draft.Id">
+                            <CascadingValue TValue="EndedLine" Value="@Line(draft.Id)">
+                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                            </CascadingValue>
+                        </li>
+                    }
+                }
+            </ul>
+        }
+    };
+
+    private EndedLine Line(string id) => new(_openLines.Contains(id), EventCallback.Factory.Create(this, () =>
+    {
+        if (!_openLines.Remove(id))
+        {
+            _openLines.Add(id);
+            // A task's question draws its follow-up box only while expanded, so the one press expands it too.
+            _expanded.Add(id);
+        }
+    }));
 
     /// <summary>The open actions of a row: compact in the lane, full inside a message. <c>data-open-action</c> marks each.</summary>
     private RenderFragment OpenCards(IReadOnlyList<RowAction> open, bool mayWrite, bool lane) => @<ol class="@(lane ? "actions-lane" : "inline-actions")">
@@ -380,7 +423,7 @@
         }
     };
 
-    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false, bool inRow = false) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@inRow" tabindex="-1" @ref="_widgets[item.Id]">
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false, bool inRow = false, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@(inRow && ended is null)" tabindex="-1" @ref="_widgets[item.Id]">
         @if (!inRow)
         {
             <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
@@ -391,7 +434,9 @@
         }
         <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
             <CascadingValue TValue="bool" Name="Compact" Value="compact">
-                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                <CascadingValue TValue="EndedLine" Value="@ended">
+                    <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                </CascadingValue>
             </CascadingValue>
         </CascadingValue>
     </li>;
@@ -550,24 +595,35 @@
 
         // Asked before the answer is sent, as the item leaves the lane once it is answered.
         var after = FocusAfter(itemId);
+        var inline = InlineIn(World.Conversation(Id));
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
             () => commands.AnswerAsync(node, itemId, option, text),
             new SentAnswer(text),
             () => SentMoves.Standing(world.Conversation(id)?.Items.FirstOrDefault(i => i.Id == itemId)?.Widget));
-        if (outcome is { Message.Length: > 0 })
+        if (outcome is { Done: false })
         {
-            return outcome.Message;
+            return outcome.Message.Length > 0 ? outcome.Message : "That was refused.";
         }
 
-        if (outcome is not null && after is { } target && !_disposed)
+        if (outcome is null || _disposed)
+        {
+            return null;
+        }
+
+        // A done answer may still have something to say, such as that no turn could be taken. In rows the answered card
+        // leaves its place, so that is said above the list and is no refusal; elsewhere the card stays and says it.
+        var words = outcome.Message.Length > 0 ? outcome.Message : null;
+        var stays = after is null && !inline;
+        _answerTold = !stays && words is not null ? (id, words) : null;
+        if (after is { } target)
         {
             (_focusItem, _focusBox) = target;
-            StateHasChanged();
         }
 
-        return null;
+        StateHasChanged();
+        return stays ? words : null;
     }
 
     private bool InlineIn(Conversation? conversation) => Docked && conversation is { Inline: true };

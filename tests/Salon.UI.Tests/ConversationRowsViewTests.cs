@@ -23,7 +23,8 @@ public class ConversationRowsViewTests : PlaneContext
         World.Inline(Desk, false);
     }
 
-    private static AngleSharp.Dom.IElement MessageOf(IRenderedComponent<ConversationView> cut, string item) => Li(cut, item).Closest(".said > li")!;
+    /// <summary>The message around an item. The search starts above the item, which is itself such a list entry where it is drawn loose.</summary>
+    private static AngleSharp.Dom.IElement MessageOf(IRenderedComponent<ConversationView> cut, string item) => Li(cut, item).ParentElement!.Closest(".said > li")!;
 
     private async Task<IRenderedComponent<ConversationView>> DrawAsync(string id, bool spread, ITaskCommands? commands = null)
     {
@@ -119,6 +120,131 @@ public class ConversationRowsViewTests : PlaneContext
         Answer(cut, stack[0]);
 
         FocusedOn(cut, stack[1].Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Inline_the_markers_are_drawn_at_every_width(bool spread)
+    {
+        Open("actions");
+        var cut = await DrawAsync(Desk, spread);
+
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 1));
+
+        Assert.Equal(["2 above", "1 below"], cut.FindAll("button[data-hidden]").Select(b => b.TextContent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task In_rows_focus_moves_on_after_an_answer_that_was_taken_with_something_to_say_and_that_is_not_drawn_as_a_failure(bool inline)
+    {
+        if (inline)
+        {
+            Open("actions");
+        }
+        else
+        {
+            OpenLane();
+        }
+
+        IReadOnlyList<ConversationItem> stack = inline
+            ? [.. Items.Where(i => i.Widget is { Open: true } && i.Row is not null).GroupBy(i => i.Row).First(g => g.Count() >= 3)]
+            : LaneRows().First(r => r.Count >= 2);
+        const string Said = "Answered. The Desk has not taken its turn: paused.";
+        var cut = await DrawAsync(Desk, spread: !inline, new FakeCommands { Answer = new CommandOutcome(true, Said) });
+
+        Answer(cut, stack[0]);
+
+        FocusedOn(cut, stack[1].Id);
+        Assert.Contains(Said, cut.Find("[role=status].answer-told").TextContent);
+        Assert.DoesNotContain(cut.FindAll(".failed"), e => e.TextContent.Contains(Said));
+    }
+
+    private static readonly DateTimeOffset Then = new(2026, 11, 26, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>An inline conversation of these items and drafts, of a node of this kind.</summary>
+    private IRenderedComponent<ConversationView> DrawInline(NodeKind kind, ITaskCommands commands, IReadOnlyList<ConversationItem> items, params DraftItem[] drafts)
+    {
+        Open("actions", _ => new OneConversationFeed(new Conversation(items) { Rowed = true, Inline = true, Drafts = drafts }));
+        var node = new WorldNode { Id = "demo/n", Kind = kind, Label = "Desk", Repository = "demo", MayBeTalkedTo = true };
+        return Render<ConversationView>(p => p
+            .Add(x => x.Id, node.Id)
+            .Add(x => x.Node, node)
+            .Add(x => x.Commands, commands)
+            .Add(x => x.Docked, true));
+    }
+
+    private static ChooseWidget Answered(ChooseState state, string? taken = null, string? takenBy = null) =>
+        new("Desk", Then, "How should it resume?", [new ChoiceOption("a", "From the record", "A short run", "A revert")], null, "", "", false, state, taken, takenBy);
+
+    private static Widget Ended(string how) => how switch
+    {
+        "option" => Answered(ChooseState.Chosen, "a", "you"),
+        "ticks" => Answered(ChooseState.Answered, takenBy: "you") with { Options = [], Ticks = [], Picked = ["a", "c"] },
+        "no ticks" => Answered(ChooseState.Answered, takenBy: "you") with { Options = [], Ticks = [], Picked = [] },
+        // A task's choice answered in words names no taker: only the reply says who.
+        "words" => Answered(ChooseState.Answered) with { Replies = [new WorldMessage("you", "Start again", Then, Mine: true)] },
+        "words not held" => Answered(ChooseState.Answered, takenBy: "you"),
+        _ => new AskWidget("Desk", Then, "Is the heading kept?", "", "", AskState.Answered, [new WorldMessage("you", "Yes, keep it", Then, Mine: true)]),
+    };
+
+    [Theory]
+    [InlineData("option", "Choice", "How should it resume?", "Chosen", "From the record by you")]
+    [InlineData("ticks", "Choice", "How should it resume?", "Answered", "a, c by you")]
+    [InlineData("no ticks", "Choice", "How should it resume?", "Answered", "none by you")]
+    [InlineData("words", "Choice", "How should it resume?", "Answered", "Start again by you")]
+    [InlineData("words not held", "Choice", "How should it resume?", "Answered", "by you")]
+    [InlineData("question", "Question", "Is the heading kept?", "Answered", "you: Yes, keep it")]
+    public void Inline_an_answered_action_is_one_line_with_its_answer_which_one_press_opens_to_the_card(string how, string kind, string headline, string state, string answer)
+    {
+        var cut = DrawInline(NodeKind.Desk, new FakeCommands(), [new("w1", Widget: Ended(how))]);
+        var li = Li(cut, "w1");
+        var line = li.QuerySelector("button[aria-expanded=false]")!;
+
+        Assert.All([kind, headline, state, answer], words => Assert.Contains(words, line.TextContent));
+        Assert.Equal(line.TextContent, li.QuerySelector("article")!.TextContent.Trim().Replace("\r", ""), ignoreAllWhiteSpace: true);
+        Assert.False(li.HasAttribute("data-open-action"));
+
+        line.Click();
+
+        li = Li(cut, "w1");
+        Assert.NotNull(li.QuerySelector("button[aria-expanded=true]"));
+        Assert.NotNull(li.QuerySelector(how == "question" ? ".ask-question" : ".fork"));
+    }
+
+    [Fact]
+    public void Inline_a_tasks_answered_question_takes_a_follow_up_after_one_press_on_its_line()
+    {
+        var commands = new FakeCommands();
+        var cut = DrawInline(NodeKind.Task, commands, [new("q1", Widget: Ended("question"))]);
+        Assert.Empty(cut.FindAll("textarea[placeholder='Follow up']"));
+
+        Li(cut, "q1").QuerySelector("button[aria-expanded=false]")!.Click();
+        cut.Find("textarea[placeholder='Follow up']").Input("And the footer?");
+        Li(cut, "q1").QuerySelectorAll("button").Single(b => b.TextContent == "Reply").Click();
+
+        Assert.Equal(("demo/n", "q1", null, "And the footer?"), Assert.Single(commands.Answered));
+    }
+
+    [Fact]
+    public void Inline_an_ended_draft_and_an_unknown_tool_are_lines_that_open()
+    {
+        var other = new OtherWidget("estimate", "Desk", Then, [new("size", "small")]);
+        var draft = new DraftItem("d1", "demo", "main", DraftActs.Message, "DEM-TK-9", "A word.", Then, DraftState.Dismissed);
+
+        var cut = DrawInline(NodeKind.Desk, new FakeCommands(), [new("w1", Widget: other)], draft);
+
+        Assert.Empty(cut.FindAll("textarea.draft-text, dl.facts"));
+        Assert.Contains("Dismissed", Li(cut, "d1").QuerySelector("button[aria-expanded=false]")!.TextContent);
+        Assert.All(["estimate", "small"], words => Assert.Contains(words, Li(cut, "w1").QuerySelector("button[aria-expanded=false]")!.TextContent));
+
+        Li(cut, "d1").QuerySelector("button[aria-expanded=false]")!.Click();
+        Li(cut, "w1").QuerySelector("button[aria-expanded=false]")!.Click();
+
+        Assert.Equal("A word.", cut.Find("textarea.draft-text").GetAttribute("value"));
+        Assert.Contains("size", cut.Find("dl.facts").TextContent);
     }
 
     [Fact]
@@ -253,6 +379,13 @@ public class ConversationRowsViewTests : PlaneContext
                 li.QuerySelectorAll("button").First(b => b.TextContent == "Approve").Click();
                 break;
             default:
+                // Outside the lane a question's box is behind its thread.
+                if (li.QuerySelector("textarea") is null)
+                {
+                    li.QuerySelector("button.thread-toggle")!.Click();
+                    li = Li(cut, item.Id);
+                }
+
                 li.QuerySelector("textarea")!.Input("Yes.");
                 Li(cut, item.Id).QuerySelectorAll("button").First(b => b.TextContent == "Reply").Click();
                 break;
@@ -329,10 +462,20 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.Equal(4, commands.Answered.Count);
     }
 
-    [Fact]
-    public async Task A_refused_answer_leaves_the_focus_where_it_was()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_answer_leaves_the_focus_where_it_was(bool inline)
     {
-        OpenLane();
+        if (inline)
+        {
+            Open("actions");
+        }
+        else
+        {
+            OpenLane();
+        }
+
         var stack = LaneRows().First(r => r.Count >= 2);
         var cut = await DrawAsync(Desk, spread: true, new FakeCommands { Answer = new CommandOutcome(false, "Not now.") });
 

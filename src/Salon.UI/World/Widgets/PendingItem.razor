@@ -1,23 +1,55 @@
 @namespace Salon.UI.World.Widgets
 
-@* The one shape of what an agent put to the human: who and what kind, one state line, the body, and the buttons that answer. Once answered or ended, the body is folded behind the header. *@
+@* The one shape of what an agent put to the human: who and what kind, one state line, the body, and the buttons that answer. Once answered or ended, the body is folded behind the header, or, where it is drawn as one line, the whole card is behind that line. *@
+@{
+    var line = State == PendingState.Open ? null : Ended;
+}
 <article class="widget pending @Class" data-pending="@State.ToString().ToLowerInvariant()" aria-label="@Label">
-    <header>
-        <span class="tool">@Kind</span>
-        @if (From != Heading)
-        {
-            <span class="from">@From</span>
-        }
-        <span class="state" @attributes='Tip.On(StateTip)'>
+    @if (line is not null)
+    {
+        <button type="button" class="ended-line" aria-expanded="@(line.Open ? "true" : "false")" @onclick="line.Press">
+            <span aria-hidden="true">@(line.Open ? "▾" : "▸")</span>
+            <span class="tool">@Kind</span>
+            <span class="line-title" @attributes="Tip.On(Headline)">@Headline</span>
             <StatusBadge Kind="@Badge" Text="@BadgeText" />
             @if (Said is { Length: > 0 })
             {
                 <span class="state-line">@Said</span>
             }
-        </span>
-        @Actions
-    </header>
-    @if (State == PendingState.Open && Compact)
+        </button>
+    }
+    @if (line is null || line.Open)
+    {
+        <header>
+            @if (line is null)
+            {
+                <span class="tool">@Kind</span>
+            }
+            @if (From != Heading)
+            {
+                <span class="from">@From</span>
+            }
+            @if (line is null)
+            {
+                <span class="state" @attributes='Tip.On(StateTip)'>
+                    <StatusBadge Kind="@Badge" Text="@BadgeText" />
+                    @if (Said is { Length: > 0 })
+                    {
+                        <span class="state-line">@Said</span>
+                    }
+                </span>
+            }
+            @Actions
+        </header>
+    }
+    @if (line is not null)
+    {
+        @if (line.Open)
+        {
+            @ChildContent
+        }
+    }
+    else if (State == PendingState.Open && Compact)
     {
         <p class="compact-title">@Headline</p>
         @if (Line is { Length: > 0 })
@@ -119,6 +151,9 @@
     /// <summary>The name that heads the message the item is drawn inside, which the item does not repeat. Null outside one.</summary>
     [CascadingParameter(Name = "Heading")]
     private string? Heading { get; set; }
+
+    [CascadingParameter]
+    private EndedLine? Ended { get; set; }
 
     private string Badge => BadgeKind ?? State switch { PendingState.Open => "awaiting", PendingState.Answered => "passed", _ => "waiting" };
 }

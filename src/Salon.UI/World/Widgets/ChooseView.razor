@@ -10,10 +10,18 @@
     var sent = _busy || Move is { AsSent: true };
     var held = sent || Held;
     var taker = choose.Options.FirstOrDefault(o => o.Id == choose.Taken);
+    // A task's choice answered in words names no taker, so who answered is read from the reply.
+    var reply = choose.Replies.LastOrDefault(r => r.Mine);
+    var by = choose.TakenBy is { Length: > 0 } taken ? taken : reply?.From;
+    var byWhom = by is { Length: > 0 } ? $" by {by}" : "";
+    var words = Said is { Length: > 0 } ? Said : reply?.Text;
     var said = choose.State switch
     {
-        ChooseState.Chosen when taker is not null => $"{taker.Label}{(choose.TakenBy is { Length: > 0 } by ? $" by {by}" : "")}",
-        ChooseState.Answered when Said is { Length: > 0 } => $"{Format.Cut(Said, 60)}{(choose.TakenBy is { Length: > 0 } by ? $" by {by}" : "")}",
+        ChooseState.Chosen when taker is not null => $"{taker.Label}{byWhom}",
+        ChooseState.Answered when choose is { Ticks: not null, Picked: { } picked } => $"{(picked.Count == 0 ? "none" : string.Join(", ", picked))}{byWhom}",
+        ChooseState.Answered when words is { Length: > 0 } => $"{Format.Cut(words, 60)}{byWhom}",
+        // A plan's choice does not hold the words it was answered in.
+        ChooseState.Answered when byWhom.Length > 0 => byWhom.TrimStart(),
         _ => null,
     };
     // A choice of ticks keeps its boxes and its send button in one piece, so it is not folded.
