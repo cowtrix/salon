@@ -18,7 +18,8 @@ page.
   and a group in the list. There is no separate inbox.
 - A view writes a plan's address once.
 - A plan is called by its short title where it has one. Its full heading is in its details.
-- A task's name and icon stand wherever it is named.
+- A task's name and icon stand wherever it is named. A plan's icon stands in its square on the
+  plane, in place of the document sign, and before its title elsewhere.
 - An archived task is in no list, count or skin.
 
 ## Where each thing is read and answered

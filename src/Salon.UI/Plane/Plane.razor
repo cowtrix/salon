@@ -695,7 +695,7 @@
         NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
         // A plan's address does not count against its title.
         NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius }
-            ? (node.Icon is { Length: > 0 } icon ? $"{icon} " : "") + Format.Cut(node.Label, 28 + (node.Address is { } address ? address.Length + 1 : 0)) + (node.Wait is { } wait ? $" ({wait.State})" : "")
+            ? Format.Cut(node.Label, 28 + (node.Address is { } address ? address.Length + 1 : 0)) + (node.Wait is { } wait ? $" ({wait.State})" : "")
             : null,
         // A gate draws its shape where another step draws its letter.
         NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? node.Label : StepTitles.Of(node.Text ?? ""), 22),

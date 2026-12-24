@@ -119,7 +119,7 @@
                                 {
                                     @if (outcome.Outcome == ActOutcomeKind.Confirmed)
                                     {
-                                        <span class="tag act-outcome" @attributes="Tip.On(outcome.Line)">No action needed</span>
+                                        <span class="tag act-outcome" tabindex="0" @attributes="Tip.On(outcome.Line)">No action needed</span>
                                     }
                                     else if (outcome.Outcome == ActOutcomeKind.Unanswered)
                                     {

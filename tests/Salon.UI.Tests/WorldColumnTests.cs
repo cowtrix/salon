@@ -143,8 +143,9 @@ public class DeskPlansTests : PlaneContext
         var cut = Desk();
 
         // Plan 2 is not approved and plan 3 has a change proposed, so both are among what waits; plan 4 has finished.
-        Assert.Contains(Label(2), Titles(cut, "waiting-list"));
-        Assert.Contains(Label(3), Titles(cut, "waiting-list"));
+        Assert.Contains("🔁 The export may be resumed", Titles(cut, "waiting-list"));
+        Assert.Contains("The page shows exports", Titles(cut, "waiting-list"));
+        Assert.Equal(["DEM-PL-2", "DEM-PL-3"], cut.FindAll("aside.column ul.waiting-list > li code.address").Select(a => a.TextContent).Where(a => a.StartsWith("DEM-PL-", StringComparison.Ordinal)));
         Assert.Equal(["DEM-PL-1"], PlanRows(cut));
 
         await cut.InvokeAsync(() => Session.Show(new WorldView(
@@ -163,13 +164,13 @@ public class DeskPlansTests : PlaneContext
             Session.World.Nodes.Select(n => n.Id == step.Id ? n with { WaitsOnHuman = true } : n),
             Session.World.Links)));
 
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("aside.column ul.waiting-list code.address")));
-        var row = cut.Find("aside.column ul.waiting-list code.address").ParentElement!.ParentElement!;
+        var badge = () => cut.FindAll("aside.column ul.waiting-list code.address").Single(a => a.TextContent == step.Address);
+        cut.WaitForAssertion(() => Assert.NotNull(badge()));
+        var row = badge().ParentElement!.ParentElement!;
         Assert.Equal("LI", row.TagName);
-        Assert.Equal(step.Address, cut.Find("aside.column ul.waiting-list code.address").TextContent);
         Assert.Empty(row.QuerySelectorAll("button button"));
 
-        cut.Find("aside.column ul.waiting-list code.address").ParentElement!.Click();
+        badge().ParentElement!.Click();
 
         Assert.Equal(step.Id, Session.Selected);
     }

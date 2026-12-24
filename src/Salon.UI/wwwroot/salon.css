@@ -937,9 +937,9 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .about { font-size: 0.9rem; margin: 0 0 0.8rem; }
 .column .waiting-list, .column .desk-plans, .column .desk-tasks { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .waiting-list li, .column .desk-plans li, .column .desk-tasks li { align-items: center; display: flex; gap: 0.6rem; }
-.column .desk-plans li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
-.column .desk-plans button { overflow-wrap: anywhere; text-align: left; }
-.column .desk-plans .address { flex: none; }
+.column .desk-plans li, .column .waiting-list li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
+.column .desk-plans button, .column .waiting-list button { overflow-wrap: anywhere; text-align: left; }
+.column .desk-plans .address, .column .waiting-list .address { flex: none; }
 .column .desk-tasks { margin-bottom: 0.6rem; }
 .column .desk-tasks li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
 .column .desk-tasks button { overflow-wrap: anywhere; text-align: left; }
