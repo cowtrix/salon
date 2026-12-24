@@ -835,6 +835,130 @@ public abstract class SourceControlContractTests : IDisposable
         Fails(() => repo.R.WriteDiff(repo.Base, next, Path.Combine(blocker, "x.diff")));
     }
 
+    /// <summary>The copies and renames a difference names, in ordinal order, each as <c>copy from > to</c>.</summary>
+    private static List<string> Moves(string diff)
+    {
+        var lines = diff.Split('\n');
+        var moves = new List<string>();
+        foreach (var kind in new[] { "copy", "rename" })
+        {
+            for (var at = 0; at + 1 < lines.Length; at++)
+            {
+                if (lines[at].StartsWith($"{kind} from ", StringComparison.Ordinal))
+                {
+                    Assert.StartsWith($"{kind} to ", lines[at + 1]);
+                    moves.Add($"{kind} {lines[at][$"{kind} from ".Length..]} > {lines[at + 1][$"{kind} to ".Length..]}");
+                }
+            }
+        }
+
+        return Sorted(moves);
+    }
+
+    private static int LinesLike(string diff, string line) => diff.Split('\n').Count(found => found == line);
+
+    [Fact]
+    public void A_new_file_with_the_content_one_had_at_the_start_is_a_copy_without_its_lines_unless_it_is_empty()
+    {
+        const string Kept = "one\ntwo\nthree\n";
+        var repo = Make(new Dictionary<string, string> { ["kept.txt"] = Kept, ["edited.txt"] = "old one\nold two\n", ["empty.txt"] = "" });
+        var next = NewCommit(
+            repo,
+            repo.Base,
+            ("copies/a b.txt", Kept),
+            ("copies/again.txt", Kept),
+            ("edited.txt", "new one\nnew two\n"),
+            ("of-edited.txt", "old one\nold two\n"),
+            ("near.txt", Kept + "four\n"),
+            ("another-empty.txt", ""));
+        var file = Path.Combine(Fixture.NewFolder("diffs"), "x.diff");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+
+        var diff = repo.R.ReadDiff(repo.Base, next)!;
+        repo.R.WriteDiff(repo.Base, next, file);
+
+        Assert.Equal(["copy edited.txt > of-edited.txt", "copy kept.txt > copies/a b.txt", "copy kept.txt > copies/again.txt"], Moves(diff));
+        // near.txt is only like kept.txt, so it is the one file shown with these lines.
+        Assert.Equal(1, LinesLike(diff, "+three"));
+        Assert.Equal(1, LinesLike(diff, "+four"));
+        Assert.Equal(0, LinesLike(diff, "+old one"));
+        Assert.Contains("another-empty.txt", diff);
+        Assert.Equal(diff, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void A_removed_file_that_is_new_elsewhere_is_a_rename_also_where_it_was_edited()
+    {
+        var long1 = string.Concat(Enumerable.Range(1, 12).Select(n => $"line {n} of the reworded file\n"));
+        var long2 = string.Concat(Enumerable.Range(1, 12).Select(n => $"row {n} of the original\n"));
+        var repo = Make(new Dictionary<string, string>
+        {
+            ["moved.txt"] = "moved as it is\n",
+            ["twice.txt"] = "moved and copied\n",
+            ["reworded.txt"] = long1,
+            ["original.txt"] = long2,
+            ["draft.txt"] = long2 + "not yet final\n",
+        });
+        var next = NewCommit(
+            repo,
+            repo.Base,
+            ("moved.txt", null),
+            ("there/moved.txt", "moved as it is\n"),
+            ("twice.txt", null),
+            ("there/first.txt", "moved and copied\n"),
+            ("there/second.txt", "moved and copied\n"),
+            ("reworded.txt", null),
+            ("there/reworded.txt", long1.Replace("line 5 of", "line five of")),
+            ("draft.txt", null),
+            ("final.txt", long2));
+
+        var diff = repo.R.ReadDiff(repo.Base, next)!;
+
+        var moves = Moves(diff);
+        var twice = moves.Where(move => move.Contains(" twice.txt > ", StringComparison.Ordinal)).Select(move => move.Split(' ')).ToList();
+        Assert.Equal(["copy", "rename"], Sorted(twice.Select(move => move[0])));
+        Assert.Equal(["there/first.txt", "there/second.txt"], Sorted(twice.Select(move => move[^1])));
+        // final.txt is like the removed draft.txt, and is a copy all the same.
+        Assert.Equal(
+            ["copy original.txt > final.txt", "rename moved.txt > there/moved.txt", "rename reworded.txt > there/reworded.txt"],
+            moves.Where(move => !move.Contains("twice.txt", StringComparison.Ordinal)));
+        Assert.DoesNotContain("moved as it is", diff);
+        Assert.DoesNotContain("moved and copied", diff);
+        Assert.Equal(1, LinesLike(diff, "+line five of the reworded file"));
+        Assert.Equal(1, LinesLike(diff, "-not yet final"));
+    }
+
+    [Fact]
+    public void An_unchanged_move_is_a_rename_though_other_files_have_the_same_content_and_name()
+    {
+        var repo = Make(new Dictionary<string, string>
+        {
+            // One file of this content stays, under the name the moved one takes.
+            ["art/logo.png"] = "the logo\n",
+            ["old/mark.png"] = "the logo\n",
+            // Two files of one content move, and both take the first's name.
+            ["a/one.txt"] = "one of two\n",
+            ["b/two.txt"] = "one of two\n",
+        });
+        var next = NewCommit(
+            repo,
+            repo.Base,
+            ("old/mark.png", null),
+            ("web/logo.png", "the logo\n"),
+            ("a/one.txt", null),
+            ("b/two.txt", null),
+            ("c/one.txt", "one of two\n"),
+            ("d/one.txt", "one of two\n"));
+
+        var diff = repo.R.ReadDiff(repo.Base, next)!;
+
+        Assert.Equal(
+            ["rename a/one.txt > c/one.txt", "rename b/two.txt > d/one.txt", "rename old/mark.png > web/logo.png"],
+            Moves(diff));
+        Assert.DoesNotContain("the logo", diff);
+        Assert.DoesNotContain("one of two", diff);
+    }
+
     // ---- PathsChanged
 
     [Fact]

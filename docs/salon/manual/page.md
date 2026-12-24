@@ -548,7 +548,13 @@
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
   nothing: each item stays with the agent that put it.
-- **A task's change is a unified diff**, and "Wrap lines" says whether its lines fit the width.
+- **A task's change is a unified diff**, as the step that reviews it reads it. A new file with
+  the content of a file the change began with is shown as a copy, "copy from" and "copy to",
+  and a file moved unchanged as a rename, "rename from" and "rename to", neither with content
+  lines. A moved and edited file is a rename where git finds it one. An empty file is never a
+  copy. The person's git settings change none of this. The file tree marks a rename `→` and a
+  copy `⧉`.
+- **"Wrap lines" says whether a diff's lines fit the width.**
   On, which it is until the person turns it off, a continued row starts past the line's `+`, `-`
   or space, and a string with no break is broken. Off, each line keeps one row and the diff
   scrolls sideways. The browser keeps the choice. In a run of removed lines followed by added

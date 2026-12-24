@@ -688,7 +688,7 @@ button.link:hover { text-decoration: underline; }
 .change-kind { border-radius: 3px; display: inline-block; font-family: ui-monospace, monospace; font-weight: 700; margin-right: 0.4rem; text-align: center; width: 1.2rem; }
 .change-kind.added { background: var(--add-bg); color: var(--passed); }
 .change-kind.deleted { background: var(--del-bg); color: var(--failed); }
-.change-kind.edited, .change-kind.renamed { color: var(--accent); }
+.change-kind.edited, .change-kind.renamed, .change-kind.copied { color: var(--accent); }
 
 /* The tree of a write scope and its files. A name may be longer than the column, so every row wraps. */
 .file-tree { margin: 0.4rem 0; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
