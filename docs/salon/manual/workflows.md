@@ -235,6 +235,13 @@ It is named by its role and accessible name, as a target is, then its tag and wh
 (its id, or its place among its parents), and says where it lies in an iframe or an open
 shadow root. Where focus is on the page's body, the answer says so and that nothing is
 focused.
+A load or a step that takes more than 10 seconds is said beside the path's pictures: "The load
+took N seconds." or "Step 3 (click) took N seconds." The time a `wait` step asks for is not
+counted. A step that does not finish within 30 seconds is stopped, and the answer says "Step 3
+(click): the page did not answer within 30 seconds." The path's later steps are then not done,
+the pictures already taken are kept, what holds focus at the end is not told, and the other
+paths are looked at as usual. The 30 seconds are for steps: the picture of a call that gives no
+steps, and the look at what holds focus at the end, have only the limit of the tool call.
 Only the review diffs and pictures from this attempt are available from scratch.
 `{home}` is an empty folder made for the call, `settle` the seconds a page is given before
 its picture, `browser` the browser's executable where salon is not to look for one, and
