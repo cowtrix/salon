@@ -143,12 +143,13 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         await AwayAsync(tab, false);
     });
 
+    // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
     // Twenty rows of 60px in a list 100px high, each with an open action 40px high: those of rows 0, 1 and 15 are open. The view is a stub that records what it is told.
     private const string LanePage = """
         <!doctype html><html><body>
           <section class="conversation" id="section">
             <style>body, ol { margin: 0; padding: 0 } li { list-style: none }</style>
-            <div class="said-scroll" id="list" style="height: 100px; overflow-y: auto"></div>
+            <div class="said-scroll" id="list" style="height: 100px; overflow-y: auto; overflow-anchor: none"></div>
             <button type="button" data-hidden="above" id="up">above</button>
             <button type="button" data-hidden="below" id="down">below</button>
           </section>
