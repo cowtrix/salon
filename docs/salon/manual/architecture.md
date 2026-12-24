@@ -106,11 +106,17 @@ runs is not held to the scope while it runs.
 
 When an attempt ends, salon looks at what changed in its working copy:
 
-- A file outside the scope is put back as it was, the rest of the work is kept, and the log
-  records the files put back. The next attempt and the reviewer are told.
+- A file outside the scope is put back as it was, and so is a file that a `build`, `test` or
+  `look` call left and that is still as the call left it, in the scope or outside it. The rest
+  of the work is kept, and the log records the files put back and which of them a command left.
+  The next attempt and the reviewer are told.
 - The whole attempt fails where a change reaches a protected path or changes a plan's document
   as is not allowed, where a step may write nothing, or where a file cannot be put back.
-- The whole attempt also fails where a tool call left a changed file behind.
+- The whole attempt also fails where a command left a file that is protected or is the plan's
+  document, where the step is a reviewer's or may write nothing and a command left a file, and
+  where a command changed a file that held the author's work: one the author had written, copied
+  or moved to, or a committed one the author had deleted or moved away. A new file that the
+  author deleted and a command made again holds no work, and is only put back.
 
 [workflows.md](workflows.md) says which tools a step has, and [server.md](server.md#rights)
 which rights a step can be granted.
@@ -213,7 +219,7 @@ Friction is what got in a task's way. Salon works it out from the log:
 | nothing new | a second or later attempt of an authoring step that succeeded and committed nothing, with its tokens. A failed attempt is not one, nor is one that committed, whichever files it changed |
 | passed unchanged | a check that failed and then passed on the same files |
 | waited | 5 minutes or more in all, waiting to start and for resources; and how long each escalation or budget stop stood |
-| stopped | an escalation, a budget stop, a step or check stopped at its time, or a write outside the step's scope |
+| stopped | an escalation, a budget stop, a step or check stopped at its time, a write outside the step's scope, or a file that a `build`, `test` or `look` call left and salon put back |
 | review finding | what a review that passed said beyond its verdict |
 | compressed | an attempt whose session was compressed twice or more, listed at the second compression, with the count and the size in tokens before each where the record gives it. One compression is not listed. A resumed attempt keeps its number, and its compressions before and after the resume count together |
 | said | what an agent reported with `report_friction` |

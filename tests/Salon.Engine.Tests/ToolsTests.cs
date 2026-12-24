@@ -303,24 +303,167 @@ public class ToolsTests
     }
 
     [Fact]
-    public async Task A_file_a_call_leaves_behind_fails_the_attempt_and_is_not_committed_even_inside_the_scope()
+    public async Task A_file_a_command_leaves_is_put_back_and_the_rest_of_the_authors_work_is_committed()
+    {
+        using var repo = new SimulatedTestRepo(WithTest("leave"));
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "left\n");
+            File.WriteAllText(Path.Combine(folder, "README.md"), "built\n");
+            // The command's own ignore rule hides its last file until the rule is put back.
+            File.AppendAllText(Path.Combine(folder, ".gitignore"), "\n*.gen\n");
+            File.WriteAllText(Path.Combine(folder, "src", "made.gen"), "made\n");
+        });
+        var provider = new Scripted(async (request, _) =>
+        {
+            File.WriteAllText(Path.Combine(request.WorkingDirectory, "src", "ok.txt"), "pass");
+            await request.Tools!.CallAsync("test", [], CancellationToken.None);
+            // Outside the scope, and the author's own.
+            File.WriteAllText(Path.Combine(request.WorkingDirectory, "notes.md"), "mine\n");
+        });
+
+        var result = await Driven(repo, provider, checks).StartAsync(Reviewed, new TaskOptions());
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        var events = repo.Events(result.TaskId);
+        Assert.Empty(events.OfType<ScopeViolation>());
+        var put = Assert.Single(events.OfType<FilesPutBack>());
+        string[] byCommand = [".gitignore", "README.md", "src/left.txt", "src/made.gen"];
+        Assert.Equal(byCommand, put.ByCommand.Order(StringComparer.Ordinal));
+        Assert.Equal([".gitignore", "README.md", "notes.md", "src/left.txt", "src/made.gen"], put.Paths.Order(StringComparer.Ordinal));
+        Assert.Equal("pass", repo.Show(result.TaskBranch, "src/ok.txt"));
+        Assert.Equal("readme", repo.Show(result.TaskBranch, "README.md"));
+        Assert.All(["notes.md", "src/left.txt", "src/made.gen"], path => Assert.False(repo.BranchHas(result.TaskBranch, path)));
+
+        // The reviewer is told of each file once, under why it was put back.
+        var told = provider.Requests.First(r => r.StepId == "review").Prompt.Split('\n');
+        var authors = Assert.Single(told, l => l.Contains("notes.md", StringComparison.Ordinal));
+        var commands = Assert.Single(told, l => l.Contains("src/left.txt", StringComparison.Ordinal));
+        Assert.DoesNotContain("README.md", authors);
+        Assert.Contains("README.md", commands);
+    }
+
+    [Theory]
+    // The command takes the author's write back, so git sees no change at the path.
+    [InlineData("write", "src/folder/a.txt", "a\n", 1)]
+    // The first command's rewrite must not make the second look harmless.
+    [InlineData("write", "src/new.txt", "built\n", 2)]
+    [InlineData("delete", "src/folder/a.txt", "made\n", 1)]
+    [InlineData("nothing", "docs/salon/roles/made.md", "made\n", 1)]
+    [InlineData("nothing", "docs/salon/plans/TST-PL-3-a-plan.md", "made\n", 1)]
+    public async Task A_command_over_what_may_not_be_put_back_alone_still_ends_the_attempt(string authorDoes, string path, string written, int calls)
+    {
+        var runs = 0;
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            var full = Path.Combine(folder, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, string.Concat(Enumerable.Repeat(written, ++runs)));
+        });
+
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            if (authorDoes == "write")
+            {
+                bench.Write(path, "mine\n");
+            }
+            else if (authorDoes == "delete")
+            {
+                await bench.Call(DeleteFiles.Tool, path);
+            }
+
+            for (var i = 0; i < calls; i++)
+            {
+                await bench.Call("test");
+            }
+        }, WithTest("leave"), checks, builds: ["TST-PL-3a"]);
+        using var _ = repo;
+
+        var events = repo.Events(result.TaskId);
+        Assert.Equal([path], events.OfType<ScopeViolation>().First().Paths);
+        var finished = events.OfType<StepFinished>().First();
+        Assert.False(finished.Succeeded);
+        Assert.Contains($"left {path}", finished.Result);
+        Assert.Empty(events.OfType<FilesPutBack>());
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task A_new_file_the_author_deleted_and_commands_made_again_is_only_put_back()
+    {
+        var runs = 0;
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+            File.WriteAllText(Path.Combine(folder, "src", "new.txt"), string.Concat(Enumerable.Repeat("made\n", ++runs))));
+
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            bench.Write("src/new.txt", "mine\n");
+            await bench.Call(DeleteFiles.Tool, "src/new.txt");
+            await bench.Call("test");
+            await bench.Call("test");
+        }, WithTest("leave"), checks);
+        using var _ = repo;
+
+        var events = repo.Events(result.TaskId);
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal(["src/new.txt"], Assert.Single(events.OfType<FilesPutBack>()).ByCommand);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/new.txt"));
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task A_command_file_that_cannot_be_put_back_ends_the_attempt()
+    {
+        using var repo = new SimulatedTestRepo(WithTest("leave"));
+        var checks = new SimulatedChecks();
+        // A folder stands where the committed file was, so the file cannot be written back.
+        checks.Table.Does("leave", folder =>
+        {
+            var path = Path.Combine(folder, "src", "existing.txt");
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+        });
+
+        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test")))), checks).StartAsync(Direct, new TaskOptions());
+
+        var finished = repo.Events(result.TaskId).OfType<StepFinished>().First();
+        Assert.False(finished.Succeeded);
+        Assert.Contains("could not be put back", finished.Result);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+    }
+
+    [Fact]
+    public async Task A_reviewers_command_that_leaves_a_file_still_fails_the_review()
+    {
+        using var repo = new SimulatedTestRepo(WithTest("leave"));
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder => File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "left\n"));
+        var script = Script(Passing);
+        script.Steps["review"] = [Calling(new FakeAttempt(), Call("test"))];
+
+        var result = await Driven(repo, new FakeProvider(script), checks).StartAsync(Reviewed, new TaskOptions());
+
+        var events = repo.Events(result.TaskId);
+        Assert.Equal("review", events.OfType<ScopeViolation>().First().StepId);
+        Assert.False(events.OfType<StepFinished>().First(f => f.StepId == "review").Succeeded);
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/left.txt"));
+    }
+
+    [Fact]
+    public async Task An_attempt_whose_only_change_a_command_left_is_not_told_it_wrote_outside_the_scope()
     {
         using var repo = new SimulatedTestRepo(WithTest("leave"));
         var checks = new SimulatedChecks();
         checks.Table.Does("leave", folder => File.WriteAllText(Path.Combine(folder, "src", "left.txt"), "left\n"));
 
-        var result = await Driven(repo, new FakeProvider(Script(Calling(Passing, Call("test")))), checks).StartAsync(Direct, new TaskOptions());
+        var result = await Driven(repo, new FakeProvider(Script(Calling(new FakeAttempt(), Call("test")))), checks).StartAsync(Direct, new TaskOptions());
 
-        var events = repo.Events(result.TaskId);
-        var call = Assert.Single(events.OfType<ToolCallFinished>());
-        Assert.Equal(["src/left.txt"], call.ChangedPaths);
-        Assert.Contains(Texts(events), t => t.Contains("It left these files changed: src/left.txt"));
-        Assert.Equal(["src/left.txt"], Assert.Single(events.OfType<ScopeViolation>()).Paths);
-        var finished = events.OfType<StepFinished>().First();
-        Assert.False(finished.Succeeded);
-        Assert.Contains($"test (call {call.Call}) left src/left.txt", finished.Result);
-        Assert.False(repo.BranchHas(result.TaskBranch, "src/left.txt"));
-        Assert.False(repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+        var finished = repo.Events(result.TaskId).OfType<StepFinished>().First();
+        Assert.Contains("A command wrote src/left.txt", finished.Result);
+        Assert.DoesNotContain("outside where it may write", finished.Result);
     }
 
     [Fact]
@@ -395,8 +538,9 @@ public class ToolsTests
         Assert.Equal(ToolCallFinished.Stopped, finished.End);
         string[] left = said ? [] : ["src/ok.txt"];
         Assert.Equal(left, finished.ChangedPaths);
-        Assert.Equal(said, events.OfType<StepFinished>().First().Succeeded);
+        // Said, it is the agent's work and is committed; unsaid, it is the command's and is put back.
         Assert.Equal(said, repo.BranchHas(result.TaskBranch, "src/ok.txt"));
+        Assert.Equal(left, events.OfType<FilesPutBack>().SelectMany(put => put.ByCommand));
     }
 
     [Fact]

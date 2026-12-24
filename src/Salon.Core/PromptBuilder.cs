@@ -163,7 +163,8 @@ public static class PromptBuilder
             }
 
             PutBack(sb, state.PutBack.Where(p => p.StepId == step.Id),
-                "Salon put these files back as they were before the attempt that wrote them, as they were outside where this step may write. Your working copy does not hold what that attempt wrote there.");
+                "Salon put these files back as they were before the attempt that wrote them, as they were outside where this step may write. Your working copy does not hold what that attempt wrote there.",
+                "A command of an earlier attempt, such as a build or a test, wrote these files, and salon put them back. Your working copy does not hold what the command wrote there.");
 
             if (state.Conflict is { } conflict && conflict.StepId == step.Id)
             {
@@ -227,7 +228,8 @@ public static class PromptBuilder
             }
 
             PutBack(sb, state.PutBack.Where(p => step.Verifies.Count == 0 || step.Verifies.Contains(p.StepId)),
-                "The author wrote these files outside where it may write, and salon put them back, so the change does not hold what was written there. Judge the change as it is. Where it rests on what was put back, report that as a finding.");
+                "The author wrote these files outside where it may write, and salon put them back, so the change does not hold what was written there. Judge the change as it is. Where it rests on what was put back, report that as a finding.",
+                "A command the author ran, such as a build or a test, wrote these files, and salon put them back, so the change does not hold what the command wrote there. Judge the change as it is. Where it rests on what was put back, report that as a finding.");
 
             if (state.Conflict is { } merged)
             {
@@ -485,7 +487,8 @@ public static class PromptBuilder
         }
     }
 
-    private static void PutBack(StringBuilder sb, IEnumerable<FilesPutBack> put, string what)
+    /// <summary>What was put back, the files outside the scope and those a command wrote each under what is true of them.</summary>
+    private static void PutBack(StringBuilder sb, IEnumerable<FilesPutBack> put, string outside, string byCommand)
     {
         var all = put.ToList();
         if (all.Count == 0)
@@ -493,9 +496,19 @@ public static class PromptBuilder
             return;
         }
 
-        sb.Append($"\n## Files salon put back\n\n{what}\n\n");
-        // A path is an agent's words, so it is fenced like any other.
-        sb.Append(Fenced(string.Join('\n', all.Select(p => $"step {p.StepId}, attempt {p.Attempt}: {Desk.Paths(p.Paths)}")))).Append('\n');
+        sb.Append("\n## Files salon put back\n");
+        Listing(outside, p => p.Paths.Except(p.ByCommand).ToList());
+        Listing(byCommand, p => p.ByCommand);
+
+        void Listing(string what, Func<FilesPutBack, IReadOnlyList<string>> paths)
+        {
+            var lines = all.Where(p => paths(p).Count > 0).Select(p => $"step {p.StepId}, attempt {p.Attempt}: {Desk.Paths(paths(p))}").ToList();
+            if (lines.Count > 0)
+            {
+                // A path is an agent's words, so it is fenced like any other.
+                sb.Append($"\n{what}\n\n").Append(Fenced(string.Join('\n', lines))).Append('\n');
+            }
+        }
     }
 
     /// <summary>
