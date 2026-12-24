@@ -1,4 +1,6 @@
-# The Specialist's column is redesigned
+# The Specialist's column: a toolbar, tabs and progressive disclosure
+
+Display title: Specialist column redesign
 
 With a Specialist selected, the right-hand column puts the acts on it in the toolbar, keeps what needs
 the person above the body, and splits the rest into tabs that show as much as is asked for. The person's
@@ -35,6 +37,10 @@ Read from the code at `86c8bd93`. Nothing was run, and the page was not looked a
   listed".
 - No command of salon's command line for a listener was found. `docs/salon/manual/server.md` says the
   person's side is an engine operation that the page offers.
+- `SpecialistListening.Rules` in `src/Salon.Core/SpecialistListening.cs` always gives three rules of salon's
+  own, which cannot be removed or changed.
+- `src/Salon.Mock/OperatedSpecialists.cs` gives each of the five Specialists of `specialist-operations` one
+  shared listener and no local one, so that scene has nothing to promote.
 
 ## Decided
 
@@ -44,6 +50,9 @@ Read from the code at `86c8bd93`. Nothing was run, and the page was not looked a
   pass as the style guide means it, not only a move into tabs.
 - The person (2026-12-24, choice 146 of SAL-TK-825): "Refused from the phone: adding a repository or
   browsing folders, raising a budget, changing Specialists, and starting a task from the form."
+- **Choice 105 of SAL-TK-833: The listener controls in a Specialist's column.** 2026-12-25, cowtrix took
+  "Keep all, opened when wanted": "A Listeners tab lists each rule: name, what it hears, origin. Add,
+  Edit, Remove, Promote and Preview are buttons; a form opens only when its button is pressed."
 
 ## The author's choices
 
@@ -86,7 +95,8 @@ and the questions that wait.
 
 **Tabs.** Status, Work, Notes and Listeners. Status is always drawn and opens first: it answers what the
 Specialist is for and what it is doing. Each other tab carries its count and is left out when empty, as in
-the Desk's column. The chosen tab is kept for each Specialist.
+the Desk's column. Listeners is left out only where the listeners cannot be read, as salon itself gives every
+Specialist three rules. The chosen tab is kept for each Specialist.
 
 | What the column shows today | Place |
 | --- | --- |
@@ -101,6 +111,14 @@ the Desk's column. The chosen tab is kept for each Specialist.
 | Listeners, what was withdrawn from one, promotion, the forms | Listeners |
 | "Accepted here, and committed now." and "As committed, with its cap..." | Dropped: the column headings and the banner say both |
 | "No plan holds it.", "None delegated.", "No notes yet." | Dropped: an empty tab is left out |
+
+**Listeners.** Under a rule's name, what it hears and its origin, a muted line says whether salon gives the
+rule, the definition shares it or it is local, and who changed a local one last, as today. Edit and Remove
+stay on the rules that salon does not give. Add and Edit open one form, which Cancel or a Set that was done
+closes. A refused Set keeps the form open with what was typed. Where the listeners cannot be changed
+(`ListenerView.Unable`), Add and Edit are left out, as today's form is, and the tab says why unless the
+banner above already does. Promote stands beside each change that promotion would make, and is drawn only
+where there is one. Preview is offered wherever it is today.
 
 **A paired phone.** `SAL-PL-79d` refuses a paired phone a change of a Specialist and has the page offer it
 no control that would be refused. Moving a button changes nothing of what is refused: the column offers a
@@ -117,8 +135,7 @@ of SAL-PL-78 and SAL-PL-80 change other things in some of the same files, and ar
 
 ## Open
 
-- Which listener forms stay in the column, put to the person as choice 105 of SAL-TK-833. `SAL-PL-82c`
-  waits on the answer for its forms.
+Nothing.
 
 ## Steps
 
@@ -130,7 +147,11 @@ of SAL-PL-78 and SAL-PL-80 change other things in some of the same files, and ar
   - Files: `src/Salon.UI/World/**`, `src/Salon.UI/wwwroot/salon.css`, `src/Salon.Mock/Scenes.cs`, `tests/Salon.UI.Tests/**`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
   - Same file: `SAL-PL-79g`, `SAL-PL-79j` and `SAL-PL-79m` change what the page does on a lost connection, how it installs and what it says when something waits, and nothing of a Specialist's tabs.
   - Same file: `SAL-PL-80b` changes how the sign of a changed file is drawn, which a Specialist's column does not use.
-- [ ] [[c]] {after b; gate} **The redesigned Specialist column lands.** In `src/Salon.UI/World/SpecialistListeners.razor` each listener reads at a glance as its name, what it hears, where it comes from and who last changed it, with Remove on those the person may remove. No form stands open: what `SpecialistListeners.razor` keeps of setting, editing, promotion and preview, settled as "Open" says, is drawn when its button is pressed or when it has something to promote. `page.md` says what the tab offers. A test copies the listener test of `tests/Salon.UI.Tests/SpecialistOperationsTests.cs` as `SAL-PL-82a` leaves it, and catches a form drawn before it is asked for and a listener that cannot be removed. The person looks at the five scenes named in "The author's choices" at 390 and 1280 pixels wide.
-  - Files: `src/Salon.UI/World/SpecialistListeners.razor`, `src/Salon.UI/wwwroot/salon.css`, `tests/Salon.UI.Tests/**`, `docs/salon/manual/page.md`
+- [ ] [[c]] {after b} **Listener forms on request.** `src/Salon.UI/World/SpecialistListeners.razor` keeps every listener control and opens no form until a button asks for the form, as the entry on the listener controls under "Decided" and the paragraph "Listeners" of "The author's choices" say. Each rule reads at a glance as its name, what it hears and its origin, with the muted line under them. Add and Edit open the form that sets a listener, Preview opens the form that previews a rescan with its result, and Remove and Promote are buttons. A paired phone is offered each listener change only where `SAL-PL-79d` left the same change offered. `src/Salon.Mock/OperatedSpecialists.cs` gives one Specialist of the scene `specialist-operations` a local listener, so that the scene shows Promote. `docs/salon/manual/page.md` says what the tab offers. Tests copy the listener tests of `tests/Salon.UI.Tests/SpecialistOperationsTests.cs` as `SAL-PL-82a` leaves them, and catch a form drawn before it is asked for, an Edit that opens another listener's values, a refused Set that loses what was typed, a listener that cannot be removed and a paired phone offered a change of a listener.
+  - Files: `src/Salon.UI/World/SpecialistListeners.razor`, `src/Salon.UI/wwwroot/salon.css`, `src/Salon.Mock/OperatedSpecialists.cs`, `tests/Salon.UI.Tests/**`, `docs/salon/manual/page.md`
+  - Same file: `SAL-PL-79g`, `SAL-PL-79j` and `SAL-PL-79m` change what the page does on a lost connection, how it installs and what it says when something waits, and nothing of a Specialist's listeners.
+  - Same file: `SAL-PL-80b` changes how the sign of a changed file is drawn, which a Specialist's column does not use.
+- [ ] [[d]] {after c; gate} **The redesigned Specialist column lands.** The toolbar, the tabs and the listener controls of a Specialist's column land. The person looks at the scenes `specialists`, `specialist-states`, `specialist-operations`, `specialist-asks` and `specialist-failed` at 390 and 1280 pixels wide.
   - Read: account of SAL-PL-82a
   - Read: account of SAL-PL-82b
+  - Read: account of SAL-PL-82c
