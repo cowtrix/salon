@@ -493,6 +493,7 @@ public sealed class GitSourceControlTests : IDisposable
         var second = _source.Head();
         _repo.Git("config", "diff.renames", renames);
         _repo.Git("config", "diff.renameLimit", "1");
+        _repo.Git("config", "diff.mnemonicPrefix", "true");
 
         var diff = _source.ReadDiff(first, second)!;
 

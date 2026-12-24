@@ -928,6 +928,37 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(1, LinesLike(diff, "-not yet final"));
     }
 
+    [Fact]
+    public void An_unchanged_move_is_a_rename_though_other_files_have_the_same_content_and_name()
+    {
+        var repo = Make(new Dictionary<string, string>
+        {
+            // One file of this content stays, under the name the moved one takes.
+            ["art/logo.png"] = "the logo\n",
+            ["old/mark.png"] = "the logo\n",
+            // Two files of one content move, and both take the first's name.
+            ["a/one.txt"] = "one of two\n",
+            ["b/two.txt"] = "one of two\n",
+        });
+        var next = NewCommit(
+            repo,
+            repo.Base,
+            ("old/mark.png", null),
+            ("web/logo.png", "the logo\n"),
+            ("a/one.txt", null),
+            ("b/two.txt", null),
+            ("c/one.txt", "one of two\n"),
+            ("d/one.txt", "one of two\n"));
+
+        var diff = repo.R.ReadDiff(repo.Base, next)!;
+
+        Assert.Equal(
+            ["rename a/one.txt > c/one.txt", "rename b/two.txt > d/one.txt", "rename old/mark.png > web/logo.png"],
+            Moves(diff));
+        Assert.DoesNotContain("the logo", diff);
+        Assert.DoesNotContain("one of two", diff);
+    }
+
     // ---- PathsChanged
 
     [Fact]

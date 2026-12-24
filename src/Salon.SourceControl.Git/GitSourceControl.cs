@@ -541,35 +541,51 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     /// <summary>
     /// The difference between two commits: written to <paramref name="file"/> where one is given, and returned where not.
     /// Git holds renames and copies to one likeness, so no one run gives exact copies and also renames of edited files.
-    /// One run finds the copies, and their new paths are left out of the run that finds the renames.
+    /// And where it looks for copies, it can take a file that is still there for a moved file's source.
+    /// So unchanged moves are found first, then copies among the other new files, and last the renames without the copies.
     /// </summary>
     private string Difference(string from, string to, string? file)
     {
         // Spelled out so that no setting of the person's has a say.
-        string[] diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-l0"];
-        string[] copying = [.. diff, "--find-copies=100%", "--find-copies-harder", "--no-rename-empty", "--diff-filter=C"];
+        string[] diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-l0"];
+        string[] copying = [.. diff, "--find-copies=100%", "--find-copies-harder", "--no-rename-empty", "--diff-filter=CR"];
         string[] output = file is null ? [] : [$"--output={file}"];
-        string[] renaming = [.. diff, "--find-renames", .. output];
 
-        var copied = Must(_main, null, [.. copying, "--name-only", "-z", from, to, "--"]).Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        if (copied.Length == 0)
-        {
-            return Must(_main, null, [.. renaming, from, to, "--"]);
-        }
-
-        // An index of its own holds the second commit without the copies.
+        // An index of its own holds the second commit without the paths a run is to leave out.
         var index = Path.Combine(Path.GetTempPath(), $"salon-diff-{Guid.NewGuid():N}");
         var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index };
-        try
+        string Compare(string[] without, params string[] arguments)
         {
+            if (without.Length == 0)
+            {
+                return Must(_main, null, [.. arguments, from, to, "--"]);
+            }
+
             Must(_main, environment, "read-tree", to);
-            foreach (var batch in copied.Chunk(50))
+            foreach (var batch in without.Chunk(50))
             {
                 Must(_main, environment, ["update-index", "--force-remove", "--", .. batch]);
             }
 
-            var rest = Must(_main, environment, [.. renaming, "--cached", from, "--"]);
-            var copies = Must(_main, null, [.. copying, from, to, "--"]);
+            return Must(_main, environment, [.. arguments, "--cached", from, "--"]);
+        }
+
+        string[] NewPaths(string[] without, string[] arguments) =>
+            Compare(without, [.. arguments, "--name-only", "-z"]).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+
+        try
+        {
+            var moved = NewPaths([], [.. diff, "--find-renames=100%", "--diff-filter=R"]);
+            var copied = NewPaths(moved, copying);
+
+            // With the moved files' new paths left out, git calls one copy of each moved file its rename. These sections
+            // have no content lines, so only headers can read so.
+            var copies = copied.Length == 0
+                ? ""
+                : Compare(moved, copying)
+                    .Replace("\nrename from ", "\ncopy from ", StringComparison.Ordinal)
+                    .Replace("\nrename to ", "\ncopy to ", StringComparison.Ordinal);
+            var rest = Compare(copied, [.. diff, "--find-renames", .. output]);
             if (file is null)
             {
                 return rest + copies;
