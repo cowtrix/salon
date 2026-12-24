@@ -269,7 +269,10 @@
 - **The machine is in the header** (`MachineBlock`). Its button has meters of the memory and
   processors that are claimed, the number waiting, and a mark where there is a problem. Its
   panel lists the active claims, each with its task, time, step, size and command, and those
-  waiting with their place in line. Escape or a press outside closes it.
+  waiting with their place in line. While anything waits, the meter of the resource that holds
+  the line (what the first in line lacks, from `ResourceBudget.Admit`) is marked, with a tip
+  that says which. A check of a plan's branch reads "Branch check" where a task's entry gives
+  its step, and shows the plan's address, not a link. Escape or a press outside closes it.
 - **A wait for the machine is not a failure.** A check or a salon call that waits shows
   "Waiting for resources", its place in line and how long. A call that was answered that it
   still waits shows "Still waiting".

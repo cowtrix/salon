@@ -283,6 +283,57 @@ public sealed class QueueEstimateTests : IDisposable
         using var two = await small.WaitAsync(Soon);
     }
 
+    [Fact]
+    public async Task A_waiter_is_told_whether_the_budgets_memory_the_machines_free_memory_or_processors_keep_it()
+    {
+        var queue = Queue;
+        using var holder = await queue.ClaimAsync(Request(600));
+        Assert.Equal(Lack.BudgetMemory, (await Told(queue, 600)).Lacks);
+
+        _readings.Now = new MemoryReading(FreeMb: 500, TotalMb: 2000);
+        Assert.Equal(Lack.MachineMemory, (await Told(queue, 300)).Lacks);
+
+        _readings.Now = new MemoryReading(FreeMb: 100_000, TotalMb: 100_000);
+        using var all = await queue.ClaimAsync(Request(100, cpus: 3));
+        Assert.Equal(Lack.Processors, (await Told(queue, 100, cpus: 1)).Lacks);
+    }
+
+    [Fact]
+    public async Task A_wait_held_by_the_machines_free_memory_is_told_apart_at_the_grant_from_one_held_by_processors()
+    {
+        var queue = Queue;
+        using var holder = await queue.ClaimAsync(Request(300));
+        _readings.Now = new MemoryReading(FreeMb: 500, TotalMb: 2000);
+        var placed = new TaskCompletionSource();
+        var memory = queue.ClaimAsync(Request(600), queued: _ => placed.TrySetResult());
+        await placed.Task.WaitAsync(Soon);
+
+        // The clock moves only here, so the wait is the time the line was held by what the first waiter lacked at the last poll.
+        _clock.Now += TimeSpan.FromSeconds(2);
+        await Task.Delay(300);
+        _readings.Now = new MemoryReading(FreeMb: 100_000, TotalMb: 100_000);
+        using var granted = await memory.WaitAsync(Soon);
+
+        Assert.Equal(new WaitShares(0, 2000, 0), granted.Waited);
+    }
+
+    [Fact]
+    public async Task A_wait_held_by_processors_is_told_apart_at_the_grant_from_one_held_by_the_machines_free_memory()
+    {
+        var queue = Queue;
+        var holder = await queue.ClaimAsync(Request(100, cpus: 4));
+        var placed = new TaskCompletionSource();
+        var processors = queue.ClaimAsync(Request(100), queued: _ => placed.TrySetResult());
+        await placed.Task.WaitAsync(Soon);
+
+        _clock.Now += TimeSpan.FromSeconds(3);
+        await Task.Delay(300);
+        holder.Dispose();
+        using var granted = await processors.WaitAsync(Soon);
+
+        Assert.Equal(new WaitShares(0, 0, 3000), granted.Waited);
+    }
+
     private async Task WaitFor(Func<bool> condition)
     {
         var until = DateTime.UtcNow + Soon;
@@ -298,11 +349,11 @@ public sealed class QueueEstimateTests : IDisposable
     private ResourceQueue Impatient => new(_data, ResourceBudget.Of(1000, 4), _clock, poll: TimeSpan.FromMilliseconds(10), lockWait: TimeSpan.FromMilliseconds(30));
 
     /// <summary>What a claim that has to wait is first told, after which it leaves the line.</summary>
-    private static async Task<QueuePlace> Told(ResourceQueue queue, int memoryMb)
+    private static async Task<QueuePlace> Told(ResourceQueue queue, int memoryMb, int cpus = 1)
     {
         using var cancel = new CancellationTokenSource();
         var told = default(QueuePlace);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queue.ClaimAsync(Request(memoryMb), cancel.Token, place =>
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queue.ClaimAsync(Request(memoryMb, cpus: cpus), cancel.Token, place =>
         {
             told = place;
             cancel.Cancel();
@@ -310,8 +361,8 @@ public sealed class QueueEstimateTests : IDisposable
         return told;
     }
 
-    private static ResourceRequest Request(int memoryMb, TimeSpan? takes = null, string task = "t1") =>
-        new("a", task, "build", new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = 1 }, takes);
+    private static ResourceRequest Request(int memoryMb, TimeSpan? takes = null, string task = "t1", int cpus = 1) =>
+        new("a", task, "build", new Dictionary<string, int> { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = cpus }, takes);
 }
 
 [Trait("Tier", "process")]

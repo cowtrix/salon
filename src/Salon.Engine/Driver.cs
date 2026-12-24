@@ -2670,17 +2670,18 @@ public sealed class Driver
                         Begin();
                         CheckOutcome outcome;
                         var started = driver._time.GetTimestamp();
+                        var wait = new CheckWait(driver._time);
                         var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                         using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
                         {
                             outcome = await CheckReruns.RunAsync(
                                 config,
                                 name,
-                                selected => RunCheckAsync(name, worktree!.Folder, null, turn, timing, cancellationToken, selected),
+                                selected => RunCheckAsync(name, worktree!.Folder, null, turn, timing, cancellationToken, selected, wait: wait),
                                 () => CheckReruns.Changed(Repo, log.State(), commit));
                         }
 
-                        took.Add(new CheckTook(name, outcome.ExitCode, (long)driver._time.GetElapsedTime(started).TotalMilliseconds));
+                        took.Add(wait.Took(name, outcome.ExitCode, started));
                         if (outcome.ExitCode != 0)
                         {
                             report = FailureReport.Of(config, name, outcome.Output);
@@ -3038,7 +3039,7 @@ public sealed class Driver
         /// waited for cancels it, which ends the wait.
         /// </summary>
         private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null,
-            CancellationTokenSource? release = null)
+            CancellationTokenSource? release = null, CheckWait? wait = null)
         {
             var waitingSince = 0L;
             using var waiting = new CancellationTokenSource();
@@ -3046,10 +3047,11 @@ public sealed class Driver
             try
             {
                 return await CheckRuns.RunAsync(
-                    config, name, worktree, Repo.MainRootFolder, () => DraftedPlans.SharedFolderOf(Repo), driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? "plan",
+                    config, name, worktree, Repo.MainRootFolder, () => DraftedPlans.SharedFolderOf(Repo), driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? CheckRuns.BranchCheckStep,
                     (place, claim) =>
                     {
                         waitingSince = Stopwatch.GetTimestamp();
+                        wait?.Queued(place, claim);
                         if (of is { } step)
                         {
                             Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
@@ -3060,9 +3062,10 @@ public sealed class Driver
                             watch = WatchWaitAsync(release, waiting.Token);
                         }
                     },
-                    claim =>
+                    (claim, shares) =>
                     {
                         waiting.Cancel();
+                        wait?.Granted(claim, shares);
                         if (waitingSince != 0 && of is { } waited)
                         {
                             Append(new ResourceGranted
@@ -3072,6 +3075,7 @@ public sealed class Driver
                                 Check = name,
                                 Claim = claim,
                                 WaitedMs = (long)Stopwatch.GetElapsedTime(waitingSince).TotalMilliseconds,
+                                Shares = shares,
                             });
                         }
                     },

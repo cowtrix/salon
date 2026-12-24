@@ -651,7 +651,7 @@ public class ToolQueueTests
             var second = queue.ClaimAsync(new ResourceRequest("b", "t2", "s", whole), default, told.Add);
             await Task.Delay(300);
             Assert.False(second.IsCompleted);
-            Assert.Equal([new QueuePlace(1, 1)], told);
+            Assert.Equal([new QueuePlace(1, 1) { Lacks = Lack.BudgetMemory }], told);
 
             first.Dispose();
             (await second.WaitAsync(TimeSpan.FromMinutes(2))).Dispose();

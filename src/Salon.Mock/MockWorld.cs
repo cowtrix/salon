@@ -117,6 +117,12 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>The command line each held claim of the machine shows; null for none.</summary>
     internal string? ClaimCommand { get; set; }
 
+    /// <summary>What the first in line lacks, where the scene has a line.</summary>
+    internal Lack? LineHeldBy { get; set; }
+
+    /// <summary>A check of a plan's branch waits last in the line.</summary>
+    internal bool BranchCheckWaits { get; set; }
+
     private volatile MachineView _machine = MachineView.Empty;
 
     /// <summary>The machine's budget as the scene plays it.</summary>
@@ -1361,11 +1367,11 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
 
         _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
-        _machine = MachineOf(ShowsMachine ? tasks : [], codes, ClaimCommand);
+        _machine = MachineOf(ShowsMachine ? tasks : [], codes, ClaimCommand, LineHeldBy, BranchCheckWaits);
     }
 
     /// <summary>Whose checks hold the machine's budget and whose wait for it, read from the tasks as they are shown.</summary>
-    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes, string? command)
+    private static MachineView MachineOf(IEnumerable<TaskView> tasks, Dictionary<string, string> codes, string? command, Lack? lacks, bool branchCheckWaits)
     {
         List<MachineEntry> held = [];
         List<MachineEntry> waiting = [];
@@ -1382,9 +1388,16 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
 
         MachineEntry[] claims = [.. held.OrderBy(e => e.Since)];
-        MachineEntry[] waiters = [.. waiting.OrderBy(e => e.Since)];
+        List<MachineEntry> line = [.. waiting.OrderBy(e => e.Since)];
+        if (branchCheckWaits && claims.Length + line.Count > 0)
+        {
+            line.Add(new MachineEntry("DEM-PL-2", "branch check", Scenes.ClaimMemoryMb, Scenes.ClaimCpus, claims.Concat(line).Max(e => e.Since), BranchCheck: true));
+        }
+
+        MachineEntry[] waiters = [.. line];
         return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters)
         {
+            Lacks = lacks,
             MemoryLoad = new(Scenes.MachineMemoryMb, Scenes.OtherMemoryMb),
             CpuLoad = new(Scenes.MachineCpus, Scenes.OtherCpus),
         };

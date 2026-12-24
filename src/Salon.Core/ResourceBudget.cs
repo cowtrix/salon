@@ -107,7 +107,15 @@ public sealed class ResourceBudget
     /// cannot wait to be given back.
     /// </summary>
     /// <param name="memory">The machine's memory now; null where it could not be read, and only the budget decides.</param>
-    public IReadOnlyList<int> Admitted(IReadOnlyList<HeldClaim> held, IReadOnlyList<IReadOnlyDictionary<string, int>> waiters, MemoryReading? memory)
+    public IReadOnlyList<int> Admitted(IReadOnlyList<HeldClaim> held, IReadOnlyList<IReadOnlyDictionary<string, int>> waiters, MemoryReading? memory) =>
+        Admit(held, waiters, memory).Admitted;
+
+    /// <summary>
+    /// As the machine-aware <c>Admitted</c>, and says what the first waiter that does not fit lacks. Where it lacks
+    /// several, the budget's memory comes before processors, and both before the machine's free memory: what the
+    /// budget lacks is held by claims, and the machine's reading may change before the next poll.
+    /// </summary>
+    public Admission Admit(IReadOnlyList<HeldClaim> held, IReadOnlyList<IReadOnlyDictionary<string, int>> waiters, MemoryReading? memory)
     {
         var room = new Dictionary<string, long>();
         foreach (var name in _size.Keys)
@@ -130,9 +138,13 @@ public sealed class ResourceBudget
 
             var wanted = claim.GetValueOrDefault(ResourceNames.Memory);
             var machineDecides = free is not null && (held.Count > 0 || admitted.Count > 0);
-            if (claim.Any(c => c.Value > 0 && c.Value > room.GetValueOrDefault(c.Key)) || (machineDecides && wanted > 0 && wanted > free))
+            var over = claim.Where(c => c.Value > 0 && c.Value > room.GetValueOrDefault(c.Key)).Select(c => c.Key).ToList();
+            var machineLacks = machineDecides && wanted > 0 && wanted > free;
+            if (over.Count > 0 || machineLacks)
             {
-                break;
+                return new Admission(admitted, over.Contains(ResourceNames.Memory) ? Lack.BudgetMemory
+                    : over.Count > 0 ? Lack.Processors
+                    : Lack.MachineMemory);
             }
 
             foreach (var (name, amount) in claim)
@@ -144,7 +156,7 @@ public sealed class ResourceBudget
             admitted.Add(i);
         }
 
-        return admitted;
+        return new Admission(admitted, null);
     }
 
     private static long YetToTake(HeldClaim held)
@@ -167,6 +179,25 @@ public sealed class ResourceBudget
         return total;
     }
 }
+
+/// <summary>What keeps the first waiter that does not fit from starting.</summary>
+public enum Lack
+{
+    /// <summary>The budget's memory is claimed by others.</summary>
+    BudgetMemory,
+
+    /// <summary>The machine has not the memory free.</summary>
+    MachineMemory,
+
+    /// <summary>The budget's processors are claimed by others.</summary>
+    Processors,
+}
+
+/// <summary>Who may start, as positions in the waiters, and what holds the first that may not; null where all fit.</summary>
+public sealed record Admission(IReadOnlyList<int> Admitted, Lack? Lacks);
+
+/// <summary>How much of a wait went by with the line held by each <see cref="Lack"/>, in milliseconds.</summary>
+public sealed record WaitShares(long BudgetMemoryMs, long MachineMemoryMs, long ProcessorsMs);
 
 /// <summary>A claim held, and what its command holds of memory now; null where that could not be read.</summary>
 public sealed record HeldClaim(IReadOnlyDictionary<string, int> Claim, long? HoldsMemoryMb);

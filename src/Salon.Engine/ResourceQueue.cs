@@ -130,12 +130,17 @@ public sealed class ResourceQueue : IResourceQueue
 
         var told = default(QueuePlace);
         var joined = false;
+        var shares = new long[3];
+        var lastPoll = _time.GetUtcNow();
+        Lack? lacked = null;
         try
         {
             while (true)
             {
                 var seen = default(QueuePlace);
                 var granted = false;
+                var polled = false;
+                Lack? lacks = null;
                 var looked = Look();
                 try
                 {
@@ -152,10 +157,13 @@ public sealed class ResourceQueue : IResourceQueue
                         var ordered = Ordered(state.Waiters);
                         var place = ordered.FindIndex(w => w.Id == id);
                         var held = state.Claims.Select(c => new HeldClaim(c.Claim, looked.Holds.GetValueOrDefault(c.Id))).ToList();
-                        var admitted = Budget.Admitted(held, ordered.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), looked.Memory);
+                        var admission = Budget.Admit(held, ordered.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), looked.Memory);
+                        var admitted = admission.Admitted;
+                        polled = true;
+                        lacks = admission.Lacks;
                         if (!admitted.Contains(place))
                         {
-                            seen = new QueuePlace(place + 1, ordered.Count, Until(state.Claims, ordered, place, admitted));
+                            seen = new QueuePlace(place + 1, ordered.Count, Until(state.Claims, ordered, place, admitted), admission.Lacks);
                             return false;
                         }
 
@@ -169,9 +177,21 @@ public sealed class ResourceQueue : IResourceQueue
                     // The place is kept, or not yet taken: the next poll tries again.
                 }
 
+                if (polled)
+                {
+                    // The time since the last poll went by with the line held as that poll found it.
+                    var now = _time.GetUtcNow();
+                    if (lacked is { } was)
+                    {
+                        shares[(int)was] += (long)(now - lastPoll).TotalMilliseconds;
+                    }
+
+                    (lastPoll, lacked) = (now, granted ? null : lacks);
+                }
+
                 if (granted)
                 {
-                    return new ResourceClaim(this, id, request.Claim, request.Command);
+                    return new ResourceClaim(this, id, request.Claim, request.Command, new WaitShares(shares[(int)Lack.BudgetMemory], shares[(int)Lack.MachineMemory], shares[(int)Lack.Processors]));
                 }
 
                 if (queued is not null && seen.Place > 0 && seen != told)
@@ -411,8 +431,11 @@ public interface IResourceQueue
     Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null);
 }
 
-/// <summary>A waiter's place in the line: 1 for first, how many wait in all, and about how long until it is granted where that can be told.</summary>
-public readonly record struct QueuePlace(int Place, int Total, TimeSpan? Until = null);
+/// <summary>
+/// A waiter's place in the line: 1 for first, how many wait in all, about how long until it is granted where that can be
+/// told, and what holds the line at its head.
+/// </summary>
+public readonly record struct QueuePlace(int Place, int Total, TimeSpan? Until = null, Lack? Lacks = null);
 
 /// <summary>A claim held. Disposing lets it go.</summary>
 public interface IResourceClaim : IDisposable
@@ -427,6 +450,9 @@ public interface IResourceClaim : IDisposable
     void Runs(string commandLine)
     {
     }
+
+    /// <summary>How much of the wait for this claim went by with the line held by each resource; null where the queue does not tell.</summary>
+    WaitShares? Waited => null;
 }
 
 /// <summary>A claim held. Disposing lets it go, and is safe to do twice.</summary>
@@ -436,15 +462,18 @@ public sealed class ResourceClaim : IResourceClaim
     private int _released;
     private string? _command;
 
-    internal ResourceClaim(ResourceQueue queue, string id, IReadOnlyDictionary<string, int> claim, string? command)
+    internal ResourceClaim(ResourceQueue queue, string id, IReadOnlyDictionary<string, int> claim, string? command, WaitShares waited)
     {
         _queue = queue;
         _command = command;
         Id = id;
         Claim = claim;
+        Waited = waited;
     }
 
     public string Id { get; }
+
+    public WaitShares Waited { get; }
 
     public IReadOnlyDictionary<string, int> Claim { get; }
 

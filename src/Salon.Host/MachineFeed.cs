@@ -164,12 +164,19 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
             var matches = known.Where(t => t.TaskId == e.Task).Take(2).ToList();
             var task = matches.Count == 1 ? matches[0] : null;
             return new MachineEntry(e.Task, e.Step, e.Claim.GetValueOrDefault(ResourceNames.Memory), e.Claim.GetValueOrDefault(ResourceNames.Cpus), e.At,
-                task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null, e.Command);
+                task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null, e.Command, e.Step == CheckRuns.BranchCheckStep);
         }
 
         var claims = state.Claims.Select(c => Entry(c, held: true)).ToList();
         var waiters = state.Waiters.Select(w => Entry(w, held: false)).ToList();
         _held = state.Claims.Select(c => c.Id).ToList();
+        Lack? lacks = null;
+        if (state.Waiters.Count > 0)
+        {
+            var holding = state.Claims.Select(c => new HeldClaim(c.Claim, _readings?.HoldsMb(c.Id))).ToList();
+            lacks = budget.Admit(holding, state.Waiters.Select(w => (IReadOnlyDictionary<string, int>)w.Claim).ToList(), _readings?.Memory()).Lacks;
+        }
+
         return new MachineView(
             budget.Of(ResourceNames.Memory),
             budget.Of(ResourceNames.Cpus),
@@ -177,7 +184,10 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
             claims.Sum(c => c.Cpus),
             claims,
             waiters,
-            problem);
+            problem)
+        {
+            Lacks = lacks
+        };
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
