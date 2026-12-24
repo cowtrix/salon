@@ -1085,8 +1085,8 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .bar-panel:has(.actions-lane) .conversation .row > .message-cell { align-self: start; position: sticky; top: 2rem; }
 .conversation .actions-lane .compact-row:has(> .say) > .say { display: contents; }
 .conversation .actions-lane .compact-row > .say textarea { flex: 1 1 100%; order: 0; }
-.conversation .actions-lane .compact-row > .details-toggle { order: 1; }
-.conversation .actions-lane .compact-row > .say button { order: 2; }
+.conversation .actions-lane .compact-row > .details-toggle { order: 2; }
+.conversation .actions-lane .compact-row > .say button { order: 1; }
 .conversation .actions-lane { align-self: start; display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; min-width: 0; padding: 0; }
 .conversation .actions-lane > li.holds-widget { background: none; outline: none; padding: 0; }
 .conversation .actions-lane .widget { margin-top: 0; }

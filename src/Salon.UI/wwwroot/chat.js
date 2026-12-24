@@ -167,14 +167,30 @@ function stickMessages(list) {
 
 // Counts the open actions of the lane that are out of sight above and below the scroll area, and tells the view.
 function watchLane(list, view) {
-    const where = new Map();
     let told = '';
     let pending = false;
+    let frame = 0;
 
     const items = () => [...list.querySelectorAll('.actions-lane > li')];
 
-    const tell = () => {
-        const states = [...where.values()];
+    // Where an action is now: visible where half of it or half of the list shows, else above or below the list's middle.
+    const place = (el, root) => {
+        const box = el.getBoundingClientRect();
+        const shown = Math.max(0, Math.min(box.bottom, root.bottom) - Math.max(box.top, root.top));
+        if (shown > 0 && (shown >= box.height / 2 || shown >= root.height / 2)) {
+            return 'visible';
+        }
+        return box.top + box.height / 2 < root.top + root.height / 2 ? 'above' : 'below';
+    };
+
+    const measure = () => {
+        const root = list.getBoundingClientRect();
+        return items().map((el) => [el, place(el, root)]);
+    };
+
+    const refresh = () => {
+        pending = false;
+        const states = measure().map(([, s]) => s);
         const above = states.filter((s) => s === 'above').length;
         const below = states.filter((s) => s === 'below').length;
         if (told !== `${above} ${below}`) {
@@ -183,56 +199,30 @@ function watchLane(list, view) {
         }
     };
 
-    const seen = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
-            if (!where.has(entry.target)) {
-                continue;
-            }
-            const root = entry.rootBounds ?? list.getBoundingClientRect();
-            const box = entry.boundingClientRect;
-            const shown = entry.intersectionRect.height;
-            const visible = entry.isIntersecting && (shown >= box.height / 2 || shown >= root.height / 2);
-            where.set(entry.target, visible ? 'visible' : box.top + box.height / 2 < root.top + root.height / 2 ? 'above' : 'below');
-        }
-        tell();
-    }, { root: list, threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
-
-    const refresh = () => {
-        pending = false;
-        const now = new Set(items());
-        for (const el of [...where.keys()]) {
-            if (!now.has(el)) {
-                seen.unobserve(el);
-                where.delete(el);
-            }
-        }
-        for (const el of now) {
-            if (!where.has(el)) {
-                where.set(el, 'visible');
-                seen.observe(el);
-            }
-        }
-        tell();
-    };
-
-    const changed = new MutationObserver(() => {
+    const soon = () => {
         if (!pending) {
             pending = true;
-            requestAnimationFrame(refresh);
+            frame = requestAnimationFrame(refresh);
         }
-    });
+    };
+
+    const changed = new MutationObserver(soon);
+    const resized = new ResizeObserver(soon);
     changed.observe(list, { childList: true, subtree: true });
+    resized.observe(list);
+    list.addEventListener('scroll', soon, { passive: true });
     refresh();
 
     return {
         stop: () => {
-            seen.disconnect();
+            cancelAnimationFrame(frame);
             changed.disconnect();
-            where.clear();
+            resized.disconnect();
+            list.removeEventListener('scroll', soon);
         },
         // The nearest hidden action in the direction: the last one above, the first one below.
         go: (up) => {
-            const hidden = items().filter((el) => where.get(el) === (up ? 'above' : 'below'));
+            const hidden = measure().filter(([, s]) => s === (up ? 'above' : 'below')).map(([el]) => el);
             const target = up ? hidden[hidden.length - 1] : hidden[0];
             if (!target) {
                 return;

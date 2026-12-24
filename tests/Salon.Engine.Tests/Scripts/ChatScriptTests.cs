@@ -238,6 +238,18 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
     });
 
     [Fact]
+    public Task The_counts_are_true_after_a_jump_the_length_of_the_list_that_shows_no_action_between() => RunLaneAsync(async tab =>
+    {
+        await HiddenAsync(tab, 0, 1);
+
+        await tab.EvaluateAsync("list.scrollTop = list.scrollHeight");
+        await HiddenAsync(tab, 3, 0);
+
+        await tab.EvaluateAsync("list.scrollTop = 0");
+        await HiddenAsync(tab, 0, 1);
+    });
+
+    [Fact]
     public Task Pressing_the_marker_below_brings_the_nearest_hidden_action_into_view_and_focuses_it() => RunLaneAsync(async tab =>
     {
         await HiddenAsync(tab, 0, 1);
