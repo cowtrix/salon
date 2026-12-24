@@ -75,7 +75,7 @@ Territory: src/**, tests/**, docs/salon/manual/**, docs/salon/plans/SAL-PL-61-co
 - [x] [[k]] {after j; gate} **Brief rule landed.** The person looks at the rule as the Desk, an owner and the planner are given it.
   - Read: added lines holding `brief-rule`
 - [x] [[m]] {after k; human} **Measure the change to briefs.** Before integrating overviews, collect at least 20 eligible attempts on builds containing SAL-PL-61k with the brief rule. Run `salon measure` on those builds and record, under "Brief rule" in `docs/salon/manual/compression-baseline.md` on the plan's branch, the command, dates, counts, exclusions, size bands, compression frequency, rereading, brief coverage and read totals. Compare by size band with the baseline builds after the fall, `815c45510e10` and `b0d779b70678`, and with the whole baseline. Distinguish a build that can write a new brief from evidence that the task received one. Record limitations and associations before ticking this step.
-- [ ] [[n]] {after m; gate} **Brief comparison before overviews.** The person checks the sample and its limitations and lands the comparison that `SAL-PL-60c` waits for with `after SAL-PL-61n`.
+- [x] [[n]] {after m; gate} **Brief comparison before overviews.** The person checks the sample and its limitations and lands the comparison that `SAL-PL-60c` waits for with `after SAL-PL-61n`.
   - Read: `docs/salon/manual/compression-baseline.md`, "Brief rule"
 
 ## Verification
