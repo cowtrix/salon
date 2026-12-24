@@ -187,6 +187,16 @@ public class ConversationFoldTests
     }
 
     [Fact]
+    public void An_outcome_names_the_last_agent_message_of_the_warned_turn_and_keeps_it_once_settled()
+    {
+        var state = Fold(Caused(1, ActCauses.Escalation), Agent("first"), Agent("last"), End(1), new ActNudged { Turn = 1, FollowUp = 2 }, Caused(2, ActCauses.Nudge),
+            Agent("later"), End(2, ok: false));
+
+        Assert.Equal(3, state.ActOutcomes[0].Reply);
+        Assert.Equal(ActOutcomeKind.Unanswered, state.ActOutcomes[0].Outcome);
+    }
+
+    [Fact]
     public void A_follow_up_that_did_neither_or_did_not_end_well_settles_as_unanswered()
     {
         var nudge = new ActNudged { Turn = 1, FollowUp = 2 };

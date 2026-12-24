@@ -471,7 +471,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
-                new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line) })))
+                new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line), ActOutcome = ActOutcomeOf(state, line) })))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent)))))
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent)))))
             .OrderBy(x => x.Seq)
@@ -567,6 +567,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var task = _tasks.Tasks.FirstOrDefault(t => t.Repository == reference.Repository && t.TaskId == reference.Holder)?.Reference ?? reference.Holder;
         return new MessageEvidence(line.Seq, link, task, start?.StepId, start?.Attempt, reference.Record);
     }).ToList();
+
+    private static MessageActOutcome? ActOutcomeOf(ConversationState state, Line line) =>
+        state.ActOutcomes.Find(o => o.Reply == line.Seq && o.Outcome is ActOutcomeKind.Confirmed or ActOutcomeKind.Unanswered) is { Outcome: { } outcome } settled
+            ? new MessageActOutcome(outcome, settled.Line)
+            : null;
 
     public QuoteEvidence? Origins(QuoteReference about) => _tasks.Evidence.Read(about);
 

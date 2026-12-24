@@ -1959,6 +1959,8 @@ public static class Scenes
             Step("a", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting, false));
         world.Play(task);
         world.Say(desk, "Desk", "The plan has used its budget, and I cannot add to it. It is yours to settle.");
+        world.Say(desk, "Desk", "The branch check passed on the second run, so the earlier failure is cleared.", outcome: new MessageActOutcome(ActOutcomeKind.Confirmed, "The failure was a busy machine, and the second run passed."));
+        world.Say(desk, "Desk", "Step b was merged before the plan ran out of budget.", outcome: new MessageActOutcome(ActOutcomeKind.Unanswered));
         world.Escalate(
             "budget:plan:suggested",
             Escalations.Budget,

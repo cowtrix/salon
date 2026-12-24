@@ -25,6 +25,8 @@ page.
 
 - **A conversation with an agent takes place in the command bar, whatever opens it. It is
   never drawn in the right-hand column.**
+- A Desk reply that was warned it gave the person no way to act is marked on the reply, in
+  the bar, beside its evidence buttons.
 - What an agent asks the person and waits on is in the bar, in that agent's conversation:
   - a plan's questions and choices, at a gate and away from one, in its owner's;
   - a planning task's questions and choices, in that of the task's agent;

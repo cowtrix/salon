@@ -352,7 +352,11 @@ public enum ActOutcomeKind
 }
 
 /// <summary>A warned turn and its follow-up. <see cref="Outcome"/> is null until the follow-up finishes; <see cref="Line"/> is the line of a confirmation.</summary>
-public sealed record ActOutcome(int Turn, int FollowUp, ActOutcomeKind? Outcome, string Line = "");
+public sealed record ActOutcome(int Turn, int FollowUp, ActOutcomeKind? Outcome, string Line = "")
+{
+    /// <summary>The number in the log of the warned turn's last agent message; 0 where it said none.</summary>
+    public long Reply { get; init; }
+}
 
 /// <summary>The state of a conversation, rebuilt by folding its log in order. The log is salon's record; a provider's kept session is a copy of it.</summary>
 public sealed record ConversationState
@@ -778,7 +782,10 @@ public sealed record ConversationState
             {
                 ActGap = null,
                 Nudged = Nudged.Add(nudged.Turn),
-                ActOutcomes = ActOutcomes.Add(new ActOutcome(nudged.Turn, nudged.FollowUp, null)),
+                ActOutcomes = ActOutcomes.Add(new ActOutcome(nudged.Turn, nudged.FollowUp, null)
+                {
+                    Reply = Lines.FindLast(l => l.From == Agent && l.Seq > OpenFrom)?.Seq ?? 0,
+                }),
             };
         }
 
@@ -788,7 +795,7 @@ public sealed record ConversationState
             var at = ActOutcomes.FindIndex(o => o.FollowUp == closed.Turn && o.Outcome is null);
             if (at >= 0)
             {
-                var settled = !well ? new ActOutcome(ActOutcomes[at].Turn, closed.Turn, ActOutcomeKind.Unanswered)
+                var settled = !well ? ActOutcomes[at] with { Outcome = ActOutcomeKind.Unanswered }
                     : OpenActs > 0 ? ActOutcomes[at] with { Outcome = ActOutcomeKind.Offered }
                     : OpenNoAction is not null ? ActOutcomes[at] with { Outcome = ActOutcomeKind.Confirmed, Line = OpenNoAction }
                     : ActOutcomes[at] with { Outcome = ActOutcomeKind.Unanswered };

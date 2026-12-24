@@ -640,6 +640,11 @@ what salon recorded, not from the reply's words, so a task the reply names witho
 has none. They show what the Desk was given, not that it used it well. They appear once the turn
 has ended, and stay on what a failed or stopped turn said. A turn that said nothing has none.
 
+Where salon warned a Desk reply that it gave you no way to act, the reply also carries a mark in
+the bar, beside its evidence buttons: "No action needed", with the Desk's line behind it, where
+the Desk confirmed that nothing is left to do, and "No action offered" where it did neither. A
+warning that ended with a way to act marks nothing.
+
 A button opens the records as they are now, in the page's reading dialog, without asking the
 Desk, and also while it is busy or paused. It shows that start only:
 
