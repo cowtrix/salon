@@ -79,10 +79,11 @@
             @Steps(workflow)
         }
 
-        @if (proposal.Assembled is null && proposal.Named is { } named && named.Steps.Any(s => s.Rights is { Count: > 0 }))
+        @* An assembled workflow's steps carry their rights as tags; listed here too where those are folded. *@
+        @if ((proposal.Assembled is null ? proposal.Named : inFull ? proposal.Assembled : null) is { } granting && granting.Steps.Any(s => s.Rights is { Count: > 0 }))
         {
             <ul class="assembled rights" aria-label="Rights this workflow grants">
-                @foreach (var step in named.Steps.Where(s => s.Rights is { Count: > 0 }))
+                @foreach (var step in granting.Steps.Where(s => s.Rights is { Count: > 0 }))
                 {
                     <li>
                         <span class="step-id">@step.Id</span>

@@ -1282,8 +1282,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         Raise(conversationId, new OtherWidget(tool, from, Now, arguments), row, belongs);
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
-    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null) =>
-        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", "reviewed", 0, Salon.Core.Desk.Alongside, "", state, taskId, "", Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
+    internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null,
+        Workflow? assembled = null, string why = "") =>
+        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", assembled?.Id ?? "reviewed", 0, Salon.Core.Desk.Alongside, why, state, taskId, "", assembled, Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
 
     /// <summary>The sources an agent cites for the question or choices <paramref name="itemId"/>.</summary>
     internal void Sources(string conversationId, string itemId, params string[] sources) =>

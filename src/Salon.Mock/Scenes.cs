@@ -52,6 +52,21 @@ internal static class MockWorkflows
         ],
     };
 
+    /// <summary>As <see cref="Research"/>, put together for one task from the library's steps, with a reviewer that may read any host.</summary>
+    public static readonly Workflow ResearchAssembled = Research with
+    {
+        Id = Assembly.Id,
+        Steps =
+        [
+            .. Research.Steps.Select(s => s with
+            {
+                Library = s.Id,
+                Role = StepLibrary.Find(s.Id)!.Role,
+                Rights = s.Id == "review" ? [new StepRight { Name = Rights.WebRead, Any = true }] : s.Rights,
+            }),
+        ],
+    };
+
     /// <summary>As <see cref="Reviewed"/>, with an author whose role is long.</summary>
     public static readonly Workflow LongRole = Reviewed with
     {
@@ -600,6 +615,11 @@ public static class Scenes
         var drafted = world.Say(desk, "Desk", "I drafted a note for the owner of DEM-PL-2.");
         world.Draft(desk, new DraftItem("d1", "demo", "main", DraftActs.Message, "the owner of DEM-PL-2",
             "Gate b needs one thing from you before it can pass.\nPlease say whether the old report writer may go.", MockWorld.Start, DraftState.Open) { Row = drafted });
+
+        // A proposal whose own workflow holds rights to the web.
+        var researched = world.Say(desk, "Desk", "I put a workflow together for the export of a large year.");
+        world.Propose(desk, "Desk", "Resume an export the store cut off", "SAL-PR-3", ProposalState.Open, row: researched,
+            assembled: MockWorkflows.ResearchAssembled, why: "The store's limit is written only in its pages on the web.");
 
         // The owner of the second plan.
         var steps = new[]
