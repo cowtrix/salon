@@ -172,6 +172,11 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-panel .conversation .jump { top: 0.2rem; }
 .bar-panel .conversation.board .said-scroll { flex: 1 1 auto; gap: 0.5rem; min-height: 0; overflow-y: auto; }
 .board-facts { display: flex; flex-wrap: wrap; font-size: 0.75rem; gap: 0.6rem; margin-top: 0.2rem; overflow-wrap: anywhere; }
+.board-head { display: grid; gap: 0 0.5rem; grid-template-columns: auto 1fr; margin: 0; }
+.board-head dt { font-weight: 600; }
+.board-head dd { margin: 0; overflow-wrap: anywhere; }
+.board-expired-head { font-size: 0.85rem; font-weight: 600; margin: 0.8rem 0 0.4rem; }
+.board-expired { opacity: 0.65; }
 .board-archived > summary { cursor: pointer; font-size: 0.85rem; }
 .board-archived .said { margin-top: 0.5rem; }
 .bar-panel > .none { margin: 0.4rem 0; }
