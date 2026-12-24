@@ -28,6 +28,14 @@ Read on 2026-12-23 from the logs of both listed repositories, the queue's file a
 - `FolderTaskFeed.RepositoryPlans.Refresh` calls `PlanLog.ReadIdentified` for every plan at every refresh, before it compares the log's stamp with the last. Its summary says a plan is read again only when its log or its branch's tip has changed.
 - The installed `salon.runtimeconfig.json` has `System.GC.Server` true. No project file asks for that.
 
+## Decided
+
+- **SAL-PL-67m: The meter that holds the queue is….** Option b (cowtrix, 2026-12-24): "Use a calm
+  colour". Leads to: I propose a step to mark it in a colour that does not mean failure, as page.md
+  says
+- **SAL-PL-67g: Which garbage collector does salon run….** Option b (cowtrix, 2026-12-24): "Server".
+  Leads to: nothing changes, and the manual says why
+
 ## The author's choices
 
 - **The order.** Waiters stand by the time they asked plus four times how long their command is expected to run, and at most ten minutes is added. A command with no expected time has ten minutes added. A command therefore starts before one that asked earlier only where it is enough shorter, and never where it asked ten minutes or more after the other. The key of a waiter never changes, so nothing waits for ever.
@@ -51,13 +59,17 @@ Nothing is open.
   - Read: account of SAL-PL-67a
   - Read: account of SAL-PL-67d
 - [x] [[f]] {after e; human} **Measure the installed server.** Install the landed build with `salon install`, and install the reader with `dotnet tool install -g dotnet-counters`. The server's process id is in `serve.owner` in salon's data folder. Read the server with `dotnet-counters collect --process-id <id> --counters System.Runtime --duration 00:01:00 --format csv`, ten minutes after the server starts and again after at least eight hours. Then stop the server, start it with the environment variable `DOTNET_gcServer` set to `0`, and read it after ten minutes. The note given to `salon plan done` holds, for each of the three readings, the generation 2 size, the committed size and the process's working set. A generation 2 size that grew by more than 100 MB over the eight hours is a sign of a leak, and calls for a plan of its own that starts from a heap dump.
-- [ ] [[g]] {after f; choice} **Which garbage collector does salon run with?** The readings of `SAL-PL-67f` say how much memory each takes.
+- [x] [[g]] {after f; choice} **Which garbage collector does salon run with?** The readings of `SAL-PL-67f` say how much memory each takes.
   - a) Workstation | `salon` asks for less memory and collects more often; tasks' own processes change with the server | one line in a project file
   - b) Server | nothing changes, and the manual says why | nothing to undo
 - [x] [[h]] {after g; by SAL-TK-810; small} **Set the garbage collector chosen.** Where the choice `SAL-PL-67g` is Workstation, `src/Salon.Cli/Salon.Cli.csproj` sets `ServerGarbageCollection` to false, and the step checks that the built `salon.runtimeconfig.json` says so. Where the choice is Server, no project file changes. In both cases "Sharing the machine" in `docs/salon/manual/architecture.md` says which collector salon runs with, and the figures that decided it.
 - [x] [[i]] {after a, SAL-PL-66b; by SAL-TK-741} **Selected checks measured on their own.** In `src/Salon.Core/ClaimEstimate.cs`, `CommandKinds.Check` tells a check of selected tests from the whole check, as `CommandKinds.Tool` does. `CheckRuns.RunAsync` in `src/Salon.Engine/PlanBranches.cs` claims, forecasts and records a selected run under its own kind. Until a selected run of that check has been measured, the claim and the expected time are those of the whole check, never the third of the budget that an unmeasured command claims, because a third of the memory would hold the line for long. `CheckTiming` goes on recording whole runs only. Tests in the first tier, in `tests/Salon.Engine.Tests/CheckQueueTests.cs`: a selected run once measured claims what selected runs took; one never measured claims as the whole check; a selected run does not change what the whole check claims. Updates `docs/salon/concepts/SAL-CN-6-claim.md`.
 - [x] [[j]] {after i, SAL-PL-66e; by SAL-TK-744; large} **Record what each wait was for.** `ResourceBudget.Admitted` says which resource the first waiter in the order lacks: memory within the budget, memory the machine has free, or processors. `QueuePlace` carries the answer, and `ResourceGranted` in `src/Salon.Core/Events.cs` records how much of the wait went by with the line held by each. A check of a plan's branch, for a landing, a taking in or a task's merge, records in the plan's log how long it waited and for what, beside the time the check took, and the time given as the check's own no longer includes the wait. Such a check asks the queue under the step name `branch check` and no longer as `plan`, in `PlanBranches.cs` and in `Driver.RunCheckAsync`. A log written before the change reads as before. Tests in the first tier, on `SimulatedTestRepo` where a repository is needed: a wait for the machine's free memory is told from a wait for processors; a plan's log says how long a branch check waited; a branch check that did not wait records no wait.
 - [x] [[k]] {after j, SAL-PL-66f; by SAL-TK-753} **Machine panel says what is short.** `src/Salon.UI/IMachineFeed.cs` and `src/Salon.Host/MachineFeed.cs` give the resource that the first in line lacks, and `src/Salon.UI/Components/MachineBlock.razor` marks that resource's meter while anything waits, with a tip of a few words. An entry for a branch check reads "Branch check" where a task's entry gives its step. The step keeps to `docs/salon/styles/layout.md` and adds no sentence to the panel. The `queue` scene of `src/Salon.Mock/Scenes.cs` shows a line held by memory and a branch check in it. Updates `docs/salon/manual/page.md`.
-- [ ] [[l]] {after h, k; gate} **Waits say what they were for.** Every wait in the queue is recorded with what it waited for, branch checks are named as such, and salon runs with the garbage collector chosen.
+- [x] [[l]] {after h, k; gate} **Waits say what they were for.** Every wait in the queue is recorded with what it waited for, branch checks are named as such, and salon runs with the garbage collector chosen.
   - Read: account of SAL-PL-67j
   - Read: account of SAL-PL-67k
+- [x] [[m]] {at l; choice; unawaited} The meter that holds the queue is marked in the failure colour. Keep it?
+  - a) Keep the failure colour | The holding meter stays red-marked as merged | A small CSS change later
+  - b) (recommended) Use a calm colour | I propose a step to mark it in a colour that does not mean failure, as page.md says | A small CSS change
+  - Why: page.md says a wait for the machine is not a failure; the red mark says otherwise.
