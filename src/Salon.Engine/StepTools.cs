@@ -540,7 +540,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                         stop.Token))
                     : Looked(await _looker.LookAsync(
-                        new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach),
+                        new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                         stop.Token), look.Resized);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
@@ -668,7 +668,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         var seen = looked.Failure is null && looked.Pages.All(p => p.Files.Count > 0 && p.Undone is null);
-        return new ToolProcessResult(seen ? 0 : 1, text.ToString(), looked.Duration, looked.End);
+        // A look that showed no page took too little to claim the next one from.
+        var showed = looked.Failure is null && looked.Pages.Any(p => p.Files.Count > 0 || p.Undone is not null);
+        return new ToolProcessResult(seen ? 0 : 1, text.ToString(), looked.Duration, looked.End, showed ? looked.Usage : null);
     }
 
     /// <summary>The most of a fetched body that is kept in the log.</summary>

@@ -167,9 +167,38 @@ public sealed class PageLookerTests : IDisposable
             new Dictionary<string, string> { ["SALON_HOME"] = "{home}" },
             ["/plane", "/list"], 1200, 800, false, 5, null);
 
-        var result = await new PageLooker(Source).LookAsync(new LookJob(request, root, _folder, 3, TimeSpan.FromMinutes(3)), CancellationToken.None);
+        var name = CommandMeasure.NameFor(Guid.NewGuid().ToString("N"));
+        var server = 0;
+        var browser = 0;
+        long held = 0;
+        List<int> measured = [];
+        List<(int Id, int Parent)> running = [];
+        // The browser has just started here, and the server has answered.
+        var looker = new PageLooker(Source, browserStarted: process =>
+        {
+            browser = process.Id;
+            measured = CommandMeasure.ProcessIdsOf(name) ?? [];
+            held = CommandMeasure.HoldsMb(name) ?? 0;
+            running = BrowserProcess.Parents();
+        });
+        var job = new LookJob(request, root, _folder, 3, TimeSpan.FromMinutes(3), p => server = p.Id, name);
+
+        var result = await looker.LookAsync(job, CancellationToken.None);
 
         Assert.Null(result.Failure);
+        if (OperatingSystem.IsWindows())
+        {
+            // The peak is that of one job, which holds the browser and what the server's shell started to serve the page.
+            Assert.Contains(browser, measured);
+            Assert.Contains(running, p => p.Parent == server && measured.Contains(p.Id));
+            Assert.NotNull(result.Usage);
+            Assert.True(held > 0 && result.Usage.PeakMemoryMb >= held, $"{result.Usage.PeakMemoryMb} MB recorded, {held} MB held");
+            Assert.True(result.Usage.ProcessorMs > 0);
+        }
+        else
+        {
+            Assert.Null(result.Usage);
+        }
         Assert.Contains("scene plans", result.Served);
         Assert.Equal(["salon", "All tasks · salon"], result.Pages.Select(p => p.Title));
         Assert.All(result.Pages, p => Assert.Null(p.Failure));
