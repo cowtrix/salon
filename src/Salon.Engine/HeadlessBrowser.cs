@@ -155,7 +155,7 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
     private static string[] Arguments(string profile) =>
     [
         "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
-        "--disable-gpu", "--hide-scrollbars", "--disable-extensions", "--disable-background-networking",
+        "--disable-gpu", "--disable-extensions", "--disable-background-networking",
         // Every host but this machine is not found, whether named or given as an address.
         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
         "about:blank",

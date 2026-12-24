@@ -179,6 +179,38 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         Assert.Equal("false", await ValueAsync(tab, "tall.scrollHeight > tall.clientHeight"));
     });
 
+    // The panel of a long conversation, hidden and then shown: 900 rows, each a message of several lines, one beside an action.
+    private const string LongPage = """
+        <!doctype html><html><head><link rel="stylesheet" href="/salon.css"></head><body>
+          <div class="bar-wrap" id="wrap" style="position: relative; width: 45rem; margin-left: 15rem">
+            <div class="bar-panel" style="position: absolute; top: 3rem">
+              <section class="conversation docked" id="section"><div class="said-scroll" id="list"><div class="rows" id="rows"></div></div></section>
+            </div>
+          </div>
+          <script type="module">
+            import * as chat from '/chat.js';
+            const sentence = 'The step was <code>checked</code> and a <strong>reviewer</strong> read it again. ';
+            const paragraph = `<p>${sentence.repeat(4)}</p>`;
+            rows.innerHTML = Array.from({ length: 900 }, (_, i) =>
+              `<div class="row"><div class="message-cell" id="m${i}"><article class="said agent">${paragraph}${paragraph}</article></div>` +
+              (i === 450 ? '<ol class="actions-lane"><li data-item="a" tabindex="-1">Act</li></ol>' : '') + '</div>').join('');
+            chat.start(section);
+            window.started = true;
+          </script>
+        </body></html>
+        """;
+
+    [Fact]
+    public Task A_long_conversation_shown_after_being_hidden_answers_and_places_its_first_message_within_seconds() => scripts.RunAsync(LongPage, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the conversation started");
+
+        await tab.EvaluateAsync("wrap.dataset.open = ''");
+
+        // 2rem of the stylesheet's 15px root.
+        await tab.WaitUntilAsync("m0.style.top === '30px'", "the first message placed", TimeSpan.FromSeconds(10));
+    }, width: 1500, height: 900);
+
     // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
     // Twenty rows of 60px in a list 100px high, each with an open action 40px high: those of rows 0, 1 and 15 are open. The view is a stub that records what it is told.
     private const string LanePage = """
