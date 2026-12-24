@@ -235,6 +235,36 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         await HiddenAsync(tab, 0, 1);
     });
 
+    private static Task<string> TopOfAsync(BrowserTab tab, string row) =>
+        ValueAsync(tab, $"String(Math.round(document.getElementById('{row}').getBoundingClientRect().top - list.getBoundingClientRect().top))");
+
+    [Fact]
+    public Task A_row_added_above_while_the_list_is_scrolled_away_leaves_the_row_being_read_where_it_was() => RunLaneAsync(async tab =>
+    {
+        await tab.EvaluateAsync("document.querySelectorAll('.row').forEach((r, i) => r.id = 'r' + i)");
+        await tab.EvaluateAsync("list.scrollTop = 330");
+        await AwayAsync(tab, true);
+        await SettleAsync(tab);
+        var before = await TopOfAsync(tab, "r6");
+
+        await tab.EvaluateAsync("(() => { const row = document.createElement('div'); row.className = 'row'; row.style.height = '90px'; row.textContent = 'arrived'; list.prepend(row); })()");
+        await SettleAsync(tab);
+
+        Assert.Equal(before, await TopOfAsync(tab, "r6"));
+        Assert.Equal("420", await ValueAsync(tab, "list.scrollTop"));
+    });
+
+    [Fact]
+    public Task A_row_added_at_the_top_while_the_list_is_at_the_top_leaves_it_there() => RunLaneAsync(async tab =>
+    {
+        await SettleAsync(tab);
+
+        await tab.EvaluateAsync("(() => { const row = document.createElement('div'); row.className = 'row'; row.style.height = '90px'; row.textContent = 'arrived'; list.prepend(row); })()");
+        await SettleAsync(tab);
+
+        Assert.Equal("0", await ValueAsync(tab, "list.scrollTop"));
+    });
+
     [Fact]
     public Task Starting_twice_does_what_starting_once_does() => RunAsync(async tab =>
     {

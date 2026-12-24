@@ -515,8 +515,15 @@
   message with its open actions beside it, in the actions lane of the panel. An action
   answered or ended is one line under its message; one no message prompted heads its own row
   with what it belongs to; drafts are placed the same way. The panel grows to the right while
-  an action is open, and the "Waiting on you" strip is not drawn. A proposal that waits
-  or is held is the one answered item that keeps buttons (below).
+  an action is open, and the "Waiting on you" strip is not drawn. An open action in the
+  lane is compact: its header, its title, one line and its buttons, with the rest (the long
+  background, what each option leads to and costs, the replies, the sources) behind a
+  "Details" button; every option of a fork keeps its button, and a fork of ticks is not
+  folded. A marker's press opens the action's details. When an action in the lane is
+  answered, the focus goes to the next open action of its row, else to the next in the lane,
+  else to the box to write in. Where the list is scrolled away from the top, messages that
+  arrive above leave the rows being read where they are; at the top it stays at the top. A
+  proposal that waits or is held is the one answered item that keeps buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
   task anyway or end the wait. They stand in its header, outside the fold, in one row that

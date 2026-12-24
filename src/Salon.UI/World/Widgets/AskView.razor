@@ -6,8 +6,11 @@
     var takesReply = CanAnswer && (open || (CanFollowUp && ask.State == AskState.Answered));
     var sent = _busy || Move is { AsSent: true };
     var answer = ask.Replies.LastOrDefault(r => r.Mine);
+    var compact = Compact && ask.Pending == PendingState.Open;
     <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Question from {ask.From}: {ask.Question}")" Headline="@ask.Question"
+                 Compact="compact" Line="@(compact ? Format.Cut(ask.Background, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
+                 Told="@(compact ? _refusal ?? Move?.Refusal : null)"
                  BadgeText="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")"
                  Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : null)">
         <Actions>
@@ -20,8 +23,20 @@
                 <SentMark />
             }
         </Actions>
+        <Buttons>
+            @if (takesReply)
+            {
+                <form class="say" @onsubmit="ReplyAsync">
+                    <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="Reply in this thread" @bind="_text" @bind:event="oninput" disabled="@sent"></textarea>
+                    <button type="submit" disabled="@(sent || string.IsNullOrWhiteSpace(_text))">Reply</button>
+                </form>
+            }
+        </Buttons>
         <ChildContent>
-        <p class="ask-question">@ask.Question</p>
+        @if (!compact)
+        {
+            <p class="ask-question">@ask.Question</p>
+        }
         @if (ask.Blocks.Length > 0)
         {
             <p class="blocks"><b>Blocks</b> @ask.Blocks</p>
@@ -38,9 +53,12 @@
             </ul>
         }
 
-        <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
-            @(Expanded ? "▾" : "▸") @(ask.Replies.Count == 0 ? "No replies yet" : ask.Replies.Count == 1 ? "1 reply" : $"{ask.Replies.Count} replies")
-        </button>
+        @if (!compact)
+        {
+            <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
+                @(Expanded ? "▾" : "▸") @(ask.Replies.Count == 0 ? "No replies yet" : ask.Replies.Count == 1 ? "1 reply" : $"{ask.Replies.Count} replies")
+            </button>
+        }
         @if (Expanded)
         {
             <div class="thread">
@@ -62,7 +80,7 @@
                     </ol>
                 }
 
-                @if (takesReply)
+                @if (takesReply && !compact)
                 {
                     <form class="say" @onsubmit="ReplyAsync">
                         <textarea rows="2" aria-label="Reply to the question from @ask.From" placeholder="@(open ? "Reply in this thread" : "Follow up")" @bind="_text" @bind:event="oninput" disabled="@sent"></textarea>
@@ -72,7 +90,7 @@
             </div>
         }
 
-        @if ((_refusal ?? Move?.Refusal) is { } refusal)
+        @if (!compact && (_refusal ?? Move?.Refusal) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -115,6 +133,10 @@
 
     [Parameter]
     public AnswerWidget? Answer { get; set; }
+
+    /// <summary>Set where the widget is drawn in the actions lane.</summary>
+    [CascadingParameter(Name = "Compact")]
+    public bool Compact { get; set; }
 
     [Parameter]
     public bool Expanded { get; set; }

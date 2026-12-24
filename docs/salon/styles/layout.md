@@ -108,6 +108,16 @@ page.
   belongs to as the heading; one with neither stands above the rows. Drafts are placed the same
   way. The panel grows to the right to hold the lane, and only while an action is open. No strip
   is drawn there.
+- An open action in the lane is compact: its header, a title, one line (the start of its
+  background, reason or line) and its answering buttons. Everything else, such as the long
+  background, what each option leads to and costs, the replies and the sources, is behind a
+  "Details" button, which stays open once pressed. Every option of a fork keeps its button.
+  Actions of one row stack with a small gap. The one shape below holds, with the body folded.
+  A fork of ticks is not folded.
+- Once an action in the lane is answered, the focus goes to the next open action of the same
+  row, else to the next in the lane, else to the box to write in.
+- Where the list is scrolled away from the top, messages that arrive above do not move the rows
+  being read. At the top, the list stays at the top. "Newest ↑" still takes it there.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An

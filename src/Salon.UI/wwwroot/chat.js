@@ -39,6 +39,10 @@ export function start(section, view) {
         list.addEventListener('scroll', () => section.classList.toggle('scrolled-away', list.scrollTop > 40), { passive: true });
     }
 
+    if (list) {
+        cleanups.push(keepPlace(list));
+    }
+
     const lane = list && view ? watchLane(list, view) : null;
     if (lane) {
         cleanups.push(lane.stop);
@@ -58,10 +62,53 @@ export function start(section, view) {
     });
 }
 
+/** Gives the focus to the action of the item, or to the conversation's box to write in where no item is given. */
+export function focusAction(section, id) {
+    const target = id
+        ? [...section.querySelectorAll('[data-item]')].find((el) => el.getAttribute('data-item') === id)
+        : section.querySelector(':scope > form.say textarea');
+    target?.focus();
+}
+
 /** Lets go of what start holds for the section: its observers. */
 export function stop(section) {
     stops.get(section)?.();
     stops.delete(section);
+}
+
+// Where the list is scrolled away from the top, keeps the first row in view where it is when content arrives above it.
+// The row's own offset is measured before and after, so a browser that anchors the scroll itself is not corrected twice.
+function keepPlace(list) {
+    let anchor = null;
+    let offset = 0;
+    let at = 0;
+
+    const note = () => {
+        const top = list.getBoundingClientRect().top;
+        at = list.scrollTop;
+        anchor = [...list.querySelectorAll('.row')].find((row) => row.getBoundingClientRect().bottom > top) ?? null;
+        offset = anchor ? anchor.getBoundingClientRect().top - top : 0;
+    };
+
+    const keep = () => {
+        // A scroll the script has not yet heard of, or one the browser corrected, leaves nothing to put right.
+        if (list.scrollTop > 0 && list.scrollTop === at && anchor?.isConnected) {
+            const moved = anchor.getBoundingClientRect().top - list.getBoundingClientRect().top - offset;
+            if (Math.abs(moved) >= 1) {
+                list.scrollTop += moved;
+            }
+        }
+        note();
+    };
+
+    const arrived = new MutationObserver(keep);
+    arrived.observe(list, { childList: true, subtree: true });
+    list.addEventListener('scroll', note, { passive: true });
+    note();
+    return () => {
+        arrived.disconnect();
+        list.removeEventListener('scroll', note);
+    };
 }
 
 // Counts the open actions of the lane that are out of sight above and below the scroll area, and tells the view.

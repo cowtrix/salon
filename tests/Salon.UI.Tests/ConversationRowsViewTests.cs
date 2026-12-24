@@ -12,12 +12,12 @@ public class ConversationRowsViewTests : PlaneContext
 
     private IReadOnlyList<ConversationItem> Items => World.Conversation(Desk)!.Items;
 
-    private async Task<IRenderedComponent<ConversationView>> DrawAsync(string id, bool spread)
+    private async Task<IRenderedComponent<ConversationView>> DrawAsync(string id, bool spread, ITaskCommands? commands = null)
     {
         var cut = Render<ConversationView>(p => p
             .Add(x => x.Id, id)
             .Add(x => x.Node, World.World.Find(id)!)
-            .Add(x => x.Commands, World)
+            .Add(x => x.Commands, commands ?? World)
             .Add(x => x.Docked, true));
         if (spread)
         {
@@ -108,9 +108,122 @@ public class ConversationRowsViewTests : PlaneContext
 
         var cut = await DrawAsync(agent, spread: true);
 
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 1));
+
         Assert.Empty(cut.FindAll(".actions-lane"));
         Assert.Empty(cut.FindAll(".row"));
+        Assert.Empty(cut.FindAll(".lane-marker button"));
         Assert.NotEmpty(cut.FindAll("nav.waiting-strip button"));
+    }
+
+    /// <summary>The open actions of the lane, in the order they are drawn, with the rows that hold them.</summary>
+    private IReadOnlyList<IReadOnlyList<ConversationItem>> LaneRows() =>
+    [
+        .. ConversationRows.Of([.. Items.Reverse()], [])
+            .Where(r => r.Message is not null || r.Belongs is not null)
+            .Select(r => (IReadOnlyList<ConversationItem>)[.. r.OpenActions.Select(a => a.Item).OfType<ConversationItem>()])
+            .Where(r => r.Count > 0),
+    ];
+
+    private static void Answer(IRenderedComponent<ConversationView> cut, ConversationItem item)
+    {
+        var li = Li(cut, item.Id);
+        switch (item.Widget)
+        {
+            case ChooseWidget:
+                li.QuerySelector("button[aria-label^='Take the option']")!.Click();
+                break;
+            case ProposalWidget:
+                li.QuerySelectorAll("button").First(b => b.TextContent == "Approve").Click();
+                break;
+            default:
+                li.QuerySelector("textarea")!.Input("Yes.");
+                Li(cut, item.Id).QuerySelectorAll("button").First(b => b.TextContent == "Reply").Click();
+                break;
+        }
+    }
+
+    private List<object?[]> Focuses => [.. Script.Of("focusAction")];
+
+    /// <summary>The script was last asked to focus this item, or the box to write in where none is given.</summary>
+    private void FocusedOn(IRenderedComponent<ConversationView> cut, string? item) =>
+        cut.WaitForAssertion(() => Assert.Equal(item, Focuses.Last()[1]));
+
+    [Fact]
+    public async Task A_compact_action_in_the_lane_shows_its_title_line_and_buttons_and_keeps_its_body_behind_Details()
+    {
+        Open("actions");
+        var item = Items.First(i => i.Widget is ChooseWidget { Open: true, Why.Length: > 0 } && i.Row is not null);
+        var choose = (ChooseWidget)item.Widget!;
+        var cut = await DrawAsync(Desk, spread: true);
+        var li = Li(cut, item.Id);
+
+        Assert.Equal(choose.Fork, li.QuerySelector(".compact-title")!.TextContent);
+        Assert.Equal(Format.Cut(choose.Why, 100), li.QuerySelector(".compact-line")!.TextContent);
+        Assert.Equal(choose.Options.Count, li.QuerySelectorAll("button[aria-label^='Take the option']").Length);
+        Assert.Empty(li.QuerySelectorAll(".details"));
+        Assert.DoesNotContain(choose.Options[0].LeadsTo, li.TextContent);
+        var details = li.QuerySelectorAll("button").Single(b => b.TextContent == "Details");
+        Assert.Equal("false", details.GetAttribute("aria-expanded"));
+
+        details.Click();
+
+        li = Li(cut, item.Id);
+        Assert.Contains(choose.Options[0].LeadsTo, li.QuerySelector(".details")!.TextContent);
+        Assert.Equal("true", li.QuerySelectorAll("button").Single(b => b.TextContent == "Details").GetAttribute("aria-expanded"));
+        Assert.Equal(choose.Options.Count, li.QuerySelectorAll("button[aria-label^='Take the option']").Length);
+    }
+
+    [Fact]
+    public async Task The_same_action_where_the_lane_is_not_drawn_is_not_compact()
+    {
+        Open("actions");
+        var item = Items.First(i => i.Widget is ChooseWidget { Open: true } && i.Row is not null);
+        var choose = (ChooseWidget)item.Widget!;
+
+        var cut = await DrawAsync(Desk, spread: false);
+
+        var li = Li(cut, item.Id);
+        Assert.Empty(li.QuerySelectorAll(".compact-title, .details-toggle"));
+        Assert.Contains(choose.Options[0].LeadsTo, li.TextContent);
+    }
+
+    [Fact]
+    public async Task After_an_answer_focus_goes_to_the_next_action_of_the_row_then_of_the_lane_then_to_the_box()
+    {
+        Open("actions");
+        var rows = LaneRows();
+        var stack = rows.First(r => r.Count >= 3);
+        var later = rows.SkipWhile(r => r != stack).Skip(1).First()[0];
+        var last = rows[^1][^1];
+        var commands = new FakeCommands();
+        var cut = await DrawAsync(Desk, spread: true, commands);
+
+        Answer(cut, stack[0]);
+        FocusedOn(cut, stack[1].Id);
+
+        Answer(cut, stack[1]);
+        FocusedOn(cut, stack[2].Id);
+
+        Answer(cut, stack[2]);
+        FocusedOn(cut, later.Id);
+
+        Answer(cut, last);
+        FocusedOn(cut, null);
+        Assert.Equal(4, commands.Answered.Count);
+    }
+
+    [Fact]
+    public async Task A_refused_answer_leaves_the_focus_where_it_was()
+    {
+        Open("actions");
+        var stack = LaneRows().First(r => r.Count >= 2);
+        var cut = await DrawAsync(Desk, spread: true, new FakeCommands { Answer = new CommandOutcome(false, "Not now.") });
+
+        Answer(cut, stack[0]);
+
+        cut.WaitForAssertion(() => Assert.Contains("Not now.", Li(cut, stack[0].Id).TextContent));
+        Assert.Empty(Focuses);
     }
 
     [Fact]

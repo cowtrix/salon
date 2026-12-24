@@ -6,8 +6,11 @@
     var open = proposal.State == ProposalState.Open;
     var waits = proposal.State is ProposalState.Waiting or ProposalState.Held;
     var sent = _busy || Move is { AsSent: true };
+    var compact = Compact && proposal.Pending == PendingState.Open;
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")" Headline="@proposal.Name"
+                 Compact="compact" Line="@(compact ? Format.Cut(proposal.Why.Length > 0 ? proposal.Why : proposal.Description, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
+                 Told="@(compact ? _refusal ?? Move?.Refusal : null)"
                  BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
                  BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {string.Join(", ", proposal.Waits ?? [])}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
                  Said="@(proposal.TaskId is { } started ? started : null)">
@@ -24,8 +27,28 @@
                 </span>
             }
         </Actions>
+        <Buttons>
+            @if (open && CanAnswer)
+            {
+                <div class="compact-buttons">
+                    <button type="button" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))" @onclick="() => AnswerAsync(Widgets.Approve)">Approve</button>
+                    <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
+                    @if (sent)
+                    {
+                        <SentMark />
+                    }
+                </div>
+            }
+        </Buttons>
         <ChildContent>
-        <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
+        @if (!compact)
+        {
+            <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
+        }
+        else if (proposal.Address is { } tagged)
+        {
+            <p><span class="tag">@tagged</span></p>
+        }
         <dl class="facts">
             @if (proposal.Assembled is null)
             {
@@ -156,11 +179,14 @@
                 <label>Description
                     <textarea rows="8" aria-label="Task description" @attributes="@(Tip.On("The agent's brief"))" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
                 </label>
-                <button type="submit" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
-                <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
-                @if (sent)
+                @if (!compact)
                 {
-                    <SentMark />
+                    <button type="submit" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
+                    <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
+                    @if (sent)
+                    {
+                        <SentMark />
+                    }
                 }
             </form>
         }
@@ -178,7 +204,7 @@
             }
         }
 
-        @if ((_refusal ?? Move?.Refusal) is { } refusal)
+        @if (!compact && (_refusal ?? Move?.Refusal) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -200,6 +226,10 @@
 
     [Parameter]
     public AnswerWidget? Answer { get; set; }
+
+    /// <summary>Set where the widget is drawn in the actions lane.</summary>
+    [CascadingParameter(Name = "Compact")]
+    public bool Compact { get; set; }
 
     [Parameter]
     public bool Expanded { get; set; }

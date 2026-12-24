@@ -140,7 +140,7 @@
                                     {
                                         @if (action.Item is { Widget: { } laneWidget } laneItem)
                                         {
-                                            @WidgetItem(laneItem, laneWidget, mayWrite)
+                                            @WidgetItem(laneItem, laneWidget, mayWrite, true)
                                         }
                                         else if (action.Draft is { } draft)
                                         {
@@ -214,6 +214,8 @@
     private readonly Dictionary<string, ElementReference> _widgets = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private ElementReference _element;
+    private string? _focusItem;
+    private bool _focusBox;
     private IJSObjectReference? _module;
     private string? _started;
     private string _text = "";
@@ -318,14 +320,16 @@
         }
     </li>;
 
-    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" tabindex="-1" @ref="_widgets[item.Id]">
         <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
         @if (item.Tag is { } tag)
         {
             <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
         }
         <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
-            <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+            <CascadingValue TValue="bool" Name="Compact" Value="compact">
+                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+            </CascadingValue>
         </CascadingValue>
     </li>;
 
@@ -395,6 +399,22 @@
     /// <summary>The script makes Enter send and keeps a way back to the newest; it is started again when the section is a new element.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_disposed && (_focusItem is not null || _focusBox))
+        {
+            var (item, box) = (_focusItem, _focusBox);
+            (_focusItem, _focusBox) = (null, false);
+            try
+            {
+                if (_module is not null && (item is not null || box))
+                {
+                    await _module.InvokeVoidAsync("focusAction", _element, item);
+                }
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+
         if (_disposed || _element.Id is null || _element.Id == _started)
         {
             return;
@@ -465,13 +485,48 @@
             return "This cannot be answered here.";
         }
 
+        // Asked before the answer is sent, as the item leaves the lane once it is answered.
+        var after = FocusAfter(itemId);
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
             () => commands.AnswerAsync(node, itemId, option, text),
             new SentAnswer(text),
             () => SentMoves.Standing(world.Conversation(id)?.Items.FirstOrDefault(i => i.Id == itemId)?.Widget));
-        return outcome is { Message.Length: > 0 } ? outcome.Message : null;
+        if (outcome is { Message.Length: > 0 })
+        {
+            return outcome.Message;
+        }
+
+        if (outcome is not null && after is { } target && !_disposed)
+        {
+            (_focusItem, _focusBox) = target;
+            StateHasChanged();
+        }
+
+        return null;
+    }
+
+    /// <summary>Where the focus goes once an action of the lane is answered: the next open action of its row, then of the lane, then the box. Null where the item is not in the lane.</summary>
+    private (string? Item, bool Say)? FocusAfter(string answered)
+    {
+        if (!_spread || World.Conversation(Id) is not { Rowed: true } conversation)
+        {
+            return null;
+        }
+
+        var rows = ConversationRows.Of([.. conversation.Items.AsEnumerable().Reverse()], [])
+            .Where(r => r.Message is not null || r.Belongs is not null).ToList();
+        var at = rows.FindIndex(r => r.OpenActions.Any(a => a.Item?.Id == answered));
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var next = rows[at].OpenActions.SkipWhile(a => a.Item?.Id != answered).Skip(1)
+            .Concat(rows.Skip(at + 1).SelectMany(r => r.OpenActions))
+            .Select(a => a.Item?.Id).OfType<string>().FirstOrDefault();
+        return (next, next is null);
     }
 
     private static string AnswerKey(string node, string item) => $"answer {node} {item}";
