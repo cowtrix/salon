@@ -57,6 +57,35 @@ public class ProposalViewTests : BunitContext
         Assert.Equal(["Approve", "Decline"], cut.FindAll("form button").Select(b => b.TextContent));
         Assert.Contains("Waiting on you", cut.Find("header").TextContent);
         Assert.Empty(cut.FindAll(".description"));
+        // The description is behind "Details", closed at first. What is approved on stands outside it.
+        var details = Assert.Single(cut.FindAll("details"));
+        Assert.Equal("Details", details.QuerySelector("summary")!.TextContent);
+        Assert.False(details.HasAttribute("open"));
+        Assert.NotNull(details.QuerySelector("textarea"));
+        Assert.Empty(details.QuerySelectorAll("button, p.fork, dl.facts, .why"));
+    }
+
+    [Fact]
+    public void A_proposal_is_approved_with_its_details_folded_and_an_emptied_box_says_why_it_cannot_be()
+    {
+        var answers = new List<(string? Option, string? Text)>();
+        var cut = Render(Open(), answer: (option, text) =>
+        {
+            answers.Add((option, text));
+            return Task.FromResult<string?>(null);
+        });
+
+        cut.Find("form").Submit();
+
+        Assert.Equal([("approve", "Do the thing\nin full")], answers);
+        Assert.False(cut.Find("details").HasAttribute("open"));
+        Assert.Empty(cut.FindAll(".no-description"));
+
+        cut.Find("textarea").Input("  ");
+
+        var note = cut.Find("p.no-description");
+        Assert.Null(note.Closest("details"));
+        Assert.True(cut.FindAll("form button")[0].HasAttribute("disabled"));
     }
 
     [Theory]
@@ -485,9 +514,9 @@ public class AssembledProposalViewTests : BunitContext
           "loops": [ { "from": "check", "backTo": "make", "limit": 3 } ] }
         """, Config, id).Workflow!;
 
-    private IRenderedComponent<ProposalView> Render(Workflow? assembled, string workflow = Assembly.Id) =>
+    private IRenderedComponent<ProposalView> Render(Workflow? assembled, string workflow = Assembly.Id, ProposalState state = ProposalState.Open) =>
         Render<ProposalView>(p => p
-            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Fix it", "d", workflow, 0, "alongside", "", ProposalState.Open, null, "", assembled)))
+            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Fix it", "d", workflow, 0, "alongside", "", state, null, "", assembled)))
             .Add(x => x.CanAnswer, true));
 
     private static string[] Words(AngleSharp.Dom.IElement element) =>
@@ -533,8 +562,8 @@ public class AssembledProposalViewTests : BunitContext
         Assert.Equal("check → make ×3", loop.TextContent.Trim());
         Assert.Equal("When check fails, back to make, at most 3 times", loop.GetAttribute("data-tip"));
         Assert.DoesNotContain(cut.FindAll("dt"), dt => dt.TextContent == "Workflow");
-        // No step holds a right, so there is no right mark and no web line.
-        Assert.Empty(cut.FindAll(".tag.right"));
+        // No step holds a right, so there is no right mark, no list of them and no web line.
+        Assert.Empty(cut.FindAll("ul.rights, .tag.right"));
         Assert.Empty(cut.FindAll("p.banner"));
     }
 
@@ -601,6 +630,26 @@ public class AssembledProposalViewTests : BunitContext
         var tag = Assert.Single(cut.FindAll("ol.assembled > li")[0].QuerySelectorAll(".tag.right"));
         Assert.Equal("web-read: github.com, example.org", tag.TextContent.Trim());
         Assert.Empty(cut.FindAll("ol.assembled > li")[2].QuerySelectorAll(".tag.right"));
+    }
+
+    [Fact]
+    public void An_assembled_workflows_rights_and_web_line_are_in_sight_and_its_steps_are_behind_Details()
+    {
+        var cut = Render(WithRight("""{ "name": "web-read", "hosts": ["github.com", "example.org"] }"""));
+
+        var item = Assert.Single(cut.FindAll("ul.rights > li"));
+        Assert.Equal(["make", "web-read: github.com, example.org"], Words(item));
+        Assert.Null(item.Closest("details.proposal-details"));
+        Assert.NotNull(Assert.Single(cut.FindAll("ol.assembled")).Closest("details.proposal-details"));
+
+        var wide = Render(WithRight("""{ "name": "web-read", "any": true }"""));
+
+        Assert.Null(wide.Find("p.banner").Closest("details.proposal-details"));
+
+        // Answered, the steps stand unfolded with their rights, which are not listed a second time.
+        var answered = Render(WithRight("""{ "name": "web-read", "any": true }"""), state: ProposalState.Approved);
+
+        Assert.Empty(answered.FindAll("ul.rights"));
     }
 
     [Fact]
