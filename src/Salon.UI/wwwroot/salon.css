@@ -347,10 +347,17 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .grant-comparison tr.waits td { font-weight: 600; }
 .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
 .grant-same > summary { cursor: pointer; margin: 0.25rem 0; }
-.specialist-listeners li > :not(b) { margin-left: 0.5rem; }
+.specialist-listeners li { margin-bottom: 0.8rem; overflow-wrap: anywhere; }
+.specialist-listeners li > b { margin-right: 0.6rem; }
+.listener-from { display: block; font-size: 0.85rem; }
+.listener-acts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.listener-acts button, .listener-promotion button { font-size: 0.85rem; }
+.specialist-listeners .listener-acts { margin-top: 0.2rem; }
+.listener-promotion li { align-items: center; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.4rem; overflow-wrap: anywhere; }
 .grant-withdrawn { margin: 0.25rem 0; padding-left: 1.2rem; }
-.listener-form { display: grid; gap: 0.4rem; margin: 0.5rem 0; }
-.listener-form label, .listener-preview label { display: grid; gap: 0.15rem; }
+.listener-form, .listener-preview { display: grid; gap: 0.8rem; margin: 0.8rem 0; }
+.listener-form label, .listener-preview label { display: grid; gap: 0.2rem; }
+.listener-form label > span, .listener-preview label > span { color: var(--muted); font-size: 0.8rem; }
 
 /* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
 .long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }

@@ -95,11 +95,16 @@
     (`role="dialog"`, named for the Specialist) that names it and what runs. Cancel and
     Escape close it and change nothing. A refusal at confirmation, because work began after
     it was opened, stays in the dialog.
-  - *Listeners.* In their tab, each rule is listed with its origin (intrinsic, shared or
-    local) and who last changed a local one. Set, Edit and Remove stay in the Specialist's scope, and a refusal
-    is shown as the engine words it. Promotion lists what it would change, and Promote
-    starts a task of the `specialist` workflow, which a person approves at its gate. Preview
-    shows what a rescan would find and consumes nothing.
+  - *Listeners.* In their tab, each rule is listed with its name, what it hears and its origin,
+    and under them whether it is intrinsic, shared or local and who last changed a local one.
+    No form is drawn until a button asks for it, and one is open at a time. Add listener and
+    Edit open the form that sets a listener, which Cancel or a Set that was done closes. Edit
+    and Remove are on the rules that salon does not give. Set, Edit and Remove stay in the
+    Specialist's scope, and a refusal is shown as the engine words it; a refused Set keeps the
+    form as it was typed. Where the listeners cannot be changed, Add listener and Edit are left
+    out. Promotion lists what it would change, and Promote beside each change starts a task of
+    the `specialist` workflow, which a person approves at its gate. Preview rescan opens a form
+    that shows what a rescan would find and consumes nothing.
   - *Retry.* Where the last turn failed, the column shows the reason in one line
     (`SpecialistTurnLine.Reason`, the line `salon specialist show` gives too), and the
     toolbar offers Retry where no pause, spending limit or fault of the definition would
@@ -113,7 +118,8 @@
     reason, never "takes its turn again". The `specialist-failed` scene has one of each.
   - Conversation stays in the bar. The `specialist-operations` scene has five Specialists to
     walk it: one to activate whose definition changes meanwhile, one with a mixed grant, one
-    busy, one quiet, and one that takes work as it is archived. It fits at 390 and 1280 pixels.
+    busy, one quiet with a local listener to promote, and one that takes work as it is
+    archived. It fits at 390 and 1280 pixels.
 - **Each repository has one board, read and written in the command bar** (SAL-CN-14). `DeskFeed`
   gives every listed repository a board node (`{repository}/@board/project`): a mark on the
   plane and a row of the list. Pressing either selects it, and a press on the mark points the

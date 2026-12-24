@@ -390,8 +390,13 @@ public class SpecialistTests : PlaneContext
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
         Choose(column, "Listeners");
 
+        column.FindAll(".specialist-operations button").Single(b => b.TextContent.Trim() == "Add listener").Click();
         column.FindAll(".listener-form input")[0].Change("notes");
         column.FindAll(".listener-form input")[2].Change("docs/notes/**");
+        // An open form and what was typed in it outlast a change of tab.
+        Choose(column, "Status");
+        Choose(column, "Listeners");
+        Assert.Equal("docs/notes/**", column.FindAll(".listener-form input")[2].GetAttribute("value"));
         column.Find(".listener-form").Submit();
         column.WaitForAssertion(() => Assert.Contains("Listeners 4", TabsOf(column)));
 
