@@ -64,6 +64,10 @@
             }
         }
         <div class="said-scroll" role="log">
+            @if (rowed)
+            {
+                @Marker(true, _above)
+            }
             @if (conversation is { Answering: true })
             {
                 <p class="answering" role="status"><span class="who">@(name ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
@@ -140,7 +144,7 @@
                                         }
                                         else if (action.Draft is { } draft)
                                         {
-                                            <li @key="draft.Id" class="holds-widget">
+                                            <li @key="draft.Id" class="holds-widget" data-item="@draft.Id" tabindex="-1">
                                                 <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
                                             </li>
                                         }
@@ -174,6 +178,10 @@
             else if (conversation is not { Answering: true })
             {
                 <p class="muted none">Nothing said yet.</p>
+            }
+            @if (rowed)
+            {
+                @Marker(false, _below)
             }
         </div>
         @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && waiting.Count > 0)
@@ -212,6 +220,8 @@
     private SentMove? _restored;
     private bool _disposed;
     private bool _spread;
+    private int _above;
+    private int _below;
     private DotNetObjectReference<ConversationView>? _self;
 
     /// <summary>Called by the script as the window passes the width at which a rowed conversation is drawn in rows.</summary>
@@ -224,6 +234,35 @@
             StateHasChanged();
         }
     }
+
+    /// <summary>Called by the script with how many open actions of the lane are out of sight above and below.</summary>
+    [JSInvokable]
+    public void SetHidden(int above, int below)
+    {
+        if (_above != above || _below != below)
+        {
+            (_above, _below) = (above, below);
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Called by the script when a marker takes the person to an action: a folded one is opened.</summary>
+    [JSInvokable]
+    public void Open(string itemId)
+    {
+        if (_expanded.Add(itemId))
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>The script goes to the nearest hidden action when this is pressed.</summary>
+    private RenderFragment Marker(bool above, int count) => @<div class="lane-marker @(above ? "above" : "below")">
+        @if (count > 0)
+        {
+            <button type="button" data-hidden="@(above ? "above" : "below")" aria-label="@count open @(count == 1 ? "action" : "actions") @(above ? "above" : "below")">@count @(above ? "above" : "below")</button>
+        }
+    </div>;
 
     private RenderFragment SentItem(string text) => @<li @key="@("sent")" class="mine unlisted">
         <span class="who">You</span> <SentMark />
@@ -296,7 +335,7 @@
     private static string ActionLine(RowAction action) => action switch
     {
         { Item.Widget: { } s } when s.Summary == s.Label => $"{s.Label} · {s.Pending.ToString().ToLowerInvariant()}",
-         { Item.Widget: { } w } => $"{w.Label} · {Format.Cut(w.Summary, 60)} · {w.Pending.ToString().ToLowerInvariant()}",
+        { Item.Widget: { } w } => $"{w.Label} · {Format.Cut(w.Summary, 60)} · {w.Pending.ToString().ToLowerInvariant()}",
         { Draft: { } d } => $"Draft · {d.ActName} · {d.State.ToString().ToLowerInvariant()}",
         _ => "",
     };
@@ -382,9 +421,10 @@
         {
             try
             {
+                await _module.InvokeVoidAsync("stop", _element);
                 await _module.DisposeAsync();
             }
-            catch (JSDisconnectedException)
+            catch (Exception e) when (e is JSException or JSDisconnectedException)
             {
             }
         }

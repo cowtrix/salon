@@ -1,6 +1,7 @@
 // What a conversation needs that markup cannot do: Enter sends, and a way back to the newest once scrolled away from it.
 
 const started = new WeakSet();
+const stops = new WeakMap();
 
 // Wide enough for the panel to draw a conversation in rows, with the actions beside their messages.
 const spreadQuery = '(min-width: 1100px)';
@@ -10,11 +11,14 @@ export function start(section, view) {
         return;
     }
     started.add(section);
+    const cleanups = [];
+    stops.set(section, () => cleanups.forEach((undo) => undo()));
 
     if (view) {
         const wide = window.matchMedia(spreadQuery);
         const tell = () => view.invokeMethodAsync('SetSpread', wide.matches).catch(() => wide.removeEventListener('change', tell));
         wide.addEventListener('change', tell);
+        cleanups.push(() => wide.removeEventListener('change', tell));
         tell();
     }
 
@@ -35,9 +39,109 @@ export function start(section, view) {
         list.addEventListener('scroll', () => section.classList.toggle('scrolled-away', list.scrollTop > 40), { passive: true });
     }
 
+    const lane = list && view ? watchLane(list, view) : null;
+    if (lane) {
+        cleanups.push(lane.stop);
+    }
+
     section.addEventListener('click', (e) => {
-        if (e.target instanceof Element && e.target.closest('[data-jump]') && list) {
+        if (!(e.target instanceof Element)) {
+            return;
+        }
+        if (e.target.closest('[data-jump]') && list) {
             list.scrollTop = 0;
         }
+        const marker = e.target.closest('[data-hidden]');
+        if (marker && lane) {
+            lane.go(marker.getAttribute('data-hidden') === 'above');
+        }
     });
+}
+
+/** Lets go of what start holds for the section: its observers. */
+export function stop(section) {
+    stops.get(section)?.();
+    stops.delete(section);
+}
+
+// Counts the open actions of the lane that are out of sight above and below the scroll area, and tells the view.
+function watchLane(list, view) {
+    const where = new Map();
+    let told = '';
+    let pending = false;
+
+    const items = () => [...list.querySelectorAll('.actions-lane > li')];
+
+    const tell = () => {
+        const states = [...where.values()];
+        const above = states.filter((s) => s === 'above').length;
+        const below = states.filter((s) => s === 'below').length;
+        if (told !== `${above} ${below}`) {
+            told = `${above} ${below}`;
+            view.invokeMethodAsync('SetHidden', above, below).catch(() => {});
+        }
+    };
+
+    const seen = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            if (!where.has(entry.target)) {
+                continue;
+            }
+            const root = entry.rootBounds ?? list.getBoundingClientRect();
+            const box = entry.boundingClientRect;
+            const shown = entry.intersectionRect.height;
+            const visible = entry.isIntersecting && (shown >= box.height / 2 || shown >= root.height / 2);
+            where.set(entry.target, visible ? 'visible' : box.top + box.height / 2 < root.top + root.height / 2 ? 'above' : 'below');
+        }
+        tell();
+    }, { root: list, threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
+
+    const refresh = () => {
+        pending = false;
+        const now = new Set(items());
+        for (const el of [...where.keys()]) {
+            if (!now.has(el)) {
+                seen.unobserve(el);
+                where.delete(el);
+            }
+        }
+        for (const el of now) {
+            if (!where.has(el)) {
+                where.set(el, 'visible');
+                seen.observe(el);
+            }
+        }
+        tell();
+    };
+
+    const changed = new MutationObserver(() => {
+        if (!pending) {
+            pending = true;
+            requestAnimationFrame(refresh);
+        }
+    });
+    changed.observe(list, { childList: true, subtree: true });
+    refresh();
+
+    return {
+        stop: () => {
+            seen.disconnect();
+            changed.disconnect();
+            where.clear();
+        },
+        // The nearest hidden action in the direction: the last one above, the first one below.
+        go: (up) => {
+            const hidden = items().filter((el) => where.get(el) === (up ? 'above' : 'below'));
+            const target = up ? hidden[hidden.length - 1] : hidden[0];
+            if (!target) {
+                return;
+            }
+            target.focus();
+            target.scrollIntoView({ block: 'nearest' });
+            const id = target.getAttribute('data-item');
+            if (id) {
+                view.invokeMethodAsync('Open', id).catch(() => {});
+            }
+        },
+    };
 }

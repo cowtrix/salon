@@ -42,7 +42,7 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.NotNull(li.Closest(".actions-lane"));
         Assert.Contains(text, li.Closest(".row")!.QuerySelector(".message-cell")!.TextContent);
         Assert.Empty(cut.FindAll(".said-scroll > ol.said > li[data-item]"));
-        Assert.Equal(Items.Count(i => i.Widget is { Open: true }), cut.FindAll(".actions-lane li[data-item]").Count);
+        Assert.All(Items.Where(i => i.Widget is { Open: true }), i => Assert.NotNull(Li(cut, i.Id).Closest(".actions-lane")));
     }
 
     [Fact]
@@ -110,6 +110,39 @@ public class ConversationRowsViewTests : PlaneContext
 
         Assert.Empty(cut.FindAll(".actions-lane"));
         Assert.Empty(cut.FindAll(".row"));
+        Assert.NotEmpty(cut.FindAll("nav.waiting-strip button"));
+    }
+
+    [Fact]
+    public async Task Where_in_rows_a_marker_says_how_many_open_actions_are_out_of_sight_and_a_marker_with_none_is_not_drawn()
+    {
+        Open("actions");
+        var cut = await DrawAsync(Desk, spread: true);
+        Assert.Empty(cut.FindAll("button[data-hidden]"));
+
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 0));
+
+        var above = Assert.Single(cut.FindAll("button[data-hidden]"));
+        Assert.Equal("above", above.GetAttribute("data-hidden"));
+        Assert.Equal("2 above", above.TextContent);
+        Assert.Equal("2 open actions above", above.GetAttribute("aria-label"));
+
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(0, 1));
+
+        var below = Assert.Single(cut.FindAll("button[data-hidden]"));
+        Assert.Equal("1 below", below.TextContent);
+        Assert.Equal("1 open action below", below.GetAttribute("aria-label"));
+    }
+
+    [Fact]
+    public async Task Where_the_conversation_is_not_in_rows_no_marker_is_drawn_and_the_strip_stays()
+    {
+        Open("actions");
+        var cut = await DrawAsync(Desk, spread: false);
+
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 1));
+
+        Assert.Empty(cut.FindAll("button[data-hidden]"));
         Assert.NotEmpty(cut.FindAll("nav.waiting-strip button"));
     }
 
