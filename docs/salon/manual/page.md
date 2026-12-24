@@ -330,6 +330,10 @@
   With no commands the toolbar says what to type. A task's toolbar in the column, finished
   and archived ones too, has an icon link, "Open at full width", before the act that ends.
   It is left out while the toolbar asks for a note, a number or a confirmation.
+  At a gate, Approve, Send back and Decline are for the gate the page showed. Where the work has
+  changed since, such as a send back that has arrived at the gate again, salon refuses the press,
+  records nothing and says that the work has changed. A note or a question left open closes
+  once the page draws the new gate.
 - **A plan and its steps have the same toolbar.** A plan not approved offers Approve,
   Other budget and, last and apart, Decline, which is offered where approval is refused too.
   A landing at a gate offers Approve, Send back, Decline and, under "More",
@@ -344,6 +348,8 @@
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
   to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+  A landing's Approve, Send back and Revert… are for the landing the page showed: where another
+  waits by then, salon refuses, records nothing and says that the work has changed.
 - **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
   A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
   offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume

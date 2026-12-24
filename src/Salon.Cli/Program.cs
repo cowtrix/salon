@@ -317,6 +317,13 @@ public sealed class Program
                     Report(await (await DriverFor(taskId)).RetryAsync(taskId, note, draft: sent)),
                 ["plan", "decide", var plan, "revise", "--reason", var note, SubjectOption, var subject, DraftOption, var draft, .. var edited] when DraftSend(subject, draft, edited) is { } sent =>
                     PlanHere().Revise(plan, note, sent),
+                // What the server runs for a decision on a task's gate: the subject is the record that opened the gate the page showed.
+                ["decide", var taskId, "approve" or "decline", SubjectOption, var subject] when long.TryParse(subject, out var shown) =>
+                    Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", shown: shown)),
+                ["decide", var taskId, "approve" or "decline", "--reason", var reason, SubjectOption, var subject] when long.TryParse(subject, out var shown) =>
+                    Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason, shown: shown)),
+                ["decide", var taskId, "revise", "--reason", var note, SubjectOption, var subject] when long.TryParse(subject, out var shown) =>
+                    Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, shown: shown)),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "decline"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
@@ -502,7 +509,10 @@ public sealed class Program
     /// <summary>On <c>resume</c> of a task: what salon gives it where no person asked for that task, so that its own pause stays.</summary>
     internal const string KeepPause = "--keep-pause";
 
-    /// <summary>Internal options of send back and retry that the server passes for a send of the Desk's draft: not for the person.</summary>
+    /// <summary>
+    /// Internal options the server passes, not for the person: all three of send back and retry for a send of the Desk's
+    /// draft, and the subject alone of a decision on a task's gate, which names what the page showed.
+    /// </summary>
     internal const string SubjectOption = "--subject";
     internal const string DraftOption = "--draft";
     internal const string EditedOption = "--edited";

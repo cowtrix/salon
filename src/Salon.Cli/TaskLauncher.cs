@@ -334,7 +334,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
         }
     }
 
-    public async Task<CommandOutcome> DecideAsync(string taskId, bool approve, string reason)
+    public async Task<CommandOutcome> DecideAsync(string taskId, bool approve, string reason, long? gate = null)
     {
         if (!Validator.IsValidTaskId(taskId))
         {
@@ -347,7 +347,17 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             arguments.AddRange(["--reason", reason.Trim()]);
         }
 
+        NameGate(arguments, gate);
         return (await LaunchAsync(arguments)).Outcome;
+    }
+
+    /// <summary>Says which gate a decision was made on, so that the command refuses it where another one waits.</summary>
+    private static void NameGate(List<string> arguments, long? gate)
+    {
+        if (gate is { } record)
+        {
+            arguments.AddRange([Program.SubjectOption, record.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        }
     }
 
     /// <summary>
@@ -406,7 +416,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     }
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
-    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null, Action<int, DateTimeOffset?>? started = null)
+    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null, Action<int, DateTimeOffset?>? started = null, long? gate = null)
     {
         if (!Validator.IsValidTaskId(taskId))
         {
@@ -437,6 +447,11 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             {
                 arguments.Add(Program.EditedOption);
             }
+        }
+
+        else if (what == Intervention.SendBack)
+        {
+            NameGate(arguments, gate);
         }
 
         // A merge that drives nothing is done where it merged, and where it was held again, which the task's log says.

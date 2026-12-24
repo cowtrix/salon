@@ -98,14 +98,16 @@ public sealed class PlanMoves(
         return new CommandOutcome(true, $"{plan}{letter} is marked done, and ticked on {marked.Branch}.");
     });
 
-    public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => MakeAsync(repository, plan, (opened, folder) =>
+    public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan, string? shown = null) => MakeAsync(repository, plan, (opened, folder) =>
     {
         Landed landed;
         try
         {
-            landed = landings.Approve(opened, plan, Spending(folder));
+            landed = landings.Approve(opened, plan, Spending(folder), shown);
         }
-        catch (Exception e) when (new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
+        // A landing that changed records nothing, whatever approval of the other one the log holds.
+        catch (Exception e) when (e is not SalonSetupException { Message: Driver.WorkChanged }
+            && new PlanLog(opened.MainRootFolder, plan).State().Approving is not null)
         {
             return new CommandOutcome(false, $"The approval is recorded, and the landing is not known to be merged: {e.Message}")
             {
@@ -152,15 +154,15 @@ public sealed class PlanMoves(
         return new CommandOutcome(true, $"{plan}{choice} is answered: {answer.Said()}");
     });
 
-    public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note) => MakeAsync(repository, plan, (opened, _) =>
+    public Task<CommandOutcome> SendBackLandingAsync(string repository, Address plan, string note, string? shown = null) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var revised = landings.Revise(opened, plan, note);
+        var revised = landings.Revise(opened, plan, note, shown: shown);
         return new CommandOutcome(true, $"{plan}: the landing at gate {revised.Gate} is sent back. The plan's owner is given the note, and the gate is shown again once a mend is merged.");
     });
 
-    public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason) => MakeAsync(repository, plan, (opened, _) =>
+    public Task<CommandOutcome> RejectLandingAsync(string repository, Address plan, string reason, string? shown = null) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var rejected = landings.Reject(opened, plan, reason);
+        var rejected = landings.Reject(opened, plan, reason, shown);
         var state = new PlanLog(opened.MainRootFolder, plan).State();
         return new CommandOutcome(true, $"{plan}: the landing at gate {rejected.Gate} is reverted. {state.Branch} as it stood is tagged {rejected.Tag}, and is set back to {state.Into}. The plan starts nothing until a change its owner proposes is approved, or it is declined.");
     });

@@ -15,7 +15,7 @@ internal sealed class OrderedCommands : ITaskCommands
 
     public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => throw new NotSupportedException();
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => throw new NotSupportedException();
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => throw new NotSupportedException();
 
     public Task<CommandOutcome> AddRepositoryAsync(string path) => throw new NotSupportedException();
 
@@ -25,7 +25,7 @@ internal sealed class OrderedCommands : ITaskCommands
 
     public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => throw new NotSupportedException();
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0)
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null)
     {
         Calls.Add(what.ToString());
         return Task.FromResult(Decline);

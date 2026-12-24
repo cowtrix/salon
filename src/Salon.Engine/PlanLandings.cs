@@ -30,11 +30,13 @@ public sealed class PlanLandings(
     /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits or a choice of the gate has
     /// no answer.
     /// </summary>
-    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending)
+    /// <param name="shown">The commit of the landing the decision was made on; null where the decision names none.</param>
+    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending, string? shown = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
+            RequireShown(state.Landing?.Commit, shown);
             var landing = Waiting(repository, plan, state);
             if (state.Approving == landing)
             {
@@ -238,7 +240,8 @@ public sealed class PlanLandings(
     /// and no gate is shown until a mend is merged into it. Throws <see cref="SalonSetupException"/> when no
     /// landing waits or the note is empty or too long.
     /// </summary>
-    public LandingRevision Revise(IRepository repository, Address plan, string note, DraftActs.Send? draft = null)
+    /// <param name="shown">The commit of the landing the decision was made on; null where the decision names none.</param>
+    public LandingRevision Revise(IRepository repository, Address plan, string note, DraftActs.Send? draft = null, string? shown = null)
     {
         note = note.ReplaceLineEndings("\n").Trim();
         if (note.Length == 0)
@@ -254,6 +257,7 @@ public sealed class PlanLandings(
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
+            RequireShown(state.Landing?.Commit, shown);
             var landing = Waiting(repository, plan, state);
             if (draft is not null && DraftActs.LandingSubject(landing.Gate, landing.Commit) != draft.Subject)
             {
@@ -271,7 +275,8 @@ public sealed class PlanLandings(
     /// that stands. A revert cut off after the branch was set back is recorded when asked again. Throws
     /// <see cref="SalonSetupException"/> when no landing waits or the plan's branch is checked out.
     /// </summary>
-    public LandingRejection Reject(IRepository repository, Address plan, string? reason)
+    /// <param name="shown">The commit of the landing the decision was made on; null where the decision names none.</param>
+    public LandingRejection Reject(IRepository repository, Address plan, string? reason, string? shown = null)
     {
         reason = (reason ?? "").ReplaceLineEndings("\n").Trim();
         if (reason.Length > NoteLimit)
@@ -282,6 +287,8 @@ public sealed class PlanLandings(
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
         {
+            // Before the branch is tagged or moved; a revert already recorded is answered for its own landing only.
+            RequireShown(state.Rejected?.Commit ?? state.Landing?.Commit, shown);
             if (state.Rejected is not null)
             {
                 return null;
@@ -310,6 +317,18 @@ public sealed class PlanLandings(
             return new LandingRejected { Gate = landing.Gate, Commit = landing.Commit, Tag = tag, To = to, Reason = reason, By = repository.UserName() };
         });
         return log.State().Rejected!;
+    }
+
+    /// <summary>
+    /// Refuses a decision that names the commit of the landing it was made on, where the plan's landing is another or
+    /// none. Run inside the append that records the decision, so no other record comes between.
+    /// </summary>
+    private static void RequireShown(string? stands, string? shown)
+    {
+        if (shown is not null && shown != stands)
+        {
+            throw Refused(Driver.WorkChanged);
+        }
     }
 
     /// <summary>The landing that waits on the person now, or null with why none does.</summary>

@@ -125,6 +125,9 @@ internal sealed class DriverInterruptedException() : Exception("The driver was i
 
 public sealed class Driver
 {
+    /// <summary>Refuses a decision on a gate or a landing where what waits is no longer what the decision was made on.</summary>
+    public const string WorkChanged = "The work has changed since it was shown, so nothing is decided. Look at it again.";
+
     private readonly IRepository _repo;
     private readonly ISourceControl _sourceControl;
     private readonly IAgentProvider _provider;
@@ -627,11 +630,13 @@ public sealed class Driver
         });
     }
 
-    public async Task<TaskResult> DecideAsync(string taskId, bool approve, string? reason = null, CancellationToken cancellationToken = default)
+    /// <param name="shown">The record that opened the gate the decision was made on; null where the decision names none.</param>
+    public async Task<TaskResult> DecideAsync(string taskId, bool approve, string? reason = null, CancellationToken cancellationToken = default, long? shown = null)
     {
         using var held = Hold(taskId);
         return await OnAsync(taskId, held, async task =>
         {
+            task.RequireShownGate(shown);
             if (task.State.Outcome != TaskOutcome.AwaitingGate)
             {
                 throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
@@ -775,9 +780,10 @@ public sealed class Driver
     /// Sends the work at an open gate back to <paramref name="to"/>, or else to the last authoring step before
     /// the gate, with a note for that step's agent.
     /// </summary>
-    public Task<TaskResult> SendBackAsync(string taskId, string note, string? to = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null) =>
+    public Task<TaskResult> SendBackAsync(string taskId, string note, string? to = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null, long? shown = null) =>
         ActAsync(taskId, atGate: true, cancellationToken, task =>
         {
+            task.RequireShownGate(shown);
             if (task.State is not { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate })
             {
                 throw new SalonSetupException(SetupError.NoOpenGate, $"Task '{taskId}' has no open gate.");
@@ -2309,6 +2315,24 @@ public sealed class Driver
                 throw new SalonSetupException(SetupError.NothingToActOn, escalation
                     ? "The task escalated again since the draft was written, so it is not sent."
                     : "The task's gate was opened again since the draft was written, so it is not sent.");
+            }
+        }
+
+        /// <summary>
+        /// Refuses a decision that names the gate it was made on where no gate waits or another record opened the one that does.
+        /// Run while the task is held and before anything is recorded.
+        /// </summary>
+        public void RequireShownGate(long? shown)
+        {
+            if (shown is not { } record)
+            {
+                return;
+            }
+
+            if (State is not { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate }
+                || _store.ReadAll().OfType<GateOpened>().LastOrDefault(g => g.StepId == gate)?.Seq != record)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, WorkChanged);
             }
         }
 

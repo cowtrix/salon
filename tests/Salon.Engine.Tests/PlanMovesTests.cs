@@ -246,6 +246,55 @@ public class PlanMovesTests
         Refused("was reverted", await Moves(repo).ApproveLandingAsync(Key, One));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_decision_naming_a_landing_from_before_a_send_back_is_refused_and_one_naming_the_landing_that_waits_is_taken(bool revert)
+    {
+        using var repo = await Shown();
+        var moves = Moves(repo);
+        var first = State(repo).Landing!.Commit;
+        Done("is sent back", await moves.SendBackLandingAsync(Key, One, "Name it better.", first));
+        var mend = repo.DriverWithChecks(new FakeProvider(Script(Writes("src/m.txt", "mended"))));
+        await mend.StartAsync(Direct, new TaskOptions { TaskId = "m", Mend = "TST-PL-1", Description = "Mend it." });
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
+        scheduler.Next(Noon);
+        Assert.Null(await scheduler.CheckAsync(One));
+        var second = State(repo).Landing!.Commit;
+        Assert.NotEqual(first, second);
+        var before = Log(repo).Read().Count;
+
+        Refused(Driver.WorkChanged, await moves.ApproveLandingAsync(Key, One, first));
+        Refused(Driver.WorkChanged, await moves.SendBackLandingAsync(Key, One, "Again.", first));
+        Refused(Driver.WorkChanged, await moves.RejectLandingAsync(Key, One, "Not this.", first));
+
+        Assert.Equal(before, Log(repo).Read().Count);
+        Assert.Empty(repo.Tags());
+        Assert.Equal(second, repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1"));
+        if (revert)
+        {
+            Done("is reverted", await moves.RejectLandingAsync(Key, One, "Not this.", second));
+        }
+        else
+        {
+            Done("TST-PL-1 landed at gate b", await moves.ApproveLandingAsync(Key, One, second));
+        }
+    }
+
+    [Fact]
+    public async Task A_refusal_of_another_landing_does_not_say_that_an_approval_is_recorded_where_one_already_is()
+    {
+        using var repo = await Shown();
+        repo.Write("src/ok.txt", "mine\n");
+        await Moves(repo).ApproveLandingAsync(Key, One, State(repo).Landing!.Commit);
+        Assert.NotNull(State(repo).Approving);
+
+        var outcome = await Moves(repo).ApproveLandingAsync(Key, One, "0000000");
+
+        Assert.False(outcome.Done, outcome.Message);
+        Assert.Equal(Driver.WorkChanged, outcome.Message);
+    }
+
     [Fact]
     public async Task With_no_landing_waiting_or_no_plan_approved_a_landings_moves_are_refused()
     {
