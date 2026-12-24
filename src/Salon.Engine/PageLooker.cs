@@ -178,7 +178,11 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
         string? undone = null;
         if (request.Steps.Count == 0)
         {
-            await PictureAsync($"{stem}.png");
+            await LimitedAsync(() => PictureAsync($"{stem}.png"));
+            if (limit.IsCancellationRequested && files.Count == 0)
+            {
+                remarks.Add(UnansweredPicture());
+            }
         }
         else
         {
@@ -196,12 +200,14 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
 
         token.ThrowIfCancellationRequested();
 
-        // A step stopped at its limit has spent the tab's token: the tab can be asked nothing more.
+        // A step or a picture stopped at its limit has spent the tab's token: the tab can be asked nothing more.
         if (!limit.IsCancellationRequested)
         {
             try
             {
-                focus.Add($"Focus at the end: {await tab.FocusAsync()}");
+                string? held = null;
+                await LimitedAsync(async () => held = await tab.FocusAsync());
+                focus.Add(held is null ? UnansweredFocus() : $"Focus at the end: {held}");
             }
             catch (Exception e) when (e is InvalidOperationException or WebSocketException)
             {
@@ -224,26 +230,31 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
             title = now;
         }
 
-        // Null once the step is done; else what is said of it.
-        async Task<string?> TryAsync(int number, LookStep step)
+        // Asks the page with StepWait as the limit. Where the limit passes, the tab's token is spent, even if the answer
+        // came just then: limit says so.
+        async Task LimitedAsync(Func<Task> ask)
         {
-            var clock = Stopwatch.StartNew();
             limit.CancelAfter(StepWait);
-            string? said = null;
             try
             {
-                said = await DoAsync(number, step);
+                await ask();
             }
             catch (OperationCanceledException) when (limit.IsCancellationRequested && !token.IsCancellationRequested)
             {
             }
 
             limit.CancelAfter(Timeout.InfiniteTimeSpan);
+            token.ThrowIfCancellationRequested();
+        }
 
-            // Also where the step ended just as its limit passed: the tab's token is spent all the same.
+        // Null once the step is done; else what is said of it.
+        async Task<string?> TryAsync(int number, LookStep step)
+        {
+            var clock = Stopwatch.StartNew();
+            string? said = null;
+            await LimitedAsync(async () => said = await DoAsync(number, step));
             if (limit.IsCancellationRequested)
             {
-                token.ThrowIfCancellationRequested();
                 return Unanswered(number, step);
             }
 
@@ -340,7 +351,15 @@ internal sealed class PageLooker(ISourceControl sourceControl, Func<int>? port =
     }
 
     /// <summary>What is said of a step stopped at <see cref="StepWait"/>.</summary>
-    internal static string Unanswered(int number, LookStep step) => Said(number, step, $"the page did not answer within {StepWait.TotalSeconds:0} seconds.");
+    internal static string Unanswered(int number, LookStep step) => Said(number, step, NoAnswer);
+
+    /// <summary>What is said where the picture of a call without steps is stopped at <see cref="StepWait"/>.</summary>
+    internal static string UnansweredPicture() => $"No picture was taken: {NoAnswer}";
+
+    /// <summary>What is said where the look at focus at the end is stopped at <see cref="StepWait"/>.</summary>
+    internal static string UnansweredFocus() => $"Focus at the end could not be told: {NoAnswer}";
+
+    private static string NoAnswer => $"the page did not answer within {StepWait.TotalSeconds:0} seconds.";
 
     /// <summary>What is said of a step whose target cannot be acted on.</summary>
     internal static string Said(int number, LookStep step, TargetRefusedException refused)
