@@ -50,6 +50,11 @@ stop is no escalation either.
 A ready step is put to the owner before it is started. The owner's one tool, `brief`,
 records what the step's task is to be told, and starts nothing: the server starts the
 step's `reviewed` task, by its own rules, with the brief and the step's line after it.
+Salon says which files of the step's `Files:` items differ between the commit the plan's branch
+was cut at and the branch now. The owner may name a file that the line or a `Files:` item names
+without reading it. It reads a listed file that has changed, and a named file that salon says
+nothing of where merged work may have changed it. It also reads where the line leaves a point open
+or looks wrong.
 A brief is refused for a step the owner was not told is ready, one that is ticked, and
 one a task has begun on, ended or not. A step is held for that turn only: where the turn
 ends with no brief for it, fails, is refused or cannot be given, the server starts the

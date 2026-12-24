@@ -125,7 +125,10 @@ owners with. They are never written out as `text`.
 
 A line of salon's then gives one of, in place of `text`:
 
-- `"ready": "c"`: that step, or part, of the document is ready for a brief.
+- `"ready": "c"`: that step, or part, of the document is ready for a brief. `changed` may go with
+  it: the paths, such as `["src/a.cs"]`, that differ between the commit the plan's branch was cut at
+  and the branch now. Salon tells of those that the step's `Files:` items list. So where the step has
+  such an item and `changed` is left out, salon says that none of the listed files has changed.
 - `"event": "merged:<task id>"`: what `Owner.Events` tells under that key from the log, with what a
   failed check of the branch printed. A key the log does not give is refused, with those it does.
 

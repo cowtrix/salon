@@ -295,20 +295,23 @@ internal sealed class PreparedProbe : IDisposable
     /// <summary>A line said to an owner. What salon says is made here by what salon tells its owners with.</summary>
     private static string Say(OwnerCase probe, Address plan, PlanDocument? document, PlanState state, SaidLine line)
     {
-        if (line is { Text: { } text, Ready: null, Event: null })
+        if (line is { Text: { } text, Ready: null, Event: null, Changed.Count: 0 })
         {
             return text;
         }
 
-        if (line.From != ConversationState.Salon || line.Text is not null || (line.Ready is null) == (line.Event is null))
+        if (line.From != ConversationState.Salon || line.Text is not null || (line.Ready is null) == (line.Event is null)
+            || (line.Ready is null && line.Changed.Count > 0))
         {
-            throw Bad(probe, "A line said gives text, or, where it is salon's, one of ready and event.");
+            throw Bad(probe, "A line said gives text, or, where it is salon's, one of ready and event. changed goes with ready.");
         }
 
         if (line.Ready is { } letter)
         {
             var step = document?.Find(letter) is { Ticked: false } found ? found : throw Bad(probe, $"The plan has no unticked step '{letter}'.");
-            return Owner.ReadyText(new StepAddress(plan, step.Letter).ToString(), step.Text, state.Territory, step.Of is { } of ? document.Find(of)?.Text : null);
+            return Owner.ReadyText(
+                new StepAddress(plan, step.Letter).ToString(), step.Text, state.Territory, step.Of is { } of ? document.Find(of)?.Text : null,
+                Owner.ChangedFiles(document, step.Letter, line.Changed));
         }
 
         // A case gives a plan's log and no task's, so its tasks' reviews left nothing.

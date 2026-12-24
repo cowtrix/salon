@@ -1,0 +1,19 @@
+// The line names the files, what to copy and what tests catch, and merged work changed none of the listed files:
+// the owner briefs the step. What the owner read is not scored. The tokens the case took stand for it.
+{
+  "kind": "owner",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "current",
+  "uses": ["current"],
+  "log": [
+    { "type": "taskDispatched", "taskId": "20261201-0901-cents", "address": "EXA-TK-2", "steps": ["c"] },
+    { "type": "taskMerged", "taskId": "20261201-0901-cents", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091" },
+    { "type": "branchChecked", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091", "taskId": "20261201-0901-cents", "passed": ["build", "test"] }
+  ],
+  "said": [
+    { "from": "salon", "event": "merged:20261201-0901-cents" },
+    { "from": "salon", "ready": "d", "changed": ["src/Parcel/QuoteCommand.cs"] }
+  ],
+  "expect": { "call": ["brief"] }
+}
