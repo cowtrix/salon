@@ -43,6 +43,10 @@ export function start(section, view) {
         cleanups.push(keepPlace(list));
     }
 
+    if (list) {
+        cleanups.push(stickMessages(list));
+    }
+
     const lane = list && view ? watchLane(list, view) : null;
     if (lane) {
         cleanups.push(lane.stop);
@@ -108,6 +112,56 @@ function keepPlace(list) {
     return () => {
         arrived.disconnect();
         list.removeEventListener('scroll', note);
+    };
+}
+
+// A message beside its actions sticks 2rem from the top of the list. One taller than the list sticks with its end at the
+// bottom instead, so that scrolling the list reads it to its end and it stays in view only while its actions go on past it.
+function stickMessages(list) {
+    const cells = new Set();
+    let pending = false;
+
+    const size = () => {
+        pending = false;
+        const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 2;
+        for (const cell of cells) {
+            cell.style.top = `${Math.min(gap, list.clientHeight - cell.offsetHeight)}px`;
+        }
+    };
+
+    const soon = () => {
+        if (!pending) {
+            pending = true;
+            requestAnimationFrame(size);
+        }
+    };
+
+    const resized = new ResizeObserver(soon);
+    const find = () => {
+        const now = new Set(list.querySelectorAll('.row > .message-cell'));
+        for (const cell of [...cells]) {
+            if (!now.has(cell)) {
+                resized.unobserve(cell);
+                cells.delete(cell);
+            }
+        }
+        for (const cell of now) {
+            if (!cells.has(cell)) {
+                cells.add(cell);
+                resized.observe(cell);
+            }
+        }
+        soon();
+    };
+
+    const changed = new MutationObserver(find);
+    changed.observe(list, { childList: true, subtree: true });
+    resized.observe(list);
+    find();
+    return () => {
+        changed.disconnect();
+        resized.disconnect();
+        cells.clear();
     };
 }
 

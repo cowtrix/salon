@@ -143,6 +143,42 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         await AwayAsync(tab, false);
     });
 
+    // A list 300px high of two rows: a message of 100px and one of 600px, each beside actions 1000px high. The style the page gives a message is repeated.
+    private const string MessagePage = """
+        <!doctype html><html><body>
+          <section class="conversation" id="section">
+            <style>body { margin: 0 } .message-cell { position: sticky; top: 2rem; align-self: start } .row { display: grid; grid-template-columns: 1fr 1fr; align-items: start }</style>
+            <div class="said-scroll" id="list" style="height: 300px; overflow-y: auto">
+              <div class="row"><div class="message-cell" id="short" style="height: 100px"></div><ol style="height: 1000px; margin: 0"></ol></div>
+              <div class="row"><div class="message-cell" id="tall" style="height: 600px"></div><ol style="height: 1000px; margin: 0"></ol></div>
+            </div>
+          </section>
+          <script type="module">
+            import * as chat from '/chat.js';
+            chat.start(section);
+            window.started = true;
+          </script>
+        </body></html>
+        """;
+
+    [Fact]
+    public Task A_message_taller_than_the_list_is_read_to_its_end_by_scrolling_the_list_and_a_short_one_keeps_its_place() => scripts.RunAsync(MessagePage, async tab =>
+    {
+        await tab.WaitUntilAsync("window.started", "the conversation started");
+        await tab.WaitUntilAsync("tall.style.top !== ''", "the messages placed");
+
+        // The short message waits 32px from the top of the list while its actions go on.
+        await tab.EvaluateAsync("list.scrollTop = 400");
+        await SettleAsync(tab);
+        Assert.Equal("32", await ValueAsync(tab, "Math.round(short.getBoundingClientRect().top - list.getBoundingClientRect().top)"));
+
+        // The tall message's end is at the foot of the list, as its actions go on past it.
+        await tab.EvaluateAsync("list.scrollTop = 1300");
+        await SettleAsync(tab);
+        Assert.Equal("300", await ValueAsync(tab, "Math.round(tall.getBoundingClientRect().bottom - list.getBoundingClientRect().top)"));
+        Assert.Equal("false", await ValueAsync(tab, "tall.scrollHeight > tall.clientHeight"));
+    });
+
     // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
     // Twenty rows of 60px in a list 100px high, each with an open action 40px high: those of rows 0, 1 and 15 are open. The view is a stub that records what it is told.
     private const string LanePage = """
