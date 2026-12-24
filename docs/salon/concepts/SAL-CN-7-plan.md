@@ -34,7 +34,7 @@ line is absent or blank, the heading is shown. The plan's summary commit keeps t
 Addresses do not change with it. A second such line is refused.
 A line `Icon: 🧭`, also outside any step, is optional. It is one emoji, which the planner chooses,
 and the page shows it before the plan's title wherever that is shown, except on the plane, where it
- stands in the plan's square in place of the document sign. A second `Icon:` line, or
+stands in the plan's square in place of the document sign. A second `Icon:` line, or
 one that is not a single emoji, is a plan problem. A plan with no icon is shown by its title alone. An
 approved change of territory is written into the `Territory:` line. An approved plan has a branch,
 `sal/pl-1`, and a log in `docs/salon/plan-runs/SAL-PL-1/`, which git ignores.
