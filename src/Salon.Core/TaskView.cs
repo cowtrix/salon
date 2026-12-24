@@ -567,8 +567,8 @@ public sealed record TaskView
                     attempt.ScopeViolations.AddRange(x.Paths);
                     break;
                 case FilesPutBack x when Find(x.StepId)?.Latest is { } attempt:
-                    attempt.PutBack.AddRange(x.Paths);
-                    attempt.PutBackByCommand.AddRange(x.ByCommand);
+                    attempt.PutBack.AddRange([.. x.Paths.Except(attempt.PutBack)]);
+                    attempt.PutBackByCommand.AddRange([.. x.ByCommand.Except(attempt.PutBackByCommand)]);
                     break;
                 case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Checks.Add(x);

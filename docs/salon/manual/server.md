@@ -32,7 +32,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   removes files from the worktree, at most 50 paths in a call, each relative to it. Salon
   checks every path before it deletes any. Each must be a file, reached through no link, not
   ignored by git, and inside where the step may write and not protected. One that fails refuses
-  the whole call. The right comes from the write scope: no workflow or repository names it.
+  the whole call. A folder whose last entry a call takes is removed too, and so is each folder
+  above it that is then empty, up to the worktree itself, which stays. The right comes from the
+  write scope: no workflow or repository names it.
 - The right `write` also gives the tools `copy` and `move`, which copy and move files and folders
   of the worktree, of any kind of content. A call names at most 50 pairs of a from path and a to
   path, each relative to the worktree, and writes at most 200 files. Salon checks every path
@@ -42,7 +44,12 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   the command left it. No named path may be a link, be reached through one, or hold one. `move`
   also requires that each file it takes is inside where the step may write and not protected,
   and `copy` does not. Ignored files inside a named folder stay where they are, and the answer
-  gives their number.
+  gives their number. A named source folder that is empty or holds only ignored files is
+  refused. `move` does not take a `.gitignore`, named itself or inside a named folder, while the
+  folder of that `.gitignore` holds files that git ignores, which would stay and could then be
+  committed as the author's work; `copy` takes it. Folders that a `move` empties are removed as
+  those of a `delete` are. A rename that changes only the case of letters takes two moves,
+  through another name.
 - `docs/salon/salon.json` may have a `rights` section naming what else a repository offers. A
   step is granted such a right only in its workflow or proposal, and approving the proposal is
   the grant. A grant is an event and is named in the task summary. A verifier holds none.

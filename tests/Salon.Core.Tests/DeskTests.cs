@@ -577,6 +577,23 @@ public class DeskStatusTests
         Assert.Contains("command", Assert.Single(lines, l => l.Contains("made.txt", StringComparison.Ordinal)));
     }
 
+    // Files are put back before a command as well as at the attempt's end, so a log may name a path twice.
+    [Fact]
+    public void What_the_log_says_a_command_left_is_said_to_be_a_commands_and_each_path_once()
+    {
+        var view = TaskViewTests.ViewOf(
+            new TaskStarted { TaskId = "r", WorkflowId = "test", BaseCommit = "c0", TaskBranch = "salon/r", Description = "do it" },
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0" },
+            new FilesPutBack { StepId = "implement", Attempt = 1, Paths = ["made.txt"], ByCommand = ["made.txt"] },
+            new FilesPutBack { StepId = "implement", Attempt = 1, Paths = ["made.txt", "notes.txt"], ByCommand = ["made.txt"] },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Commit = "c1" });
+
+        var lines = Desk.Status(view, Flow).Split('\n');
+
+        Assert.Contains("  A command left these, and salon put them back: made.txt", lines);
+        Assert.Contains("  Wrote outside where it may, and salon put back: notes.txt", lines);
+    }
+
     [Fact]
     public void A_path_cannot_pass_for_a_line_of_the_status_and_files_never_committed_are_left_out()
     {

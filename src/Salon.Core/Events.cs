@@ -558,7 +558,8 @@ public sealed record ScopeViolation : TaskEvent
 
 /// <summary>
 /// Files salon put back as they were before the attempt, the rest of whose work stands: those a command of the attempt
-/// left, and those written outside where it may.
+/// left, and those written outside where it may. Written when the attempt ends, and before a command where an earlier
+/// one left files outside, so one attempt may have several, which may name a path again.
 /// </summary>
 public sealed record FilesPutBack : TaskEvent
 {
@@ -568,6 +569,15 @@ public sealed record FilesPutBack : TaskEvent
 
     /// <summary>Those of <see cref="Paths"/> that a command left. The others were written outside where the step may write.</summary>
     public IReadOnlyList<string> ByCommand { get; init; } = [];
+
+    /// <summary>Those of each attempt as one, which names a path once however often it was put back.</summary>
+    public static IEnumerable<FilesPutBack> ByAttempt(IEnumerable<FilesPutBack> put) => put
+        .GroupBy(p => (p.StepId, p.Attempt))
+        .Select(attempt => attempt.First() with
+        {
+            Paths = attempt.SelectMany(p => p.Paths).Distinct(StringComparer.Ordinal).ToList(),
+            ByCommand = attempt.SelectMany(p => p.ByCommand).Distinct(StringComparer.Ordinal).ToList(),
+        });
 }
 
 public sealed record CheckResult : TaskEvent

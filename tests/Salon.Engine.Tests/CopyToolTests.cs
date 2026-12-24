@@ -283,6 +283,92 @@ public sealed class CopyToolTests
     }
 
     [Fact]
+    public async Task A_gitignore_is_copied_and_not_moved_while_its_folder_holds_ignored_files()
+    {
+        var wide = Direct with
+        {
+            Steps = [.. Direct.Steps.Select(step => step.Kind == StepKind.Author ? step with { WriteScope = ["src/**", ".gitignore"] } : step)],
+        };
+        var (repo, result) = await Run(async bench =>
+        {
+            bench.Write("src/art/.gitignore", "*.tmp\n");
+            bench.Write("src/folder/.gitignore", "*.tmp\n");
+            bench.Write("src/art/one.log", "one");
+
+            await Refused(bench, CopyFiles.Move, "'.gitignore' is not moved", ".gitignore", "src/rules.txt");
+            await Refused(bench, CopyFiles.Move, "'src/art/.gitignore' is not moved", "src/art/.gitignore", "src/rules.txt");
+            await Refused(bench, CopyFiles.Move, "'src/art/.gitignore' is not moved", "src/art", "src/moved");
+
+            await Done(bench, CopyFiles.Copy, ".gitignore", "src/copied.txt", "src/art", "src/copy");
+            // Its folder holds no ignored file, though another does.
+            await Done(bench, CopyFiles.Move, "src/folder", "src/elsewhere");
+        }, workflow: wide);
+        using var _ = repo;
+
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/elsewhere/.gitignore"));
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/art/one.log"));
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+    }
+
+    [Theory]
+    [InlineData("src/empty")]
+    [InlineData("src/logs")]
+    public async Task A_folder_with_no_file_to_take_is_neither_copied_nor_moved(string from)
+    {
+        var (repo, _) = await Run(async bench =>
+        {
+            Directory.CreateDirectory(bench.Full("src/empty/inner"));
+            bench.Write("src/logs/one.log", "one");
+
+            await Refused(bench, CopyFiles.Copy, $"'{from}' holds no file to take.", from, "src/x");
+            await Refused(bench, CopyFiles.Move, $"'{from}' holds no file to take.", from, "src/x");
+        });
+        repo.Dispose();
+    }
+
+    [Theory]
+    [InlineData(CopyFiles.Copy, "Copied")]
+    [InlineData(CopyFiles.Move, "Moved")]
+    public async Task A_call_that_the_file_system_fails_midway_says_what_it_wrote_before(string tool, string wrote)
+    {
+        // No file system takes a name this long, and no check of the call's paths looks at their length.
+        var tooLong = $"src/{new string('x', 300)}.txt";
+        var (repo, result) = await Run(async bench =>
+        {
+            var answer = await bench.Call(tool, "src/existing.txt", "src/first.txt", "src/folder/a.txt", tooLong);
+
+            Assert.False(answer.Refused, answer.Text);
+            Assert.Null(answer.ExitCode);
+            Assert.StartsWith($"{tool} could not be carried out: ", answer.Text);
+            Assert.EndsWith($"{wrote} before it: src/first.txt.", answer.Text);
+        });
+        using var _ = repo;
+
+        Assert.Equal(ToolCallFinished.Failed, Assert.Single(repo.Events(result.TaskId).OfType<ToolCallFinished>()).End);
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/first.txt"));
+        Assert.Equal(tool == CopyFiles.Copy, repo.BranchHas(result.TaskBranch, "src/existing.txt"));
+    }
+
+    [Fact]
+    public async Task A_move_that_takes_the_last_entry_of_a_folder_takes_it_and_each_folder_above_left_empty()
+    {
+        var (repo, _) = await Run(async bench =>
+        {
+            bench.Write("src/one/deep/file.txt", "one");
+            bench.Write("src/two/deep/file.txt", "two");
+
+            await Done(bench, CopyFiles.Move, "src/one/deep/file.txt", "src/moved.txt", "src/two/deep", "src/folder/two");
+
+            Assert.False(Directory.Exists(bench.Full("src/one")));
+            Assert.False(Directory.Exists(bench.Full("src/two")));
+            Assert.True(Directory.Exists(bench.Full("src")));
+            // What stood there is gone, so its path is a target again.
+            await Done(bench, CopyFiles.Copy, "src/art", "src/one");
+        });
+        repo.Dispose();
+    }
+
+    [Fact]
     public async Task A_copy_can_be_edited_and_listed_and_a_moved_file_is_listed_only_where_it_went()
     {
         var (repo, result) = await Run(async bench =>

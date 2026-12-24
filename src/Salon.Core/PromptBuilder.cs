@@ -496,7 +496,7 @@ public static class PromptBuilder
     /// <summary>What was put back, the files outside the scope and those a command wrote each under what is true of them.</summary>
     private static void PutBack(StringBuilder sb, IEnumerable<FilesPutBack> put, string outside, string byCommand)
     {
-        var all = put.ToList();
+        var all = FilesPutBack.ByAttempt(put).ToList();
         if (all.Count == 0)
         {
             return;

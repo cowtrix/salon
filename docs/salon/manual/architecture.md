@@ -104,6 +104,14 @@ A step's scope is enforced by salon, whatever the provider does. A provider's ow
 second layer. Salon has no sandbox of the operating system, so a command that an agent's tool
 runs is not held to the scope while it runs.
 
+Before a `build`, `test` or `look` call runs its command, salon looks at what is changed
+outside the scope. A file there that a command left and that is still as the command left it is
+put back first, where the file would not end the attempt: the answer says so, and the log
+records it as put back and left by a command. The call is refused where a file outside the
+scope is the author's, would end the attempt, or cannot be put back. What a call's command
+wrote is recorded as left by it however the call ended, also where the selection was refused as
+over the limit or the command could not be run to its end.
+
 When an attempt ends, salon looks at what changed in its working copy:
 
 - A file outside the scope is put back as it was, and so is a file that a `build`, `test` or

@@ -443,7 +443,7 @@ public static class Friction
         reading.Log.OfType<ScopeViolation>()
             .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt,
                 $"wrote outside the write scope: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}"))
-            .Concat(reading.Log.OfType<FilesPutBack>()
+            .Concat(FilesPutBack.ByAttempt(reading.Log.OfType<FilesPutBack>())
                 .Select(v => reading.Item(FrictionKind.Stopped, v, v.StepId, v.Attempt, PutBack(v))));
 
     /// <summary>One item for a put-back, which says of each path why: written outside the write scope, or left by a command.</summary>

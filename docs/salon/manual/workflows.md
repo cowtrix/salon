@@ -470,8 +470,8 @@ when the file is removed or written again.
 - It says that salon does not keep the files and puts them back at the end of the attempt.
 - Where a file ends the attempt instead, it says that the attempt is discarded, and names those
   files first.
-- It tells an author how to keep a file: `delete` it, then make it with a file tool, `copy` or
-  `move`. Where the author had written the file before the call changed it, it says to make the
+- It tells an author how to keep a file that is there: `delete` it, then make it with a file
+  tool, `copy` or `move`. Where the author had written the file before the call changed it, it says to make the
   file again in the same way, as no file tool writes over what a command wrote. Where the author
   had removed the file, it says to delete it again.
 - It says to have git ignore build output, only where the step may write `.gitignore`.

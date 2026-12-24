@@ -38,6 +38,26 @@ public class DeleteToolTests
     }
 
     [Fact]
+    public async Task A_folder_goes_with_its_last_file_and_its_path_is_a_target_again()
+    {
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            bench.Write("src/folder/one.log", "ignored");
+
+            var deleted = await bench.Call(DeleteFiles.Tool, "src/art/a.txt", "src/art/deep/b.txt", "src/folder/a.txt", "src/folder/kept.md");
+
+            Assert.Equal(0, deleted.ExitCode);
+            Assert.False(Directory.Exists(bench.Full("src/art")));
+            Assert.True(bench.Has("src/folder/one.log"));
+            var copied = await bench.Call(CopyFiles.Copy, "src/existing.txt", "src/art");
+            Assert.False(copied.Refused, copied.Text);
+        });
+        using var _ = repo;
+
+        Assert.Equal("existing", repo.Show(result.TaskBranch, "src/art"));
+    }
+
+    [Fact]
     public async Task A_later_build_is_not_refused_because_of_the_deletion_and_does_not_leave_it_behind()
     {
         var (repo, result) = await Run(Calling(Delete("src/existing.txt"), new FakeToolCall { Tool = "build" }));

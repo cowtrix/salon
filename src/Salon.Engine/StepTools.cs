@@ -310,11 +310,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return null;
         }
 
-        const int Most = 5;
-        static string Files(int count, string other = "") => count == 1 ? $"1 {other}file" : $"{count} {other}files";
-        static string Some(IReadOnlyList<string> paths, int most) =>
-            string.Join(", ", paths.Take(most)) + (paths.Count > most ? $" and {paths.Count - most} more" : "");
-
         var ending = left.Ends.Keys.ToList();
         var back = left.Paths.Except(ending, StringComparer.Ordinal).ToList();
         var lines = new List<string>();
@@ -351,7 +346,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 advice.Add($"Where you had written such a file before a command changed it, remove it with `{DeleteFiles.Tool}` if it is still there, then make it again with {with}. Where you had removed it, delete it again.");
             }
 
-            if (Mendable(back))
+            // Of a committed file a command deleted there is nothing to remove.
+            if (Mendable(back.Where(path => File.Exists(Path.Combine(_worktree.Folder, path)))))
             {
                 advice.Add($"To keep {(ending.Count == 0 ? "a file" : "one of the other files")}, remove it with `{DeleteFiles.Tool}`, then make it with {with}.");
             }
@@ -368,6 +364,77 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         return string.Join('\n', lines);
+    }
+
+    /// <summary>The most paths a warning or a note names.</summary>
+    private const int Most = 5;
+
+    private static string Files(int count, string other = "") => count == 1 ? $"1 {other}file" : $"{count} {other}files";
+
+    private static string Some(IReadOnlyList<string> paths, int most) =>
+        string.Join(", ", paths.Take(most)) + (paths.Count > most ? $" and {paths.Count - most} more" : "");
+
+    private static string Joined(params string?[] parts) => string.Join("\n\n", parts.OfType<string>());
+
+    private static string? PutBackNote(IReadOnlyList<string> paths) =>
+        paths.Count == 0 ? null : $"Salon first put back {Files(paths.Count)} that commands had left outside where this step may write: {Some(paths, Most)}.";
+
+    private static bool IsOfFiles(Exception e) => e is GitException or SourceControlException or IOException or UnauthorizedAccessException;
+
+    /// <summary>
+    /// Puts back, before another command runs, what commands left outside where the step may write and is still as they
+    /// left it, and gives why the call is refused: a file outside that is the author's, that would end the attempt or that
+    /// cannot be put back. Where one of the first two is there from the start, nothing is put back.
+    /// </summary>
+    /// <param name="changed">What the working copy holds as changed, read again where files are put back.</param>
+    /// <param name="putBack">Given the paths that were put back.</param>
+    private string? PutBackOutside(string tool, ref IReadOnlyList<string> changed, ref Dictionary<string, FileMark?> ignored, List<string> putBack)
+    {
+        // Looked at again after each put-back: an ignore rule put back may uncover what a command wrote.
+        while (true)
+        {
+            var outside = _outsideScope([.. changed, .. WrittenWhereGitDoesNotLook(ignored)]);
+            if (outside.Count == 0)
+            {
+                return null;
+            }
+
+            var left = LeftByCommands(changed);
+            var back = outside.Intersect(left.Paths.Where(path => !left.Ends.ContainsKey(path)), StringComparer.Ordinal).ToList();
+            var stuck = outside.Except(back, StringComparer.Ordinal).ToList();
+            if (stuck.Count > 0)
+            {
+                return _step.Kind == StepKind.Verify
+                    ? $"This step may not change files, and these have changed: {string.Join(", ", stuck)}. Undo that before calling {tool}."
+                    : $"These files are outside where this step may write: {string.Join(", ", stuck)}. Undo that before calling {tool}.";
+            }
+
+            var why = "";
+            try
+            {
+                _repository.PutBack(_worktree, back);
+            }
+            catch (Exception e) when (IsOfFiles(e))
+            {
+                why = $" {e.Message}";
+            }
+
+            changed = _repository.ChangedPaths(_worktree);
+            ignored = Ignored();
+            var stayed = back.Intersect(changed, StringComparer.Ordinal).ToList();
+            var done = back.Except(stayed, StringComparer.Ordinal).ToList();
+            if (done.Count > 0)
+            {
+                done.ForEach(Forget);
+                _append(new FilesPutBack { StepId = _step.Id, Attempt = _attempt, Paths = done, ByCommand = done });
+                putBack.AddRange(done);
+            }
+
+            if (stayed.Count > 0)
+            {
+                return $"Salon could not put back {string.Join(", ", stayed)}, which a command left outside where this step may write.{why}";
+            }
+        }
     }
 
     /// <summary>
@@ -402,6 +469,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private void Wrote(string path)
     {
         AgentWrote(path);
+        Forget(path);
+    }
+
+    /// <summary>No call is taken to have left this path any more.</summary>
+    private void Forget(string path)
+    {
         for (var i = 0; i < _leftBehind.Count; i++)
         {
             _leftBehind[i] = _leftBehind[i] with
@@ -586,17 +659,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refuse(tool, select, plan.Refusal!);
             }
 
-            var agentWrites = AgentWrites();
-            var before = _repository.ChangedPaths(_worktree);
-            var ignoredBefore = Ignored();
-            var outside = _outsideScope([.. before, .. WrittenWhereGitDoesNotLook(ignoredBefore)]);
-            if (outside.Count > 0)
-            {
-                return Refuse(tool, select, _step.Kind == StepKind.Verify
-                    ? $"This step may not change files, and these have changed: {string.Join(", ", outside)}. Undo that before calling {tool}."
-                    : $"These files are outside where this step may write: {string.Join(", ", outside)}. Undo that before calling {tool}.");
-            }
-
             var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && ToolCommands.Selection(select).Names.Count > 0);
             var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, ToolCommands.DeclaredClaims(_config, tool));
             var queued = _resources is not null && claim.Count > 0;
@@ -605,12 +667,77 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refuse(tool, select, tooBig);
             }
 
+            var agentWrites = AgentWrites();
+            var before = _repository.ChangedPaths(_worktree);
+            var ignoredBefore = Ignored();
+            var putBack = new List<string>();
+            if (PutBackOutside(tool, ref before, ref ignoredBefore, putBack) is { } outside)
+            {
+                return Refuse(tool, select, Joined(outside, PutBackNote(putBack)));
+            }
+
             var marks = FileMark.OfAll(_worktree.Folder, before);
             // Git's status leaves an ignored file out, so only the agent's own record says that the author wrote one.
             var authors = AuthorsAmong([.. before, .. ignoredBefore.Keys.Intersect(AgentWroteSince(0), StringComparer.Ordinal)]);
             var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = tool, Select = select });
             IResourceClaim? held = null;
             WaitingPlace? place = null;
+            var began = false;
+            List<string>? wrote = null;
+            string? unread = null;
+
+            // However a call ends, what its command wrote is recorded as left by it, once. Gives what it changed.
+            List<string> Record()
+            {
+                if (!began || wrote is not null)
+                {
+                    return wrote ?? [];
+                }
+
+                wrote = [];
+                try
+                {
+                    var agentWrote = AgentWroteSince(agentWrites);
+                    var changed = ChangedBy(marks).Except(agentWrote, StringComparer.Ordinal).ToList();
+                    _ignored = Ignored();
+                    // A command may hide what it writes behind an ignore rule of its own, which shows again once the rule
+                    // is put back. Where no command has left anything there is no such rule to put back.
+                    var hidden = changed.Count == 0 && _leftBehind.Count == 0 ? [] : _ignored
+                        .Where(now => !(ignoredBefore.TryGetValue(now.Key, out var was) && was == now.Value)
+                            && !(marks.TryGetValue(now.Key, out var seen) && seen == now.Value)
+                            && !agentWrote.Contains(now.Key))
+                        .Select(now => now.Key);
+                    var left = changed.Union(hidden, StringComparer.Ordinal).ToList();
+                    if (left.Count > 0)
+                    {
+                        _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), left.Where(authors.Contains).ToHashSet(StringComparer.Ordinal)));
+                    }
+
+                    wrote = changed;
+                }
+                catch (Exception e) when (IsOfFiles(e))
+                {
+                    unread = $"Salon could not read what {tool} wrote: {e.Message}";
+                }
+
+                return wrote;
+            }
+
+            // The answer of a call whose command was run or tried. Not being able to warn does not hide it.
+            string Answered(string said)
+            {
+                string? warning = null;
+                try
+                {
+                    warning = Warning();
+                }
+                catch (Exception e) when (IsOfFiles(e))
+                {
+                }
+
+                return Joined(warning, PutBackNote(putBack), unread, said);
+            }
+
             try
             {
                 _afterStarted?.Invoke();
@@ -632,7 +759,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                             var still = StillWaiting(tool, place);
                             place = null;
                             _append(Finished(started, -1, still, ToolCallFinished.Waiting));
-                            return new ToolCallResult(still, null);
+                            return new ToolCallResult(Joined(PutBackNote(putBack), still), null);
                         }
                     }
 
@@ -656,6 +783,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 string? uncounted = null;
+                began = true;
                 if (plan.Listing is { } listing && plan.Limit is { } limit)
                 {
                     var listed = await _runner.RunAsync(
@@ -664,8 +792,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     var count = listed.End == ToolProcessEnd.Completed && listed.ExitCode == 0 ? ToolCommands.Counted(_config, listed.Output) : null;
                     if (count is { } counted && ToolCommands.OverLimit(counted, limit) is { } over)
                     {
-                        _append(Finished(started, -1, over, ToolCallFinished.Failed));
-                        return new ToolCallResult($"Refused: {over}", null, Refused: true);
+                        Interlocked.Exchange(ref held, null)?.Dispose();
+                        var listedChanges = Record();
+                        _append(Finished(started, -1, over, ToolCallFinished.Failed) with { ChangedPaths = listedChanges });
+                        return new ToolCallResult(Answered($"Refused: {over}"), null, Refused: true);
                     }
 
                     if (count is null)
@@ -684,21 +814,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, result);
-                var agentWrote = AgentWroteSince(agentWrites);
-                var changed = ChangedBy(marks).Except(agentWrote, StringComparer.Ordinal).ToList();
-                _ignored = Ignored();
-                // A command may hide what it writes behind an ignore rule of its own, which shows again once the rule
-                // is put back. Where no command has left anything there is no such rule to put back.
-                var hidden = changed.Count == 0 && _leftBehind.Count == 0 ? [] : _ignored
-                    .Where(now => !(ignoredBefore.TryGetValue(now.Key, out var was) && was == now.Value)
-                        && !(marks.TryGetValue(now.Key, out var seen) && seen == now.Value)
-                        && !agentWrote.Contains(now.Key))
-                    .Select(now => now.Key);
-                var left = changed.Union(hidden, StringComparer.Ordinal).ToList();
-                if (left.Count > 0)
-                {
-                    _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), left.Where(authors.Contains).ToHashSet(StringComparer.Ordinal)));
-                }
+                var changed = Record();
 
                 _append(Finished(started, result.ExitCode, result.Output, result.End switch
                 {
@@ -722,18 +838,19 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
                 var note = string.Join("\n\n", new[] { ToolCommands.Filtered(_config, tool, select), uncounted }.OfType<string>());
                 var answer = Describe(tool, result, changed, report, number, note.Length > 0 ? note : null);
-                return new ToolCallResult(Warning() is { } warning ? $"{warning}\n\n{answer}" : answer, result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
+                return new ToolCallResult(Answered(answer), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
-            catch (OperationCanceledException) when (held is null && stop.IsCancellationRequested)
+            catch (OperationCanceledException) when (!began && stop.IsCancellationRequested)
             {
                 // Stopped while waiting in the line: the command never began.
                 _append(Finished(started, -1, "Stopped while waiting for the machine's resources.", ToolCallFinished.Stopped));
-                return new ToolCallResult($"{tool} was stopped before it started.", null);
+                return new ToolCallResult(Joined(PutBackNote(putBack), $"{tool} was stopped before it started."), null);
             }
             catch (Exception e) when (e is not DriverInterruptedException)
             {
-                _append(Finished(started, -1, e.Message, ToolCallFinished.Failed));
-                return new ToolCallResult($"{tool} could not be carried out: {e.Message}", null);
+                var written = Record();
+                _append(Finished(started, -1, e.Message, ToolCallFinished.Failed) with { ChangedPaths = written });
+                return new ToolCallResult(Answered($"{tool} could not be carried out: {e.Message}"), null);
             }
             finally
             {
@@ -1236,6 +1353,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 _files?.Deleted(file);
                 deleted.Add(file);
             }
+
+            deleted.ForEach(RemoveEmptiedAbove);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1324,6 +1443,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 foreach (var folder in folders)
                 {
                     RemoveEmptied(Path.Combine(_worktree.Folder, folder));
+                }
+
+                foreach (var (from, _) in files)
+                {
+                    RemoveEmptiedAbove(from);
                 }
             }
         }
@@ -1414,6 +1538,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 taken.AddRange(inside.Where(file => !ignored.Contains(file)));
+                if (taken.Count == 0)
+                {
+                    return $"'{from}' holds no file to take.";
+                }
+
                 stayed += inside.Count - taken.Count;
                 folders.Add(from);
             }
@@ -1429,6 +1558,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (taken.FirstOrDefault(left.Contains) is { } made)
             {
                 return $"'{made}' is as a command left it, and salon does not keep what a command wrote.";
+            }
+
+            // An ignored file stays where it is, and without the rules above it may be committed as the author's work.
+            const string Rules = ".gitignore";
+            if (moving && taken.FirstOrDefault(file => Path.GetFileName(file).Equals(Rules, StringComparison.OrdinalIgnoreCase)
+                    && ignored.Any(kept => kept.StartsWith(file[..^Rules.Length], StringComparison.OrdinalIgnoreCase))) is { } rules)
+            {
+                return $"'{rules}' is not moved while its folder holds files that git ignores, as they could then be committed as your work.";
             }
 
             files.AddRange(taken.Select(file => (file, to + file[from.Length..])));
@@ -1530,6 +1667,28 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         if (!Directory.EnumerateFileSystemEntries(folder).Any())
         {
+            Directory.Delete(folder);
+        }
+    }
+
+    /// <summary>
+    /// Removes each folder above a path that was taken away and is now empty, up to the working copy itself, which stays.
+    /// </summary>
+    private void RemoveEmptiedAbove(string path)
+    {
+        for (var end = path.LastIndexOf('/'); end > 0; end = path.LastIndexOf('/', end - 1))
+        {
+            var folder = Path.Combine(_worktree.Folder, path[..end]);
+            if (!Directory.Exists(folder))
+            {
+                continue;
+            }
+
+            if (Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                return;
+            }
+
             Directory.Delete(folder);
         }
     }

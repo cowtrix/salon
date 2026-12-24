@@ -354,7 +354,7 @@ internal sealed class StepToolCalls
         CallWithPairs(accessor, CopyFiles.Copy, pairs, cancellationToken);
 
     [McpServerTool(Name = CopyFiles.Move)]
-    [Description("Moves or renames files and folders of your working directory, of any kind of content. Every path is checked first: if any pair is refused, nothing is moved. Refused are a target that exists, that is outside where this step may write or that git would ignore, and a link. A source must be inside where you may write, and not a file git ignores or one a command left. Ignored files inside a folder stay where they are. A call moves at most 200 files.")]
+    [Description("Moves or renames files and folders of your working directory, of any kind of content. Every path is checked first: if any pair is refused, nothing is moved. Refused are a target that exists, that is outside where this step may write or that git would ignore, and a link. A source must be inside where you may write, and not a file git ignores or one a command left. Ignored files inside a folder stay where they are, and a `.gitignore` is not moved while ignored files would stay in its folder. A rename that changes only the case of letters takes two moves, through another name. A call moves at most 200 files.")]
     public static Task<string> Move(
         IHttpContextAccessor accessor,
         [Description(Pairs)] JsonElement? pairs,
