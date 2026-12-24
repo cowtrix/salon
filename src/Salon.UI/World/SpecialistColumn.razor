@@ -17,11 +17,6 @@
     <div class="banner failed" role="alert">@problem</div>
 }
 
-@if (_heard.Problem is { } unheard && unheard != _problem)
-{
-    <div class="banner failed" role="alert">@unheard</div>
-}
-
 @if (Picture.Why.Length > 0)
 {
     <div class="banner specialist-why @(Picture.Phase == SpecialistPhase.NotHolding ? "failed" : "awaiting")" role="status">@Picture.Why</div>
@@ -46,6 +41,11 @@
 @if (Picture.Problem is { } failure && !_given)
 {
     <div class="banner failed specialist-failure" role="alert">@failure@(Picture.Held is { } held ? $" {held}" : "")</div>
+}
+
+@if (_heard.Problem is { } unheard && unheard != _problem)
+{
+    <div class="banner failed" role="alert">@unheard</div>
 }
 
 @if (_drawn is { Difference: { } difference } drawn && _state?.Standing.Archived != true)

@@ -316,6 +316,38 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_listeners_read_that_ends_after_a_later_one_does_not_put_back_the_old_count()
+    {
+        Scene();
+        var commands = new GivingRetries(World) { Holding = new TaskCompletionSource() };
+        Services.AddSingleton<ISpecialistCommands>(commands);
+        Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        var first = commands.Holding;
+
+        commands.Holding = null;
+        await World.SetListenerAsync("demo", "Exports", new SpecialistListener { Name = "guides", Paths = ["docs/guides/**"], Origin = "any" });
+        column.FindAll(".toolbar button").Single(b => b.TextContent == "Pause").Click();
+        column.WaitForAssertion(() => Assert.Contains("Listeners 4", TabsOf(column)));
+
+        await column.InvokeAsync(first.SetResult);
+
+        Assert.Contains("Listeners 4", TabsOf(column));
+    }
+
+    [Fact]
+    public void Listeners_that_cannot_be_read_have_no_tab_and_are_told_of_after_a_failed_turn()
+    {
+        Scene();
+        Services.AddSingleton<ISpecialistCommands>(new GivingRetries(World) { Unread = "The listeners cannot be read." });
+
+        var column = Column(World.Specialist(Exports)! with { Problem = "The provider refused.", TurnFailed = true });
+
+        Assert.Equal(["The provider refused.", "The listeners cannot be read."], column.FindAll(".banner.failed").Select(b => b.TextContent));
+        Assert.Equal(["Status", "Work 3", "Notes 3"], TabsOf(column));
+    }
+
+    [Fact]
     public void A_chosen_tab_that_goes_gives_way_to_status()
     {
         Scene();
@@ -546,22 +578,27 @@ public class SpecialistTests : PlaneContext
 
     /// <summary>
     /// Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.
-    /// Where <see cref="Holding"/> is set, the listeners are answered only once it is, as a host that is slow to read them does.
+    /// Where <see cref="Holding"/> is set, a read of the listeners is answered only once it is, with what they were when it began,
+    /// as a host that is slow to read them does. Where <see cref="Unread"/> is set, they cannot be read.
     /// </summary>
     private sealed class GivingRetries(ISpecialistCommands inner) : ISpecialistCommands
     {
         public TaskCompletionSource? Holding { get; set; }
 
+        public string? Unread { get; set; }
+
         public Task<CommandOutcome> RetryTurnAsync(string repository, string specialist) => Task.FromResult(new CommandOutcome(true, $"{specialist} takes its turn again."));
 
         public async Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist)
         {
-            if (Holding is { } held)
+            var held = Holding;
+            var found = Unread is { } problem ? (null, problem) : await inner.ListenersAsync(repository, specialist);
+            if (held is not null)
             {
                 await held.Task;
             }
 
-            return await inner.ListenersAsync(repository, specialist);
+            return found;
         }
 
         public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => inner.ActivateAsync(repository, specialist, shown);

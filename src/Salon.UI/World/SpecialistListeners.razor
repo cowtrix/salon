@@ -105,6 +105,7 @@
     private CommandOutcome? _message;
     private bool _busy;
     private int? _read;
+    private int _reads;
     private string _name = "";
     private string _events = "";
     private string _paths = "";
@@ -154,8 +155,16 @@
     {
         if (Parts.Specialists is { } commands)
         {
-            (_listeners, var problem) = await commands.ListenersAsync(Repository, Name);
-            await OnRead.InvokeAsync((_listeners?.Rules.Count, problem));
+            var read = ++_reads;
+            var (view, problem) = await commands.ListenersAsync(Repository, Name);
+            // A read begun later has newer listeners.
+            if (read != _reads)
+            {
+                return;
+            }
+
+            _listeners = view;
+            await OnRead.InvokeAsync((view?.Rules.Count, problem));
         }
     }
 
