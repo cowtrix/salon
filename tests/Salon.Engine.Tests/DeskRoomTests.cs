@@ -1218,7 +1218,10 @@ public class DeskAssembledProposalTests : IDisposable
             ["code"] = new() { Paths = ["src/**", "tests/**"] },
             ["docs"] = new() { Paths = ["notes/**"] },
         },
+        Rights = new RightsConfig { Search = new SearchConfig { Provider = "tavily" }, WebRead = new WebReadConfig { Hosts = ["docs.example.com"] } },
     };
+
+    private const string AddedSearch = """{"implement":[{"name":"search"}]}""";
 
     private const string Steps = """
         [
@@ -1276,6 +1279,72 @@ public class DeskAssembledProposalTests : IDisposable
             [.. DeskFixture.Propose(), "", "", "", choices], CancellationToken.None);
 
         Assert.True(result.Refused);
+        Assert.Empty(Proposals);
+    }
+
+    private Task<ToolCallResult> ProposeRights(DeskRoom room, string workflow, string rights, string steps = "") =>
+        room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), steps, "", "", "", "", "", rights], CancellationToken.None);
+
+    [Fact]
+    public async Task Rights_added_to_a_named_workflow_are_shown_on_its_copy_which_keeps_its_id()
+    {
+        var room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["plan"], "model-a", _repo.Source, Config);
+
+        var result = await ProposeRights(room, "plan", """{"plan":[{"name":"search"},{"name":"web-read","hosts":["docs.example.com"]}]}""");
+
+        Assert.False(result.Refused, result.Text);
+        var named = Assert.Single(Proposals).Asked.Named!;
+        Assert.Equal(Plans.Workflow, named.Id);
+        Assert.Equal([Rights.Search, Rights.WebRead], named.FindStep("plan")!.Rights!.Select(r => r.Name));
+    }
+
+    [Theory]
+    [InlineData("""{"implement":[{"name":"push"}]}""", "does not offer")]
+    [InlineData("""{"implement":[{"name":"web-read","hosts":["other.example.com"]}]}""", "'other.example.com'")]
+    [InlineData("""{"approve":[{"name":"search"}]}""", "Only an author may")]
+    [InlineData("""{"missing":[{"name":"search"}]}""", "no step 'missing'")]
+    [InlineData("""[{"name":"search"}]""", "Give rights as")]
+    [InlineData("""{"implement":[{"name":"search"}],"implement":[]}""", "Give rights as")]
+    [InlineData("""{"implement":null}""", "Give rights as")]
+    [InlineData("""{"implement":[null]}""", "Give rights as")]
+    [InlineData("""{"implement":[{}]}""", "Give rights as")]
+    [InlineData("""{"implement":[{"name":null}]}""", "Give rights as")]
+    [InlineData("""{"implement":[{"name":"web-read","any":false,"host":["docs.example.com"]}]}""", "Give rights as")]
+    public async Task Rights_that_cannot_be_added_create_no_proposal(string rights, string why)
+    {
+        var result = await ProposeRights(Room, "direct", rights);
+
+        Assert.True(result.Refused);
+        Assert.Contains(why, result.Text);
+        Assert.Empty(Proposals);
+    }
+
+    [Fact]
+    public async Task A_right_the_workflow_already_grants_cannot_be_added_again()
+    {
+        var flow = Templates.Load("direct");
+        var folder = Directory.CreateDirectory(Path.Combine(_repo.Root, "docs", "salon", "workflows")).FullName;
+        File.WriteAllText(Path.Combine(folder, "mine.json"), SalonJson.Serialize(
+            flow with { Steps = [.. flow.Steps.Select(s => s.Id == "implement" ? s with { Rights = [new StepRight { Name = Rights.Search }] } : s)] }));
+        var room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["mine.json"], "model-a", _repo.Source, Config);
+
+        var result = await ProposeRights(room, "mine.json", AddedSearch);
+
+        Assert.True(result.Refused);
+        Assert.Contains("more than once", result.Text);
+        Assert.Empty(Proposals);
+    }
+
+    [Fact]
+    public async Task Rights_are_refused_beside_assembled_steps_and_where_the_configuration_was_not_read()
+    {
+        var assembled = await ProposeRights(Room, "", AddedSearch, $$"""{ "steps": {{Steps}} }""");
+        var unread = await ProposeRights(TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct"], "model-a", _repo.Source), "direct", AddedSearch);
+
+        Assert.True(assembled.Refused);
+        Assert.Contains("named workflow only", assembled.Text);
+        Assert.True(unread.Refused);
+        Assert.Contains("configuration", unread.Text);
         Assert.Empty(Proposals);
     }
 

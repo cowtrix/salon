@@ -66,6 +66,14 @@ what is happening and what to do next.
   with `why`, one line of at most as many characters as a `pass_up` line; it is refused where
   no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
   `Confirmed` with the line, or `Unanswered`.
+- With a named workflow, `propose_task` takes `rights`: from a step's id to rights to add for
+  that task, written as a step writes `rights`. The workflow's file is not changed. A right the
+  repository does not offer, a host off its list, a step that is not an author or that the
+  workflow lacks, and `rights` beside assembled `steps` are refused. The person sees the added
+  rights on the proposal in the Desk's conversation, with the workflow's own. Approval reads the
+  file again, adds the recorded rights (`TaskProposed.AddedRights`) and starts the task with
+  exactly the rights shown; where the file has since changed its rights, lost such a step or come
+  to grant an added right itself, approval is refused.
 - A session grows with each turn. The Desk may end it with a note for the next one.
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.
