@@ -5,11 +5,17 @@ using Salon.UI;
 namespace Salon.Host;
 
 /// <summary>
+/// The build the server runs, and what reads the one in use now, which an install changes while the server runs. A
+/// program that is no installed build registers none.
+/// </summary>
+public sealed record ServedBuild(string Running, Func<string?> InUse);
+
+/// <summary>
 /// The machine's budget, and who holds and awaits it, read from the budget and queue files in the data folder, with
 /// the machine's own load where there are readings. It writes nothing: <see cref="ResourceQueue.Read"/> takes no lock
 /// and drops claims whose processes have gone from what it returns only, never from the file. Both files are read on
-/// the first look; after that a quiet machine costs only a look at their sizes and times, and at its load, every
-/// <see cref="Interval"/>.
+/// the first look; after that a quiet machine costs only a look at their sizes and times, at its load and at the build
+/// in use, every <see cref="Interval"/>.
 /// </summary>
 public sealed class MachineFeed : BackgroundService, IMachineFeed
 {
@@ -20,6 +26,7 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     private readonly ILogger<MachineFeed>? _logger;
     private readonly TimeSpan _interval;
     private readonly IMachineReadings? _readings;
+    private readonly ServedBuild? _served;
     private readonly Func<ResourceBudget, ResourceQueue> _queue;
     private readonly Lock _gate = new();
     // Null until the first look.
@@ -31,10 +38,12 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     private (CpuReading Machine, Dictionary<string, long> Claims)? _sample;
 
     /// <param name="readings">What tells the machine's load, and what a held claim's command holds now; without it, neither is shown.</param>
-    public MachineFeed(string dataFolder, ITaskFeed tasks, Func<ResourceBudget, ResourceQueue> queue, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null, IMachineReadings? readings = null)
+    /// <param name="served">What tells the server's build from the one in use; without it, no difference is told.</param>
+    public MachineFeed(string dataFolder, ITaskFeed tasks, Func<ResourceBudget, ResourceQueue> queue, ILogger<MachineFeed>? logger = null, TimeSpan? interval = null, IMachineReadings? readings = null, ServedBuild? served = null)
     {
         _queue = queue;
         _readings = readings;
+        _served = served;
         _dataFolder = dataFolder;
         _tasks = tasks;
         _logger = logger;
@@ -79,10 +88,13 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
     }
 
     /// <summary>
-    /// The view with the machine's load as it is now. What salon's commands use is taken from the machine's use, to leave
-    /// the rest; where a command's own use cannot be read, its claim is taken instead.
+    /// The view with the machine's load and the build in use as they are now. What salon's commands use is taken from the
+    /// machine's use, to leave the rest; where a command's own use cannot be read, its claim is taken instead.
     /// </summary>
-    private MachineView Loaded(MachineView view) => view with { MemoryLoad = MemoryLoad(view), CpuLoad = CpuLoad(view) };
+    private MachineView Loaded(MachineView view) => view with { MemoryLoad = MemoryLoad(view), CpuLoad = CpuLoad(view), Older = Older() };
+
+    private OlderServer? Older() =>
+        _served is { } served && served.InUse() is { } inUse && inUse != served.Running ? new(served.Running, inUse) : null;
 
     private MachineLoad? MemoryLoad(MachineView view)
     {

@@ -18,6 +18,8 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
 - `salon` on the path is a launcher in `salon/bin` that starts the version in use. It is put
   there by the first install and not replaced after; delete `bin` and install again to replace it.
 - Uncommitted changes are never installed.
+- **An install does not change a server that runs.** It keeps the build it started with until it
+  is started again, and [its page says so](server.md).
 - **Run the slow tests before installing**, while the machine is quiet:
   `dotnet test -m:1 --filter "Tier=process"`. No check of a task runs them. Where this
   repository's `salon.json` marks these slow tests advisory, a plan's landing shows their

@@ -17,6 +17,23 @@ internal sealed record InstalledBuilds(string Root)
 
     public bool IsInstalled(string version) =>
         File.Exists(Executable(version)) && File.Exists(Path.Combine(Versions, version, SalonHome.CompleteMarker));
+
+    /// <summary>The version in use, or null when the file is missing or does not name a version.</summary>
+    public string? Current()
+    {
+        try
+        {
+            // An install may be replacing the file at this moment.
+            using var stream = new FileStream(CurrentFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var name = reader.ReadToEnd().Trim();
+            return SalonHome.IsVersionName(name) ? name : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>Where installed builds live: a folder per version, and a file naming the one in use.</summary>
@@ -57,20 +74,6 @@ internal static class SalonHome
     /// <summary>The first twelve characters of a commit hash, and so never a path.</summary>
     public static bool IsVersionName(string text) => text.Length == 12 && text.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
-    /// <summary>The version in use, or null when the file is missing or does not name a version.</summary>
-    public static string? Current()
-    {
-        try
-        {
-            // An install may be replacing the file at this moment.
-            using var stream = new FileStream(CurrentFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            var name = reader.ReadToEnd().Trim();
-            return IsVersionName(name) ? name : null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    /// <summary>The version in use under <see cref="Root"/>.</summary>
+    public static string? Current() => new InstalledBuilds(Root).Current();
 }

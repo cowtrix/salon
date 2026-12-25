@@ -77,8 +77,8 @@ public static class HostApp
     /// What the program registers: the <see cref="IRepositorySource"/>, the source control and the clock, and what it
     /// has of <see cref="DataFolder"/> with its <see cref="QueueMaker"/>, <see cref="ServedRegistrations.AddServedCommands"/>,
     /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/>,
-    /// <see cref="PageBuild"/> and <see cref="SearchKey"/>, and may have of <see cref="ReachPort"/>. It is read and not
-    /// changed.
+    /// <see cref="PageBuild"/>, <see cref="ServedBuild"/> and <see cref="SearchKey"/>, and may have of
+    /// <see cref="ReachPort"/>. It is read and not changed.
     /// </param>
     public static WebApplication Build(IServiceCollection program, int port)
     {
@@ -200,7 +200,7 @@ public static class HostApp
                 var (data, time) = (Data(provider)!, provider.GetRequiredService<TimeProvider>());
                 return new MachineFeed(
                     data, provider.GetRequiredService<ITaskFeed>(), budget => new ResourceQueue(data, budget, time),
-                    provider.GetRequiredService<ILogger<MachineFeed>>(), readings: MachineReadings.Live);
+                    provider.GetRequiredService<ILogger<MachineFeed>>(), readings: MachineReadings.Live, served: provider.GetService<ServedBuild>());
             });
             services.AddSingleton<IMachineFeed>(provider => provider.GetRequiredService<MachineFeed>());
             services.AddHostedService(provider => provider.GetRequiredService<MachineFeed>());
