@@ -363,7 +363,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                     .. conversation.Items,
                     .. plan.Choices.Select(choice => Asked(choice, $"Choice {choice.Choice.Step} of {plan.Address}")),
                     .. (plan.Landing?.Choices ?? []).Select(choice => Asked(choice, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
-                    .. plan.EndedChoices.Select(choice => Asked(choice, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                    .. plan.EndedChoices.Select(choice => Asked(choice,
+                        choice.Gate is { } gate ? $"Gate {gate} of {plan.Address}" : $"Choice {choice.Choice.Step} of {plan.Address}", choice.QuotedAt)),
                 ]);
             }
 

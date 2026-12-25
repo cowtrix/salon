@@ -108,9 +108,15 @@ public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, b
     /// <summary>For a choice away from a gate: the letters of the unticked steps and parts that wait on it.</summary>
     public IReadOnlyList<string> Holds { get; init; } = [];
 
+    /// <summary>For an ended choice that a gate asked: the gate's letter. Null for any other.</summary>
+    public string? Gate { get; init; }
+
+    /// <summary>When <see cref="Gate"/> last recorded asking the choice; null where <see cref="Gate"/> is.</summary>
+    public DateTimeOffset? QuotedAt { get; init; }
+
     /// <summary>Whether two show the same.</summary>
     public bool Same(PlanChoiceView other) =>
-        MayAnswer == other.MayAnswer && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
+        MayAnswer == other.MayAnswer && Gate == other.Gate && QuotedAt == other.QuotedAt && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
         && Choice.Options.SequenceEqual(other.Choice.Options) && Choice.Ticks.SequenceEqual(other.Choice.Ticks) && Holds.SequenceEqual(other.Holds)
         && Answer?.Option == other.Answer?.Option && Answer?.Words == other.Answer?.Words && Answer?.By == other.Answer?.By
         && PickedOf(Answer) == PickedOf(other.Answer);
@@ -251,8 +257,8 @@ public sealed record PlanView
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
     /// <summary>
-    /// The choices written away from a gate that have ended: dropped, or of a plan that landed, was declined or was
-    /// rejected. None may be answered.
+    /// The choices that have ended: dropped, or of a plan that landed or was declined, whether written at a gate or
+    /// away from one; and, of a plan that was rejected, those written away from a gate. None may be answered.
     /// </summary>
     public IReadOnlyList<PlanChoiceView> EndedChoices { get; init; } = [];
 
@@ -399,7 +405,7 @@ public sealed record PlanView
                 .Where(step => step is { Choice: true, Of: null }
                     && state.Steps.FirstOrDefault(approved => approved.Letter == step.Letter) is { } approved
                     && (step.Dropped || approved.Dropped || landed || declined || (state.Rejected is not null && document.GateOfChoice(step) is null)))
-                .Select(step => new PlanChoiceView(GateChoice.Of(step), state.AnswerTo(GateChoice.Of(step)), false))],
+                .Select(step => Ended(document, state, step))],
             Declined = declined,
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },
@@ -465,6 +471,16 @@ public sealed record PlanView
             // A part is left out where its whole step is held.
             Holds = [.. held.Where(step => held.All(whole => whole.Letter != step.Of)).Select(step => step.Letter)],
         };
+    }
+
+    /// <summary>A choice that has ended, with its gate and the gate's time where a record of that gate asks it.</summary>
+    private static PlanChoiceView Ended(PlanDocument document, PlanState state, PlanStep choice)
+    {
+        var asked = GateChoice.Of(choice);
+        var record = document.GateOfChoice(choice) is { } gate
+            ? state.Quoted.LastOrDefault(q => q.Gate == gate.Letter && q.Choices.Any(c => c.Step == choice.Letter))
+            : null;
+        return new PlanChoiceView(asked, state.AnswerTo(asked), false) { Gate = record?.Gate, QuotedAt = record?.At };
     }
 
     private static PlanLandingView? LandingOf(PlanDocument document, PlanState state, string? tip)

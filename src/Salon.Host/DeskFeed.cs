@@ -459,7 +459,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             [
                 .. plan.Choices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
                 .. (plan.Landing?.Choices ?? []).Select(choice => Asking(choice, plan.Address, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
-                .. plan.EndedChoices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                .. plan.EndedChoices.Select(choice => Asking(choice, plan.Address,
+                    choice.Gate is { } gate ? $"Gate {gate} of {plan.Address}" : $"Choice {choice.Choice.Step} of {plan.Address}", choice.QuotedAt)),
             ];
         }
 
