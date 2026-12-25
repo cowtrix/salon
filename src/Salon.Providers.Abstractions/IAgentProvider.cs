@@ -156,7 +156,12 @@ public sealed record AgentFileChanged(string Path) : AgentEvent;
 /// shortest where it wrote for several. Null where the provider cannot say.
 /// </param>
 /// <param name="FirstCallFresh">The input tokens of the turn's first model call that were not read from the cache. Null where the provider cannot say.</param>
-public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null) : AgentEvent;
+/// <param name="FiveMinuteWriteTokens">
+/// The part of <paramref name="InputTokens"/> written to the provider's cache to be kept five minutes, over the same calls as
+/// it. Null where the provider cannot say, and zero where it said none.
+/// </param>
+/// <param name="HourWriteTokens">As <paramref name="FiveMinuteWriteTokens"/>, of what is kept an hour.</param>
+public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null, long? FiveMinuteWriteTokens = null, long? HourWriteTokens = null) : AgentEvent;
 
 /// <summary>
 /// The models the provider itself reports running, which need not be the one asked for. A provider that reports

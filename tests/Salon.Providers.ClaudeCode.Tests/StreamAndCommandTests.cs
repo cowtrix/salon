@@ -47,7 +47,7 @@ public class StreamTests
                 new AgentToolCall("Write", """{"file_path":"C:\\work\\repo\\b.txt","content":"ok\n"}"""),
                 new AgentFileChanged("b.txt"),
                 new AgentText("done"),
-                new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110, SessionTokens: 36377, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 36112),
+                new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110, SessionTokens: 36377, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 36112, FiveMinuteWriteTokens: 36375, HourWriteTokens: 0),
                 new AgentFinished("done", Succeeded: true),
             ],
             events.Where(e => e is not (AgentModels or AgentProviderVersion)));
@@ -90,7 +90,7 @@ public class StreamTests
         var events = Replay("verdict.jsonl", Requests.Verify());
 
         Assert.Equal(["Read", "Write", "StructuredOutput"], events.OfType<AgentToolCall>().Select(c => c.Name));
-        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770, SessionTokens: 8156, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 7772), events[^2]);
+        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770, SessionTokens: 8156, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 7772, FiveMinuteWriteTokens: 8154, HourWriteTokens: 0), events[^2]);
         var finished = Assert.IsType<AgentFinished>(events[^1]);
         Assert.Equal((true, false), (finished.Succeeded, finished.NoAnswer));
         Assert.Equal("pass", finished.Result);
@@ -179,7 +179,7 @@ public class StreamTests
             [72880L, 68983, 74154, 69489, 74465],
             events.OfType<AgentSessionCompressed>().Select(c => c.TokensBefore));
         Assert.All(events.OfType<AgentSessionCompressed>(), c => Assert.Equal(CompressionTrigger.Auto, c.Trigger));
-        Assert.Equal(new AgentUsage(38 + 337873 + 456168, 5173, CachedInputTokens: 456168, SessionTokens: 56897, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 1057), events[^2]);
+        Assert.Equal(new AgentUsage(38 + 337873 + 456168, 5173, CachedInputTokens: 456168, SessionTokens: 56897, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 1057, FiveMinuteWriteTokens: 337873, HourWriteTokens: 0), events[^2]);
         Assert.True(Assert.IsType<AgentFinished>(events[^1]).Succeeded);
     }
 
@@ -262,7 +262,7 @@ public class StreamTests
         var events = stream.Finish(new ProcessEnd(1, TimedOutAfter: TimeSpan.FromMinutes(1)));
 
         // Two calls, each on two lines. The result would have said 480 out: a line's output count is not the final one.
-        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 16 + 5, CachedInputTokens: 7770, SessionTokens: 8156, AtLeast: true, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 7772), Assert.Single(events.OfType<AgentUsage>()));
+        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 16 + 5, CachedInputTokens: 7770, SessionTokens: 8156, AtLeast: true, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 7772, FiveMinuteWriteTokens: 8154, HourWriteTokens: 0), Assert.Single(events.OfType<AgentUsage>()));
     }
 
     [Fact]
@@ -308,6 +308,40 @@ public class StreamTests
 
         Assert.Equal((TimeSpan.FromHours(1), 902L), (usage.KeptFor, usage.FirstCallFresh));
     }
+
+    // A subagent's call among them: its writes were paid for as the session's own.
+    [Fact]
+    public void Writes_kept_five_minutes_and_an_hour_are_counted_apart_over_every_call() =>
+        Assert.Equal(
+            ((long?)110, (long?)920),
+            Writes(Usage(Call("msg_1", 100, 900), Call("msg_1", 100, 900), Call("msg_2", 10, 20, parent: "\"toolu_1\""))));
+
+    [Fact]
+    public void A_results_writes_are_counted_apart() =>
+        Assert.Equal(
+            ((long?)7, (long?)40),
+            Writes(Usage("""{"type":"result","usage":{"input_tokens":1,"cache_creation_input_tokens":47,"cache_creation":{"ephemeral_5m_input_tokens":7,"ephemeral_1h_input_tokens":40},"output_tokens":1}}""")));
+
+    [Theory]
+    [InlineData(""" "cache_creation_input_tokens":47, """, null)]
+    [InlineData(""" "cache_creation_input_tokens":0, """, 0L)]
+    [InlineData("", null)]
+    public void Writes_of_no_told_length_are_unknown_unless_there_were_none(string total, long? expected)
+    {
+        var result = Usage($$$$"""{"type":"result","usage":{"input_tokens":1,{{{{total}}}}"output_tokens":1}}""");
+        var call = Usage($$$$"""{"type":"assistant","message":{"id":"msg_1","content":[],"usage":{"input_tokens":1,{{{{total}}}}"output_tokens":1}}}""");
+
+        Assert.Equal((expected, expected), Writes(result));
+        Assert.Equal((expected, expected), Writes(call));
+    }
+
+    [Fact]
+    public void One_call_that_does_not_say_how_long_it_wrote_for_leaves_the_runs_writes_unknown() =>
+        Assert.Equal(
+            (null, null),
+            Writes(Usage(Call("msg_1", 100, 0), """{"type":"assistant","message":{"id":"msg_2","content":[],"usage":{"input_tokens":1,"cache_creation_input_tokens":47,"output_tokens":1}}}""")));
+
+    private static (long?, long?) Writes(AgentUsage usage) => (usage.FiveMinuteWriteTokens, usage.HourWriteTokens);
 
     [Fact]
     public void A_non_zero_exit_is_a_failure_even_after_a_successful_result()

@@ -70,6 +70,20 @@ slow tests, which start a process.
 No shared test holds the directory a step runs in, nor that text, tool calls and changed files are
 reported. Each adapter's own tests do.
 
+A step's adapter also reports in `AgentUsage`, where it can say:
+
+- the tokens the session held at its last model call (`SessionTokens`), which is zero where it
+  cannot say;
+- how long the provider keeps what the step wrote (`KeptFor`) and the fresh tokens of its first
+  model call (`FirstCallFresh`), as [for a conversation](#the-duties-of-a-conversation);
+- the tokens written to the cache to be kept five minutes (`FiveMinuteWriteTokens`) and an hour
+  (`HourWriteTokens`). They are part of `InputTokens` and cover the same calls, a subagent's
+  among them, as they price what was spent.
+
+Null means the adapter cannot say, and zero that the provider said zero. The Claude Code adapter
+takes the two write counts from `cache_creation`. Where a run wrote to its cache and gave no
+`cache_creation`, both are null. The Codex adapter reports none of these.
+
 ### The duties of a conversation
 
 A provider that holds conversations also implements `IConversationProvider`, declares

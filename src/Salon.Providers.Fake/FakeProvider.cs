@@ -28,6 +28,22 @@ public sealed record FakeAttempt
 
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
+
+    /// <summary>The tokens the attempt says its session holds; zero says none.</summary>
+    public long SessionTokens { get; init; }
+
+    /// <summary>How long the attempt says what it wrote is kept; null says nothing.</summary>
+    public TimeSpan? KeptFor { get; init; }
+
+    /// <summary>The fresh tokens the attempt says its first model call took; null says nothing.</summary>
+    public long? FirstCallFresh { get; init; }
+
+    /// <summary>The tokens the attempt says it wrote to be kept five minutes; null says nothing.</summary>
+    public long? FiveMinuteWriteTokens { get; init; }
+
+    /// <summary>The tokens the attempt says it wrote to be kept an hour; null says nothing.</summary>
+    public long? HourWriteTokens { get; init; }
+
     public string Result { get; init; } = "done";
     public bool Succeeded { get; init; } = true;
 
@@ -255,9 +271,10 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             yield return new AgentModels(attempt.Models);
         }
 
-        if (attempt.InputTokens > 0 || attempt.OutputTokens > 0)
+        if (attempt is { InputTokens: > 0 } or { OutputTokens: > 0 } or { SessionTokens: > 0 } or { KeptFor: not null } or { FirstCallFresh: not null } or { FiveMinuteWriteTokens: not null } or { HourWriteTokens: not null })
         {
-            yield return new AgentUsage(attempt.InputTokens, attempt.OutputTokens);
+            yield return new AgentUsage(attempt.InputTokens, attempt.OutputTokens, SessionTokens: attempt.SessionTokens, KeptFor: attempt.KeptFor, FirstCallFresh: attempt.FirstCallFresh,
+                FiveMinuteWriteTokens: attempt.FiveMinuteWriteTokens, HourWriteTokens: attempt.HourWriteTokens);
         }
 
         if (attempt.Throw is not null)

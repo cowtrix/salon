@@ -313,6 +313,9 @@ public sealed record TaskState
     /// <summary>Per attempt of a step, the model it ran on, where the log names one.</summary>
     private ImmutableDictionary<(string Step, int Attempt), string> AttemptModels { get; init; } = ImmutableDictionary<(string Step, int Attempt), string>.Empty;
 
+    /// <summary>Per step, the last size its session was reported to hold. A step whose provider never said is not in it.</summary>
+    public ImmutableDictionary<string, SessionSize> SessionSizes { get; init; } = ImmutableDictionary<string, SessionSize>.Empty;
+
     /// <summary>What the task has used of its budget, in weighted tokens, under the weights given.</summary>
     public long WeightedTokens(SalonConfig weights) => Spending.Weighted(TokensByModel, weights);
 
@@ -543,7 +546,11 @@ public sealed record TaskState
     {
         var model = AttemptModels.GetValueOrDefault((x.StepId, x.Attempt), "");
         var used = Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens;
-        return this with { TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used) };
+        return this with
+        {
+            TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used),
+            SessionSizes = x.SessionTokens is { } size ? SessionSizes.SetItem(x.StepId, new SessionSize(size, x.At)) : SessionSizes,
+        };
     }
 
     /// <summary>The attempts in which a Verify step gave a review, oldest first. A question that blocks it is not one.</summary>
@@ -600,6 +607,9 @@ public sealed record LookMade(long Call, string StepId, string View, IReadOnlyLi
 
 /// <summary>What was said to a step that was to run again, and when.</summary>
 public sealed record StepNote(string Text, DateTimeOffset At);
+
+/// <summary>The tokens a step's session held at its last model call, and when that was reported.</summary>
+public sealed record SessionSize(long Tokens, DateTimeOffset At);
 
 /// <summary>A note a task was retried with, and the step the retry had run again.</summary>
 public sealed record RetryNote(string StepId, StepNote Note);
