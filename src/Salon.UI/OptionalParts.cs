@@ -19,9 +19,19 @@ public sealed class OptionalParts(
     WorldSession? session = null,
     ISpecialistCommands? specialists = null,
     IPauseCommands? pauses = null,
+<<<<<<< 7f4f8f7eb9dc5b1b4fb2d573794cd8888ae2871e
     ISearchFiguresFeed? searchFigures = null)
 {
     public ISearchFiguresFeed? SearchFigures => searchFigures;
+=======
+    bool paired = false)
+{
+    /// <summary>
+    /// Whether the page is a paired device's. What it is given here then refuses the moves that are made at the
+    /// machine, and it is offered no control for one.
+    /// </summary>
+    public bool Paired => paired;
+>>>>>>> e3b1917a6d5559aca1fe77097427a44583f0d399
 
     public ISpecialistCommands? Specialists => specialists;
 

@@ -81,7 +81,7 @@ public class MayArchiveTests
 
         public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => throw new NotSupportedException();
 
-        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => throw new NotSupportedException();
+        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => throw new NotSupportedException();
 
         public Task<CommandOutcome> AddRepositoryAsync(string path) => throw new NotSupportedException();
 

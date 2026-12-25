@@ -105,6 +105,12 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
     padding: 0.05rem 0.5rem;
 }
 
+/* The pairing page, which stands alone. Below 16px a phone enlarges the page as a field takes focus. */
+
+.pair { margin: 2rem auto; max-width: 22rem; padding: 0 1rem; }
+.pair form { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1rem; }
+.pair input { font-family: var(--mono); font-size: 16px; text-transform: uppercase; }
+
 /* Frame */
 
 .top {

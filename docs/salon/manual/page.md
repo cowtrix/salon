@@ -7,6 +7,7 @@
 /r/<key>                   one repository's list
 /r/<key>/tasks/<task-id>   one task at full width
 /usage                     what was spent: against each limit, by model, by repository and by day
+/pair                      on the reach port alone: a device enters its pairing code
 ?at=<node id>              on /plane, /list and /r/<key>: what is selected
 ```
 
@@ -20,6 +21,11 @@
   first and then keeps it live over a connection. A component takes a server service
   directly, such as `ITaskFeed`. What only the browser can do is done by the scripts in
   `Salon.UI/wwwroot`.
+- **The pairing page is the one page without that render mode.** `/pair` (`PairPage.razor` in
+  `Salon.Host`) is drawn once, with a field for the code and none of the page's places or
+  scripts: a device that is not paired gets no connection to the server
+  ([the reach port](server.md#reach-from-away)). The machine's own port has nothing to pair,
+  and there `/pair` is not found.
 - **The plane draws one scene at a time.** `WorldSession.Scope` is the nearest plan, plan
   step or task that holds something, at or above the selection. `PlaneLayout.Of(world,
   scope)` lays out that thing's inside within its bound, and the top where there is no
@@ -374,6 +380,11 @@
   With no commands the toolbar says what to type. A task's toolbar in the column, finished
   and archived ones too, has an icon link, "Open at full width", before the act that ends.
   It is left out while the toolbar asks for a note, a number or a confirmation.
+  At a gate, Approve, Send back and Decline are for the gate the page showed. Where the work has
+  changed since, such as a send back that has arrived at the gate again, salon refuses the press,
+  records nothing and says that the work has changed. A note or a question left open closes
+  once the page draws the new gate; on a task's gate the refusal stays shown over it, until
+  another decision is sent on the task or the task no longer waits at a gate.
 - **A plan and its steps have the same toolbar.** A plan not approved offers Approve,
   Other budget and, last and apart, Decline, which is offered where approval is refused too.
   A landing at a gate offers Approve, Send back, Decline and, under "More",
@@ -388,6 +399,8 @@
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
   to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+  A landing's Approve, Send back and Revert… are for the landing the page showed: where another
+  waits by then, salon refuses, records nothing and says that the work has changed.
 - **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
   A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
   offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume

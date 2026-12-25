@@ -45,7 +45,7 @@
 
     protected override void OnInitialized()
     {
-        _commands = Parts.Commands;
+        _commands = Parts.Paired ? null : Parts.Commands;
         _folders = Parts.Folders;
     }
 

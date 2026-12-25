@@ -232,9 +232,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         }
     }
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) =>
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.DecideAsync(taskId, approve, reason)
+            ? launcher.DecideAsync(taskId, approve, reason, gate)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<CommandOutcome> AnswerQuestionAsync(string repository, string taskId, long question, string text, string? option = null, bool withdraw = false) =>
@@ -242,9 +242,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ? launcher.AnswerAsync(taskId, question, text, option, withdraw)
             : Task.FromResult(new CommandOutcome(false, why));
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) =>
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.InterveneAsync(taskId, what, note, tokens)
+            ? launcher.InterveneAsync(taskId, what, note, tokens, gate: gate)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<CommandOutcome> RetryAfterAsync(string repository, string taskId, string after, string note = "") =>

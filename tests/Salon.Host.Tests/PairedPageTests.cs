@@ -1,0 +1,162 @@
+using System.Reflection;
+using Microsoft.AspNetCore.Components;
+using Salon.Core;
+using Salon.UI;
+using Salon.UI.World;
+
+namespace Salon.Host.Tests;
+
+public class PairedPageTests
+{
+    private const string Repository = "x";
+    private static readonly Address Plan = new("TST", "PL", 1);
+
+    private static readonly Type[] Six =
+        [typeof(ITaskCommands), typeof(IPlanMoves), typeof(IPauseCommands), typeof(ISpecialistCommands), typeof(ISpendingCommands), typeof(IFolders)];
+
+    /// <summary>What a paired device may ask for. A member added to one of the six is refused until it is written here.</summary>
+    private static readonly string[] Listed =
+    [
+        "IPauseCommands.AbortAsync", "IPauseCommands.PauseAsync", "IPauseCommands.ResumeAsync",
+        "IPlanMoves.AnswerChoiceAsync", "IPlanMoves.ApproveChangeAsync", "IPlanMoves.ApproveLandingAsync", "IPlanMoves.ApprovePlanAsync",
+        "IPlanMoves.DeclineAsync", "IPlanMoves.MarkStepDoneAsync", "IPlanMoves.RecheckAsync", "IPlanMoves.RejectChangeAsync",
+        "IPlanMoves.RejectLandingAsync", "IPlanMoves.SendBackLandingAsync",
+        "ISpecialistCommands.AbortAsync", "ISpecialistCommands.ListenersAsync", "ISpecialistCommands.LookAsync",
+        "ISpecialistCommands.PauseAsync", "ISpecialistCommands.ResumeAsync", "ISpecialistCommands.RetryTurnAsync",
+        "ITaskCommands.AnswerAsync", "ITaskCommands.AnswerQuestionAsync", "ITaskCommands.ArchiveAsync", "ITaskCommands.AskDeskAsync",
+        "ITaskCommands.DecideAsync", "ITaskCommands.DismissDraftAsync", "ITaskCommands.InterveneAsync", "ITaskCommands.RetryAfterAsync",
+        "ITaskCommands.ReturnDraftAsync", "ITaskCommands.SendAsync", "ITaskCommands.SendDraftAsync", "ITaskCommands.Workflows",
+        "ITaskCommands.add_WorkflowsChanged", "ITaskCommands.remove_WorkflowsChanged",
+    ];
+
+    private readonly List<string> _reached = [];
+    private PlanChangeView _change = new(1, "One step more.", []);
+
+    private OptionalParts Page() => PairedPage.Limit(
+        new OptionalParts(
+            commands: Recorder.Of<ITaskCommands>(_reached),
+            moves: Recorder.Of<IPlanMoves>(_reached),
+            folders: Recorder.Of<IFolders>(_reached),
+            spending: Recorder.Of<ISpendingCommands>(_reached),
+            specialists: Recorder.Of<ISpecialistCommands>(_reached),
+            pauses: Recorder.Of<IPauseCommands>(_reached)),
+        new Feed(() => [new RepositoryPlan(Repository, new PlanView { Address = Plan, Title = "T", Change = _change })]));
+
+    // By type, never by property name: TestTierTests reads the name of the first as InstallTests' process helper.
+    private static object Given(OptionalParts page, Type one) =>
+        typeof(OptionalParts).GetProperties().Select(property => property.GetValue(page)).Single(one.IsInstanceOfType)!;
+
+    private static object? Argument(Type type) =>
+        type == typeof(string) ? Repository
+        : type == typeof(Address) ? Plan
+        : type == typeof(int) ? 1
+        : type == typeof(long) ? 0L
+        : type == typeof(bool) ? false
+        : type == typeof(Intervention) ? Intervention.Resume
+        : null;
+
+    private static async Task<string?> SaidAsync(object? answer)
+    {
+        await (Task)answer!;
+        var result = answer!.GetType().GetProperty("Result")!.GetValue(answer);
+        return result switch
+        {
+            CommandOutcome { Done: false } outcome => outcome.Message,
+            FolderListing { Folders.Count: 0 } listing => listing.Problem,
+            ValueTuple<IReadOnlyList<string>, string?> preview => preview.Item2,
+            _ => result as string,
+        };
+    }
+
+    [Fact]
+    public async Task A_paired_page_reaches_the_moves_on_the_list_alone_and_is_told_the_rest_are_made_at_the_machine()
+    {
+        var page = Page();
+        var passed = new List<string>();
+        foreach (var one in Six)
+        {
+            foreach (var member in one.GetMethods(BindingFlags.Public | BindingFlags.Instance))
+            {
+                _reached.Clear();
+                var answer = member.Invoke(Given(page, one), [.. member.GetParameters().Select(p => Argument(p.ParameterType))]);
+                if (_reached.Count > 0)
+                {
+                    Assert.Equal([member.Name], _reached);
+                    passed.Add($"{one.Name}.{member.Name}");
+                }
+                else
+                {
+                    Assert.Contains("at the machine", await SaidAsync(answer));
+                }
+            }
+        }
+
+        Assert.Equal(Listed.Order(StringComparer.Ordinal), passed.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Of_the_interventions_a_paired_page_raises_no_budget_and_gives_none_with_another()
+    {
+        var commands = (ITaskCommands)Given(Page(), typeof(ITaskCommands));
+        var passed = new List<Intervention>();
+        foreach (var what in Enum.GetValues<Intervention>().Append((Intervention)99))
+        {
+            _reached.Clear();
+            var outcome = await commands.InterveneAsync(Repository, "t", what);
+            if (_reached.Count > 0)
+            {
+                passed.Add(what);
+            }
+            else
+            {
+                Assert.Contains("at the machine", outcome.Message);
+            }
+
+            _reached.Clear();
+            Assert.False((await commands.InterveneAsync(Repository, "t", what, tokens: 1)).Done);
+            Assert.Empty(_reached);
+        }
+
+        Assert.Equal([Intervention.Resume, Intervention.Retry, Intervention.SendBack, Intervention.GiveUp, Intervention.Merge], passed.Order());
+    }
+
+    [Fact]
+    public async Task A_paired_page_raises_no_budget_by_approving_a_plan_or_a_change_of_one()
+    {
+        var moves = (IPlanMoves)Given(Page(), typeof(IPlanMoves));
+
+        Assert.False((await moves.ApprovePlanAsync(Repository, Plan, 5)).Done);
+        Assert.False((await moves.ApproveChangeAsync(Repository, Plan, 2)).Done);
+        Assert.False((await moves.ApproveChangeAsync("another", Plan, 1)).Done);
+        _change = _change with { Budget = 500 };
+        var adding = await moves.ApproveChangeAsync(Repository, Plan, 1);
+
+        Assert.Contains("at the machine", adding.Message);
+        Assert.Empty(_reached);
+    }
+
+    [Fact]
+    public void No_component_is_given_one_of_the_six_past_the_page_s_own_parts()
+    {
+        var taken =
+            from type in typeof(OptionalParts).Assembly.GetTypes().Concat(typeof(HostApp).Assembly.GetTypes())
+            from property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            where property.IsDefined(typeof(InjectAttribute)) && Six.Contains(property.PropertyType)
+            select $"{type.Name}.{property.Name}";
+
+        Assert.Empty(taken);
+    }
+
+    private sealed class Feed(Func<IReadOnlyList<RepositoryPlan>> plans) : ITaskFeed
+    {
+        public event Action? Changed { add { } remove { } }
+
+        public IReadOnlyList<RepositoryPlan> Plans => plans();
+        public IReadOnlyList<RepositoryView> Repositories => [];
+        public IReadOnlyList<TaskView> Tasks => [];
+        public string? Problem => null;
+        public TaskView? Find(string repository, string taskId) => null;
+        public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult<string?>(null);
+        public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult<string?>(null);
+    }
+}

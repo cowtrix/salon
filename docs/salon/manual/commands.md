@@ -162,7 +162,10 @@ something above the task does not (salon gives those `--keep-pause`). A send bac
 draft also takes `--subject <text> --draft <id>`, and `--edited` where the person changed the text:
 internal options, not for the person. The landing's send back takes the same options:
 `salon plan decide <plan> revise --reason <text> --subject <text> --draft <id> [--edited]`. The command is refused where the gate,
-escalation or landing that waits is not the one the subject names, or where its log holds the draft's id. A gate's
+escalation or landing that waits is not the one the subject names, or where its log holds the draft's id.
+The server also passes `--subject` alone, saying what the page showed, for an approval, a decline
+or a send back of a task's gate. The command is refused where another gate waits. A command you
+type names no gate and is taken for the one that waits. A gate's
 approval still merges. A retry, a send back, an answer or an added budget is recorded, and the
 next step runs after the resume. A paused task can be declined, and must be before it is
 archived.
@@ -207,6 +210,31 @@ plan finish` then move a checked-out branch up and never merge into it.
 `salon friction` lists what got in the way of this repository's tasks, newest first, as their
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
 [evals.md](evals.md).
+
+## Reach from away
+
+```
+salon reach on https://<host name>   turns reach on for that address; takes effect when the server next starts
+salon reach off                      turns it off at once
+salon reach pair                     shows a one-time code that pairs one device
+salon reach devices                  the devices that are signed in: id, when paired, when last used
+salon reach forget <device>          signs out at once the device with that id
+```
+
+These are the person's, work from any folder and keep what they know in salon's data folder. The
+setup is in [server.md](server.md#reach-from-away).
+
+- `on` takes `https://` and a host name, and keeps the name in lower case. A slash or a dot after
+  the name is dropped. It refuses `http` or no `https://`, a user name, a port, a path, a query or
+  fragment, `localhost` and names under it, an IP address, and anything else that is not a host
+  name of letters a to z, digits, hyphens and dots. It prints the `tailscale serve` command that
+  points the address at port 5142 on this machine, and says to start the server again.
+- `off` refuses nothing. It ends a live code and keeps the paired devices.
+- `pair` is refused while reach is off. A new code replaces a live one.
+- `devices` prints nothing where no device is signed in.
+- `forget` refuses an id that no signed-in device has.
+
+All five are refused, naming the file, where `reach.json` cannot be read.
 
 ## Explaining a step
 

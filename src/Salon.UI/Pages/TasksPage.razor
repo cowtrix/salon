@@ -15,7 +15,7 @@
 
     <div class="page-head">
         <h1>All tasks</h1>
-        @if (commands is not null && present.Count > 0)
+        @if (commands is not null && !Parts.Paired && present.Count > 0)
         {
             <StartTask Commands="commands" Repositories="present" />
         }

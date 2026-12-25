@@ -20,11 +20,80 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
-- The server listens on this machine alone and refuses a request from another host or origin.
-  It takes one user for granted: a program on the machine that sends no origin is not refused,
-  and can do what the page can.
+- The server listens on the loopback address of this machine alone, on its port and, where
+  [reach](#reach-from-away) is on, on 5142.
+  - Its own port, 5140 unless told, refuses a request from another host or origin, and one
+    that carries a proxy's headers (`X-Forwarded-For`, `X-Forwarded-Host`,
+    `X-Forwarded-Proto`, `Forwarded` or `Tailscale-User-Login`), so that a proxy pointed at it
+    shows nothing. It takes one user for granted: a program on the machine that sends no origin
+    is not refused, and can do what the page can.
+  - The reach port takes a paired device's request from outside, by way of the proxy.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
+
+## Reach from away
+
+Reach lets you use salon from a phone, over your own [Tailscale](https://tailscale.com)
+network. It is off until you turn it on. The commands are in
+[commands.md](commands.md#reach-from-away).
+
+To set it up:
+
+1. Make a Tailscale account, install Tailscale on the machine and the phone, and turn on HTTPS
+   for your network.
+2. At the machine, run `salon reach on https://<the machine's full name>`, such as
+   `https://laptop.tail1234.ts.net`.
+3. Start the salon server again.
+4. Run the `tailscale serve` command that salon printed. It points the address at port 5142 on
+   this machine.
+5. Run `salon reach pair` and enter the code on the phone, once.
+
+Know these three things before you turn it on:
+
+- **The machine's name is made public.** Turning on HTTPS publishes it in a public ledger, where
+  anyone can read it.
+- **Traffic is encrypted from end to end**, between your devices.
+- **The free plan of Tailscale is for non-commercial use only.**
+
+What salon keeps and when it shuts a device out:
+
+- A pairing code pairs one device. It lasts ten minutes and dies after five wrong tries. One
+  code is live at a time: a second `salon reach pair` replaces the first.
+- A device stays signed in until it has gone unused for 30 days. `salon reach devices` names each
+  by a short id, with when it was paired and last used; its last use is recorded at most once
+  an hour. `salon reach forget <device>` shuts one out at once.
+- `salon reach off` takes effect at once and ends a live code. The paired devices are kept, shut
+  out until reach is on again; the 30 days go on counting.
+- All of it is in `reach.json` in salon's data folder, which holds hashes and no code or secret
+  of a device. Where the file cannot be read, reach counts as off and no device as paired, and
+  salon names the file.
+
+What the reach port does:
+
+- A server has it only where reach is on as the server starts. It keeps the host name it
+  started with: after `salon reach on` with another name, start the server again.
+- It takes that name or `localhost` or `127.0.0.1` as the request's host, and no origin but
+  `https://` and the name. A `POST` or a WebSocket with no origin is refused.
+- A device that is not paired gets the pairing page at `/pair` and its stylesheet, and nothing
+  else. Another page asked for leads to `/pair`; every other request is refused. A wrong, used
+  or expired code gets the same short answer.
+- A paired device gets salon's page. Within 5 seconds of `salon reach forget`, `salon reach off`
+  or its 30 days unused running out, its open page is cut off and cannot connect again. What an
+  open page sends over its connection is no use of the device: loading a page is.
+- A paired device may decide, send back and decline gates, landings, plan changes, plans and
+  proposals; answer questions and choices; message agents, post to a board and use the Desk's
+  drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
+  earlier try left unmerged; mark a `human` step done; run failed checks again; and archive
+  tasks.
+- It may not add or remove a repository, browse folders, raise a budget or a spending limit,
+  change a Specialist, or start a task from the form. So a plan is approved there only with the
+  budget it has written, and a change that adds to a plan's budget can be declined there but is
+  approved at the machine. Every other move is refused too. Its page offers no control for a
+  refused move, and a refused move records nothing.
+- A `reach.json` that cannot be read for a moment refuses the request made then and signs no
+  device out. An open page is cut off where the file still cannot be read a few seconds later.
+- A server that starts while the file cannot be read has no reach port, and prints why. Start
+  it again once the file is mended.
 
 ## Rights
 

@@ -8,6 +8,8 @@
     var task = Task;
     var archived = task is not null && IsArchived(Feed, task.Repository, task.TaskId);
     var stands = task is null ? Stands.Idle : archived ? Stands.Archived : Acts.StandsOf(task);
+    // The gate drawn here is the one a press from this drawing is about.
+    var gateRecord = task?.GateRecord ?? 0;
 
     var decide = task is null ? null : Sent.On(DecideKey(task));
     var intervene = task is null ? null : Sent.On(InterveneKey(task));
@@ -36,6 +38,8 @@
 
     ActKind? pressed = decision?.Button ?? move?.Button;
     var refusal = Only is null ? _message ?? decide?.Refusal ?? intervene?.Refusal ?? archive?.Refusal : _message;
+    // A decision's refusal may be held over an opening of the gate, so it does not stand for a later move's.
+    var later = Only is null && _message is null && decide?.Refusal is not null ? intervene?.Refusal ?? archive?.Refusal : null;
 
     var acts = Acts.For(State(task, stands, archiving, move?.Intervention))
         .Where(a => sent is null || a.Kind is ActKind.Message or ActKind.Archive or ActKind.Unarchive)
@@ -87,7 +91,7 @@ else if (_asking is { } asking)
             }
         </span>
         <input type="text" aria-label="Note" placeholder="Note, if any" @bind="_note" />
-        <button type="button" class="danger" @onclick="() => ConfirmAsync(commands, asking)">@(archives ? "Decline and archive" : "Decline")</button>
+        <button type="button" class="danger" @onclick="() => ConfirmAsync(commands, asking, gateRecord)">@(archives ? "Decline and archive" : "Decline")</button>
         <button type="button" @ref="_keep" @onclick="Close">Cancel</button>
     </div>
 }
@@ -112,7 +116,7 @@ else if (_open is { } open && sent is null)
             }
             else
             {
-                <button type="button" class="primary" disabled="@busy" @onclick="() => SendBackAsync(commands)">Send back</button>
+                <button type="button" class="primary" disabled="@busy" @onclick="() => SendBackAsync(commands, gateRecord)">Send back</button>
             }
         }
         @if (pressed == open)
@@ -146,7 +150,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             }
 
             var waits = IsPauseAct(act.Kind, task) ? _acting : act.Kind != ActKind.Message && (busy || archiving);
-            <button @key="act.Kind" type="button" class="@Css(act)" disabled="@waits" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(commands, act.Kind)">@act.Label</button>
+            <button @key="act.Kind" type="button" class="@Css(act)" disabled="@waits" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(commands, act.Kind, gateRecord)">@act.Label</button>
             if (pressed == act.Kind || (archiving && act.Kind is ActKind.Archive or ActKind.Unarchive))
             {
                 <SentMark @key="@($"sent {act.Kind}")" />
@@ -173,6 +177,11 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     <div class="banner failed" role="alert">@refusal</div>
 }
 
+@if (later is not null)
+{
+    <div class="banner failed" role="alert">@later</div>
+}
+
 @if (_told is { } told)
 {
     <div class="@(told.Done ? "banner passed" : "banner failed")" role="@(told.Done ? "status" : "alert")">@told.Message</div>
@@ -189,7 +198,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     private ElementReference _keep;
     private ElementReference _field;
     private bool _focus;
-    private (string?, Stands) _shown;
+    private (string?, Stands, long?) _shown;
     private SentMove? _restoredDecision;
     private SentMove? _restoredMove;
 
@@ -343,6 +352,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         return new PlanActState
         {
             Message = Message,
+            Paired = Parts.Paired,
             Unapproved = whole && plan.Unapproved,
             Refused = plan.Refusals.Count > 0,
             Budgeted = (plan.Budget ?? plan.WorkedOut?.Total) is not null,
@@ -402,6 +412,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             acts = [.. acts.Where(a => a.Kind == only && a is { Withheld: false, Disabled: false } && (only != ActKind.AddBudget || Amount is not { } given || given > 0 && given <= plan.Spent?.Budget)).Select(a => a with { Main = false })];
         }
 
+        // The landing drawn here is the one a press from this drawing is about.
+        var commit = plan.Landing?.Commit;
         var busy = state.Busy;
         var pressed = state.Pressed;
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
@@ -436,7 +448,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                     }
                 </span>
                 <input type="text" aria-label="Reason" placeholder="Reason, if any" @bind="_note" />
-                <button type="button" class="danger" disabled="@busy" @onclick="() => ConfirmPlanAsync(moves, state, asking)">@(reverts ? "Revert" : "Decline")</button>
+                <button type="button" class="danger" disabled="@busy" @onclick="() => ConfirmPlanAsync(moves, state, asking, commit)">@(reverts ? "Revert" : "Decline")</button>
                 <button type="button" @ref="_keep" @onclick="Close">Cancel</button>
             </div>
         }
@@ -466,7 +478,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 else if (opened.Kind == ActKind.SendBack)
                 {
                     <input type="text" aria-label="Note for the owner" placeholder="What to change" disabled="@busy" @ref="_field" @bind="_note" />
-                    <button type="button" class="primary" disabled="@busy" @onclick="() => SendLandingBackAsync(moves, state)">Send back</button>
+                    <button type="button" class="primary" disabled="@busy" @onclick="() => SendLandingBackAsync(moves, state, commit)">Send back</button>
                 }
                 else
                 {
@@ -501,14 +513,14 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                                 <summary>More</summary>
                                 @foreach (var held in acts.Where(a => a.InMenu))
                                 {
-                                    <button @key="held.Kind" type="button" class="@(held.Kind == ActKind.PauseOwner ? null : "danger")" disabled="@(IsPauseAct(held.Kind, null) ? _acting : busy)" @attributes="Tip.On(held.Tip)" @onclick="() => PressPlanAsync(moves, state, held)">@held.Label</button>
+                                    <button @key="held.Kind" type="button" class="@(held.Kind == ActKind.PauseOwner ? null : "danger")" disabled="@(IsPauseAct(held.Kind, null) ? _acting : busy)" @attributes="Tip.On(held.Tip)" @onclick="() => PressPlanAsync(moves, state, held, commit)">@held.Label</button>
                                 }
                             </details>
                         }
                     }
                     else
                     {
-                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(IsPauseAct(act.Kind, null) ? _acting : act.Disabled || (busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button)">@act.Label</button>
+                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(IsPauseAct(act.Kind, null) ? _acting : act.Disabled || (busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button, commit)">@act.Label</button>
                     }
 
                     if (!marked && pressed is not null && pressed == MoveOf(act))
@@ -535,7 +547,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         }
     };
 
-    private System.Threading.Tasks.Task PressPlanAsync(IPlanMoves moves, PlanMoveState state, Act act)
+    private System.Threading.Tasks.Task PressPlanAsync(IPlanMoves moves, PlanMoveState state, Act act, string? commit)
     {
         if (act.Kind == ActKind.Message)
         {
@@ -560,7 +572,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             case ActKind.Approve when Plan.Plan.Unapproved:
                 return ApprovePlanAsync(moves, state, null);
             case ActKind.Approve or ActKind.ApproveAgain:
-                return state.SendAsync(() => moves.ApproveLandingAsync(repository, address), "land", landingGate: Plan.Plan.Landing?.Gate);
+                return state.SendAsync(() => moves.ApproveLandingAsync(repository, address, commit), "land", landingGate: Plan.Plan.Landing?.Gate);
             case ActKind.CheckAgain:
                 return state.SendAsync(() => moves.RecheckAsync(repository, address), "check");
             case ActKind.CheckAllAgain:
@@ -588,7 +600,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         return state.SendAsync(() => moves.AddPlanBudgetAsync(repository, address, tokens), "budget");
     }
 
-    private System.Threading.Tasks.Task SendLandingBackAsync(IPlanMoves moves, PlanMoveState state)
+    private System.Threading.Tasks.Task SendLandingBackAsync(IPlanMoves moves, PlanMoveState state, string? commit)
     {
         if (string.IsNullOrWhiteSpace(_note))
         {
@@ -598,7 +610,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 
         _message = null;
         var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
-        return state.SendAsync(() => moves.SendBackLandingAsync(repository, address, note), "send back", landingGate: Plan.Plan.Landing?.Gate);
+        return state.SendAsync(() => moves.SendBackLandingAsync(repository, address, note, commit), "send back", landingGate: Plan.Plan.Landing?.Gate);
     }
 
     private System.Threading.Tasks.Task CompleteAsync(IPlanMoves moves, PlanMoveState state, string letter)
@@ -607,12 +619,12 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         return state.SendAsync(() => moves.MarkStepDoneAsync(repository, address, letter, note), $"done {letter}", step: Step);
     }
 
-    private System.Threading.Tasks.Task ConfirmPlanAsync(IPlanMoves moves, PlanMoveState state, ActKind asked)
+    private System.Threading.Tasks.Task ConfirmPlanAsync(IPlanMoves moves, PlanMoveState state, ActKind asked, string? commit)
     {
         var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
         _asking = null;
         return asked == ActKind.Revert
-            ? state.SendAsync(() => moves.RejectLandingAsync(repository, address, note), "revert", landingGate: Plan.Plan.Landing?.Gate)
+            ? state.SendAsync(() => moves.RejectLandingAsync(repository, address, note, commit), "revert", landingGate: Plan.Plan.Landing?.Gate)
             : state.SendAsync(() => moves.DeclineAsync(repository, address, note), "end", decline: true);
     }
 
@@ -682,7 +694,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         }
 
         var current = Task is { } given ? Feed.Find(given.Repository, given.TaskId) ?? given : null;
-        var shown = (current is null ? null : $"{current.Repository} {current.TaskId}", current is null ? Stands.Idle : Acts.StandsOf(current));
+        // With the gate that is drawn: a question or a note opened for one opening is not left open over the next.
+        var shown = (current is null ? null : $"{current.Repository} {current.TaskId}", current is null ? Stands.Idle : Acts.StandsOf(current), Task?.GateRecord);
         if (_shown != shown)
         {
             _shown = shown;
@@ -708,7 +721,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         if (Sent.On(DecideKey(task)) is { AsSent: false, What: Decision decision } refused && !ReferenceEquals(refused, _restoredDecision))
         {
             _restoredDecision = refused;
-            if (_note.Length == 0)
+            // Not over another opening of the gate, where a press would send it for work it was not written for.
+            if (_note.Length == 0 && decision.Gate == task.GateRecord)
             {
                 _note = decision.Note;
                 _open = decision.Button == ActKind.SendBack ? ActKind.SendBack : _open;
@@ -744,13 +758,14 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var message = Message;
         if (task is null)
         {
-            return new ActState(stands) { Message = message, Pause = Subject is { } subject ? Holds(Repository!, subject) : null };
+            return new ActState(stands) { Message = message, Paired = Parts.Paired, Pause = Subject is { } subject ? Holds(Repository!, subject) : null };
         }
 
         var waits = Format.Waiting(task);
         return new ActState(stands)
         {
             Message = message,
+            Paired = Parts.Paired,
             Resume = stands == Stands.Stopped || (task is { DrivenBy: null, WaitsOnAnswers: false } || moving == Intervention.Resume),
             ResumeTip = task switch
             {
@@ -786,7 +801,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         return questions.Count == 0 ? null : (label, $"{(questions.Count == 1 ? "Question" : "Questions")} {string.Join(", ", questions)}");
     }
 
-    private System.Threading.Tasks.Task PressAsync(ITaskCommands commands, ActKind kind)
+    private System.Threading.Tasks.Task PressAsync(ITaskCommands commands, ActKind kind, long gateRecord)
     {
         if (IsPauseAct(kind, Task))
         {
@@ -806,7 +821,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             case ActKind.Message:
                 return OnMessage.InvokeAsync();
             case ActKind.Approve:
-                return DecideAsync(commands, true, kind, "");
+                return DecideAsync(commands, true, kind, "", gateRecord);
             case ActKind.SendBack or ActKind.RetryWithNote or ActKind.OtherAmount:
                 (_open, _focus) = (kind, true);
                 return System.Threading.Tasks.Task.CompletedTask;
@@ -847,7 +862,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         }
     }
 
-    private System.Threading.Tasks.Task ConfirmAsync(ITaskCommands commands, ActKind asked)
+    private System.Threading.Tasks.Task ConfirmAsync(ITaskCommands commands, ActKind asked, long gateRecord)
     {
         var (repository, taskId, note) = (Task!.Repository, Task.TaskId, _note);
         var gate = Acts.StandsOf(Task) == Stands.Gate;
@@ -861,10 +876,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             });
         }
 
-        return gate ? DecideAsync(commands, false, ActKind.Decline, note) : InterveneAsync(commands, Intervention.GiveUp, ActKind.Decline);
+        return gate ? DecideAsync(commands, false, ActKind.Decline, note, gateRecord) : InterveneAsync(commands, Intervention.GiveUp, ActKind.Decline);
     }
 
-    private System.Threading.Tasks.Task SendBackAsync(ITaskCommands commands)
+    private System.Threading.Tasks.Task SendBackAsync(ITaskCommands commands, long gateRecord)
     {
         if (Sent.Waits(DecideKey(Task!)))
         {
@@ -878,20 +893,25 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         }
 
         var (repository, taskId, note) = (Task!.Repository, Task.TaskId, _note);
-        return SendDecisionAsync(ActKind.SendBack, note, () => commands.InterveneAsync(repository, taskId, Intervention.SendBack, note));
+        return SendDecisionAsync(new Decision(ActKind.SendBack, note, gateRecord), () => commands.InterveneAsync(repository, taskId, Intervention.SendBack, note, gate: gateRecord));
     }
 
-    private System.Threading.Tasks.Task DecideAsync(ITaskCommands commands, bool approve, ActKind button, string note)
+    private System.Threading.Tasks.Task DecideAsync(ITaskCommands commands, bool approve, ActKind button, string note, long gateRecord)
     {
         var (repository, taskId) = (Task!.Repository, Task.TaskId);
-        return SendDecisionAsync(button, note, () => commands.DecideAsync(repository, taskId, approve, note));
+        return SendDecisionAsync(new Decision(button, note, gateRecord), () => commands.DecideAsync(repository, taskId, approve, note, gateRecord));
     }
 
-    private System.Threading.Tasks.Task SendDecisionAsync(ActKind button, string note, Func<System.Threading.Tasks.Task<CommandOutcome>> send)
+    private System.Threading.Tasks.Task SendDecisionAsync(Decision decision, Func<System.Threading.Tasks.Task<CommandOutcome>> send)
     {
         _message = null;
         var (feed, repository, taskId) = (Feed, Task!.Repository, Task.TaskId);
-        return Sent.SendAsync(DecideKey(Task), send, new Decision(button, note), () => SentMoves.Standing(feed.Find(repository, taskId)));
+        // The gate's next opening must not take away the word that nothing was decided.
+        var changed = new LastingRefusal(
+            answer => answer.Message.Contains(Refusals.WorkChanged, StringComparison.Ordinal),
+            () => feed.Find(repository, taskId) is { } found && Acts.StandsOf(found) == Stands.Gate,
+            feed);
+        return Sent.SendAsync(DecideKey(Task), send, decision, () => SentMoves.Standing(feed.Find(repository, taskId)), changed);
     }
 
     private System.Threading.Tasks.Task InterveneAsync(ITaskCommands commands, Intervention what, ActKind button, long tokens = 0)
@@ -996,7 +1016,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         <a class="full-width icon-button" href="@FullWidth" aria-label="Open at full width" @attributes='Tip.On("Open at full width")'><Icon Name="maximize-2" /></a>
     };
 
-    private sealed record Decision(ActKind Button, string Note);
+    private sealed record Decision(ActKind Button, string Note, long Gate);
 
     private sealed record Move(Intervention Intervention, ActKind Button, bool Waits, string Note, string After, long Tokens);
 }

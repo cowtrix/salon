@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.UI.Layout;
 
@@ -7,6 +8,21 @@ namespace Salon.UI.Tests;
 public class BoardBarTests : PlaneContext
 {
     private const string Board = "demo/@board/notes";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_the_machines_own_page_is_offered_a_posts_withdrawal(bool paired)
+    {
+        Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, paired));
+        Open("concept");
+        WithCommands();
+        Session.Select(Board);
+
+        var cut = Render<CommandBar>();
+
+        Assert.Equal(!paired, cut.FindAll("section.board button").Any(b => b.TextContent == "Withdraw"));
+    }
 
     [Fact]
     public void A_post_is_addressed_from_its_author_to_its_tags_about_its_subject()
