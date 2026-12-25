@@ -59,7 +59,7 @@ Icon: ⏳
   - Same file: `SAL-PL-79a`, `SAL-PL-79b` and `SAL-PL-79h` write under other headings of `docs/salon/manual/commands.md`.
   - Same file: `SAL-PL-60f` adds overview counts to the task figures of `src/Salon.Cli/MeasureCommand.cs`, and the step adds an option of its own.
 
-- [ ] [[b]] {after a; human} **Record the turn figures.** Build the plan's branch, run `salon measure --turns` on this machine, and commit the output to `docs/salon/manual/turn-cost-baseline.md` on the plan's branch, under the heading "Before any change", with the command, the date and the build. The command and its estimate of the saving spend no tokens.
+- [x] [[b]] {after a; human} **Record the turn figures.** Build the plan's branch, run `salon measure --turns` on this machine, and commit the output to `docs/salon/manual/turn-cost-baseline.md` on the plan's branch, under the heading "Before any change", with the command, the date and the build. The command and its estimate of the saving spend no tokens.
 
 - [ ] [[c]] {after b; gate} **The turn measure and its figures.** The person compares the figures with the table of 2026-12-25 and sees whether a new session costs enough less than an old one to build SAL-PL-83d and SAL-PL-83e.
   - Read: `docs/salon/manual/turn-cost-baseline.md`, "Before any change"
