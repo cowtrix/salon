@@ -1287,7 +1287,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .speaker-mark { flex: none; height: 1.4rem; width: 1.4rem; }
 .speaker-mark .body, .speaker-mark .persistent-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; }
 .conversation .speaker { align-items: center; display: flex; gap: 0.5rem; margin: 0 0 0.4rem; }
-.mark .icon { dominant-baseline: central; pointer-events: none; text-anchor: middle; }
+.mark .icon { dominant-baseline: central; fill: var(--text); pointer-events: none; stroke: none; text-anchor: middle; }
 .mark .sign { pointer-events: none; }
 .mark .sign circle { fill: var(--status); stroke: var(--panel); stroke-width: 1.5; }
 .mark .sign path { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
