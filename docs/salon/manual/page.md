@@ -339,6 +339,9 @@
   drawer, the bar's panel, the machine panel (a sheet at the foot of the window), the Add
   repository dialog and the View switch is over the page at a time. The closed bar gives the
   recipient a line of its own, and the open panel shows the names above the recipient in full.
+- **When a dialog or form closes, the keyboard focus goes back to the control that opened it**, or,
+  where that is gone, to the nearest that stands in its place; it is not moved if the person has
+  put it elsewhere.
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,

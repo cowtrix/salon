@@ -61,7 +61,7 @@ internal static class CheckRuns
         var kind = CommandKinds.Check(name, selected is not null);
         // Until runs of selected tests are kept, they claim and take as long as the whole check.
         var estimated = selected is not null && !MeasuredClaims.HasRuns(resources, repositoryRoot, kind) ? CommandKinds.Check(name) : kind;
-        var claim = MeasuredClaims.For(resources, repositoryRoot, estimated, config.CheckClaims.GetValueOrDefault(name));
+        var claim = MeasuredClaims.For(resources, repositoryRoot, estimated, selection: null, config.CheckClaims.GetValueOrDefault(name));
         var queue = resources is not null && claim.Count > 0 ? resources : null;
         if (queue?.Budget.Refusal(claim) is { } tooBig)
         {
@@ -75,7 +75,7 @@ internal static class CheckRuns
             {
                 var told = false;
                 held = await queue.ClaimAsync(
-                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim, MeasuredClaims.Takes(resources, repositoryRoot, estimated), selected ?? config.Checks[name]),
+                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim, MeasuredClaims.Takes(resources, repositoryRoot, estimated, selection: null), selected ?? config.Checks[name]),
                     cancellationToken,
                     queued is null ? null : place =>
                     {
@@ -98,7 +98,7 @@ internal static class CheckRuns
                 new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, started, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            MeasuredClaims.Record(resources, repositoryRoot, kind, result);
+            MeasuredClaims.Record(resources, repositoryRoot, kind, selection: null, result);
             if (selected is null)
             {
                 timing?.Ran(config, name, repositoryRoot, begun, result);

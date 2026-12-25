@@ -63,4 +63,8 @@ public static class QueueForecast
     /// <summary>How long a command is expected to run: the longest of its last <see cref="ClaimEstimate.RunsWeighed"/> runs, or null with none.</summary>
     public static TimeSpan? Takes(IReadOnlyList<MeasuredRun> runs) =>
         runs.Count == 0 ? null : TimeSpan.FromMilliseconds(runs.TakeLast(ClaimEstimate.RunsWeighed).Max(r => r.DurationMs));
+
+    /// <summary>How long a selection of tests with no run of its own is expected to run: the middle one of the last runs of all selections, or null with none.</summary>
+    public static TimeSpan? TakesNew(IReadOnlyList<MeasuredRun> runs) =>
+        runs.Count == 0 ? null : TimeSpan.FromMilliseconds(ClaimEstimate.Middle(runs.TakeLast(ClaimEstimate.RunsWeighed).Select(r => r.DurationMs)));
 }

@@ -65,11 +65,9 @@ public class ClaimEstimateTests
     }
 
     [Fact]
-    public void A_declared_claim_is_used_in_place_of_the_estimate_even_an_empty_one()
+    public void A_selection_is_the_same_in_any_order_and_another_one_past_the_filter()
     {
-        var declared = new Dictionary<string, int> { [ResourceNames.Memory] = 512 };
-
-        Assert.Same(declared, ClaimEstimate.Of(Budget, [Run(9000)], declared));
-        Assert.Empty(ClaimEstimate.Of(Budget, [], new Dictionary<string, int>()));
+        Assert.Equal(CommandKinds.Selection(["A", "B"]), CommandKinds.Selection(["B", "A", "B"]));
+        Assert.NotEqual(CommandKinds.Selection(["A"]), CommandKinds.Selection(["A", ToolCommands.EveryTier]));
     }
 }

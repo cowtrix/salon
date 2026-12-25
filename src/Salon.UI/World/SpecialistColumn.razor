@@ -107,7 +107,7 @@
     var chosen = tabs.Any(t => t.Id == Tab) ? Tab : "status";
 }
 
-<TabStrip Class="small" Label="Views of the Specialist" Prefix="specialist" Tabs="tabs" Selected="@chosen" SelectedChanged="TabChanged" />
+<TabStrip @ref="_strip" Class="small" Label="Views of the Specialist" Prefix="specialist" Tabs="tabs" Selected="@chosen" SelectedChanged="TabChanged" />
 
 <div class="tab-panel" role="tabpanel" id="specialist-panel" aria-labelledby="@($"specialist-tab-{chosen}")" tabindex="0">
     @if (chosen != "listeners")
@@ -125,6 +125,7 @@
 
 @code {
     private SpecialistControlState? _state;
+    private TabStrip? _strip;
     private string? _problem;
     private CommandOutcome? _told;
 
@@ -183,7 +184,13 @@
         Pause = Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is { } found
             ? PauseHolds.Of(PauseSubject.Specialist(Picture.Name), found.Paused.Contains)
             : null,
-    }, _drawn?.Difference, RunAsync);
+    }, _drawn?.Difference, RunAsync, FocusTabs);
+
+    private void FocusTabs()
+    {
+        _strip!.FocusSelected();
+        StateHasChanged();
+    }
 
     protected override Task OnParametersSetAsync()
     {
