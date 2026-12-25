@@ -280,6 +280,9 @@ public sealed record TaskState
     /// <summary>The task waits after an escalation of its finish, not of a step.</summary>
     public bool FinishEscalated { get; init; }
 
+    /// <summary>The latest escalation stopped <see cref="CurrentStep"/> before it ran.</summary>
+    public bool StoppedBeforeRun { get; init; }
+
     /// <summary>The task was brought up to date since it last escalated.</summary>
     public bool BroughtUpSinceEscalated { get; init; }
 
@@ -442,8 +445,10 @@ public sealed record TaskState
                 FinishEscalated = x.OfFinish,
                 BroughtUpSinceEscalated = false,
                 ApprovedGate = null,
+                StoppedBeforeRun = x.BeforeRun,
                 CurrentStep = x.BeforeRun ? x.StepId : CurrentStep,
-                Phase = x.BeforeRun ? StepPhase.Ready : Phase,
+                // An interrupted attempt stays one, so that its rewind still comes.
+                Phase = x.BeforeRun && Phase != StepPhase.InProgress ? StepPhase.Ready : Phase,
             },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
@@ -477,13 +482,13 @@ public sealed record TaskState
             {
                 CurrentStep = x.StepId,
                 // Left as passed, the last step has the planner finish the task and run nothing.
-                Phase = x.FinishOnly ? StepPhase.Succeeded : StepPhase.Ready,
+                Phase = x.FinishOnly ? StepPhase.Succeeded : x.BeforeRun ? Phase : StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
                 FinishEscalated = false,
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
-                SentBackBy = x.From,
-                Notes = Noted(x.StepId, x.Note, x.At),
+                SentBackBy = x.BeforeRun ? SentBackBy : x.From,
+                Notes = x.BeforeRun && x.Note.Length == 0 ? Notes : Noted(x.StepId, x.Note, x.At),
                 RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.StepId, new StepNote(x.Note, x.At))),
                 GivenUp = false,
                 NotUpToDate = null,
@@ -492,7 +497,8 @@ public sealed record TaskState
             },
             WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
             WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
-            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null, BroughtUpSinceEscalated = true },
+            // An interrupted attempt is rewound to the new head, as its own start would drop what was brought in.
+            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, CurrentBaseCommit = CurrentBaseCommit is null ? null : x.Head, NotUpToDate = null, BroughtUpSinceEscalated = true },
             // Nobody sent the work back: the author runs again for the conflict alone, and loops count from nothing.
             ConflictBegun x => this with
             {

@@ -2328,6 +2328,11 @@ public sealed class Driver
 
         public Retried Retry(string failed, string note, string by)
         {
+            if (State.StoppedBeforeRun)
+            {
+                return new() { StepId = failed, From = failed, Note = note, By = by, BeforeRun = true };
+            }
+
             // A branch moved with nothing recording it holds work no step has seen, which a step run again from
             // the log's head would pass over on the way to an approved end.
             if (State.FinishEscalated)

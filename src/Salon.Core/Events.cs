@@ -707,7 +707,8 @@ public sealed record Escalated : TaskEvent
     public bool OfFinish { get; init; }
 
     /// <summary>
-    /// <see cref="StepId"/> was stopped before it ran, so a retry runs it and not the step that ran last.
+    /// <see cref="StepId"/> was stopped before it ran, so a retry runs it and not the step that ran last, with what
+    /// it was to run with: why it was sent back, its note and the rewind of an interrupted attempt.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool BeforeRun { get; init; }
@@ -755,6 +756,13 @@ public sealed record Retried : TaskEvent
     public required string From { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>
+    /// The escalation stopped <see cref="StepId"/> before it ran (<see cref="Escalated.BeforeRun"/>). Nothing failed:
+    /// <see cref="From"/> is the same step, and what had sent it back still holds.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BeforeRun { get; init; }
 
     /// <summary>The finish is tried again and no step runs. <see cref="StepId"/> and <see cref="From"/> are the last step.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

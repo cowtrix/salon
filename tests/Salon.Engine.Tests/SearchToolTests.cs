@@ -219,6 +219,28 @@ public sealed class SearchToolTests
     }
 
     [Fact]
+    public async Task A_step_a_review_sent_back_is_still_told_why_after_it_stopped_for_the_key_and_was_retried()
+    {
+        using var repo = new SimulatedTestRepo(Config());
+        var script = Script(Passing, Writes("src/ok.txt", "pass\n"));
+        // The review uses up the budget, so the task stops before the author runs again, and the key can go meanwhile.
+        script.Steps["review"] = [new() { Succeeded = false, Result = "- mend the thing", InputTokens = 1000 }, new()];
+        var provider = new FakeProvider(script);
+        var flow = Templates.Load("reviewed");
+        flow = flow with { Steps = [.. flow.Steps.Select(s => s.Id == "implement" ? s with { Rights = [Search] } : s)] };
+        var stopped = await DriverOver(repo, provider, Key).StartAsync(flow, new TaskOptions { Budget = 500 });
+        Assert.Equal(TaskOutcome.BudgetExceeded, stopped.Outcome);
+        var unkeyed = await DriverOver(repo, provider, searchKey: null).RaiseBudgetAsync(stopped.TaskId, 1_000_000);
+        Assert.Equal(TaskOutcome.Escalated, unkeyed.Outcome);
+
+        await DriverOver(repo, provider, Key).RetryAsync(stopped.TaskId);
+
+        var again = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2);
+        Assert.Contains("Step `review` did not pass", again.Prompt, StringComparison.Ordinal);
+        Assert.Contains("- mend the thing", again.Prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_retried_step_is_not_given_its_queries_again()
     {
         using var repo = new SimulatedTestRepo(Config(queries: 1));
