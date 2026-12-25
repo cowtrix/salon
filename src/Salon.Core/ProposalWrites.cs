@@ -143,7 +143,9 @@ public static class ProposalWrites
                 continue;
             }
 
-            var entry = Globs.Normalize(given.EndsWith('/') ? given + "**" : given);
+            // A repeated '/' would leave an empty segment, which no path matches.
+            var joined = string.Join('/', given.Split('/', StringSplitOptions.RemoveEmptyEntries));
+            var entry = Globs.Normalize(given.EndsWith('/') ? joined + "/**" : joined);
             if (!entry.Any(char.IsLetterOrDigit))
             {
                 faults.Add($"`{given}` names nothing. Name the top folders or the kind of file, such as `src/**`, `tests/**` or `**/*.cs`.");

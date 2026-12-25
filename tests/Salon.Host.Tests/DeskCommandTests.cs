@@ -165,7 +165,14 @@ internal sealed class SimulatedDesk : IDisposable
     {
         When = when,
         Say = "I have proposed it",
-        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near", workflow == Plans.Workflow ? "docs/salon/plans/**" : "src/**"] }],
+        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near", WritableBy(workflow)] }],
+    };
+
+    private static string WritableBy(string workflow) => workflow switch
+    {
+        Plans.Workflow => "docs/salon/plans/**",
+        SpecialistDrafting.Workflow => "docs/salon/specialists/writer.json",
+        _ => "src/**",
     };
 
     public Task<(int ExitCode, string Output)> RunAsync(params string[] arguments) =>

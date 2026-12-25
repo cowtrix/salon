@@ -28,6 +28,7 @@ public class ProposalWritesTests
     [InlineData("data/**", "data/* data/*/**", "all")]
     [InlineData("src/** notes/a.md", "src/** notes/**", "all")]
     [InlineData("docs\\x\\", "docs/x/**", "all")]
+    [InlineData("src//a.cs", "src/**", "all")]
     [InlineData("docs/salon/plans/**", "docs/salon/plans/**", "all")]
     [InlineData("src/** tests/a.cs", "src/**", "outside")]
     [InlineData("docs/a.md", "src/**", "outside")]

@@ -559,7 +559,11 @@ public class DeskMachineCommandsTests
               "models": { "strong": "ordinary", "verifier": "usual", "fable": { "id": "reviewer-id", "weight": 4 } },
               "providers": { "codex": { "models": { "astra": { "id": "planner-id", "weight": 4 } } } }
             }
-            """) with { ProviderOptions = new Dictionary<string, string> { ["claude-path"] = path, ["codex-path"] = path } };
+            """) with
+        {
+            ProviderOptions = new Dictionary<string, string> { ["claude-path"] = path, ["codex-path"] = path },
+            Registered = Salon.Cli.ProviderRegistrations.Shipped.ForCore,
+        };
         world.Repo.WriteConfig(config);
         var desk = TestEngine.DeskRoom(world.Home, world.Key, world.Repo.Root, ["plan"], "ordinary", world.Repo.Source, config);
         var proposal = await desk.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask,
