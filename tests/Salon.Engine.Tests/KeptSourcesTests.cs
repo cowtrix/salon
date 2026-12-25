@@ -9,7 +9,7 @@ namespace Salon.Engine.Tests;
 
 public sealed class KeptSourcesTests
 {
-    private const string TaskId = "20261225-1200-reviewed";
+    internal const string TaskId = "20261225-1200-reviewed";
     private const string Asked = "https://found.example.net/guide";
     private const string Moved = "https://found.example.net/moved/guide";
     private const string Time = "Time: 2026-12-25T14:20:05Z";
@@ -21,7 +21,7 @@ public sealed class KeptSourcesTests
     }
 
     /// <summary>Answers with each of the <see cref="Redirects"/> in turn, and then with <see cref="Page"/>.</summary>
-    private sealed class FakeTransport : IWebTransport
+    internal sealed class FakeTransport : IWebTransport
     {
         public Queue<string> Redirects { get; } = new();
 
@@ -36,7 +36,7 @@ public sealed class KeptSourcesTests
     }
 
     /// <summary>Answers each query with the one URL that is the query.</summary>
-    private sealed class FakeSearch : IWebSearchTransport
+    internal sealed class FakeSearch : IWebSearchTransport
     {
         public string Title { get; set; } = "A page";
 
@@ -54,14 +54,14 @@ public sealed class KeptSourcesTests
         }
     }
 
-    private static (StepTools Tools, FakeTransport Transport, FakeSearch Search) Make(
-        SimulatedTestRepo repo, List<TaskEvent> log, IReadOnlyCollection<string>? found = null)
+    internal static (StepTools Tools, FakeTransport Transport, FakeSearch Search) Make(
+        SimulatedTestRepo repo, List<TaskEvent> log, IReadOnlyCollection<string>? found = null, string id = "implement")
     {
         var config = SimulatedTestRepo.DefaultConfig with
         {
             Rights = new RightsConfig { Search = new SearchConfig { Provider = "tavily" } },
         };
-        var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [new() { Name = Rights.Search }] };
+        var step = new Step { Id = id, Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [new() { Name = Rights.Search }] };
         var transport = new FakeTransport();
         var search = new FakeSearch();
         var time = new HardeningTests.FixedTime(new(2026, 12, 25, 14, 20, 5, TimeSpan.Zero));

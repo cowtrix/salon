@@ -66,6 +66,8 @@ public sealed class StepToolAccountTests : IDisposable
             ];
             Assert.Equal(worked, requests[0].Tools!.Names);
             Assert.Equal(worked.Where(name => name != "name_task"), requests[1].Tools!.Names);
+            Assert.Contains(Rights.ReadSourcesTool, requests[2].Tools!.Names);
+            Assert.Contains(Texts.Template("web-sources-review"), requests[2].Prompt, StringComparison.Ordinal);
         }
         else if (capabilities == ProviderCapabilities.None)
         {
