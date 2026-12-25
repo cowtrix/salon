@@ -244,6 +244,18 @@ public sealed class GateQuoteTests
     }
 
     [Fact]
+    public void Added_lines_of_a_file_whose_name_git_quotes_are_read_under_its_real_name()
+    {
+        const string Difference =
+            "diff --git \"a/p\\303\\266rtr\\303\\244t.md\" \"b/p\\303\\266rtr\\303\\244t.md\"\nindex 1111111..2222222 100644\n"
+            + "--- \"a/p\\303\\266rtr\\303\\244t.md\"\n+++ \"b/p\\303\\266rtr\\303\\244t.md\"\n@@ -1 +1 @@\n-NOTE: old\n+NOTE: new\n";
+
+        Assert.Equal(
+            "`pörträt.md`:\n\n```\nNOTE: new\n```",
+            Plans.AddedHolding(Difference, "NOTE:", (_, _) => false, _ => false));
+    }
+
+    [Fact]
     public async Task A_gate_shown_by_checks_run_again_on_asking_quotes_too()
     {
         using var repo = await Built(Notes, "`src/notes.md`, R10");
