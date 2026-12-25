@@ -6,11 +6,15 @@ namespace Salon.Engine;
 /// <summary>
 /// What the recent runs of each kind of command in each repository were measured to take, kept for the machine in
 /// salon's data folder beside the queue, and changed under the queue's lock. Only as many runs are kept as
-/// <see cref="ClaimEstimate"/> weighs.
+/// <see cref="ClaimEstimate"/> weighs, and of the selections of tests only the <see cref="SelectionsKept"/> run last.
+/// An installed salon of another version reads and writes the same file.
 /// </summary>
 public sealed class CommandRuns(string dataFolder)
 {
     public const string FileName = "command-runs.json";
+
+    /// <summary>The most selections of tests whose runs are kept for one repository.</summary>
+    public const int SelectionsKept = 100;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -37,6 +41,17 @@ public sealed class CommandRuns(string dataFolder)
             var runs = repository.TryGetValue(kind, out var known) ? known : repository[kind] = [];
             runs.Add(new Run(run.PeakMemoryMb, run.ProcessorMs, run.DurationMs));
             runs.RemoveRange(0, Math.Max(0, runs.Count - ClaimEstimate.RunsWeighed));
+            if (CommandKinds.IsSelection(kind))
+            {
+                // The selection just run goes last, so that the first are those run longest ago.
+                repository.Remove(kind);
+                repository.Add(kind, runs);
+                foreach (var old in repository.Keys.Where(CommandKinds.IsSelection).SkipLast(SelectionsKept).ToList())
+                {
+                    repository.Remove(old);
+                }
+            }
+
             QueueFiles.Replace(FilePath, JsonSerializer.Serialize(document, Json) + "\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -45,10 +60,10 @@ public sealed class CommandRuns(string dataFolder)
         }
     }
 
-    private static List<Run> Runs(Dictionary<string, Dictionary<string, List<Run>>> document, string repositoryRoot, string kind) =>
+    private static List<Run> Runs(Dictionary<string, OrderedDictionary<string, List<Run>>> document, string repositoryRoot, string kind) =>
         document.GetValueOrDefault(Driver.RepositoryKey(repositoryRoot))?.GetValueOrDefault(kind) ?? [];
 
-    private Dictionary<string, Dictionary<string, List<Run>>> ReadDocument()
+    private Dictionary<string, OrderedDictionary<string, List<Run>>> ReadDocument()
     {
         string text;
         try
@@ -69,7 +84,7 @@ public sealed class CommandRuns(string dataFolder)
 
         try
         {
-            var document = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, List<Run>>>>(text, Json);
+            var document = JsonSerializer.Deserialize<Dictionary<string, OrderedDictionary<string, List<Run>>>>(text, Json);
             if (document is null || document.Values.Any(kinds => kinds is null || kinds.Values.Any(runs => runs is null || runs.Any(r => r is null))))
             {
                 throw new ResourceQueueException($"The runs at {FilePath} cannot be understood. Mend the file or delete it.");

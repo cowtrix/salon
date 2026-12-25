@@ -187,7 +187,7 @@ public static class PlanSummary
     private static string? Landing(PlanEvent e) => e switch
     {
         LandingChecked x when x.Carried.Count > 0 || DidNotHold(x.Advised).Length > 0 =>
-            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}{(x.Carried.Count > 0 ? $" {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0, Advised: null }).Said()}" : "")}",
+            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}{(x.Carried.Count > 0 ? $" {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0, Advised: null, LeftOut: null }).Said()}" : "")}",
         BranchRechecked x when DidNotHold(x.Advised).Length > 0 =>
             $"- {Stamp(x.At)} {(x.Gate is { } gate ? $"gate {gate}: " : "")}checks run again at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}",
         ChoiceAnswered x => $"- {Stamp(x.At)} {(x.Gate is null ? "" : $"gate {x.Gate}: ")}choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",

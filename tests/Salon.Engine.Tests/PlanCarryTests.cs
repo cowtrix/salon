@@ -642,4 +642,99 @@ public class PlanCarryTests
         Assert.Equal(ran, checks.Table.CommandLines.Count);
         Assert.Equal([new PlanLanding("b", repo.Head())], Log(repo).State().Landed);
     }
+
+    [Fact]
+    public async Task An_approved_landing_that_takes_the_branch_in_runs_no_advisory_check_and_lands()
+    {
+        using var repo = await Merged(AdvisingAfresh);
+        var checks = Checks();
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
+        scheduler.Next(Noon);
+        Assert.Null(await scheduler.CheckAsync(One));
+        MoveMain(repo, Read);
+        Assert.True(PlanLandings.Approve(Opened(repo), One, TimeProvider.System, repo.Source).Waits);
+        var before = checks.Table.CommandLines.Count;
+
+        for (var turn = 0; turn < 3; turn++)
+        {
+            scheduler.Next(Noon);
+            Assert.Null(await scheduler.CheckAsync(One));
+        }
+
+        var since = checks.Table.CommandLines.Skip(before).ToList();
+        Assert.Contains(Build, since);
+        Assert.DoesNotContain(Process, since);
+        Assert.Single(Log(repo).State().Landed);
+    }
+
+    [Fact]
+    public async Task A_landing_not_approved_runs_its_advisory_checks_after_taking_the_branch_in()
+    {
+        using var repo = await Merged(AdvisingAfresh);
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        var commit = TookIn(repo, Read);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", commit);
+
+        Assert.Contains(Process, checks.Table.CommandLines);
+        Assert.Null(LastOfLanding(repo).LeftOut);
+    }
+
+    /// <summary>A landing approved at a shown gate, whose branch then took the repository's branch in.</summary>
+    private static async Task<string> ApprovedAndTakenIn(SimulatedTestRepo repo)
+    {
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", Tip(repo));
+        MoveMain(repo, Read);
+        PlanLandings.Approve(Opened(repo), One, TimeProvider.System, repo.Source);
+        Runner(repo, Checks()).TakeIn(Log(repo));
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        return Tip(repo);
+    }
+
+    private static void Withdraw(SimulatedTestRepo repo) =>
+        Log(repo).Append(TimeProvider.System, _ => new LandingWithdrawn { Gate = "b", Reason = "Barred.", Shown = true });
+
+    [Fact]
+    public async Task An_approval_withdrawn_before_the_landings_checks_has_the_advisory_ones_run()
+    {
+        using var repo = await Merged(AdvisingAfresh);
+        var commit = await ApprovedAndTakenIn(repo);
+        Withdraw(repo);
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", commit);
+
+        Assert.Contains(Process, checks.Table.CommandLines);
+        Assert.Null(LastOfLanding(repo).LeftOut);
+        Assert.Empty(Log(repo).State().LeftOutAt(commit));
+    }
+
+    [Fact]
+    public async Task A_gate_shown_again_after_a_withdrawn_approval_says_which_advisory_checks_were_not_run_until_they_are()
+    {
+        using var repo = await Merged(AdvisingAfresh);
+        var commit = await ApprovedAndTakenIn(repo);
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", commit);
+        Withdraw(repo);
+
+        var state = Log(repo).State();
+        Assert.Equal(new PlanLanding("b", commit), state.Landing);
+        Assert.Equal(["process"], state.LeftOutAt(commit));
+        Assert.Equal(["build"], state.LatestRun!.Checks.Select(r => r.Name));
+        Assert.Equal(["process"], PlanView.Of(Plans.Read(One, Text), state, "A plan", tip: commit).Landing!.LeftOut);
+        var shown = new StringWriter();
+        TestEngine.PlanCheck(repo.Root, shown, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
+        Assert.Contains("Advisory, not run on this commit: 'process'.", shown.ToString());
+
+        var checks = Checks();
+        using (var recheck = Runner(repo, checks).BeginRecheckAll(Log(repo)))
+        {
+            await recheck.RunAsync();
+        }
+
+        Assert.Contains(Process, checks.Table.CommandLines);
+        Assert.Empty(Log(repo).State().LeftOutAt(commit));
+    }
 }
