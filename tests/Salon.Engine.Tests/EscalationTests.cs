@@ -86,6 +86,49 @@ public sealed class EscalationTests : IDisposable
         return (repo, news);
     }
 
+    /// <summary>Retries the task's stop and stops it again with no attempt made, as a cause that still stands does.</summary>
+    private static void StopAgain(SimulatedTestRepo repo, string taskId)
+    {
+        var store = new EventStore(Path.Combine(repo.TasksDirectory, taskId, "events.jsonl"));
+        var step = store.ReadAll().OfType<Escalated>().Last().StepId;
+        Stamped(store, new Retried { StepId = step, From = step, By = "person", BeforeRun = true });
+        Stamped(store, new Escalated { StepId = step, Reason = "Still barred.", BeforeRun = true });
+    }
+
+    [Fact]
+    public async Task An_escalation_repeated_with_no_new_attempt_is_told_to_the_owner_once_more()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        int Told() => Salon(Conversation).Count(l => l.Contains("escalated"));
+        Assert.Equal(1, Told());
+
+        StopAgain(repo, "u");
+        news.Due();
+        news.Due();
+
+        Assert.Equal(2, Told());
+    }
+
+    [Fact]
+    public async Task An_escalation_repeated_with_no_new_attempt_is_told_to_the_desk_once_more()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "v", DispatchedBy = Core.Desk.Dispatcher });
+        var (room, host) = (Desk(repo), TestEngine.Conversations());
+        room.ReportTasks(host);
+        Assert.False(room.EscalationDue());
+
+        StopAgain(repo, "v");
+
+        Assert.True(room.EscalationDue());
+        room.ReportTasks(host);
+        room.ReportTasks(host);
+        Assert.Equal(2, Salon(DeskConversation).Length);
+        Assert.False(room.EscalationDue());
+    }
+
     [Fact]
     public async Task An_owner_stopped_at_the_usage_limit_is_due_again_once_it_resets_with_nothing_else_happening()
     {
@@ -410,6 +453,54 @@ public sealed class EscalationTests : IDisposable
         Assert.Contains("names nothing salon has told you of", answers[5]);
         Assert.Null(news.Pass());
         Assert.Equal("By its id.", Passes(repo)[1].Line);
+    }
+
+    private static FakeToolCall Drafted(string act, string target, params string[] about) =>
+        new() { Tool = DraftActs.Tool, Select = [act, target, "Name the check.", .. about] };
+
+    [Fact]
+    public async Task A_message_is_tied_only_to_a_standing_matter_of_its_plan_that_salon_told_the_Desk_of()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        new ConversationHost(provider: null, TimeProvider.System).Say(Desk(repo).Settings, ConversationState.Human, "draft early");
+        await DeskTurn(repo, Calls("draft early", Drafted("message", "TST-PL-1", "TST-PL-1/TST-TK-2")));
+        await OwnerTurn(repo, Calls("escalated", PassUp("TST-TK-2", "Why.")));
+        news.Pass();
+        var options = """
+            [{"label":"one","leadsTo":"x","costToUndo":"none","draft":{"act":"message","target":"TST-PL-1","text":"Words.","about":"TST-PL-1/TST-TK-2"}},
+             {"label":"two","leadsTo":"y","costToUndo":"none"}]
+            """;
+
+        await DeskTurn(repo, Calls(
+            "did not settle",
+            Drafted("message", "TST-PL-1", "TST-PL-1/budget"),
+            Drafted("message", "TST-PL-1", "TST-PL-2/TST-TK-2"),
+            Drafted("retry_with_note", "TST-TK-2", "TST-PL-1/TST-TK-2"),
+            Drafted("message", "TST-PL-1"),
+            Drafted("message", "TST-PL-1", "TST-PL-1/TST-TK-2"),
+            PassUp("TST-PL-1/TST-TK-2", "Yours."),
+            Drafted("message", "TST-PL-1", "TST-PL-1/u"),
+            new FakeToolCall { Tool = Questions.Choose, Select = ["Which?", options, "", "", ""] }));
+
+        var answers = Said(DeskConversation, DraftActs.Tool);
+        Assert.Equal(7, answers.Length);
+        Assert.Contains("has not told you of", answers[0]);
+        Assert.Contains("names stands now", answers[1]);
+        Assert.Contains("is a matter of TST-PL-2", answers[2]);
+        Assert.Contains("ties only a message", answers[3]);
+        Assert.Contains("`TST-PL-1/TST-TK-2` waits with you", answers[4]);
+        Assert.DoesNotContain("waits with you", answers[5]);
+        Assert.Contains("Recorded as draft", answers[6]);
+        var key = Passes(repo)[0].Key;
+        Assert.Equal([null, key, key], DeskConversation.Drafts.Select(d => DraftActs.TiedProblem(d.Made.Subject)));
+        var offered = Assert.Single(DeskConversation.Forks).Put.Options[0].Draft!;
+        Assert.Equal(key, DraftActs.TiedProblem(offered.Subject));
+
+        new ConversationHost(provider: null, TimeProvider.System).Say(Desk(repo).Settings, ConversationState.Human, "take it back");
+        await DeskTurn(repo, Calls("take it back", new FakeToolCall { Tool = Core.Desk.WithdrawDraft, Select = [offered.Id] }));
+
+        Assert.Contains("not live", Assert.Single(Said(DeskConversation, Core.Desk.WithdrawDraft)));
     }
 
     [Fact]

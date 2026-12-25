@@ -136,6 +136,16 @@ public class PairedPageTests
     }
 
     [Fact]
+    public void A_paired_page_is_given_Tavily_s_figures_to_show()
+    {
+        var figures = Recorder.Of<ISearchFiguresFeed>(_reached);
+
+        var page = PairedPage.Limit(new OptionalParts(searchFigures: figures), new Feed(() => []));
+
+        Assert.Same(figures, page.SearchFigures);
+    }
+
+    [Fact]
     public void No_component_is_given_one_of_the_six_past_the_page_s_own_parts()
     {
         var taken =

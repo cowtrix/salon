@@ -263,6 +263,15 @@ public partial class LayerTests
         Assert.Equal("var(--layer-0)", Declared(Body("body"), "background"));
     }
 
+    [Fact]
+    public void A_plane_icon_is_filled_with_the_text_colour_and_not_stroked()
+    {
+        // The general .icon rule sets fill: none and a stroke, which leaves a text emoji with no fill; some browsers then draw no emoji.
+        var mark = Body(".mark .icon");
+        Assert.Equal("var(--text)", Declared(mark, "fill"));
+        Assert.Equal("none", Declared(mark, "stroke"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

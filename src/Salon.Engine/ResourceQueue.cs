@@ -378,21 +378,19 @@ public sealed class ResourceQueue : IResourceQueue
 
     private ResourceQueueState ReadState()
     {
-        string text;
+        string? text;
         try
         {
-            // Another process may be replacing the file at this moment.
-            using var stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            text = reader.ReadToEnd();
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return new([], []);
+            text = QueueFiles.Read(FilePath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new ResourceQueueException($"The resource queue at {FilePath} could not be read: {e.Message}");
+        }
+
+        if (text is null)
+        {
+            return new([], []);
         }
 
         try

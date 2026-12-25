@@ -1607,7 +1607,7 @@ public sealed class Driver
                         break;
                     // Asked with the task already held, so that an archive either counts it as running or is seen here.
                     case RunStep step when step.Step.RunsOnProvider && State.Specialist is { } delegator && driver.Limit.ArchivedRefusal(delegator) is { } retired:
-                        Append(new Escalated { StepId = step.Step.Id, Reason = retired });
+                        Append(new Escalated { StepId = step.Step.Id, Reason = retired, BeforeRun = true });
                         break;
                     case RunStep step when step.Step.RunsOnProvider && HeldNow() is { } held:
                         Append(new BudgetExceeded { Used = held.Spent, Budget = held.May, Until = held.Until, Specialist = held.Specialist });
@@ -1616,7 +1616,7 @@ public sealed class Driver
                         Append(new BudgetExceeded { Used = spent.Used, Budget = spent.Budget, Plan = State.Plan });
                         break;
                     case RunStep step when Unauthorised() is { } barred:
-                        Append(new Escalated { StepId = step.Step.Id, Reason = barred });
+                        Append(new Escalated { StepId = step.Step.Id, Reason = barred, BeforeRun = true });
                         break;
                     case RunStep step when driver._searchKey is null && Rights.SearchGrant(config, step.Step) is not null:
                         Append(new Escalated
@@ -3452,7 +3452,7 @@ public sealed class Driver
                             Append(new ProviderVersionReported { StepId = step.Id, Attempt = action.Attempt, Version = version.Version });
                             break;
                         case AgentUsage usage:
-                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast });
+                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast, FiveMinuteWriteTokens = usage.FiveMinuteWriteTokens, HourWriteTokens = usage.HourWriteTokens, SessionTokens = usage.SessionTokens > 0 ? usage.SessionTokens : null, KeptFor = usage.KeptFor, FirstCallFresh = usage.FirstCallFresh });
                             break;
                         case AgentSessionCompressed compressed:
                             Append(new SessionCompressed

@@ -240,6 +240,73 @@ public sealed class MeasureCommandTests : IDisposable
         Assert.DoesNotContain("== ", listRefusal);
     }
 
+    [Fact]
+    public async Task Measuring_attempts_takes_those_that_start_in_the_range_finds_the_attempt_before_outside_it_and_writes_nothing()
+    {
+        await Attempt("sent-back", "b1", Day, size: 60_000);
+        SendBack("sent-back", "b2", Day.AddDays(1));
+        var commands = new TableCommandRunner();
+        var before = Left();
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(
+            _repo.Root, _data, _repo.Source, salon => salon.AddSingleton<ICommandRunner>(commands),
+            ["measure", "--attempts", "--since", "2026-12-19"]);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(before, Left());
+        Assert.Empty(commands.Requests);
+        var all = Section(output, "All builds");
+        Assert.StartsWith("First attempts: 0.", First(all, "First attempts"));
+        Assert.StartsWith("Repeat attempts: 1.", First(all, "Repeat attempts"));
+        Assert.Contains("Builds: build b2 (1).", all);
+        Assert.Contains("Repeats whose attempt before has a known session size: 1.", all);
+        Assert.Contains("at 50000 tokens or over: 100% (1 of 1)", all);
+        Assert.Contains("at 75000 tokens or over: 0% (0 of 1)", all);
+    }
+
+    [Fact]
+    public async Task Measuring_attempts_of_named_builds_prints_each_then_both_and_prices_them_by_the_shares_given()
+    {
+        await Attempt("a", "b1", Day, size: 10);
+        await Attempt("b", "b2", Day, size: 10);
+        await Attempt("c", "b3", Day, size: 10);
+
+        var output = await Measured("--attempts", "--build", "b1", "--build", "b2", "--output-share", "100", "--cache-read-share", "0");
+
+        // Each attempt reports 100 fresh tokens and 1 of output.
+        Assert.Contains("Cost in fresh input tokens: 200 in total, median 200 (1 attempts).", Section(output, "Build b1"));
+        Assert.StartsWith("First attempts: 1.", First(Section(output, "Build b2"), "First attempts"));
+        Assert.StartsWith("First attempts: 2.", First(Section(output, "Combined: b1, b2"), "First attempts"));
+        Assert.DoesNotContain("Build b3", output);
+    }
+
+    [Theory]
+    [InlineData("--turns", "--attempts", "--turns")]
+    [InlineData("--output-share", "5", "--attempts")]
+    [InlineData("--attempts --cache-read-share", "-1", "--cache-read-share")]
+    [InlineData("--attempts --cache-write-share", "1,25", "--cache-write-share")]
+    [InlineData("--attempts --cache-hour-write-share", "NaN", "--cache-hour-write-share")]
+    public async Task Measuring_attempts_refuses_turns_beside_it_and_a_share_without_it_or_that_is_no_amount(string flags, string value, string named)
+    {
+        var (exitCode, output) = await Run([.. flags.Split(' '), value]);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(named, output);
+        Assert.DoesNotContain("== ", output);
+    }
+
+    /// <summary>A second attempt of a task's implement step, finished, added to its log.</summary>
+    private void SendBack(string id, string build, DateTimeOffset at)
+    {
+        var next = _repo.Events(id).Max(e => e.Seq);
+        TaskEvent[] attempt =
+        [
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c", BuildVersion = build, At = at, Seq = next + 1 },
+            new StepFinished { StepId = "implement", Attempt = 2, Succeeded = true, At = at, Seq = next + 2 },
+        ];
+        File.AppendAllLines(Path.Combine(_repo.TasksDirectory, id, "events.jsonl"), attempt.Select(SalonJson.SerializeEvent));
+    }
+
     /// <summary>Writes a conversation's log as salon keeps it, one event on a line.</summary>
     private static void Conversation(string folder, params TaskEvent[] events)
     {
@@ -265,9 +332,11 @@ public sealed class MeasureCommandTests : IDisposable
     /// A first implement attempt of a task, run to its gate and then given the build and start time the test asks.
     /// An unfinished one has its finish taken out of the log.
     /// </summary>
-    private async Task Attempt(string id, string? build, DateTimeOffset at, string workflow = "reviewed", bool finished = true, string? restartedOn = null)
+    private async Task Attempt(
+        string id, string? build, DateTimeOffset at, string workflow = "reviewed", bool finished = true, string? restartedOn = null, long? size = null)
     {
-        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [Passing] } });
+        var work = size is { } held ? Passing with { InputTokens = 100, OutputTokens = 1, SessionTokens = held } : Passing;
+        var provider = new FakeProvider(new FakeScript { Steps = { ["implement"] = [work] } });
         await _repo.DriverWithChecks(provider).StartAsync(Templates.Load(workflow), new TaskOptions { TaskId = id });
         var events = _repo.Events(id)
             .Select(e => e switch

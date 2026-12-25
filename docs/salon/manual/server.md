@@ -144,12 +144,36 @@ What the reach port does:
   step is granted such a right only in its workflow or proposal, and approving the proposal is
   the grant. A grant is an event and is named in the task summary. A verifier holds none.
 - `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
-  is set; off by default), no query strings, no local, private or metadata addresses, caps on
-  size, time and count.
+  is set; off by default), no query strings except in a URL that `search` found (below), no local,
+  private or metadata addresses, caps on size, time and count.
+- `fetch` returns the readable text of a page, marked as untrusted.
+  - The request sends the name `salon` as its `User-Agent`, and nothing about the user.
+  - A page is read in the character set it declares: a byte order mark decides first, then the
+    `charset` of the `Content-Type`, then for an HTML page a `<meta>` tag near its beginning, and
+    else UTF-8. ISO-8859-1 is read as windows-1252, as browsers do. US-ASCII is read as UTF-8, and
+    a name that cannot be used means UTF-8.
+  - An HTML page comes as its title, then headings, paragraphs, list items, table rows and code
+    blocks on lines of their own. Code keeps its line breaks. A link has its address beside its
+    words, except in a `<pre>` block, where only its words are given, so that code stays clean.
+    Scripts, styles and hidden parts are left out. Broken markup gives the text that can be
+    read.
+  - Plain text, Markdown, JSON and other text are returned as they are. A body that is not text,
+    such as a PDF or an image, is refused with a line that says what it is.
+  - An answer has at most 20,000 characters. It says which part of how many it is, and where more
+    follows. The argument `part`, from 1, asks for another part.
+  - A part of a page the step has fetched, in any attempt, is read from the kept text. It sends
+    no request and does not count as a fetch. A call with no `part` fetches the page again.
+  - A part of a page the step has not fetched, and a number past the last part, are refused.
+  - A page over the size cap is cut there: the text of what was read is given and kept, and the
+    answer and the kept file say that the page was cut. Nothing past the cap is kept: one byte
+    past it is asked for, to tell whether the page goes on.
 - `search` gives a step the `search` tool, which sends a query of at most 400 characters to the
   service `rights.search` names and returns titles and URLs. The one provider it may name is
   `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
   attempts. Each query is on the task's log before it is sent. A query leaves this machine.
+  - A result also has a short extract where the service sends text for it: at most 300
+    characters, on one line after the word `Extract:`. It is untrusted as a title is. It helps
+    the step choose a page to fetch and is no source for a claim.
 - `search` gives a step the `fetch` tool too, with or without `web-read`, and whether or not the
   repository offers `web-read`.
   - `fetch` reads a URL that a `search` of the same step returned, in any attempt, whatever its
@@ -159,8 +183,12 @@ What the reach port does:
   - A redirect of a URL that was found may go to that URL's host, with or without `www.`, to a
     host that `web-read` grants, or to any host where the step was granted any and the repository
     still offers it. A page reached so does not make its URL a found one.
-  - A query string, credentials and a local or private address are refused, at the first request
-    and at every redirect. A search result with a query string cannot be read.
+  - A URL that was found may have a query string, and so may a redirect of it to a host the rule
+    above allows. Every other URL with a query string is refused, on a granted host and with any
+    host granted, and so is a redirect to one from a URL that was not found. This keeps a step
+    from putting what it knows into an address.
+  - Credentials and a local or private address are refused, at the first request and at every
+    redirect, for a found URL too.
   - Every fetch of the step counts toward one count, over all its attempts. The limits are those
     of `rights.web-read`, or its defaults where the repository offers none: 20 fetches, 1,000,000
     bytes and 30 seconds each.
@@ -168,11 +196,13 @@ What the reach port does:
   under `sources/` in the task's folder, `docs/salon/tasks/<task id>/sources/`.
   - The file is named by the step's id and the call's number in the task's log, and is never
     written over.
+  - For a `fetch` the file holds the whole readable text, all its parts together.
   - Above the text it has the query, or the URL asked for and the final URL after redirects, and
-    the time.
-  - A refused or failed call leaves no file, nor does a search that found nothing. A call whose
-    file cannot be written fails.
-  - The task's log keeps the first 4,000 characters of the text, and for a fetch the final URL.
+    the time. A page cut at the size cap has a line that says so.
+  - A refused or failed call leaves no file, nor does a search that found nothing, nor a part
+    read from the kept text. A call whose file cannot be written fails.
+  - The task's log keeps the first 4,000 characters of the answer, and for a fetch the final URL.
+    For a part read from the kept text it keeps which part was given, and none of the text.
 - A reviewer whose `verifies` names a step granted `web-read` or `search` is given the tool
   `read_sources`, and still holds no right: the tool reads files on the machine and sends nothing
   out. The grant is read from the workflow, so kept files can be checked after the repository has
@@ -185,6 +215,11 @@ What the reach port does:
 - The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
   value in the repository. Salon starts Claude Code and Codex without it. A step that holds
   `search` where no key is set does not run: set the key, restart the server and retry.
+  A server with the key set also sends it, as a bearer token, to Tavily's usage address,
+  `https://api.tavily.com/usage`, for the figures on the Usage page. It does so only when that
+  page is opened, whether or not a repository offers `search`, and a running server asks at
+  most once in 5 minutes, after a failed ask too. Tavily limits that address to 10 asks in 10
+  minutes. The key is not sent to the browser.
 
 ## The Desk
 
@@ -261,7 +296,7 @@ what is happening and what to do next.
 - With `withdraw_proposal`, given a proposal's `PR` address, the Desk takes back a proposal of its
   own that the person has not decided, for example to replace it with a corrected one. The log
   records `ProposalWithdrawn { Id }`, written only while the proposal is still open, under the
-  log's lock. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
+  log's lock. `withdraw_draft` does the same for a draft, as "A draft from the Desk" says. An approval first records `ProposalClaimed { Id }` the same way, and gives it up
   with `Released` if the task does not start, but a start that fails or times out leaves the claim
   while the child process recorded on it still runs; a claimed proposal is refused a withdrawal, in
   whichever process the Desk's turn runs, so a task is not started for a proposal withdrawn while
@@ -340,18 +375,18 @@ Where another checkout takes the repository's key, its Desk is told neither the 
 
 A draft is a text the Desk wrote for one act on one target, so that the person can send it
 later with one press. The Desk records it with `draft_act`, which only the Desk has: no owner,
-Specialist or task step is offered it. Recording a draft sends nothing. Salon does not yet
-show drafts on the page.
+Specialist or task step is offered it. Recording a draft sends nothing. The page shows each draft
+in the Desk's conversation, as "Send a Desk's draft" in [page.md](page.md) says.
 
-### Sending, dismissing and returning a draft
+### Sending, dismissing, returning and withdrawing a draft
 
 Three commands act on a draft, by the Desk's node and the draft's id; `ITaskCommands` offers
 them. None needs a turn of the Desk, and each works while the Desk is paused or busy.
 
 - Send carries the text as it stands: it may be edited and may run to several lines. It first
   claims the draft in an append to the Desk's log. The append is refused for a draft that is
-  replaced, dismissed, sent or claimed, and for one made in another checkout than the one that
-  holds the repository's key. A claim records the process that made it. The send then goes by
+  replaced, withdrawn, dismissed, sent or claimed, and for one made in another checkout than the one
+  that holds the repository's key. A claim records the process that made it. The send then goes by
   the path the toolbar or the bar uses: send back and retry launch `salon` as the toolbar does,
   with the draft's subject and id as internal options; a landing's send back is `PlanLandings.Revise`;
   a message is said as `MachineCommands.SendAsync` says it. Where the act is refused, the claim is
@@ -360,7 +395,9 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
 - The subject check is part of the append to the target's log. Send back, retry and a landing's
   send back refuse where the gate, escalation or landing that waits is no longer the one the draft
   was written for, so a note for one gate opening is not accepted at the next. The toolbar passes no
-  subject. The recipient is given the words and nothing that names a draft or the Desk.
+  subject. A message tied to a problem is refused where that problem no longer stands; this is read
+  from the logs just before the message is said, not in the append. An untied message is not checked.
+  The recipient is given the words and nothing that names a draft or the Desk.
 - The target's log records the draft's id, and whether the sent text differs from the Desk's as
   salon compares them: line ends as `\n`, and no space at either end. A log that holds the id refuses
   a second send.
@@ -380,10 +417,18 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
   is refused for a draft that has ended.
 - Return to Desk says the changed text to the Desk as the person's message naming the draft, which
   gives the Desk a turn. It is refused where the text is the draft's or the draft has ended. The draft
-  stays open, and may be sent until a new draft replaces it.
+  stays open, and may be sent until a new draft replaces it or the Desk withdraws it.
+- With `withdraw_draft`, given a draft's `PR` address, the Desk takes back a draft of its own. The
+  log records `DraftWithdrawn { Id }`, written only while the draft can still be sent, under the
+  log's lock, so of a withdrawal and a send pressed at the same moment one is refused. It is refused,
+  with its reason, for a draft that is sent, dismissed, withdrawn already, being sent, replaced,
+  unknown, of another checkout, or carried by a fork's option that was not taken. A claim whose
+  process has ended is settled first, as a send settles it. A draft whose subject has moved on may
+  be withdrawn. The page shows it as withdrawn by the Desk, with its text. Salon withdraws no draft
+  by itself.
 
-The Desk's log keeps what became of a draft in `draftClaimed`, `draftReleased`, `draftSent` and
-`draftDismissed` records. A log written before them folds with every draft open.
+The Desk's log keeps what became of a draft in `draftClaimed`, `draftReleased`, `draftSent`,
+`draftDismissed` and `draftWithdrawn` records. A log written before them folds with every draft open.
 
 The acts are send back at a task gate (`send_back`), retry with a note (`retry_with_note`),
 send back a plan's landing (`send_back_landing`) and a message to a plan's owner or a
@@ -396,7 +441,20 @@ tool:
 - for a send back, the record of the task's log that opened the gate;
 - for a retry with a note, the record that opened the escalation;
 - for a landing's send back, the landing's gate and commit;
-- for a message, the recipient.
+- for a message, the recipient, and the key of the problem it is tied to where it is tied to one.
+
+A message to a plan's owner may be tied to a problem passed up to the Desk: the call, or a fork
+option's draft, gives `about`, the name salon gave the matter, such as `SAL-PL-12/SAL-TK-5`. The
+subject holds the key of that occurrence, so a later problem with the same name is another one.
+The tie is allowed for a matter the Desk has already passed up to the person. It is refused for a
+matter salon has not told the Desk of, one that no longer stands, one of another plan than the
+target, and with any act but a message to a plan's owner. The page shows a tied draft as out of
+date once the plan's standing problems no longer hold the key, and it stops waiting on the person.
+Passing the matter to the person does not end it, and neither does a read of the problems that
+failed or is not yet complete. Salon sends and withdraws nothing on this account. Where `about` is
+left out while a matter of that plan waits with the Desk, the draft is recorded and the answer says
+that it is tied to nothing and how to tie it. A draft without a tie, and one in an older log, stays
+open as before.
 
 The call is refused, with a reason the Desk can act on, for a target of another repository;
 for a task with no gate waiting, no escalation waiting or no landing waiting; for a message

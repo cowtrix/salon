@@ -267,7 +267,19 @@
 - **Usage** (`/usage`) is read from the top. "This period" shows each repository's current
   limit period, the weighted tokens spent in it and its limit, or "None". The period names
   the offset from UTC in force, and the heading names the time zone where it is not UTC.
-  Today, 7 days and All stand below it and filter only what follows: by model, by repository,
+  "Reported by Tavily" follows, on a server with `SALON_SEARCH_KEY` set, also where no tokens
+  were reported. Its figures are Tavily's own: the credits used and the limit for this key,
+  for the account's plan and, where Tavily reports pay-as-you-go use above 0 or a
+  pay-as-you-go limit, for pay-as-you-go. A figure Tavily did not send shows no value, and a
+  key with no limit "None". They are of the key and the whole account, over Tavily's own
+  period, so they are not the count in "Web searches", which is of the searches this
+  machine's salon sent. Opening the page asks Tavily, at most once in 5 minutes, and the page
+  is drawn without waiting. The age beside the heading is the time since Tavily last answered
+  with figures; it moves on an open page, which asks nothing more. Before the first ask ends
+  the panel says "Asking Tavily…". Where no ask has given figures it says "Cannot be read.",
+  and where the last one failed after an earlier one succeeded, the earlier figures stay and
+  it says "The last ask failed."
+  Today, 7 days and All stand below and filter only what follows: by model, by repository,
   by day and "Web searches". "Web searches" counts the searches salon sent in the range, for
   each repository and in total, over every task, archived or not; a Desk sends none. A failed
   or stopped search is counted, and a refused one is not. It is drawn where the range holds a
@@ -620,7 +632,7 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions; `DEM-TK-1`, `DEM-TK-2`, `DEM-TK-3` and `ATL-TK-1` searched the web, today, within seven days and before), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions; `DEM-TK-1`, `DEM-TK-2`, `DEM-TK-3` and `ATL-TK-1` searched the web, today, within seven days and before; made-up figures of Tavily's, 3 minutes old, for the key, the account's plan and pay-as-you-go), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
 
@@ -712,18 +724,21 @@ and whether your text differs from the Desk's. A dismissal records the draft's i
 Desk as your message naming the draft. A draft sent folds to one line. A refusal is shown on the item,
 and your text stays as you edited it.
 
-An item ends, with no buttons, when a later draft replaces it, or when what it was for has moved on, by
-any act, including one from the toolbar. It keeps your text, so you can copy it. A new draft that replaces
-one shows the Desk's new text, not your earlier edits.
+An item ends, with no buttons, when a later draft replaces it, when the Desk withdraws it, or when what
+it was for has moved on, by any act, including one from the toolbar. A message the Desk wrote for a
+problem passed up to it moves on once that problem is settled, or replaced by a later one; other
+messages do not. An ended item keeps your text, so you can copy it. A new draft that replaces one shows
+the Desk's new text, not your earlier edits.
 
-The `desk-drafts` scene holds an open draft of each act, a replaced one, an ended one and a fork whose
-first option carries a draft.
+The `desk-drafts` scene holds an open draft of each act, a replaced one, two ended ones (one of them an
+out-of-date message), a withdrawn one and a fork whose first option carries a draft.
 
 An option of a fork that carries a draft says "Opens a draft". Taking it opens the draft with the cursor
 in its box.
 
 Edits not yet sent are kept in the browser for each repository, checkout and draft. A new selection, a
-reply from the Desk and a reload keep them. They are removed once the draft is sent or dismissed. Another
+reply from the Desk and a reload keep them. They are removed once the draft is sent, dismissed or
+withdrawn. Another
 checkout shows neither your drafts nor your edits. At 640 pixels and below the item takes the panel's
 width and its buttons wrap.
 

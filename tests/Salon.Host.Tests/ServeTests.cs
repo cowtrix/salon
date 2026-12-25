@@ -73,25 +73,53 @@ public class ServeWithNothingStartedTests
         Directory.CreateDirectory(home.Path);
         File.WriteAllText(home.OwnerFile, """{"processId":1,"address":"http://127.0.0.1:1","version":"dev"}""");
 
-        using var held = ServerLock.Take(home.Path);
+        using var held = ServerLock.Take(home.Path, Thread.Sleep);
 
         Assert.False(File.Exists(home.OwnerFile));
-        Assert.Contains("is starting", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
+        Assert.Contains("is starting", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path, _ => { })).Message);
+    }
+
+    // No process has the first id, and the second is this one's, started at another time than the file says.
+    [Theory]
+    [InlineData("""{"processId":2147483647,"address":"http://127.0.0.1:1","version":"dev"}""")]
+    [InlineData("""{"processId":SELF,"address":"http://127.0.0.1:1","version":"dev","startedAt":"2000-01-01T00:00:00+00:00"}""")]
+    public void A_lock_let_go_a_moment_after_its_server_ended_is_taken(string left)
+    {
+        using var home = new DataFolder();
+        Directory.CreateDirectory(home.Path);
+        File.WriteAllText(home.OwnerFile, left.Replace("SELF", $"{Environment.ProcessId}"));
+        using var lingering = new FileStream(Path.Combine(home.Path, ServerLock.LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        using var held = ServerLock.Take(home.Path, _ => lingering.Dispose());
+
+        Assert.False(File.Exists(home.OwnerFile));
+    }
+
+    [Fact]
+    public void A_running_server_that_an_earlier_build_wrote_down_is_still_refused_at_once()
+    {
+        using var home = new DataFolder();
+        using var held = ServerLock.Take(home.Path, Thread.Sleep);
+        File.WriteAllText(home.OwnerFile, $$"""{"processId":{{Environment.ProcessId}},"address":"http://127.0.0.1:1","version":"dev"}""");
+
+        var refused = Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path, _ => Assert.Fail("It waited.")));
+
+        Assert.Contains("already serving at http://127.0.0.1:1", refused.Message);
     }
 
     [Fact]
     public void The_lock_of_a_server_that_ended_leaves_no_address_behind()
     {
         using var home = new DataFolder();
-        using (var held = ServerLock.Take(home.Path))
+        using (var held = ServerLock.Take(home.Path, Thread.Sleep))
         {
             held.Announce("http://127.0.0.1:1", "dev");
             Assert.True(File.Exists(home.OwnerFile));
-            Assert.Contains("already serving at http://127.0.0.1:1", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path)).Message);
+            Assert.Contains("already serving at http://127.0.0.1:1", Assert.Throws<InvalidOperationException>(() => ServerLock.Take(home.Path, Thread.Sleep)).Message);
         }
 
         Assert.False(File.Exists(home.OwnerFile));
-        ServerLock.Take(home.Path).Dispose();
+        ServerLock.Take(home.Path, Thread.Sleep).Dispose();
     }
 
     [Fact]
@@ -258,7 +286,7 @@ public class ServeInProcessTests
         Assert.Contains($"Port {port} is in use by something that is not this salon server.", output);
         Assert.DoesNotContain("already serving", output);
         Assert.False(File.Exists(home.OwnerFile));
-        ServerLock.Take(home.Path).Dispose();
+        ServerLock.Take(home.Path, Thread.Sleep).Dispose();
     }
 
     [Theory]
@@ -284,7 +312,7 @@ public class ServeInProcessTests
         Assert.Equal(Program.SetupFailed, exitCode);
         Assert.Contains($"Port {port}", output);
         Assert.Contains(said, output);
-        ServerLock.Take(home.Path).Dispose();
+        ServerLock.Take(home.Path, Thread.Sleep).Dispose();
     }
 
     [Fact]
@@ -428,7 +456,7 @@ public class ServeCommandTests
     public async Task A_second_server_that_arrives_before_the_first_is_listening_is_told_one_is_starting()
     {
         using var home = new TestHome();
-        using (ServerLock.Take(home.Path))
+        using (ServerLock.Take(home.Path, Thread.Sleep))
         {
             using var second = home.Serve();
             var (exitCode, error) = await RefusedAsync(second);

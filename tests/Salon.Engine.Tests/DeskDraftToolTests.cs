@@ -178,6 +178,51 @@ public class DeskDraftToolTests
     }
 
     [Fact]
+    public async Task A_draft_is_withdrawn_once_and_one_that_cannot_be_is_refused_with_its_reason()
+    {
+        using var desk = new NoteDesk();
+        var here = GateSources.CheckoutOf(desk.Repo.Root);
+        var settings = desk.Room.Settings;
+        void Made(string id, string target, string? checkout = null) => desk.Host.Record(settings, new DraftMade
+        {
+            Id = id, Act = DraftActs.Message, Target = target, Subject = DraftActs.RecipientSubject(target), Text = "Words.", Checkout = checkout ?? here,
+        });
+        void Claimed(string id, int process, DateTimeOffset? started) => desk.Host.Record(settings, new DraftClaimed
+        {
+            Id = id, Holder = here, Text = "Words.", Process = process, ProcessStarted = started,
+        });
+        Made("open", "a");
+        Made("sent", "b");
+        Made("dismissed", "c");
+        Made("replaced", "d");
+        Made("later", "d");
+        Made("sending", "e");
+        Made("left", "f");
+        Made("far", "g", "elsewhere");
+        desk.Host.Record(settings, new DraftSent { Id = "sent", Text = "Words." });
+        desk.Host.Record(settings, new DraftDismissed { Id = "dismissed" });
+        Claimed("sending", Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
+        Claimed("left", int.MaxValue, null);
+
+        var withdrawn = await desk.Result(Desk.WithdrawDraft, " open ");
+
+        Assert.False(withdrawn.Refused, withdrawn.Text);
+        Assert.False((await desk.Result(Desk.WithdrawDraft, "left")).Refused);
+        foreach (var (id, reason) in new[]
+        {
+            ("open", "was withdrawn"), ("sent", "was sent"), ("dismissed", "was dismissed"), ("replaced", "later draft"),
+            ("sending", "being sent"), ("far", "another checkout"), ("none", "no draft"),
+        })
+        {
+            var refused = await desk.Result(Desk.WithdrawDraft, id);
+            Assert.True(refused.Refused, id);
+            Assert.Contains(reason, refused.Text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal(["open", "left"], State(desk).Drafts.Where(d => d.Withdrawn).Select(d => d.Made.Id));
+    }
+
+    [Fact]
     public async Task Tools_that_take_other_arguments_are_refused()
     {
         using var desk = new NoteDesk();

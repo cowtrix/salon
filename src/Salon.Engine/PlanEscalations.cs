@@ -34,6 +34,23 @@ public static class PlanEscalations
         Owner.Escalations(state, Waiting(archive, state), spent);
 
     /// <summary>
+    /// Whether the plan's problem of <paramref name="key"/> no longer stands. False where that cannot be told: its task's log
+    /// cannot be read, or it is the budget's and what was used cannot be counted.
+    /// </summary>
+    public static bool Gone(TaskArchive archive, PlanState state, PlanSpent? spent, string key)
+    {
+        if (spent is null && key.StartsWith("budget:", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var waiting = Waiting(archive, state);
+        var unread = state.Tasks.Any(task => !task.Dropped && task.Merged is null && !task.NeverBegan
+            && key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal) && waiting.All(view => view.TaskId != task.TaskId));
+        return !unread && Owner.Escalations(state, waiting, spent).All(escalation => escalation.Key != key);
+    }
+
+    /// <summary>
     /// Those of the plan's escalations an agent names by <paramref name="about"/>: by what salon named each by,
     /// or, for a task's, by the task's id or address.
     /// </summary>

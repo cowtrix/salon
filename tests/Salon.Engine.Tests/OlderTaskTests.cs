@@ -103,6 +103,9 @@ public class OlderTaskTests
         Assert.Equal(log.Select(e => e.Kind), read.Events.Select(e => e.GetType()));
         // A put-back recorded without saying which files a command left is one of files outside the scope.
         Assert.Empty(Assert.Single(read.Events.OfType<FilesPutBack>()).ByCommand);
+        // What a usage report did not record is unknown, not zero.
+        var usage = Assert.Single(read.Events.OfType<UsageReported>());
+        Assert.Equal((null, null, null, null, null), (usage.SessionTokens, usage.KeptFor, usage.FirstCallFresh, usage.FiveMinuteWriteTokens, usage.HourWriteTokens));
     }
 
     [Fact]

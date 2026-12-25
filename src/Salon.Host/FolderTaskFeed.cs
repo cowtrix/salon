@@ -652,7 +652,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     {
                         // What could not be read or counted is also tried again with nothing moved.
                         var lately = now - before.Escalations.At < UnmetLook;
-                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (before.Escalations.Spent is not null || lately))
+                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (!before.Escalations.Partial || lately))
                         {
                             continue;
                         }
@@ -835,7 +835,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
 
         private static PlanView With(PlanView plan, EscalationRead read) =>
-            plan with { Escalations = read.Views, Spent = plan.Runs ? read.Spent : null };
+            plan with { Escalations = read.Views, EscalationsRead = !read.Failed && !read.Partial, Spent = plan.Runs ? read.Spent : null };
 
         /// <summary>
         /// What the plan has used and what stands escalated, read as <c>salon plan show</c> reads them. Where they cannot
@@ -867,8 +867,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     Warn(warning, e.Message, () => logger.LogWarning("What plan {Plan} of {Path} has used could not be counted: {Reason}", name, path, e.Message));
                 }
 
-                var standing = Owner.Escalations(state, Waiting(name, _tasks, state), spent);
-                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, At = Environment.TickCount64 };
+                var waiting = Waiting(name, _tasks, state, out var unread);
+                var standing = Owner.Escalations(state, waiting, spent);
+                // A budget that could not be counted raises nothing, which is not to say it is within bounds.
+                var partial = unread || spent is null;
+                return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, Partial = partial, At = Environment.TickCount64 };
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -886,8 +889,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// and the weights' file, and built again only when its log or that file has moved. A log that cannot be read is
         /// left out and read again next time.
         /// </summary>
-        private IReadOnlyList<TaskView> Waiting(string name, TaskArchive archive, PlanState state)
+        private IReadOnlyList<TaskView> Waiting(string name, TaskArchive archive, PlanState state, out bool unread)
         {
+            unread = false;
             var weightsStamp = SpendingLimit.Stamps([_spending!.WeightsFile]);
             var held = _views.GetValueOrDefault(name);
             var reuse = held is not null && held.Weights == weightsStamp;
@@ -923,6 +927,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                     {
+                        unread |= !task.NeverBegan;
                         continue;
                     }
                 }
@@ -931,6 +936,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 if (last.View is { } view)
                 {
                     views.Add(view);
+                }
+                else
+                {
+                    unread |= !task.NeverBegan;
                 }
             }
 
@@ -971,6 +980,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))
+            && a.EscalationsRead == b.EscalationsRead
             && a.Escalations.Count == b.Escalations.Count
             && a.Escalations.Zip(b.Escalations).All(p => p.First.Same(p.Second));
 
@@ -993,6 +1003,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <param name="Paths">The files the reading depends on, the logs and <c>salon.json</c>, and <paramref name="Logs"/> how they stood before it.</param>
         private sealed record EscalationRead(IReadOnlyList<PlanEscalationView> Views, IReadOnlyList<string> Paths, string Logs)
         {
+            /// <summary>Some of what may stand escalated could not be read or counted.</summary>
+            public bool Partial { get; init; }
+
             /// <summary>What the plan had used and its budget; null where never read or not to be counted.</summary>
             public PlanSpent? Spent { get; init; }
 

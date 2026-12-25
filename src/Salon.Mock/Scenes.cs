@@ -260,7 +260,10 @@ public static class Scenes
         world.Changes("demo", task.TaskId, LongTexts.Change);
     }
 
-    /// <summary>The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending.</summary>
+    /// <summary>
+    /// The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending, and
+    /// as its feed of Tavily's figures.
+    /// </summary>
     private static void Usage(MockWorld world)
     {
         foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard", "payments-reconciliation-service-and-provider-adapters" })
@@ -274,6 +277,11 @@ public static class Scenes
         world.Limit("demo", 2_000_000);
         world.Limit("ledger", 200_000);
         world.Limit("orchard", 500_000);
+        world.SearchCredits = new(
+            MockWorld.Start - Minutes(3),
+            KeyUsage: 8_412, KeyLimit: 10_000, KeyUnlimited: false,
+            PlanUsage: 15_000, PlanLimit: 15_000,
+            PaygoUsage: 212, PaygoLimit: 5_000);
 
         var implement = MockWorkflows.Reviewed.FindStep("implement")!;
         foreach (var (repository, n, ago, searches) in new[] { ("demo", 0, 30, 2), ("demo", 1, 3 * 24 * 60, 3), ("demo", 2, 20 * 24 * 60, 4), ("atlas", 3, 45, 1) })
@@ -812,7 +820,7 @@ public static class Scenes
         world.Propose(desk, "Desk", $"Add a totals row to {matter}", $"SAL-PR-{(2 * place) + 2}", ProposalState.Approved, row: ended);
     }
 
-    /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>
+    /// <summary>The Desk's drafts: one open of each act, one replaced, a send back and a message ended with their subjects moved on, one withdrawn, and a fork whose option carries one.</summary>
     private static void DeskDrafts(MockWorld world)
     {
         world.AddRepository("demo");
@@ -838,6 +846,10 @@ public static class Scenes
             "This note was edited by the Desk after you asked for a shorter one.\nSend back only the missing test.", DraftState.Replaced));
         world.Draft(desk, Item("d7", DraftActs.Retry, "DEM-TK-6, step implement",
             "The task was retried from the toolbar before this note was used.\nIt is kept so that you can copy it.", DraftState.Moved));
+        world.Draft(desk, Item("d9", DraftActs.Message, "the owner of DEM-PL-3",
+            "Which check fails at gate a?\nThe owner named the cause since, so there is nothing left to ask.", DraftState.Moved));
+        world.Draft(desk, Item("d10", DraftActs.Message, "the owner of DEM-PL-4",
+            "Please hold step b until the record format is agreed.\nThe Desk took this back.", DraftState.Withdrawn));
 
         world.HoldDraft(Item("d8", DraftActs.SendBack, "DEM-TK-7 at gate review",
             "The checks pass, but the export still starts again after a restart.\nResume from the record.\nAdd a test of the restart."));

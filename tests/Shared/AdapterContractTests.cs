@@ -163,6 +163,44 @@ public abstract class AdapterContractTests : IDisposable
         Assert.Equal(new AgentUsage(60, 5, CachedInputTokens: 30), usage with { SessionTokens = 0, FirstCallFresh = null });
     }
 
+    private bool KeepsSessions => Provider(StubPath()).Capabilities.HasFlag(ProviderCapabilities.Resume);
+
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_continued_step_goes_on_in_the_session_its_first_run_began()
+    {
+        if (!KeepsSessions)
+        {
+            return;
+        }
+
+        var id = Guid.NewGuid().ToString();
+        var first = Request("session") with { Session = new StepSession(id, First: true) };
+        await RunAsync(first with { Prompt = "Remember the heron.\n" + first.Prompt });
+
+        var events = await RunAsync(Request("session") with { Session = new StepSession(id, First: false) });
+
+        Assert.Contains("heron", string.Concat(events.OfType<AgentText>().Select(t => t.Text)));
+        Assert.True(Assert.IsType<AgentFinished>(events[^1]).Succeeded);
+    }
+
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_step_that_continues_a_session_not_held_reports_it_lost_and_says_nothing_to_the_agent()
+    {
+        if (!KeepsSessions)
+        {
+            return;
+        }
+
+        var events = await RunAsync(Request("session") with { Session = new StepSession(Guid.NewGuid().ToString(), First: false) });
+
+        Assert.Single(events.OfType<AgentSessionLost>());
+        Assert.Empty(events.OfType<AgentText>());
+        var finished = Assert.IsType<AgentFinished>(events[^1]);
+        Assert.Equal((false, true), (finished.Succeeded, finished.NoAnswer));
+    }
+
     [Fact]
     [Trait("Tier", "process")]
     public async Task A_usage_limit_is_reported_as_the_limit_and_a_plain_error_is_not()
@@ -182,13 +220,17 @@ public abstract class AdapterContractTests : IDisposable
     public async Task Cancelling_a_step_ends_the_run_and_leaves_no_process()
     {
         using var cancel = new CancellationTokenSource();
-        var run = Task.Run(() => RunAsync(Request("hang"), cancel.Token));
+        var run = Task.Run(() => RunAsync(Request("hang-holding"), cancel.Token));
         await WaitForStubAsync();
+        // Its handle is taken before the cancel, so this process is asked after and not a later one with its id.
+        using var stub = Process.GetProcessById(StubId()!.Value);
+        _ = stub.SafeHandle;
 
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        await AssertStubGoneAsync();
+        // The run is over, so the process is: it is given no time here.
+        Assert.True(stub.WaitForExit(0), $"The stand-in process {stub.Id} is still ending.");
     }
 
     [Fact]

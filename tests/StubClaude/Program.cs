@@ -82,9 +82,12 @@ if (mode == "mixed-plan" && codex)
     return 0;
 }
 
+// A process that holds this many handles is a while in closing them as it ends: long enough to be seen still at it.
+var held = mode == "hang-holding" ? Enumerable.Range(0, 200_000).Select(_ => new ManualResetEvent(false)).ToList() : [];
+
 if (outDirectory is not null)
 {
-    File.WriteAllText(Path.Combine(outDirectory, "stub.pid"), Environment.ProcessId.ToString());
+    WriteId(outDirectory);
     File.WriteAllLines(Path.Combine(outDirectory, "stub.args"), args);
     // Only whether the key was there: its value is written nowhere.
     File.WriteAllText(Path.Combine(outDirectory, "stub.searchkey"), Environment.GetEnvironmentVariable("SALON_SEARCH_KEY") is null ? "absent" : "present");
@@ -103,7 +106,12 @@ if (!args.Contains("--restricted") || Array.IndexOf(args, "--tools") is var t &&
 
 if (scratch.Length > 0)
 {
-    File.WriteAllText(Path.Combine(scratch, "stub.pid"), Environment.ProcessId.ToString());
+    // A test that gives one folder for both reads the id while the process still runs: it is written there once.
+    if (outDirectory is null || Path.GetFullPath(scratch) != Path.GetFullPath(outDirectory))
+    {
+        WriteId(scratch);
+    }
+
     File.WriteAllLines(Path.Combine(scratch, "stub.args"), args);
     File.WriteAllText(Path.Combine(scratch, "stub.tooltimeout"), Environment.GetEnvironmentVariable("MCP_TOOL_TIMEOUT") ?? "");
     File.WriteAllText(Path.Combine(scratch, "stub.step"), Environment.GetEnvironmentVariable("SALON_STEP") ?? "");
@@ -137,6 +145,9 @@ switch (mode)
         Line(Assistant(new { type = "text", text = $"heard {prompt.Length} characters" }));
         Result(isError: false, "heard", structured: null);
         return 0;
+
+    case "session":
+        return SessionMode();
 
     case "limit":
         Result(isError: true, "You've hit your 5-hour limit · resets 5:50am", structured: null);
@@ -192,8 +203,10 @@ switch (mode)
         return 3;
 
     case "hang":
+    case "hang-holding":
         Line(Assistant(new { type = "text", text = "thinking for a long time" }));
         Thread.Sleep(Timeout.Infinite);
+        GC.KeepAlive(held);
         return 0;
 
     case "writethenstop":
@@ -263,6 +276,48 @@ switch (mode)
     return (new Uri(server.GetProperty("url").GetString()!), server.GetProperty("headers").GetProperty("Authorization").GetString()!);
 }
 
+// Keeps a session as the harness does, by its id, here in the test's own folder: what it remembers is the prompt that
+// began it.
+int SessionMode()
+{
+    var flag = Array.FindIndex(args, a => a is "--session-id" or "--resume");
+    if (flag >= 0)
+    {
+        var id = args[flag + 1];
+        var kept = Path.Combine(outDirectory!, id + ".session");
+        if (args[flag] == "--resume")
+        {
+            if (!File.Exists(kept))
+            {
+                Line(new
+                {
+                    type = "result",
+                    subtype = "error_during_execution",
+                    is_error = true,
+                    num_turns = 0,
+                    usage = new { input_tokens = 0, output_tokens = 0 },
+                    errors = new[] { $"No conversation found with session ID: {id}" },
+                });
+                return 1;
+            }
+
+            Line(Assistant(new { type = "text", text = $"resumed the session begun with: {File.ReadAllText(kept)}" }));
+        }
+        else if (File.Exists(kept))
+        {
+            Console.Error.WriteLine("stub: the session id is already in use");
+            return 1;
+        }
+        else
+        {
+            File.WriteAllText(kept, prompt);
+        }
+    }
+
+    Result(isError: false, "done", structured: null);
+    return 0;
+}
+
 // What a codex session does in each mode, in the lines codex prints.
 int CodexMode()
 {
@@ -286,8 +341,10 @@ int CodexMode()
             return 0;
 
         case "hang":
+        case "hang-holding":
             Line(Message("thinking for a long time"));
             Thread.Sleep(Timeout.Infinite);
+            GC.KeepAlive(held);
             return 0;
 
         case "verdict-pass":
@@ -360,6 +417,14 @@ string Call(string name, object arguments)
     using var response = client.Send(request);
     response.EnsureSuccessStatusCode();
     return new StreamReader(response.Content.ReadAsStream()).ReadToEnd();
+}
+
+// Put in place whole: a test waits for this file while the process writes, and may kill the process at any moment.
+static void WriteId(string directory)
+{
+    var path = Path.Combine(directory, "stub.pid");
+    File.WriteAllText(path + ".new", Environment.ProcessId.ToString());
+    File.Move(path + ".new", path, overwrite: true);
 }
 
 static object Assistant(object block) => new { type = "assistant", message = new { role = "assistant", content = new[] { block } } };

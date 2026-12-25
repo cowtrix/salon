@@ -51,7 +51,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
     private readonly List<string> _written = [];
 
     // A model call comes on one line for each of its content blocks, each with the call's id and its usage.
-    private readonly Dictionary<string, (long Input, long Written, long Read, long Output)> _calls = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Input, long Written, long Read, long Output, long? FiveMinutes, long? Hour)> _calls = new(StringComparer.Ordinal);
 
     /// <summary>Events for one line. A line that is not a JSON object, or is of a kind not known here, gives none.</summary>
     public IReadOnlyList<AgentEvent> Read(string line)
@@ -123,17 +123,23 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         if (_result is { } result && result.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
         {
             var cached = Number(usage, "cache_read_input_tokens");
+            var writes = Writes(usage);
             events.Add(new AgentUsage(
                 Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + cached,
                 Number(usage, "output_tokens"),
                 cached,
                 _sessionTokens,
                 KeptFor: _keptFor,
-                FirstCallFresh: _firstCallFresh));
+                FirstCallFresh: _firstCallFresh,
+                FiveMinuteWriteTokens: writes?.FiveMinutes,
+                HourWriteTokens: writes?.Hour));
         }
         else if (_calls.Count > 0)
         {
             var read = _calls.Values.Sum(c => c.Read);
+
+            // One call that wrote without saying for how long leaves the whole run's counts unknown.
+            var told = _calls.Values.Any(c => c.FiveMinutes is not null) && !_calls.Values.Any(c => c.FiveMinutes is null && c.Written > 0);
             events.Add(new AgentUsage(
                 _calls.Values.Sum(c => c.Input + c.Written) + read,
                 _calls.Values.Sum(c => c.Output),
@@ -141,7 +147,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 _sessionTokens,
                 AtLeast: true,
                 KeptFor: _keptFor,
-                FirstCallFresh: _firstCallFresh));
+                FirstCallFresh: _firstCallFresh,
+                FiveMinuteWriteTokens: told ? _calls.Values.Sum(c => c.FiveMinutes) : null,
+                HourWriteTokens: told ? _calls.Values.Sum(c => c.Hour) : null));
         }
 
         if (_result is { } ended && ended.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array
@@ -295,7 +303,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             if (Text(message, "id") is { Length: > 0 } id)
             {
                 var kept = _calls.GetValueOrDefault(id);
-                _calls[id] = (Math.Max(kept.Input, input), Math.Max(kept.Written, written), Math.Max(kept.Read, read), Math.Max(kept.Output, Number(usage, "output_tokens")));
+                var writes = Writes(usage);
+                _calls[id] = (Math.Max(kept.Input, input), Math.Max(kept.Written, written), Math.Max(kept.Read, read), Math.Max(kept.Output, Number(usage, "output_tokens")),
+                    Larger(kept.FiveMinutes, writes?.FiveMinutes), Larger(kept.Hour, writes?.Hour));
             }
 
             // A model call made for a subagent holds the subagent's session, not this one.
@@ -309,7 +319,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                     _firstCallFresh ??= input + written;
                 }
 
-                if (usage.TryGetProperty("cache_creation", out var writes) && WrittenFor(writes) is { } time && !(_keptFor <= time))
+                if (usage.TryGetProperty("cache_creation", out var creation) && WrittenFor(creation) is { } time && !(_keptFor <= time))
                 {
                     _keptFor = time;
                 }
@@ -348,6 +358,19 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
 
         return events;
     }
+
+    /// <summary>
+    /// The tokens a usage says were written to the cache, to be kept five minutes and an hour; null where it does not say.
+    /// With no <c>cache_creation</c>, only a total of zero says both.
+    /// </summary>
+    private static (long FiveMinutes, long Hour)? Writes(JsonElement usage) =>
+        usage.TryGetProperty("cache_creation", out var writes) && writes.ValueKind == JsonValueKind.Object
+            ? (Number(writes, "ephemeral_5m_input_tokens"), Number(writes, "ephemeral_1h_input_tokens"))
+            : usage.TryGetProperty("cache_creation_input_tokens", out var total) && total.ValueKind == JsonValueKind.Number && total.TryGetInt64(out var written) && written == 0
+                ? (0, 0)
+                : null;
+
+    private static long? Larger(long? one, long? other) => one is { } a && other is { } b ? Math.Max(a, b) : one ?? other;
 
     /// <summary>The shortest time a call's usage says it wrote anything for; null where it says it wrote nothing.</summary>
     private static TimeSpan? WrittenFor(JsonElement writes) =>

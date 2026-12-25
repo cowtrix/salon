@@ -126,6 +126,39 @@ public sealed class DelegatedAuthorityTests : IDisposable
         Assert.DoesNotContain(provider.Requests, request => request.StepId == "review");
     }
 
+    [Theory]
+    [InlineData("check")]
+    [InlineData("review")]
+    public async Task A_step_the_grant_stopped_runs_on_a_retry_once_the_grant_allows_the_work_and_no_author_runs_again(string stopped)
+    {
+        Define(Broad);
+        var provider = new FakeProvider(Script(Passing with { Files = new() { ["src/ok.txt"] = "pass\n", ["src/more.txt"] = "more\n" } }));
+        var driver = Driving(provider);
+        driver.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == stopped;
+        // With the loops that send a failed check or review back to the author.
+        var looping = Templates.Load("direct") with { Loops = Templates.Load("reviewed").Loops };
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => driver.StartAsync(looping, new TaskOptions { TaskId = "t", Specialist = Name }));
+        Define(Narrow);
+        await Driving(provider).ResumeAsync("t");
+
+        await Driving(provider).RetryAsync("t");
+
+        var stops = _repo.Events("t").OfType<Escalated>().ToList();
+        Assert.Equal([stopped, stopped], stops.Select(s => s.StepId));
+        Assert.Equal(stops[0].Reason, stops[1].Reason);
+
+        // A widened grant holds only once the person accepts it.
+        Define(Broad);
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Confirm(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
+
+        var run = await Driving(provider).RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, run.Outcome);
+        Assert.Single(provider.Requests, request => request.StepId == "implement");
+    }
+
     [Fact]
     public async Task A_retried_task_writes_only_what_the_grant_allows_by_then()
     {

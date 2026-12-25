@@ -46,8 +46,41 @@ internal sealed class FakeSpendingCommands : ISpendingCommands
     }
 }
 
+internal sealed class FakeSearchFiguresFeed : ISearchFiguresFeed
+{
+    public SearchFigures Figures { get; set; } = new(null, Failed: false);
+
+    public int Openings { get; private set; }
+
+    public void Opened() => Openings++;
+
+    public event Action? Changed;
+
+    public void Raise() => Changed?.Invoke();
+}
+
 public class UsagePageTests : BunitContext
 {
+    private sealed class Clock : IPageClock
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public Action? Tick { get; private set; }
+
+        public IDisposable Every(TimeSpan period, Action tick)
+        {
+            Tick = tick;
+            return new Ticking();
+        }
+
+        private sealed class Ticking : IDisposable
+        {
+            public void Dispose()
+            {
+            }
+        }
+    }
+
     private const string Other = "other";
 
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
@@ -217,7 +250,7 @@ public class UsagePageTests : BunitContext
 
         var cut = Open();
 
-        Assert.Single(cut.FindAll("[role=tablist] ~ p"));
+        Assert.Equal("No tokens in this range.", cut.Find("[role=tablist] ~ p").TextContent);
         Assert.Empty(cut.FindAll("section.usage-models"));
         Assert.Single(cut.FindAll("section.usage-now"));
     }
@@ -375,6 +408,122 @@ public class UsagePageTests : BunitContext
         var cut = bare.Render<UsagePage>();
 
         Assert.Equal(["Total", "1"], Footer(cut, "usage-searches"));
+    }
+
+    private static SearchCredits Credits(
+        decimal? keyUsage = 1, decimal? keyLimit = 2, bool keyUnlimited = false, decimal? planUsage = 3, decimal? planLimit = 4,
+        decimal? paygoUsage = null, decimal? paygoLimit = null) =>
+        new(Now, keyUsage, keyLimit, keyUnlimited, planUsage, planLimit, paygoUsage, paygoLimit);
+
+    private FakeSearchFiguresFeed Tavily(SearchCredits? credits = null, bool failed = false)
+    {
+        var feed = new FakeSearchFiguresFeed { Figures = new(credits, failed) };
+        Services.AddSingleton<ISearchFiguresFeed>(feed);
+        return feed;
+    }
+
+    [Fact]
+    public void A_server_with_no_key_shows_no_panel_of_Tavilys_figures()
+    {
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 1, 0))];
+
+        var cut = Open();
+
+        Assert.Empty(cut.FindAll("section.usage-reported"));
+        Assert.DoesNotContain("Tavily", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_figure_Tavily_did_not_send_is_no_value_a_key_without_a_limit_says_none_and_a_fraction_is_kept()
+    {
+        Tavily(Credits(keyUsage: null, keyLimit: null, keyUnlimited: true, planUsage: 1234.5m, planLimit: null));
+
+        var cut = Open();
+
+        Assert.Equal(
+            [["This key", "–", "None"], ["Account's plan", "1,234.5", "–"]],
+            Rows(cut, "usage-reported"));
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(0, null, false)]
+    [InlineData(3, null, true)]
+    [InlineData(0, 100, true)]
+    public void Pay_as_you_go_is_listed_where_Tavily_reports_use_above_nought_or_a_limit(int? used, int? limit, bool listed)
+    {
+        Tavily(Credits(paygoUsage: used, paygoLimit: limit));
+
+        var cut = Open();
+
+        Assert.Equal(listed, Rows(cut, "usage-reported").Any(row => row[0] == "Pay-as-you-go"));
+    }
+
+    [Fact]
+    public void With_no_tokens_reported_the_panel_waits_for_the_first_answer_and_says_where_there_is_none()
+    {
+        var tavily = Tavily();
+        var cut = Open();
+        var panel = () => cut.Find("section.usage-reported").TextContent;
+
+        Assert.Single(cut.FindAll(".empty"));
+        Assert.Contains("Asking Tavily", panel());
+        Assert.DoesNotContain("Cannot be read.", panel());
+
+        tavily.Figures = new(null, Failed: true);
+        tavily.Raise();
+        cut.WaitForAssertion(() => Assert.Contains("Cannot be read.", panel()));
+        Assert.Empty(cut.FindAll("section.usage-reported table"));
+
+        tavily.Figures = new(Credits(), Failed: false);
+        tavily.Raise();
+        cut.WaitForAssertion(() => Assert.Equal(["This key", "1", "2"], Rows(cut, "usage-reported")[0]));
+    }
+
+    [Fact]
+    public void Earlier_figures_stay_after_a_failed_ask_with_a_word_that_it_failed()
+    {
+        var tavily = Tavily(Credits());
+        var cut = Open();
+        Assert.DoesNotContain("failed", cut.Find("section.usage-reported").TextContent);
+
+        tavily.Figures = tavily.Figures with { Failed = true };
+        tavily.Raise();
+
+        cut.WaitForAssertion(() => Assert.Contains("The last ask failed.", cut.Find("section.usage-reported").TextContent));
+        Assert.Equal(["This key", "1", "2"], Rows(cut, "usage-reported")[0]);
+    }
+
+    [Fact]
+    public void Tavilys_figures_do_not_follow_the_range()
+    {
+        Tavily(Credits());
+        _feed.Tasks = [Searched(FakeFeed.Demo, "a", Now.AddDays(-3))];
+        var cut = Open();
+        var figures = Rows(cut, "usage-reported");
+
+        foreach (var range in new[] { "7 days", "All", "Today" })
+        {
+            Range(cut, range);
+            Assert.Equal(figures, Rows(cut, "usage-reported"));
+        }
+    }
+
+    [Fact]
+    public void The_age_of_the_figures_moves_on_an_open_page_without_Tavily_being_asked_again()
+    {
+        var clock = new Clock { Now = Now.AddMinutes(3) };
+        Services.AddSingleton<IPageClock>(clock);
+        var tavily = Tavily(Credits());
+        var cut = Open();
+        var age = () => cut.Find("section.usage-reported header span").TextContent;
+        Assert.Equal("3 min ago", age());
+
+        clock.Now = Now.AddMinutes(8);
+        clock.Tick!();
+
+        cut.WaitForAssertion(() => Assert.Equal("8 min ago", age()));
+        Assert.Equal(1, tavily.Openings);
     }
 
     [Fact]

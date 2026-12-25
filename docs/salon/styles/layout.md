@@ -309,9 +309,11 @@ A report of a step's attempt is drawn in this order:
 
 ## Usage
 
-- The current limit period comes first, then the range selector, then the figures it
-  filters (by model, by repository, by day, web searches), then "Passed on rerun", marked
-  "All time".
+- The current limit period comes first, then "Reported by Tavily", then the range selector,
+  then the figures it filters (by model, by repository, by day, web searches), then "Passed
+  on rerun", marked "All time".
+- "Reported by Tavily" does not follow the range. It names no period, and the age of its
+  figures stands beside its heading.
 - A test that passed on rerun is drawn the same on Usage and Friction: the method in words,
   then the class with its namespace, with the exact name shown after the class. The count is
   headed "Reruns".

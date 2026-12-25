@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
@@ -60,10 +61,109 @@ public sealed class DraftSubjectFeedTests : IDisposable
 
     private void Moves(DraftState expected, string what) => Until.True(() => State() == expected, what);
 
-    private void Append(TaskEvent e)
+    private void Append(TaskEvent e, string task = "t")
     {
-        var store = new EventStore(Path.Combine(_world.Repo.TasksDirectory, "t", "events.jsonl"));
+        var store = new EventStore(Path.Combine(_world.Repo.TasksDirectory, task, "events.jsonl"));
         store.Append(e with { Seq = store.ReadAll()[^1].Seq + 1 });
+    }
+
+    private static readonly string Plan = ClaimLogs.One.ToString();
+
+    private PlanLog PlanLog => new(_world.Repo.Root, ClaimLogs.One);
+
+    /// <summary>A plan whose step a has task u, which waits escalated; gives the key of that occurrence.</summary>
+    private async Task<string> EscalatedPlan()
+    {
+        var document = $"docs/salon/plans/{Plan}-a-plan.md";
+        _world.Repo.Write(document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _world.Repo.CommitPath(document, "A plan");
+        PlanApprovals.Approve(_world.Repo.Root, _world.Repo.Source, ClaimLogs.One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        await _world.Repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "u", Steps = [$"{Plan}a"] });
+        return PlanEscalations.Current(_world.Repo.Source.ArchiveAt(_world.Repo.Root), PlanLog.State(), spent: null).Single().Key;
+    }
+
+    private void Retry() =>
+        Append(new Retried { StepId = _world.Repo.Events("u").OfType<Escalated>().Last().StepId, From = "implement", By = "person" }, "u");
+
+    private bool Read(Func<PlanView, bool> seen)
+    {
+        _tasks.Refresh();
+        return _tasks.Plans.Any(p => p.Plan.EscalationsRead && seen(p.Plan));
+    }
+
+    [Fact]
+    public async Task A_tied_message_waits_while_its_problem_stands_and_has_moved_on_once_it_is_settled_or_a_later_one_takes_its_place()
+    {
+        var key = await EscalatedPlan();
+        Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, key));
+        Draft(DraftActs.Message, "other", DraftActs.RecipientSubject("other"), id: "untied");
+        Open();
+        Until.True(() => Read(p => p.Escalations.Count == 1), "the escalation to be read");
+        Assert.Equal(DraftState.Open, State());
+
+        PlanLog.Append(TimeProvider.System, _ => new EscalationPassed { Key = key, From = Escalations.Owner, Line = "Why." });
+        PlanLog.Append(TimeProvider.System, _ => new EscalationPassed { Key = key, From = Escalations.Desk, Line = "Yours." });
+        Until.True(() => Read(p => p.Escalations.Single().With == Escalations.User), "the problem to be with the person");
+        Assert.Equal(DraftState.Open, State());
+
+        var step = _world.Repo.Events("u").OfType<Escalated>().Last().StepId;
+        Retry();
+        Moves(DraftState.Moved, "the message to be seen to be out of date");
+
+        var attempt = _world.Repo.Events("u").OfType<StepStarted>().Count(s => s.StepId == step) + 1;
+        Append(new StepStarted { StepId = step, Attempt = attempt, BaseCommit = _world.Repo.Events("u").OfType<StepStarted>().Last().BaseCommit }, "u");
+        Append(new Escalated { StepId = step, Reason = "Again." }, "u");
+        Until.True(() => Read(p => p.Escalations.Count == 1), "the later escalation to be read");
+        Assert.Equal(DraftState.Moved, State());
+        Assert.Equal(DraftState.Open, State("untied"));
+    }
+
+    [Fact]
+    public async Task A_tied_message_has_moved_on_once_its_task_stops_again_with_no_new_attempt()
+    {
+        var key = await EscalatedPlan();
+        Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, key));
+        Open();
+        Until.True(() => Read(p => p.Escalations.Count == 1), "the escalation to be read");
+        Assert.Equal(DraftState.Open, State());
+
+        var step = _world.Repo.Events("u").OfType<Escalated>().Last().StepId;
+        Retry();
+        Append(new Escalated { StepId = step, Reason = "Again." }, "u");
+
+        Moves(DraftState.Moved, "the message to be seen to be out of date");
+    }
+
+    [Fact]
+    public async Task A_tied_message_is_not_out_of_date_while_a_task_of_its_plan_cannot_be_read()
+    {
+        await EscalatedPlan();
+        Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, "task:u:escalated:999"));
+        File.AppendAllText(Path.Combine(_world.Repo.TasksDirectory, "u", "events.jsonl"), "garbage\n");
+        Open();
+        Until.True(() => { _tasks.Refresh(); return _tasks.Plans.Count > 0; }, "the plan to be read");
+
+        Assert.Equal(DraftState.Open, State());
+    }
+
+    [Fact]
+    public async Task A_tied_message_is_sent_while_its_problem_stands_and_is_refused_and_left_unsent_once_it_is_settled()
+    {
+        var key = await EscalatedPlan();
+        var machine = new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
+        Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, key));
+        var sent = await machine.SendDraftAsync(Node, Id, "Name the check.");
+        Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, key), id: "TST-DR-2");
+        Retry();
+
+        var refused = await machine.SendDraftAsync(Node, "TST-DR-2", "Name the check.");
+
+        Assert.True(sent.Done, sent.Message);
+        Assert.False(refused.Done);
+        Assert.Contains("no longer stands", refused.Message, StringComparison.Ordinal);
+        Assert.True(ConversationHost.Read(_world.Folder).Drafts.Single(d => d.Made.Id == "TST-DR-2").Sendable);
+        Assert.False(ConversationHost.HoldsDraft(OwnerRoom.Folder(_world.Home, _world.Key, ClaimLogs.One), "TST-DR-2"));
     }
 
     private long Last<T>() where T : TaskEvent => _world.Repo.Events("t").OfType<T>().Last().Seq;

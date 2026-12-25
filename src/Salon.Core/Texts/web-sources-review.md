@@ -12,7 +12,7 @@ Check each claim from the web against the kept text.
 
 Report a claim that no kept source bears out.
 
-A `search` returned only titles and URLs. A claim about what a page says needs the kept text of a `fetch` of the page.
+A `search` returned only titles, URLs and short extracts. An extract is no source for a claim. A claim about what a page says needs the kept text of a `fetch` of the page.
 
 A refused call, a failed call and a search that found nothing leave no file. The kept text cannot show whether such a call was made.
 

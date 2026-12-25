@@ -6,6 +6,11 @@ internal sealed class HandTime : TimeProvider
     private readonly List<Timer> _armed = [];
     private long _ticks;
 
+    /// <summary>Where the date starts, for a test of a date that moves with this time; without one the date is the machine's.</summary>
+    public DateTimeOffset? From { get; init; }
+
+    public override DateTimeOffset GetUtcNow() => From is { } from ? from + TimeSpan.FromTicks(GetTimestamp()) : base.GetUtcNow();
+
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
     public override long GetTimestamp()
