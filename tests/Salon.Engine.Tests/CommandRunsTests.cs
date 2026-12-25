@@ -54,6 +54,29 @@ public class CommandRunsTests : IDisposable
     }
 
     [Fact]
+    public void The_selections_run_longest_ago_are_dropped_and_no_other_kind()
+    {
+        var runs = new CommandRuns(_data);
+        var all = CommandKinds.Tool(ToolCommands.Test, selected: true);
+        string Named(int i) => CommandKinds.Selection([$"Test{i}"]);
+        void Run(string kind) => runs.Record(_repository, kind, new MeasuredRun(1, 0, 1));
+        Run(all);
+        for (var i = 0; i < CommandRuns.SelectionsKept; i++)
+        {
+            Run(Named(i));
+        }
+
+        Run(Named(0));
+        Run(Named(CommandRuns.SelectionsKept));
+
+        Assert.NotEmpty(runs.Of(_repository, all));
+        Assert.Equal(2, runs.Of(_repository, Named(0)).Count);
+        Assert.Empty(runs.Of(_repository, Named(1)));
+        Assert.NotEmpty(runs.Of(_repository, Named(2)));
+        Assert.NotEmpty(runs.Of(_repository, Named(CommandRuns.SelectionsKept)));
+    }
+
+    [Fact]
     public void A_file_that_cannot_be_understood_is_refused_naming_it()
     {
         Directory.CreateDirectory(_data);
