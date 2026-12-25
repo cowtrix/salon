@@ -300,11 +300,12 @@ public class ToolQueueTests
         using var repo = new SimulatedTestRepo();
         var queue = new FakeQueue { HoldUntilReleased = true };
         await queue.Free.WaitAsync();
-        var (tools, log) = Tools(repo, WithTest("tool-test", Small), queue, callWait: TimeSpan.FromMilliseconds(300), keptGrace: TimeSpan.FromMinutes(1));
+        var time = new HandTime();
+        var (tools, log) = Tools(repo, WithTest("tool-test", Small), queue, callWait: CallWaits, keptGrace: TimeSpan.FromMinutes(1), time: time);
 
-        var answered = await tools.CallAsync("test", [], CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(2));
+        var answered = await AnsweredStillWaiting(tools, time, []);
         var again = tools.CallAsync("test", [], CancellationToken.None);
-        await Task.Delay(100);
+        await time.ArmedAsync(CallWaits, orEnded: again);
         queue.Free.Release();
         var ran = await again.WaitAsync(TimeSpan.FromMinutes(2));
         await tools.DisposeAsync();
@@ -379,10 +380,11 @@ public class ToolQueueTests
             var later = ToolCommands.Plan(config, "test", ["Later"], OperatingSystem.IsWindows()).CommandLine!;
             var table = new TableCommandRunner();
             var running = table.Holds(later);
-            var (tools, _) = Tools(repo, config, queue, callWait: TimeSpan.FromMilliseconds(300), keptGrace: TimeSpan.FromMinutes(1), runner: table);
+            var time = new HandTime();
+            var (tools, _) = Tools(repo, config, queue, callWait: CallWaits, keptGrace: TimeSpan.FromMinutes(1), runner: table, time: time);
             var blocker = await queue.ClaimAsync(new ResourceRequest("a", "t0", "s", new Dictionary<string, int> { [ResourceNames.Memory] = 1000 }));
 
-            await tools.CallAsync("test", ["Earlier"], CancellationToken.None).WaitAsync(Hung);
+            await AnsweredStillWaiting(tools, time, ["Earlier"]);
             Assert.Equal(earlier, Assert.Single(queue.Read().Waiters).Command);
             if (grantedBetween)
             {
@@ -604,6 +606,15 @@ public class ToolQueueTests
         await tools.DisposeAsync();
 
         Assert.Equal(CallWaits, later);
+    }
+
+    /// <summary>A call answered that it still waits, its wait ended by hand: the next call's wait then ends for no load.</summary>
+    private static async Task<ToolCallResult> AnsweredStillWaiting(StepTools tools, HandTime time, IReadOnlyList<string> select)
+    {
+        var call = tools.CallAsync("test", select, CancellationToken.None);
+        await time.ArmedAsync(CallWaits, orEnded: call);
+        time.Advance(CallWaits);
+        return await call.WaitAsync(Hung);
     }
 
     private static async Task WaitUntil(Func<bool> holds)

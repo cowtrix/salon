@@ -77,6 +77,8 @@ internal sealed class TestHome : DataFolder
         }
 
         await server.WaitForExitAsync();
+        // An exit code is enough for WaitForExitAsync, and a process has one before it has let its files go.
+        server.WaitForExit();
     }
 }
 

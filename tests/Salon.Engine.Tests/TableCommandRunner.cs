@@ -54,7 +54,8 @@ internal sealed class TableCommandRunner : ICommandRunner
     public IReadOnlyList<string> CommandLines => [.. Requests.Select(r => r.CommandLine)];
 
     /// <summary>Waits until a request has arrived that was not yet waited for; for a test that must queue behind a held answer.</summary>
-    public Task ArrivedAsync(TimeSpan within) => _arrived.WaitAsync(within);
+    public async Task ArrivedAsync(TimeSpan within) =>
+        Assert.True(await _arrived.WaitAsync(within), $"No command arrived in {within}. Given so far: {string.Join(", ", CommandLines)}");
 
     public TableCommandRunner Answers(string commandLine, int exitCode = 0, string output = "", TimeSpan? duration = null, CommandUsage? usage = null) =>
         Put(commandLine, Result(exitCode, output, duration, ToolProcessEnd.Completed) with { Usage = usage }, null);

@@ -220,13 +220,17 @@ public abstract class AdapterContractTests : IDisposable
     public async Task Cancelling_a_step_ends_the_run_and_leaves_no_process()
     {
         using var cancel = new CancellationTokenSource();
-        var run = Task.Run(() => RunAsync(Request("hang"), cancel.Token));
+        var run = Task.Run(() => RunAsync(Request("hang-holding"), cancel.Token));
         await WaitForStubAsync();
+        // Its handle is taken before the cancel, so this process is asked after and not a later one with its id.
+        using var stub = Process.GetProcessById(StubId()!.Value);
+        _ = stub.SafeHandle;
 
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        await AssertStubGoneAsync();
+        // The run is over, so the process is: it is given no time here.
+        Assert.True(stub.WaitForExit(0), $"The stand-in process {stub.Id} is still ending.");
     }
 
     [Fact]
