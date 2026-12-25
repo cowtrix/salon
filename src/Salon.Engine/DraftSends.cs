@@ -4,7 +4,7 @@ namespace Salon.Engine;
 
 /// <summary>
 /// What becomes of a Desk's draft in the Desk's own log: it is claimed while a send is under way, then recorded as sent,
-/// or released where the act is refused; or it is dismissed; or the person's changed text is returned to the Desk.
+/// or released where the act is refused; or it is dismissed or withdrawn; or the person's changed text is returned to the Desk.
 /// The act itself is the path the toolbar or the bar uses, which the caller gives.
 /// </summary>
 /// <param name="holder">The checkout that holds the repository's key, as <see cref="ConversationState.ToldTo"/> asks it; null where that cannot be told.</param>
@@ -78,6 +78,63 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
     }
 
     /// <summary>
+    /// Takes the Desk's draft back, so that it no longer waits on the person. Refused for a draft that has ended, was replaced
+    /// or is being sent; one that is out of date may be withdrawn.
+    /// </summary>
+    /// <param name="targetHolds">As <see cref="SendAsync"/> takes it.</param>
+    public (bool Done, string Message) Withdraw(string id, Func<DraftMade, bool> targetHolds)
+    {
+        var state = ConversationHost.Read(desk.Directory);
+        if (Of(state, id) is not { } draft)
+        {
+            if (state.Drafts.Any(d => d.Made.Id == id))
+            {
+                return (false, $"Draft {id} belongs to another checkout of this repository.");
+            }
+
+            var fork = state.Forks.Find(f => f.Put.Options.Any(o => o.Draft?.Id == id));
+            return (false, fork is null
+                ? $"There is no draft {Desk.Brief(id)}."
+                : $"Draft {id} is that of an option of fork {fork.Put.Id}, and the user has not taken that option, so it is not live.");
+        }
+
+        if (draft.Claim is { } stale && !(stale.Process > 0 && ProcessIdentity.IsAlive(stale.Process, stale.ProcessStarted)))
+        {
+            Settle(draft, stale, targetHolds);
+        }
+
+        return host.RecordIf(desk, s => Of(s, id)?.Sendable == true, new DraftWithdrawn { Id = id })
+            ? (true, "")
+            : (false, Why(Find(id)));
+    }
+
+    /// <summary>Whether the target's log holds the draft's id: what a send cut off after the target took the words leaves.</summary>
+    public static bool TargetHolds(string? dataFolder, string repository, string root, TaskArchive archive, Salon.SourceControl.ISourceControl sourceControl, DraftMade made)
+    {
+        try
+        {
+            switch (made.Act)
+            {
+                case DraftActs.SendBack or DraftActs.Retry:
+                    var taskId = Addresses.Parse(made.Target) is { Kind: Addresses.Task } task ? archive.TaskIdOf(task) : made.Target;
+                    return taskId is not null && archive.Events(taskId).ReadFrom(0).Events.Any(e => e is GateSentBack { Draft: { } a } && a == made.Id || e is Retried { Draft: { } b } && b == made.Id);
+                case DraftActs.SendBackLanding when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
+                    return new PlanLog(PlanLandings.Open(root, sourceControl).MainRootFolder, plan).Read().Any(e => e is LandingRevised { Draft: { } a } && a == made.Id);
+                case DraftActs.Message when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan && dataFolder is not null:
+                    return ConversationHost.HoldsDraft(OwnerRoom.Folder(dataFolder, repository, plan), made.Id);
+                case DraftActs.Message when dataFolder is not null:
+                    return ConversationHost.HoldsDraft(SpecialistRoom.Folder(dataFolder, repository, made.Target), made.Id);
+                default:
+                    return false;
+            }
+        }
+        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Says the person's changed text to the Desk, naming the draft, which stays open. The caller gives the turn.
     /// Refused where the text is the draft's, or the draft has ended.
     /// </summary>
@@ -113,6 +170,7 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
         null => "That draft is not one you may send from here.",
         { Sent: not null } => "That draft was sent already.",
         { Dismissed: true } => "That draft was dismissed.",
+        { Withdrawn: true } => "That draft was withdrawn by the Desk.",
         { Claim: not null } => "That draft is being sent.",
         { Replaced: true } => "A later draft replaced that one.",
         _ => "That draft cannot be used now.",

@@ -375,7 +375,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             {
                 var outcome = await ActAsync(repository, launcher, archive, made, send, sent, (child, childStarted) => sends.Child(draftId, child, childStarted));
                 return (outcome.Done, outcome.Message);
-            }, made => TargetHolds(launcher.Root, archive, made, desk, repository));
+            }, made => DraftSends.TargetHolds(dataFolder, repository, launcher.Root, archive, sourceControl, made));
             return new CommandOutcome(done, message);
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -442,30 +442,12 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         }
     }
 
-    /// <summary>Whether the target's log holds the draft's id: what a send cut off after the target took the words leaves.</summary>
-    private bool TargetHolds(string root, TaskArchive archive, DraftMade made, ConversationSettings desk, string repository)
+    private bool ProblemGone(string repository, string root, Address plan, string problem)
     {
-        try
-        {
-            switch (made.Act)
-            {
-                case DraftActs.SendBack or DraftActs.Retry:
-                    var taskId = Addresses.Parse(made.Target) is { Kind: Addresses.Task } task ? archive.TaskIdOf(task) : made.Target;
-                    return taskId is not null && archive.Events(taskId).ReadFrom(0).Events.Any(e => e is GateSentBack { Draft: { } a } && a == made.Id || e is Retried { Draft: { } b } && b == made.Id);
-                case DraftActs.SendBackLanding when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan:
-                    return new PlanLog(PlanLandings.Open(root, sourceControl).MainRootFolder, plan).Read().Any(e => e is LandingRevised { Draft: { } a } && a == made.Id);
-                case DraftActs.Message when Addresses.Parse(made.Target) is { Kind: Addresses.Plan } plan && dataFolder is not null:
-                    return ConversationHost.HoldsDraft(ownerRooms.For(dataFolder, repository, root, plan, "").Settings.Directory, made.Id);
-                case DraftActs.Message when dataFolder is not null:
-                    return ConversationHost.HoldsDraft(SpecialistRoom.Folder(dataFolder, repository, made.Target), made.Id);
-                default:
-                    return false;
-            }
-        }
-        catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            return false;
-        }
+        var main = PlanLandings.Open(root, sourceControl).MainRootFolder;
+        var state = new PlanLog(main, plan).State();
+        var spent = spending.Listed(dataFolder!, repository, main).TryPlan(plan, state);
+        return PlanEscalations.Gone(new TaskArchive(main, sourceControl), state, spent, problem);
     }
 
     private async Task<CommandOutcome> SayToOwnerAsync(string repository, Address plan, string text, DraftActs.Send? draft = null)
@@ -487,6 +469,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             if (room.Ended() is { } ended)
             {
                 return new CommandOutcome(false, ended);
+            }
+
+            if (draft is not null && DraftActs.TiedProblem(draft.Subject) is { } problem && ProblemGone(repository, launcher.Root, plan, problem))
+            {
+                return new CommandOutcome(false, "The problem that message was written for no longer stands, so it was not sent.");
             }
 
             if (!SayTo(new ConversationHost(provider: null, time), room.Settings, text.Trim(), draft))

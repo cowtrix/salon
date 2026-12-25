@@ -91,6 +91,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(DraftReleased), "draftReleased")]
 [JsonDerivedType(typeof(DraftSent), "draftSent")]
 [JsonDerivedType(typeof(DraftDismissed), "draftDismissed")]
+[JsonDerivedType(typeof(DraftWithdrawn), "draftWithdrawn")]
 [JsonDerivedType(typeof(ProposalDecided), "proposalDecided")]
 [JsonDerivedType(typeof(ProposalWithdrawn), "proposalWithdrawn")]
 [JsonDerivedType(typeof(ProposalClaimed), "proposalClaimed")]

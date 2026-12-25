@@ -16,6 +16,7 @@
         DraftState.Dismissed => "Dismissed",
         DraftState.Replaced => "Replaced by a later draft",
         DraftState.Moved => "Its subject has moved on",
+        DraftState.Withdrawn => "Withdrawn by the Desk",
         _ => differs ? "Edited, not sent" : "As the Desk wrote it",
     };
 }
@@ -82,7 +83,7 @@ else
     protected override void OnParametersSet()
     {
         // Sent or dismissed, whoever did it, no edit is kept; it stays on this item until the page is left.
-        if (Draft.State is DraftState.Sent or DraftState.Dismissed && LetGo())
+        if (Draft.State is DraftState.Sent or DraftState.Dismissed or DraftState.Withdrawn && LetGo())
         {
             _ = ForgetAsync();
         }
@@ -106,7 +107,7 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !_loaded && Draft.State is not (DraftState.Sent or DraftState.Dismissed))
+        if (firstRender && !_loaded && Draft.State is not (DraftState.Sent or DraftState.Dismissed or DraftState.Withdrawn))
         {
             try
             {

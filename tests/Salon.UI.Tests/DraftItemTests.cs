@@ -138,6 +138,7 @@ public class DraftItemTests : BunitContext
     [InlineData(DraftState.Replaced)]
     [InlineData(DraftState.Moved)]
     [InlineData(DraftState.Dismissed)]
+    [InlineData(DraftState.Withdrawn)]
     public void An_ended_draft_has_no_buttons_and_its_text_stays_to_copy(DraftState state)
     {
         var cut = Show(Draft(state: state));

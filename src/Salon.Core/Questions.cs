@@ -19,6 +19,10 @@ public sealed record OptionDraft(string Act, string Target, string Text)
     public string Id { get; init; } = "";
     public string Subject { get; init; } = "";
     public string Checkout { get; init; } = "";
+
+    /// <summary>The problem the Desk names for a message. Only the check of the draft reads it: <see cref="Subject"/> keeps the tie.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string About { get; init; } = "";
 }
 
 /// <summary>A question put, with the person's replies to it and their withdrawal of it, if they withdrew it.</summary>
@@ -230,7 +234,7 @@ public static class Questions
 
                 // A draft that is not an object is kept empty, so that the checks of its act refuse it.
                 var draft = item.TryGetProperty("draft", out var given) && given.ValueKind != JsonValueKind.Null
-                    ? given.ValueKind == JsonValueKind.Object ? new OptionDraft(Text(given, "act"), Text(given, "target"), Text(given, "text")) : new OptionDraft("", "", "")
+                    ? given.ValueKind == JsonValueKind.Object ? new OptionDraft(Text(given, "act"), Text(given, "target"), Text(given, "text")) { About = Text(given, "about") } : new OptionDraft("", "", "")
                     : null;
                 parsed.Add(new ForkOption(((char)('a' + parsed.Count)).ToString(), Text(item, "label"), Text(item, "leadsTo"), Text(item, "costToUndo")) { Draft = draft });
             }

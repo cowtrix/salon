@@ -412,6 +412,54 @@ public sealed class EscalationTests : IDisposable
         Assert.Equal("By its id.", Passes(repo)[1].Line);
     }
 
+    private static FakeToolCall Drafted(string act, string target, params string[] about) =>
+        new() { Tool = DraftActs.Tool, Select = [act, target, "Name the check.", .. about] };
+
+    [Fact]
+    public async Task A_message_is_tied_only_to_a_standing_matter_of_its_plan_that_salon_told_the_Desk_of()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        new ConversationHost(provider: null, TimeProvider.System).Say(Desk(repo).Settings, ConversationState.Human, "draft early");
+        await DeskTurn(repo, Calls("draft early", Drafted("message", "TST-PL-1", "TST-PL-1/TST-TK-2")));
+        await OwnerTurn(repo, Calls("escalated", PassUp("TST-TK-2", "Why.")));
+        news.Pass();
+        var options = """
+            [{"label":"one","leadsTo":"x","costToUndo":"none","draft":{"act":"message","target":"TST-PL-1","text":"Words.","about":"TST-PL-1/TST-TK-2"}},
+             {"label":"two","leadsTo":"y","costToUndo":"none"}]
+            """;
+
+        await DeskTurn(repo, Calls(
+            "did not settle",
+            Drafted("message", "TST-PL-1", "TST-PL-1/budget"),
+            Drafted("message", "TST-PL-1", "TST-PL-2/TST-TK-2"),
+            Drafted("retry_with_note", "TST-TK-2", "TST-PL-1/TST-TK-2"),
+            Drafted("message", "TST-PL-1"),
+            Drafted("message", "TST-PL-1", "TST-PL-1/TST-TK-2"),
+            PassUp("TST-PL-1/TST-TK-2", "Yours."),
+            Drafted("message", "TST-PL-1", "TST-PL-1/u"),
+            new FakeToolCall { Tool = Questions.Choose, Select = ["Which?", options, "", "", ""] }));
+
+        var answers = Said(DeskConversation, DraftActs.Tool);
+        Assert.Equal(7, answers.Length);
+        Assert.Contains("has not told you of", answers[0]);
+        Assert.Contains("names stands now", answers[1]);
+        Assert.Contains("is a matter of TST-PL-2", answers[2]);
+        Assert.Contains("ties only a message", answers[3]);
+        Assert.Contains("`TST-PL-1/TST-TK-2` waits with you", answers[4]);
+        Assert.DoesNotContain("waits with you", answers[5]);
+        Assert.Contains("Recorded as draft", answers[6]);
+        var key = Passes(repo)[0].Key;
+        Assert.Equal([null, key, key], DeskConversation.Drafts.Select(d => DraftActs.TiedProblem(d.Made.Subject)));
+        var offered = Assert.Single(DeskConversation.Forks).Put.Options[0].Draft!;
+        Assert.Equal(key, DraftActs.TiedProblem(offered.Subject));
+
+        new ConversationHost(provider: null, TimeProvider.System).Say(Desk(repo).Settings, ConversationState.Human, "take it back");
+        await DeskTurn(repo, Calls("take it back", new FakeToolCall { Tool = Core.Desk.WithdrawDraft, Select = [offered.Id] }));
+
+        Assert.Contains("not live", Assert.Single(Said(DeskConversation, Core.Desk.WithdrawDraft)));
+    }
+
     [Fact]
     public async Task Passing_up_is_refused_for_a_title_that_is_too_long_and_for_a_suggested_act_that_is_never_offered()
     {

@@ -812,7 +812,7 @@ public static class Scenes
         world.Propose(desk, "Desk", $"Add a totals row to {matter}", $"SAL-PR-{(2 * place) + 2}", ProposalState.Approved, row: ended);
     }
 
-    /// <summary>The Desk's drafts: one open of each act, one replaced, one ended with its subject moved on, and a fork whose option carries one.</summary>
+    /// <summary>The Desk's drafts: one open of each act, one replaced, a send back and a message ended with their subjects moved on, one withdrawn, and a fork whose option carries one.</summary>
     private static void DeskDrafts(MockWorld world)
     {
         world.AddRepository("demo");
@@ -838,6 +838,10 @@ public static class Scenes
             "This note was edited by the Desk after you asked for a shorter one.\nSend back only the missing test.", DraftState.Replaced));
         world.Draft(desk, Item("d7", DraftActs.Retry, "DEM-TK-6, step implement",
             "The task was retried from the toolbar before this note was used.\nIt is kept so that you can copy it.", DraftState.Moved));
+        world.Draft(desk, Item("d9", DraftActs.Message, "the owner of DEM-PL-3",
+            "Which check fails at gate a?\nThe owner named the cause since, so there is nothing left to ask.", DraftState.Moved));
+        world.Draft(desk, Item("d10", DraftActs.Message, "the owner of DEM-PL-4",
+            "Please hold step b until the record format is agreed.\nThe Desk took this back.", DraftState.Withdrawn));
 
         world.HoldDraft(Item("d8", DraftActs.SendBack, "DEM-TK-7 at gate review",
             "The checks pass, but the export still starts again after a restart.\nResume from the record.\nAdd a test of the restart."));
