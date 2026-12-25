@@ -74,7 +74,8 @@ export function start(element, page, options) {
         // The page is told whether the user turned the wheel to get here, which a glide or a drag is not.
         const byWheel = state.byWheel;
         state.byWheel = false;
-        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage);
+        // A view that settles while the connection is lost has no one to be told to.
+        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage).catch(() => {});
     };
 
     const settle = () => {

@@ -36,8 +36,9 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
                 await UntilAsync(Ready);
                 await UntilAsync($"{Box}.value === 'Half a li'");
 
-                // The framework writes each try to reconnect to the console as an error, which fails a test.
-                await tab.EvaluateAsync("console.error = () => {}, ''");
+                // The framework writes each try to reconnect to the console as an error, which fails a test. So does an
+                // answer it still had to send when the link went, which a busy machine leaves it holding.
+                await tab.EvaluateAsync("console.error = () => {}, addEventListener('unhandledrejection', e => String(e.reason).includes(\"not in the 'Connected' State\") && e.preventDefault()), ''");
                 link.Cut();
                 await UntilAsync($"{Notice}.open");
                 await tab.PressAsync("/");
