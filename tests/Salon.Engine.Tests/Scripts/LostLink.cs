@@ -14,6 +14,8 @@ internal sealed class LostLink : IAsyncDisposable
     private readonly List<TcpClient> _open = [];
     private readonly int _to;
     private volatile TaskCompletionSource? _silent;
+    private volatile TaskCompletionSource? _held;
+    private volatile bool _answersOnly;
     private volatile bool _cut;
 
     public LostLink(int to)
@@ -40,9 +42,19 @@ internal sealed class LostLink : IAsyncDisposable
     /// <summary>Passes nothing on and closes nothing, as a network that has gone away does.</summary>
     public void Silence() => _silent ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>Holds back only what the server says. The task ends when there is something it said to hold.</summary>
+    public Task SilenceAnswers()
+    {
+        _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _answersOnly = true;
+        Silence();
+        return _held.Task;
+    }
+
     public void Restore()
     {
         _cut = false;
+        _answersOnly = false;
         var silent = _silent;
         _silent = null;
         silent?.TrySetResult();
@@ -90,7 +102,7 @@ internal sealed class LostLink : IAsyncDisposable
         try
         {
             await server.ConnectAsync(IPAddress.Loopback, _to, token);
-            await Task.WhenAny(PassAsync(browser, server, token), PassAsync(server, browser, token));
+            await Task.WhenAny(PassAsync(browser, server, false, token), PassAsync(server, browser, true, token));
         }
         catch (Exception e) when (e is OperationCanceledException or SocketException or IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -102,14 +114,19 @@ internal sealed class LostLink : IAsyncDisposable
         }
     }
 
-    private async Task PassAsync(TcpClient from, TcpClient to, CancellationToken token)
+    private async Task PassAsync(TcpClient from, TcpClient to, bool answer, CancellationToken token)
     {
         var buffer = new byte[16384];
         int read;
         while ((read = await from.GetStream().ReadAsync(buffer, token)) > 0)
         {
-            if (_silent is { } silent)
+            if (_silent is { } silent && (answer || !_answersOnly))
             {
+                if (answer)
+                {
+                    _held?.TrySetResult();
+                }
+
                 await silent.Task.WaitAsync(token);
             }
 

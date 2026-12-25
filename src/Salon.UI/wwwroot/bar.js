@@ -25,8 +25,15 @@ export function start(wrap) {
         box()?.focus();
     };
 
+    // The notice of a lost connection (lost.js) takes the focus and gives it back: neither is the person's doing.
+    const notice = (at) => at instanceof Element && at.closest('#components-reconnect-modal') !== null;
+
     // Focus coming back to the stand-in from inside the panel is leaving it; from outside, it is arriving.
     wrap.addEventListener('focusin', (e) => {
+        if (notice(e.relatedTarget)) {
+            return;
+        }
+
         if (e.target === fake()) {
             if (e.relatedTarget instanceof Node && wrap.contains(e.relatedTarget)) {
                 set(false);
@@ -116,7 +123,7 @@ export function start(wrap) {
 
     // Focus lost to nothing, as when a control inside is disabled, leaves the panel open: only going elsewhere closes it.
     const outside = (e) => {
-        if (e.target instanceof Node && !wrap.contains(e.target)) {
+        if (e.target instanceof Node && !wrap.contains(e.target) && !notice(e.target)) {
             dismissed = false;
             set(false);
         }

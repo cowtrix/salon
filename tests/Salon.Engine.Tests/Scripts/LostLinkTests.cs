@@ -55,6 +55,46 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
     }
 
     [Fact]
+    public async Task A_decision_pressed_as_the_connection_is_lost_shows_after_the_return_as_made_or_as_still_to_make()
+    {
+        await using var link = new LostLink(server.Port);
+        var task = server.World.Nodes.Single(n => n.Kind == NodeKind.Task);
+        await scripts.VisitAsync(
+            link.Origin + "/plane?at=" + Uri.EscapeDataString(task.Id),
+            async tab =>
+            {
+                const string Approve = "[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Approve')";
+                const string Offered = "(b => !!b && !b.disabled)(" + Approve + ")";
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                async Task ReturnAsync()
+                {
+                    link.Cut();
+                    await UntilAsync($"{Notice}.open");
+                    link.Restore();
+                    await UntilAsync($"!{Notice}.open");
+                }
+
+                // The button is drawn before the page has a session to press it in.
+                await UntilAsync($"{Ready} && {Offered}");
+                await tab.EvaluateAsync(Unbroken);
+
+                // The server never hears this press.
+                link.Silence();
+                await tab.EvaluateAsync($"{Approve}.click(), ''");
+                await ReturnAsync();
+                await UntilAsync(Offered);
+
+                // The server hears this one and makes the decision, and the page hears nothing of it.
+                var answered = link.SilenceAnswers();
+                await tab.EvaluateAsync($"{Approve}.click(), ''");
+                await answered.WaitAsync(ServerWait);
+                await ReturnAsync();
+                await UntilAsync($"!{Approve}");
+            },
+            width: 1200, height: 800);
+    }
+
+    [Fact]
     public async Task A_half_written_line_outlives_a_reload_and_a_lost_connection_takes_no_press_until_it_is_back()
     {
         await using var link = new LostLink(server.Port);
@@ -81,6 +121,30 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
 
                 link.Restore();
                 await UntilAsync($"!{Notice}.open && {Box}.value === 'Half a li' && !document.querySelector('.bar-panel').checkVisibility()");
+
+                // The notice takes the focus and gives it back, which leaves the bar as it was: shut by Escape, open,
+                // or left for its stand-in.
+                const string Shown = "document.querySelector('.bar-panel').checkVisibility()";
+                const string OnStandIn = "document.activeElement.matches('.bar-wrap [data-bar-open]')";
+                async Task LoseAndRestoreAsync(string asItWas)
+                {
+                    await UntilAsync(asItWas);
+                    link.Cut();
+                    await UntilAsync($"{Notice}.open");
+                    link.Restore();
+                    await UntilAsync($"!{Notice}.open && {asItWas}");
+                }
+
+                await tab.PressAsync("/");
+                await UntilAsync($"document.activeElement === {Box}");
+                await tab.PressAsync("Escape");
+                await LoseAndRestoreAsync($"!{Shown} && {OnStandIn}");
+
+                await tab.PressAsync("/");
+                await LoseAndRestoreAsync($"{Shown} && document.activeElement === {Box}");
+
+                await tab.EvaluateAsync("document.querySelector('.bar-wrap [data-bar-open]').focus()");
+                await LoseAndRestoreAsync($"!{Shown} && {OnStandIn}");
 
                 // Started again, the server has none of the page's session: the page loads anew by itself.
                 await tab.EvaluateAsync("window.asItWas = true");
