@@ -1,4 +1,6 @@
 @inject OptionalParts Parts
+@inject IJSRuntime Script
+@using Microsoft.JSInterop
 
 @* A Specialist's row, drawn as Toolbar draws a task's, with the question before Abort and the Archive dialog. *@
 @{
@@ -11,7 +13,7 @@
     <div class="toolbar" role="alertdialog" aria-label="Confirm aborting">
         <span><b>Abort?</b> What runs now is ended</span>
         <button type="button" class="danger" disabled="@_busy" @onclick="() => AbortAsync(commands)">Abort</button>
-        <button type="button" @ref="_keep" @onclick="() => _aborting = false">Cancel</button>
+        <button type="button" @ref="_keep" @onclick="CloseAbort">Cancel</button>
     </div>
 }
 else if (acts.Count > 0)
@@ -25,7 +27,7 @@ else if (acts.Count > 0)
                 continue;
             }
 
-            <button @key="act.Kind" type="button" class="@Toolbar.Css(act)" disabled="@(act.Disabled || (_busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(act.Kind)">@act.Label</button>
+            <button @key="act.Kind" @ref="_buttons[act.Kind]" type="button" class="@Toolbar.Css(act)" disabled="@(act.Disabled || (_busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressAsync(act.Kind)">@act.Label</button>
         }
     </div>
 }
@@ -58,14 +60,18 @@ else if (acts.Count > 0)
     /// <summary>A Specialist's row of acts: what settles them, what its buttons send, and how a move is made.</summary>
     /// <param name="Shown">The difference that is drawn, which Activate, Confirm and Decline send.</param>
     /// <param name="Run">Makes a move and takes in what it did; null where another move is still under way.</param>
+    /// <param name="FocusColumn">Puts the focus in the column, for when no act is left to take it.</param>
     public sealed record Held(
         string Repository, string Name, SpecialistActState State, SpecialistDifference? Shown,
-        Func<ActKind, Func<Task<CommandOutcome>>, Task<CommandOutcome?>> Run);
+        Func<ActKind, Func<Task<CommandOutcome>>, Task<CommandOutcome?>> Run, Action FocusColumn);
 
+    private readonly Dictionary<ActKind, ElementReference> _buttons = [];
     private bool _busy;
     private bool _aborting;
     private bool _archiving;
     private bool _focus;
+    // The act whose question or dialog has closed. The focus goes back to it once no move disables the buttons.
+    private ActKind? _left;
     private string? _refusal;
     private ElementReference _keep;
     private ElementReference _dialog;
@@ -82,6 +88,21 @@ else if (acts.Count > 0)
         {
             _focus = false;
             await (_archiving ? _dialog : _keep).FocusAsync();
+        }
+        else if (_left is { } left && !_busy)
+        {
+            _left = null;
+            await Script.GiveBackAsync(async () =>
+            {
+                var open = Acts.For(Row.State).Where(act => act is { Withheld: false, Disabled: false }).Select(act => act.Kind).ToList();
+                if (open.Count == 0)
+                {
+                    Row.FocusColumn();
+                    return;
+                }
+
+                await _buttons[open.Contains(left) ? left : open[0]].FocusAsync();
+            });
         }
     }
 
@@ -143,12 +164,15 @@ else if (acts.Count > 0)
         }
     }
 
-    private Task AbortAsync(ISpecialistCommands commands)
+    private async Task AbortAsync(ISpecialistCommands commands)
     {
         _aborting = false;
         var (repository, name) = (Row.Repository, Row.Name);
-        return MoveAsync(ActKind.Abort, () => commands.AbortAsync(repository, name));
+        await MoveAsync(ActKind.Abort, () => commands.AbortAsync(repository, name));
+        _left = ActKind.Abort;
     }
+
+    private void CloseAbort() => (_aborting, _left) = (false, ActKind.Abort);
 
     private async Task ArchiveAsync(ISpecialistCommands commands)
     {
@@ -165,7 +189,7 @@ else if (acts.Count > 0)
         }
     }
 
-    private void CloseArchive() => (_archiving, _refusal) = (false, null);
+    private void CloseArchive() => (_archiving, _refusal, _left) = (false, null, ActKind.Archive);
 
     private void OnKey(KeyboardEventArgs key)
     {
