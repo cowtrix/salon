@@ -23,12 +23,15 @@ internal sealed class BrowserProcess : IAsyncDisposable
     private const int SystemProcessInformation = 5;
     private const int InfoLengthMismatch = unchecked((int)0xC0000004);
     private const uint Synchronize = 0x00100000;
+    private const uint QueryInformation = 0x0400;
+    private const uint SetInformation = 0x0020;
+    private const int TimeCritical = 15;
     private const uint KillOnJobClose = 0x2000;
     private const uint ExtendedStartupInfoPresent = 0x00080000;
     private const uint CreateNoWindow = 0x08000000;
     private const int UseStandardHandles = 0x100;
     private const nint JobList = 0x0002000D;
-    private static readonly TimeSpan EndWait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan EndWait = TimeSpan.FromSeconds(30);
 
     /// <summary>Starts the watcher, which is given the shell's id, and then becomes the browser under that id.</summary>
     private const string Launch = """
@@ -115,15 +118,11 @@ internal sealed class BrowserProcess : IAsyncDisposable
         if (_job != 0)
         {
             await EndJobAsync(_job);
-            await HeadlessBrowser.EndAsync(Process);
+            Process.Dispose();
         }
         else
         {
-            // Found while the browser lives: once it has ended, its descendants may no longer be known as its own.
-            var started = Tree(Process);
             await HeadlessBrowser.EndAsync(Process);
-            await UntilAsync(() => started.TrueForAll(HasGone));
-            started.ForEach(process => process.Dispose());
         }
 
         _watched?.Dispose();
@@ -146,7 +145,9 @@ internal sealed class BrowserProcess : IAsyncDisposable
             TerminateJobObject(job, 1);
             // Again at once, for one started since the members were read.
             Hold();
-            return members.Values.All(member => WaitForSingleObject(member, 0) == 0) && Active(job) == 0;
+            var ending = members.Values.Where(member => WaitForSingleObject(member, 0) != 0).ToList();
+            ending.ForEach(Hurry);
+            return ending.Count == 0 && Active(job) == 0;
         });
         foreach (var member in members.Values)
         {
@@ -157,7 +158,9 @@ internal sealed class BrowserProcess : IAsyncDisposable
         {
             foreach (var id in Members(job).Where(id => !members.ContainsKey(id)))
             {
-                if (OpenProcess(Synchronize, false, id) is var member && member != 0)
+                // Its threads are reached only through a handle that may query it.
+                var member = OpenProcess(Synchronize | QueryInformation, false, id);
+                if (member != 0 || (member = OpenProcess(Synchronize, false, id)) != 0)
                 {
                     members.Add(id, member);
                 }
@@ -197,6 +200,46 @@ internal sealed class BrowserProcess : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Returns once every one of processes that have been told to end has gone, or after <see cref="EndWait"/>.
+    /// Disposes none of them.
+    /// </summary>
+    internal static Task GoneAsync(IReadOnlyList<Process> processes) => UntilAsync(() =>
+    {
+        var ending = processes.Where(process => !HasGone(process)).ToList();
+        if (OperatingSystem.IsWindows())
+        {
+            // One with no exit code could not be stopped, and is not to be raised.
+            ending.Where(process => process.HasExited).ToList().ForEach(process => Hurry(process.SafeHandle.DangerousGetHandle()));
+        }
+
+        return ending.Count == 0;
+    });
+
+    /// <summary>
+    /// Raises the threads of an ending process. A browser runs some at a background priority, and where the processors
+    /// are busy the last of them, which closes the process's files, can wait tens of seconds for its turn.
+    /// </summary>
+    private static void Hurry(nint process)
+    {
+        nint thread = 0;
+        while (NtGetNextThread(process, thread, SetInformation, 0, 0, out var next) == 0)
+        {
+            if (thread != 0)
+            {
+                CloseHandle(thread);
+            }
+
+            thread = next;
+            SetThreadPriority(thread, TimeCritical);
+        }
+
+        if (thread != 0)
+        {
+            CloseHandle(thread);
+        }
+    }
+
     /// <summary>Returns once <paramref name="ended"/> says so, or after <see cref="EndWait"/> whatever it says.</summary>
     private static async Task UntilAsync(Func<bool> ended)
     {
@@ -208,7 +251,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
     }
 
     /// <summary>The process's descendants and, where it has not ended, itself, each held so that its id stays its own.</summary>
-    private static List<Process> Tree(Process root)
+    internal static List<Process> Tree(Process root)
     {
         var parents = Parents();
         var tree = new List<Process>();
@@ -485,6 +528,12 @@ internal sealed class BrowserProcess : IAsyncDisposable
 
     [DllImport("kernel32.dll")]
     private static extern uint WaitForSingleObject(nint handle, uint milliseconds);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtGetNextThread(nint process, nint thread, uint access, uint attributes, uint flags, out nint next);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetThreadPriority(nint thread, int priority);
 
     [DllImport("ntdll.dll")]
     private static extern int NtQuerySystemInformation(int infoClass, nint info, int length, out int needed);
