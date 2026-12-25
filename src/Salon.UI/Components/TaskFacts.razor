@@ -72,6 +72,10 @@
                 }
             </dd>
         </div>
+        @if (task.Searches.Count > 0)
+        {
+            <div><dt>Searches</dt><dd>@Format.Tokens(task.Searches.Count)</dd></div>
+        }
     </dl>
 </details>
 

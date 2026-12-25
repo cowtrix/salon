@@ -377,6 +377,12 @@ public sealed record TaskView
     /// <summary>Every report of tokens, in the order of the log.</summary>
     public IReadOnlyList<Spent> Spending { get; init; } = [];
 
+    /// <summary>
+    /// When each web search was sent, in the order of the log, over all attempts. A refused search was not sent;
+    /// one that failed or was stopped was.
+    /// </summary>
+    public IReadOnlyList<DateTimeOffset> Searches { get; init; } = [];
+
     /// <summary>Set by the reader: the key of the repository the task is in, where there are several.</summary>
     public string Repository { get; init; } = "";
 
@@ -441,6 +447,7 @@ public sealed record TaskView
 
         var tokensByModel = new Dictionary<string, long>();
         var spending = new List<Spent>();
+        var searches = new List<DateTimeOffset>();
         var provider = "";
         string? escalatedStep = null, escalationReason = null, givenUpBy = null, givenUpReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
         BudgetStop? budgetStop = null;
@@ -462,6 +469,12 @@ public sealed record TaskView
         var (gateRecord, escalationRecord) = (0L, 0L);
         foreach (var e in events)
         {
+            // Apart from the transcript below, which takes a call only where its step has an attempt and is stripped for lists.
+            if (e is ToolCallStarted { Tool: Rights.SearchTool })
+            {
+                searches.Add(e.At);
+            }
+
             switch (e)
             {
                 case TaskStarted x:
@@ -778,6 +791,7 @@ public sealed record TaskView
             TokensByModel = tokensByModel,
             WeightedByModel = weights is null ? null : tokensByModel.ToDictionary(m => m.Key, m => global::Salon.Core.Spending.Weighted([m], weights)),
             Spending = spending,
+            Searches = searches,
         };
     }
 

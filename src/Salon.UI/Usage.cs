@@ -56,6 +56,9 @@ public sealed record UsageEntry(string Repository, string? TaskId, Spent Spent, 
     public double Weighted => Spent.Tokens * Weight;
 }
 
+/// <summary>One web search a task sent.</summary>
+public sealed record UsageSearch(string Repository, DateTimeOffset At);
+
 /// <summary><see cref="Input"/> leaves out tokens read from the cache.</summary>
 public sealed record UsageTotal(long Input, long Output, double Weighted)
 {
@@ -83,6 +86,14 @@ public static class Usage
 
         return entries;
     }
+
+    /// <summary>Every search that this machine's logs hold: every task, archived or not. A Desk sends none.</summary>
+    public static IReadOnlyList<UsageSearch> Searches(ITaskFeed feed) =>
+    [
+        .. feed.Repositories.SelectMany(repository => feed.Tasks.Concat(feed.Archived)
+            .Where(t => t.Repository == repository.Key)
+            .SelectMany(t => t.Searches.Select(at => new UsageSearch(repository.Key, at)))),
+    ];
 
     public static UsageTotal Total(IEnumerable<UsageEntry> entries) =>
         entries.Aggregate(new UsageTotal(0, 0, 0), (sum, e) =>

@@ -69,6 +69,10 @@ public class UsagePageTests : BunitContext
     private static TaskView Task(string repository, string id, params Spent[] spending) =>
         Samples.AtGate(id) with { Repository = repository, Spending = spending };
 
+    /// <summary>A task that sent searches and reported no tokens.</summary>
+    private static TaskView Searched(string repository, string id, params DateTimeOffset[] at) =>
+        Task(repository, id) with { Searches = at };
+
     private static SalonConfig Config(long? limit = null, Dictionary<string, double>? weights = null) => new()
     {
         Models = new Dictionary<string, string> { ["cheap"] = "model-a", ["strong"] = "model-b" },
@@ -299,6 +303,78 @@ public class UsagePageTests : BunitContext
         var cut = Open();
 
         Assert.Equal(["Total", "70", "0", "70"], Footer(cut, "usage-models"));
+    }
+
+    [Fact]
+    public void Web_searches_are_counted_by_repository_over_the_days_of_the_range()
+    {
+        _feed.Tasks =
+        [
+            Searched(FakeFeed.Demo, "a", Now, Now.AddDays(-6), Now.AddDays(-7)),
+            Searched(Other, "b", Now.AddDays(-1), Now.AddDays(-90), Now.AddDays(-90), Now.AddDays(-90)),
+        ];
+        var cut = Open();
+
+        Assert.Equal([[FakeFeed.Demo, "1"]], Rows(cut, "usage-searches"));
+        Assert.Equal(["Total", "1"], Footer(cut, "usage-searches"));
+
+        Range(cut, "7 days");
+        Assert.Equal([[FakeFeed.Demo, "2"], [Other, "1"]], Rows(cut, "usage-searches"));
+        Assert.Equal(["Total", "3"], Footer(cut, "usage-searches"));
+
+        Range(cut, "All");
+        Assert.Equal([[Other, "4"], [FakeFeed.Demo, "3"]], Rows(cut, "usage-searches"));
+        Assert.Equal(["Total", "7"], Footer(cut, "usage-searches"));
+    }
+
+    [Fact]
+    public void The_searches_of_archived_tasks_count_with_the_others()
+    {
+        _feed.Tasks = [Searched(FakeFeed.Demo, "a", Now)];
+        _feed.Archived = [Searched(FakeFeed.Demo, "old", Now, Now)];
+
+        var cut = Open();
+
+        Assert.Equal(["Total", "3"], Footer(cut, "usage-searches"));
+    }
+
+    [Fact]
+    public void With_searches_and_no_tokens_the_older_ones_can_still_be_reached()
+    {
+        _feed.Tasks = [Searched(FakeFeed.Demo, "a", Now.AddDays(-3))];
+
+        var cut = Open();
+
+        Assert.Single(cut.FindAll(".empty"));
+        Assert.Empty(cut.FindAll("table"));
+
+        Range(cut, "7 days");
+
+        Assert.Equal([[FakeFeed.Demo, "1"]], Rows(cut, "usage-searches"));
+        Assert.Single(cut.FindAll("table"));
+    }
+
+    [Fact]
+    public void A_range_with_searches_and_no_spending_still_counts_the_searches()
+    {
+        _feed.Tasks = [Searched(FakeFeed.Demo, "a", Now) with { Spending = [Spend(Now.AddDays(-3), "fake", "model-a", 1, 0)] }];
+
+        var cut = Open();
+
+        Assert.Equal(["Total", "1"], Footer(cut, "usage-searches"));
+        Assert.Empty(cut.FindAll("section.usage-models"));
+    }
+
+    [Fact]
+    public void Without_a_usage_feed_or_tokens_today_is_the_day_of_the_last_search()
+    {
+        var bare = new BunitContext();
+        bare.JSInterop.Mode = JSRuntimeMode.Loose;
+        bare.Services.AddSingleton<ITaskFeed>(new ArchiveFeed { Tasks = [Searched("r", "a", Now, Now.AddDays(-1))] });
+
+        var cut = bare.Render<UsagePage>();
+
+        Assert.Equal(["Total", "1"], Footer(cut, "usage-searches"));
     }
 
     [Fact]

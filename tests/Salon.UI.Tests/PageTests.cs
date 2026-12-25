@@ -211,6 +211,25 @@ public class TaskPageTests : BunitContext
     }
 
     [Fact]
+    public void The_facts_of_a_task_that_searched_say_how_many_searches_it_sent()
+    {
+        var search = new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = Rights.SearchTool, Select = ["a query"] };
+
+        var page = Open(Samples.RunningThen(search, search));
+
+        var facts = page.FindAll("details.task-facts dl.wide > div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent.Trim());
+        Assert.Equal("2", facts["Searches"]);
+    }
+
+    [Fact]
+    public void The_facts_of_a_task_that_sent_no_search_have_no_line_for_searches()
+    {
+        var page = Open(Samples.AtGate());
+
+        Assert.DoesNotContain(page.FindAll("details.task-facts dt"), term => term.TextContent == "Searches");
+    }
+
+    [Fact]
     public void The_graph_has_a_node_per_step_with_kind_model_status_and_attempts_and_each_loop_with_its_count()
     {
         var page = Open(Samples.AtGate());

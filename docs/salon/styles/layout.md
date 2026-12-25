@@ -308,7 +308,8 @@ A report of a step's attempt is drawn in this order:
 ## Usage
 
 - The current limit period comes first, then the range selector, then the figures it
-  filters (by model, by repository, by day), then "Passed on rerun", marked "All time".
+  filters (by model, by repository, by day, web searches), then "Passed on rerun", marked
+  "All time".
 - A test that passed on rerun is drawn the same on Usage and Friction: the method in words,
   then the class with its namespace, with the exact name shown after the class. The count is
   headed "Reruns".
