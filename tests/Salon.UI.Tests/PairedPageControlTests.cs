@@ -36,13 +36,37 @@ public class PairedPageControlTests : BunitContext
     public void A_Specialist_waiting_for_its_confirmation_can_be_paused_and_not_confirmed()
     {
         var grant = new Specialist("docs/salon/specialists/exports.json", new SpecialistDefinition { Name = "exports", Cap = 1 }, []);
-        var standing = new SpecialistStanding("exports", false, grant, new SpecialistDifference(null, grant), false, []);
-        var control = SpecialistControlState.Of(standing, new SpecialistWork(false, []));
+        string Offered(bool active, bool paused = false)
+        {
+            var standing = new SpecialistStanding("exports", active, grant, new SpecialistDifference(active ? grant : null, grant), false, []) { Paused = paused };
+            return Shown(Acts.For(new SpecialistActState
+            {
+                Control = SpecialistControlState.Of(standing, new SpecialistWork(false, [])),
+                Message = "Message",
+                TurnFailed = true,
+                Pause = PauseHolds.Of(PauseSubject.Specialist("Exports"), _ => false),
+                Paired = true,
+            }));
+        }
 
-        var acts = Acts.For(new SpecialistActState { Control = control, Message = "Message", Paired = true });
+        Assert.Equal("Retry|Message|Pause|Abort", Offered(active: true));
+        Assert.Equal("Resume|Message|Abort", Offered(active: true, paused: true));
+        Assert.Equal("Message", Offered(active: false));
+    }
 
-        Assert.DoesNotContain(acts, a => a.Kind is ActKind.Activate or ActKind.Confirm or ActKind.Decline or ActKind.Rescan or ActKind.Archive);
-        Assert.Contains(acts, a => a.Kind == ActKind.Message);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_the_machines_own_page_is_offered_a_new_task_and_the_repositorys_removal(bool paired)
+    {
+        Services.AddSingleton<ITaskFeed>(new FakeFeed()).AddSingleton<ITaskCommands>(new FakeCommands());
+        Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, paired));
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var detail = Render<RepositoryDetail>(p => p.Add(x => x.Repository, FakeFeed.Demo));
+
+        Assert.Equal(!paired, detail.FindAll("button.new-task").Count > 0);
+        Assert.Equal(!paired, detail.FindAll("button.danger").Count > 0);
     }
 
     [Fact]
