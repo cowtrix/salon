@@ -810,6 +810,8 @@ public sealed record ConversationState
                 this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Sent = x, Claim = null }) },
             DraftDismissed x when Drafts.FindIndex(d => d.Made.Id == x.Id && !d.Ended) is >= 0 and var at =>
                 this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Dismissed = true }) },
+            DraftWithdrawn x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Sendable) is >= 0 and var at =>
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Withdrawn = true }), OpenActs = OpenActs - ActsTakenBack(Drafts[at]) },
             // The option's draft goes live with the answer, with the subject and checkout it took when the fork was put.
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with
@@ -933,6 +935,13 @@ public sealed record ConversationState
         .Select(d => d.Current && d.Made.Target == made.Target && d.Made.Act == made.Act ? d with { Replaced = true } : d)
         .Append(new Draft(made))
         .ToImmutableList();
+
+    /// <summary>
+    /// How many of the open turn's ways to act end with the withdrawal of this draft: it, and those it replaced in the same turn.
+    /// </summary>
+    private int ActsTakenBack(Draft withdrawn) => OpenTurn is { } turn
+        ? Drafts.Count(d => !d.Ended && d.Made.Target == withdrawn.Made.Target && d.Made.Act == withdrawn.Made.Act && TurnOf(d.Made.Seq) == turn)
+        : 0;
 
     /// <summary>The checkout of the proposal or fork of that id; null where it has none, or there is no such one.</summary>
     private string? CheckoutOf(string? id) => id is null

@@ -328,6 +328,9 @@ public sealed record PlanView
     /// <summary>Each escalation of the plan that stands, with whoever has it now.</summary>
     public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
 
+    /// <summary>Whether <see cref="Escalations"/> was read in full: false before a reading, where one failed or where a task's log could not be read.</summary>
+    public bool EscalationsRead { get; init; }
+
     /// <summary>
     /// The escalations that stand, as the engine gives them, each with who has it and what was said in passing it,
     /// from the plan's state.

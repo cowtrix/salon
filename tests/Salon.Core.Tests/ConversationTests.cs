@@ -206,6 +206,16 @@ public class ConversationFoldTests
     }
 
     [Fact]
+    public void A_turn_that_withdrew_every_draft_it_made_leaves_a_gap()
+    {
+        DraftMade Made(string id) => new() { Id = id, Act = DraftActs.Message, Target = "SAL-PL-1", Subject = "", Text = "Words.", Checkout = "" };
+
+        var state = Fold(Caused(1, ActCauses.Escalation), Made("a"), Made("b"), new DraftWithdrawn { Id = "b" }, End(1));
+
+        Assert.NotNull(state.ActGap);
+    }
+
+    [Fact]
     public void A_way_to_act_after_the_turn_ended_does_not_count_for_it()
     {
         Assert.NotNull(Fold(Caused(1, ActCauses.Gate), End(1), Acts[0]).ActGap);

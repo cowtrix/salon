@@ -711,11 +711,13 @@ public sealed class DeskRoom
                 Desk.PassUp when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Desk.AddPlanBudget when select is [{ } plan, { } tokens] => AddPlanBudget(plan, tokens),
                 Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
-                Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text),
+                Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text, ""),
+                Desk.DraftAct when select is [{ } act, { } target, { } text, { } about] => DraftAct(act.Trim(), target.Trim(), text, about),
+                Desk.WithdrawDraft when select is [{ } draft] => WithdrawDraft(draft),
                 Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Desk.WithdrawDraft or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -1230,7 +1232,7 @@ public sealed class DeskRoom
                     continue;
                 }
 
-                var (draft, unfit) = CheckDraft(offered.Act.Trim(), offered.Target.Trim(), offered.Text);
+                var (draft, unfit) = CheckDraft(offered.Act.Trim(), offered.Target.Trim(), offered.Text, offered.About);
                 if (draft is null)
                 {
                     return Refused($"The draft of option {option.Id} is refused. {unfit}");
@@ -1260,15 +1262,17 @@ public sealed class DeskRoom
             }
 
             host.Record(room.Settings, new ForkPut { Id = id, Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake });
-            return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+            var untied = string.Concat(checkedOptions.Select(o => o.Draft is { } draft ? Untied(draft) : "").Distinct());
+            return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{untied}{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
         /// <summary>
         /// Every refusal of a draft, for <see cref="DraftAct"/> and for an option of a fork alike: the draft with the target as the fold
         /// holds it, the text cleaned and the subject taken now; or why it is refused.
         /// </summary>
-        private (OptionDraft? Draft, string? Refusal) CheckDraft(string act, string target, string text)
+        private (OptionDraft? Draft, string? Refusal) CheckDraft(string act, string target, string text, string about)
         {
+            about = about.Trim();
             if (!DraftActs.Acts.Contains(act))
             {
                 return (null, act is "decline" or "revert"
@@ -1314,6 +1318,22 @@ public sealed class DeskRoom
                     return (null, why!);
                 }
 
+                if (about.Length > 0)
+                {
+                    if (act != DraftActs.Message || address is not { Kind: Addresses.Plan } owned)
+                    {
+                        return (null, "`about` ties only a message to a plan's owner to the problem it was written for. Leave it out here.");
+                    }
+
+                    var (key, unfit) = ProblemNamed(owned, about);
+                    if (key is null)
+                    {
+                        return (null, unfit!);
+                    }
+
+                    subject = DraftActs.RecipientSubject(owned.ToString(), key);
+                }
+
                 if (act is DraftActs.SendBack or DraftActs.Retry)
                 {
                     // A task is named by its address or its id; the fold replaces only for an equal target.
@@ -1329,9 +1349,66 @@ public sealed class DeskRoom
             }
         }
 
-        private ToolCallResult DraftAct(string act, string target, string text)
+        /// <summary>The key of the occurrence that stands of what <paramref name="about"/> names, or why a message cannot be tied to it.</summary>
+        private (string? Key, string? Why) ProblemNamed(Address plan, string about)
         {
-            var (draft, refusal) = CheckDraft(act, target, text);
+            var parts = about.Split('/', 2);
+            if (parts.Length != 2 || Addresses.Parse(parts[0]) is not { Kind: Addresses.Plan } named)
+            {
+                return (null, "Give `about` as salon gave it: a plan's address, a stroke, and what waits.");
+            }
+
+            if (named != plan)
+            {
+                return (null, $"'{Desk.Brief(about)}' is a matter of {named}, and the message is for the owner of {plan}.");
+            }
+
+            var state = new PlanLog(room._archive.Root, plan).State();
+            var told = ConversationHost.Read(room.Settings.Directory).Told;
+            var spent = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root).TryPlan(plan, state);
+            var standing = PlanEscalations.Named(room._archive, state, spent, parts[1]);
+            if (standing.Count == 0)
+            {
+                return (null, $"Nothing that '{Desk.Brief(about)}' names stands now.");
+            }
+
+            var key = standing.LastOrDefault(e => told.ContainsKey(Escalations.DeskKey(plan, e.Key)))?.Key;
+            return key is null ? (null, $"Salon has not told you of '{Desk.Brief(about)}'.") : (key, null);
+        }
+
+        /// <summary>What to add to the answer for a message tied to nothing while matters of its plan wait with the Desk.</summary>
+        private string Untied(OptionDraft draft)
+        {
+            if (draft.Act != DraftActs.Message || DraftActs.TiedProblem(draft.Subject) is not null || Addresses.Parse(draft.Target) is not { Kind: Addresses.Plan } plan)
+            {
+                return "";
+            }
+
+            try
+            {
+                var state = new PlanLog(room._archive.Root, plan).State();
+                var conversation = ConversationHost.Read(room.Settings.Directory);
+                var spent = room._spending.Listed(room._dataFolder, room.Repository, room._archive.Root).TryPlan(plan, state);
+                var waiting = PlanEscalations.Current(room._archive, state, spent)
+                    .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
+                    .Where(e => conversation.Told.ContainsKey(Escalations.DeskKey(plan, e.Key)) && !conversation.Passed.ContainsKey(Escalations.DeskKey(plan, e.Key)))
+                    .Select(e => $"`{Escalations.DeskAbout(plan, e.About)}`")
+                    .Distinct()
+                    .ToList();
+                return waiting.Count == 0
+                    ? ""
+                    : $" The message for {plan} is tied to no problem, though {string.Join(", ", waiting)} waits with you. If you wrote it for one of these, draft it again with that as `about`: it then goes out of date when the problem is settled.";
+            }
+            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // The draft stands whether or not the plan can be read.
+                return "";
+            }
+        }
+
+        private ToolCallResult DraftAct(string act, string target, string text, string about)
+        {
+            var (draft, refusal) = CheckDraft(act, target, text, about);
             if (draft is null)
             {
                 return Refused(refusal!);
@@ -1351,7 +1428,7 @@ public sealed class DeskRoom
             }
 
             (act, target) = (draft.Act, draft.Target);
-            return new ToolCallResult($"Recorded as draft {id}. The user reads it, may edit it, and sends it; nothing is sent until they do. A new draft for {target} and {act} replaces it.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+            return new ToolCallResult($"Recorded as draft {id}. The user reads it, may edit it, and sends it; nothing is sent until they do. A new draft for {target} and {act} replaces it.{Untied(draft)}{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
         /// <summary>The task's log and what it folds to, or why neither can be had.</summary>
@@ -1442,6 +1519,22 @@ public sealed class DeskRoom
         {
             var main = SourceRepositories.Open(room._sourceControl, room._archive.Root).MainRootFolder;
             return DeskRoom.MintProposalAddress(room._catalogues, main, room._config, ConversationHost.Read(room.Settings.Directory));
+        }
+
+        private ToolCallResult WithdrawDraft(string id)
+        {
+            id = id.Trim();
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var sends = new DraftSends(host, room.Settings, GateSources.CheckoutOf(room._archive.Root), Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
+                var (done, why) = sends.Withdraw(id, made => DraftSends.TargetHolds(room._dataFolder, room.Repository, repository.MainRootFolder, room._archive, room._sourceControl, made));
+                return done ? new ToolCallResult("Withdrawn. The user can no longer send it. Tell them so.", 0) : Refused(why);
+            }
+            catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The conversation could not be written to: {e.Message}");
+            }
         }
 
         private ToolCallResult WithdrawProposal(string id)

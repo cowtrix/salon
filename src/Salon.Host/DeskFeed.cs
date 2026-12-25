@@ -516,6 +516,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         d.Made.Id, repository, d.Made.Checkout, d.Made.Act, d.Made.Target, d.Made.Text, d.Made.At,
         d.Sent is not null ? DraftState.Sent
             : d.Dismissed ? DraftState.Dismissed
+            : d.Withdrawn ? DraftState.Withdrawn
             : d.Replaced ? DraftState.Replaced
             : !SubjectWaits(repository, d.Made) ? DraftState.Moved
             : d.Claim is not null ? DraftState.Sending
@@ -525,7 +526,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         Belongs = rowOf(d.Made.Seq) is null ? $"Draft for {d.Made.Target}" : null,
     })];
 
-    /// <summary>Whether what the draft was written for is still what waits: the same gate opening, escalation, landing or recipient.</summary>
+    /// <summary>Whether what the draft was written for is still what waits: the same gate opening, escalation, landing, problem or recipient.</summary>
     private bool SubjectWaits(string repository, DraftMade made)
     {
         TaskView? Target() => _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && (t.TaskId == made.Target || t.Reference == made.Target));
@@ -539,7 +540,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 return _tasks.Plans.FirstOrDefault(p => p.Repository == repository && p.Plan.Address.ToString() == made.Target)?.Plan.Landing is { Waits: true, Approved: false } landing
                     && DraftActs.LandingSubject(landing.Gate, landing.Commit) == made.Subject;
             default:
-                return true;
+                // A plan whose escalations the page has not read in full says nothing of the problem.
+                return DraftActs.TiedProblem(made.Subject) is not { } problem
+                    || _tasks.Plans.FirstOrDefault(p => p.Repository == repository && p.Plan.Address.ToString() == made.Target)?.Plan is not { EscalationsRead: true } plan
+                    || plan.Escalations.Any(e => e.Key == problem && e.Open);
         }
     }
 

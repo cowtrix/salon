@@ -254,9 +254,15 @@ public sealed record DraftDismissed : TaskEvent
     public required string Id { get; init; }
 }
 
+/// <summary>The Desk took its draft back before the person used it.</summary>
+public sealed record DraftWithdrawn : TaskEvent
+{
+    public required string Id { get; init; }
+}
+
 /// <summary>
 /// A draft as a conversation's log holds it. <paramref name="Replaced"/> is true once a later draft for the same target and act came.
-/// The sent, dismissed and claimed states come from events that older logs do not hold, so those fold as open drafts.
+/// The sent, dismissed, withdrawn and claimed states come from events that older logs do not hold, so those fold as open drafts.
 /// </summary>
 public sealed record Draft(DraftMade Made, bool Replaced = false)
 {
@@ -267,11 +273,13 @@ public sealed record Draft(DraftMade Made, bool Replaced = false)
 
     public bool Dismissed { get; init; }
 
+    public bool Withdrawn { get; init; }
+
     /// <summary>The send under way, if one is.</summary>
     public DraftClaimed? Claim { get; init; }
 
-    /// <summary>Whether the draft has been sent or dismissed.</summary>
-    public bool Ended => Sent is not null || Dismissed;
+    /// <summary>Whether the draft has been sent, dismissed or withdrawn.</summary>
+    public bool Ended => Sent is not null || Dismissed || Withdrawn;
 
     /// <summary>Whether it may be sent now: it is the Desk's latest for its target and act, nothing has ended it, and no send is under way.</summary>
     public bool Sendable => Current && !Ended && Claim is null;
@@ -300,7 +308,18 @@ public static class DraftActs
 
     public static string LandingSubject(string gate, string commit) => $"landing at gate {gate}, commit {commit}";
 
-    public static string RecipientSubject(string recipient) => $"message to {recipient}";
+    private const string MessageTo = "message to ";
+    private const string Tie = " about ";
+
+    /// <summary>The recipient and, for a message written for a problem, the key of that occurrence of it.</summary>
+    public static string RecipientSubject(string recipient, string? problem = null) =>
+        problem is null ? MessageTo + recipient : MessageTo + recipient + Tie + problem;
+
+    /// <summary>The key of the problem a message is tied to; null for any other subject.</summary>
+    public static string? TiedProblem(string subject) =>
+        subject.StartsWith(MessageTo, StringComparison.Ordinal) && subject.IndexOf(Tie, StringComparison.Ordinal) is >= 0 and var at
+            ? subject[(at + Tie.Length)..]
+            : null;
 
     /// <summary>A text as a draft keeps it: with line ends as "\n" and no space at either end.</summary>
     public static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
@@ -375,6 +394,7 @@ public static class Desk
     public const string PassUp = Escalations.Tool;
     public const string ReadPlanChanges = "plan_changes";
     public const string DraftAct = DraftActs.Tool;
+    public const string WithdrawDraft = "withdraw_draft";
     public const string NoActionNeeded = "no_action_needed";
 
     /// <summary>What salon says to the Desk when a turn it gave on its own word ended with no way for the person to act.</summary>
@@ -503,7 +523,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, WithdrawDraft, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -607,6 +627,7 @@ public static class Desk
             ["taskChanges"] = TaskChanges,
             ["proposeTask"] = ProposeTask,
             ["withdrawProposal"] = WithdrawProposal,
+            ["withdrawDraft"] = WithdrawDraft,
             ["choose"] = Questions.Choose,
             ["handOver"] = HandOver,
             ["note"] = Note,

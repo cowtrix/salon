@@ -240,7 +240,7 @@ public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IR
 /// Where a Desk's draft stands. <see cref="Open"/> may be sent; <see cref="Sending"/> is claimed by a send under way; the rest have
 /// ended: <see cref="Moved"/> is a draft whose subject no longer waits, however it moved.
 /// </summary>
-public enum DraftState { Open, Sending, Sent, Dismissed, Replaced, Moved }
+public enum DraftState { Open, Sending, Sent, Dismissed, Replaced, Moved, Withdrawn }
 
 /// <summary>
 /// A text the Desk wrote for one act on one target, for the person to edit and send. <see cref="Text"/> is the Desk's; the person's

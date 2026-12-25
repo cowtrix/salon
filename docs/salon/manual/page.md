@@ -709,18 +709,21 @@ and whether your text differs from the Desk's. A dismissal records the draft's i
 Desk as your message naming the draft. A draft sent folds to one line. A refusal is shown on the item,
 and your text stays as you edited it.
 
-An item ends, with no buttons, when a later draft replaces it, or when what it was for has moved on, by
-any act, including one from the toolbar. It keeps your text, so you can copy it. A new draft that replaces
-one shows the Desk's new text, not your earlier edits.
+An item ends, with no buttons, when a later draft replaces it, when the Desk withdraws it, or when what
+it was for has moved on, by any act, including one from the toolbar. A message the Desk wrote for a
+problem passed up to it moves on once that problem is settled, or replaced by a later one; other
+messages do not. An ended item keeps your text, so you can copy it. A new draft that replaces one shows
+the Desk's new text, not your earlier edits.
 
-The `desk-drafts` scene holds an open draft of each act, a replaced one, an ended one and a fork whose
-first option carries a draft.
+The `desk-drafts` scene holds an open draft of each act, a replaced one, two ended ones (one of them an
+out-of-date message), a withdrawn one and a fork whose first option carries a draft.
 
 An option of a fork that carries a draft says "Opens a draft". Taking it opens the draft with the cursor
 in its box.
 
 Edits not yet sent are kept in the browser for each repository, checkout and draft. A new selection, a
-reply from the Desk and a reload keep them. They are removed once the draft is sent or dismissed. Another
+reply from the Desk and a reload keep them. They are removed once the draft is sent, dismissed or
+withdrawn. Another
 checkout shows neither your drafts nor your edits. At 640 pixels and below the item takes the panel's
 width and its buttons wrap.
 
