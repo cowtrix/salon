@@ -7,7 +7,7 @@ The person's report (2026-12-26): "the inspector-only view of a plan steps is le
 show the dependency graph." And: "opening a conversation with an agent also selects that agent, bringing
 up the inspector (good on desktop, annoying on mobile)."
 
-Territory: src/Salon.UI/**, src/Salon.Mock/**, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/styles/layout.md, docs/salon/manual/page.md
+Territory: src/Salon.UI/**, tests/Salon.UI.Tests/**, tests/Salon.Engine.Tests/Scripts/**, docs/salon/styles/layout.md, docs/salon/manual/page.md
 
 Display title: Plan graphs and chats on a phone
 
@@ -20,21 +20,25 @@ Read from the code at `ef01e167`. Nothing was run.
 - `src/Salon.UI/World/WorldFrame.razor` gives `.world` the class `detail` whenever
   `WorldSession.Selected` is set. In `src/Salon.UI/wwwroot/salon.css`, at 640 pixels and below,
   `.world.detail .column` covers the page and `.world.detail .world-skin` is hidden.
-- The same component writes the selection to `?at=`. On a narrow window a selection the person makes
+- `WorldFrame.razor` writes the selection to `?at=`. On a narrow window each selection the person makes
   adds a history entry marked `salon-detail`. The column's Back goes back in history where the entry
   has that mark, and otherwise calls `WorldSession.Clear`.
-- The component's `NavigationLock` stands only on a narrow window with something selected. It lets the
-  browser's Back close a chat or a dialog first (`closeOver` in `src/Salon.UI/wwwroot/detail.js`).
+- The `NavigationLock` of `WorldFrame.razor` stands only on a narrow window with something selected.
+  The lock lets the browser's Back close a chat or a dialog first (`closeOver` in
+  `src/Salon.UI/wwwroot/detail.js`).
 - `detail.js` keeps the focus and the scroll of the column for each selection, and takes the column to
   be shown wherever `data-at` is not empty.
-- The plane draws the inside of the selection (`WorldSession.Scope`). `Pressed` in
-  `src/Salon.UI/Plane/Plane.razor` calls `SelectToTalk` for a Desk, a Specialist and a board, and
-  `Select` for any other mark. The owner's mark in a plan's scene calls `SelectToTalk`.
+- The plane draws the inside of the selection (`WorldSession.Scope`). A plan's inside is its steps and
+  the waits between them. `src/Salon.UI/World/WorldColumn.razor` shows a plan's steps as marks without
+  the waits.
+- `WorldSession.Select` is what the plane, the list's rows, the links of the column and the bar, and an
+  address all call.
+- `Pressed` in `src/Salon.UI/Plane/Plane.razor` calls `SelectToTalk` for a Desk, a Specialist and a
+  board, and `Select` for any other mark. The owner's mark in a plan's scene calls `SelectToTalk`.
 - `WorldSession.SelectToTalk` and `TalkTo` in `src/Salon.UI/Layout/CommandBar.razor` select, then ask
   the bar to open.
 - `WorldSession.Listener` follows the selection. `HoldOnDesk` points the bar at a Desk with the
   selection as it is, and any change of selection or repository ends the hold.
-- `src/Salon.UI/World/WorldColumn.razor` shows a plan's steps as marks without the waits between them.
 - `docs/salon/styles/layout.md`, "Width", and `docs/salon/manual/page.md` say that on a narrow window
   a selection has the whole page.
 - `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs` and `tests/Salon.UI.Tests/WorldFrameTests.cs`
@@ -44,3 +48,80 @@ Read from the code at `ef01e167`. Nothing was run.
 
 - 2026-12-26, the report, as quoted above.
 - 2026-12-26, the task: "The desktop behaviour is good and stays as it is."
+
+**Choice 60 of SAL-TK-904: A press on a mark on a phone.** 2026-12-26, cowtrix took "Select; a strip
+opens the column": "Every mark is only selected, and a plan, step or task shows its graph. A strip under
+the plane has Back, the name, state and what waits, and a Details button. Details opens the column; its
+Back closes it and keeps the selection."
+
+**Choice 61 of SAL-TK-904: A mark that waits on the person.** 2026-12-26, cowtrix took "Only where there
+is no graph": "A waiting gate opens the column at once. A waiting plan, step or task with something
+inside shows its graph, and the strip says that it waits."
+
+**Choice 62 of SAL-TK-904: Opening a chat on a phone.** 2026-12-26, cowtrix took "Chat only, selection
+stays": "Closing the chat shows exactly the screen you left, a plan's graph included. The chat gets a
+Details button that selects the agent and opens its column, for its Pause, Notes and the rest."
+
+**Choice 63 of SAL-TK-904: Back after several presses in a graph.** 2026-12-26, cowtrix took "Leave the
+graph in one press": "Back returns to the screen you entered the graph from. Pressing marks within one
+graph adds nothing to the history."
+
+## The author's choices
+
+- Only the plane's own presses select without opening the column. A link with `?at=`, a row of the list,
+  and every button or link of the column and the bar that takes the person to a thing open the column at
+  once. Every such way calls `WorldSession.Select`, which stays as it is for them. The text of choice 60
+  said that a link, a pressed notice and a row of the list open the column at once.
+- A pressed notice of a gate (`SAL-PL-79m`) therefore still reaches its node with the column shown,
+  where the notice uses `Select` or an `?at=` address.
+- A link, the scene's own outline and a mark of another scene are pressed like any mark. So is an agent
+  that may not be talked to.
+- The strip is drawn under whichever skin is shown. The list's rows open the column at once, so the list
+  shows the strip only where a closed column is carried to the list, as by the View switch or by Back.
+- The plane already marks what is selected and names the selected thing before others. The strip adds the
+  name, the state and what waits.
+- Whether the column is closed is kept in the address beside `at`, on a narrow window only, so that a
+  reload, the View switch and the browser's Back and Forward give the same screen. A phone reloads a
+  page that has slept.
+- Back closes what lies over the page first, the chat included, then the column, then returns to the
+  previous screen.
+- A link followed inside the column adds a history entry, as today. Back goes through those entries and
+  then closes the column.
+- A first selection at the top adds a history entry, as today, so that the browser's Back clears the
+  selection and does not leave salon.
+- A page opened straight on a selection has no history: the column's Back closes the column and keeps the
+  selection, and the strip's Back then clears the selection. Today one Back clears the selection.
+- A chat opened on a phone points the bar as the Desk's hold does today: closing the panel does not end
+  the pointing. The closed bar goes on naming the agent, so reopening returns to the same chat, until
+  "Back to", another selection or another repository. The plane and the column are as they were left.
+- The graph lands first and waits on no other plan. `SAL-PL-79g`, finished and not yet on `main`, also
+  changes `WorldSession.cs`, `layout.md` and `page.md`, in other parts than the graph steps do.
+  Waiting would hold the graph behind the person's two phone trials of SAL-PL-79.
+- The chat step waits on `SAL-PL-79n`, where `SAL-PL-79g` lands: `SAL-PL-79g` changed `CommandBar.razor`,
+  `bar.js` and the text the bar holds for a Desk, which the chat step builds beside.
+- No step waits on SAL-PL-86, which changes other parts of the same folders and documents.
+- The task "Pinch zooms the plane" is no part of the plan. Until pinch zoom lands, a phone leaves a
+  scene by the strip's Back.
+
+## Open
+
+- Whether a history entry made through `NavigationManager` as a chat opens leaves no press of Back that
+  does nothing once the chat is closed by its Close control. `SAL-PL-87d` waits for the finding and
+  finds the answer out.
+
+## Steps
+
+- [ ] [[a]] **Column state apart from selection.** `WorldSession` (`src/Salon.UI/WorldSession.cs`) gains, and this step defines, `ColumnOpen`, `SelectInPlace(id)` and `CloseColumn()`. `Select` opens the column, also for the thing already selected. `SelectInPlace` selects and leaves the column closed, except where the selected node has `WaitsOnHuman` and `HoldsScene` is false for the node, where `SelectInPlace` opens the column. `CloseColumn` keeps the selection. No page calls `SelectInPlace` until `SAL-PL-87b`. In `src/Salon.UI/World/WorldFrame.razor` the class `detail` of `.world` means that something is selected and the column is open. On a narrow window the address carries `column=closed` beside `at` while the column is closed over a selection, the View switch's links included, and an address with `column=closed` opens with the column closed. A wide window writes no `column` in the address. `Leave` and `ClearTo` keep `ColumnOpen` as it was. Two history entries of one selection can differ only in `column`, so `OnParametersSet` must compare `column` as well as `At`. A change the person makes on a narrow window adds a history entry in three cases only: the column is shown and the selection changed or the column was closed before; the column is not shown and `Scope` changed; the column is not shown and the selection went from nothing to something or back. Every other change replaces the entry, so that presses within one graph add nothing. The column's Back, where the entry has nothing of the page beneath, calls `CloseColumn` in place of clearing the selection. `src/Salon.UI/wwwroot/detail.js` takes the column to be shown from the class `detail`, not from `data-at`, so a closed column leaves the focus on the skin. In `docs/salon/manual/page.md`, under the line on 640 pixels, the step changes the sentence on a link opened straight on a selection. In `tests/Salon.UI.Tests/WorldFrameTests.cs`, two claims change: `Back_from_a_selection_that_was_linked_straight_to_shows_the_skin_without_leaving_the_page` now keeps the selection, and `On_a_narrow_window_each_selection_adds_an_entry_and_a_change_in_the_world_does_not` holds only for selections made with `Select`. In `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs`, the claim that the skin is covered while something is selected becomes a claim about an open column. A test is to catch a person who needs one Back for each mark pressed in a graph, a reload that brings the column back over a graph, and a desktop address or history that changed.
+  - Files: `src/Salon.UI/WorldSession.cs`, `src/Salon.UI/World/WorldFrame.razor`, `src/Salon.UI/wwwroot/detail.js`, `tests/Salon.UI.Tests/WorldFrameTests.cs`, `tests/Salon.UI.Tests/WorldSessionTests.cs`, `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs`, `docs/salon/manual/page.md`
+- [ ] [[b]] {after a; large} **Plane presses and the phone strip.** Every way the plane selects uses `WorldSession.SelectInPlace` of `SAL-PL-87a`: in `src/Salon.UI/Plane/Plane.razor` a press on a mark, on the scene's outline, on a link, on shared links and on a mark of another scene, Enter and Space on the plane, and the step out on zooming. `SelectToTalk` on a Desk, a Specialist, a board or an owner that may be talked to stays as it is until `SAL-PL-87d`; where the agent may not be talked to, the press selects in place. `WorldFrame.razor` draws a strip under whichever skin while something is selected and the column is closed, shown by `salon.css` at 640 pixels and below only. The strip holds Back, the name of what is selected, the state, what waits ("waiting on you", "waiting inside" or what is waited for) and "Details". A link is named by its kind with its state. "Details" opens the column with the selection kept. The strip's Back goes back in history where the entry has an entry of the page beneath, and otherwise clears the selection. The step changes the two bullets of `docs/salon/styles/layout.md`, "Width", that say that the skin has the whole width until something is selected and that a selection makes the column the whole page: the new rule says what a press does, when the column opens at once, what the strip holds and what Back does, as choices 60, 61 and 63 under "Decided" give. The step also changes the bullet under "Width" on a sent question, which takes the column to be shown, and adds the strip, a phone's only, to the places that the opening of `layout.md` lists. The step rewrites the matching bullet of `docs/salon/manual/page.md`. The step looks at the scene `plans` with `look` at the widths 390 and 1280, and says what was seen. A test is to catch a plan pressed on a phone whose graph is covered, a waiting gate that opens no column, a waiting plan whose column covers the graph, a strip with no way back, and a strip shown on a wide window.
+  - Files: `src/Salon.UI/Plane/Plane.razor`, `src/Salon.UI/World/WorldFrame.razor`, `src/Salon.UI/WorldSession.cs`, `src/Salon.UI/wwwroot/salon.css`, `tests/Salon.UI.Tests/**`, `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
+- [ ] [[c]] {after b; gate} **Plan graphs on a phone.** A press on the plane of a phone shows the graph, the column opens when asked, and a wide window is as before.
+  - Read: `docs/salon/styles/layout.md`, "Width"
+  - Read: account of SAL-PL-87a
+  - Read: account of SAL-PL-87b
+- [ ] [[d]] {after c, SAL-PL-79n; large} **A phone's chat selects nothing.** At 640 pixels and below, opening a conversation points the bar at the agent and leaves the selection and the column as they were. `WorldSession` learns from `WorldFrame.Narrowed` that the window is narrow, and gains a pointing that this step defines: `Listener` reads the Desk's hold first, then the pointed agent, then `Own`. The pointing ends by "Back to" in the panel, by any change of selection or repository, and by a new hold. The ordinary line stays the one the person types into; the text kept for a held Desk is not used for a pointing. `SelectToTalk` and `TalkTo` in `src/Salon.UI/Layout/CommandBar.razor` point in place of selecting where the window is narrow and the agent may be talked to. `src/Salon.UI/World/WorldColumn.razor` shows the same while the bar is pointed as with no pointing. The bar's panel gains, at 640 pixels and below, a "Details" button that selects the listener with `Select`, which opens the column, and closes the panel. A wide window selects as now and shows no such button. With a chat open on a narrow window, the browser's Back closes the chat and keeps the screen beneath, also with nothing selected and on a page opened straight at its address; closing the chat by its Close control leaves no press of Back that does nothing. Today the lock of `WorldFrame.razor` stands only with something selected, and the panel is opened and closed by `bar.js` without telling the server, so `detail.js` is where to watch the panel. The step changes, in `docs/salon/styles/layout.md` under "The command bar", the bullet on pressing the mark of a plan's owner, a Desk or a Specialist, and adds the rule of the pointing and of "Details"; the step changes the matching lines of `docs/salon/manual/page.md`. The script test copies `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs`, whose claim on a step through history gains the chat with nothing selected. The step looks at the scene `long-conversation` as `AGENTS.md` says, and at the width 390. A test is to catch a column left over the plane after a chat is closed, a message that goes to another agent than the bar names, a Back that leaves salon while a chat is open, and a press on an agent in a wide window that no longer selects the agent.
+  - Files: `src/Salon.UI/WorldSession.cs`, `src/Salon.UI/Layout/CommandBar.razor`, `src/Salon.UI/World/WorldColumn.razor`, `src/Salon.UI/World/WorldFrame.razor`, `src/Salon.UI/wwwroot/detail.js`, `src/Salon.UI/wwwroot/salon.css`, `tests/Salon.UI.Tests/**`, `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
+- [ ] [[e]] {after d; gate} **Chats on a phone.** A conversation opened on a phone leaves the screen beneath as it was, and Back closes the conversation first.
+  - Read: `docs/salon/styles/layout.md`, "The command bar"
+  - Read: account of SAL-PL-87d
+- [ ] [[f]] {after e; human} **Try the graph and chats on your phone.** Run `salon install` and start the server again. On the phone, press a plan on the plane and see its graph, press several steps, open "Details", and press Back until you are out of the graph. Press a gate that waits and see its column open. From inside a graph, open the Desk's chat and close it, then open it again, press "Details" and press Back. With a chat open at the top, use the phone's Back. On the desktop, see that a press on a plan, an agent and a gate does what it did before. Note with the step anything that felt wrong.
