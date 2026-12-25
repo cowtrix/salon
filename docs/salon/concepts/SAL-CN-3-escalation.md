@@ -26,6 +26,9 @@ limit once more. An escalation
 from a task's finish that is retried with no note tries only the finish again. Where the
 task has been brought up to date since, the steps after the last author run instead, so
 that they see what was taken in.
+A step stopped before it ran, as one holding `search` is where no key is set, runs on a retry as it
+was about to: it is still told why it was sent back, and keeps its earlier note unless the retry
+brings a new one.
 
 A pause (SAL-CN-15) leaves what waits where it is. While the task is held, a gate's approval
 still merges, a retry, a send back, an answer or an added budget is recorded with the next step
