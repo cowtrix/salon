@@ -659,8 +659,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refuse(tool, select, plan.Refusal!);
             }
 
-            var kind = CommandKinds.Tool(tool, selected: tool == ToolCommands.Test && ToolCommands.Selection(select).Names.Count > 0);
-            var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, ToolCommands.DeclaredClaims(_config, tool));
+            var selected = tool == ToolCommands.Test && ToolCommands.Selection(select).Names.Count > 0;
+            var kind = CommandKinds.Tool(tool, selected);
+            var selection = selected ? CommandKinds.Selection(select) : null;
+            var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, selection, ToolCommands.DeclaredClaims(_config, tool));
             var queued = _resources is not null && claim.Count > 0;
             if (queued && _resources!.Budget.Refusal(claim) is { } tooBig)
             {
@@ -743,8 +745,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 _afterStarted?.Invoke();
                 if (queued)
                 {
-                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind), plan.CommandLine);
-                    place = _places.Take(kind) ?? new WaitingPlace((cancel, moved) => _resources!.ClaimAsync(request, cancel, moved), _closing.Token);
+                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind, selection), plan.CommandLine);
+                    place = _places.Take(kind, request) ?? new WaitingPlace(request, _resources!, _closing.Token);
+                    // What is held is what the place asked for, which an earlier call may have done.
+                    claim = place.Asked.Claim;
                     place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
                     using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
                     {
@@ -813,7 +817,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         stop.Token), look.Resized);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
-                MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, result);
+                MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, selection, result);
                 var changed = Record();
 
                 _append(Finished(started, result.ExitCode, result.Output, result.End switch

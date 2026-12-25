@@ -18,6 +18,17 @@ public static class CommandKinds
 
     /// <summary>A repository's check <paramref name="name"/>; a run of selected tests is a kind apart from the whole check.</summary>
     public static string Check(string name, bool selected = false) => selected ? $"check {name} selected" : $"check {name}";
+
+    private static readonly string OneSelection = $"{Tool(ToolCommands.Test, selected: true)}: ";
+
+    /// <summary>
+    /// The runs of one selection of an agent's <c>test</c> call, kept beside those of all selections. The names are in
+    /// any order, and <see cref="ToolCommands.EveryTier"/> among them keeps a run without the filter apart.
+    /// </summary>
+    public static string Selection(IReadOnlyList<string> select) =>
+        OneSelection + string.Join(' ', select.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+
+    public static bool IsSelection(string kind) => kind.StartsWith(OneSelection, StringComparison.Ordinal);
 }
 
 /// <summary>What a command claims of the machine when its claim is not declared: an estimate from its recent runs.</summary>
@@ -53,12 +64,36 @@ public static class ClaimEstimate
         }
 
         var weighed = runs.TakeLast(RunsWeighed).ToList();
-        var memory = Ceiling(weighed.Max(r => r.PeakMemoryMb) * (1 + Margin));
-        var processors = Ceiling(weighed.Max(r => r.Processors) * (1 + Margin));
-        return Claim(
-            Math.Min(memory, budget.Of(ResourceNames.Memory)),
-            Math.Min(processors, budget.Of(ResourceNames.Processors)));
+        return Estimate(budget, weighed.Max(r => r.PeakMemoryMb), weighed.Max(r => r.Processors));
     }
+
+    /// <summary>
+    /// The claim for a selection of tests with no run of its own, from the last <see cref="RunsWeighed"/> runs of all
+    /// selections: the memory of the largest, as too little can exhaust the machine, and the processors of the one in
+    /// the middle, as too few only slow the runs. With no run at all it is a third of the budget.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> OfNew(ResourceBudget budget, IReadOnlyList<MeasuredRun> runs)
+    {
+        if (runs.Count == 0)
+        {
+            return Of(budget, runs);
+        }
+
+        var weighed = runs.TakeLast(RunsWeighed).ToList();
+        return Estimate(budget, weighed.Max(r => r.PeakMemoryMb), Middle(weighed.Select(r => r.Processors)));
+    }
+
+    /// <summary>The value in the middle, and of two in the middle the larger.</summary>
+    internal static T Middle<T>(IEnumerable<T> values)
+    {
+        var ordered = values.Order().ToList();
+        return ordered[ordered.Count / 2];
+    }
+
+    private static Dictionary<string, int> Estimate(ResourceBudget budget, long memoryMb, double processors) =>
+        Claim(
+            Math.Min(Ceiling(memoryMb * (1 + Margin)), budget.Of(ResourceNames.Memory)),
+            Math.Min(Ceiling(processors * (1 + Margin)), budget.Of(ResourceNames.Processors)));
 
     private static Dictionary<string, int> Claim(int memoryMb, int processors) =>
         new() { [ResourceNames.Memory] = memoryMb, [ResourceNames.Processors] = processors };
