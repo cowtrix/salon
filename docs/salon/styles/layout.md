@@ -14,6 +14,10 @@ page, and a phone that is not yet paired has the pairing page, which has none of
 - The header holds the bar and, in a button, the machine. The button says how much of the
   machine's budget is held, how many wait and any problem. It opens a panel of the commands
   that hold the machine, each with what it holds now of its claim, and of those waiting.
+  A server whose build is not the one in use is such a problem. The command bar says it too, in
+  one line above a conversation, only where the person has something to decide: something open or
+  a draft that waits there, a plan's gate that waits on the owner whose conversation it is, or a
+  selected task at its gate.
 - Everything that waits on the person shows as a sign on a mark, a count on a repository
   and a group in the list. There is no separate inbox.
 - A view writes a plan's address once.

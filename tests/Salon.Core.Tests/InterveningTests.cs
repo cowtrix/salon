@@ -479,7 +479,7 @@ public class InterveningPromptTests
         {
             Assert.Contains(Kept, prompt);
             var one = prompt.IndexOf("2026-12-17:\n\n~~~\nsay where it is kept\n~~~\n", StringComparison.Ordinal);
-            var two = prompt.IndexOf("2026-12-17:\n\n~~~\ncapitalise the file name\n~~~\n", StringComparison.Ordinal);
+            var two = prompt.IndexOf("2026-12-17, the latest note:\n\n~~~\ncapitalise the file name\n~~~\n", StringComparison.Ordinal);
             Assert.True(one >= 0 && two > one);
         }
     }

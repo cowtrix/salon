@@ -4,7 +4,9 @@
 
 @if (Feed?.Machine is { } machine)
 {
-    <section class="machine @(machine.Problem is null ? "" : "troubled")" aria-label="Machine" @onkeydown="OnKeyDownAsync">
+    string[] problems = [.. new[] { machine.Problem, machine.Older?.Said }.OfType<string>()];
+    var wrong = problems.Length > 0 ? string.Join(" ", problems) : null;
+    <section class="machine @(wrong is null ? "" : "troubled")" aria-label="Machine" @onkeydown="OnKeyDownAsync">
         <button type="button" class="machine-toggle" @ref="_toggle" aria-expanded="@(_open ? "true" : "false")" @onclick="Toggle">
             <span class="machine-meters">
                 @foreach (var (label, held, budget, load, words, tip, holds) in Meters(machine))
@@ -19,14 +21,14 @@
             {
                 <span class="machine-waiting count">@machine.Waiters.Count waiting</span>
             }
-            @if (machine.Problem is { } flagged)
+            @if (wrong is { } flagged)
             {
                 <span class="machine-flag" role="img" aria-label="Machine problem" @attributes="Tip.On(flagged)">!</span>
             }
         </button>
 
         @* Outside the button, whose content a screen reader does not announce as it changes. *@
-        @if (machine.Problem is { } said)
+        @if (wrong is { } said)
         {
             <span class="machine-said" role="alert">@said</span>
         }
@@ -37,7 +39,7 @@
             <div class="machine-backdrop" @onclick="() => _open = false"></div>
             @* Focusable, so that a press on its plain text leaves the focus where Escape is heard. *@
             <div class="machine-panel" role="region" aria-label="Machine use" tabindex="-1" @ref="_panel">
-                @if (machine.Problem is { } problem)
+                @foreach (var problem in problems)
                 {
                     <p class="problem">@problem</p>
                 }
