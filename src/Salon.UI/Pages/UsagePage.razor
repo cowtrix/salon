@@ -6,7 +6,7 @@
 
 @{
     var more = Parts.Usage;
-    var commands = Parts.Spending;
+    var commands = Parts.Paired ? null : Parts.Spending;
     var all = Usage.Entries(Feed, more);
 
     // With nothing to tell the time, now is the last spending, in universal time.

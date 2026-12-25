@@ -232,7 +232,7 @@
     }
     else if (_feed is not null && listener.Kind == NodeKind.Board)
     {
-        <BoardView @key="listener.Id" Id="@listener.Id" Commands="Commands" />
+        <BoardView @key="listener.Id" Id="@listener.Id" Commands="@(Parts.Paired ? null : Commands)" />
     }
     else if (_feed is not null)
     {

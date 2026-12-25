@@ -27,7 +27,7 @@
                         <b>@rule.Listener.Name</b>
                         <span>@string.Join(", ", rule.Listener.Assignment.Concat(rule.Listener.Paths)); origin @rule.Listener.Origin</span>
                         <span class="muted listener-from">@rule.From@(rule.By is { } by && rule.At is { } at ? $", last changed by {by} {Format.Day(at)}" : "")</span>
-                        @if (rule.From != SpecialistListening.Intrinsic)
+                        @if (rule.From != SpecialistListening.Intrinsic && !Parts.Paired)
                         {
                             <div class="listener-acts">
                                 @if (view.Unable is null)
@@ -45,13 +45,16 @@
                 <p class="muted">Withdrawn from @edit.Name, being outside what the Specialist now concerns: @string.Join(", ", edit.Withdrawn).</p>
             }
 
-            <div class="listener-acts">
-                @if (view.Unable is null)
-                {
-                    <button type="button" @ref="_addButton" disabled="@_busy" @onclick="Add">Add listener</button>
-                }
-                <button type="button" @ref="_previewButton" disabled="@_busy" @onclick="() => Open(Form.Preview)">Preview rescan</button>
-            </div>
+            @if (!Parts.Paired)
+            {
+                <div class="listener-acts">
+                    @if (view.Unable is null)
+                    {
+                        <button type="button" @ref="_addButton" disabled="@_busy" @onclick="Add">Add listener</button>
+                    }
+                    <button type="button" @ref="_previewButton" disabled="@_busy" @onclick="() => Open(Form.Preview)">Preview rescan</button>
+                </div>
+            }
 
             @if (_form == Form.Set && view.Unable is null)
             {
@@ -117,7 +120,10 @@
                     {
                         <li @key="change.Name">
                             <span>@(change.Local is null ? $"Remove {change.Name}" : change.Shared is null ? $"Add {change.Name}" : $"Replace {change.Name}")</span>
-                            <button type="button" aria-label="@($"Promote {change.Name}")" disabled="@_busy" @onclick="() => PromoteAsync(change.Name)">Promote</button>
+                            @if (!Parts.Paired)
+                            {
+                                <button type="button" aria-label="@($"Promote {change.Name}")" disabled="@_busy" @onclick="() => PromoteAsync(change.Name)">Promote</button>
+                            }
                         </li>
                     }
                 </ul>

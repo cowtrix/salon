@@ -25,7 +25,7 @@
         <div><dt>Finished</dt><dd>@own.Count(t => t.Finished && !Format.Waiting(t))</dd></div>
     </dl>
 
-    @if (commands is not null)
+    @if (commands is not null && !Parts.Paired)
     {
         <div class="column-actions">
             @if (!repository.Missing)

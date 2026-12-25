@@ -345,6 +345,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         return new PlanActState
         {
             Message = Message,
+            Paired = Parts.Paired,
             Unapproved = whole && plan.Unapproved,
             Refused = plan.Refusals.Count > 0,
             Budgeted = (plan.Budget ?? plan.WorkedOut?.Total) is not null,
@@ -750,13 +751,14 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var message = Message;
         if (task is null)
         {
-            return new ActState(stands) { Message = message, Pause = Subject is { } subject ? Holds(Repository!, subject) : null };
+            return new ActState(stands) { Message = message, Paired = Parts.Paired, Pause = Subject is { } subject ? Holds(Repository!, subject) : null };
         }
 
         var waits = Format.Waiting(task);
         return new ActState(stands)
         {
             Message = message,
+            Paired = Parts.Paired,
             Resume = stands == Stands.Stopped || (task is { DrivenBy: null, WaitsOnAnswers: false } || moving == Intervention.Resume),
             ResumeTip = task switch
             {

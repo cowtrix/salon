@@ -180,6 +180,7 @@
     {
         Control = Parts.Specialists is null ? null : _state,
         Message = Message,
+        Paired = Parts.Paired,
         TurnFailed = Picture is { TurnFailed: true, Held: null } && !_given && !Spent,
         Pause = Feed.Repositories.FirstOrDefault(r => r.Key == Repository) is { } found
             ? PauseHolds.Of(PauseSubject.Specialist(Picture.Name), found.Paused.Contains)

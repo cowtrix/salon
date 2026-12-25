@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -329,6 +330,7 @@ public static class HostApp
         if (reach is not null)
         {
             builder.Services.AddSingleton(reach);
+            builder.Services.AddScoped(PageParts);
         }
 
         builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetRequiredService<TimeProvider>()));
@@ -344,6 +346,15 @@ public static class HostApp
             .AddInteractiveServerRenderMode()
             .AddAdditionalAssemblies(typeof(ITaskFeed).Assembly);
         return app;
+    }
+
+    /// <summary>What a page's components are given, which is limited where a paired device asked for the page.</summary>
+    private static OptionalParts PageParts(IServiceProvider provider)
+    {
+        var own = ActivatorUtilities.CreateInstance<OptionalParts>(provider);
+        // The request's user, or in a circuit the user of the connection that opened it. Both are known by now.
+        var user = provider.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync().GetAwaiter().GetResult().User;
+        return PairedPage.Is(user) ? PairedPage.Limit(own, provider.GetRequiredService<ITaskFeed>()) : own;
     }
 
     /// <summary>The list of the page's files: the host's own in a build output, the executable's in a published build.</summary>

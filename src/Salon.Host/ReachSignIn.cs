@@ -105,6 +105,8 @@ internal sealed class ReachSignIn(Reach reach, string host, int port, TimeProvid
 
         using var served = new CancellationTokenSource();
         var watch = EndWhenSignedOutAsync(context, device.Id, served.Token);
+        // Blazor hands a request's user to the page it draws, and a connection's to the circuit it opens.
+        context.User = PairedPage.Device();
         try
         {
             await next(context);

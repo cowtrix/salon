@@ -80,6 +80,16 @@ What the reach port does:
 - A paired device gets salon's page. Within 5 seconds of `salon reach forget`, `salon reach off`
   or its 30 days unused running out, its open page is cut off and cannot connect again. What an
   open page sends over its connection is no use of the device: loading a page is.
+- A paired device may decide, send back and decline gates, landings, plan changes, plans and
+  proposals; answer questions and choices; message agents, post to a board and use the Desk's
+  drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
+  earlier try left unmerged; mark a `human` step done; run failed checks again; and archive
+  tasks.
+- It may not add or remove a repository, browse folders, raise a budget or a spending limit,
+  change a Specialist, or start a task from the form. So a plan is approved there only with the
+  budget it has written, and a change that adds to a plan's budget can be declined there but is
+  approved at the machine. Every other move is refused too. Its page offers no control for a
+  refused move, and a refused move records nothing.
 - A `reach.json` that cannot be read for a moment refuses the request made then and signs no
   device out. An open page is cut off where the file still cannot be read a few seconds later.
 - A server that starts while the file cannot be read has no reach port, and prints why. Start

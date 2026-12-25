@@ -323,6 +323,11 @@ On a desktop:
 - Widening the column and folding the left bar away trade room.
 - Just above 640 pixels, a Usage panel scrolls its table sideways inside itself.
 
+A device paired from away is offered no control for a move it would be refused: see "Reach
+from away" in [server.md](../manual/server.md). This depends on the device and not on the
+width, so a narrow window at the machine keeps every control. What such a control would act
+on stays readable.
+
 At 640 pixels and below:
 
 - The page never scrolls sideways.

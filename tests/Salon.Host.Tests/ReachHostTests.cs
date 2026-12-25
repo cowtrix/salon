@@ -4,10 +4,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
+using Salon.UI;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Host.Tests;
@@ -61,22 +63,23 @@ public sealed class ReachHostTests : IAsyncLifetime
         _repo.Dispose();
     }
 
-    private WebApplication Server()
+    private WebApplication Server(ITaskCommands? commands = null, IFolders? folders = null, Action<IServiceCollection>? more = null)
     {
-        var services = Served.With(FixedRepositories.Of(_repo.Root, _repo.Source), _repo.Source, data: _data.Path)
+        var services = Served.With(FixedRepositories.Of(_repo.Root, _repo.Source), _repo.Source, commands, folders, data: _data.Path)
             .AddSingleton<TimeProvider>(_clock)
             .AddSingleton(new ReachPort(0));
+        more?.Invoke(services);
         return HostApp.Build(services, port: 0);
     }
 
-    private async Task StartAsync(bool reach = true)
+    private async Task StartAsync(bool reach = true, ITaskCommands? commands = null, IFolders? folders = null, Action<IServiceCollection>? more = null)
     {
         if (reach)
         {
             Store.On(Outside);
         }
 
-        _app = Server();
+        _app = Server(commands, folders, more);
         await _app.StartAsync();
         var feed = _app.Services.GetRequiredService<FolderTaskFeed>();
         Until.True(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, "the task to be read");
@@ -251,9 +254,9 @@ public sealed class ReachHostTests : IAsyncLifetime
     }
 
     /// <summary>The token of a connection the page is about to open, or null where the server will not give one.</summary>
-    private async Task<string?> NegotiateAsync(string cookie)
+    private async Task<string?> NegotiateAsync(string? cookie, string? at = null, string origin = Outside)
     {
-        using var response = await AskAsync($"{Phone}/_blazor/negotiate?negotiateVersion=1", HttpMethod.Post, cookie, Outside);
+        using var response = await AskAsync($"{at ?? Phone}/_blazor/negotiate?negotiateVersion=1", HttpMethod.Post, cookie, origin);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
             return null;
@@ -263,10 +266,14 @@ public sealed class ReachHostTests : IAsyncLifetime
         return answer.RootElement.GetProperty("connectionToken").GetString();
     }
 
-    private async Task<ClientWebSocket> ConnectAsync(string token, string cookie, string? origin = Outside)
+    private async Task<ClientWebSocket> ConnectAsync(string token, string? cookie, string? origin = Outside, string? at = null)
     {
         var socket = new ClientWebSocket();
-        socket.Options.SetRequestHeader("Cookie", cookie);
+        if (cookie is not null)
+        {
+            socket.Options.SetRequestHeader("Cookie", cookie);
+        }
+
         if (origin is not null)
         {
             socket.Options.SetRequestHeader("Origin", origin);
@@ -275,7 +282,7 @@ public sealed class ReachHostTests : IAsyncLifetime
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await socket.ConnectAsync(new Uri($"ws{Phone["http".Length..]}/_blazor?id={token}"), limit.Token);
+            await socket.ConnectAsync(new Uri($"ws{(at ?? Phone)["http".Length..]}/_blazor?id={token}"), limit.Token);
             return socket;
         }
         catch
@@ -286,9 +293,9 @@ public sealed class ReachHostTests : IAsyncLifetime
     }
 
     /// <summary>A connection as the page's script leaves it open, and a task that ends when the server ends it.</summary>
-    private async Task<(ClientWebSocket Socket, Task Ended)> OpenAsync(string cookie)
+    private async Task<(ClientWebSocket Socket, Task Ended)> OpenAsync(string? cookie, string? at = null, string origin = Outside)
     {
-        var socket = await ConnectAsync((await NegotiateAsync(cookie))!, cookie);
+        var socket = await ConnectAsync((await NegotiateAsync(cookie, at, origin))!, cookie, origin, at);
         await socket.SendAsync(Encoding.UTF8.GetBytes("{\"protocol\":\"blazorpack\",\"version\":1}\u001e"), WebSocketMessageType.Text, true, CancellationToken.None);
         var buffer = new byte[4096];
         var answer = await socket.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
@@ -308,6 +315,105 @@ public sealed class ReachHostTests : IAsyncLifetime
         }
 
         return (socket, Ended());
+    }
+
+    [Fact]
+    public async Task A_paired_device_is_shown_no_way_to_start_a_task_or_add_a_repository()
+    {
+        var reached = new List<string>();
+        await StartAsync(commands: Recorder.Of<ITaskCommands>(reached), folders: Recorder.Of<IFolders>(reached));
+        var cookie = await PairAsync();
+
+        using var phone = await AskAsync($"{Phone}/list", cookie: cookie);
+        using var machine = await AskAsync($"{Machine}/list");
+        var (there, here) = (await phone.Content.ReadAsStringAsync(), await machine.Content.ReadAsStringAsync());
+
+        Assert.Contains(Description, there);
+        foreach (var control in new[] { ">New task<", "Add repository<" })
+        {
+            Assert.Contains(control, here);
+            Assert.DoesNotContain(control, there);
+        }
+    }
+
+    // Every click runs in the circuit, which has a scope of its own and no request.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_open_page_knows_whether_a_paired_device_opened_it(bool paired)
+    {
+        var reached = new List<string>();
+        var asked = new TaskCompletionSource<(string? Listing, string Added)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await StartAsync(
+            commands: Recorder.Of<ITaskCommands>(reached), folders: Recorder.Of<IFolders>(reached),
+            more: services => services.AddScoped<CircuitHandler>(provider => new AsksOnOpening(provider, asked)));
+        var (at, origin) = paired ? (Phone, Outside) : (Machine, Machine);
+        var (socket, _) = await OpenAsync(paired ? await PairAsync() : null, at, origin);
+        using var open = socket;
+        reached.Clear();
+
+        await socket.SendAsync(Invocation("StartCircuit", $"{origin}/", $"{origin}/", "[]", ""), WebSocketMessageType.Binary, true, CancellationToken.None);
+        // A circuit started with nothing to draw is not opened until the script first says what to draw.
+        await socket.SendAsync(Invocation("UpdateRootComponents", """{"batchId":1,"operations":[]}""", ""), WebSocketMessageType.Binary, true, CancellationToken.None);
+        var (listing, added) = await asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        if (paired)
+        {
+            Assert.Equal(PairedPage.Refusal, listing);
+            Assert.Equal(PairedPage.Refusal, added);
+            Assert.DoesNotContain("ListAsync", reached);
+            Assert.DoesNotContain("AddRepositoryAsync", reached);
+        }
+        else
+        {
+            Assert.Null(listing);
+            Assert.Contains("ListAsync", reached);
+            Assert.Contains("AddRepositoryAsync", reached);
+        }
+    }
+
+    /// <summary>Asks, from inside a circuit, for two moves that are made at the machine.</summary>
+    private sealed class AsksOnOpening(IServiceProvider services, TaskCompletionSource<(string? Listing, string Added)> asked) : CircuitHandler
+    {
+        public override async Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var page = services.GetRequiredService<OptionalParts>();
+                var listing = await page.Folders!.ListAsync(null);
+                var added = await page.Commands!.AddRepositoryAsync("x");
+                asked.TrySetResult((listing.Problem, added.Message));
+            }
+            catch (Exception e)
+            {
+                asked.TrySetException(e);
+            }
+        }
+    }
+
+    /// <summary>A call the page's script makes of the server, as the hub's protocol packs it.</summary>
+    private static byte[] Invocation(string method, params string[] arguments)
+    {
+        // Its kind, no headers, no id to answer to, the method, the arguments and no streams.
+        var message = new List<byte> { 0x96, 0x01, 0x80, 0xc0 };
+        Text(message, method);
+        message.Add((byte)(0x90 | arguments.Length));
+        foreach (var argument in arguments)
+        {
+            Text(message, argument);
+        }
+
+        message.Add(0x90);
+        // Its length goes ahead of it, seven bits to a byte.
+        var length = message.Count;
+        return length < 128 ? [(byte)length, .. message] : [(byte)(length | 0x80), (byte)(length >> 7), .. message];
+    }
+
+    private static void Text(List<byte> message, string text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        message.AddRange(bytes.Length < 32 ? [(byte)(0xa0 | bytes.Length)] : [(byte)0xd9, (byte)bytes.Length]);
+        message.AddRange(bytes);
     }
 
     [Fact]

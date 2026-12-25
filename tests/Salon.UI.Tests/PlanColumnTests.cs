@@ -185,6 +185,16 @@ public class PlanColumnTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
 
     [Fact]
+    public void A_paired_device_declines_a_change_that_adds_budget_and_is_told_where_it_is_approved()
+    {
+        Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, true));
+        var cut = Column(true, Running() with { Change = Change with { Budget = 500 } });
+
+        Assert.Equal(["Decline"], cut.FindAll(".plan-change button").Select(b => b.TextContent).Where(label => label is "Approve" or "Decline"));
+        Assert.Contains("Approved at the machine", cut.Find(".plan-change").TextContent);
+    }
+
+    [Fact]
     public async Task A_plan_move_stays_sent_through_selecting_another_plan_and_marks_no_other()
     {
         var failed = new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef");
