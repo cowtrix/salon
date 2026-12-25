@@ -4,11 +4,11 @@ address: SAL-TK-894
 workflow: assembled
 stopped: gate
 started: 2026-12-25T10:33:23Z
-ended: 2026-12-25T10:53:27Z
+ended: 2026-12-25T12:39:17Z
 branch: sal/tk-894
 base: 36a17d6626331988c14a71347a43711daa6b28ab
-tokens: 257641
-by-model: claude-opus-5-6=69430, claude-sonnet-5-6=118781
+tokens: 454308
+by-model: claude-opus-5-6=139848, claude-sonnet-5-6=174612
 budget: 0
 ---
 
@@ -47,25 +47,37 @@ budget: 0
 | implement | 1 | claude-sonnet-5-6 (high) | passed: All five faults are fixed. The build passes, and the selected first-tier tests passed: the fetch and search tests, plus the text, architecture and tier rules.  1. **Program name:** `PinnedHttpTransport` now sends `User-Agent: salon`. A test reads the header as the real transport sends it, against a listener on this machine. 2. **Character set:** a byte order mark decides first, then the `Content-Type`, then a `<meta>` tag in an HTML page, else UTF-8. ISO-8859-1 is read as windows-1252, and a page cut inside a character ends before it. No package and no process-wide registration were added. 3. **Entity names:** the new test failed first, so `WebUtility.HtmlDecode` does leave `&lbrace;` as written. A small table now covers the names you listed and a few close ones, in all four places, and text is still decoded once. 4. **Links in `<pre>`:** the behaviour is unchanged and now has a test. The manual, the `Fetch` tool description and `web-search.md` state the exception, and the manual also covers the name sent and the character set. 5. **Extracts:** each now begins `Extract: `, and the 300-character limit counts only the page's words.  Choices I made where the task did not say: - **Unknown name in the header:** the page is read as UTF-8, even if its `<meta>` names another set. This follows the task's words; a browser would go on to the `<meta>`. - **UTF-16 or UTF-32 in a `<meta>`:** it is ignored and the page is read as UTF-8, as browsers do for UTF-16. - **"Near its beginning":** I look for the `<meta>` in the first 4,096 characters.  I did not fetch any real site, so en.wikipedia.org accepting `salon` rests on what the task reports. I did not run the whole first tier, which the check step runs, or the process tier, since nothing here starts git, salon or a server. | 118781 | 7295666e |
 | check | 1 | driver | passed: checks passed | 0 |  |
 | review | 1 | claude-opus-5-6 (high) | passed: - follow-up: A us-ascii label now loses accented letters   `Charset` in `src/Salon.Engine/WebFetcher.cs` maps only code page 28591 (ISO-8859-1) to windows-1252. By reading the code: a page declared `charset=us-ascii` gets .NET's ASCII encoding, which replaces every byte above 127. Before this change such a page was read as UTF-8, so one that is in fact UTF-8 kept its letters. Browsers read the label us-ascii as windows-1252. Treating code page 20127 like 28591 on the same line, with one more row in `A_page_is_read_in_the_character_set_it_declares`, would settle it. The task names only ISO-8859-1, so this does not hold the change. I did not run a page with this label. - follow-up: Plain text in UTF-16 with no mark is still refused   `NotText` in `src/Salon.Engine/WebFetcher.cs` runs before the declared character set is looked at, and takes a zero byte as binary unless the type is HTML or a UTF-16 byte order mark is there. So `text/plain; charset=utf-16` with no mark is refused as binary data, though server.md now says a page is read in the character set it declares. It was refused before this change too, and is rare. - unverified: No real site was fetched with the new header   The test shows `User-Agent: salon` as `PinnedHttpTransport` sends it to a listener on this machine. That en.wikipedia.org answers 200 to it rests on the user's own trial, as told in the task. | 138860 |  |
+| implement | 2 | claude-sonnet-5-6 (high) | passed: `fetch` now reads a page that declares `us-ascii` as UTF-8, as it did before this task, so it keeps its accented letters. The new test row failed first (`Caf??` for `Café`) and passes with the fix. The build passes, and so do the fetch, search, text, architecture and tier tests, and the two real-transport tests against a listener on this machine.  All five faults in the task are fixed:  1. **Program name:** every request now sends `User-Agent: salon`, and a test reads the header as the real transport sends it. 2. **Character set:**    - A byte order mark decides first, then the `Content-Type`, then a `<meta>` tag in an HTML page, else UTF-8.    - ISO-8859-1 is read as windows-1252, and US-ASCII as UTF-8.    - A page cut inside a character ends before it.    - No package or process-wide registration was added. 3. **Entity names:** a small table covers the HTML5 names you listed and a few close ones, everywhere `HtmlText` decodes. Text is still decoded once. 4. **Links in `<pre>`:** they still come back as their words alone, and a test now holds that. `server.md`, the `Fetch` tool description and `web-search.md` state the exception. 5. **Extracts:** each now begins `Extract: `, and the 300-character limit counts only the page's words.  `server.md` also says what name is sent and how the character set is chosen.  Choices made where the task did not say: - **US-ASCII:** the rule applies to the `Content-Type` and to a `<meta>` tag, including other names .NET treats as the same set, such as `ascii`. Only the `Content-Type` form of `us-ascii` has a test row. - **Unknown name in the header:** the page is read as UTF-8, even if its `<meta>` names another set. - **UTF-16 or UTF-32 in a `<meta>`:** it is ignored and the page is read as UTF-8. - **"Near its beginning":** the `<meta>` is looked for in the first 4,096 characters.  Not done or not checked: - **Real sites:** none was fetched, so en.wikipedia.org accepting `salon` rests on what the task reports. - **UTF-16 without a byte order mark:** a plain-text page like this is still refused as binary, as it was before this task. The first review found it, and I left it as a follow-up. - **Other tests:** I did not run the whole first tier, which the check step runs, or the process tier, since nothing here starts git, salon or a server. | 55831 | 1aaca7dd |
+| check | 2 | driver | passed: checks passed | 0 |  |
+| review | 2 | claude-opus-5-6 (high) | passed: - follow-up: Plain text in UTF-16 with no mark is still refused   Carried over from the first review and not mended; the author left it on purpose. `NotText` in `src/Salon.Engine/WebFetcher.cs` runs before the declared character set is looked at, and takes a zero byte in the first 8192 as binary unless the type is HTML or XHTML, or a UTF-16 byte order mark is there. So `text/plain; charset=utf-16le` with no mark is refused as binary data, though server.md now says a page is read in the character set it declares. This is from reading the code. The task does not ask for it, it was refused before this task too, and it is rare, so it does not hold the change. - unverified: No real site was fetched with the new header   `The_real_transport_names_itself_salon_and_no_more` shows `User-Agent: salon` as `PinnedHttpTransport` sends it to a listener on this machine, and it passed here. That en.wikipedia.org answers 200 to it rests on the user's own trial, as told in the task. | 140836 |  |
 
 ## Texts that judged
 
-- review attempt 1: role `32AC211DC710CBE4`, templates `03E81A18135FEB32`
+- review attempt 2: role `32AC211DC710CBE4`, templates `25E93DB08A4A5C33`
 
 ## Checks
 
 - check attempt 1: `build` exited 0: passed
 - check attempt 1: `test` exited 0: 11,021 tests passed
+- check attempt 2: `build` exited 0: passed
+- check attempt 2: `test` exited 0: 11,022 tests passed
 
 ## Tool calls
 
 - implement attempt 1: `read_file` 9, `search_files` 7, `test` 3, `build` 2
 - review attempt 1: `read_file` 5, `search_files` 2, `test` 1
+- implement attempt 2: `search_files` 3, `read_file` 4, `test` 3, `build` 1
+- review attempt 2: `read_file` 4, `search_files` 3, `test` 1
+
+## What the human did
+
+- at gate approve, sent the work back to implement: Read us-ascii as UTF-8, as before this change, and add a test row for it.
 
 ## Friction
 
 - waited: 8 min in all to start or for the machine's resources
 - review finding: review attempt 1: passed with findings: "- follow-up: A us-ascii label now loses accented letters   `Charset` in `src/Salon.Engine/WebFetcher.cs` maps only code page 28591 (ISO-8859-1) to windows-1252. By reading the code: a page declared `charset=us-ascii` gets .NET's ASCII encoding, which replaces every byte above 127. Before this change such a page was read as UTF-8, so one that is in fact UTF-8 kept its letters. Browsers read the label us-ascii as windows-1252. Treating code page 20127 like 28591 on the same line, with one more row in `A_page_is_read_in_the_character_set_it_declares`, would settle it. The task names only ISO-8859-1, so this does not hold the change. I did not run a page with this label. - follow-up: Plain text in UTF-16 with no mark is still refused   `NotText` in `src/Salon.Engine/WebFetcher.cs` runs before the declared character set is looked at, and takes a zero byte as binary unless the type is HTML or a UTF-16 byte order mark is there. So `text/plain; charset=utf-16` with no mark is refused as binary data, though server.md now says a page is read in the character set it declares. It was refused before this change too, and is rare. - unverified: No real site was fetched with the new header   The test shows `User-Agent: salon` as `PinnedHttpTransport` sends it to a listener on this machine. That en.wikipedia.org answers 200 to it rests on the user's own trial, as told in the task."
+- review finding: review attempt 2: passed with findings: "- follow-up: Plain text in UTF-16 with no mark is still refused   Carried over from the first review and not mended; the author left it on purpose. `NotText` in `src/Salon.Engine/WebFetcher.cs` runs before the declared character set is looked at, and takes a zero byte in the first 8192 as binary unless the type is HTML or XHTML, or a UTF-16 byte order mark is there. So `text/plain; charset=utf-16le` with no mark is refused as binary data, though server.md now says a page is read in the character set it declares. This is from reading the code. The task does not ask for it, it was refused before this task too, and it is rare, so it does not hold the change. - unverified: No real site was fetched with the new header   `The_real_transport_names_itself_salon_and_no_more` shows `User-Agent: salon` as `PinnedHttpTransport` sends it to a listener on this machine, and it passed here. That en.wikipedia.org answers 200 to it rests on the user's own trial, as told in the task."
 
 ## Files reported changed
 
