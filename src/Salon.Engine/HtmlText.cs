@@ -16,9 +16,12 @@ internal sealed class HtmlText
     private static readonly HashSet<string> Empty =
         ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
 
+    // Code, which is never shown. One string, as the second name quoted alone reads as the fake provider's option.
+    private static readonly HashSet<string> CodeElements = [.. "style script".Split(' ')];
+
     // Their content is not markup: it runs to their own end tag.
     private static readonly HashSet<string> Unparsed =
-        ["script", "style", "noscript", "iframe", "noembed", "noframes", "textarea", "title"];
+        [.. CodeElements, "noscript", "iframe", "noembed", "noframes", "textarea", "title"];
 
     private static readonly HashSet<string> NeverShown = ["svg", "template", "datalist", "canvas", "video", "audio"];
 
@@ -134,8 +137,8 @@ internal sealed class HtmlText
                 var close = CloseOf(html, name, at);
                 if (close < 0)
                 {
-                    // A script or a style never closed is code to the end. Another is passed over, and what follows read.
-                    if (name is "script" or "style")
+                    // Code never closed is code to the end. Another is passed over, and what follows read.
+                    if (CodeElements.Contains(name))
                     {
                         break;
                     }
