@@ -234,7 +234,8 @@ public sealed class WebSearcher(IWebSearchTransport transport, TimeProvider time
             var line = string.Join(' ', Safe(extract).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (line.Length > MaxExtract)
                 line = line[..(char.IsHighSurrogate(line[MaxExtract - 1]) ? MaxExtract - 1 : MaxExtract)];
-            return line.Length == 0 ? "" : $"\n   {line}";
+            // The fixed word keeps the page's words from reading as another result.
+            return line.Length == 0 ? "" : $"\n   Extract: {line}";
         }
 
         return $"<{WebFetcher.UntrustedTag} source=\"{Endpoint}\">\n"

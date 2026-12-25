@@ -1,12 +1,13 @@
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Salon.Engine;
 
 /// <summary>
 /// The text a reader of an HTML page sees: the title, then each heading, paragraph, list item, table row and code
-/// block on lines of its own, with a link's address beside its words. Scripts, styles and what is hidden are left
-/// out. Any input gives text: broken markup is never an error.
+/// block on lines of its own, with a link's address beside its words except in a <c>pre</c> block. Scripts, styles
+/// and what is hidden are left out. Any input gives text: broken markup is never an error.
 /// </summary>
 internal sealed class HtmlText
 {
@@ -35,6 +36,24 @@ internal sealed class HtmlText
     ];
 
     private static readonly string[] Headings = ["h1", "h2", "h3", "h4", "h5", "h6"];
+
+    // The HTML5 names a page of documentation is likely to use and WebUtility does not know.
+    private static readonly Dictionary<string, int> Entities = new(StringComparer.Ordinal)
+    {
+        ["excl"] = '!', ["num"] = '#', ["dollar"] = '$', ["percnt"] = '%', ["lpar"] = '(', ["rpar"] = ')', ["ast"] = '*',
+        ["plus"] = '+', ["comma"] = ',', ["period"] = '.', ["sol"] = '/', ["colon"] = ':', ["semi"] = ';', ["equals"] = '=',
+        ["quest"] = '?', ["commat"] = '@', ["lsqb"] = '[', ["lbrack"] = '[', ["bsol"] = '\\', ["rsqb"] = ']', ["rbrack"] = ']',
+        ["Hat"] = '^', ["lowbar"] = '_', ["grave"] = '`', ["lbrace"] = '{', ["lcub"] = '{', ["verbar"] = '|', ["vert"] = '|',
+        ["rbrace"] = '}', ["rcub"] = '}', ["check"] = '✓',
+    };
+
+    private static readonly Regex Named = new("&([a-zA-Z]+);", RegexOptions.CultureInvariant);
+
+    private static readonly Regex CharsetParameter =
+        new("""(?:^|[;\s])charset\s*=\s*["']?([^"';\s]+)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // How far into a page its own declaration of a character set is looked for.
+    private const int Declaring = 4096;
 
     private sealed class Element(string name, bool unseen, int start)
     {
@@ -83,6 +102,59 @@ internal sealed class HtmlText
         var body = reader._text.ToString();
         return reader._title is not { Length: > 0 } title ? body : body.Length == 0 ? title : $"{title}\n\n{body}";
     }
+
+    /// <summary>The character set a <c>Content-Type</c> names, as written, or null where it names none.</summary>
+    public static string? CharsetOf(string? contentType) =>
+        CharsetParameter.Match(contentType ?? "") is { Success: true } match ? match.Groups[1].Value : null;
+
+    /// <summary>The character set a <c>meta</c> tag near the beginning of the page names, or null where none does.</summary>
+    public static string? DeclaredCharset(string html)
+    {
+        var head = html.Length > Declaring ? html[..Declaring] : html;
+        for (var at = 0; (at = head.IndexOf('<', at)) >= 0;)
+        {
+            if (string.CompareOrdinal(head, at, "<!--", 0, 4) == 0)
+            {
+                at = head.IndexOf("-->", at + 2, StringComparison.Ordinal);
+            }
+            else if (at + 1 >= head.Length || !char.IsAsciiLetter(head[at + 1]))
+            {
+                at++;
+            }
+            else
+            {
+                var (name, attributes, after, _) = Tag(head, at + 1);
+                if (name == "meta" && after >= 0)
+                {
+                    var charset = attributes.GetValueOrDefault("charset")?.Trim();
+                    if (string.IsNullOrEmpty(charset)
+                        && string.Equals(attributes.GetValueOrDefault("http-equiv"), "content-type", StringComparison.OrdinalIgnoreCase))
+                    {
+                        charset = CharsetOf(attributes.GetValueOrDefault("content"));
+                    }
+
+                    if (!string.IsNullOrEmpty(charset))
+                    {
+                        return charset;
+                    }
+                }
+
+                // What a script or the like holds is not markup.
+                at = after >= 0 && Unparsed.Contains(name) ? head.IndexOf("</" + name, after, StringComparison.OrdinalIgnoreCase) : after;
+            }
+
+            if (at < 0)
+            {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Decode(string raw) => WebUtility.HtmlDecode(Named.Replace(raw,
+        // Given as a number, so that the one pass of HtmlDecode decodes it and nothing is decoded twice.
+        match => Entities.TryGetValue(match.Groups[1].Value, out var code) ? $"&#{code};" : match.Value));
 
     private void Read(string html, bool xml)
     {
@@ -148,7 +220,7 @@ internal sealed class HtmlText
 
                 if (name == "title" && _unseen == 0)
                 {
-                    _title ??= string.Join(' ', WebUtility.HtmlDecode(html[at..close]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                    _title ??= string.Join(' ', Decode(html[at..close]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
                 }
                 else if (name == "textarea")
                 {
@@ -284,7 +356,7 @@ internal sealed class HtmlText
                     Text(alt);
                     _space = true;
                     break;
-                case "base" when attributes.TryGetValue("href", out var href) && Uri.TryCreate(_page, WebUtility.HtmlDecode(href).Trim(), out var to):
+                case "base" when attributes.TryGetValue("href", out var href) && Uri.TryCreate(_page, Decode(href).Trim(), out var to):
                     _base = to;
                     break;
                 default:
@@ -447,7 +519,7 @@ internal sealed class HtmlText
 
     private string? Address(string written)
     {
-        var href = WebUtility.HtmlDecode(written).Trim();
+        var href = Decode(written).Trim();
         if (href.Length == 0 || href[0] == '#'
             || href.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) || href.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
@@ -547,7 +619,7 @@ internal sealed class HtmlText
             return;
         }
 
-        var text = WebUtility.HtmlDecode(raw);
+        var text = Decode(raw);
         if (_pre > 0)
         {
             Code(text);

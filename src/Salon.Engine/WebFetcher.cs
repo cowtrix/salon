@@ -105,6 +105,8 @@ public sealed class PinnedHttpTransport : IWebTransport
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            // Some sites refuse a request that names no program. The name alone: nothing of the user or the machine.
+            request.Headers.UserAgent.ParseAdd("salon");
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
             var body = await response.Content.ReadAsStreamAsync(cancellation);
             return new WebTransportResponse((int)response.StatusCode, response.Headers.Location?.OriginalString,
@@ -227,8 +229,14 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
             if (NotText(type, bytes) is { } what)
                 return WebFetchResult.Refused($"{uri} is not text: it is {what}. Only pages and text are read.") with { Status = response.Status };
 
-            var body = Decode(bytes, over);
-            var page = IsHtml(type, body) ? HtmlText.Of(body, uri, type == "application/xhtml+xml") : body;
+            var declared = Marked(bytes) ?? Charset(HtmlText.CharsetOf(response.ContentType));
+            var body = Decode(bytes, declared ?? Encoding.UTF8, over);
+            var html = IsHtml(type, body);
+            if (declared is null && html && Charset(HtmlText.DeclaredCharset(body)) is { } own
+                // A meta tag that could be read byte by byte is not in UTF-16 or UTF-32, whatever it says.
+                && own.CodePage is not (1200 or 1201 or 12000 or 12001))
+                body = Decode(bytes, own, over);
+            var page = html ? HtmlText.Of(body, uri, type == "application/xhtml+xml") : body;
             var cut = over ? $"The page was cut at the size cap of {rules.MaxBytes} bytes: the rest of it was not read." : null;
             return new WebFetchResult(true, Part(uri, page, cut, 1, out _)!, null, uri, hop)
                 { Status = response.Status, Page = page, Cut = cut };
@@ -264,12 +272,41 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
         return type.Length == 0 ? "binary data" : $"binary data ({type})";
     }
 
-    private static string Decode(byte[] bytes, bool cut)
+    // UTF-32 comes before UTF-16, whose mark its own begins with.
+    private static readonly Encoding[] WithMarks =
+        [Encoding.UTF8, Encoding.UTF32, new UTF32Encoding(bigEndian: true, byteOrderMark: true), Encoding.Unicode, Encoding.BigEndianUnicode];
+
+    /// <summary>The encoding the byte order mark of a body names, or null where it has none.</summary>
+    private static Encoding? Marked(byte[] bytes) => WithMarks.FirstOrDefault(e => bytes.AsSpan().StartsWith(e.Preamble));
+
+    /// <summary>
+    /// The encoding of a declared character set: UTF-8 for a name that cannot be used, null where none is declared.
+    /// The name is a server's words: it is looked up and never quoted.
+    /// </summary>
+    private static Encoding? Charset(string? name)
     {
-        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var text = reader.ReadToEnd();
-        // The cap may fall inside a character.
-        return cut ? text.TrimEnd('\uFFFD') : text;
+        if (name is null)
+            return null;
+        try
+        {
+            // Asked directly, as registering the provider would change what the whole process knows.
+            var encoding = CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name);
+            // As browsers do: pages that declare ISO-8859-1 use the punctuation only windows-1252 has.
+            return encoding.CodePage == Encoding.Latin1.CodePage ? CodePagesEncodingProvider.Instance.GetEncoding(1252) : encoding;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            return Encoding.UTF8;
+        }
+    }
+
+    private static string Decode(byte[] bytes, Encoding encoding, bool cut)
+    {
+        var mark = bytes.AsSpan().StartsWith(encoding.Preamble) ? encoding.Preamble.Length : 0;
+        var chars = new char[encoding.GetMaxCharCount(bytes.Length)];
+        // The cap may fall inside a character: a decoder that is not flushed keeps such a beginning back.
+        var count = encoding.GetDecoder().GetChars(bytes.AsSpan(mark), chars, flush: !cut);
+        return new string(chars, 0, count);
     }
 
     private static bool IsHtml(string type, string body)

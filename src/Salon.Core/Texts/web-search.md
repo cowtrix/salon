@@ -13,7 +13,7 @@ Give a URL from `search` exactly as `search` returned the URL. Do not change one
 
 A URL from `search` can have a query string. `fetch` refuses any other URL with a query string.
 
-`fetch` answers with the readable text of a page. Each link in the text has its address beside its words. `fetch` refuses a body that is not text, such as a PDF or an image.
+`fetch` answers with the readable text of a page. Each link in the text has its address beside its words. A link in a `<pre>` block is the exception: the text has only the words of such a link. `fetch` refuses a body that is not text, such as a PDF or an image.
 
 One answer of `fetch` is one part of the text. Where the answer says that more follows:
 
