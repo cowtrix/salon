@@ -251,7 +251,7 @@
 
     /// <summary>
     /// Called by the module when the view has come to rest: the rectangle of the plane in view, the zoom, whether
-    /// the user turned the wheel to get there, and the number of the last passage the module made.
+    /// the user turned the wheel or pinched to get there, and the number of the last passage the module made.
     /// </summary>
     [JSInvokable]
     public void ViewSettled(double x, double y, double width, double height, double zoom, bool byWheel = false, int passage = -1)
