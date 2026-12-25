@@ -1,9 +1,11 @@
 using System.Text.Json;
+using Salon.Engine;
 
 namespace Salon.Cli;
 
 /// <summary>The server of a data folder, as it wrote itself down once it was listening.</summary>
-internal sealed record ServerOwner(int ProcessId, string Address, string Version);
+/// <param name="StartedAt">Tells it from a later process of the same id. Null in a file an earlier build wrote.</param>
+internal sealed record ServerOwner(int ProcessId, string Address, string Version, DateTimeOffset? StartedAt = null);
 
 /// <summary>
 /// One server per data folder, and so per machine. The lock is a file held open and shared with nobody, which
@@ -16,6 +18,7 @@ internal sealed class ServerLock : IDisposable
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly TimeSpan OwnerWait = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
 
     private readonly FileStream _held;
     private readonly string _ownerPath;
@@ -26,28 +29,35 @@ internal sealed class ServerLock : IDisposable
         _ownerPath = ownerPath;
     }
 
-    public static ServerLock Take(string dataFolder)
+    /// <param name="pause">Sleeps between two tries at a lock that no living server has said it holds.</param>
+    public static ServerLock Take(string dataFolder, Action<TimeSpan> pause)
     {
         Directory.CreateDirectory(dataFolder);
         var ownerPath = Path.Combine(dataFolder, OwnerFile);
-        FileStream held;
-        try
+        FileStream? held = null;
+        for (var waited = TimeSpan.Zero; held is null; waited += Pause)
         {
-            held = new FileStream(Path.Combine(dataFolder, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException)
-        {
-            // The holder writes its address once it is listening, a moment after taking the lock.
-            var owner = ReadOwner(ownerPath);
-            for (var waited = TimeSpan.Zero; owner is null && waited < OwnerWait; waited += TimeSpan.FromMilliseconds(100))
+            try
             {
-                Thread.Sleep(100);
-                owner = ReadOwner(ownerPath);
+                held = new FileStream(Path.Combine(dataFolder, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
+            catch (IOException)
+            {
+                // A dead server's address refuses nobody: its lock may outlast it by a moment. A new holder writes its
+                // address once it is listening, a moment after taking the lock.
+                if (ReadOwner(ownerPath) is { } owner && ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt))
+                {
+                    throw new InvalidOperationException(
+                        $"salon is already serving at {owner.Address} (process {owner.ProcessId}, version {owner.Version}). Only one server runs on a machine.");
+                }
 
-            throw new InvalidOperationException(owner is null
-                ? "Another salon server is starting on this machine, and only one runs at a time. Try again in a moment."
-                : $"salon is already serving at {owner.Address} (process {owner.ProcessId}, version {owner.Version}). Only one server runs on a machine.");
+                if (waited >= OwnerWait)
+                {
+                    throw new InvalidOperationException("Another salon server is starting on this machine, and only one runs at a time. Try again in a moment.");
+                }
+
+                pause(Pause);
+            }
         }
 
         try
@@ -71,7 +81,8 @@ internal sealed class ServerLock : IDisposable
     public void Announce(string address, string version)
     {
         var pending = _ownerPath + "." + Guid.NewGuid().ToString("N")[..12];
-        File.WriteAllText(pending, JsonSerializer.Serialize(new ServerOwner(Environment.ProcessId, address, version), Json));
+        var owner = new ServerOwner(Environment.ProcessId, address, version, ProcessIdentity.StartOf(Environment.ProcessId));
+        File.WriteAllText(pending, JsonSerializer.Serialize(owner, Json));
         File.Move(pending, _ownerPath, overwrite: true);
     }
 

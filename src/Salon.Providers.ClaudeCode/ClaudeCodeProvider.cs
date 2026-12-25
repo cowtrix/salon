@@ -161,8 +161,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
 
             if (timedOut)
             {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(CancellationToken.None);
+                await process.KillAndWaitAsync();
             }
 
             await written;
@@ -174,9 +173,10 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         }
         finally
         {
+            // A cancelled step comes through here: its run is not over while its process still is.
             if (!process.HasExited)
             {
-                process.Kill(entireProcessTree: true);
+                await process.KillAndWaitAsync();
             }
 
             Remove(mcpDirectory);

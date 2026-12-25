@@ -80,8 +80,7 @@ public sealed class CodexProvider(string executable) : IAgentProvider
                 var timeout = token.IsCancellationRequested;
                 if (timeout && !process.HasExited)
                 {
-                    process.Kill(entireProcessTree: true);
-                    await process.WaitForExitAsync(CancellationToken.None);
+                    await process.KillAndWaitAsync();
                 }
 
                 var error = errors.IsCompletedSuccessfully ? errors.Result : "";
@@ -89,10 +88,10 @@ public sealed class CodexProvider(string executable) : IAgentProvider
             }
             finally
             {
+                // A cancelled step comes through here: its run is not over while its process still is.
                 if (!process.HasExited)
                 {
-                    process.Kill(entireProcessTree: true);
-                    await process.WaitForExitAsync(CancellationToken.None);
+                    await process.KillAndWaitAsync();
                 }
             }
         }

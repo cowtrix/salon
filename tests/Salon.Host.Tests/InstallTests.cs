@@ -269,7 +269,7 @@ public class InstallTests(InstalledSalon salon)
         var leftover = Path.Combine(salon.VersionFolder, "left-by-a-crash.txt");
         File.Delete(marker);
         File.WriteAllText(leftover, "partial");
-        using var server = ServerLock.Take(salon.Home);
+        using var server = ServerLock.Take(salon.Home, Thread.Sleep);
         server.Announce("http://127.0.0.1:1", "dev");
         var announced = File.ReadAllText(owner);
 

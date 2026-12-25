@@ -106,7 +106,8 @@ public class PlanRunnerTests
         Assert.Equal([TaskLauncher.Detached, "task", "reviewed"], Assert.Single(launch.StandIn.Launches).Arguments[..3]);
         await DoAsync(launch, outcome.TaskId!);
         Assert.Equal(0, await runner.RunOnceAsync());
-        Assert.Equal(0, await Runner(launch, commands).RunOnceAsync());
+        var another = Runner(launch, commands);
+        Assert.Equal(0, await another.RunOnceAsync());
         Assert.Single(commands.Asked);
 
         var started = Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]);
@@ -119,8 +120,9 @@ public class PlanRunnerTests
         Assert.Equal(0, await runner.RunOnceAsync());
         Assert.Single(commands.Asked);
 
-        // Every step the gate waits on is done: the landing's checks are run and the gate is shown.
-        await runner.Checks;
+        // Every step the gate waits on is done: the landing's checks are run and the gate is shown. Both runners
+        // began them, and whichever took the checks' lock first runs them.
+        await Task.WhenAll(runner.Checks, another.Checks);
         var log = new PlanLog(launch.Repo.Root, One);
         Assert.Equal(new PlanLanding("c", launch.Repo.Rev("tst/pl-1")), log.State().Landing);
         Assert.Null(log.State().Escalation);

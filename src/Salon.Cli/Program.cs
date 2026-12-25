@@ -670,7 +670,7 @@ public sealed class Program
 
         var repositories = Repositories;
         repositories.Read();
-        using var held = ServerLock.Take(_data);
+        using var held = ServerLock.Take(_data, Thread.Sleep);
         var archive = new ArchivedTasks(_data);
         try
         {
@@ -773,7 +773,7 @@ public sealed class Program
                 $"Name another folder in {SalonHome.Variable}.");
         }
 
-        using var held = ServerLock.Take(_data);
+        using var held = ServerLock.Take(_data, Thread.Sleep);
         using var clock = new Timer(_ => world.Advance(_clock.GetUtcNow()), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
         try
         {
