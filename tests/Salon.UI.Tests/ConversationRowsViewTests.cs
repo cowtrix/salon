@@ -6,10 +6,7 @@ using Salon.UI.World;
 
 namespace Salon.UI.Tests;
 
-/// <summary>
-/// Where the window is wide and the conversation is rowed, the bar draws each message with its actions beside it; where the
-/// conversation is inline, it draws them inside their messages at every width.
-/// </summary>
+/// <summary>A conversation draws each action inside its message, newest first, at every width and wherever it stands.</summary>
 public class ConversationRowsViewTests : PlaneContext
 {
     private const string Desk = "demo/@desk";
@@ -17,37 +14,23 @@ public class ConversationRowsViewTests : PlaneContext
 
     private IReadOnlyList<ConversationItem> Items => World.Conversation(Desk)!.Items;
 
-    /// <summary>The scene's Desk drawn as a real conversation is: rowed, and not inline.</summary>
-    private void OpenLane()
-    {
-        Open("actions");
-        World.Inline(Desk, false);
-    }
-
-    /// <summary>The message around an item. The search starts above the item, which is itself such a list entry where it is drawn loose.</summary>
+    /// <summary>The message around an item. The search starts above the item, which is itself such a list entry where it is a message.</summary>
     private static AngleSharp.Dom.IElement MessageOf(IRenderedComponent<ConversationView> cut, string item) => Li(cut, item).ParentElement!.Closest(".said > li")!;
 
-    private async Task<IRenderedComponent<ConversationView>> DrawAsync(string id, bool spread, ITaskCommands? commands = null)
-    {
-        var cut = Render<ConversationView>(p => p
-            .Add(x => x.Id, id)
-            .Add(x => x.Node, World.World.Find(id)!)
-            .Add(x => x.Commands, commands ?? World)
-            .Add(x => x.Docked, true));
-        if (spread)
-        {
-            await cut.InvokeAsync(() => cut.Instance.SetSpread(true));
-        }
-
-        return cut;
-    }
+    private IRenderedComponent<ConversationView> Draw(string id, ITaskCommands? commands = null) => Render<ConversationView>(p => p
+        .Add(x => x.Id, id)
+        .Add(x => x.Node, World.World.Find(id)!)
+        .Add(x => x.Commands, commands ?? World)
+        .Add(x => x.Docked, true));
 
     private static AngleSharp.Dom.IElement Li(IRenderedComponent<ConversationView> cut, string item) => cut.Find($"li[data-item={item}]");
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Inline_every_open_action_stands_inside_a_message_in_one_column_at_every_width(bool spread)
+    /// <summary>The open cards, in the order they are drawn.</summary>
+    private static List<string> OpenCards(IRenderedComponent<ConversationView> cut) =>
+        [.. cut.FindAll("[data-open-action]").Select(e => e.GetAttribute("data-item")!)];
+
+    [Fact]
+    public void Every_open_action_stands_inside_a_message_in_one_column()
     {
         Open("actions");
         // Neither has a message or says what it belongs to.
@@ -56,19 +39,46 @@ public class ConversationRowsViewTests : PlaneContext
         var open = Items.Where(i => i.Widget is { Open: true }).ToList();
         var drafts = World.Conversation(Desk)!.Drafts.Where(d => d.Live).ToList();
 
-        var cut = await DrawAsync(Desk, spread);
+        var cut = Draw(Desk);
 
         Assert.All(open, i => Assert.NotNull(MessageOf(cut, i.Id)));
         Assert.All(drafts, d => Assert.NotNull(MessageOf(cut, d.Id)));
         Assert.All(open.Where(i => i.Row is not null), i => Assert.Contains(Items.Single(m => m.Id == i.Row).Message!.Text.Split('\n')[0], MessageOf(cut, i.Id).TextContent));
         Assert.All(drafts.Where(d => d.Row is not null), d => Assert.Contains(Items.Single(m => m.Id == d.Row).Message!.Text, MessageOf(cut, d.Id).TextContent));
         Assert.Contains(loose, open.Select(i => i.Id));
-        Assert.Empty(cut.FindAll(".actions-lane"));
-        Assert.Empty(cut.FindAll("nav.waiting-strip"));
+        Assert.Equal(open.Select(i => i.Id).Concat(drafts.Select(d => d.Id)).Order(), OpenCards(cut).Order());
     }
 
     [Fact]
-    public async Task Inline_a_gates_choices_share_one_message_under_its_words_and_a_time_that_is_not_known_is_not_shown()
+    public void An_answered_action_is_one_line_inside_its_message()
+    {
+        Open("actions");
+        var answered = Items.First(i => i.Widget is { Pending: PendingState.Answered } && i.Row is not null);
+        var text = Items.Single(i => i.Id == answered.Row).Message!.Text;
+
+        var cut = Draw(Desk);
+
+        Assert.Contains(text, MessageOf(cut, answered.Id).TextContent);
+        Assert.Contains(answered.Widget!.Summary, Li(cut, answered.Id).QuerySelector("button[aria-expanded=false]")!.TextContent);
+        Assert.DoesNotContain(answered.Id, OpenCards(cut));
+    }
+
+    [Fact]
+    public void A_conversation_outside_the_bar_is_drawn_the_same_way_and_draws_no_draft()
+    {
+        Open("actions");
+        var drafts = World.Conversation(Desk)!.Drafts;
+        var open = Items.Where(i => i.Widget is { Open: true } && i.Row is not null).ToList();
+        Assert.NotEmpty(drafts);
+
+        var cut = Render<ConversationView>(p => p.Add(x => x.Id, Desk).Add(x => x.Node, World.World.Find(Desk)!).Add(x => x.Commands, World));
+
+        Assert.All(open, i => Assert.NotNull(MessageOf(cut, i.Id)));
+        Assert.All(drafts, d => Assert.Empty(cut.FindAll($"li[data-item={d.Id}]")));
+    }
+
+    [Fact]
+    public void A_gates_choices_share_one_message_under_its_words_and_a_time_that_is_not_known_is_not_shown()
     {
         Open("actions");
         World.Asking(
@@ -84,7 +94,7 @@ public class ConversationRowsViewTests : PlaneContext
         var gate = choices.Where(i => i.Belongs == "Gate b of DEM-PL-2").ToList();
         var away = choices.Except(gate).Single();
 
-        var cut = await DrawAsync(Owner, spread: false);
+        var cut = Draw(Owner);
 
         Assert.Equal(3, gate.Count);
         var message = MessageOf(cut, gate[0].Id);
@@ -95,12 +105,12 @@ public class ConversationRowsViewTests : PlaneContext
     }
 
     [Fact]
-    public async Task Inline_a_card_names_who_put_it_only_where_the_message_around_it_does_not()
+    public void A_card_names_who_put_it_only_where_the_message_around_it_does_not()
     {
         Open("actions");
         var items = World.Conversation(Owner)!.Items.Where(i => i.Widget is { Open: true }).ToList();
 
-        var cut = await DrawAsync(Owner, spread: false);
+        var cut = Draw(Owner);
 
         var own = items.Where(i => i.Widget!.From == "Owner of DEM-PL-2").ToList();
         var others = items.Except(own).ToList();
@@ -110,51 +120,38 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.All(others, i => Assert.Contains(i.Widget!.From, Li(cut, i.Id).TextContent));
     }
 
+    /// <summary>The open widgets of one message that has three or more, in the order they are drawn.</summary>
+    private List<ConversationItem> Stack() =>
+        [.. Items.Where(i => i.Widget is { Open: true } && i.Row is not null).GroupBy(i => i.Row).First(g => g.Count() >= 3)];
+
     [Fact]
-    public async Task Inline_focus_goes_after_an_answer_to_the_next_action_of_the_message_without_the_window_being_wide()
+    public async Task A_marker_says_how_many_open_actions_are_out_of_sight_and_a_marker_with_none_is_not_drawn()
     {
         Open("actions");
-        var stack = Items.Where(i => i.Widget is { Open: true } && i.Row is not null)
-            .GroupBy(i => i.Row).First(g => g.Count() >= 3).ToList();
-        var cut = await DrawAsync(Desk, spread: false, new FakeCommands());
+        var cut = Draw(Desk);
+        Assert.Empty(cut.FindAll("button[data-hidden]"));
 
-        Answer(cut, stack[0]);
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 0));
 
-        FocusedOn(cut, stack[1].Id);
+        var above = Assert.Single(cut.FindAll("button[data-hidden]"));
+        Assert.Equal("above", above.GetAttribute("data-hidden"));
+        Assert.Equal("2 above", above.TextContent);
+        Assert.Equal("2 open actions above", above.GetAttribute("aria-label"));
+
+        await cut.InvokeAsync(() => cut.Instance.SetHidden(0, 1));
+
+        var below = Assert.Single(cut.FindAll("button[data-hidden]"));
+        Assert.Equal("1 below", below.TextContent);
+        Assert.Equal("1 open action below", below.GetAttribute("aria-label"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Inline_the_markers_are_drawn_at_every_width(bool spread)
+    [Fact]
+    public void Focus_moves_on_after_an_answer_that_was_taken_with_something_to_say_and_that_is_not_drawn_as_a_failure()
     {
         Open("actions");
-        var cut = await DrawAsync(Desk, spread);
-
-        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 1));
-
-        Assert.Equal(["2 above", "1 below"], cut.FindAll("button[data-hidden]").Select(b => b.TextContent));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task In_rows_focus_moves_on_after_an_answer_that_was_taken_with_something_to_say_and_that_is_not_drawn_as_a_failure(bool inline)
-    {
-        if (inline)
-        {
-            Open("actions");
-        }
-        else
-        {
-            OpenLane();
-        }
-
-        IReadOnlyList<ConversationItem> stack = inline
-            ? [.. Items.Where(i => i.Widget is { Open: true } && i.Row is not null).GroupBy(i => i.Row).First(g => g.Count() >= 3)]
-            : LaneRows().First(r => r.Count >= 2);
+        var stack = Stack();
         const string Said = "Answered. The Desk has not taken its turn: paused.";
-        var cut = await DrawAsync(Desk, spread: !inline, new FakeCommands { Answer = new CommandOutcome(true, Said) });
+        var cut = Draw(Desk, new FakeCommands { Answer = new CommandOutcome(true, Said) });
 
         Answer(cut, stack[0]);
 
@@ -163,12 +160,10 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.DoesNotContain(cut.FindAll(".failed"), e => e.TextContent.Contains(Said));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_words_of_a_taken_answer_do_not_stay_beside_a_later_refusal(bool inline)
+    [Fact]
+    public async Task The_words_of_a_taken_answer_do_not_stay_beside_a_later_refusal()
     {
-        var (cut, commands, stack) = await ToldOfAnAnswerAsync(inline);
+        var (cut, commands, stack) = await ToldOfAnAnswerAsync();
 
         commands.Answer = new CommandOutcome(false, "Not now.");
         Answer(cut, stack[1]);
@@ -177,33 +172,23 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.Empty(cut.FindAll(".answer-told"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_words_of_a_taken_answer_go_once_a_message_is_sent_from_elsewhere_on_the_page(bool inline)
+    [Fact]
+    public async Task The_words_of_a_taken_answer_go_once_a_message_is_sent_from_elsewhere_on_the_page()
     {
-        var (cut, commands, _) = await ToldOfAnAnswerAsync(inline);
+        var (cut, commands, _) = await ToldOfAnAnswerAsync();
 
         await cut.InvokeAsync(() => Services.GetRequiredService<SentMoves>().SayAsync(commands, Desk, "And the footer?", World.Conversation(Desk)));
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".answer-told")));
     }
 
-    /// <summary>The Desk in rows with a message already sent to it and one action answered since, with something said of it above the list.</summary>
-    private async Task<(IRenderedComponent<ConversationView> Cut, FakeCommands Commands, IReadOnlyList<ConversationItem> Stack)> ToldOfAnAnswerAsync(bool inline)
+    /// <summary>The Desk with a message already sent to it and one action answered since, with something said of it above the list.</summary>
+    private async Task<(IRenderedComponent<ConversationView> Cut, FakeCommands Commands, IReadOnlyList<ConversationItem> Stack)> ToldOfAnAnswerAsync()
     {
-        if (inline)
-        {
-            Open("actions");
-        }
-        else
-        {
-            OpenLane();
-        }
-
-        var stack = LaneRows().First(r => r.Count >= 2);
+        Open("actions");
+        var stack = Stack();
         var commands = new FakeCommands { Answer = new CommandOutcome(true, "") };
-        var cut = await DrawAsync(Desk, spread: !inline, commands);
+        var cut = Draw(Desk, commands);
         await cut.InvokeAsync(() => Services.GetRequiredService<SentMoves>().SayAsync(commands, Desk, "Before the answer.", World.Conversation(Desk)));
 
         commands.Answer = new CommandOutcome(true, "The Desk has not taken its turn: paused.");
@@ -224,10 +209,10 @@ public class ConversationRowsViewTests : PlaneContext
     [Theory]
     [InlineData("Start now", Widgets.StartNow)]
     [InlineData("Drop wait", Widgets.DropWait)]
-    public void Inline_a_waiting_proposals_buttons_are_pressed_without_opening_its_line(string button, string option)
+    public void A_waiting_proposals_buttons_are_pressed_without_opening_its_line(string button, string option)
     {
         var commands = new FakeCommands();
-        var cut = DrawInline(NodeKind.Desk, commands, [new("p1", Widget: Queued())]);
+        var cut = DrawOf(NodeKind.Desk, commands, [new("p1", Widget: Queued())]);
 
         Assert.NotNull(Li(cut, "p1").QuerySelector("button[aria-expanded=false]"));
         Assert.Equal(["Start now", "Drop wait"], WaitMoves(cut).Select(b => b.TextContent));
@@ -244,10 +229,10 @@ public class ConversationRowsViewTests : PlaneContext
     }
 
     [Fact]
-    public void Inline_a_refused_press_beside_a_shut_line_says_why()
+    public void A_refused_press_beside_a_shut_line_says_why()
     {
         var commands = new FakeCommands { Answer = new CommandOutcome(false, "The store is busy.") };
-        var cut = DrawInline(NodeKind.Desk, commands, [new("p1", Widget: Queued())]);
+        var cut = DrawOf(NodeKind.Desk, commands, [new("p1", Widget: Queued())]);
 
         WaitMoves(cut)[0].Click();
 
@@ -256,9 +241,9 @@ public class ConversationRowsViewTests : PlaneContext
     }
 
     [Fact]
-    public void Inline_a_waiting_proposal_has_no_buttons_on_a_page_that_may_not_write()
+    public void A_waiting_proposal_has_no_buttons_on_a_page_that_may_not_write()
     {
-        var cut = DrawInline(NodeKind.Desk, null, [new("p1", Widget: Queued())]);
+        var cut = DrawOf(NodeKind.Desk, null, [new("p1", Widget: Queued())]);
 
         Assert.NotNull(Li(cut, "p1").QuerySelector("button[aria-expanded=false]"));
         Assert.Empty(WaitMoves(cut));
@@ -267,14 +252,14 @@ public class ConversationRowsViewTests : PlaneContext
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Inline_a_dismissed_draft_opens_to_the_text_as_edited(bool here)
+    public void A_dismissed_draft_opens_to_the_text_as_edited(bool here)
     {
         var draft = new DraftItem("d1", "demo", "main", DraftActs.Message, "DEM-TK-9", "A word.", Then, DraftState.Open);
         var other = draft with { Id = "d2", Text = "Another.", State = DraftState.Dismissed };
-        var feed = new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([]) { Rowed = true, Inline = true, Drafts = [draft] });
+        var feed = new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([]) { Drafts = [draft] });
         Open("actions", _ => feed);
         var node = new WorldNode { Id = "demo/n", Kind = NodeKind.Desk, Label = "Desk", Repository = "demo", MayBeTalkedTo = true };
-        IRenderedComponent<ConversationView> Draw() => Render<ConversationView>(p => p
+        IRenderedComponent<ConversationView> Drawn() => Render<ConversationView>(p => p
             .Add(x => x.Id, node.Id)
             .Add(x => x.Node, node)
             .Add(x => x.Commands, new DraftCommands())
@@ -285,7 +270,7 @@ public class ConversationRowsViewTests : PlaneContext
             return Li(cut, id).QuerySelector("textarea.draft-text")!.GetAttribute("value");
         }
 
-        var cut = Draw();
+        var cut = Drawn();
         cut.Find("textarea.draft-text").Input("My version.");
         if (here)
         {
@@ -299,13 +284,13 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.Equal("Another.", Text(cut, "d2"));
 
         cut.Dispose();
-        Assert.Equal("My version.", Text(Draw(), "d1"));
+        Assert.Equal("My version.", Text(Drawn(), "d1"));
     }
 
-    /// <summary>An inline conversation of these items and drafts, of a node of this kind. With no commands the page may not write.</summary>
-    private IRenderedComponent<ConversationView> DrawInline(NodeKind kind, ITaskCommands? commands, IReadOnlyList<ConversationItem> items, params DraftItem[] drafts)
+    /// <summary>A conversation of these items and drafts, of a node of this kind. With no commands the page may not write.</summary>
+    private IRenderedComponent<ConversationView> DrawOf(NodeKind kind, ITaskCommands? commands, IReadOnlyList<ConversationItem> items, params DraftItem[] drafts)
     {
-        Open("actions", _ => new OneConversationFeed(new Conversation(items) { Rowed = true, Inline = true, Drafts = drafts }));
+        Open("actions", _ => new OneConversationFeed(new Conversation(items) { Drafts = drafts }));
         var node = new WorldNode { Id = "demo/n", Kind = kind, Label = "Desk", Repository = "demo", MayBeTalkedTo = true };
         return Render<ConversationView>(p => p
             .Add(x => x.Id, node.Id)
@@ -335,9 +320,9 @@ public class ConversationRowsViewTests : PlaneContext
     [InlineData("words", "Choice", "How should it resume?", "Answered", "Start again by you")]
     [InlineData("words not held", "Choice", "How should it resume?", "Answered", "by you")]
     [InlineData("question", "Question", "Is the heading kept?", "Answered", "you: Yes, keep it")]
-    public void Inline_an_answered_action_is_one_line_with_its_answer_which_one_press_opens_to_the_card(string how, string kind, string headline, string state, string answer)
+    public void An_answered_action_is_one_line_with_its_answer_which_one_press_opens_to_the_card(string how, string kind, string headline, string state, string answer)
     {
-        var cut = DrawInline(NodeKind.Desk, new FakeCommands(), [new("w1", Widget: Ended(how))]);
+        var cut = DrawOf(NodeKind.Desk, new FakeCommands(), [new("w1", Widget: Ended(how))]);
         var li = Li(cut, "w1");
         var line = li.QuerySelector("button[aria-expanded=false]")!;
 
@@ -353,10 +338,10 @@ public class ConversationRowsViewTests : PlaneContext
     }
 
     [Fact]
-    public void Inline_a_tasks_answered_question_takes_a_follow_up_after_one_press_on_its_line()
+    public void A_tasks_answered_question_takes_a_follow_up_after_one_press_on_its_line()
     {
         var commands = new FakeCommands();
-        var cut = DrawInline(NodeKind.Task, commands, [new("q1", Widget: Ended("question"))]);
+        var cut = DrawOf(NodeKind.Task, commands, [new("q1", Widget: Ended("question"))]);
         Assert.Empty(cut.FindAll("textarea[placeholder='Follow up']"));
 
         Li(cut, "q1").QuerySelector("button[aria-expanded=false]")!.Click();
@@ -367,12 +352,12 @@ public class ConversationRowsViewTests : PlaneContext
     }
 
     [Fact]
-    public void Inline_an_ended_draft_and_an_unknown_tool_are_lines_that_open()
+    public void An_ended_draft_and_an_unknown_tool_are_lines_that_open()
     {
         var other = new OtherWidget("estimate", "Desk", Then, [new("size", "small")]);
         var draft = new DraftItem("d1", "demo", "main", DraftActs.Message, "DEM-TK-9", "A word.", Then, DraftState.Dismissed);
 
-        var cut = DrawInline(NodeKind.Desk, new FakeCommands(), [new("w1", Widget: other)], draft);
+        var cut = DrawOf(NodeKind.Desk, new FakeCommands(), [new("w1", Widget: other)], draft);
 
         Assert.Empty(cut.FindAll("textarea.draft-text, dl.facts"));
         Assert.Contains("Dismissed", Li(cut, "d1").QuerySelector("button[aria-expanded=false]")!.TextContent);
@@ -384,126 +369,6 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.Equal("A word.", cut.Find("textarea.draft-text").GetAttribute("value"));
         Assert.Contains("size", cut.Find("dl.facts").TextContent);
     }
-
-    [Fact]
-    public async Task An_open_action_stands_in_the_lane_of_the_row_of_the_message_that_prompted_it_and_not_above_the_list()
-    {
-        OpenLane();
-        var open = Items.First(i => i.Widget is { Open: true } && i.Row is not null);
-        var text = Items.Single(i => i.Id == open.Row).Message!.Text;
-
-        var cut = await DrawAsync(Desk, spread: true);
-
-        var li = Li(cut, open.Id);
-        Assert.NotNull(li.Closest(".actions-lane"));
-        Assert.Contains(text, li.Closest(".row")!.QuerySelector(".message-cell")!.TextContent);
-        Assert.Empty(cut.FindAll(".said-scroll > ol.said > li[data-item]"));
-        Assert.All(Items.Where(i => i.Widget is { Open: true }), i => Assert.NotNull(Li(cut, i.Id).Closest(".actions-lane")));
-    }
-
-    [Fact]
-    public async Task An_action_no_message_prompted_heads_its_own_row_with_what_it_belongs_to()
-    {
-        OpenLane();
-        var open = Items.Single(i => i.Widget is { Open: true } && i.Row is null && i.Belongs is not null);
-
-        var cut = await DrawAsync(Desk, spread: true);
-
-        var row = Li(cut, open.Id).Closest(".row")!;
-        Assert.Equal(open.Belongs, row.QuerySelector(".row-belongs")!.TextContent);
-        Assert.Empty(row.QuerySelectorAll(".message-cell li[data-item]"));
-    }
-
-    [Fact]
-    public async Task An_action_in_the_lane_does_not_name_its_agent_above_its_card_where_its_row_has_a_message_or_a_heading()
-    {
-        OpenLane();
-        var cut = await DrawAsync(Desk, spread: true);
-
-        var open = Items.Where(i => i.Widget is { Open: true }).ToList();
-        Assert.Contains(open, i => i.Row is not null);
-        Assert.Contains(open, i => i.Row is null);
-        Assert.All(open, i => Assert.Empty(Li(cut, i.Id).QuerySelectorAll(":scope > .who")));
-        Assert.All(open.Where(i => i.Row is null), i => Assert.NotNull(Li(cut, i.Id).Closest(".row")!.QuerySelector(".row-belongs")));
-    }
-
-    [Fact]
-    public async Task An_action_outside_the_lane_names_its_agent_above_its_card()
-    {
-        OpenLane();
-        var cut = await DrawAsync(Desk, spread: false);
-
-        var open = Items.Where(i => i.Widget is { Open: true }).ToList();
-        Assert.NotEmpty(open);
-        Assert.All(open, i => Assert.Single(Li(cut, i.Id).QuerySelectorAll(":scope > .who")));
-    }
-
-    [Fact]
-    public async Task An_answered_action_is_one_line_under_its_message_and_not_in_the_lane()
-    {
-        OpenLane();
-        var answered = Items.First(i => i.Widget is { Pending: PendingState.Answered } && i.Row is not null);
-        var text = Items.Single(i => i.Id == answered.Row).Message!.Text;
-
-        var cut = await DrawAsync(Desk, spread: true);
-
-        Assert.Empty(cut.FindAll($"li[data-item={answered.Id}]"));
-        var row = cut.FindAll(".row").Single(r => r.QuerySelector(".message-cell")!.TextContent.Contains(text));
-        var line = Assert.Single(row.QuerySelectorAll(".action-lines li"), l => l.TextContent.Contains(answered.Widget!.Summary));
-        Assert.Contains(answered.Widget!.Label, line.TextContent);
-        Assert.Empty(row.QuerySelectorAll(".actions-lane li"));
-    }
-
-    [Fact]
-    public async Task The_waiting_strip_is_not_drawn_where_the_conversation_is_in_rows()
-    {
-        OpenLane();
-
-        var cut = await DrawAsync(Desk, spread: true);
-
-        Assert.Empty(cut.FindAll("nav.waiting-strip"));
-    }
-
-    [Fact]
-    public async Task Where_the_window_is_not_wide_the_open_actions_stand_first_and_the_strip_is_drawn()
-    {
-        OpenLane();
-        var open = Items.Where(i => i.Widget is { Open: true }).ToList();
-
-        var cut = await DrawAsync(Desk, spread: false);
-
-        Assert.Empty(cut.FindAll(".actions-lane"));
-        Assert.Equal(open.AsEnumerable().Reverse().Select(i => i.Id), cut.FindAll(".said > li[data-item]").Take(open.Count).Select(l => l.GetAttribute("data-item")));
-        Assert.Equal(open.Count, cut.FindAll("nav.waiting-strip button").Count);
-    }
-
-    [Fact]
-    public async Task A_conversation_that_is_not_rowed_is_drawn_as_before_even_where_an_item_carries_a_row()
-    {
-        Open("questions");
-        var agent = World.World.Nodes.Single(n => n is { Kind: NodeKind.Agent, MayBeTalkedTo: true }).Id;
-        var said = World.Say(agent, "Agent", "A word.");
-        World.Ask(agent, "Agent", "Is this drawn beside the word?", "No lane exists.", "nothing", row: said);
-        Assert.Contains(World.Conversation(agent)!.Items, i => i.Row == said);
-
-        var cut = await DrawAsync(agent, spread: true);
-
-        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 1));
-
-        Assert.Empty(cut.FindAll(".actions-lane"));
-        Assert.Empty(cut.FindAll(".row"));
-        Assert.Empty(cut.FindAll(".lane-marker button"));
-        Assert.NotEmpty(cut.FindAll("nav.waiting-strip button"));
-    }
-
-    /// <summary>The open actions of the lane, in the order they are drawn, with the rows that hold them.</summary>
-    private IReadOnlyList<IReadOnlyList<ConversationItem>> LaneRows() =>
-    [
-        .. ConversationRows.Of([.. Items.Reverse()], [])
-            .Where(r => r.Message is not null || r.Belongs is not null)
-            .Select(r => (IReadOnlyList<ConversationItem>)[.. r.OpenActions.Select(a => a.Item).OfType<ConversationItem>()])
-            .Where(r => r.Count > 0),
-    ];
 
     private static void Answer(IRenderedComponent<ConversationView> cut, ConversationItem item)
     {
@@ -517,13 +382,6 @@ public class ConversationRowsViewTests : PlaneContext
                 li.QuerySelectorAll("button").First(b => b.TextContent == "Approve").Click();
                 break;
             default:
-                // Outside the lane a question's box is behind its thread.
-                if (li.QuerySelector("textarea") is null)
-                {
-                    li.QuerySelector("button.thread-toggle")!.Click();
-                    li = Li(cut, item.Id);
-                }
-
                 li.QuerySelector("textarea")!.Input("Yes.");
                 Li(cut, item.Id).QuerySelectorAll("button").First(b => b.TextContent == "Reply").Click();
                 break;
@@ -537,135 +395,38 @@ public class ConversationRowsViewTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(item, Focuses.Last()[1]));
 
     [Fact]
-    public async Task A_compact_action_in_the_lane_shows_its_title_line_and_buttons_and_keeps_its_body_behind_Details()
+    public void After_an_answer_focus_goes_to_the_next_open_card_on_the_page_and_after_the_last_to_the_box()
     {
-        OpenLane();
-        var item = Items.First(i => i.Widget is ChooseWidget { Open: true, Why.Length: > 0 } && i.Row is not null);
-        var choose = (ChooseWidget)item.Widget!;
-        var cut = await DrawAsync(Desk, spread: true);
-        var li = Li(cut, item.Id);
-
-        Assert.Equal(choose.Fork, li.QuerySelector(".compact-title")!.TextContent);
-        Assert.Equal(Format.Cut(choose.Why, 100), li.QuerySelector(".compact-line")!.TextContent);
-        Assert.Equal(choose.Options.Count, li.QuerySelectorAll("button[aria-label^='Take the option']").Length);
-        Assert.Empty(li.QuerySelectorAll(".details"));
-        Assert.DoesNotContain(choose.Options[0].LeadsTo, li.TextContent);
-        var details = li.QuerySelectorAll("button").Single(b => b.TextContent == "Details");
-        Assert.Equal("false", details.GetAttribute("aria-expanded"));
-
-        details.Click();
-
-        li = Li(cut, item.Id);
-        Assert.Contains(choose.Options[0].LeadsTo, li.QuerySelector(".details")!.TextContent);
-        Assert.Equal("true", li.QuerySelectorAll("button").Single(b => b.TextContent == "Details").GetAttribute("aria-expanded"));
-        Assert.Equal(choose.Options.Count, li.QuerySelectorAll("button[aria-label^='Take the option']").Length);
-    }
-
-    [Fact]
-    public async Task The_same_action_where_the_lane_is_not_drawn_is_not_compact()
-    {
-        OpenLane();
-        var item = Items.First(i => i.Widget is ChooseWidget { Open: true } && i.Row is not null);
-        var choose = (ChooseWidget)item.Widget!;
-
-        var cut = await DrawAsync(Desk, spread: false);
-
-        var li = Li(cut, item.Id);
-        Assert.Empty(li.QuerySelectorAll(".compact-title, .details-toggle"));
-        Assert.Contains(choose.Options[0].LeadsTo, li.TextContent);
-    }
-
-    [Fact]
-    public async Task After_an_answer_focus_goes_to_the_next_action_of_the_row_then_of_the_lane_then_to_the_box()
-    {
-        OpenLane();
-        var rows = LaneRows();
-        var stack = rows.First(r => r.Count >= 3);
-        var later = rows.SkipWhile(r => r != stack).Skip(1).First()[0];
-        var last = rows[^1][^1];
+        Open("actions");
         var commands = new FakeCommands();
-        var cut = await DrawAsync(Desk, spread: true, commands);
+        var cut = Draw(Desk, commands);
+        var drawn = OpenCards(cut);
+        var stack = Stack();
+        var last = Items.Single(i => i.Id == drawn[^1]);
+        // The third of the stack is followed by a card of a later message.
+        Assert.NotEqual(stack[2].Id, drawn[^1]);
 
-        Answer(cut, stack[0]);
-        FocusedOn(cut, stack[1].Id);
-
-        Answer(cut, stack[1]);
-        FocusedOn(cut, stack[2].Id);
-
-        Answer(cut, stack[2]);
-        FocusedOn(cut, later.Id);
+        foreach (var item in stack.Take(3))
+        {
+            Answer(cut, item);
+            FocusedOn(cut, drawn[drawn.IndexOf(item.Id) + 1]);
+        }
 
         Answer(cut, last);
         FocusedOn(cut, null);
         Assert.Equal(4, commands.Answered.Count);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_refused_answer_leaves_the_focus_where_it_was(bool inline)
+    [Fact]
+    public void A_refused_answer_leaves_the_focus_where_it_was()
     {
-        if (inline)
-        {
-            Open("actions");
-        }
-        else
-        {
-            OpenLane();
-        }
-
-        var stack = LaneRows().First(r => r.Count >= 2);
-        var cut = await DrawAsync(Desk, spread: true, new FakeCommands { Answer = new CommandOutcome(false, "Not now.") });
+        Open("actions");
+        var stack = Stack();
+        var cut = Draw(Desk, new FakeCommands { Answer = new CommandOutcome(false, "Not now.") });
 
         Answer(cut, stack[0]);
 
         cut.WaitForAssertion(() => Assert.Contains("Not now.", Li(cut, stack[0].Id).TextContent));
         Assert.Empty(Focuses);
-    }
-
-    [Fact]
-    public async Task Where_in_rows_a_marker_says_how_many_open_actions_are_out_of_sight_and_a_marker_with_none_is_not_drawn()
-    {
-        OpenLane();
-        var cut = await DrawAsync(Desk, spread: true);
-        Assert.Empty(cut.FindAll("button[data-hidden]"));
-
-        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 0));
-
-        var above = Assert.Single(cut.FindAll("button[data-hidden]"));
-        Assert.Equal("above", above.GetAttribute("data-hidden"));
-        Assert.Equal("2 above", above.TextContent);
-        Assert.Equal("2 open actions above", above.GetAttribute("aria-label"));
-
-        await cut.InvokeAsync(() => cut.Instance.SetHidden(0, 1));
-
-        var below = Assert.Single(cut.FindAll("button[data-hidden]"));
-        Assert.Equal("1 below", below.TextContent);
-        Assert.Equal("1 open action below", below.GetAttribute("aria-label"));
-    }
-
-    [Fact]
-    public async Task Where_the_conversation_is_not_in_rows_no_marker_is_drawn_and_the_strip_stays()
-    {
-        OpenLane();
-        var cut = await DrawAsync(Desk, spread: false);
-
-        await cut.InvokeAsync(() => cut.Instance.SetHidden(2, 1));
-
-        Assert.Empty(cut.FindAll("button[data-hidden]"));
-        Assert.NotEmpty(cut.FindAll("nav.waiting-strip button"));
-    }
-
-    [Fact]
-    public async Task With_nothing_open_no_lane_is_drawn()
-    {
-        Open("questions");
-        World.Rowed(Desk);
-        World.Say(Desk, "Desk", "Nothing waits on you.");
-
-        var cut = await DrawAsync(Desk, spread: true);
-
-        Assert.NotEmpty(cut.FindAll(".row"));
-        Assert.Empty(cut.FindAll(".actions-lane"));
     }
 }

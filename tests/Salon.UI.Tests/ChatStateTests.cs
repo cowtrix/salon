@@ -41,7 +41,7 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Equal("true", answering.QuerySelector(".dots")!.GetAttribute("aria-hidden"));
         Assert.Empty(cut.FindAll(".turn-failed"));
         // Newest is at the top, so the answer being written is read before what was said.
-        Assert.StartsWith("Desk is answering", cut.Find("div.said-scroll").FirstElementChild!.TextContent);
+        Assert.StartsWith("Desk is answering", cut.Find("div.said-scroll > :not(.lane-marker)").TextContent);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class AnsweringInConversationTests : PlaneContext
         Assert.Empty(cut.FindAll("script, p.turn-failed b + b"));
         Assert.Single(cut.FindAll("p.turn-failed b"));
         Assert.Empty(cut.FindAll("p.answering"));
-        Assert.Equal("alert", cut.Find("div.said-scroll").FirstElementChild!.GetAttribute("role"));
+        Assert.Equal("alert", cut.Find("div.said-scroll > :not(.lane-marker)").GetAttribute("role"));
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class AnsweringInConversationTests : PlaneContext
 
         var line = cut.Find("p.unanswered[role=status]");
         Assert.Empty(cut.FindAll(".turn-failed, p.answering"));
-        Assert.Equal(line.OuterHtml, cut.Find("div.said-scroll").FirstElementChild!.OuterHtml);
+        Assert.Equal(line.OuterHtml, cut.Find("div.said-scroll > :not(.lane-marker)").OuterHtml);
     }
 
     [Fact]
