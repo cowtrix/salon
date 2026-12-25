@@ -138,6 +138,9 @@ switch (mode)
         Result(isError: false, "heard", structured: null);
         return 0;
 
+    case "session":
+        return SessionMode();
+
     case "limit":
         Result(isError: true, "You've hit your 5-hour limit · resets 5:50am", structured: null);
         return 1;
@@ -261,6 +264,48 @@ switch (mode)
     using var config = JsonDocument.Parse(File.ReadAllText(args[Array.IndexOf(args, "--mcp-config") + 1]));
     var server = config.RootElement.GetProperty("mcpServers").GetProperty("salon");
     return (new Uri(server.GetProperty("url").GetString()!), server.GetProperty("headers").GetProperty("Authorization").GetString()!);
+}
+
+// Keeps a session as the harness does, by its id, here in the test's own folder: what it remembers is the prompt that
+// began it.
+int SessionMode()
+{
+    var flag = Array.FindIndex(args, a => a is "--session-id" or "--resume");
+    if (flag >= 0)
+    {
+        var id = args[flag + 1];
+        var kept = Path.Combine(outDirectory!, id + ".session");
+        if (args[flag] == "--resume")
+        {
+            if (!File.Exists(kept))
+            {
+                Line(new
+                {
+                    type = "result",
+                    subtype = "error_during_execution",
+                    is_error = true,
+                    num_turns = 0,
+                    usage = new { input_tokens = 0, output_tokens = 0 },
+                    errors = new[] { $"No conversation found with session ID: {id}" },
+                });
+                return 1;
+            }
+
+            Line(Assistant(new { type = "text", text = $"resumed the session begun with: {File.ReadAllText(kept)}" }));
+        }
+        else if (File.Exists(kept))
+        {
+            Console.Error.WriteLine("stub: the session id is already in use");
+            return 1;
+        }
+        else
+        {
+            File.WriteAllText(kept, prompt);
+        }
+    }
+
+    Result(isError: false, "done", structured: null);
+    return 0;
 }
 
 // What a codex session does in each mode, in the lines codex prints.

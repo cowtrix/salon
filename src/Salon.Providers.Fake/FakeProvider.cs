@@ -108,8 +108,9 @@ public sealed record FakeScript
     public Dictionary<string, List<FakeAttempt>> Steps { get; init; } = [];
 
     /// <summary>
-    /// The folder the fake keeps its sessions in, one file each, so that a conversation is continued by another
-    /// process and a session whose file has gone is lost. Without it every session is held for ever.
+    /// The folder the fake keeps its sessions in, one file each, so that a conversation or a step's session is
+    /// continued by another process and a session whose file has gone is lost. Without it every session is held
+    /// until it is removed, and each turn or run is taken as its session's first.
     /// </summary>
     public string? Sessions { get; init; }
 
@@ -130,10 +131,13 @@ public sealed record FakeScript
 }
 
 /// <summary>A provider that replays a script. No model is involved.</summary>
-public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversationProvider
+public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversationProvider, ISessionRemover
 {
     private readonly List<StepRequest> _requests = [];
     private readonly List<TurnRequest> _turns = [];
+
+    // Sessions removed and not begun since, for a script with no folder to keep them in.
+    private readonly HashSet<string> _removed = new(StringComparer.Ordinal);
 
     public string Name => "fake";
 
@@ -152,26 +156,15 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         _turns.Add(request);
-        var turn = 1;
-        if (script.Sessions is { } folder)
+        var (turn, refused) = await KeepAsync(request.SessionId, request.First, request.Message, cancellationToken);
+        if (refused.Count > 0)
         {
-            var kept = Path.Combine(folder, request.SessionId + ".txt");
-            if (!request.First && !File.Exists(kept))
+            foreach (var e in refused)
             {
-                yield return new AgentSessionLost();
-                yield return new AgentFinished("the fake does not hold this session", Succeeded: false, NoAnswer: true);
-                yield break;
+                yield return e;
             }
 
-            if (request.First && File.Exists(kept))
-            {
-                yield return new AgentFinished("the fake already holds a session of this id", Succeeded: false, NoAnswer: true);
-                yield break;
-            }
-
-            Directory.CreateDirectory(folder);
-            turn = request.First ? 1 : File.ReadAllLines(kept).Length + 1;
-            await File.AppendAllLinesAsync(kept, [request.Message.ReplaceLineEndings(" ")], cancellationToken);
+            yield break;
         }
 
         var reply = script.Replies.FirstOrDefault(r => request.Message.Contains(r.When, StringComparison.Ordinal));
@@ -199,11 +192,78 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             : new AgentFinished("", reply is null or { Succeeded: true, NoAnswer: false }, NoAnswer: reply?.NoAnswer ?? false);
     }
 
+    public Task RemoveSessionAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        _removed.Add(sessionId);
+        if (script.Sessions is { } folder && Directory.Exists(folder))
+        {
+            File.Delete(Kept(folder, sessionId));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static string Kept(string folder, string sessionId) => Path.Combine(folder, sessionId + ".txt");
+
+    /// <summary>Keeps one turn or run of a session.</summary>
+    /// <returns>Its number within the session, or the events that end it where the session is not as asked for.</returns>
+    private async Task<(int Number, IReadOnlyList<AgentEvent> Refused)> KeepAsync(
+        string sessionId, bool first, string said, CancellationToken cancellationToken)
+    {
+        AgentEvent[] lost = [new AgentSessionLost(), new AgentFinished("the fake does not hold this session", Succeeded: false, NoAnswer: true)];
+        if (script.Sessions is not { } folder)
+        {
+            if (first)
+            {
+                _removed.Remove(sessionId);
+            }
+
+            return _removed.Contains(sessionId) ? (0, lost) : (1, []);
+        }
+
+        var kept = Kept(folder, sessionId);
+        if (!first && !File.Exists(kept))
+        {
+            return (0, lost);
+        }
+
+        if (first && File.Exists(kept))
+        {
+            return (0, [new AgentFinished("the fake already holds a session of this id", Succeeded: false, NoAnswer: true)]);
+        }
+
+        Directory.CreateDirectory(folder);
+        var number = first ? 1 : File.ReadAllLines(kept).Length + 1;
+        await File.AppendAllLinesAsync(kept, [said.ReplaceLineEndings(" ")], cancellationToken);
+        return (number, []);
+    }
+
+    /// <summary>
+    /// Plays the scripted attempt. With a session, its first text gives the run's number within it: "fake run 2:
+    /// ...".
+    /// </summary>
     public async IAsyncEnumerable<AgentEvent> RunStepAsync(
         StepRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         _requests.Add(request);
+
+        var said = "fake";
+        if (request.Session is { } session)
+        {
+            var (run, refused) = await KeepAsync(session.SessionId, session.First, request.Prompt, cancellationToken);
+            if (refused.Count > 0)
+            {
+                foreach (var e in refused)
+                {
+                    yield return e;
+                }
+
+                yield break;
+            }
+
+            said = $"fake run {run}";
+        }
 
         if (!script.Steps.TryGetValue(request.StepId, out var attempts) || attempts.Count == 0)
         {
@@ -212,7 +272,7 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
         }
 
         var attempt = attempts[Math.Min(request.Attempt, attempts.Count) - 1];
-        yield return new AgentText($"fake: {request.StepId} attempt {request.Attempt}");
+        yield return new AgentText($"{said}: {request.StepId} attempt {request.Attempt}");
 
         foreach (var (relative, content) in attempt.Files)
         {

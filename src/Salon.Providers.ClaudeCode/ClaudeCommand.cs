@@ -91,6 +91,9 @@ public static class ClaudeCommand
     /// <summary>The level goes by its own name; with none set the flag is left out and Claude Code uses its default.</summary>
     private static string[] EffortArguments(string? effort) => effort is null ? [] : ["--effort", effort];
 
+    private static string[] SessionArguments(StepSession? session) =>
+        session is null ? ["--no-session-persistence"] : [session.First ? "--session-id" : "--resume", session.SessionId];
+
     /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the step has tools to reach.</param>
     public static IReadOnlyList<string> Arguments(StepRequest request, string? mcpConfigPath = null)
     {
@@ -104,7 +107,7 @@ public static class ClaudeCommand
             "--tools", "",
             "--add-dir", request.ScratchDirectory,
             "--strict-mcp-config", "--disable-slash-commands",
-            "--no-session-persistence",
+            .. SessionArguments(request.Session),
         ];
 
         if (mcpConfigPath is not null && request.Tools is { } tools)

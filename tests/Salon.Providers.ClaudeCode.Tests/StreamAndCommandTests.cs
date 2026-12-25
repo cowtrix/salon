@@ -429,6 +429,17 @@ public class CommandTests
         Assert.Equal([.. Common, .. Tail], ClaudeCommand.Arguments(Requests.Author()));
     }
 
+    [Theory]
+    [InlineData(true, "--session-id")]
+    [InlineData(false, "--resume")]
+    public void A_step_with_a_session_begins_or_resumes_it_and_keeps_it(bool first, string flag)
+    {
+        var request = Requests.Author() with { Session = new StepSession(Turns.Id, first) };
+
+        // All of a step's command line but its last argument, which keeps no session.
+        Assert.Equal([.. Common, .. Tail[..^1], flag, Turns.Id], ClaudeCommand.Arguments(request));
+    }
+
     [Fact]
     public void A_verify_step_cannot_edit_and_must_answer_in_the_verdict_schema()
     {

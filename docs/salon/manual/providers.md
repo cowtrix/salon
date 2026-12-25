@@ -61,6 +61,8 @@ To run a step, an adapter:
 | obeys cancellation, and leaves no process | `Cancelling_a_step_ends_the_run_and_leaves_no_process` |
 | obeys the timeout, ending as timed out | `A_step_that_outlives_its_timeout_ends_as_timed_out_and_leaves_no_process` |
 | writes no secret into its events | `The_tool_token_appears_in_no_event_and_no_result` |
+| with `Resume`, begins the session it is given under salon's id, and goes on in it on a later run | `A_continued_step_goes_on_in_the_session_its_first_run_began` |
+| with `Resume`, reports a session it no longer holds, and says nothing to the agent | `A_step_that_continues_a_session_not_held_reports_it_lost_and_says_nothing_to_the_agent` |
 
 These tests are in `tests/Shared/AdapterContractTests.cs`. Each adapter's test project links the
 file, and runs it against `tests/StubClaude`, which stands in for the harness. The adapter's own
@@ -69,6 +71,23 @@ slow tests, which start a process.
 
 No shared test holds the directory a step runs in, nor that text, tool calls and changed files are
 reported. Each adapter's own tests do.
+
+A step may be given a session (`StepRequest.Session`): its id, a UUID that salon mints anew for
+each session it begins, and whether this run begins it. A provider without `Resume` is given none.
+A step given none runs keeping no session. Where the provider no longer holds a session it is
+asked to continue, it sends `AgentSessionLost` and ends the run as failed with no answer. The
+session is honoured on any kind of step: that reviewers begin fresh is the caller's rule. The
+Claude Code adapter passes `--session-id` or `--resume` in place of `--no-session-persistence`. A
+step runs in a working copy salon made, so none of the person's own sessions are kept there and it
+needs no `HomeDirectory`. `KeptFor` is the time each run reports for what it wrote; salon assumes
+none.
+
+A provider with `Resume` also implements `ISessionRemover`, which removes a session by its id. It
+is no error where nothing of the session is left, and a removal that fails is told to the caller.
+The Claude Code adapter removes the file `<id>.jsonl` and the folder `<id>` from every folder
+directly in `<user profile>/.claude/projects`, and leaves the folders they were in. It refuses an
+id that is not a whole UUID before it touches the disk. `SessionRemovalTests`, its own tests, hold
+this.
 
 A step's adapter also reports in `AgentUsage`, where it can say:
 
@@ -105,8 +124,9 @@ A provider that holds conversations also implements `IConversationProvider`, dec
   `salon measure --turns` prints it as unknown. The Claude Code adapter takes both from the usage
   of the model calls in its stream. The Codex adapter reports neither.
 
-No shared test holds these duties yet. Nothing shared checks that an adapter keeps the session
-under salon's session id, reports `AgentSessionLost`, or verifies isolation before it offers
+No shared test holds these duties of a conversation yet. The shared tests hold a step's session,
+but nothing shared checks that an adapter keeps a conversation's session under salon's session id
+between turns, reports `AgentSessionLost` for a turn, or verifies isolation before it offers
 `Resume`.
 
 A role that moves to another provider begins a new session there, as after a lost session. The
