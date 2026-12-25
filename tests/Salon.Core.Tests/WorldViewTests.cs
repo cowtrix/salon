@@ -150,16 +150,15 @@ public class WorldViewTests
     }
 
     [Fact]
-    public void Nothing_of_a_stalled_task_is_left_running_and_a_plans_task_that_died_again_waits_on_the_person()
+    public void Nothing_of_a_stalled_task_is_left_running_and_one_that_died_again_waits_on_the_person()
     {
         var stalled = In("demo", "mid-step");
         var running = World(stalled).Nodes.Where(n => n.TaskId == "r" && n.State == NodeState.Running).ToList();
 
         Assert.Contains(running, n => n.Kind == NodeKind.Attempt);
         Assert.All(running, n => Assert.True(n.Stalled, n.Id));
-        Assert.False(World(stalled with { DiedSinceStep = true }).Find("demo/r")!.WaitsOnHuman);
-        Assert.False(World(stalled with { Plan = "DEM-PL-1" }).Find("demo/r")!.WaitsOnHuman);
-        Assert.True(World(stalled with { Plan = "DEM-PL-1", DiedSinceStep = true }).Find("demo/r")!.WaitsOnHuman);
+        Assert.False(World(stalled).Find("demo/r")!.WaitsOnHuman);
+        Assert.True(World(stalled with { DiedSinceStep = true }).Find("demo/r")!.WaitsOnHuman);
     }
 
     [Fact]
