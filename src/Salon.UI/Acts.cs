@@ -27,6 +27,9 @@ public enum ActKind
     PauseOwner,
     ResumeOwner,
     AbortOwner,
+    Activate,
+    Confirm,
+    Rescan,
 }
 
 /// <param name="Main">The one prominent act, first in its list.</param>
@@ -35,8 +38,11 @@ public enum ActKind
 /// <param name="Part">The letter of the step or part the act is on, where the list holds one for each.</param>
 public sealed record Act(ActKind Kind, string Label, string? Tip = null, bool Main = false, bool Withheld = false, bool Disabled = false, string? Part = null)
 {
-    /// <summary>Whether it ends the thing: such an act is last, apart, and asks again.</summary>
-    public bool Ends => Kind == ActKind.Decline;
+    /// <summary>
+    /// Whether it ends the thing: such an act is last, apart, and asks again. Declining ends a task or a plan; a
+    /// Specialist is ended by Archive, and its Decline refuses one difference only.
+    /// </summary>
+    public bool Ends { get; init; } = Kind == ActKind.Decline;
 
     /// <summary>Whether it is offered behind a menu.</summary>
     public bool InMenu => Kind is ActKind.Revert or ActKind.PauseOwner or ActKind.AbortOwner;
@@ -133,6 +139,21 @@ public sealed record ActState(Stands Stands)
     public PauseHolds? Pause { get; init; }
 }
 
+/// <summary>A Specialist as the list of its acts needs it told.</summary>
+public sealed record SpecialistActState
+{
+    /// <summary>Its state on this machine; null where it cannot be read or cannot be acted on here.</summary>
+    public SpecialistControlState? Control { get; init; }
+
+    public string? Message { get; init; }
+
+    /// <summary>Its last turn failed, and neither the provider nor a spending limit holds the next one.</summary>
+    public bool TurnFailed { get; init; }
+
+    /// <summary>What holds it; null where that is not known.</summary>
+    public PauseHolds? Pause { get; init; }
+}
+
 /// <summary>The one list of what may be done to a thing in each state, in the order it is offered.</summary>
 public static class Acts
 {
@@ -188,6 +209,87 @@ public static class Acts
         if (state.Stands is Stands.Gate or Stands.Escalated or Stands.OverBudget or Stands.HeldMerge or Stands.Stopped or Stands.UnderWay)
         {
             acts.Add(new Act(ActKind.Decline, "Decline", state.DeclineTip));
+        }
+
+        return acts;
+    }
+
+    /// <summary>
+    /// The main act is first: Activate, a Confirm that waits, Retry, a Resume that can be pressed, or Message. A
+    /// Specialist's pauses are not added by <see cref="AddPauses"/>, so that Confirm and Retry stay ahead of Resume.
+    /// </summary>
+    public static IReadOnlyList<Act> For(SpecialistActState state)
+    {
+        var acts = new List<Act>();
+        void Add(ActKind kind, string label, string? tip = null) => acts.Add(new Act(kind, label, tip));
+
+        var control = state.Control;
+        var standing = control?.Standing;
+        var active = standing is { Active: true, Archived: false };
+        var difference = standing is { Archived: false, Difference: not null };
+        var waits = active && difference && !standing!.Declined;
+        var parentHolds = state.Pause?.Parents.Count > 0;
+
+        if (difference && !active)
+        {
+            Add(ActKind.Activate, "Activate");
+        }
+
+        if (waits)
+        {
+            Add(ActKind.Confirm, "Confirm");
+            acts.Add(new Act(ActKind.Decline, "Decline") { Ends = false });
+        }
+
+        if (state.TurnFailed && active && !standing!.Paused && !parentHolds && standing.CannotRun() is null)
+        {
+            Add(ActKind.Retry, "Retry", "Give the turn again");
+        }
+
+        var resume = !active || !(standing!.Paused || parentHolds) ? null
+            : parentHolds ? new Act(ActKind.Resume, "Resume", state.Pause!.ResumeRefusal, Withheld: true)
+            : new Act(ActKind.Resume, "Resume", "Lift its pause");
+        if (resume is { Withheld: false })
+        {
+            acts.Add(resume);
+        }
+
+        if (state.Message is { } message)
+        {
+            Add(ActKind.Message, message);
+        }
+
+        if (resume is { Withheld: true })
+        {
+            acts.Add(resume);
+        }
+
+        if (active && difference && standing!.Declined)
+        {
+            Add(ActKind.Confirm, "Confirm");
+        }
+
+        if (active)
+        {
+            if (control!.Pause is null)
+            {
+                Add(ActKind.Pause, "Pause", "What runs goes to its next safe point");
+            }
+
+            // A paused one is aborted again, to end what could not be ended.
+            Add(ActKind.Abort, "Abort", "Pause, and end what runs now");
+            if (control.Rescan is null)
+            {
+                Add(ActKind.Rescan, "Rescan");
+            }
+
+            acts.Add(new Act(ActKind.Archive, "Archive", control.Archive, Disabled: control.Archive is not null) { Ends = true });
+        }
+
+        if (acts.Count > 0 && acts[0] is { Withheld: false, Kind: ActKind.Activate or ActKind.Confirm or ActKind.Retry or ActKind.Resume or ActKind.Message } first
+            && (first.Kind != ActKind.Confirm || waits))
+        {
+            acts[0] = first with { Main = true };
         }
 
         return acts;

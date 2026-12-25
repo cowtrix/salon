@@ -38,17 +38,23 @@
   `WorldView.SpecialistNode`). The host reads them every few seconds (`SpecialistPictures`
   in `Salon.Engine`, kept by `DeskFeed`); showing them writes nothing and adds no control.
   Pressing one selects it and, where it may be talked to (active or paused), opens its
-  conversation in the bar. The column (`SpecialistPanel`) shows its state, goal, progress,
-  last turn, spending against its cap and the repository's limit, the plans that hold it
-  (`Specialist: <name>`), the tasks it delegated (each a link), why it will take a turn
-  and its local notes. A question it passed up is an item in the Desk's conversation,
+  conversation in the bar. The column (`SpecialistColumn`) has its
+  [toolbar and what needs the person](#specialist-column) above its body. The body is in four
+  tabs (`TabStrip`, filled by `SpecialistPanel` and `SpecialistListeners`): Status, with its
+  goal, progress, last turn, what runs, why it will take a turn and spending against its cap
+  and the repository's limit; Work, with the plans that hold it (`Specialist: <name>`) and the
+  tasks it delegated (each a link); Notes, with its local notes; and Listeners. A tab with
+  nothing in it is left out. `WorldColumn` keeps the chosen tab for each Specialist. A goal,
+  progress or note longer than a few lines shows its first line and opens whole (`LongText`).
+  Where there are more than five reasons for a turn, a control says how many more and shows
+  them. A question it passed up is an item in the Desk's conversation,
   named for the Specialist. What belongs to one Specialist is never shown under another. Inactive, paused, archived and
   one that cannot run are told apart by the banner and the state name. Where a definition keeps
   a Specialist from running, the state name is "cannot run" and the banner names the Specialist,
   says why and what to do ([the three cases](server.md#why-a-specialist-cannot-run)). The
   `specialist-states` scene has one of each, with two that cannot run. The `specialists` scene
-  has two: Exports, with tasks, notes, spending and a question for the Desk, and Reports,
-  which is idle.
+  has two: Exports, with tasks, notes (one of them long), spending, eight reasons for a turn
+  and a question for the Desk, and Reports, which is idle.
 - **A Specialist's questions and forks are asked and answered in the bar.** What it put with
   `ask` and `choose` is in its conversation (`DeskFeed.Conversation`), drawn by `AskView` and
   `ChooseView` as the Desk's forks are, from the Specialist's name, with the sources it
@@ -57,48 +63,63 @@
   asks for the Specialist's turn. There is no second path. A plain message written in the bar goes
   through `ITaskCommands.SendAsync` and is [said to the Specialist](server.md#a-specialists-turns)
   in the same way. The column holds no question
-  text and no answer control: `SpecialistPanel` says only "N questions wait on you in the
+  text and no answer control: `SpecialistColumn` says only "N questions wait on you in the
   chat" (`SpecialistPicture.Waiting`), and `WorldColumn` draws none of the open items for
   a Specialist. The `specialist-asks` scene has one open question and one open fork.
-- **A Specialist is operated from its column** (`SpecialistOperations`), through
-  `ISpecialistCommands`, which the host implements and the mock world stands in for; no agent
-  has a tool for any of it. It shows nothing where the server gives no such commands.
+- <a id="specialist-column"></a>**A Specialist is operated from its column**
+  (`SpecialistColumn`), through `ISpecialistCommands`, which the host implements and the mock
+  world stands in for; no agent has a tool for any of it. Where the server gives no such
+  commands the toolbar offers Message only.
+  - *Toolbar.* Under the title (`SpecialistToolbar`, with the acts in `Acts.cs`). An act its
+    state has no use for is left out, and the main one stands first. Abort asks again in the
+    toolbar. While the repository is paused Resume is withheld, and says so.
+  - *Above the body,* in order: what the last act said, the model, why it cannot run (with
+    the definition's problems and notes that cannot be read), a failed turn, listeners that
+    cannot be read, the difference and the questions that wait. Where it cannot run, the
+    banner says why once.
   - *Definition and Activate.* An inactive Specialist shows its committed definition and cap
-    (`SpecialistComparison`). Activate is a button of its own, apart from the moves, and
-    acts on the difference shown. If the definition changed meanwhile, the refusal is shown
-    and the table is read again, so the new difference stands where the old one was.
+    (`SpecialistComparison`). Activate acts on the difference shown. If the definition
+    changed meanwhile, the refusal is shown and the difference is drawn again.
   - *Local grant.* An active one with something waiting shows what is accepted here against
-    what is committed now, the rows that wait marked. Confirm and Decline act on that
-    difference. In a mixed change, "Withdrawn already" lists what the definition has cut
-    from what was accepted (field, what was accepted, what holds now); that already holds
-    here. The list is kept in the activation (`SpecialistActivation.Withdrawn`) while
-    something else waits, and goes when the person accepts or declines or nothing waits.
-  - *Moves.* Pause, Resume, Abort, Rescan and Archive are always drawn. One that is unavailable is
-    disabled with its reason beside it, and what is running is named. While the repository is
-    paused Resume is unavailable and names it. Abort asks again in a dialog. Where it cannot run,
-    the banner says why once: beside Rescan the column says only that it cannot run, and it lists
-    no problems or listener refusal of its own.
-  - *Archive* opens a dialog (`role="dialog"`, named for the Specialist) that names it and what
-    runs. Cancel and Escape close it and change nothing. A refusal at confirmation, because
-    work began after it was opened, stays in the dialog.
-  - *Listeners.* Each rule is listed with its origin (intrinsic, shared or local) and who last
-    changed a local one. Set, Edit and Remove stay in the Specialist's scope, and a refusal
-    is shown as the engine words it. Promotion lists what it would change, and Promote
-    starts a task of the `specialist` workflow, which a person approves at its gate. Preview
-    shows what a rescan would find and consumes nothing.
+    what is committed now, the rows that wait marked and those that are the same folded
+    behind their count. Confirm and Decline act on that difference; a declined one stays,
+    marked "Declined", and may still be confirmed. In a mixed change, "Withdrawn already"
+    lists what the definition has cut from what was accepted (field, what was accepted, what
+    holds now); that already holds here. The list is kept in the activation
+    (`SpecialistActivation.Withdrawn`) while something else waits, and goes when the person
+    accepts or declines or nothing waits.
+  - *A drawn difference stays.* The column reads the state again as the feed reports a
+    change, but replaces the drawn difference only when opened again or after an act, so the
+    buttons send what was read.
+  - *Archive* is disabled while work runs, with the refusal as its tip. It opens a dialog
+    (`role="dialog"`, named for the Specialist) that names it and what runs. Cancel and
+    Escape close it and change nothing. A refusal at confirmation, because work began after
+    it was opened, stays in the dialog.
+  - *Listeners.* In their tab, each rule is listed with its name, what it hears and its origin,
+    and under them whether it is intrinsic, shared or local and who last changed a local one.
+    No form is drawn until a button asks for it, and one is open at a time. Add listener and
+    Edit open the form that sets a listener, which Cancel or a Set that was done closes. Edit
+    and Remove are on the rules that salon does not give. Set, Edit and Remove stay in the
+    Specialist's scope, and a refusal is shown as the engine words it; a refused Set keeps the
+    form as it was typed. Where the listeners cannot be changed, Add listener and Edit are left
+    out. Promotion lists what it would change, and Promote beside each change starts a task of
+    the `specialist` workflow, which a person approves at its gate. Preview rescan opens a form
+    that shows what a rescan would find and consumes nothing.
   - *Retry.* Where the last turn failed, the column shows the reason in one line
-    (`SpecialistTurnLine.Reason`, the line `salon specialist show` gives too) and a Retry
-    button. It calls `ISpecialistCommands.RetryTurnAsync`, the move `salon specialist retry`
+    (`SpecialistTurnLine.Reason`, the line `salon specialist show` gives too), and the
+    toolbar offers Retry where no pause, spending limit or fault of the definition would
+    hold the turn. It calls `ISpecialistCommands.RetryTurnAsync`, the move `salon specialist retry`
     is, and the failure goes once it has been given. It comes back, with Retry, when the
     picture is of a later failure (`SpecialistPicture.ProblemAt` differs), also one for the
     same reason, and not at a redraw. Nothing is offered where the last turn did not fail.
     Where the provider's usage limit ended the turn and still holds it, the reason is
-    followed by when the hold ends (`SpecialistPicture.Held`) and no Retry is drawn; once
+    followed by when the hold ends (`SpecialistPicture.Held`) and no Retry is offered; once
     the limit has passed, Retry is drawn as for any failed turn. A refused Retry shows the
     reason, never "takes its turn again". The `specialist-failed` scene has one of each.
   - Conversation stays in the bar. The `specialist-operations` scene has five Specialists to
     walk it: one to activate whose definition changes meanwhile, one with a mixed grant, one
-    busy, one quiet, and one that takes work as it is archived. It fits at 390 and 1280 pixels.
+    busy, one quiet with a local listener to promote, and one that takes work as it is
+    archived. It fits at 390 and 1280 pixels.
 - **Each repository has one board, read and written in the command bar** (SAL-CN-14). `DeskFeed`
   gives every listed repository a board node (`{repository}/@board/project`): a mark on the
   plane and a row of the list. Pressing either selects it, and a press on the mark points the
@@ -218,7 +239,9 @@
   nothing. Folders fold. A pattern stands, marked "scope", on the folder its literal start
   names, or as a row of its own. A folder or file in the write scope carries ✎, which its
   contents do not repeat; a folder only partly covered has none. A file the attempt wrote
-  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". What
+  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". "Put
+  back" is on a file salon put back and kept the rest of the work: one written outside the
+  scope, or one a command left, in the scope or outside it. What
   matches is decided by `Globs`, as when a scope is enforced. A step that may write nothing
   says so. The task's change lists its files in the same tree, with no scope. The
   `write-scope` scene shows both.
@@ -523,7 +546,13 @@
    line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
   elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
-  first. An item answered or ended goes back to its place in time order. In a window of at
+  first. An item answered or ended goes back to its place in time order. Drawn in full, as
+  everywhere but the lane below, an open question shows its background (a long one by its first
+  line, which opens the whole text), what it blocks and its reply box, with only earlier
+  replies folded, behind a button that counts them. A proposal still to be decided shows its
+  name, facts, the rights its steps would hold and their hosts, warnings, reason, "Approve" and
+  "Decline", with the workflow's steps and the description behind "Details"; where the description
+  has been emptied, a line says why "Approve" is off. In a window of at
   least 1100 px, a conversation marked rowed is drawn instead as rows, newest first: each
   message with its open actions beside it, in the actions lane of the panel. An action
   answered or ended is one line under its message; one no message prompted heads its own row
@@ -539,8 +568,9 @@
   proposal that waits or is held is the one answered item that keeps buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
-  task anyway or end the wait. They stand in its header, outside the fold, in one row that
-  wraps, and only on a page that may write. A dropped one is ended, with no buttons. Where the work it awaits
+  task anyway or end the wait. They stand in its header, outside the fold, or beside its line
+  where it is drawn as one line, in one row that wraps, and only on a page that may write. A
+  dropped one is ended, with no buttons. Where the work it awaits
   ended unmerged, the badge reads `Held: SAL-TK-5 was declined`, the item is open and the
   Desk's node shows as awaiting you. One that waits and is not held is not counted as open.
   The scene `waiting-proposals` shows one of each.
@@ -548,7 +578,13 @@
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
   nothing: each item stays with the agent that put it.
-- **A task's change is a unified diff**, and "Wrap lines" says whether its lines fit the width.
+- **A task's change is a unified diff**, as the step that reviews it reads it. A new file with
+  the content of a file the change began with is shown as a copy, "copy from" and "copy to",
+  and a file moved unchanged as a rename, "rename from" and "rename to", neither with content
+  lines. A moved and edited file is a rename where git finds it one. An empty file is never a
+  copy. The person's git settings change none of this. The file tree marks a rename `→` and a
+  copy `⧉`.
+- **"Wrap lines" says whether a diff's lines fit the width.**
   On, which it is until the person turns it off, a continued row starts past the line's `+`, `-`
   or space, and a string with no break is broken. Off, each line keeps one row and the diff
   scrolls sideways. The browser keeps the choice. In a run of removed lines followed by added
@@ -566,7 +602,7 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions beside the messages that prompted them, one with none, and one draft), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions beside rows near the top, the middle and the end; the Desk's "Message" button opens it, and in a window of at least 1100 px it is drawn as rows, with the actions lane). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions beside rows near the top, the middle and the end; the Desk's "Message" button opens it, and in a window of at least 1100 px it is drawn as rows, with the actions lane). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
 

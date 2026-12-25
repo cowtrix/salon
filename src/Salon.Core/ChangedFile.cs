@@ -6,12 +6,13 @@ public enum ChangeKind
     Added,
     Deleted,
     Renamed,
+    Copied,
 }
 
 /// <summary>One file of a change, as git's unified diff tells of it.</summary>
 public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Removed)
 {
-    /// <summary>The files of a diff, in its order. A renamed file is named by its new path.</summary>
+    /// <summary>The files of a diff, in its order. A renamed or copied file is named by its new path.</summary>
     public static IReadOnlyList<ChangedFile> Parse(string? diff)
     {
         var files = new List<ChangedFile>();
@@ -60,6 +61,10 @@ public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Re
             else if (line.StartsWith("rename to ", StringComparison.Ordinal))
             {
                 file = file with { Kind = ChangeKind.Renamed, Path = Unquoted(line["rename to ".Length..]) };
+            }
+            else if (line.StartsWith("copy to ", StringComparison.Ordinal))
+            {
+                file = file with { Kind = ChangeKind.Copied, Path = Unquoted(line["copy to ".Length..]) };
             }
             else if (line.StartsWith("+++ b/", StringComparison.Ordinal))
             {

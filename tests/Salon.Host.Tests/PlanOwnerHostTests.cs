@@ -132,7 +132,8 @@ public sealed class PlanOwnerFeedTests : IDisposable
 
     private const string Key = "repo";
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
-    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+    private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[n]] {at b; choice, unawaited} Which colour?\n  - a) (recommended) Red | warm | low\n  - b) Blue | cool | low\n  - Why: it is warm.\n"
+        + "- [ ] [[b]] {after a; gate} Land.\n";
 
     private readonly SimulatedTestRepo _repo = new();
     private readonly string _home = Directory.CreateTempSubdirectory("salon-owner-").FullName;
@@ -236,6 +237,30 @@ public sealed class PlanOwnerFeedTests : IDisposable
         var second = items.Single(i => i.Message?.Text == "Second.").Id;
         Assert.Equal([second, second, second], items.Where(i => i.Widget is not null).Select(i => i.Row));
         Assert.All(items.Where(i => i.Widget is not null), i => Assert.Null(i.Belongs));
+    }
+
+    private sealed class StoppedAt(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public void A_gates_choice_has_the_time_the_gate_recorded_it_whether_open_or_answered()
+    {
+        var log = new PlanLog(_repo.Root, One);
+        var tip = _repo.Source.Open(_repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
+        var recorded = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        var choice = new GateChoice("n", "Which colour?", [new PlanOption("a", true, "Red", "warm", "low")]) { Text = "Which colour?" };
+        log.Append(new StoppedAt(recorded), _ => new GateQuoted { Gate = "b", Commit = tip, Quotes = [], Choices = [choice] });
+        log.Append(new StoppedAt(recorded), _ => new LandingChecked { Gate = "b", Commit = tip });
+        ChooseWidget Shown() => Assert.IsType<ChooseWidget>(Feed().Conversation(Node)!.Items.Single(i => i.Id == "TST-PL-1n").Widget);
+
+        var open = Shown();
+        log.Append(new StoppedAt(recorded.AddHours(1)), _ => new ChoiceAnswered { Gate = "b", Choice = choice, Option = "a", By = "you" });
+        var answered = Shown();
+
+        Assert.Equal((ChooseState.Open, recorded), (open.State, open.At));
+        Assert.Equal((ChooseState.Chosen, recorded), (answered.State, answered.At));
     }
 
     [Fact]

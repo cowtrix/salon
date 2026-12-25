@@ -286,6 +286,15 @@ public class FrictionTests
     }
 
     [Fact]
+    public void A_put_back_says_of_each_file_whether_it_was_outside_the_scope_or_a_command_left_it()
+    {
+        var item = Assert.Single(Of(new FilesPutBack { StepId = "implement", Attempt = 1, Paths = ["notes.txt", "src/made.log"], ByCommand = ["src/made.log"] }));
+
+        Assert.Equal(FrictionKind.Stopped, item.Kind);
+        Assert.Equal("wrote outside the write scope, and salon put back: `notes.txt`; a command left files, and salon put them back: `src/made.log`", item.What);
+    }
+
+    [Fact]
     public void The_findings_of_a_review_that_passed_are_kept_whole()
     {
         var item = Assert.Single(Of(Finished("review", result: "- one\n- two")));

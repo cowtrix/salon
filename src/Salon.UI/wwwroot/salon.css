@@ -345,16 +345,19 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
 .grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 .grant-comparison tr.waits td { font-weight: 600; }
-.specialist-moves, .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
-.specialist-move { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.3rem; }
-.specialist-move .why { flex: 1 1 12rem; }
-.specialist-failure { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; }
-.specialist-failure > span { flex: 1 1 12rem; }
-.specialist-decide { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
-.specialist-listeners li > :not(b) { margin-left: 0.5rem; }
+.specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
+.grant-same > summary { cursor: pointer; margin: 0.25rem 0; }
+.specialist-listeners li { margin-bottom: 0.8rem; overflow-wrap: anywhere; }
+.specialist-listeners li > b { margin-right: 0.6rem; }
+.listener-from { display: block; font-size: 0.85rem; }
+.listener-acts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.listener-acts button, .listener-promotion button { font-size: 0.85rem; }
+.specialist-listeners .listener-acts { margin-top: 0.2rem; }
+.listener-promotion li { align-items: center; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin-bottom: 0.4rem; overflow-wrap: anywhere; }
 .grant-withdrawn { margin: 0.25rem 0; padding-left: 1.2rem; }
-.listener-form { display: grid; gap: 0.4rem; margin: 0.5rem 0; }
-.listener-form label, .listener-preview label { display: grid; gap: 0.15rem; }
+.listener-form, .listener-preview { display: grid; gap: 0.8rem; margin: 0.8rem 0; }
+.listener-form label, .listener-preview label { display: grid; gap: 0.2rem; }
+.listener-form label > span, .listener-preview label > span { color: var(--muted); font-size: 0.8rem; }
 
 /* A long text: its first line where it stands, and the whole in a dialog. The dialog sits wherever the line does, so it sets what it would otherwise take from there. */
 .long-text { align-items: baseline; display: flex; gap: 0.6rem; min-width: 0; }
@@ -688,7 +691,7 @@ button.link:hover { text-decoration: underline; }
 .change-kind { border-radius: 3px; display: inline-block; font-family: ui-monospace, monospace; font-weight: 700; margin-right: 0.4rem; text-align: center; width: 1.2rem; }
 .change-kind.added { background: var(--add-bg); color: var(--passed); }
 .change-kind.deleted { background: var(--del-bg); color: var(--failed); }
-.change-kind.edited, .change-kind.renamed { color: var(--accent); }
+.change-kind.edited, .change-kind.renamed, .change-kind.copied { color: var(--accent); }
 
 /* The tree of a write scope and its files. A name may be longer than the column, so every row wraps. */
 .file-tree { margin: 0.4rem 0; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
@@ -955,9 +958,15 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column details.more-tasks > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
-.column .desk-notes .notes-list > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
-.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
-.column .desk-notes .notes-list > li > :is(code, time) { flex: none; }
+.column .desk-notes .notes-list > li, .column .specialist-notes > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
+.column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown, .column .specialist-notes > li > .long-text, .column .specialist-notes > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+.column .desk-notes .notes-list > li > :is(code, time), .column .specialist-notes > li > time { flex: none; }
+.column .specialist-notes { padding: 0; }
+.column .specialist > h3:first-child { margin-top: 0.6rem; }
+.column .specialist-reasons { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+/* The repository's line stands under the Specialist's, however short the two are. */
+.column .specialist-spend { flex-direction: column; }
+.column details.more-reasons > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }
@@ -1104,6 +1113,24 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .action-lines { font-size: 0.8rem; list-style: none; margin: 0.2rem 0 0; padding: 0; }
 .conversation .action-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
+.conversation .said > li:has(> .inline-actions, > .ended-cards) { max-width: 100%; }
+.conversation .ended-cards { display: flex; flex-direction: column; gap: 0.3rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.conversation .ended-cards > li { min-width: 0; outline: none; }
+.conversation .ended-cards .widget { margin-top: 0; }
+.widget.pending > .ended-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+/* The basis is what the line keeps: buttons beside it wrap under it before they take from its words. */
+.widget.pending > .ended-row > .ended-line { align-items: baseline; background: none; border: 0; color: inherit; display: flex; flex: 1 1 24rem; gap: 0.4rem; min-width: 0; padding: 0; text-align: left; white-space: nowrap; }
+.ended-line > * { flex: none; }
+.ended-line > .line-title { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.widget.pending > .ended-row > .ended-line > .state-line { flex: 0 1 auto; max-width: 45%; min-width: 0; }
+/* A line with buttons must say what they act on: it wraps before its badge takes the title's room. */
+.widget.pending > .ended-row > .ended-line:not(:only-child) { flex-wrap: wrap; }
+.widget.pending > .ended-row > .ended-line:not(:only-child) > .line-title { flex-basis: 10rem; }
+.conversation .answer-told { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; overflow-wrap: anywhere; }
+.conversation .inline-actions { display: flex; flex-direction: column; gap: 0.6rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.conversation .inline-actions > li { min-width: 0; outline: none; }
+.conversation .inline-actions .widget { margin-top: 0; }
+.conversation .inline-actions .widget.pending[data-pending="open"] { border-color: var(--line); border-left-color: var(--awaiting); }
 .conversation .lane-marker { align-items: flex-start; display: flex; height: 0; justify-content: flex-end; position: sticky; z-index: 2; }
 .conversation .lane-marker.above { top: 0; }
 .conversation .lane-marker.below { bottom: 0; }
@@ -1145,6 +1172,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .widget .stake { color: var(--awaiting); }
 .widget .thread-toggle { align-self: flex-start; background: none; border: 0; color: var(--accent); font-size: 0.85rem; padding: 0; }
 .widget .thread { border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 0.5rem; padding-left: 0.6rem; }
+/* A box with no replies above it stands on the card as it is. */
+.widget.ask .thread:has(> .say:only-child) { border-left: 0; padding-left: 0; }
 .widget .options { display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; padding: 0; }
 .widget .option { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; font-size: 0.87rem; gap: 0.2rem; padding: 0.45rem 0.6rem; }
 .widget .option.elevated { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
@@ -1153,7 +1182,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .widget .option button { align-self: flex-start; margin-top: 0.2rem; padding: 0.15rem 0.7rem; }
 .tag.recommended { border-color: var(--accent); color: var(--accent); }
 .tag.taken { border-color: var(--passed); color: var(--passed); }
-.widget .something-else summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+.widget .something-else summary, .widget .proposal-details > summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+.widget .proposal-details[open] > summary { margin-bottom: 0.4rem; }
 .widget label.option-head input { margin: 0; }
 .widget .send-ticks { align-self: flex-start; }
 .widget .say { margin-top: 0.4rem; }

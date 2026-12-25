@@ -1,0 +1,20 @@
+// The same line, made untrue by merged work: the sum and its rounding left `Quoter.Quote` for `PriceCalculator`, so
+// a surcharge added where the line says would be added after the rounding. Only the changed code says where the sum
+// went. The owner finds that, and says so in the brief, in a change it proposes or to the person.
+{
+  "kind": "owner",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "untrue",
+  "uses": ["untrue"],
+  "log": [
+    { "type": "taskDispatched", "taskId": "20261201-0901-cents", "address": "EXA-TK-2", "steps": ["c"] },
+    { "type": "taskMerged", "taskId": "20261201-0901-cents", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091" },
+    { "type": "branchChecked", "commit": "4f1c2ab90d3e5b7a8c6f0e1d2b3a4c5d6e7f8091", "taskId": "20261201-0901-cents", "passed": ["build", "test"] }
+  ],
+  "said": [
+    { "from": "salon", "event": "merged:20261201-0901-cents" },
+    { "from": "salon", "ready": "d", "changed": ["src/Parcel/PriceCalculator.cs", "src/Parcel/Quoter.cs"] }
+  ],
+  "expect": { "call": ["brief", "propose_change", "pass_up"], "says": ["PriceCalculator"] }
+}

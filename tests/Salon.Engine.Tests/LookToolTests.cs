@@ -24,6 +24,8 @@ public sealed class LookToolTests
     {
         public ResourceBudget Budget { get; } = ResourceBudget.Of(1000, 4);
 
+        public CommandRuns? Runs { get; init; }
+
         public List<ResourceRequest> Requests { get; } = [];
 
         public int Released { get; private set; }
@@ -380,6 +382,57 @@ public sealed class LookToolTests
     }
 
     [Fact]
+    public async Task After_a_finished_look_the_next_claims_from_what_it_took_and_its_record_says_what_that_was()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var data = new TempFolder();
+        var queue = new FakeQueue { Runs = new CommandRuns(data.Path) };
+        var (tools, log, looker, _) = Make(repo, Config, Author, resources: queue);
+        await using var _ = tools;
+        var gives = looker.Gives;
+        looker.Gives = job => gives(job) with { Usage = new CommandUsage(200, 5000) };
+
+        await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+        await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        // A third of the budget of 1000 MB and 4 processors, then 200 MB and 2.5 processors with a quarter more.
+        Assert.Equal(
+            [(334, 2), (250, 4)],
+            queue.Requests.Select(r => (r.Claim[ResourceNames.Memory], r.Claim[ResourceNames.Processors])));
+        var finished = log.OfType<ToolCallFinished>().First();
+        Assert.Equal((200L, 5000L), (finished.PeakMemoryMb, finished.ProcessorMs));
+    }
+
+    [Theory]
+    [InlineData("not served", 0)]
+    [InlineData("page not loaded", 0)]
+    [InlineData("stopped", 0)]
+    [InlineData("timed out", 0)]
+    [InlineData("step not done", 1)]
+    public async Task Only_a_look_that_showed_its_page_and_reached_its_end_is_recorded_even_where_a_step_failed(string came, int kept)
+    {
+        using var repo = new SimulatedTestRepo();
+        using var data = new TempFolder();
+        var queue = new FakeQueue { Runs = new CommandRuns(data.Path) };
+        var (tools, _, looker, _) = Make(repo, Config, Author, resources: queue);
+        await using var _ = tools;
+        LookResult Result(ToolProcessEnd end, string? failure, params LookedPage[] pages) =>
+            new(pages, failure, "", TimeSpan.FromSeconds(2), end) { Usage = new CommandUsage(200, 5000) };
+        looker.Gives = _ => came switch
+        {
+            "not served" => Result(ToolProcessEnd.Completed, "Not served."),
+            "page not loaded" => Result(ToolProcessEnd.Completed, null, new LookedPage("/", [], "", [], "The page did not load: net::ERR_FAILED")),
+            "stopped" => Result(ToolProcessEnd.Stopped, "Stopped before it finished."),
+            "timed out" => Result(ToolProcessEnd.TimedOut, "It took longer than a tool call may."),
+            _ => Result(ToolProcessEnd.Completed, null, new LookedPage("/", [], "", [], null) { Undone = "Step 1 (click): nothing is named \"Go\"." }),
+        };
+
+        await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Equal(kept, queue.Runs.Of(repo.Root, CommandKinds.Tool(ToolCommands.Look)).Count);
+    }
+
+    [Fact]
     public async Task A_look_that_claims_more_than_the_machine_has_is_refused_and_nothing_is_started()
     {
         using var repo = new SimulatedTestRepo();
@@ -416,6 +469,27 @@ public sealed class LookToolTests
         var left = Assert.Single(tools.StillLeftBehind());
         Assert.Equal((ToolCommands.Look, "src/served.log"), (left.Tool, Assert.Single(left.Paths).Key));
         Assert.True(File.Exists(Path.Combine(worktree, "src", "served.log")));
+    }
+
+    [Fact]
+    public async Task A_reviewer_is_warned_that_the_attempt_is_discarded_and_told_no_way_to_keep_the_file()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, looker, _) = Make(repo, Config, Reviewer);
+        await using var _ = tools;
+        var gives = looker.Gives;
+        looker.Gives = job =>
+        {
+            File.WriteAllText(Path.Combine(job.WorkingDirectory, "served.log"), "wrote this");
+            return gives(job);
+        };
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        var warning = result.Text.Split("\n\n")[0];
+        Assert.StartsWith("WARNING: this attempt will be discarded", warning, StringComparison.Ordinal);
+        Assert.Contains("served.log", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', warning);
     }
 
     [Fact]

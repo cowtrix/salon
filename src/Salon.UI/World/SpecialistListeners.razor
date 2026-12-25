@@ -1,0 +1,302 @@
+@using Microsoft.JSInterop
+@namespace Salon.UI.World
+@inject OptionalParts Parts
+
+@* A Specialist's listeners on this machine, and the person's moves on them. *@
+@* What a move said is drawn even where the listeners can no longer be read, and so have no tab to be shown in. *@
+@if (Parts.Specialists is not null && (Shown || (_listeners is null && _message is not null)))
+{
+    <section class="specialist-operations" aria-label="@($"{Name}, listeners")">
+        @if (_message is { } message && !RefusedInForm)
+        {
+            <div class="banner @(message.Done ? "passed" : "failed")" role="@(message.Done ? "status" : "alert")">@message.Message</div>
+        }
+
+        @if (_listeners is { } view)
+        {
+            @if (view.Unable is { } unable && unable != Cannot)
+            {
+                <p class="muted">@unable</p>
+            }
+
+            <ul class="specialist-listeners">
+                @foreach (var rule in view.Rules)
+                {
+                    <li @key="rule.Listener.Name">
+                        <b>@rule.Listener.Name</b>
+                        <span>@string.Join(", ", rule.Listener.Assignment.Concat(rule.Listener.Paths)); origin @rule.Listener.Origin</span>
+                        <span class="muted listener-from">@rule.From@(rule.By is { } by && rule.At is { } at ? $", last changed by {by} {Format.Day(at)}" : "")</span>
+                        @if (rule.From != SpecialistListening.Intrinsic)
+                        {
+                            <div class="listener-acts">
+                                @if (view.Unable is null)
+                                {
+                                    <button type="button" aria-label="@($"Edit {rule.Listener.Name}")" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
+                                }
+                                <button type="button" aria-label="@($"Remove {rule.Listener.Name}")" disabled="@_busy" @onclick="() => RemoveAsync(rule.Listener.Name)">Remove</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+            @foreach (var edit in view.Edits.Where(e => e.Withdrawn.Count > 0))
+            {
+                <p class="muted">Withdrawn from @edit.Name, being outside what the Specialist now concerns: @string.Join(", ", edit.Withdrawn).</p>
+            }
+
+            <div class="listener-acts">
+                @if (view.Unable is null)
+                {
+                    <button type="button" disabled="@_busy" @onclick="Add">Add listener</button>
+                }
+                <button type="button" disabled="@_busy" @onclick="() => Open(Form.Preview)">Preview rescan</button>
+            </div>
+
+            @if (_form == Form.Set && view.Unable is null)
+            {
+                <form class="listener-form" aria-label="Set a listener" @onsubmit="SetAsync">
+                    <label><span>Name</span> <input type="text" @ref="_first" @bind="_name" /></label>
+                    <label><span>Events</span> <input type="text" @bind="_events" placeholder="task-landed, message" /></label>
+                    <label><span>Paths</span> <input type="text" @bind="_paths" placeholder="docs/**" /></label>
+                    <label><span>Origin</span>
+                        <select @bind="_origin">
+                            @foreach (var origin in SpecialistListener.Origins)
+                            {
+                                <option value="@origin">@origin</option>
+                            }
+                        </select>
+                    </label>
+                    @if (RefusedInForm)
+                    {
+                        <div class="banner failed" role="alert">@_message!.Message</div>
+                    }
+                    <div class="listener-acts">
+                        <button type="submit" disabled="@_busy">Set</button>
+                        <button type="button" @onclick="Close">Cancel</button>
+                    </div>
+                </form>
+            }
+            else if (_form == Form.Preview)
+            {
+                <form class="listener-preview" aria-label="Preview a rescan" @onsubmit="PreviewAsync">
+                    <label><span>Since</span> <input type="text" @ref="_first" @bind="_since" placeholder="a commit, or the baseline" /></label>
+                    <div class="listener-acts">
+                        <button type="submit" disabled="@_busy">Preview</button>
+                        <button type="button" @onclick="Close">Cancel</button>
+                    </div>
+                </form>
+                @if (_previewProblem is { } previewProblem)
+                {
+                    <p class="muted">@previewProblem</p>
+                }
+
+                @if (_preview is { } lines)
+                {
+                    @if (lines.Count == 0)
+                    {
+                        <p class="muted">Nothing would earn a turn.</p>
+                    }
+                    else
+                    {
+                        <ul class="specialist-preview">
+                            @foreach (var line in lines)
+                            {
+                                <li>@line</li>
+                            }
+                        </ul>
+                    }
+                }
+            }
+
+            @if (view.Promotion.Count > 0)
+            {
+                <h4>Promotion would change</h4>
+                <ul class="listener-promotion">
+                    @foreach (var change in view.Promotion)
+                    {
+                        <li @key="change.Name">
+                            <span>@(change.Local is null ? $"Remove {change.Name}" : change.Shared is null ? $"Add {change.Name}" : $"Replace {change.Name}")</span>
+                            <button type="button" aria-label="@($"Promote {change.Name}")" disabled="@_busy" @onclick="() => PromoteAsync(change.Name)">Promote</button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </section>
+}
+
+@code {
+    private ListenerView? _listeners;
+    private CommandOutcome? _message;
+    private bool _busy;
+    private int? _read;
+    private int _reads;
+    private Form _form;
+    private ElementReference _first;
+    private bool _enter;
+    private bool _ofSet;
+    private string _name = "";
+    private string _events = "";
+    private string _paths = "";
+    private string _origin = "any";
+    private string _since = "";
+    private IReadOnlyList<string>? _preview;
+    private string? _previewProblem;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    /// <summary>Why it cannot run, which the column has said already.</summary>
+    [Parameter]
+    public string? Cannot { get; set; }
+
+    /// <summary>Whether anything is drawn; the listeners are read either way.</summary>
+    [Parameter]
+    public bool Shown { get; set; } = true;
+
+    /// <summary>Told after each read how many listeners there are, or why they cannot be read, which this does not say.</summary>
+    [Parameter]
+    public EventCallback<(int? Count, string? Problem)> OnRead { get; set; }
+
+    /// <summary>How many moves the column has made: the listeners are read again after each.</summary>
+    [Parameter]
+    public int Moved { get; set; }
+
+    /// <summary>Called after a move here, so that the column reads the Specialist again.</summary>
+    [Parameter]
+    public EventCallback OnMoved { get; set; }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_read == Moved)
+        {
+            return Task.CompletedTask;
+        }
+
+        _read = Moved;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Parts.Specialists is { } commands)
+        {
+            var read = ++_reads;
+            var (view, problem) = await commands.ListenersAsync(Repository, Name);
+            // A read begun later has newer listeners.
+            if (read != _reads)
+            {
+                return;
+            }
+
+            _listeners = view;
+            await OnRead.InvokeAsync((view?.Rules.Count, problem));
+        }
+    }
+
+    // Said beside the fields and the button that was pressed: above a long list it would be out of view.
+    private bool RefusedInForm => _ofSet && _form == Form.Set && _message is { Done: false } && _listeners is { Unable: null };
+
+    private async Task Do(Func<Task<CommandOutcome>> act, bool ofSet = false)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        (_busy, _ofSet) = (true, ofSet);
+        try
+        {
+            _message = await act();
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+        await OnMoved.InvokeAsync();
+    }
+
+    private Task RemoveAsync(string listener) => Do(() => Parts.Specialists!.RemoveListenerAsync(Repository, Name, listener));
+
+    private Task PromoteAsync(string listener) => Do(() => Parts.Specialists!.PromoteAsync(Repository, Name, [listener]));
+
+    // Closed before the act is over, while no other form can be opened: a later one is not this Set's to close.
+    private Task SetAsync() => Do(async () =>
+    {
+        var outcome = await Parts.Specialists!.SetListenerAsync(Repository, Name, new SpecialistListener
+        {
+            Name = _name.Trim(),
+            Assignment = Words(_events),
+            Paths = Words(_paths),
+            Origin = _origin,
+        });
+        if (outcome.Done)
+        {
+            _form = Form.None;
+        }
+
+        return outcome;
+    }, ofSet: true);
+
+    private void Add()
+    {
+        (_name, _events, _paths, _origin) = ("", "", "", "any");
+        Open(Form.Set);
+    }
+
+    private void Edit(SpecialistListener listener)
+    {
+        (_name, _events, _paths, _origin) = (listener.Name, string.Join(", ", listener.Assignment), string.Join(", ", listener.Paths), listener.Origin);
+        Open(Form.Set);
+    }
+
+    private void Open(Form form)
+    {
+        Close();
+        (_form, _enter) = (form, true);
+        (_since, _preview, _previewProblem) = ("", null, null);
+    }
+
+    // A refusal is of the form that was open, and would read as the next one's.
+    private void Close()
+    {
+        _form = Form.None;
+        if (_message is { Done: false })
+        {
+            _message = null;
+        }
+    }
+
+    // Entering the form also brings it into view below a long list.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_enter || !Shown)
+        {
+            return;
+        }
+
+        _enter = false;
+        try
+        {
+            await _first.FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private static string[] Words(string text) => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    private async Task PreviewAsync()
+    {
+        var (lines, problem) = await Parts.Specialists!.PreviewAsync(Repository, Name, _since);
+        (_preview, _previewProblem) = (problem is null ? lines : null, problem);
+    }
+
+    private enum Form { None, Set, Preview }
+}

@@ -61,7 +61,7 @@ public class DocsWorkflowTests
 
         var result = await repo.DriverWithChecks(provider).StartAsync(Docs, new TaskOptions { TaskId = "t" });
 
-        Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "plan_note", "send_report", "report_friction", .. BoardTools.All, AddressRequests.Tool], provider.Requests.Single(r => r.StepId == "write").Tools!.Names);
+        Assert.Equal([DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, "name_task", "cannot_do", "describe_change", "plan_note", "send_report", "report_friction", .. BoardTools.All, AddressRequests.Tool], provider.Requests.Single(r => r.StepId == "write").Tools!.Names);
         Assert.Equal(["send_report", "report_friction"], provider.Requests.Single(r => r.StepId == "review").Tools!.Names);
         Assert.DoesNotContain("- `build`", provider.Requests[0].Prompt);
         Assert.DoesNotContain("- `test`", provider.Requests[0].Prompt);

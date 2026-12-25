@@ -343,6 +343,63 @@ internal sealed class StepToolCalls
             ? Call(accessor, DeleteFiles.Tool, listed, cancellationToken)
             : Task.FromResult(refusal!);
 
+    private const string Pairs = "1 to 50 pairs, as an array of { \"from\", \"to\" }. Each is the path of a file or a folder, relative to the working directory, and `to` is the new path itself, not a folder to put `from` into.";
+
+    [McpServerTool(Name = CopyFiles.Copy)]
+    [Description("Copies files and folders of your working directory, of any kind of content. Every path is checked first: if any pair is refused, nothing is copied. Refused are a target that exists, that is outside where this step may write or that git would ignore, and a link. A source may be outside where you may write, but not a file git ignores or one a command left. Ignored files inside a folder are not copied. A call writes at most 200 files.")]
+    public static Task<string> Copy(
+        IHttpContextAccessor accessor,
+        [Description(Pairs)] JsonElement? pairs,
+        CancellationToken cancellationToken = default) =>
+        CallWithPairs(accessor, CopyFiles.Copy, pairs, cancellationToken);
+
+    [McpServerTool(Name = CopyFiles.Move)]
+    [Description("Moves or renames files and folders of your working directory, of any kind of content. Every path is checked first: if any pair is refused, nothing is moved. Refused are a target that exists, that is outside where this step may write or that git would ignore, and a link. A source must be inside where you may write, and not a file git ignores or one a command left. Ignored files inside a folder stay where they are, and a `.gitignore` is not moved while ignored files would stay in its folder. A rename that changes only the case of letters takes two moves, through another name. A call moves at most 200 files.")]
+    public static Task<string> Move(
+        IHttpContextAccessor accessor,
+        [Description(Pairs)] JsonElement? pairs,
+        CancellationToken cancellationToken = default) =>
+        CallWithPairs(accessor, CopyFiles.Move, pairs, cancellationToken);
+
+    /// <summary>A call reaches the step's tools as a flat list of strings: each pair's from path, then its to path.</summary>
+    private static Task<string> CallWithPairs(IHttpContextAccessor accessor, string tool, JsonElement? pairs, CancellationToken cancellationToken)
+    {
+        var refusal = "The argument pairs is a list of pairs, such as [{\"from\": \"art/a.png\", \"to\": \"src/a.png\"}].";
+        if (Raw(pairs) is not { } written)
+        {
+            return Task.FromResult(refusal);
+        }
+
+        try
+        {
+            using var parsed = JsonDocument.Parse(written);
+            if (parsed.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return Task.FromResult(refusal);
+            }
+
+            var paths = new List<string>();
+            foreach (var pair in parsed.RootElement.EnumerateArray())
+            {
+                if (pair.ValueKind != JsonValueKind.Object
+                    || !pair.TryGetProperty("from", out var from) || from.ValueKind != JsonValueKind.String
+                    || !pair.TryGetProperty("to", out var to) || to.ValueKind != JsonValueKind.String)
+                {
+                    return Task.FromResult(refusal);
+                }
+
+                paths.Add(from.GetString()!);
+                paths.Add(to.GetString()!);
+            }
+
+            return Call(accessor, tool, paths, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return Task.FromResult(refusal);
+        }
+    }
+
     [McpServerTool(Name = DescribeChange.Tool)]
     [Description("If you have a change for salon to commit, call describe_change before you finish. Skip describe_change if you must call cannot_do. Describe the change in at most 100 words of plain text. A later call replaces an earlier one.")]
     public static Task<string> Describe(

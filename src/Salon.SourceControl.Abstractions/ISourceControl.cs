@@ -258,6 +258,12 @@ public interface IRepository
     /// <summary>
     /// Writes the difference from one commit to another into a file, byte for byte as the repository gives it,
     /// replacing the file if it is there. Throws when a commit is not there or the file cannot be written.
+    /// <para>
+    /// A new file with the content of a file at <paramref name="from"/> is a copy, "copy from" and "copy to", unless it
+    /// is empty; a removed file that is new elsewhere unchanged is a rename, "rename from" and "rename to". Neither has
+    /// content lines. A removed file that is new elsewhere and edited is a rename where the two are alike enough.
+    /// No setting of the person's changes any of this. The order of the files is the implementation's own.
+    /// </para>
     /// </summary>
     void WriteDiff(string from, string to, string file);
 
@@ -311,6 +317,12 @@ public interface IRepository
 
     /// <summary>Every file in the working copy that an ignore rule covers, relative to its root, with forward slashes.</summary>
     IReadOnlyList<string> IgnoredFiles(WorkingCopy copy);
+
+    /// <summary>
+    /// Of paths from the copy's root, with forward slashes, where no file is: those an ignore rule would keep out of a
+    /// commit once a file were written there. A path the commit holds is not among them, whatever the rules say.
+    /// </summary>
+    IReadOnlyList<string> WouldIgnore(WorkingCopy copy, IReadOnlyList<string> paths);
 
     /// <summary>
     /// Commits everything changed in the working copy, new files and deletions included and ignored files left out,

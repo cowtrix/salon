@@ -7,6 +7,9 @@
     var sent = _busy || Move is { AsSent: true };
     var answer = ask.Replies.LastOrDefault(r => r.Mine);
     var compact = Compact && ask.Pending == PendingState.Open;
+    // An open question drawn in full is read and answered as it stands, with only its earlier replies folded.
+    var inFull = open && !compact;
+    var folds = !inFull || ask.Replies.Count > 0;
     <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Question from {ask.From}: {ask.Question}")" Headline="@ask.Question"
                  Compact="compact" Line="@(compact ? Format.Cut(ask.Background, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
@@ -37,6 +40,10 @@
         {
             <p class="ask-question">@ask.Question</p>
         }
+        @if (inFull && ask.Background.Length > 0)
+        {
+            <div class="background"><LongText @key="Item.Id" Title="Background" Text="@ask.Background" /></div>
+        }
         @if (ask.Blocks.Length > 0)
         {
             <p class="blocks"><b>Blocks</b> @ask.Blocks</p>
@@ -53,21 +60,21 @@
             </ul>
         }
 
-        @if (!compact)
+        @if (!compact && folds)
         {
             <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
                 @(Expanded ? "▾" : "▸") @(ask.Replies.Count == 0 ? "No replies yet" : ask.Replies.Count == 1 ? "1 reply" : $"{ask.Replies.Count} replies")
             </button>
         }
-        @if (Expanded)
+        @if ((inFull && takesReply) || (Expanded && folds))
         {
             <div class="thread">
-                @if (ask.Background.Length > 0)
+                @if (!inFull && ask.Background.Length > 0)
                 {
                     <p class="background">@ask.Background</p>
                 }
 
-                @if (ask.Replies.Count > 0)
+                @if (Expanded && ask.Replies.Count > 0)
                 {
                     <ol class="said">
                         @foreach (var reply in ask.Replies)

@@ -26,6 +26,9 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
 
     internal int ProcessId { get; private set; }
 
+    /// <summary>Whether what the browser takes is counted in the measure it was started within.</summary>
+    internal bool Measured => _process?.Measured == true;
+
     /// <summary>Edge or Chrome where each is usually installed, or null.</summary>
     internal static string? FindBrowser()
     {
@@ -62,7 +65,8 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
     /// </summary>
     /// <param name="profile">A folder for this browser alone.</param>
     /// <param name="started">Called with the browser's process once it has started.</param>
-    internal static async Task<HeadlessBrowser> StartAsync(string executable, string profile, Action<Process>? started, CancellationToken token)
+    /// <param name="within">A measure the browser is to be counted in; null where it is not measured.</param>
+    internal static async Task<HeadlessBrowser> StartAsync(string executable, string profile, Action<Process>? started, CancellationToken token, CommandMeasure? within = null)
     {
         var browser = new HeadlessBrowser(profile);
         try
@@ -70,7 +74,7 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
             await BrowserProfile.RemoveLeftAsync();
             browser._record = BrowserProfile.Make(profile);
             Directory.CreateDirectory(profile);
-            browser._process = BrowserProcess.Start(executable, Arguments(profile));
+            browser._process = BrowserProcess.Start(executable, Arguments(profile), within: within?.Job ?? 0);
             var process = browser._process.Process;
             browser.ProcessId = process.Id;
             browser._record?.Started(process);
