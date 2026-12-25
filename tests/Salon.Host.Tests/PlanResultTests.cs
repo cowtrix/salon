@@ -29,9 +29,9 @@ public class PlanResultTests
         return repo;
     }
 
-    private static async Task<SimulatedTestRepo> Shown()
+    private static async Task<SimulatedTestRepo> Shown(string text = Text)
     {
-        var repo = Committed(Text);
+        var repo = Committed(text);
         PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
@@ -101,6 +101,54 @@ public class PlanResultTests
 
         Assert.Equal(("Approved, not merged", PlanStanding.Failed), (result.Verdict, result.Standing));
         Assert.Contains("Approve again once that is mended.", result.Warnings);
+    }
+
+    private const string OneGate = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    /// <summary>The move was made, and its answer warns why the finished plan was not moved to done/.</summary>
+    private static void WarnsNotMoved(CommandOutcome outcome)
+    {
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.Equal(PlanStanding.Done, outcome.Plan!.Standing);
+        Assert.StartsWith("TST-PL-1 is finished, and was not moved to plans/done: main is not checked out.", Assert.Single(outcome.Plan.Warnings));
+    }
+
+    [Fact]
+    public async Task A_last_landing_that_cannot_move_the_plan_warns_why()
+    {
+        using var repo = await Shown(OneGate);
+        repo.StartBranch("other");
+
+        WarnsNotMoved(await Moves(repo).ApproveLandingAsync("repo", One));
+
+        Assert.Equal("b", Assert.Single(new PlanLog(repo.Root, One).State().Landed).Gate);
+    }
+
+    [Fact]
+    public async Task A_step_marked_done_that_cannot_move_the_plan_warns_why()
+    {
+        using var repo = await Shown(OneGate + "- [ ] [[c]] {after b; human} Look.\n");
+        await Moves(repo).ApproveLandingAsync("repo", One);
+        repo.StartBranch("other");
+
+        WarnsNotMoved(await Moves(repo).MarkStepDoneAsync("repo", One, "c", ""));
+
+        Assert.Equal("c", Assert.Single(new PlanLog(repo.Root, One).State().Marked).Letter);
+    }
+
+    [Fact]
+    public async Task An_approved_change_that_cannot_move_the_plan_warns_why()
+    {
+        using var repo = await Shown();
+        await Moves(repo).ApproveLandingAsync("repo", One);
+        PlanChanges.Propose(PlanLandings.Open(repo.Root, repo.Source), One, "- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {after c; dropped; gate} Land.\n", null, 0, "Not wanted.", TimeProvider.System);
+        repo.StartBranch("other");
+
+        WarnsNotMoved(await Moves(repo).ApproveChangeAsync("repo", One, 1));
+
+        Assert.Null(new PlanLog(repo.Root, One).State().Change);
+        // The document is brought to the repository's branch though that branch is not checked out.
+        Assert.True(Plans.Read(One, repo.Show("main", Document)).Find("d") is { Dropped: true }, repo.Show("main", Document));
     }
 
     private sealed class Ending : IPlanTaskEnding

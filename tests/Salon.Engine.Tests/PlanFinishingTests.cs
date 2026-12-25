@@ -140,6 +140,24 @@ public sealed class PlanFinishingTests : IDisposable
         Assert.True(repository.IsAncestor(repository.ResolveBranch("tst/pl-1"), _repo.Head()));
     }
 
+    [Fact]
+    public async Task A_change_that_finishes_a_plan_whose_branch_holds_other_work_says_why_and_leaves_it()
+    {
+        Approved(Staged + "- [ ] [[c]] Three.\n- [ ] [[d]] {after c; gate} Land.\n");
+        await LandAsync();
+        var repository = PlanLandings.Open(_repo.Root, _repo.Source);
+        var tip = repository.ResolveBranch("tst/pl-1");
+        repository.AdvanceBranch("tst/pl-1", _repo.MakeCommit(tip, new Dictionary<string, string?> { ["src/new.txt"] = "new" }, "Work"), tip);
+        PlanChanges.Propose(repository, One, "- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {after c; dropped; gate} Land.\n", null, 0, "Not wanted.", TimeProvider.System);
+
+        TestEngine.Of<PlanChanges>(_repo.Source).Approve(repository, One, 1, out var notFinished);
+
+        Assert.StartsWith("TST-PL-1 is finished, and was not moved to plans/done: tst/pl-1 holds work that is not on main", Assert.Single(notFinished));
+        Assert.Null(new PlanLog(_repo.Root, One).State().Change);
+        Assert.True(_repo.BranchHas("main", First));
+        Assert.False(_repo.BranchHas("main", "src/new.txt"));
+    }
+
     private void Approved(string text)
     {
         _repo.ConfigureUserName("test");

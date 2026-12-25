@@ -196,7 +196,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
     /// <summary>
     /// A change that leaves no step open drops every gate still to land, so nothing would carry it from the plan's
     /// branch. Where only the plan's document is on that branch beyond the repository's, the document is brought
-    /// across and the plan moved; other work keeps the plan where it is. Why a finished plan was not moved.
+    /// across and the plan moved; other work keeps the plan where it is. Answers why a finished plan was not moved.
     /// </summary>
     private IReadOnlyList<string> Finished(IRepository repository, Address plan, int number)
     {
@@ -210,8 +210,13 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             }
 
             var tip = repository.ResolveBranch(branch);
-            if (repository.ReadFileAt(tip, path) is not { } onBranch
-                || HumanSteps.Ticked(Plans.Read(plan, onBranch), state, PlanMarksDone.OnInto(repository, plan, state)).Open().Count > 0)
+            if (repository.ReadFileAt(tip, path) is not { } onBranch)
+            {
+                return [];
+            }
+
+            var document = HumanSteps.Ticked(Plans.Read(plan, onBranch), state, PlanMarksDone.OnInto(repository, plan, state));
+            if (document.Open().Count > 0)
             {
                 return [];
             }
@@ -220,6 +225,12 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             if (landedWork.In(repository)(tip, from))
             {
                 return PlanFinishing.OfItself(repository, plan, landedWork);
+            }
+
+            // A gate still to land carries what the branch holds, and its landing moves the plan.
+            if (document.LastGate is not null && !HumanSteps.HasLanded(document, state))
+            {
+                return [];
             }
 
             var message = CommitLines.Message(CommitKind.Change, $"change {number}") with { Plan = plan };
@@ -231,7 +242,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
 
             if (repository.PathsChanged(from, merged).Any(changed => changed != path))
             {
-                return [];
+                return [PlanFinishing.NotMoved(plan, $"{branch} holds work that is not on {into}, and no gate is left to land it. {byHand}")];
             }
 
             if (Bring(repository, plan, (branch, tip), (into, from), path, repository.ReadFileAt(merged, path)!, message) is { } why)

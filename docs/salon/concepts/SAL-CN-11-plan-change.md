@@ -28,5 +28,7 @@ refused. Where the change leaves no step open and the plan's document is all tha
 branch holds beyond the repository's branch, the approval also writes the document on the
 repository's branch in a commit there, takes the plan's branch to it, and moves the plan to
 `done/`. Where the plan's branch holds other work that has not landed, the plan stays in
-`docs/salon/plans/`. `decline` leaves
+`docs/salon/plans/`, and the command or the page says why. The plan's check still wants the last
+step left that is neither dropped nor the person's to be a gate, so a change that would drop
+every such step is refused; such a plan is declined instead. `decline` leaves
 the plan as it was. The owner is told which. The user changes a plan by telling its owner.
