@@ -14,6 +14,8 @@ public class ConversationEventTests
         { new TurnFinished { Turn = 4, Succeeded = true }, "turnFinished" },
         { new TurnUsage { Turn = 3, InputTokens = 10, OutputTokens = 20, CachedInputTokens = 5 }, "turnUsage" },
         { new SessionLost { SessionId = "6f1c2f3e-4b5a-4c6d-8e7f-0123456789ab" }, "sessionLost" },
+        { new SessionLost { SessionId = "s", ForAge = true }, "sessionLost" },
+        { new TurnUsage { Turn = 2, KeptFor = TimeSpan.FromMinutes(5), FirstCallFresh = 9 }, "turnUsage" },
         { new TurnToolCall { Turn = 3, Name = "Read", Input = "{\"path\":\"a\nb\"}" }, "turnToolCall" },
         { new TurnCompressed { Turn = 3, TokensBefore = 123456, Requested = true }, "turnCompressed" },
         { new TurnCompressed { Turn = 4 }, "turnCompressed" },
@@ -32,6 +34,19 @@ public class ConversationEventTests
 
         Assert.DoesNotContain("cause", written);
         Assert.Null(parsed.Cause);
+    }
+
+    [Fact]
+    public void What_the_provider_did_not_say_of_a_session_is_not_written_and_an_older_line_reads_as_before()
+    {
+        var usage = SalonJson.SerializeEvent(new TurnUsage { Turn = 1 } with { Seq = 1, At = At });
+        var lost = SalonJson.SerializeEvent(new SessionLost { SessionId = "s" } with { Seq = 2, At = At });
+
+        Assert.DoesNotContain("keptFor", usage);
+        Assert.DoesNotContain("firstCallFresh", usage);
+        Assert.DoesNotContain("forAge", lost);
+        Assert.Null(Assert.IsType<TurnUsage>(SalonJson.ParseEvent(usage)).KeptFor);
+        Assert.False(Assert.IsType<SessionLost>(SalonJson.ParseEvent(lost)).ForAge);
     }
 
     [Fact]

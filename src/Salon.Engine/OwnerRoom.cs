@@ -52,6 +52,10 @@ public sealed class OwnerRoom
             Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening())
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "owner")?.Effort,
+            SaidAndDecided = true,
+
+            // The median fresh tokens of a turn that began an owner's session, 31,525 in turn-cost-baseline.md, and no less than 40,000.
+            RenewFrom = 40_000,
         };
     }
 

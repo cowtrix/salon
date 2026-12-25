@@ -151,7 +151,12 @@ public sealed record AgentFileChanged(string Path) : AgentEvent;
 /// <summary><paramref name="CachedInputTokens"/> is the part of <paramref name="InputTokens"/> the provider read from its cache.</summary>
 /// <param name="SessionTokens">The tokens the session held at its last model call. Zero where the provider cannot say.</param>
 /// <param name="AtLeast">The figures are a lower bound: the session used these tokens and may have used more.</param>
-public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false) : AgentEvent;
+/// <param name="KeptFor">
+/// How long the provider keeps what the turn wrote, so that a later turn of the session does not pay for it in full; the
+/// shortest where it wrote for several. Null where the provider cannot say.
+/// </param>
+/// <param name="FirstCallFresh">The input tokens of the turn's first model call that were not read from the cache. Null where the provider cannot say.</param>
+public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null) : AgentEvent;
 
 /// <summary>
 /// The models the provider itself reports running, which need not be the one asked for. A provider that reports

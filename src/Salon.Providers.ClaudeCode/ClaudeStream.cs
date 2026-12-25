@@ -40,6 +40,10 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
     private JsonElement? _result;
     private long _sessionTokens;
 
+    // Of the session's own calls only, as what a subagent writes is not in the session.
+    private TimeSpan? _keptFor;
+    private long? _firstCallFresh;
+
     // The session's model as its start named it, then any other its result counts use by.
     private readonly List<string> _models = [];
 
@@ -123,7 +127,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 Number(usage, "input_tokens") + Number(usage, "cache_creation_input_tokens") + cached,
                 Number(usage, "output_tokens"),
                 cached,
-                _sessionTokens));
+                _sessionTokens,
+                KeptFor: _keptFor,
+                FirstCallFresh: _firstCallFresh));
         }
         else if (_calls.Count > 0)
         {
@@ -133,7 +139,9 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 _calls.Values.Sum(c => c.Output),
                 read,
                 _sessionTokens,
-                AtLeast: true));
+                AtLeast: true,
+                KeptFor: _keptFor,
+                FirstCallFresh: _firstCallFresh));
         }
 
         if (_result is { } ended && ended.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array
@@ -294,6 +302,17 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             if (!root.TryGetProperty("parent_tool_use_id", out var parent) || parent.ValueKind == JsonValueKind.Null)
             {
                 _sessionTokens = input + written + read;
+
+                // A message the harness writes itself, such as of an error, is no call and counts no tokens.
+                if (input + written + read > 0)
+                {
+                    _firstCallFresh ??= input + written;
+                }
+
+                if (usage.TryGetProperty("cache_creation", out var writes) && WrittenFor(writes) is { } time && !(_keptFor <= time))
+                {
+                    _keptFor = time;
+                }
             }
         }
 
@@ -329,6 +348,12 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
 
         return events;
     }
+
+    /// <summary>The shortest time a call's usage says it wrote anything for; null where it says it wrote nothing.</summary>
+    private static TimeSpan? WrittenFor(JsonElement writes) =>
+        Number(writes, "ephemeral_5m_input_tokens") > 0 ? TimeSpan.FromMinutes(5)
+            : Number(writes, "ephemeral_1h_input_tokens") > 0 ? TimeSpan.FromHours(1)
+            : null;
 
     /// <summary>
     /// The path relative to the working directory, with forward slashes, or null when it is outside it.

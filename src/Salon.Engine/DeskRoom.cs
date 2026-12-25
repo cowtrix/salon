@@ -58,6 +58,10 @@ public sealed class DeskRoom
         Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told)
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "desk")?.Effort,
+            SaidAndDecided = true,
+
+            // The median fresh tokens of a turn that began the Desk's session, 37,291 in turn-cost-baseline.md, and no less than 40,000.
+            RenewFrom = 40_000,
         };
     }
 

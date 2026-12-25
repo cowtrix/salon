@@ -160,7 +160,7 @@ public abstract class AdapterContractTests : IDisposable
         var events = await RunAsync(Request("usage"));
 
         var usage = Assert.Single(events.OfType<AgentUsage>());
-        Assert.Equal(new AgentUsage(60, 5, CachedInputTokens: 30), usage with { SessionTokens = 0 });
+        Assert.Equal(new AgentUsage(60, 5, CachedInputTokens: 30), usage with { SessionTokens = 0, FirstCallFresh = null });
     }
 
     [Fact]
