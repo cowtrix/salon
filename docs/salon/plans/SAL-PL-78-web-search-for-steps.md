@@ -229,7 +229,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Read: account of SAL-PL-78e
   - Read: `docs/salon/manual/server.md`, "Rights"
 
-- [ ] [[g]] {after f; human; spends} **Run one research task with search.** With a build
+- [x] [[g]] {after f; human; spends} **Run one research task with search.** With a build
   installed that holds this plan's work, the person adds
   `"rights": { "search": { "provider": "tavily", "queries": 10 } }` to
   `docs/salon/salon.json`, sets `SALON_SEARCH_KEY` and restarts the server. The person asks
