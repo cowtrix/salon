@@ -30,6 +30,8 @@ export function start(element, page, options) {
         // The element's size when the view was last made to suit it.
         size: null,
         drag: null, dragged: false, settle: 0, frame: 0, wheel: null, byWheel: false,
+        // The fingers on the plane, by pointer, and what two of them took hold of.
+        fingers: new Map(), held: null, pinched: false,
         passage: Number((group.dataset.passage ?? '').split('|')[0]) || 0,
     };
     planes.set(element, state);
@@ -71,10 +73,11 @@ export function start(element, page, options) {
         } catch {
             // Storage may be refused; the view is then simply not kept.
         }
-        // The page is told whether the user turned the wheel to get here, which a glide or a drag is not.
+        // The page is told whether the user turned the wheel or pinched to get here, which a glide or a drag is not.
         const byWheel = state.byWheel;
         state.byWheel = false;
-        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage);
+        // A view that settles while the connection is lost has no one to be told to.
+        page.invokeMethodAsync('ViewSettled', view.x, view.y, view.width, view.height, view.zoom, byWheel, state.passage).catch(() => {});
     };
 
     const settle = () => {
@@ -142,6 +145,35 @@ export function start(element, page, options) {
         state.frame = requestAnimationFrame(step);
     };
 
+    // The point half way between the first two fingers, and how far apart they are.
+    const between = () => {
+        const [a, b] = state.fingers.values();
+        return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1) };
+    };
+
+    // What a pinch is worked out from: the zoom, how far apart the fingers are and the point of the plane between them.
+    const hold = () => {
+        // A glide stopped part way may be beyond the limits.
+        set(state.x, state.y, state.zoom);
+        const now = between(), rect = element.getBoundingClientRect();
+        state.held = {
+            zoom: state.zoom, apart: now.apart,
+            x: state.x + (now.x - rect.left) / state.zoom, y: state.y + (now.y - rect.top) / state.zoom,
+        };
+    };
+
+    // Worked out from the hold, not from the last move: each finger's move comes by itself, and between two of
+    // them a limit would keep back a part of the zoom that the other does not undo.
+    const pinch = () => {
+        halt();
+        clearTimeout(state.settle);
+        state.fitted = null;
+        state.pinched = true;
+        const { held } = state, now = between(), rect = element.getBoundingClientRect();
+        const zoom = clamp(held.zoom * now.apart / held.apart, minZoom(), state.maxZoom);
+        set(held.x - (now.x - rect.left) / zoom, held.y - (now.y - rect.top) / zoom, zoom);
+    };
+
     state.set = set;
     state.halt = halt;
     state.fit = (box, moving, free) => {
@@ -151,6 +183,8 @@ export function start(element, page, options) {
         }
         state.wanted = null;
         state.fitted = box;
+        // A hold is of the picture as it was drawn: a pinch takes a new one after the view is moved.
+        state.held = null;
         const { clientWidth: w, clientHeight: h } = element;
         const zoom = clamp(Math.min(w / box.width, h / box.height), minZoom(), state.maxZoom);
         if (moving) {
@@ -273,11 +307,43 @@ export function start(element, page, options) {
             report();
         }
         element.classList.add('pointed');
+        if (e.pointerType === 'touch') {
+            // The first finger down is the primary one: any other still held was never seen to lift.
+            if (e.isPrimary) {
+                state.fingers.clear();
+            }
+            state.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (state.fingers.size > 1) {
+                // Two fingers are no drag of one, and no click of theirs is a choice.
+                state.drag = null;
+                state.dragged = true;
+                element.classList.add('dragging');
+                for (const id of state.fingers.keys()) {
+                    element.setPointerCapture(id);
+                }
+                hold();
+                return;
+            }
+        }
         state.drag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: state.x, y: state.y };
         state.dragged = false;
+        state.pinched = false;
     };
 
     state.onMove = (e) => {
+        const finger = state.fingers.get(e.pointerId);
+        if (finger) {
+            const pinching = state.fingers.size > 1;
+            if (pinching && !state.held) {
+                hold();
+            }
+            finger.x = e.clientX;
+            finger.y = e.clientY;
+            if (pinching) {
+                pinch();
+                return;
+            }
+        }
         const drag = state.drag;
         if (!drag || drag.id !== e.pointerId) {
             return;
@@ -288,27 +354,44 @@ export function start(element, page, options) {
         }
         if (!state.dragged) {
             state.dragged = true;
-            state.fitted = null;
             element.setPointerCapture(e.pointerId);
             element.classList.add('dragging');
         }
+        // On every move: a finger left of a pinch has dragged from the start, and its pan is the user's own too.
+        state.fitted = null;
         set(drag.x - dx / state.zoom, drag.y - dy / state.zoom, state.zoom);
     };
 
     state.onUp = (e) => {
+        if (state.fingers.delete(e.pointerId) && state.fingers.size > 0) {
+            if (state.fingers.size > 1) {
+                hold();
+            } else {
+                // The finger left goes on panning from where it is.
+                const [[id, at]] = state.fingers;
+                state.drag = { id, px: at.x, py: at.y, x: state.x, y: state.y };
+            }
+            return;
+        }
         if (state.drag && state.drag.id === e.pointerId) {
             state.drag = null;
             if (state.dragged) {
                 element.classList.remove('dragging');
+                // A pinch is told as a turn of the wheel is, and only now, so that no scene changes under a finger.
+                if (state.pinched) {
+                    state.byWheel = true;
+                    state.pinched = false;
+                }
                 settle();
             }
         }
     };
 
-    // The click that ends a drag is not a choice of whatever it ended on.
+    // The click that ends a drag or a pinch is not a choice of whatever it ended on. The key's clicks are its own.
     state.onClick = (e) => {
-        if (state.dragged) {
-            state.dragged = false;
+        if (state.dragged && !e.target.closest('.plane-key')) {
+            // While a finger is still down, another such click may come.
+            state.dragged = state.fingers.size > 0;
             e.stopPropagation();
             e.preventDefault();
         }
@@ -333,6 +416,7 @@ export function start(element, page, options) {
         const { clientWidth: w, clientHeight: h } = element;
         const was = state.size;
         state.size = { w, h };
+        state.held = null;
         if (state.wanted) {
             state.fit(state.wanted);
         } else if (was && (was.w !== w || was.h !== h)) {

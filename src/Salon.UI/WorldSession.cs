@@ -191,6 +191,9 @@ public sealed class WorldSession
         }
     }
 
+    /// <summary>The words kept, by the Desk they were typed to.</summary>
+    public IReadOnlyDictionary<string, string> HeldWords => _heldText;
+
     /// <summary>The words kept for a Desk's next hold.</summary>
     public string KeptFor(string desk) => _heldText.GetValueOrDefault(desk, "");
 

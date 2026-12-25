@@ -25,8 +25,15 @@ export function start(wrap) {
         box()?.focus();
     };
 
+    // The notice of a lost connection (lost.js) takes the focus and gives it back: neither is the person's doing.
+    const notice = (at) => at instanceof Element && at.closest('#components-reconnect-modal') !== null;
+
     // Focus coming back to the stand-in from inside the panel is leaving it; from outside, it is arriving.
     wrap.addEventListener('focusin', (e) => {
+        if (notice(e.relatedTarget)) {
+            return;
+        }
+
         if (e.target === fake()) {
             if (e.relatedTarget instanceof Node && wrap.contains(e.relatedTarget)) {
                 set(false);
@@ -37,7 +44,30 @@ export function start(wrap) {
             set(true);
         }
     });
-    wrap.addEventListener('input', reopen);
+    // Words handed to the server after a lost connection (lost.js) are not the person typing: they open nothing, and
+    // the server stores them itself, unless they are on their way.
+    wrap.addEventListener('input', (e) => {
+        if (!e.handedOver) {
+            reopen();
+        }
+    });
+    // Kept here as well as by the server, which may not hear what is typed before a lost connection is noticed.
+    wrap.addEventListener('input', (e) => {
+        const at = e.target.dataset?.keep;
+        if (!at || e.handedOver) {
+            return;
+        }
+
+        try {
+            if (e.target.value) {
+                localStorage.setItem(at, e.target.value);
+            } else {
+                localStorage.removeItem(at);
+            }
+        } catch {
+            // Storage that fails is ignored.
+        }
+    });
     // Buttons that lie on the stand-in: their press must not open the panel, which would cover them before the click.
     const aside = (e) => e.target instanceof Element && e.target.closest('.bar-others, .bar-question');
     wrap.addEventListener('pointerdown', (e) => {
@@ -93,7 +123,7 @@ export function start(wrap) {
 
     // Focus lost to nothing, as when a control inside is disabled, leaves the panel open: only going elsewhere closes it.
     const outside = (e) => {
-        if (e.target instanceof Node && !wrap.contains(e.target)) {
+        if (e.target instanceof Node && !wrap.contains(e.target) && !notice(e.target)) {
             dismissed = false;
             set(false);
         }

@@ -94,7 +94,9 @@ has none of the places.
   reads sends nothing, so holds nothing.
 - Held, the ordinary draft written before is not in the box. It is there again, unchanged,
   when the hold ends. Words typed while held and not sent are kept in the session apart from
-  it, and are in the box the next time the bar is held, until the page is reloaded.
+  it, and are in the box the next time the bar is held.
+- Unsent words in the bar (the ordinary line, held words and questions) are kept in the
+  browser over a reload. A reload holds the bar on nothing and opens no question.
 - The bar names the listener before anything is sent, and only one that may be talked to.
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
@@ -338,7 +340,8 @@ At 640 pixels and below:
 - The sidebar is a drawer, opened by a Menu button in the header. The button carries the
   number waiting on the person. The drawer is always labelled.
 - One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
-  the Add repository dialog or the View switch.
+  the Add repository dialog or the View switch. The notice of a lost connection is the
+  exception: it lies over whatever else does, and nothing beneath it takes pointer or key.
 - With the machine shown, the header has two columns: the name and build, and the machine.
   The bar takes a line of its own.
 - A sent question leaves the bar's panel open on the Desk, and only that lies over the page.
