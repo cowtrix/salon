@@ -44,18 +44,13 @@ public static class ClaimEstimate
     public const int UnmeasuredShare = 3;
 
     /// <summary>
-    /// The claim for a command: <paramref name="declared"/> where it is given, else the largest of the last
-    /// <see cref="RunsWeighed"/> runs with <see cref="Margin"/> added, else a third of the budget. An estimate is
-    /// never more than the budget, so a command once measured above it still runs.
+    /// The claim for a command: the largest of the last <see cref="RunsWeighed"/> runs with <see cref="Margin"/>
+    /// added, else a third of the budget. An estimate is never more than the budget, so a command once measured above
+    /// it still runs.
     /// </summary>
     /// <param name="runs">The command's measured runs, oldest first.</param>
-    public static IReadOnlyDictionary<string, int> Of(ResourceBudget budget, IReadOnlyList<MeasuredRun> runs, IReadOnlyDictionary<string, int>? declared = null)
+    public static IReadOnlyDictionary<string, int> Of(ResourceBudget budget, IReadOnlyList<MeasuredRun> runs)
     {
-        if (declared is not null)
-        {
-            return declared;
-        }
-
         if (runs.Count == 0)
         {
             return Claim(

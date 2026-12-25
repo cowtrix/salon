@@ -1169,7 +1169,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             ? until.TotalMinutes < 1 ? " Its turn is likely in under a minute." : $" Its turn is likely in about {Spoken(until)}."
             : "";
         return $"{tool} has not started: it waits for the machine's memory and processors{where} and has waited {Spoken(waited)}.{turn} "
-            + $"Its place is kept. Call {tool} again to go on waiting in it; once its turn comes it is held for {Spoken(_places.Grace)}.";
+            + $"Its place is kept for the same call, or one that claims no more. Call {tool} again to go on waiting in it; once its turn comes it is held for {Spoken(_places.Grace)}.";
     }
 
     private static string Spoken(TimeSpan span) => span.TotalMinutes switch

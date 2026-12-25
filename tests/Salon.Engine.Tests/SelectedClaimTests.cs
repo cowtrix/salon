@@ -14,9 +14,16 @@ public sealed class SelectedClaimTests : IDisposable
         Tools = new ToolsConfig { Test = new ToolCommand { Command = "table-test", Selected = "table-test {selection}" } },
     };
 
+    // On time moved by hand, a call is answered that it still waits only where a test says so.
+    private static readonly TimeSpan CallWait = TimeSpan.FromMinutes(1);
+
+    // Only ends a hung test.
+    private static readonly TimeSpan Hung = TimeSpan.FromMinutes(5);
+
     private readonly string _data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
     private readonly SimulatedTestRepo _repo = new();
     private readonly TableCommandRunner _table = new();
+    private readonly HandTime _time = new();
     private readonly FakeQueue _queue;
     private readonly StepTools _tools;
     private readonly List<TaskEvent> _log;
@@ -25,7 +32,7 @@ public sealed class SelectedClaimTests : IDisposable
     {
         _queue = new FakeQueue(ResourceBudget.Of(24_000, 21)) { Runs = new CommandRuns(_data) };
         var (repository, copy) = _repo.AddCopy();
-        (_tools, _log) = ToolQueueTests.Tools(repository, copy, Config, _queue, _table, callWait: TimeSpan.FromMilliseconds(300), keptGrace: TimeSpan.FromMinutes(1));
+        (_tools, _log) = ToolQueueTests.Tools(repository, copy, Config, _queue, _table, callWait: CallWait, keptGrace: Hung, time: _time);
     }
 
     public void Dispose()
@@ -129,10 +136,21 @@ public sealed class SelectedClaimTests : IDisposable
         _queue.HoldUntilReleased = true;
         await _queue.Free.WaitAsync();
 
-        await _tools.CallAsync(ToolCommands.Test, [first], CancellationToken.None);
+        var waiting = _tools.CallAsync(ToolCommands.Test, [first], CancellationToken.None);
+        await _time.ArmedAsync(CallWait, waiting);
+        _time.Advance(CallWait);
+        await waiting.WaitAsync(Hung);
+        Assert.True(await _queue.Waiting.WaitAsync(Hung));
         var again = _tools.CallAsync(ToolCommands.Test, [second], CancellationToken.None);
+        if (asked == 2)
+        {
+            // The place let go has left the line, so what is freed goes to the new one.
+            Assert.True(await _queue.Left.WaitAsync(Hung));
+            Assert.True(await _queue.Waiting.WaitAsync(Hung));
+        }
+
         _queue.Free.Release();
-        await again.WaitAsync(TimeSpan.FromMinutes(5));
+        await again.WaitAsync(Hung);
 
         Assert.Equal(asked, _queue.Requests.Count);
         // The grant says what is held, which is what the place asked for.
