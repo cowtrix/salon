@@ -136,4 +136,22 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
         await tab.EvaluateAsync("show('one', false)");
         await tab.WaitUntilAsync($"!({Covered}) && !document.querySelector('.column').checkVisibility() && document.querySelector('.world-skin').offsetWidth === innerWidth", "the skin has the width");
     });
+
+    [Fact]
+    public Task The_strip_is_shown_only_at_640_pixels_and_below_and_stays_in_view_while_the_skin_scrolls() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            document.querySelector('.outline').style.minHeight = '2000px';
+            document.querySelector('.world-skin').insertAdjacentHTML('beforeend', '<section class="strip"><button type="button">Back</button></section>');
+            """);
+        const string Strip = "document.querySelector('.strip')";
+        const string Under = $"{Strip}.checkVisibility() && Math.abs({Strip}.getBoundingClientRect().bottom - document.querySelector('.world-skin').getBoundingClientRect().bottom) < 1";
+        await tab.WaitUntilAsync(Under, "the strip is at the foot of the skin");
+
+        await tab.EvaluateAsync("document.querySelector('.world-skin').scrollTop = 500");
+        await tab.WaitUntilAsync($"document.querySelector('.world-skin').scrollTop === 500 && {Under}", "the strip stayed");
+
+        await tab.EmulateAsync(641, 844, dark: false, reducedMotion: false);
+        await tab.WaitUntilAsync($"!{Strip}.checkVisibility()", "a wide window has no strip");
+    });
 }

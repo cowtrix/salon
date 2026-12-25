@@ -33,6 +33,35 @@
                 </details>
             </nav>
             @ChildContent
+            @* Shown by the stylesheet on a narrow window only. It is inside the skin, where detail.js keeps the focus. *@
+            @if (Session.Selected is not null && !Session.ColumnOpen)
+            {
+                <section class="strip" aria-label="Selected">
+                    <button type="button" class="strip-back" @onclick="LeaveAsync"><Icon Name="chevron-left" />Back</button>
+                    <p class="strip-said">
+                        @if (Session.SelectedLink is { } link)
+                        {
+                            <b>@WorldSession.KindName(link.Kind)</b>
+                            <StatusBadge Kind="@Format.Css(link.State)" Text="@WorldSession.StateName(link.State)" />
+                        }
+                        else if (Session.SelectedNode is { } node)
+                        {
+                            <b>
+                                @if (node.Kind == NodeKind.PlanStep)
+                                {
+                                    <span class="step-letter">@node.Letter</span>@(" ")@StepTitles.Of(node.Text ?? "")
+                                }
+                                else
+                                {
+                                    @Format.Title(node)
+                                }
+                            </b>
+                            @Stands(node)
+                        }
+                    </p>
+                    <button type="button" class="strip-details" @onclick="() => Session.Select(Session.Selected)">Details</button>
+                </section>
+            }
         </div>
         <WorldColumn Session="Session" Wide="_wide" OnWiden="() => _wide = !_wide" OnBack="BackAsync" />
     </div>
@@ -115,7 +144,53 @@
         }
     }
 
-    private async Task BackAsync()
+    /// <summary>Where a node stands and what it waits for, as the strip says it.</summary>
+    private static RenderFragment Stands(WorldNode node) => __builder =>
+    {
+        var state = WorldSession.StateName(node);
+        var held = node.State is NodeState.Paused or NodeState.Pausing;
+        // A repository has no state of its own to say, unless it is paused or its folder is missing.
+        if (held || (node.Kind != NodeKind.Repository && !WorldSession.Idle(node)))
+        {
+            <StatusBadge Kind="@Format.Css(node)" Text="@state" />
+        }
+        else if (node is { Kind: NodeKind.Repository, State: NodeState.Failed })
+        {
+            <StatusBadge Kind="failed" Text="folder missing" />
+        }
+
+        if (node.PausedBy is not null && !held)
+        {
+            <StatusBadge Kind="paused" Text="paused" />
+        }
+
+        if (node.WaitingFor is { } waitingFor)
+        {
+            <StatusBadge Kind="waiting" Text="@($"⏳ {waitingFor}")" />
+        }
+
+        if (node.Wait is { } wait)
+        {
+            <StatusBadge Kind="waiting" Text="@wait.State" />
+        }
+
+        if (node.WaitsOnHuman && state != WorldSession.StateName(NodeState.AwaitingHuman))
+        {
+            <StatusBadge Kind="awaiting" Text="@WorldSession.StateName(NodeState.AwaitingHuman)" />
+        }
+
+        if (node.WaitsInside)
+        {
+            <StatusBadge Kind="awaiting" Text="@WorldSession.WaitingInside" />
+        }
+    };
+
+    private Task BackAsync() => BackOrAsync(Session.CloseColumn);
+
+    /// <summary>The strip's Back, which leaves the selection where there is no entry to go back to.</summary>
+    private Task LeaveAsync() => BackOrAsync(Session.Clear);
+
+    private async Task BackOrAsync(Action otherwise)
     {
         if (_detail is not null && Navigation.HistoryEntryState == Entry)
         {
@@ -124,7 +199,7 @@
         else
         {
             // There is nothing of this page to go back to, as after following a link straight here.
-            Quietly(Session.CloseColumn);
+            Quietly(otherwise);
         }
     }
 

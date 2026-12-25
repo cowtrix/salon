@@ -184,6 +184,8 @@ public class PlanOwnerTests : BunitContext
 
         Assert.Equal(0, asked);
         Assert.Equal(desk ? DeskId : PlanId, _session.Selected);
+        // A phone keeps the plane: nothing here waits to be read in the column.
+        Assert.False(_session.ColumnOpen);
         Assert.Empty(cut.FindAll("textarea"));
         Assert.NotEmpty(cut.FindAll(desk ? ".desk-facts" : ".step-marks"));
     }

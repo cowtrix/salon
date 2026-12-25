@@ -463,15 +463,19 @@ public sealed class WorldSession
     public void Talk() => TalkAsked?.Invoke();
 
     /// <summary>
-    /// Selects the node of an agent, a plan's owner or a Desk, and where it may be talked to, points the bar at it and
-    /// asks the bar to open. Where it may not, this only selects.
+    /// Selects the node of an agent, a plan's owner or a Desk, and where it may be talked to, opens its column, points
+    /// the bar at it and asks the bar to open. Where it may not, this only selects, as <see cref="SelectInPlace"/> does.
     /// </summary>
     public void SelectToTalk(string id)
     {
-        Select(id);
-        if (Selected is not null && World.Find(Selected) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist or NodeKind.Board })
+        if (World.Find(id) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist or NodeKind.Board })
         {
+            Select(id);
             Talk();
+        }
+        else
+        {
+            SelectInPlace(id);
         }
     }
 
@@ -731,7 +735,12 @@ public sealed class WorldSession
     /// What a key does in any skin: arrows move between neighbours, Enter goes in or, where there is nothing
     /// inside, selects; Space selects; Escape clears a selection and otherwise comes out. False for any other key.
     /// </summary>
-    public bool Press(string key)
+    public bool Press(string key) => Press(key, Select);
+
+    /// <summary><see cref="Press(string)"/> for the plane, whose keys select as <see cref="SelectInPlace"/> does.</summary>
+    public bool PressInPlace(string key) => Press(key, SelectInPlace);
+
+    private bool Press(string key, Action<string> select)
     {
         switch (key)
         {
@@ -742,13 +751,13 @@ public sealed class WorldSession
                 Move(FocusMove.Previous);
                 return true;
             case "Enter" when Focus is { } at && (Children(at).Count == 0 || OnlyTask(at) is not null):
-                Select(at);
+                select(at);
                 return true;
             case "Enter":
                 Move(FocusMove.In);
                 return true;
             case " " when Focus is { } at:
-                Select(at);
+                select(at);
                 return true;
             case "Escape" when Selected is not null:
                 Clear();

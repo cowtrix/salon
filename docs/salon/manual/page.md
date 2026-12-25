@@ -338,17 +338,24 @@
   pixels, with the column not widened. Widen gives the column most of what is beside the left
   bar, and collapsing the left bar gives its width to the skin. Where there is no room on one
   line, a repository's name, a list row and a task's facts wrap and are not cut off.
-- **At 640 pixels and below the skin has the whole width, and a selection has the whole
-  page.** With nothing selected, or with the column closed over the selection, the column is
-  not shown. Selecting something, or opening `?at=` with no `column=closed`, shows its
-  detail at full width with Back above it; the skin stays beneath, where it was. Back returns
-  to the selection before, or to the skin, with the same focus and scroll, and also from the
-  browser's Back. A link opened straight on a selection has no history of its own, so Back
-  closes the column and keeps the selection. While the column is closed, a change of
-  selection adds to the history only where it goes into or out of a scene, or selects from
-  nothing or back. With a chat or a dialog open, Back closes that first. `detail.js` keeps
-  the places; the Desk, chats, drafts and pending actions are not touched. The
-  `three-repositories` scene shows it.
+- **At 640 pixels and below the skin has the whole width, and a press on the plane only
+  selects.** A press on a mark, the scene's outline, a link, shared links or a mark of
+  another scene, Enter or Space on the plane and zooming out of a scene leave the plane in
+  view, so a plan, step or task shows its graph. While something is selected and the column
+  is closed, a strip under the skin has Back, the name of what is selected, its state, what
+  waits and "Details". The column opens at once, at full width with Back above it, for a row
+  of the list, for `?at=` with no `column=closed`, for a button or link of the column or the
+  bar that takes you to a thing, and for what waits on you and has no inside to show, such as
+  a waiting gate. A press on an agent that may be talked to opens its column and its chat.
+  "Details" opens the column with the selection kept. The skin stays beneath, where it was.
+  The column's Back returns to the screen before, with the same focus and scroll, and so does
+  the browser's Back. The strip's Back returns to the screen before too: while the column is
+  closed, a change of selection adds to the history only where it goes into or out of a
+  scene, or selects from nothing or back, so one press leaves a graph. A link opened straight
+  on a selection has no history of its own, so the column's Back closes the column and keeps
+  the selection, and the strip's Back clears the selection. With a chat or a dialog open, the
+  browser's Back closes that first. `detail.js` keeps the places; the Desk, chats, drafts and
+  pending actions are not touched. The `plans` and `three-repositories` scenes show it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
   point in the middle stay. A reload keeps which of the two it was. A kept view is given back
