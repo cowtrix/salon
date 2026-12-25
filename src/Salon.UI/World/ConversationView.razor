@@ -16,18 +16,31 @@
     var said = conversation?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var name = Node is null ? null : WorldSession.SpeakerName(Node);
-    var rows = Rows(conversation);
+    var rows = _rows = Rows(conversation);
+    var persistent = Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist };
 }
 
 @if (said is not null || mayWrite)
 {
     <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Node is null ? "Conversation" : $"Conversation with {name}")">
-        @if (Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist })
+        @* The markers and "Newest" stand outside the list, so they cover nothing in it, in room that is there with or without
+           them, so their coming and going leaves the list its size. Only a docked list scrolls by itself. *@
+        @if (persistent || Docked)
         {
-            <header class="speaker">
-                <svg class="speaker-mark" viewBox="-12 -12 24 24" aria-hidden="true"><Salon.UI.Plane.PersistentMark R="10" /></svg>
-                <strong>@name</strong>
-            </header>
+            <div class="conversation-head">
+                @if (persistent)
+                {
+                    <header class="speaker">
+                        <svg class="speaker-mark" viewBox="-12 -12 24 24" aria-hidden="true"><Salon.UI.Plane.PersistentMark R="10" /></svg>
+                        <strong>@name</strong>
+                    </header>
+                }
+                @if (Docked)
+                {
+                    <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
+                    @Marker(true, _above)
+                }
+            </div>
         }
         @if (mayWrite && Writes)
         {
@@ -44,13 +57,13 @@
                 <p class="banner failed" role="alert">@told</p>
             }
         }
-        @* Outside the list: the focus has moved on by now, so inside it this would be out of sight. *@
+        @* Outside the list: the focus has moved on by now, so inside it this would be out of sight. Where the whole page
+           scrolls instead, it stays at the top of the window. *@
         @if (_answerTold is { } answered && answered.Id == Id && ReferenceEquals(answered.LastSent, sending?.What))
         {
             <p class="answer-told" role="status">@answered.Message</p>
         }
         <div class="said-scroll" role="log">
-            @Marker(true, _above)
             @if (conversation is { Answering: true })
             {
                 <p class="answering" role="status"><span class="who">@(name ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
@@ -83,7 +96,7 @@
                                 }
                                 else
                                 {
-                                    var from = Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist }
+                                    var from = persistent
                                         ? name
                                         : row.Actions[0].Item?.Widget?.From ?? name;
                                     <li>
@@ -108,8 +121,11 @@
             {
                 <p class="muted none">Nothing said yet.</p>
             }
-            @Marker(false, _below)
         </div>
+        @if (Docked)
+        {
+            @Marker(false, _below)
+        }
         @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && said?.Any(i => i.Widget is { Open: true }) == true)
         {
             <div class="commands">
@@ -119,8 +135,6 @@
                 <code>salon answer @taskId &lt;number&gt; --withdraw</code>
             </div>
         }
-
-        <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
     </section>
 }
 
@@ -133,6 +147,10 @@
     private ElementReference _element;
     private string? _focusItem;
     private bool _focusBox;
+    // An item focused while it was still a card. Its line is a new element, drawn when the change is read, and takes the focus again.
+    private string? _follow;
+    // What the last render drew.
+    private List<ConversationRow> _rows = [];
     private IJSObjectReference? _module;
     private string? _started;
     private string _text = "";
@@ -241,7 +259,7 @@
                     {
                         <li @key="draft.Id" class="holds-widget" data-item="@draft.Id">
                             <CascadingValue TValue="EndedLine" Value="@Line(draft.Id)">
-                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" Acted="OnDraftActed" />
                             </CascadingValue>
                         </li>
                     }
@@ -271,7 +289,7 @@
             else if (action.Draft is { } draft)
             {
                 <li @key="draft.Id" class="holds-widget" data-item="@draft.Id" data-open-action tabindex="-1">
-                    <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                    <DraftView Draft="draft" NodeId="@Id" Commands="Commands" Acted="OnDraftActed" />
                 </li>
             }
         }
@@ -343,23 +361,29 @@
         }
     }
 
+    /// <summary>A draft sent, returned or dismissed is a later act than the answer the words above the list are of.</summary>
+    private void OnDraftActed() => _answerTold = null;
+
+    private bool DrawnAsCard(string item) => _rows.Any(r => r.OpenActions.Any(a => a.Item?.Id == item));
+
     /// <summary>The script makes Enter send and keeps a way back to the newest; it is started again when the section is a new element.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_disposed && (_focusItem is not null || _focusBox))
         {
-            var (item, box) = (_focusItem, _focusBox);
+            var item = _focusItem;
             (_focusItem, _focusBox) = (null, false);
-            try
+            if (item is not null && item == _follow && !DrawnAsCard(item))
             {
-                if (_module is not null && (item is not null || box))
-                {
-                    await _module.InvokeVoidAsync("focusAction", _element, item);
-                }
+                _follow = null;
             }
-            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
-            {
-            }
+
+            await FocusAsync(item, onlyIfLost: false);
+        }
+        else if (!_disposed && _follow is { } line && !DrawnAsCard(line))
+        {
+            _follow = null;
+            await FocusAsync(line, onlyIfLost: true);
         }
 
         if (_disposed || _element.Id is null || _element.Id == _started)
@@ -375,6 +399,20 @@
             await _module.InvokeVoidAsync("start", _element, _self);
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task FocusAsync(string? item, bool onlyIfLost)
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("focusAction", _element, item, onlyIfLost);
+            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
         {
         }
     }
@@ -432,8 +470,10 @@
             return "This cannot be answered here.";
         }
 
-        // Asked before the answer is sent, as the card leaves the open ones once it is answered.
-        var after = FocusAfter(itemId);
+        // Asked before the answer is sent, as the card leaves the open ones once it is answered. A proposal that waited or
+        // was held keeps the focus on its own line.
+        var after = option is Salon.UI.Widgets.StartNow or Salon.UI.Widgets.DropWait ? (itemId, false) : FocusAfter(itemId);
+        var card = DrawnAsCard(itemId);
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
@@ -459,6 +499,7 @@
         if (after is { } target)
         {
             (_focusItem, _focusBox) = target;
+            _follow = card && target.Item == itemId ? itemId : null;
         }
 
         StateHasChanged();
@@ -476,7 +517,11 @@
     private static List<DraftItem> DraftOrder(IReadOnlyList<DraftItem> drafts) =>
         [.. drafts.Where(d => d.Live).Reverse(), .. drafts.Where(d => !d.Live).Reverse()];
 
-    /// <summary>Where the focus goes once an open action is answered: the next open action of its row, then of a later row, then the box. Null where the item was not open.</summary>
+    /// <summary>
+    /// Where the focus goes once an open action is answered: the next open action of its row, then of a later row, then the box,
+    /// and where there is no box, neither the conversation's own nor the bar's, the line of the one answered. Null where the item
+    /// was not open.
+    /// </summary>
     private (string? Item, bool Say)? FocusAfter(string answered)
     {
         var rows = Rows(World.Conversation(Id));
@@ -489,7 +534,7 @@
         var next = rows[at].OpenActions.SkipWhile(a => a.Item?.Id != answered).Skip(1)
             .Concat(rows.Skip(at + 1).SelectMany(r => r.OpenActions))
             .Select(a => a.Item?.Id ?? a.Draft?.Id).OfType<string>().FirstOrDefault();
-        return (next, next is null);
+        return next is null && !Writes && !Docked ? (answered, false) : (next, next is null);
     }
 
     private static string AnswerKey(string node, string item) => $"answer {node} {item}";

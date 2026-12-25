@@ -554,12 +554,14 @@
   conversation is one column of rows, newest first by time: each message with its actions inside
   it, each open one a whole card and each answered or ended one a line that opens. An action no
   message prompted has a row of its own, headed by what it belongs to; drafts are placed the
-  same way, and are drawn in the bar only. Markers over the list count the open actions out of
-  sight above and below, and a press goes to the nearest. When an open action is answered, the
-  focus goes to the next open action of its row, else of a later row, else to the box to write
-  in. Where the list is scrolled away from the top, messages that arrive above leave the rows
-  being read where they are; at the top it stays at the top. A proposal that waits or is held is
-  the one answered item that keeps buttons (below).
+  same way, and are drawn in the bar only. In the bar, markers above and below the list count the
+  open actions out of sight, and a press goes to the nearest. When an open action is answered,
+  the focus goes to the next open action of its row, else of a later row, else to the box to
+  write in; on a task's own page, which has no box, to the line of the one answered. After
+  "Start now" or "Drop wait" it goes to that proposal's own line. Where the list is scrolled away
+  from the top, messages that arrive above leave the rows being read where they are; at the top
+  it stays at the top. A proposal that waits or is held is the one answered item that keeps
+  buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
   task anyway or end the wait. They stand in its header, outside the fold, or beside its line

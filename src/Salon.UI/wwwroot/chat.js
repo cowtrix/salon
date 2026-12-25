@@ -51,8 +51,14 @@ export function start(section, view) {
     });
 }
 
-/** Gives the focus to the action of the item, or where no item is given to the box to write in: the conversation's own, or the command bar's. */
-export function focusAction(section, id) {
+/**
+ * Gives the focus to the action of the item, or where no item is given to the box to write in: the conversation's own, or the command bar's.
+ * With onlyIfLost, nothing is done where something else has the focus.
+ */
+export function focusAction(section, id, onlyIfLost) {
+    if (onlyIfLost && document.activeElement && document.activeElement !== document.body) {
+        return;
+    }
     const target = id
         ? [...section.querySelectorAll('[data-item]')].find((el) => el.getAttribute('data-item') === id)
         : section.querySelector(':scope > form.say textarea') ?? section.closest('.bar-panel')?.querySelector('.bar-input');
