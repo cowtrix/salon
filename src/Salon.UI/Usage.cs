@@ -44,6 +44,39 @@ public interface IUnchangedPassFeed
     }
 }
 
+/// <summary>The credits Tavily reports as used, and their limits, for the server's key and its account.</summary>
+public interface ISearchFiguresFeed
+{
+    /// <summary>What is held now. Reading it asks Tavily nothing.</summary>
+    SearchFigures Figures { get; }
+
+    /// <summary>Says that the page of spending was opened, so that Tavily may be asked. Returns at once.</summary>
+    void Opened();
+
+    /// <summary>Raised on any thread once an ask has ended, with figures or without.</summary>
+    event Action? Changed;
+}
+
+/// <summary>
+/// <see cref="Credits"/> is of the last answer that held figures, null before there was one. <see cref="Failed"/>
+/// says that the last ask to end held none.
+/// </summary>
+public sealed record SearchFigures(SearchCredits? Credits, bool Failed);
+
+/// <summary>
+/// Tavily's figures as answered <paramref name="At"/> that time. A figure that is null was not reported, except that
+/// <paramref name="KeyUnlimited"/> says that the key has no limit.
+/// </summary>
+public sealed record SearchCredits(
+    DateTimeOffset At,
+    decimal? KeyUsage,
+    decimal? KeyLimit,
+    bool KeyUnlimited,
+    decimal? PlanUsage,
+    decimal? PlanLimit,
+    decimal? PaygoUsage,
+    decimal? PaygoLimit);
+
 public interface ISpendingCommands
 {
     /// <summary>Allows a repository more than its limit for the period now. Null when done, else why not.</summary>

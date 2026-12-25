@@ -19,6 +19,7 @@ public sealed class OptionalParts(
     WorldSession? session = null,
     ISpecialistCommands? specialists = null,
     IPauseCommands? pauses = null,
+    ISearchFiguresFeed? searchFigures = null,
     bool paired = false)
 {
     /// <summary>
@@ -26,6 +27,8 @@ public sealed class OptionalParts(
     /// machine, and it is offered no control for one.
     /// </summary>
     public bool Paired => paired;
+
+    public ISearchFiguresFeed? SearchFigures => searchFigures;
 
     public ISpecialistCommands? Specialists => specialists;
 

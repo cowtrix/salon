@@ -164,6 +164,11 @@ What the reach port does:
 - The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
   value in the repository. Salon starts Claude Code and Codex without it. A step that holds
   `search` where no key is set does not run: set the key, restart the server and retry.
+  A server with the key set also sends it, as a bearer token, to Tavily's usage address,
+  `https://api.tavily.com/usage`, for the figures on the Usage page. It does so only when that
+  page is opened, whether or not a repository offers `search`, and a running server asks at
+  most once in 5 minutes, after a failed ask too. Tavily limits that address to 10 asks in 10
+  minutes. The key is not sent to the browser.
 
 ## The Desk
 
