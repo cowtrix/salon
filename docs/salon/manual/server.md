@@ -84,9 +84,10 @@ What salon keeps and when it shuts a device out:
   an hour. `salon reach forget <device>` shuts one out at once.
 - `salon reach off` takes effect at once and ends a live code. The paired devices are kept, shut
   out until reach is on again; the 30 days go on counting.
-- All of it is in `reach.json` in salon's data folder, which holds hashes and no code or secret
-  of a device. Where the file cannot be read, reach counts as off and no device as paired, and
-  salon names the file.
+- All of it is in `reach.json` in salon's data folder, which holds hashes and no code or sign-in
+  secret of a device. A device's push subscription is kept there as the browser gave it, with its
+  authentication secret. Where the file cannot be read, reach counts as off and no device as
+  paired, and salon names the file.
 
 What the reach port does:
 
