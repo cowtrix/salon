@@ -145,6 +145,17 @@ public class ChatTests : PlaneContext
 
     private static AngleSharp.Dom.IElement Li(IRenderedComponent<ConversationView> cut, string item) => cut.Find($"li[data-item={item}]");
 
+    // An answered or ended card is one line until it is pressed.
+    private static void OpenEndedLines(IRenderedComponent<ConversationView> cut)
+    {
+        while (cut.FindAll("button.ended-line[aria-expanded=false]") is { Count: > 0 } shut)
+        {
+            shut[0].Click();
+        }
+    }
+
+    private static void PressLine(IRenderedComponent<ConversationView> cut, string item) => cut.Find($"li[data-item={item}] button.ended-line").Click();
+
     private static void Expand(IRenderedComponent<ConversationView> cut, string item) => cut.Find($"li[data-item={item}] button.thread-toggle").Click();
 
     private T Widget<T>(string conversation, string item) where T : Widget =>
@@ -218,12 +229,12 @@ public class ChatTests : PlaneContext
     // B2
 
     [Fact]
-    public void Open_items_are_listed_first_above_later_messages_and_each_group_is_newest_first()
+    public void Messages_and_actions_are_listed_newest_first_and_an_open_one_is_not_moved_above_a_later_message()
     {
         var cut = View(Agent);
 
-        string[] Shown() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? $"m:{li.QuerySelector("p")!.TextContent}")];
-        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().OrderByDescending(i => i.Widget is { Open: true }).Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
+        string[] Shown() => [.. cut.FindAll(".said-scroll .row > ol.said > li").Select(li => li.QuerySelector("[data-item]")?.GetAttribute("data-item") ?? $"m:{li.QuerySelector("p")!.TextContent}")];
+        string[] Expected() => [.. World.Conversation(Agent)!.Items.Reverse().OrderByDescending(i => i.Message?.At ?? i.Widget!.At).Select(i => i.Widget is not null ? i.Id : $"m:{i.Message!.Text}")];
         Assert.Equal(Expected(), Shown());
         Assert.Equal(4, Shown().Length);
 
@@ -234,10 +245,7 @@ public class ChatTests : PlaneContext
 
         Assert.Equal(Expected(), Shown());
         Assert.Equal(6, Shown().Length);
-        var open = World.Conversation(Agent)!.OpenWidgets.Reverse().Select(i => i.Id).ToArray();
-        Assert.Contains("w5", open);
-        Assert.Equal(open, Shown()[..open.Length]);
-        Assert.Equal("m:A message later than every question.", Shown()[open.Length]);
+        Assert.Equal("m:A message later than every question.", Shown()[0]);
     }
 
     // chat.js takes the newest, first in the list, to be at scroll position zero.
@@ -315,6 +323,7 @@ public class ChatTests : PlaneContext
         World.Reply(Agent, one, "you", "Yes.", mine: true);
         World.Show();
         var cut = View(Agent);
+        PressLine(cut, "w3");
 
         var open = Widget<AskWidget>(Agent, "w2");
         var article = Li(cut, "w2").QuerySelector("article.widget.ask.open")!;
@@ -325,21 +334,21 @@ public class ChatTests : PlaneContext
         Assert.Null(article.QuerySelector("button.thread-toggle"));
         Assert.Contains("1 reply", Li(cut, one).QuerySelector("button.thread-toggle")!.TextContent);
         Assert.Contains("2 replies", Li(cut, "w3").QuerySelector("button.thread-toggle")!.TextContent);
-        Assert.Contains("Answered", Li(cut, "w3").QuerySelector("header")!.TextContent);
+        Assert.Contains("Answered", Li(cut, "w3").QuerySelector(".ended-line")!.TextContent);
         Assert.NotNull(Li(cut, "w3").QuerySelector("article.widget.ask.answered"));
     }
 
     [Fact]
-    public void A_collapsed_answered_thread_shows_no_replies_background_or_box_and_the_toggle_opens_and_closes_it()
+    public void An_answered_thread_shows_no_replies_or_box_until_its_line_is_pressed_and_still_folds()
     {
         var cut = View(Agent);
         var thread = Widget<AskWidget>(Agent, "w3");
 
-        Assert.Equal("false", Li(cut, "w3").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
+        Assert.Equal("false", Li(cut, "w3").QuerySelector("button.ended-line")!.GetAttribute("aria-expanded"));
         Assert.Empty(Li(cut, "w3").QuerySelectorAll(".thread, ol.said, .background, textarea"));
         Assert.DoesNotContain(thread.Background, Li(cut, "w3").TextContent);
 
-        Expand(cut, "w3");
+        PressLine(cut, "w3");
 
         Assert.Equal("true", Li(cut, "w3").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
         Assert.Equal(thread.Background, Li(cut, "w3").QuerySelector(".background")!.TextContent);
@@ -370,7 +379,7 @@ public class ChatTests : PlaneContext
     public void A_reply_box_is_there_only_where_the_question_can_be_answered()
     {
         var cut = View(Agent);
-        Expand(cut, "w3");
+        PressLine(cut, "w3");
 
         Assert.Single(Li(cut, "w2").QuerySelectorAll(".thread form.say textarea"));
         Assert.Equal("Reply", Li(cut, "w2").QuerySelector(".thread form.say button")!.TextContent);
@@ -526,26 +535,29 @@ public class ChatTests : PlaneContext
         cut.Find("li[data-item=w4] button[aria-label='Take the option An event log']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.choose.chosen")));
+        cut.Find("li[data-item=w4] button.ended-line").Click();
         var article = cut.Find("li[data-item=w4] article");
         Assert.Equal("Taken by you", article.QuerySelector(".tag.taken")!.TextContent);
         Assert.Contains("An event log", article.QuerySelector("li.taken")!.TextContent);
-        Assert.Empty(article.QuerySelectorAll("button, textarea, form, details:not(.fold)"));
-        Assert.Contains("Chosen", article.QuerySelector("header")!.TextContent);
+        Assert.Empty(article.QuerySelectorAll("button:not(.ended-line), textarea, form, details:not(.fold)"));
+        Assert.Contains("Chosen", article.QuerySelector(".ended-line")!.TextContent);
     }
 
     [Fact]
-    public async Task Words_in_place_of_an_option_answer_the_choices_and_move_them_back_to_their_place_in_time()
+    public async Task Words_in_place_of_an_option_answer_the_choices_which_keep_their_place_in_time()
     {
         var cut = Panel();
         await Select(cut, Agent);
-        string[] Order() => [.. cut.FindAll(".said-scroll > ol.said > li").Select(li => li.GetAttribute("data-item") ?? "message")];
-        Assert.Equal(["w4", "w2", "w3", "message"], Order());
+        string[] Order() => [.. cut.FindAll(".said-scroll .row > ol.said > li").Select(li => li.QuerySelector("[data-item]")?.GetAttribute("data-item") ?? "message")];
+        var before = Order();
 
         cut.Find("li[data-item=w4] details.something-else textarea").Input("None of these");
         cut.Find("li[data-item=w4] details.something-else form").Submit();
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("li[data-item=w4] article.widget.choose.answered")));
-        Assert.Equal(["w2", "w4", "w3", "message"], Order());
+        cut.WaitForAssertion(() => Assert.DoesNotContain(cut.FindAll("[data-open-action]"), e => e.GetAttribute("data-item") == "w4"));
+        Assert.Equal(before, Order());
+        cut.Find("li[data-item=w4] button.ended-line").Click();
+        Assert.Contains("None of these", cut.Find("li[data-item=w4]").TextContent);
         Assert.Empty(cut.FindAll("li[data-item=w4] article.widget.ask"));
         Assert.Equal("None of these", Widget<ChooseWidget>(Agent, "w4").Replies[0].Text);
     }
@@ -559,14 +571,15 @@ public class ChatTests : PlaneContext
 
         foreach (var item in new[] { "w3", "w4" })
         {
-            Assert.Empty(Li(cut, item).QuerySelectorAll("button, textarea, form, details:not(.fold), input"));
+            PressLine(cut, item);
+            Assert.Empty(Li(cut, item).QuerySelectorAll("button:not(.ended-line), textarea, form, details:not(.fold), input"));
             Assert.NotNull(Li(cut, item).QuerySelector("article.widget.choose.chosen"));
         }
 
         var agent = View(Agent);
-        Expand(agent, "w3");
+        PressLine(agent, "w3");
         Assert.Empty(Li(agent, "w3").QuerySelectorAll("form, textarea"));
-        Assert.Equal(["thread-toggle"], Li(agent, "w3").QuerySelectorAll("button").Select(b => b.ClassName));
+        Assert.Equal(["thread-toggle"], Li(agent, "w3").QuerySelectorAll("button:not(.ended-line)").Select(b => b.ClassName));
 
         // Nor have chosen choices where answering is allowed.
         var choose = Widget<ChooseWidget>(Agent, "w4") with { State = ChooseState.Chosen, Taken = "one-row", TakenBy = "you" };
@@ -590,14 +603,9 @@ public class ChatTests : PlaneContext
         Assert.Empty(cut.FindAll("form, textarea, details:not(.fold), button[aria-label^='Take the option']"));
         Assert.Empty(cut.FindAll("section.conversation > form.say"));
         Assert.Empty(Li(cut, "w2").QuerySelectorAll("button"));
-
-        // The strip still lists what waits, and its buttons only open the widget.
-        var strip = cut.FindAll("nav.waiting-strip button");
-        Assert.Equal(2, strip.Count);
-        strip[0].Click();
-        cut.FindAll("nav.waiting-strip button")[1].Click();
+        // What waits is still shown as waiting.
+        Assert.Equal(2, cut.FindAll("[data-open-action]").Count);
         Assert.Empty(recorded.Answered);
-        Assert.Empty(cut.FindAll("form, textarea"));
     }
 
     // C4
@@ -607,12 +615,13 @@ public class ChatTests : PlaneContext
     {
         var cut = View(Desk);
         var other = Widget<OtherWidget>(Desk, "w5");
+        PressLine(cut, "w5");
 
         var article = Li(cut, "w5").QuerySelector("article.widget.other")!;
         Assert.Equal("estimate", article.QuerySelector(".tool")!.TextContent);
         Assert.Equal(other.Arguments.Select(a => a.Key), article.QuerySelectorAll("dl dt").Select(d => d.TextContent));
         Assert.Equal(other.Arguments.Select(a => a.Value), article.QuerySelectorAll("dl dd").Select(d => d.TextContent));
-        Assert.Empty(article.QuerySelectorAll("button, textarea, form, input, details, a"));
+        Assert.Empty(article.QuerySelectorAll("button:not(.ended-line), textarea, form, input, details, a"));
 
         // An argument that looks like markup is shown as text.
         other = new OtherWidget("estimate", "Desk", MockWorld.Start, [new("size", Samples.Markup)]);
@@ -625,60 +634,33 @@ public class ChatTests : PlaneContext
     // C5
 
     [Fact]
-    public void The_strip_lists_exactly_the_open_widgets_in_order_with_their_labels()
+    public void The_open_cards_are_exactly_the_open_widgets_each_with_its_question()
     {
         var cut = View(Agent);
-        var open = World.Conversation(Agent)!.OpenWidgets.ToList();
 
-        var labels = cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent).ToList();
+        var open = cut.FindAll("[data-open-action]").OrderBy(e => e.GetAttribute("data-item"), StringComparer.Ordinal).ToList();
 
-        Assert.Equal(
-            open.Select(i => i.Widget is AskWidget a ? $"Question · {Format.Cut(a.Question, 40)}" : $"Choice · {Format.Cut(((ChooseWidget)i.Widget!).Fork, 40)}"),
-            labels);
-        Assert.Equal(["w2", "w4"], open.Select(i => i.Id));
-        Assert.EndsWith("…", labels[0]);
-        Assert.Empty(View(Desk).FindAll("nav.waiting-strip"));
+        Assert.Equal(["w2", "w4"], open.Select(e => e.GetAttribute("data-item")));
+        Assert.Contains(Widget<AskWidget>(Agent, "w2").Question, open[0].TextContent);
+        Assert.Contains(Widget<ChooseWidget>(Agent, "w4").Fork, open[1].TextContent);
+        Assert.Empty(View(Desk).FindAll("[data-open-action]"));
     }
 
     [Fact]
-    public void Going_to_a_widget_from_the_strip_opens_it_and_gives_its_item_the_focus()
-    {
-        // An earlier reply gives the open question something to open.
-        World.Reply(Agent, "w2", "implement", "Still stuck.");
-        World.Show();
-        var cut = View(Agent);
-        Assert.Equal("-1", Li(cut, "w2").GetAttribute("tabindex"));
-        Assert.Equal("false", Li(cut, "w2").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
-
-        cut.Find("nav.waiting-strip button").Click();
-
-        Assert.Equal("true", Li(cut, "w2").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
-        Assert.Equal("false", Li(cut, "w3").QuerySelector("button.thread-toggle")!.GetAttribute("aria-expanded"));
-        var focused = Assert.Single(Script.Direct, c => c.Name == "Blazor._internal.domWrapper.focus");
-        Assert.IsType<ElementReference>(focused.Arguments[0]);
-
-        cut.FindAll("nav.waiting-strip button")[1].Click();
-
-        var all = Script.Direct.Where(c => c.Name == "Blazor._internal.domWrapper.focus").ToList();
-        Assert.Equal(2, all.Count);
-        Assert.NotEqual(((ElementReference)all[0].Arguments[0]!).Id, ((ElementReference)all[1].Arguments[0]!).Id);
-    }
-
-    [Fact]
-    public async Task The_strip_goes_when_nothing_is_open()
+    public async Task No_card_is_left_open_once_nothing_is_open()
     {
         var cut = Panel();
         await Select(cut, Agent);
-        Assert.Equal(2, cut.FindAll("nav.waiting-strip button").Count);
+        Assert.Equal(2, cut.FindAll("[data-open-action]").Count);
 
         cut.Find("li[data-item=w4] button[aria-label^='Take the option']").Click();
-        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("nav.waiting-strip button")));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-open-action]")));
         cut.Find("li[data-item=w2] .thread textarea").Input("Skip it");
         cut.Find("li[data-item=w2] .thread form").Submit();
         World.Advance(MockWorld.Start);
         World.Advance(MockWorld.Start.AddSeconds(2));
 
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("nav.waiting-strip")));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-open-action]")));
     }
 
     // C6
@@ -712,16 +694,17 @@ public class ChatTests : PlaneContext
     // C7
 
     [Fact]
-    public void Every_control_in_a_widget_and_in_the_strip_has_a_name_to_be_spoken()
+    public void Every_control_in_a_widget_has_a_name_to_be_spoken()
     {
         var cut = View(Agent);
-        foreach (var toggle in cut.FindAll("button.thread-toggle").Select((_, n) => n).ToList())
+        OpenEndedLines(cut);
+        foreach (var toggle in cut.FindAll("button.thread-toggle[aria-expanded=false]").Select((_, n) => n).ToList())
         {
-            cut.FindAll("button.thread-toggle")[toggle].Click();
+            cut.FindAll("button.thread-toggle[aria-expanded=false]")[0].Click();
         }
 
-        var controls = cut.FindAll(".widget button, .widget textarea, .widget summary, .widget input, .waiting-strip button");
-        Assert.True(controls.Count >= 12);
+        var controls = cut.FindAll(".widget button, .widget textarea, .widget summary, .widget input");
+        Assert.True(controls.Count >= 10, $"Only {controls.Count} controls were found.");
         Assert.All(controls, c =>
         {
             var named = !string.IsNullOrWhiteSpace(c.GetAttribute("aria-label"));
@@ -753,19 +736,20 @@ public class ChatTests : PlaneContext
     }
 
     [Fact]
-    public void Everything_that_can_be_pressed_in_a_widget_or_the_strip_is_a_native_control()
+    public void Everything_that_can_be_pressed_in_a_widget_is_a_native_control()
     {
         var cut = View(Agent);
         var desk = View(Desk);
 
         foreach (var view in new[] { cut, desk })
         {
-            var clickable = view.FindAll(".widget *, .waiting-strip *").Where(e => e.Attributes.Any(a => a.Name.StartsWith("blazor:onclick", StringComparison.Ordinal))).ToList();
+            OpenEndedLines(view);
+            var clickable = view.FindAll(".widget *").Where(e => e.Attributes.Any(a => a.Name.StartsWith("blazor:onclick", StringComparison.Ordinal))).ToList();
             Assert.All(clickable, e => Assert.Contains(e.LocalName, new[] { "button", "a", "summary" }));
         }
 
-        Assert.Contains(cut.FindAll(".widget *, .waiting-strip *"), e => e.HasAttribute("blazor:onclick"));
-        Assert.Empty(cut.FindAll(".widget [onclick], .widget [role=button], .waiting-strip [role=button]"));
+        Assert.Contains(cut.FindAll(".widget *"), e => e.HasAttribute("blazor:onclick"));
+        Assert.Empty(cut.FindAll(".widget [onclick], .widget [role=button]"));
     }
 }
 
@@ -832,7 +816,7 @@ public sealed class VotingFeed(IWorldFeed inner, string node) : IWorldFeed
     }
 }
 
-/// <summary>A third widget, open, is drawn by the component its row names, listed in the strip, and answered through the commands.</summary>
+/// <summary>A third widget, open, is drawn by the component its row names, as an open card, and answered through the commands.</summary>
 public class WidgetSeamTests : PlaneContext
 {
     private string _agent = "";
@@ -852,7 +836,7 @@ public class WidgetSeamTests : PlaneContext
     }
 
     [Fact]
-    public void An_open_widget_of_a_third_tool_is_drawn_by_its_row_may_be_answered_and_is_in_the_strip()
+    public void An_open_widget_of_a_third_tool_is_drawn_by_its_row_as_an_open_card_and_may_be_answered()
     {
         var commands = new FakeCommands();
         var cut = View(commands, WidgetTable.Default.With<VoteView>("vote"));
@@ -860,8 +844,8 @@ public class WidgetSeamTests : PlaneContext
         var drawn = cut.Find("li[data-item=v1] .vote-view");
         Assert.Equal("yes", drawn.GetAttribute("data-can-answer"));
         Assert.Empty(cut.FindAll("li[data-item=v1] article"));
-        Assert.Contains("Vote · Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
-        Assert.Equal(3, cut.FindAll("nav.waiting-strip button").Count);
+        Assert.Contains(cut.FindAll("[data-open-action]"), e => e.GetAttribute("data-item") == "v1");
+        Assert.Equal(3, cut.FindAll("[data-open-action]").Count);
 
         cut.Find("li[data-item=v1] .vote-view button").Click();
 
@@ -876,7 +860,7 @@ public class WidgetSeamTests : PlaneContext
         Assert.Empty(cut.FindAll(".vote-view"));
         Assert.Equal("vote", cut.Find("li[data-item=v1] article.widget.other .tool").TextContent);
         Assert.Empty(cut.FindAll("li[data-item=v1] button, li[data-item=v1] textarea"));
-        Assert.Contains("Vote · Ship it?", cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        Assert.Contains(cut.FindAll("[data-open-action]"), e => e.GetAttribute("data-item") == "v1");
     }
 }
 

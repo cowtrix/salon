@@ -105,7 +105,7 @@ public sealed class DraftSubjectFeedTests : IDisposable
     }
 
     [Fact]
-    public async Task A_draft_made_in_a_turn_stands_beside_the_last_message_of_the_turn_and_the_desks_conversation_is_rowed()
+    public async Task A_draft_made_in_a_turn_stands_beside_the_last_message_of_the_turn()
     {
         var last = await DraftsInAndOutOfATurn();
 
@@ -113,7 +113,6 @@ public sealed class DraftSubjectFeedTests : IDisposable
 
         var draft = conversation.Drafts.Single(d => d.Id == "in-turn");
         Assert.Equal(($"m{last}", null), (draft.Row, draft.Belongs));
-        Assert.True(conversation.Rowed);
     }
 
     [Fact]

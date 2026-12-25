@@ -58,22 +58,6 @@
             @ChildContent
         }
     }
-    else if (State == PendingState.Open && Compact)
-    {
-        <p class="compact-title">@Headline</p>
-        @if (Line is { Length: > 0 })
-        {
-            <p class="compact-line muted">@Line</p>
-        }
-        <div class="compact-row">
-            @Buttons
-            <button type="button" class="details-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">Details</button>
-        </div>
-        @if (Expanded)
-        {
-            <div class="details">@ChildContent</div>
-        }
-    }
     else if (State == PendingState.Open)
     {
         @ChildContent
@@ -134,25 +118,6 @@
     /// <summary>Set where the item still has moves though it is drawn as one line: the actions stand beside the line, not behind it.</summary>
     [Parameter]
     public bool ActionsBesideLine { get; set; }
-
-    /// <summary>Set where the item is open in the actions lane: a title, one line and the buttons, with the body behind "Details".</summary>
-    [Parameter]
-    public bool Compact { get; set; }
-
-    /// <summary>The one line under the title of a compact item.</summary>
-    [Parameter]
-    public string? Line { get; set; }
-
-    /// <summary>What answers a compact item, drawn outside its body.</summary>
-    [Parameter]
-    public RenderFragment? Buttons { get; set; }
-
-    /// <summary>Whether the body of a compact item is open.</summary>
-    [Parameter]
-    public bool Expanded { get; set; }
-
-    [Parameter]
-    public EventCallback<bool> OnExpand { get; set; }
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

@@ -248,7 +248,7 @@ public enum DraftState { Open, Sending, Sent, Dismissed, Replaced, Moved }
 /// </summary>
 public sealed record DraftItem(string Id, string Repository, string Checkout, string Act, string Target, string Text, DateTimeOffset At, DraftState State)
 {
-    /// <summary>The id of the message item the draft stands beside. Null where none.</summary>
+    /// <summary>The id of the message item the draft stands inside. Null where none.</summary>
     public string? Row { get; init; }
 
     /// <summary>A few words of what the draft belongs to, such as "Gate b of SAL-PL-12", for one no message prompted.</summary>
@@ -280,7 +280,7 @@ public sealed record DraftItem(string Id, string Repository, string Checkout, st
 /// <summary>One entry of a conversation: a message or a widget, never both. <see cref="Id"/> is unique within its conversation.</summary>
 public sealed record ConversationItem(string Id, WorldMessage? Message = null, Widget? Widget = null, ItemTag? Tag = null)
 {
-    /// <summary>The id of the message item this item stands beside. Null where none.</summary>
+    /// <summary>The id of the message item this item stands inside. Null where none.</summary>
     public string? Row { get; init; }
 
     /// <summary>A few words of what an action belongs to, such as "Gate b of SAL-PL-12", where no message prompted it.</summary>
@@ -293,12 +293,6 @@ public sealed record ItemTag(string Text, string Tip);
 /// <summary>Everything said or raised between the user and one node, or between the two ends of a link, oldest first.</summary>
 public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
 {
-    /// <summary>The feed sets it where every item and draft carries a <see cref="ConversationItem.Row"/> or a <see cref="ConversationItem.Belongs"/>.</summary>
-    public bool Rowed { get; init; }
-
-    /// <summary>The command bar's panel draws the rows in one column, each action inside its message. Only a made-up scene sets it.</summary>
-    public bool Inline { get; init; }
-
     /// <summary>The agent is taking its turn now.</summary>
     public bool Answering { get; init; }
 

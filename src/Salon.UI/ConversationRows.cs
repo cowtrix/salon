@@ -11,7 +11,7 @@ public sealed record RowAction(ConversationItem? Item, DraftItem? Draft)
 }
 
 /// <summary>
-/// A message with the actions that stand beside it, or, where <see cref="Message"/> is null, actions no message prompted,
+/// A message with the actions that stand inside it, or, where <see cref="Message"/> is null, actions no message prompted,
 /// headed by <see cref="Belongs"/>, which is null where none was given.
 /// </summary>
 public sealed record ConversationRow(ConversationItem? Message, string? Belongs, IReadOnlyList<RowAction> Actions)
@@ -29,14 +29,12 @@ public static class ConversationRows
     /// Groups the items, in the order given, and then the drafts, into rows. A message heads a row of the actions whose
     /// <c>Row</c> is its id. An action with no <c>Row</c>, or one that names no message, has a row of its own where it falls.
     /// <para>
-    /// Where <paramref name="inline"/> is true, neighbouring rows with no message and the same <c>Belongs</c> are then one
-    /// row, unless that is null. The actions of each row stand oldest first; at one time, items stand before drafts, each
-    /// in the reverse of the order given. The rows with no known time stand first, then the others, newest first; otherwise
-    /// they keep their order.
+    /// Neighbouring rows with no message and the same <c>Belongs</c> are then one row, unless that is null. The actions of
+    /// each row stand oldest first; at one time, items stand before drafts, each in the reverse of the order given. The rows
+    /// with no known time stand first, then the others, newest first; otherwise they keep their order.
     /// </para>
     /// </summary>
-    public static IReadOnlyList<ConversationRow> Of(
-        IReadOnlyList<ConversationItem> items, IReadOnlyList<DraftItem> drafts, bool inline = false)
+    public static IReadOnlyList<ConversationRow> Of(IReadOnlyList<ConversationItem> items, IReadOnlyList<DraftItem> drafts)
     {
         var messages = items.Where(i => i.Message is not null).Select(i => i.Id).ToHashSet();
         var beside = new Dictionary<string, List<RowAction>>();
@@ -81,12 +79,12 @@ public static class ConversationRows
             rows.Add(new ConversationRow(null, draft.Belongs, [new RowAction(null, draft)]));
         }
 
-        return inline ? Inline(rows) : rows;
+        return Ordered(rows);
     }
 
     internal static DateTimeOffset? Known(DateTimeOffset at) => at == default ? null : at;
 
-    private static IReadOnlyList<ConversationRow> Inline(List<ConversationRow> rows)
+    private static IReadOnlyList<ConversationRow> Ordered(List<ConversationRow> rows)
     {
         var joined = new List<(ConversationRow Head, List<RowAction> Actions)>();
         foreach (var row in rows)

@@ -161,7 +161,7 @@ public static class Scenes
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
-        (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel, at a width of 1100 pixels or more", false), LongConversation),
+        (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel", false), LongConversation),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "two tasks hold the machine, a third waits for its memory and a branch check waits behind it", false), Queue),
         (new("half-held", "one task that builds and holds half the machine", false), HalfHeld),
@@ -529,9 +529,8 @@ public static class Scenes
     }
 
     /// <summary>
-    /// Actions drawn inside their messages: the conversations of the Desk, of the owner of DEM-PL-2 and of a Specialist, each
-    /// inline, and each rowed, so that every action and draft names a message of its conversation or says what it belongs to.
-    /// DEM-PL-2 waits at a gate that asks three choices, the last of ticks, recorded before what its owner has said. The Desk
+    /// Actions drawn inside their messages: the conversations of the Desk, of the owner of DEM-PL-2 and of a Specialist, where
+    /// every action and draft names a message of its conversation or says what it belongs to. DEM-PL-2 waits at a gate that asks three choices, the last of ticks, recorded before what its owner has said. The Desk
     /// has no escalations, which would add actions with neither.
     /// </summary>
     private static void Actions(MockWorld world)
@@ -539,8 +538,6 @@ public static class Scenes
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
-        world.Rowed(desk);
-        world.Inline(desk);
 
         // A long run of old messages, with an open question tied to an early one.
         string[] asked = ["Where is the export's record kept?", "Did the totals row land?", "Which tasks are waiting on me?", "Is the webhook retry safe to merge?", "What did the last gate say?"];
@@ -581,7 +578,7 @@ public static class Scenes
         world.Ask(desk, "Desk", "Should the account be kept with the export?", "It is long and few read it.", "DEM-TK-5", row: longer);
         world.Ask(desk, "Desk", "May the account be cut to its first part?", "The rest repeats the first.", "DEM-TK-6", row: longer);
 
-        // A one-line message beside a tall action.
+        // A one-line message with a tall action.
         world.Say(desk, "you", "What do you make of the archive?", mine: true);
         var tall = world.Say(desk, "Desk", "The archive needs a choice.", prompt: "Escalated by SAL-TK-745");
         world.Offer(desk, "Desk", "How should the yearly archive be written, given that it may reach several gigabytes?",
@@ -602,7 +599,7 @@ public static class Scenes
             ],
             "remove", "Two writers write the same file.", "A report is written twice.", proceedsMeanwhile: false, belongs: "Gate b of DEM-PL-2");
 
-        // Answered and ended actions, each beside its message.
+        // Answered and ended actions, each inside its message.
         var forked = world.Say(desk, "Desk", "The webhook retry has two ways to go.", prompt: "About DEM-TK-5");
         var fork = world.Offer(desk, "Desk", "How many times is a webhook retried?",
             [
@@ -680,8 +677,6 @@ public static class Scenes
         world.ShownAs(plan => plan with { Landing = plan.Landing! with { QuotedAt = MockWorld.Start.AddMinutes(-10) } });
         var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 2));
         world.MayTalkTo(owner);
-        world.Rowed(owner);
-        world.Inline(owner);
         var ownerFrom = "Owner of DEM-PL-2";
         world.Say(owner, "you", "Where is step a?", mine: true);
         var ownerFirst = world.Say(owner, ownerFrom, "Step a is done and merged.", prompt: "About DEM-TK-8");
@@ -697,8 +692,6 @@ public static class Scenes
             Goal = "Exports finish, and one that breaks is taken up where it stopped.",
             Progress = "Resuming works for invoices. Statements are left.",
         });
-        world.Rowed(specialist);
-        world.Inline(specialist);
         world.Say(specialist, "you", "How far are the statements?", mine: true);
         var specialistFirst = world.Say(specialist, "Exports", "Invoices resume. Statements are not begun.", prompt: "About DEM-TK-2");
         world.Offer(specialist, "Exports", "Which format do statements take?",
@@ -715,14 +708,13 @@ public static class Scenes
 
     /// <summary>
     /// A Desk conversation of 900 rows, for a fault of the page that only a long one shows: messages of mixed height, with calls
-    /// and ended drafts here and there, and actions beside the rows drawn about 20th, about 450th and among the last 10.
+    /// and ended drafts here and there, and actions in the rows drawn about 20th, about 450th and among the last 10.
     /// </summary>
     private static void LongConversation(MockWorld world)
     {
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
-        world.Rowed(desk);
 
         string[] asked =
         [
@@ -780,7 +772,7 @@ public static class Scenes
     }
 
     /// <summary>
-    /// Two rows of <see cref="LongConversation"/>: a message with an open question, fork and proposal stacked beside it, and one
+    /// Two rows of <see cref="LongConversation"/>: a message with an open question, fork and proposal stacked inside it, and one
     /// with an ended one of each.
     /// </summary>
     private static void ActionsAt(MockWorld world, string desk, int place, string matter)
