@@ -459,7 +459,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             [
                 .. plan.Choices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
                 .. (plan.Landing?.Choices ?? []).Select(choice => Asking(choice, plan.Address, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
-                .. plan.EndedChoices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
+                .. plan.EndedChoices.Select(choice => Asking(choice, plan.Address,
+                    choice.Gate is { } gate ? $"Gate {gate} of {plan.Address}" : $"Choice {choice.Choice.Step} of {plan.Address}", choice.QuotedAt)),
             ];
         }
 
@@ -473,7 +474,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         if (state is null)
         {
-            return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) { Rowed = true } : null;
+            return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
         }
 
         var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
@@ -497,7 +498,6 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .ToList();
         return new Conversation(items)
         {
-            Rowed = true,
             Answering = state.OpenTurn is not null,
             Abandoned = state.OpenTurn is not null && (_abandoned.Contains(id) || SpecialistOf(id)?.Picture.Abandoned == true),
             Problem = state.OpenTurn is null && state.LastProblem is { } problem ? (ofSpecialist ? SpecialistTurnLine.Reason(problem) : problem) : null,

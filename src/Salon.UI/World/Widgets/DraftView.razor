@@ -64,6 +64,10 @@ else
     [Parameter]
     public ITaskCommands? Commands { get; set; }
 
+    /// <summary>Raised once a send, a return or a dismissal is done; not for one refused.</summary>
+    [Parameter]
+    public EventCallback Acted { get; set; }
+
     private Dictionary<string, string> Edits => Parts.Session?.DraftEdits ?? _own;
 
     /// <summary>Held by repository, checkout and draft, so that another checkout's edit is never read.</summary>
@@ -194,6 +198,8 @@ else
                 LetGo();
                 await ForgetAsync();
             }
+
+            await Acted.InvokeAsync();
         }
         finally
         {

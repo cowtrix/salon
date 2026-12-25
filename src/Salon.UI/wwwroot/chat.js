@@ -3,9 +3,6 @@
 const started = new WeakSet();
 const stops = new WeakMap();
 
-// Wide enough for the panel to draw a conversation in rows, with the actions beside their messages.
-const spreadQuery = '(min-width: 1100px)';
-
 export function start(section, view) {
     if (!section || started.has(section)) {
         return;
@@ -13,14 +10,6 @@ export function start(section, view) {
     started.add(section);
     const cleanups = [];
     stops.set(section, () => cleanups.forEach((undo) => undo()));
-
-    if (view) {
-        const wide = window.matchMedia(spreadQuery);
-        const tell = () => view.invokeMethodAsync('SetSpread', wide.matches).catch(() => wide.removeEventListener('change', tell));
-        wide.addEventListener('change', tell);
-        cleanups.push(() => wide.removeEventListener('change', tell));
-        tell();
-    }
 
     // Enter sends and Shift+Enter makes a new line, in the box marked for it; other boxes keep Enter as a new line.
     section.addEventListener('keydown', (e) => {
@@ -33,7 +22,7 @@ export function start(section, view) {
         }
     });
 
-    // What is open and then the newest are first, at scroll position zero.
+    // The newest is first, at scroll position zero.
     const list = section.querySelector('.said-scroll');
     if (list) {
         list.addEventListener('scroll', () => section.classList.toggle('scrolled-away', list.scrollTop > 40), { passive: true });
@@ -41,10 +30,6 @@ export function start(section, view) {
 
     if (list) {
         cleanups.push(keepPlace(list));
-    }
-
-    if (list) {
-        cleanups.push(stickMessages(list));
     }
 
     const lane = list && view ? watchLane(list, view) : null;
@@ -66,8 +51,14 @@ export function start(section, view) {
     });
 }
 
-/** Gives the focus to the action of the item, or where no item is given to the box to write in: the conversation's own, or the command bar's. */
-export function focusAction(section, id) {
+/**
+ * Gives the focus to the action of the item, or where no item is given to the box to write in: the conversation's own, or the command bar's.
+ * With onlyIfLost, nothing is done where something else has the focus.
+ */
+export function focusAction(section, id, onlyIfLost) {
+    if (onlyIfLost && document.activeElement && document.activeElement !== document.body) {
+        return;
+    }
     const target = id
         ? [...section.querySelectorAll('[data-item]')].find((el) => el.getAttribute('data-item') === id)
         : section.querySelector(':scope > form.say textarea') ?? section.closest('.bar-panel')?.querySelector('.bar-input');
@@ -115,63 +106,7 @@ function keepPlace(list) {
     };
 }
 
-// A message beside its actions sticks 2rem from the top of the list. One taller than the list sticks with its end at the
-// bottom instead, so that scrolling the list reads it to its end and it stays in view only while its actions go on past it.
-function stickMessages(list) {
-    const cells = new Set();
-    let pending = false;
-
-    const size = () => {
-        pending = false;
-        const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 2;
-        // All reads before any write, so the list is laid out once; and only a top that changes is written.
-        const room = list.clientHeight;
-        const tops = [...cells].map((cell) => [cell, `${Math.min(gap, room - cell.offsetHeight)}px`]);
-        for (const [cell, top] of tops) {
-            if (cell.style.top !== top) {
-                cell.style.top = top;
-            }
-        }
-    };
-
-    const soon = () => {
-        if (!pending) {
-            pending = true;
-            requestAnimationFrame(size);
-        }
-    };
-
-    const resized = new ResizeObserver(soon);
-    const find = () => {
-        const now = new Set(list.querySelectorAll('.row > .message-cell'));
-        for (const cell of [...cells]) {
-            if (!now.has(cell)) {
-                resized.unobserve(cell);
-                cells.delete(cell);
-            }
-        }
-        for (const cell of now) {
-            if (!cells.has(cell)) {
-                cells.add(cell);
-                resized.observe(cell);
-            }
-        }
-        soon();
-    };
-
-    const changed = new MutationObserver(find);
-    changed.observe(list, { childList: true, subtree: true });
-    resized.observe(list);
-    find();
-    return () => {
-        changed.disconnect();
-        resized.disconnect();
-        cells.clear();
-    };
-}
-
-// Counts the open actions, in the lane or inside messages, that are out of sight above and below the scroll area, and tells
-// the view.
+// Counts the open actions that are out of sight above and below the scroll area, and tells the view.
 function watchLane(list, view) {
     let told = '';
     let pending = false;
@@ -236,10 +171,6 @@ function watchLane(list, view) {
             }
             target.focus();
             target.scrollIntoView({ block: 'nearest' });
-            const id = target.getAttribute('data-item');
-            if (id) {
-                view.invokeMethodAsync('Open', id).catch(() => {});
-            }
         },
     };
 }

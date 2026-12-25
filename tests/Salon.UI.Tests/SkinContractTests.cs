@@ -277,14 +277,16 @@ public abstract class SkinContract : PlaneContext
         await ClickAt(agent.Id);
         Assert.True(HasMessage);
         Assert.Equal(2, Column.QuerySelectorAll(".talk button.waits").Length);
-        Assert.Equal(2, bar.FindAll("nav.waiting-strip button").Count);
-        Assert.Empty(Column.QuerySelectorAll("li[data-item], nav.waiting-strip"));
+        string[] Open() => [.. bar.FindAll("[data-open-action]").Select(e => e.GetAttribute("data-item")!)];
+        Assert.Equal(["w2", "w4"], Open().Order());
+        Assert.Empty(Column.QuerySelectorAll("li[data-item]"));
 
         bar.Find("li[data-item=w4] button[aria-label='Take the option An event log']").Click();
 
         Page.WaitForAssertion(() => Assert.NotNull(bar.Find("li[data-item=w4] article.widget.choose.chosen")));
+        bar.Find("li[data-item=w4] button.ended-line").Click();
         Assert.Single(bar.FindAll("li[data-item=w4] .tag.taken"));
-        Assert.Single(bar.FindAll("nav.waiting-strip button"));
+        Assert.Equal(["w2"], Open());
         Page.WaitForAssertion(() => Assert.Single(Column.QuerySelectorAll(".talk button.waits")));
         Assert.True(HasMessage);
         Assert.True(World.World.Find(task.Id)!.WaitsOnHuman);

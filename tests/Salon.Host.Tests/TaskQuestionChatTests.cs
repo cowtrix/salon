@@ -95,7 +95,7 @@ public sealed class TaskQuestionChatTests : IDisposable
     }
 
     [Fact]
-    public async Task A_question_of_a_task_belongs_to_the_step_that_asked_it_and_the_conversation_is_rowed()
+    public async Task A_question_of_a_task_belongs_to_the_step_that_asked_it()
     {
         await StartAsync();
 
@@ -103,7 +103,6 @@ public sealed class TaskQuestionChatTests : IDisposable
 
         var item = Assert.Single(conversation.Items);
         Assert.Equal((null, "Step implement of TST-TK-1"), (item.Row, item.Belongs));
-        Assert.True(conversation.Rowed);
     }
 
     [Fact]

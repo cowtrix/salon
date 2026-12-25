@@ -143,43 +143,8 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
         await AwayAsync(tab, false);
     });
 
-    // A list 300px high of two rows: a message of 100px and one of 600px, each beside actions 1000px high. The style the page gives a message is repeated.
-    private const string MessagePage = """
-        <!doctype html><html><body>
-          <section class="conversation" id="section">
-            <style>body { margin: 0 } .message-cell { position: sticky; top: 2rem; align-self: start } .row { display: grid; grid-template-columns: 1fr 1fr; align-items: start }</style>
-            <div class="said-scroll" id="list" style="height: 300px; overflow-y: auto">
-              <div class="row"><div class="message-cell" id="short" style="height: 100px"></div><ol style="height: 1000px; margin: 0"></ol></div>
-              <div class="row"><div class="message-cell" id="tall" style="height: 600px"></div><ol style="height: 1000px; margin: 0"></ol></div>
-            </div>
-          </section>
-          <script type="module">
-            import * as chat from '/chat.js';
-            chat.start(section);
-            window.started = true;
-          </script>
-        </body></html>
-        """;
-
-    [Fact]
-    public Task A_message_taller_than_the_list_is_read_to_its_end_by_scrolling_the_list_and_a_short_one_keeps_its_place() => scripts.RunAsync(MessagePage, async tab =>
-    {
-        await tab.WaitUntilAsync("window.started", "the conversation started");
-        await tab.WaitUntilAsync("tall.style.top !== ''", "the messages placed");
-
-        // The short message waits 32px from the top of the list while its actions go on.
-        await tab.EvaluateAsync("list.scrollTop = 400");
-        await SettleAsync(tab);
-        Assert.Equal("32", await ValueAsync(tab, "Math.round(short.getBoundingClientRect().top - list.getBoundingClientRect().top)"));
-
-        // The tall message's end is at the foot of the list, as its actions go on past it.
-        await tab.EvaluateAsync("list.scrollTop = 1300");
-        await SettleAsync(tab);
-        Assert.Equal("300", await ValueAsync(tab, "Math.round(tall.getBoundingClientRect().bottom - list.getBoundingClientRect().top)"));
-        Assert.Equal("false", await ValueAsync(tab, "tall.scrollHeight > tall.clientHeight"));
-    });
-
-    // The panel of a long conversation, hidden and then shown: 900 rows, each a message of several lines, one beside an action.
+    // The panel of a long conversation, hidden and then shown: 900 rows, each a message of several lines, with an open action
+    // in the first and in row 450. Hidden, nothing has a size, and both count as out of sight.
     private const string LongPage = """
         <!doctype html><html><head><link rel="stylesheet" href="/salon.css"></head><body>
           <div class="bar-wrap" id="wrap" style="position: relative; width: 45rem; margin-left: 15rem">
@@ -191,24 +156,26 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
             import * as chat from '/chat.js';
             const sentence = 'The step was <code>checked</code> and a <strong>reviewer</strong> read it again. ';
             const paragraph = `<p>${sentence.repeat(4)}</p>`;
+            const action = (i) => `<ol class="inline-actions"><li class="holds-widget" data-item="a${i}" data-open-action tabindex="-1">Act</li></ol>`;
             rows.innerHTML = Array.from({ length: 900 }, (_, i) =>
-              `<div class="row"><div class="message-cell" id="m${i}"><article class="said agent">${paragraph}${paragraph}</article></div>` +
-              (i === 450 ? '<ol class="actions-lane"><li data-item="a" tabindex="-1">Act</li></ol>' : '') + '</div>').join('');
-            chat.start(section);
+              `<div class="row"><ol class="said" reversed><li><article class="said agent">${paragraph}${paragraph}</article>` +
+              (i === 0 || i === 450 ? action(i) : '') + '</li></ol></div>').join('');
+            window.calls = [];
+            chat.start(section, { invokeMethodAsync: (name, ...args) => { calls.push([name, ...args]); return Promise.resolve(); } });
             window.started = true;
           </script>
         </body></html>
         """;
 
     [Fact]
-    public Task A_long_conversation_shown_after_being_hidden_answers_and_places_its_first_message_within_seconds() => scripts.RunAsync(LongPage, async tab =>
+    public Task A_long_conversation_shown_after_being_hidden_shows_its_counts_within_seconds() => scripts.RunAsync(LongPage, async tab =>
     {
         await tab.WaitUntilAsync("window.started", "the conversation started");
+        await HiddenAsync(tab, 0, 2);
 
         await tab.EvaluateAsync("wrap.dataset.open = ''");
 
-        // 2rem of the stylesheet's 15px root.
-        await tab.WaitUntilAsync("m0.style.top === '30px'", "the first message placed", TimeSpan.FromSeconds(10));
+        await tab.WaitUntilAsync("JSON.stringify(calls.at(-1)) === '[\"SetHidden\",0,1]'", "only the far action counted", TimeSpan.FromSeconds(10));
     }, width: 1500, height: 900);
 
     // The browser's own scroll anchoring is off here, so the arrival tests show what the script does.
@@ -225,11 +192,11 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
             import * as chat from '/chat.js';
             window.calls = [];
             window.view = { invokeMethodAsync: (name, ...args) => { calls.push([name, ...args]); return Promise.resolve(); } };
-            window.addRow = (id, open, actions = 'actions-lane') => {
+            window.addRow = (id, open) => {
               const row = document.createElement('div');
               row.className = 'row';
               row.style.height = '60px';
-              row.innerHTML = open ? `<ol class="${actions}"><li data-item="${id}" data-open-action tabindex="-1" style="height: 40px">${id}</li></ol>` : 'message';
+              row.innerHTML = open ? `<ol class="inline-actions"><li data-item="${id}" data-open-action tabindex="-1" style="height: 40px">${id}</li></ol>` : 'message';
               list.append(row);
             };
             for (let i = 0; i < 20; i++) {
@@ -290,13 +257,12 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
 
         await tab.WaitUntilAsync("document.activeElement.getAttribute('data-item') === 'row15'", "the action focused");
         await tab.WaitUntilAsync("list.scrollTop > 0 && document.activeElement.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom", "the action in view");
-        Assert.Equal("""["Open","row15"]""", await ValueAsync(tab, "JSON.stringify(calls.filter(c => c[0] === 'Open').at(-1))"));
     });
 
     [Fact]
-    public Task Actions_inside_their_messages_are_counted_and_the_marker_below_goes_to_the_nearest() => RunLaneAsync(async tab =>
+    public Task Of_two_hidden_actions_below_the_marker_goes_to_the_nearer() => RunLaneAsync(async tab =>
     {
-        await tab.EvaluateAsync("(() => { list.replaceChildren(); for (let i = 0; i < 20; i++) addRow('in' + i, [0, 12, 15].includes(i), 'inline-actions'); })()");
+        await tab.EvaluateAsync("(() => { list.replaceChildren(); for (let i = 0; i < 20; i++) addRow('in' + i, [0, 12, 15].includes(i)); })()");
         await HiddenAsync(tab, 0, 2);
 
         await tab.ClickAsync(PageTarget.Selected("#down"));
