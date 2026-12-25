@@ -23,6 +23,15 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
 
     /// <summary>What salon supplies with a question about a quoted passage.</summary>
     public Func<QuoteReference, string>? Evidence { get; init; }
+
+    /// <summary>Whether a session that begins is told what the person said and decided that the end of the talk does not hold.</summary>
+    public bool SaidAndDecided { get; init; }
+
+    /// <summary>
+    /// The size in tokens from which a session that the provider no longer keeps is given up for a new one. Null never
+    /// gives one up.
+    /// </summary>
+    public long? RenewFrom { get; init; }
 }
 
 /// <summary>
@@ -351,11 +360,19 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return true;
         }
 
+        // A session the provider no longer keeps is paid for whole, so that a large one costs more than a new one.
+        if (told.SessionId is { } old && settings.RenewFrom is { } size && state.SessionTokens >= size
+            && state.KeptFor is { } kept && _time.GetUtcNow() - state.UsedAt > kept)
+        {
+            state = Append(store, new SessionLost { SessionId = old, ForAge = true });
+            told = state.ToldTo(checkout);
+        }
+
         var first = told.SessionId is null;
         var session = told.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
         var mark = TextMarks.OfAsWritten(settings.Standing);
-        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: settings.Aside?.Invoke(told), opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence);
+        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: settings.Aside?.Invoke(told), opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence, saidAndDecided: settings.SaidAndDecided);
         var upTo = told.Pending.Last().Seq;
         var withheld = state.Pending.Where(l => l.Seq <= upTo && l.Checkout is not null && l.Checkout != checkout).Select(l => l.Seq).ToList();
         state = Append(store, new TurnStarted
@@ -368,7 +385,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Provider = provider!.Name,
             Model = settings.Model,
             Effort = settings.Effort,
-            Quoting = told.TellsQuotation(first) ? checkout : null,
+            Quoting = told.TellsQuotation(first, settings.SaidAndDecided) ? checkout : null,
             Withheld = withheld.Count > 0 ? withheld : null,
             Cause = cause,
             Subject = subject,
@@ -404,7 +421,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
                         state = Append(store, new Said { From = ConversationState.Agent, Text = text.Text });
                         break;
                     case AgentUsage usage:
-                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, SessionTokens = usage.SessionTokens });
+                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, SessionTokens = usage.SessionTokens, KeptFor = usage.KeptFor, FirstCallFresh = usage.FirstCallFresh });
                         break;
                     case AgentModels ran:
                         state = Append(store, new TurnModelsReported { Turn = turn, Models = ran.Models });

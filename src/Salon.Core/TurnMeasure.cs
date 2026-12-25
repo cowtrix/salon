@@ -63,6 +63,9 @@ public sealed record MeasuredTurn
     /// <summary>The tokens the session was last recorded to hold before the turn; null where that is not known.</summary>
     public required long? SessionBefore { get; init; }
 
+    /// <summary>The fresh tokens of the turn's first model call; null where that was not recorded.</summary>
+    public required long? FirstCallFresh { get; init; }
+
     /// <summary>The turn's reports of tokens. Empty where its use was not recorded, which is not the same as none.</summary>
     public required IReadOnlyList<Spent> Spent { get; init; }
 
@@ -178,7 +181,17 @@ public static class TurnMeasure
     /// in the range knows the session before it.
     /// </summary>
     public static IReadOnlyList<MeasuredTurn> Of(IEnumerable<MeasuredConversation> conversations, DateTimeOffset? since = null, DateTimeOffset? until = null) =>
-        [.. conversations.SelectMany(Turns).Where(t => (since is not { } from || t.Started >= from) && (until is not { } to || t.Started < to))];
+        [.. conversations.SelectMany(Turns).Where(t => Within(t.Started, since, until))];
+
+    /// <summary>
+    /// One entry for each session that was given up for age in the range, naming whose conversation held it. A session the
+    /// provider lost, and one left for another provider, is none.
+    /// </summary>
+    public static IReadOnlyList<MeasuredConversation> GivenUp(IEnumerable<MeasuredConversation> conversations, DateTimeOffset? since = null, DateTimeOffset? until = null) =>
+        [.. conversations.SelectMany(c => c.Events.OfType<SessionLost>().Where(e => e.ForAge && Within(e.At, since, until)).Select(_ => c))];
+
+    private static bool Within(DateTimeOffset at, DateTimeOffset? since, DateTimeOffset? until) =>
+        (since is not { } from || at >= from) && (until is not { } to || at < to);
 
     private sealed class Turn(TurnStarted start, IReadOnlyList<Line> told)
     {
@@ -186,6 +199,7 @@ public static class TurnMeasure
         public IReadOnlyList<Line> Told => told;
         public TimeSpan? Break { get; init; }
         public long? SessionBefore { get; init; }
+        public long? FirstCallFresh { get; set; }
         public List<Spent> Spent { get; } = [];
         public int ToolCalls { get; set; }
         public bool Compressed { get; set; }
@@ -217,6 +231,7 @@ public static class TurnMeasure
                     break;
                 case TurnUsage x when turns.TryGetValue(x.Turn, out var turn):
                     turn.Spent.Add(new Spent(x.At, turn.Start.Provider, turn.Start.Model, x.InputTokens, x.OutputTokens, x.CachedInputTokens));
+                    turn.FirstCallFresh ??= x.FirstCallFresh;
                     if (x.SessionTokens > 0)
                     {
                         sizes[turn.Start.SessionId] = x.SessionTokens;
@@ -262,6 +277,7 @@ public static class TurnMeasure
             Fresh = t.Start.Fresh,
             Break = t.Break,
             SessionBefore = t.SessionBefore,
+            FirstCallFresh = t.FirstCallFresh,
             Spent = t.Spent,
             ToolCalls = t.ToolCalls,
             Compressed = t.Compressed,

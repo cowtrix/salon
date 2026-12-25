@@ -24,8 +24,22 @@ is in `plans/done/` or `plans/declined/` is refused.
 An approved plan has an owner: an agent with a conversation of its own, kept on the machine
 beside the note. A session of it begins with its standing text, the plan as it stands on
 the plan's branch, the note, and the summaries of the plan's tasks; a session that is lost
-begins again the same way. It ends when the plan's last gate has landed or the plan is
+begins again the same way. Salon also gives a session up before a turn, and begins a new one
+the same way, where the session holds 40,000 tokens or more and was last used longer ago
+than the provider keeps what it last wrote. Where the provider gave no time, the session
+goes on. What the owner only read and worked out is not carried over, so it says every
+promise and every refusal in an answer. It ends when the plan's last gate has landed or the plan is
 declined, and is given no turn after.
+
+A session that begins is also told, under "What the person said and decided", what the
+last 12,000 characters of the talk do not hold whole: each proposal and fork with its number,
+whether it still waits, what the person decided and why; salon's lines that tell of a
+decision of the person, a gate's answers among them; and what the person said. Each line
+comes with the first answer to it. The part holds at most 16,000 characters, cuts a line of
+salon's at 2,000 and the answer to it at 1,000 of its own, and any other entry at 1,000, and
+says how many entries it left out. Waiting proposals and forks are kept first, then
+decisions, then words, each newest first. What another checkout quoted stays withheld. A
+resumed or compressed session is not given the part, and neither is a Specialist's.
 
 The server tells the owner, once each, of what happens to its plan: a step ready to start,
 a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict

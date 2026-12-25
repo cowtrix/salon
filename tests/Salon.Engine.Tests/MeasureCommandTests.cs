@@ -193,6 +193,25 @@ public sealed class MeasureCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Measuring_turns_prints_the_sessions_given_up_for_age_and_the_first_call_beside_the_session_before_where_both_are_known()
+    {
+        var key = new RepositoryList(_data, _repo.Source).Add(_repo.Root).Key;
+        var owners = PlanNoteFile.Folder(_data, key);
+        var givenUp = new SessionLost { SessionId = "s1", ForAge = true, At = Day.AddHours(1) };
+        Conversation(DeskRoom.Folder(_data, key), [.. Turn(1, 0, 100, begins: true), givenUp, .. Turn(2, 2, 200, begins: true, firstCall: 70)]);
+        Conversation(Path.Combine(owners, "SAL-PL-1"), [.. Turn(1, 0, 100, begins: true), .. Turn(2, 2, 1000)]);
+
+        var before = await Run(["--turns"]);
+        Conversation(Path.Combine(owners, "SAL-PL-2"), [.. Turn(1, 0, 100, begins: true), .. Turn(2, 2, 1000, firstCall: 800)]);
+        var after = await Run(["--turns"]);
+
+        Assert.Contains("Sessions given up for age: 1.", Section(before.Output, "Desk"));
+        Assert.Contains("Sessions given up for age: 0.", Section(before.Output, "Owner of SAL-PL-1"));
+        Assert.Contains("First call's fresh tokens beside the earlier session's size: unknown.", Section(before.Output, "Turns by length of break: fake"));
+        Assert.Contains("First call: 800 fresh tokens, beside 1000 of the earlier session, in 1 turns that record both.", Section(after.Output, "Turns by length of break: fake"));
+    }
+
+    [Fact]
     public async Task Measuring_turns_from_a_worktree_reads_the_conversations_of_the_listed_main_checkout()
     {
         var key = new RepositoryList(_data, _repo.Source).Add(_repo.Root).Key;
@@ -229,13 +248,13 @@ public sealed class MeasureCommandTests : IDisposable
     }
 
     /// <summary>One turn of a session that holds 1000 tokens; with no <paramref name="fresh"/> its usage was not recorded.</summary>
-    private static List<TaskEvent> Turn(int turn, int hours, long? fresh, bool begins = false)
+    private static List<TaskEvent> Turn(int turn, int hours, long? fresh, bool begins = false, long? firstCall = null)
     {
         var at = Day.AddHours(hours);
         List<TaskEvent> events = [new TurnStarted { Turn = turn, SessionId = "s1", Fresh = begins, Provider = "fake", At = at }];
         if (fresh is { } tokens)
         {
-            events.Add(new TurnUsage { Turn = turn, InputTokens = tokens, SessionTokens = 1000, At = at });
+            events.Add(new TurnUsage { Turn = turn, InputTokens = tokens, SessionTokens = 1000, FirstCallFresh = firstCall, At = at });
         }
 
         events.Add(new TurnFinished { Turn = turn, Succeeded = true, At = at });

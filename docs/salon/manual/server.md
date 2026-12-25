@@ -143,6 +143,24 @@ What the reach port does:
   - Every fetch of the step counts toward one count, over all its attempts. The limits are those
     of `rights.web-read`, or its defaults where the repository offers none: 20 fetches, 1,000,000
     bytes and 30 seconds each.
+- Salon keeps the whole text that each `search` and each `fetch` returned, in a file of its own
+  under `sources/` in the task's folder, `docs/salon/tasks/<task id>/sources/`.
+  - The file is named by the step's id and the call's number in the task's log, and is never
+    written over.
+  - Above the text it has the query, or the URL asked for and the final URL after redirects, and
+    the time.
+  - A refused or failed call leaves no file, nor does a search that found nothing. A call whose
+    file cannot be written fails.
+  - The task's log keeps the first 4,000 characters of the text, and for a fetch the final URL.
+- A reviewer whose `verifies` names a step granted `web-read` or `search` is given the tool
+  `read_sources`, and still holds no right: the tool reads files on the machine and sends nothing
+  out. The grant is read from the workflow, so kept files can be checked after the repository has
+  withdrawn the offer. A reviewer whose `verifies` is empty is not given it.
+  - With no file it lists the files kept for those steps, from every attempt, each with its query
+    or URL and its time. With a name from the list it gives that file. Any other name, and any
+    path, is refused.
+  - An answer has at most 20,000 characters, a part at a time, and each is marked as untrusted.
+  - The task's log keeps which file and part were given, not the text.
 - The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
   value in the repository. Salon starts Claude Code and Codex without it. A step that holds
   `search` where no key is set does not run: set the key, restart the server and retry.
@@ -180,7 +198,19 @@ what is happening and what to do next.
   file again, adds the recorded rights (`TaskProposed.AddedRights`) and starts the task with
   exactly the rights shown; where the file has since changed its rights, lost such a step or come
   to grant an added right itself, approval is refused.
-- A session grows with each turn. The Desk may end it with a note for the next one.
+- A session grows with each turn. The Desk may end it with a note for the next one. Salon also
+  gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
+  last used longer ago than the provider keeps what it last wrote. Where the provider gave no
+  time, the session goes on. A plan's owner's session is renewed the same way; a Specialist's is
+  not.
+- A session that begins is told what the last 12,000 characters of the talk do not hold whole:
+  each proposal and fork (its number, whether it still waits, what you decided and why, and
+  whether you later declined its task), salon's lines of your decisions, and your words, each
+  line with the first answer to it. This part holds at most 16,000 characters, cuts a line of
+  salon's at 2,000 and the answer to it at 1,000 of its own, and any other entry at 1,000, and
+  says how many entries it left out. Waiting proposals and forks are kept first, then
+  decisions, then words, each newest first. What another checkout quoted stays withheld. A
+  plan's owner is told the same; a Specialist is not.
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.
 - What it is told a task used is "at least" a figure where the figure is a lower bound, and

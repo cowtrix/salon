@@ -181,7 +181,9 @@ as merged when it is tried again, and is not made twice.
 
 What salon knows about a project is under `docs/salon/`; `docs/salon/README.md` says what each
 part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkout. It holds
-`task.json`, `workflow.json`, the log `events.jsonl`, `driver.out`, and the records below.
+`task.json`, `workflow.json`, the log `events.jsonl`, `driver.out`, `sources/` with the whole text
+of each search and fetch ([server.md](server.md), "Rights"), and the records below. The files of
+`sources/` are not committed.
 
 - Only the driver writes a task's log and records. A step cannot change them.
 - `workflow.json` is the workflow as validated when the task started, with the rights of its
