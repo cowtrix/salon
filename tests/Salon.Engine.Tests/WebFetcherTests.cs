@@ -40,7 +40,89 @@ public sealed class WebFetcherTests
         }
     }
 
-    private static WebTransportResponse Ok(string body) => new(200, null, new MemoryStream(Encoding.UTF8.GetBytes(body)));
+    private static WebTransportResponse Ok(string body, string? type = null) =>
+        new(200, null, new MemoryStream(Encoding.UTF8.GetBytes(body))) { ContentType = type };
+
+    private static Task<WebFetchResult> Read(string body, string? type, int cap = 100_000) =>
+        new WebFetcher(new FakeTransport(_ => Ok(body, type)), Dns(("docs.example.com", "93.184.216.34")))
+            .FetchAsync("https://docs.example.com/a/b", Rules("docs.example.com") with { MaxBytes = cap });
+
+    [Fact]
+    public async Task An_HTML_page_comes_back_as_readable_text()
+    {
+        const string page = """
+            <!DOCTYPE html>
+            <html><head><title>Caf&eacute; guide</title><style>p { color: red }</style>
+            <script>var x = "<p>not shown</p>";</script></head>
+            <body>
+            <!-- a comment -->
+            <h1>Setting up</h1>
+            <p>Use <a href="/docs/install">the
+               installer</a> &amp; run it&nbsp;once.</p>
+            <ul>
+              <li>one</li>
+              <li>two</li>
+            </ul>
+            <table>
+              <tr><th>Name</th><th>Size</th></tr>
+              <tr><td>a.txt</td><td>3 &lt; 4</td></tr>
+            </table>
+            <pre><code>if (a &lt; b)
+                return;
+            </code></pre>
+            <div hidden>not shown either</div>
+            <script>alert(1)</script>
+            </body></html>
+            """;
+
+        var result = await Read(page, "text/html; charset=utf-8");
+
+        Assert.True(result.Ok, result.Refusal);
+        Assert.Equal(
+            "Café guide\n\n# Setting up\n\nUse [the installer](https://docs.example.com/docs/install) & run it once."
+            + "\n\n- one\n- two\n\nName | Size\na.txt | 3 < 4\n\n```\nif (a < b)\n    return;\n```",
+            result.Page);
+    }
+
+    [Theory]
+    [InlineData("<p>first<p>second <b>bold</i> <a href=\"x", "first\n\nsecond bold")]
+    [InlineData("<div>one</span></p></div></div>two < three", "one\ntwo < three")]
+    [InlineData("<title>never closed <p>still read", "never closed\n\nstill read")]
+    [InlineData("<p>shown<script>never closed", "shown")]
+    [InlineData("<a href=\"http://[\">bad address</a> <!-- never closed", "[bad address](http://[)")]
+    public async Task Broken_markup_gives_the_text_that_can_be_read(string page, string text)
+    {
+        var result = await Read(page, "text/html");
+
+        Assert.True(result.Ok, result.Refusal);
+        Assert.Equal(text, result.Page);
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("text/markdown")]
+    [InlineData("application/json")]
+    public async Task Text_that_is_not_HTML_is_returned_as_it_is(string type)
+    {
+        const string body = "{ \"a\": \"<b>&amp;</b>\" }\n\n  # kept  as  written\n";
+
+        var result = await Read(body, type);
+
+        Assert.Equal(body, result.Page);
+    }
+
+    [Theory]
+    [InlineData("application/pdf", "%PDF-1.7 words", "a PDF")]
+    [InlineData(null, "%PDF-1.7 words", "a PDF")]
+    [InlineData("image/png", "PNG\0\0", "an image (image/png)")]
+    [InlineData("application/octet-stream", "ab\0cd", "binary data")]
+    public async Task A_body_that_is_not_text_is_refused_with_what_it_is(string? type, string body, string what)
+    {
+        var result = await Read(body, type);
+
+        Assert.False(result.Ok);
+        Assert.Contains($"is not text: it is {what}", result.Refusal, StringComparison.Ordinal);
+    }
 
     private static WebTransportResponse Redirect(string to) => new(302, to, new MemoryStream());
 
@@ -59,7 +141,7 @@ public sealed class WebFetcherTests
         var result = await fetcher.FetchAsync("https://docs.example.com/a/b", Rules("docs.example.com"));
 
         Assert.True(result.Ok, result.Refusal);
-        Assert.StartsWith("<untrusted-content source=\"https://docs.example.com/a/b\">", result.Text);
+        Assert.StartsWith("<untrusted-content source=\"https://docs.example.com/a/b\" part=\"1 of 1\">", result.Text);
         Assert.EndsWith("</untrusted-content>", result.Text);
         Assert.Contains("hello", result.Text);
         Assert.Equal(2, result.Text.Split("</untrusted-content>").Length); // only the wrapper's own closing tag
@@ -304,19 +386,17 @@ public sealed class WebFetcherTests
     }
 
     [Fact]
-    public async Task A_body_over_the_cap_is_stopped_and_one_at_the_cap_is_returned()
+    public async Task A_page_over_the_cap_gives_its_beginning_and_says_it_was_cut_and_one_at_the_cap_is_whole()
     {
-        var fetcher = new WebFetcher(
-            new FakeTransport(_ => Ok(new string('a', 1001))), Dns(("docs.example.com", "93.184.216.34")));
-        var atCap = new WebFetcher(
-            new FakeTransport(_ => Ok(new string('a', 1000))), Dns(("docs.example.com", "93.184.216.34")));
+        var over = await Read(new string('a', 1000) + "bbbb", "text/plain", cap: 1000);
+        var exact = await Read(new string('a', 1000), "text/plain", cap: 1000);
 
-        var over = await fetcher.FetchAsync("https://docs.example.com/", Rules("docs.example.com"));
-        var exact = await atCap.FetchAsync("https://docs.example.com/", Rules("docs.example.com"));
-
-        Assert.False(over.Ok);
-        Assert.Contains("size cap", over.Refusal);
+        Assert.True(over.Ok, over.Refusal);
+        Assert.Equal(new string('a', 1000), over.Page);
+        Assert.Contains("cut at the size cap of 1000 bytes", over.Text, StringComparison.Ordinal);
         Assert.True(exact.Ok, exact.Refusal);
+        Assert.Equal(new string('a', 1000), exact.Page);
+        Assert.DoesNotContain("cut", exact.Text, StringComparison.Ordinal);
     }
 
     [Fact]
