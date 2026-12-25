@@ -129,8 +129,8 @@ What the reach port does:
   - The request sends the name `salon` as its `User-Agent`, and nothing about the user.
   - A page is read in the character set it declares: a byte order mark decides first, then the
     `charset` of the `Content-Type`, then for an HTML page a `<meta>` tag near its beginning, and
-    else UTF-8. ISO-8859-1 is read as windows-1252, as browsers do. A name that cannot be used
-    means UTF-8.
+    else UTF-8. ISO-8859-1 is read as windows-1252, as browsers do. US-ASCII is read as UTF-8, and
+    a name that cannot be used means UTF-8.
   - An HTML page comes as its title, then headings, paragraphs, list items, table rows and code
     blocks on lines of their own. Code keeps its line breaks. A link has its address beside its
     words, except in a `<pre>` block, where only its words are given, so that code stays clean.

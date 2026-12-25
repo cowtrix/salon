@@ -291,6 +291,9 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
         {
             // Asked directly, as registering the provider would change what the whole process knows.
             var encoding = CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name);
+            // UTF-8 holds all of US-ASCII, and keeps the letters of a page that declares it wrongly.
+            if (encoding.CodePage == Encoding.ASCII.CodePage)
+                return Encoding.UTF8;
             // As browsers do: pages that declare ISO-8859-1 use the punctuation only windows-1252 has.
             return encoding.CodePage == Encoding.Latin1.CodePage ? CodePagesEncodingProvider.Instance.GetEncoding(1252) : encoding;
         }

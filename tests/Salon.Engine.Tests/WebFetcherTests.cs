@@ -79,6 +79,8 @@ public sealed class WebFetcherTests
     [InlineData("utf-8", "text/html; charset=windows-1252", "\uFEFF")]
     [InlineData("utf-16", "text/html; charset=utf-8", "\uFEFF")]
     [InlineData("utf-8", "text/html; charset=utf-8", "<meta charset=windows-1252>")]
+    // US-ASCII is read as UTF-8, so a page that declares it wrongly keeps its letters.
+    [InlineData("utf-8", "text/html; charset=us-ascii", "")]
     // A name that cannot be used is read as UTF-8.
     [InlineData("utf-8", "text/html; charset=klingon", "")]
     [InlineData("utf-8", "text/html; charset=utf-7", "")]
