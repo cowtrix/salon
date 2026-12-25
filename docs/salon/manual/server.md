@@ -2,6 +2,7 @@
 
 ```
 salon serve [--port <number>]       this machine's one salon server, at http://127.0.0.1:5140 unless told
+salon serve --at-logon on|off       whether Windows starts it when you log on
 salon repos                         the repositories the server shows
 salon repos add [<path>]            lists a repository, the current folder's unless given a path
 salon repos remove <key or path>    takes one off the list; nothing in the repository is touched
@@ -31,6 +32,23 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
 
+## Starting at logon
+
+`salon serve --at-logon on` has Windows start the server each time you log on, with no window.
+The command is in [commands.md](commands.md#starting-at-logon).
+
+- It starts the installed salon by way of the launcher, so the version in use after an install
+  is what runs from then on.
+- It serves on port 5140. A `SALON_HOME` set in one terminal alone is not there at logon.
+- It has no window to close. To stop it, end its process in Task Manager; `salon serve`, run
+  while it runs, is refused and names that process.
+- Nothing is shown where it cannot start. Open http://127.0.0.1:5140 to see whether it runs.
+
+A machine that is off or asleep is not reached, and nothing starts before you log on. To stop
+it sleeping, open Windows Settings, then System, then Power (Power & battery on a laptop), and
+set sleep while plugged in to Never. A laptop may also sleep when its lid is closed: Control
+Panel, Power Options, "Choose what closing the lid does".
+
 ## Reach from away
 
 Reach lets you use salon from a phone, over your own [Tailscale](https://tailscale.com)
@@ -47,6 +65,8 @@ To set it up:
 4. Run the `tailscale serve` command that salon printed. It points the address at port 5142 on
    this machine.
 5. Run `salon reach pair` and enter the code on the phone, once.
+
+The phone reaches the machine only while the server runs: see [Starting at logon](#starting-at-logon).
 
 Know these three things before you turn it on:
 

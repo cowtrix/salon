@@ -211,6 +211,26 @@ plan finish` then move a checked-out branch up and never merge into it.
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
 [evals.md](evals.md).
 
+## Starting at logon
+
+```
+salon serve --at-logon on    from the next logon, Windows starts the installed salon serve, with no window
+salon serve --at-logon off   removes that
+```
+
+These are the person's and work from any folder. Neither starts or stops a server that runs
+now. What it does at logon is in [server.md](server.md#starting-at-logon).
+
+- The entry is the value `salon` under the logged-on user's `Run` key,
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, so no administrator is asked. It runs
+  `conhost.exe --headless` with the launcher's full path and `serve`: `salon` need not be on
+  your path.
+- `on` is refused for a build of the source tree, elsewhere than Windows, where no launcher is
+  installed, and where a value `salon` runs something else. A refusal writes nothing. Given
+  again, it leaves one entry.
+- `off` is refused for a build of the source tree and elsewhere than Windows. It removes only
+  an entry that starts this salon's launcher, and says so where there is none.
+
 ## Reach from away
 
 ```

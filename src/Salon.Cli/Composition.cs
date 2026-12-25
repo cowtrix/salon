@@ -34,6 +34,9 @@ internal delegate Task<McpToolServer> ToolServerMaker();
 /// <summary>The environment's variables, as a command reads them.</summary>
 internal delegate string? Variables(string name);
 
+/// <summary>What an entry made for logon depends on: the version this build is, and whether the system is Windows.</summary>
+internal sealed record ThisBuild(string Version, bool OnWindows);
+
 /// <summary>Ends a command that otherwise goes on until its process is ended, as a server does.</summary>
 internal sealed record StopSignal(CancellationToken Token);
 
@@ -83,6 +86,9 @@ internal static class Composition
         })
         .AddSingleton<ToolServerMaker>(() => McpToolServer.StartAsync())
         .AddSingleton(_ => ThisSalon())
+        .AddSingleton(new ThisBuild(Program.Version, OperatingSystem.IsWindows()))
+        // Elsewhere than Windows the command is refused before an entry is read.
+        .AddSingleton<ILogonEntries>(_ => OperatingSystem.IsWindows() ? new RunKey() : new HeldLogonEntries())
         .AddSingleton<Variables>(_ => Environment.GetEnvironmentVariable)
         .AddSingleton<RepositoryMark>(_ => folder => Path.Exists(Path.Combine(folder, ".git")))
         .AddSingleton(new StopSignal(CancellationToken.None))
@@ -122,12 +128,14 @@ internal static class Composition
             services.GetRequiredService<PausesMaker>(),
             services.GetRequiredService<PauseMovesFactory>(),
             services.GetRequiredService<ProgramRegistrations>(),
-            services.GetRequiredService<ProviderRegistrations>()));
+            services.GetRequiredService<ProviderRegistrations>(),
+            services.GetRequiredService<ILogonEntries>(),
+            services.GetRequiredService<ThisBuild>()));
 
     /// <summary>
     /// The registrations of a <c>salon</c> run inside its caller's process: it works in the folders given, writes to the
-    /// writers given, sees no environment variable, leaves the process as it is and can start no other <c>salon</c>. A
-    /// later registration replaces one of these.
+    /// writers given, sees no environment variable, leaves the process as it is, can start no other <c>salon</c> and
+    /// makes no entry for logon. A later registration replaces one of these.
     /// </summary>
     public static IServiceCollection Inside(string workingFolder, string dataFolder, TextWriter output, TextWriter error) => Services()
         .AddSingleton(new WorkingFolder(workingFolder))
@@ -135,6 +143,7 @@ internal static class Composition
         .AddSingleton(new Terminal(output, error))
         .AddSingleton<Variables>(_ => _ => null)
         .AddSingleton(ProcessEffects.None)
+        .AddSingleton<ILogonEntries, HeldLogonEntries>()
         .AddSingleton<ServerLogging>(services =>
         {
             var terminal = services.GetRequiredService<Terminal>();
