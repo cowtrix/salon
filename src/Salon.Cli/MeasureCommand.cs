@@ -184,6 +184,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         }
 
         var turns = TurnMeasure.Of(conversations, range.Since, range.Until);
+        var givenUp = TurnMeasure.GivenUp(conversations, range.Since, range.Until);
 
         Line($"Measure of the turns of this repository's conversations, {turns.Count} in range.");
         Line("Time used for the dates: when the turn began, in UTC.");
@@ -202,7 +203,9 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
             }
             else
             {
-                Turned(TurnFigures.Of(turns.Where(t => t.Role == ConversationRole.Owner && t.Name == plan), weights));
+                Turned(
+                    TurnFigures.Of(turns.Where(t => t.Role == ConversationRole.Owner && t.Name == plan), weights),
+                    givenUp.Count(c => c.Role == ConversationRole.Owner && c.Name == plan));
             }
         }
 
@@ -292,7 +295,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
                 Line($"Without {lost} that could not be read.");
             }
 
-            Turned(TurnFigures.Of(turns.Where(t => t.Role == role), weights));
+            Turned(TurnFigures.Of(turns.Where(t => t.Role == role), weights), givenUp.Count(c => c.Role == role));
         }
     }
 
@@ -322,7 +325,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         _ => $"the Specialist {name}",
     };
 
-    private void Turned(TurnFigures f)
+    private void Turned(TurnFigures f, int givenUp)
     {
         var sums = f.Turns == 0 || f.Unrecorded < f.Turns;
         var judged = f.AfterBreak > 0 || f.Unjudged == 0;
@@ -333,6 +336,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Line($"Fresh tokens in turns after a break: {Known(f.FreshAfterBreak, judged)}.");
         Line($"Old session read again: {Known(f.ReadAgain, judged)}.");
         Line($"Turns after a break told only of a merge, an expected cost passed or an unchanged check: {Known(f.AfterBreakAskedNothing, judged)}.");
+        Line($"Sessions given up for age: {givenUp}.");
     }
 
     private void ByBreak(IReadOnlyList<MeasuredTurn> turns)
@@ -346,6 +350,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
                 if (these.Count > 0)
                 {
                     Line($"{Sentence(Length(length))}: {these.Count} turns.");
+                    FirstCalls(these);
                 }
 
                 continue;
@@ -356,7 +361,19 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
             var judged = these.Count == 0 || unsized + unrecorded < these.Count;
             Line($"{Sentence(Length(length))}: {these.Count} turns, {Known(these.Count(t => t.ReachedShare == true), judged)} reached 80% of the earlier session."
                 + (unsized + unrecorded > 0 ? $" Cannot be judged: {unsized} with no known size of the session, {unrecorded} with no recorded usage." : ""));
+            if (these.Count > 0)
+            {
+                FirstCalls(these);
+            }
         }
+    }
+
+    private void FirstCalls(IReadOnlyList<MeasuredTurn> turns)
+    {
+        var both = turns.Where(t => t.FirstCallFresh is not null && t.SessionBefore is not null).ToList();
+        Line(both.Count > 0
+            ? $"  First call: {both.Sum(t => t.FirstCallFresh!.Value)} fresh tokens, beside {both.Sum(t => t.SessionBefore!.Value)} of the earlier session, in {both.Count} turns that record both."
+            : "  First call's fresh tokens beside the earlier session's size: unknown.");
     }
 
     private void Split(IReadOnlyList<MeasuredTurn> turns, SalonConfig weights)
@@ -425,6 +442,9 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Line("It is an estimate and no measured saving. The median of an even number is the mean of the middle two; n/a where a median has no turns.");
         Line("Several model calls in one turn add up, so a long turn can reach 80% without the session having been read again. The log cannot tell these apart.");
         Line("A turn that was cut off is ended in the log only when salon next looks at the conversation, so the break after it reads short.");
+        Line("Given up for age: a session salon ended as large and no longer kept by the provider, counted by when it ended.");
+        Line("A session the provider lost, or one left for another provider, is not given up for age.");
+        Line("First call: the fresh tokens of a turn's first model call, summed beside the size before, over the turns that record both.");
     }
 
     private static List<string> Gaps(MeasuredAttempt a)

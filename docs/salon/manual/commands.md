@@ -330,15 +330,17 @@ salon measure --turns [--since <date>] [--until <date>]
 It counts what turns of this repository's conversations cost, and above all turns after a long
 break. It reads the logs of the Desk, of each plan's owner and of each Specialist in salon's data
 folder, and the weights in `salon.json`. It may be run from a worktree: the repository is found by
-its main checkout. It starts no provider or server, takes no lock and writes nothing. It records
-nothing new, so it counts only what the logs already hold.
+its main checkout. It starts no provider or server, takes no lock and writes nothing. It counts
+only what the logs already hold, so it says nothing of what a turn or an older build did not
+record.
 
 The output gives the dates and the conversations left out. Then it gives the figures for owners,
 for each plan's owner, for the Desk and for Specialists: turns, fresh and weighted tokens, turns
-after a break, the fresh tokens in them, the old session read again, and the turns after a break
-that were told of nothing that asked for anything. For each provider it counts turns by length of
-break (under 5, 5 to 15, 15 to 60 and over 60 minutes), and how many of each reached 80% of the
-earlier session. Next it splits all fresh tokens, estimates the saving, and prints the definitions
+after a break, the fresh tokens in them, the old session read again, the turns after a break
+that were told of nothing that asked for anything, and the sessions given up for age. For each
+provider it counts turns by length of break (under 5, 5 to 15, 15 to 60 and over 60 minutes), and
+how many of each reached 80% of the earlier session. Under each length it gives the first call's
+fresh tokens beside the earlier session's size, or says that they are unknown. Next it splits all fresh tokens, estimates the saving, and prints the definitions
 it used. A figure that cannot be known is printed as `unknown`, and not as zero.
 
 - **Fresh tokens:** input less cached, output left out. **Weighted tokens:** fresh and output,
@@ -355,6 +357,12 @@ it used. A figure that cannot be known is printed as `unknown`, and not as zero.
   counted apart, and not as below 80%.
 - **Old session read again:** of a turn after a break, the smaller of its fresh tokens and the
   earlier session's size.
+- **Given up for age:** a session salon ended as large and no longer kept by the provider, counted
+  by when it ended. A session the provider lost, or one left for another provider, is not one. The
+  turn that followed began a session.
+- **First call:** the fresh tokens of a turn's first model call, input and written to the cache.
+  It is summed beside the size before, over the turns that record both. A turn that began a
+  session has no size before.
 - **No recorded usage:** the turn is counted as a turn, and is in no median and no sum.
 - **Split:** each turn is in one place: after a break, else began a session, else compressed,
   else the rest. The rest is shown by cause and by length of break, with output tokens and tool

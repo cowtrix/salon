@@ -67,6 +67,16 @@ public sealed record FakeReply
     public List<string> Models { get; init; } = [];
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
+
+    /// <summary>The tokens the turn says its session holds; zero says none.</summary>
+    public long SessionTokens { get; init; }
+
+    /// <summary>How long the turn says what it wrote is kept; null says nothing.</summary>
+    public TimeSpan? KeptFor { get; init; }
+
+    /// <summary>The fresh tokens the turn says its first model call took; null says nothing.</summary>
+    public long? FirstCallFresh { get; init; }
+
     public bool Succeeded { get; init; } = true;
 
     /// <summary>The turn ends with its agent having given no answer, and so as failed.</summary>
@@ -163,9 +173,9 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             yield return new AgentModels(reply.Models);
         }
 
-        if (reply is { InputTokens: > 0 } or { OutputTokens: > 0 })
+        if (reply is { InputTokens: > 0 } or { OutputTokens: > 0 } or { SessionTokens: > 0 } or { KeptFor: not null } or { FirstCallFresh: not null })
         {
-            yield return new AgentUsage(reply.InputTokens, reply.OutputTokens);
+            yield return new AgentUsage(reply.InputTokens, reply.OutputTokens, SessionTokens: reply.SessionTokens, KeptFor: reply.KeptFor, FirstCallFresh: reply.FirstCallFresh);
         }
 
         yield return reply?.Limit is { } limit

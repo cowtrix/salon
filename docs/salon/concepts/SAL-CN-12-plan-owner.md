@@ -24,7 +24,11 @@ is in `plans/done/` or `plans/declined/` is refused.
 An approved plan has an owner: an agent with a conversation of its own, kept on the machine
 beside the note. A session of it begins with its standing text, the plan as it stands on
 the plan's branch, the note, and the summaries of the plan's tasks; a session that is lost
-begins again the same way. It ends when the plan's last gate has landed or the plan is
+begins again the same way. Salon also gives a session up before a turn, and begins a new one
+the same way, where the session holds 40,000 tokens or more and was last used longer ago
+than the provider keeps what it last wrote. Where the provider gave no time, the session
+goes on. What the owner only read and worked out is not carried over, so it says every
+promise and every refusal in an answer. It ends when the plan's last gate has landed or the plan is
 declined, and is given no turn after.
 
 A session that begins is also told, under "What the person said and decided", what the
