@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Salon.Engine;
 
 /// <summary>
@@ -54,13 +56,45 @@ internal static class QueueFiles
         }
     }
 
+    /// <summary>The text of one of the queue's files; null where there is none, or where it holds nothing but 0x00 bytes.</summary>
+    public static string? Read(string path)
+    {
+        try
+        {
+            // Another process may be replacing the file at this moment.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var content = new MemoryStream();
+            stream.CopyTo(content);
+
+            // A write lost to a sudden stop leaves only zeros: nothing to recover, and the commands counted ended with the machine.
+            if (content.Length > 0 && !content.GetBuffer().AsSpan(0, (int)content.Length).ContainsAnyExcept((byte)0))
+            {
+                return null;
+            }
+
+            content.Position = 0;
+            using var reader = new StreamReader(content);
+            return reader.ReadToEnd();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Replaces a file whole, by writing beside it and moving, so a reader sees the old or the new.</summary>
     public static void Replace(string path, string text)
     {
         var pending = path + "." + Guid.NewGuid().ToString("N")[..12];
         try
         {
-            File.WriteAllText(pending, text);
+            // On disk before the move, or a sudden stop can leave the moved file as zeros.
+            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write))
+            {
+                stream.Write(Encoding.UTF8.GetBytes(text));
+                stream.Flush(flushToDisk: true);
+            }
+
             for (var attempt = 0; ; attempt++)
             {
                 try
