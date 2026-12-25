@@ -55,6 +55,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/providers.md` | what an adapter does: its registration, the duties of a step and of a conversation, adding one, a provider without conversations |
 | `manual/evals.md` | `salon eval`: cases, calibration, results, the baseline |
 | `manual/compression-baseline.md` | what `salon measure` gave before the compression note, which later measurements are compared with |
+| `manual/turn-cost-baseline.md` | what `salon measure --turns` gave before a new session after a long break, which later measurements are compared with |
 
 The concepts and the manual say what is built, and change with the code; `design.md` maps what
 salon intends.

@@ -24,10 +24,7 @@
         ChooseState.Answered when byWhom.Length > 0 => byWhom.TrimStart(),
         _ => null,
     };
-    // A choice of ticks keeps its boxes and its send button in one piece, so it is not folded.
-    var compact = Compact && choose.Pending == PendingState.Open && choose.Ticks is null;
     <PendingItem State="choose.Pending" Kind="@(Name ?? "Choice")" From="@choose.From" Class="@($"choose {choose.State.ToString().ToLowerInvariant()}")"
-                 Compact="compact" Line="@(compact ? Format.Cut(choose.Why, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
                  Label="@($"{Name ?? $"Choice from {choose.From}"}: {choose.Fork}")" Headline="@choose.Fork"
                  BadgeText="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })"
                  Said="@said"
@@ -43,19 +40,8 @@
                 <SentMark />
             }
         </Actions>
-        <Buttons>
-            <ul class="options compact-options">
-                @foreach (var option in choose.Options.Where(o => answerable && choose.Taken != o.Id))
-                {
-                    <li><button type="button" class="@(open && option.Id == choose.Elevated ? "primary" : "")" disabled="@held" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">@option.Label</button></li>
-                }
-            </ul>
-        </Buttons>
         <ChildContent>
-        @if (!compact)
-        {
-            <p class="fork">@choose.Fork</p>
-        }
+        <p class="fork">@choose.Fork</p>
         @ChildContent
         <ul class="options">
             @foreach (var tick in choose.Ticks ?? [])
@@ -111,7 +97,7 @@
                     </div>
                     <p><span class="muted">Leads to</span> @option.LeadsTo</p>
                     <p><span class="muted">To undo</span> @option.CostToUndo</p>
-                    @if (answerable && !taken && !compact)
+                    @if (answerable && !taken)
                     {
                         <button type="button" class="@(open && option.Id == choose.Elevated ? "primary" : "")" disabled="@held" aria-label="Take the option @option.Label" @onclick="() => TakeAsync(option.Id)">Choose</button>
                     }
@@ -168,12 +154,9 @@
 
         @if (choose.Replies.Count > 0 || followsUp)
         {
-            @if (!compact)
-            {
-                <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
-                    @(Expanded ? "▾" : "▸") @(choose.Replies.Count == 0 ? "No replies yet" : choose.Replies.Count == 1 ? "1 reply" : $"{choose.Replies.Count} replies")
-                </button>
-            }
+            <button type="button" class="thread-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => OnExpand.InvokeAsync(!Expanded)">
+                @(Expanded ? "▾" : "▸") @(choose.Replies.Count == 0 ? "No replies yet" : choose.Replies.Count == 1 ? "1 reply" : $"{choose.Replies.Count} replies")
+            </button>
             @if (Expanded)
             {
                 <div class="thread">
@@ -278,10 +261,6 @@
     /// <summary>Another move is under way, so no answer can be sent now.</summary>
     [Parameter]
     public bool Held { get; set; }
-
-    /// <summary>Set where the widget is drawn in the actions lane.</summary>
-    [CascadingParameter(Name = "Compact")]
-    public bool Compact { get; set; }
 
     /// <summary>Why the last answer was refused, where its sender holds that. What it gives is then all that is shown.</summary>
     [Parameter]

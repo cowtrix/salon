@@ -169,7 +169,6 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-panel-head .icon-button:hover { color: var(--text); }
 .bar-panel-head .pin[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .bar-panel .conversation.docked { border-top: 0; flex: 1 1 auto; margin-top: 0; min-height: 0; padding: 0; }
-.bar-panel .conversation .jump { top: 0.2rem; }
 .bar-panel .conversation.board .said-scroll { flex: 1 1 auto; gap: 0.5rem; min-height: 0; overflow-y: auto; }
 .board-facts { display: flex; flex-wrap: wrap; font-size: 0.75rem; gap: 0.6rem; margin-top: 0.2rem; overflow-wrap: anywhere; }
 .board-head { display: grid; gap: 0 0.5rem; grid-template-columns: auto 1fr; margin: 0; }
@@ -180,7 +179,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .board-archived > summary { cursor: pointer; font-size: 0.85rem; }
 .board-archived .said { margin-top: 0.5rem; }
 .bar-panel > .none { margin: 0.4rem 0; }
-.bar-panel .waiting-strip, .bar-said { flex: none; }
+.bar-said { flex: none; }
 .bar-chips { display: flex; flex: 0 1 auto; gap: 0.3rem; min-width: 0; overflow-x: auto; padding: 0.1rem 0; scrollbar-width: none; }
 .bar-chips button { background: transparent; flex: none; line-height: 1.45; padding-inline: 0.5rem; }
 .bar-chips code { background: none; font-size: inherit; padding: 0; }
@@ -1065,7 +1064,7 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .markdown li > ul, .markdown li > ol { margin-top: 0.15rem; }
 .conversation .answering, .conversation .unanswered { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; }
 .conversation .answering .who { color: var(--text); font-weight: 700; }
-.widget .fork .tag { margin-left: 0.5rem; }
+.widget .fork .tag { margin-left: 0.5rem; white-space: nowrap; }
 .widget .tag.unavailable { color: var(--awaiting); font-size: 0.78rem; margin-left: 0.5rem; }
 .conversation .answering .dots i { animation: answering 1.2s infinite; font-style: normal; opacity: 0.2; }
 .conversation .answering .dots i:nth-child(2) { animation-delay: 0.2s; }
@@ -1090,29 +1089,7 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .said { margin: 0; }
 .conversation .rows { display: flex; flex-direction: column; gap: 0.5rem; }
 .conversation .row { align-items: start; display: grid; gap: 0.5rem 0.8rem; grid-template-columns: minmax(0, 1fr); }
-.bar-panel:has(.actions-lane) { right: auto; width: min(calc(100% + 28.8rem + 1.4rem), calc(100vw - 15rem)); }
-.bar-panel:has(.actions-lane) .conversation .row { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); }
-.conversation .message-cell { min-width: 0; }
-.bar-panel:has(.actions-lane) .conversation .row > .message-cell { align-self: start; position: sticky; top: 2rem; }
-.conversation .actions-lane .compact-row:has(> .say) > .say { display: contents; }
-.conversation .actions-lane .compact-row > .say textarea { flex: 1 1 100%; order: 0; }
-.conversation .actions-lane .compact-row > .details-toggle { order: 2; }
-.conversation .actions-lane .compact-row > .say button { order: 1; }
-.conversation .actions-lane { align-self: start; display: flex; flex-direction: column; gap: 0.4rem; list-style: none; margin: 0; min-width: 0; padding: 0; }
-.conversation .actions-lane > li.holds-widget { background: none; outline: none; padding: 0; }
-.conversation .actions-lane .widget { margin-top: 0; }
-.conversation .actions-lane .compact-title { font-weight: 600; margin: 0.3rem 0 0; }
-.conversation .actions-lane .compact-line { margin: 0.1rem 0 0.3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation .actions-lane .compact-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.2rem 0; }
-.conversation .actions-lane .compact-options, .conversation .actions-lane .compact-buttons { display: contents; list-style: none; margin: 0; padding: 0; }
-.conversation .actions-lane .compact-options li { display: block; margin: 0; }
-.conversation .actions-lane .details-toggle { font-size: 0.8rem; padding: 0.1rem 0.6rem; }
-.conversation .actions-lane .details { margin-top: 0.3rem; }
-.conversation .row-belongs { color: var(--muted); font-size: 0.85rem; list-style: none; }
 .conversation .prompt { font-size: 0.8rem; margin-left: 0.4rem; }
-.conversation .action-lines { font-size: 0.8rem; list-style: none; margin: 0.2rem 0 0; padding: 0; }
-.conversation .action-lines li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation .said > li.holds-widget { background: none; max-width: 100%; outline: none; padding: 0; }
 .conversation .said > li:has(> .inline-actions, > .ended-cards) { max-width: 100%; }
 .conversation .ended-cards { display: flex; flex-direction: column; gap: 0.3rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
 .conversation .ended-cards > li { min-width: 0; outline: none; }
@@ -1126,21 +1103,22 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 /* A line with buttons must say what they act on: it wraps before its badge takes the title's room. */
 .widget.pending > .ended-row > .ended-line:not(:only-child) { flex-wrap: wrap; }
 .widget.pending > .ended-row > .ended-line:not(:only-child) > .line-title { flex-basis: 10rem; }
-.conversation .answer-told { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; overflow-wrap: anywhere; }
+.conversation .answer-told { color: var(--muted); flex: none; font-size: 0.88rem; margin: 0 0 0.7rem; overflow-wrap: anywhere; }
 .conversation .inline-actions { display: flex; flex-direction: column; gap: 0.6rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
 .conversation .inline-actions > li { min-width: 0; outline: none; }
 .conversation .inline-actions .widget { margin-top: 0; }
 .conversation .inline-actions .widget.pending[data-pending="open"] { border-color: var(--line); border-left-color: var(--awaiting); }
-.conversation .lane-marker { align-items: flex-start; display: flex; height: 0; justify-content: flex-end; position: sticky; z-index: 2; }
-.conversation .lane-marker.above { top: 0; }
-.conversation .lane-marker.below { bottom: 0; }
-.conversation .lane-marker button { align-self: flex-start; font-size: 0.8rem; height: max-content; padding: 0.1rem 0.7rem; position: relative; }
-.conversation .lane-marker.above button { top: 0.2rem; }
-.conversation .lane-marker.below button { transform: translateY(-100%); top: -0.2rem; }
-.conversation .jump { align-self: center; display: none; top: 0.4rem; font-size: 0.8rem; padding: 0.1rem 0.7rem; position: absolute; z-index: 2; }
+/* Outside the list, in room of a fixed height. */
+.conversation-head { align-items: center; display: flex; flex: none; gap: 0.5rem; justify-content: flex-end; }
+.conversation.docked .conversation-head, .conversation.docked .lane-marker.below { height: 1.7rem; }
+.conversation.docked .conversation-head .speaker { margin: 0 auto 0 0; min-width: 0; }
+.conversation.docked .conversation-head .speaker strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation .lane-marker { align-items: center; display: flex; flex: none; justify-content: flex-end; }
+.conversation .lane-marker button, .conversation .jump { flex: none; font-size: 0.8rem; padding: 0.1rem 0.7rem; white-space: nowrap; }
+.conversation .jump { display: none; }
 .conversation.scrolled-away .jump { display: block; }
-.waiting-strip { align-items: center; display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.3rem; }
-.waiting-strip button { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; padding: 0.05rem 0.6rem; text-overflow: ellipsis; white-space: nowrap; }
+.conversation:not(.docked) .answer-told { background: var(--panel); margin: 0; padding: 0.35rem 0.5rem; position: sticky; top: 0; z-index: 2; }
+.conversation:not(.docked) li.holds-widget { scroll-margin-top: 4rem; }
 .conversation > .say { flex-direction: row; }
 .conversation > .say textarea { flex: 1; min-width: 0; }
 .conversation > .say button { align-self: flex-end; }
@@ -1152,7 +1130,6 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget.pending[data-pending="answered"], .widget.pending[data-pending="ended"] { gap: 0.2rem; padding-block: 0.35rem; }
 .widget.pending > header { flex-wrap: wrap; }
 .widget.pending .wait-moves { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
-.conversation .drafts { display: flex; flex-direction: column; gap: 0.5rem; margin: 0 0 0.5rem; }
 .widget.draft textarea.draft-text { box-sizing: border-box; font: inherit; max-width: 100%; min-height: 6rem; resize: vertical; width: 100%; }
 .widget.draft .commands { flex-wrap: wrap; }
 .draft-sent { color: var(--muted); margin: 0; overflow-wrap: anywhere; }

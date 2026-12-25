@@ -263,6 +263,38 @@ public sealed class PlanOwnerFeedTests : IDisposable
         Assert.Equal((ChooseState.Chosen, recorded), (answered.State, answered.At));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_gates_choice_keeps_its_time_and_gate_when_its_plan_ends(bool answered)
+    {
+        var log = new PlanLog(_repo.Root, One);
+        var tip = _repo.Source.Open(_repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1")!;
+        var recorded = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+        // As the document writes it, which is what an ended choice is shown from and an answer must fit.
+        var choice = GateChoice.Of(Plans.Read(One, Text).Find("n")!);
+        log.Append(new StoppedAt(recorded), _ => new GateQuoted { Gate = "b", Commit = tip, Quotes = [], Choices = [choice] });
+        log.Append(new StoppedAt(recorded), _ => new LandingChecked { Gate = "b", Commit = tip });
+        if (answered)
+        {
+            log.Append(new StoppedAt(recorded.AddHours(1)), _ => new ChoiceAnswered { Gate = "b", Choice = choice, Option = "a", By = "you" });
+        }
+
+        (string? Belongs, ChooseWidget Widget) Shown()
+        {
+            var item = Feed().Conversation(Node)!.Items.Single(i => i.Id == "TST-PL-1n");
+            return (item.Belongs, Assert.IsType<ChooseWidget>(item.Widget));
+        }
+
+        var waiting = Shown();
+        log.Append(new StoppedAt(recorded.AddHours(2)), _ => new PlanDeclined { Commit = tip, Tag = "declined" });
+        var ended = Shown();
+
+        Assert.Equal(("Gate b of TST-PL-1", recorded), (waiting.Belongs, waiting.Widget.At));
+        Assert.Equal(("Gate b of TST-PL-1", recorded), (ended.Belongs, ended.Widget.At));
+        Assert.Equal(answered ? ChooseState.Chosen : ChooseState.Withdrawn, ended.Widget.State);
+    }
+
     [Fact]
     public void A_turn_that_made_an_act_and_said_nothing_leaves_it_with_no_row_and_says_who_it_is_from()
     {
@@ -293,8 +325,6 @@ public sealed class PlanOwnerFeedTests : IDisposable
         var desk = feed.Conversation(WorldView.DeskNodeId(Key))!;
 
         Assert.Equal(["Escalated by TST-TK-9", "Waiting at a gate of TST-TK-9"], desk.Messages.Select(m => m.Prompt));
-        Assert.True(desk.Rowed);
-        Assert.True(feed.Conversation(Node)!.Rowed);
         Assert.Equal(desk.Items.Single(i => i.Message?.Text == "Waiting.").Id, desk.Items.Single(i => i.Widget is not null).Row);
     }
 

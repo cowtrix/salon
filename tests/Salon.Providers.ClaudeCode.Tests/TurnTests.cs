@@ -163,7 +163,7 @@ public class TurnStreamTests
             """{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"content":[{"type":"text","text":"sub"}],"usage":{"input_tokens":1000,"output_tokens":9}}}""",
             """{"type":"result","subtype":"success","is_error":false,"result":"two","usage":{"input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5}}""");
 
-        Assert.Equal(new AgentUsage(7, 5, 4, SessionTokens: 60), events.OfType<AgentUsage>().Single());
+        Assert.Equal(new AgentUsage(7, 5, 4, SessionTokens: 60, FirstCallFresh: 3), events.OfType<AgentUsage>().Single());
     }
 
     [Fact]
