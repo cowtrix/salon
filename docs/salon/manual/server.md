@@ -17,6 +17,15 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   resumption of earlier tasks, are not affected.
 - **One server per machine.** It holds `salon/serve.lock` in the data folder, and a second
   `salon serve` is refused and told the address of the first.
+- **A starting server resumes stalled tasks**, those under way that nothing drives: of no plan,
+  or of an approved plan that still waits for them. It asks once for each that has stalled by its
+  first look at the repository, as soon as the spending limit and any pause allow. What stalls
+  later waits for you or the next server. A task at a gate, escalated, asking or stopped for its
+  budget or at the provider's limit is not stalled. One whose process died again with no step
+  finished since is left, and waits on you; `salon resume <task>` still starts it. How a task
+  was started makes no difference: one run with `--wait` and ended by Ctrl+C, or by closing its
+  window, is resumed too. To stop a task and keep it stopped, use `salon pause` or
+  `salon abort`.
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.
@@ -238,6 +247,22 @@ what is happening and what to do next.
   file again, adds the recorded rights (`TaskProposed.AddedRights`) and starts the task with
   exactly the rights shown; where the file has since changed its rights, lost such a step or come
   to grant an added right itself, approval is refused.
+- `propose_task` takes `writes`: the paths the task must change, from the repository's root,
+  each an exact path or a pattern with `*`, `?` and `**`, as write scopes are written. A path that
+  ends in `/` means everything under it. Salon checks the list against what the authors of the
+  workflow can write together, without the protected paths, before the proposal reaches the
+  person. It refuses an entry that the workflow can write no part of, and says what the workflow
+  can write and which workflows and territories reach the entry. It refuses a description that
+  names an uncommitted file by its path, a list left out or empty (except for a workflow with no
+  author that writes), an absolute path, `..`, and a pattern with no letter or digit, such as
+  `**`. One refusal names everything found. An entry that can be written only in part goes
+  through, and the tool's answer names the committed files out of reach. The answer also names
+  uncommitted files that an entry matches, which the task will not see. The check refuses nothing
+  because it could not read something: without a configuration, a readable workflow or source
+  control, the answer says what was not checked. The list is kept with the proposal
+  (`TaskProposed.Writes`), and a refusal for a path or an uncommitted file is recorded in the
+  Desk's log as `ProposalRefused`. Approval checks nothing again, and a Specialist's
+  `propose_plan` gives no list.
 - A session grows with each turn. The Desk may end it with a note for the next one. Salon also
   gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
   last used longer ago than the provider keeps what it last wrote. Where the provider gave no

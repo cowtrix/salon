@@ -559,11 +559,15 @@ public class DeskMachineCommandsTests
               "models": { "strong": "ordinary", "verifier": "usual", "fable": { "id": "reviewer-id", "weight": 4 } },
               "providers": { "codex": { "models": { "astra": { "id": "planner-id", "weight": 4 } } } }
             }
-            """) with { ProviderOptions = new Dictionary<string, string> { ["claude-path"] = path, ["codex-path"] = path } };
+            """) with
+        {
+            ProviderOptions = new Dictionary<string, string> { ["claude-path"] = path, ["codex-path"] = path },
+            Registered = Salon.Cli.ProviderRegistrations.Shipped.ForCore,
+        };
         world.Repo.WriteConfig(config);
         var desk = TestEngine.DeskRoom(world.Home, world.Key, world.Repo.Root, ["plan"], "ordinary", world.Repo.Source, config);
         var proposal = await desk.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask,
-            ["A plan", "Plan the change [stub:mixed-plan]", "plan", "0", "", "", "", "", """{"plan":"codex/astra","review":"claude-code/fable"}"""],
+            ["A plan", "Plan the change [stub:mixed-plan]", "plan", "0", "", "docs/salon/plans/**", "", "", "", """{"plan":"codex/astra","review":"claude-code/fable"}"""],
             CancellationToken.None);
         Assert.False(proposal.Refused, proposal.Text);
         var id = Assert.Single(world.State.Proposals).Asked.Id;
@@ -637,7 +641,7 @@ public class DeskMachineCommandsTests
         {
             When = "propose",
             Say = "I have proposed it",
-            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite it", Plans.Workflow, "0", "", "", "", "TST-PL-3"] }],
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite it", Plans.Workflow, "0", "", "docs/salon/plans/**", "", "", "TST-PL-3"] }],
         });
         world.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
         world.Repo.Commit("A plan");
@@ -660,7 +664,7 @@ public class DeskMachineCommandsTests
         {
             When = "propose",
             Say = "I have proposed it",
-            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite them", Plans.Workflow, "0", "", "", "", "TST-PL-3, TST-PL-4"] }],
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite them", Plans.Workflow, "0", "", "docs/salon/plans/**", "", "", "TST-PL-3, TST-PL-4"] }],
         });
         const string Plan = "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n";
         world.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", Plan);

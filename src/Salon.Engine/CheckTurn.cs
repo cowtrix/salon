@@ -146,7 +146,7 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         {
             Directory.CreateDirectory(dataFolder!);
             using var held = QueueFiles.Hold(dataFolder!, $"Another salon is changing the checks' turns at {path}. Try again.", lockWait);
-            var before = File.Exists(path) ? File.ReadAllText(path) : null;
+            var before = QueueFiles.Read(path);
             List<Entry> entries = before is null ? [] : Read(path, before);
             entries.RemoveAll(e => !Wanted(e));
             var result = change(entries);

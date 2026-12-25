@@ -3,8 +3,9 @@ using Salon.Core;
 namespace Salon.Engine;
 
 /// <summary>
-/// The tasks of one repository's approved plans that stalled and are to be resumed, read from the logs. It writes
-/// nothing. A task whose driver died since its last finished step is left to the person, and so is one of no plan.
+/// The tasks of one repository that stalled and are to be resumed, read from the logs. It writes nothing. A task
+/// whose driver died since its last finished step is left to the person, and so is a plan's task unless that plan is
+/// approved and still waits for it.
 /// </summary>
 /// <param name="gone">Whether the process that drove the task in that folder has certainly ended.</param>
 public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archives, Func<string, bool>? gone = null)
@@ -19,10 +20,8 @@ public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archi
         {
             try
             {
-                if (_tasks.Read(id) is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false, DiedSinceStep: false, Plan: { } plan }
-                    && Addresses.Parse(plan) is { } address
-                    && new PlanLog(repositoryRoot, address).State() is { Approved: true, Declined: null } state
-                    && state.Tasks.Any(task => task.TaskId == id && task is { Dropped: false, Discarded: false, Merged: null })
+                if (_tasks.Read(id) is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false, DiedSinceStep: false } task
+                    && (task.Plan is not { } plan || PlanWaitsFor(plan, id))
                     && _gone(Path.Combine(Driver.TasksDirectory(repositoryRoot), id)))
                 {
                     due.Add(id);
@@ -36,4 +35,9 @@ public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archi
 
         return due;
     }
+
+    private bool PlanWaitsFor(string plan, string id) =>
+        Addresses.Parse(plan) is { } address
+        && new PlanLog(repositoryRoot, address).State() is { Approved: true, Declined: null } state
+        && state.Tasks.Any(task => task.TaskId == id && task is { Dropped: false, Discarded: false, Merged: null });
 }

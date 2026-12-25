@@ -251,6 +251,7 @@ public sealed class SpecialistListenersTests : IDisposable
         var proposal = Assert.Single(ConversationHost.Read(desk.Settings.Directory).Proposals);
         Assert.True(proposal.Open);
         Assert.Contains("notes/concepts/**", proposal.Asked.Description);
+        Assert.Equal([$"{SpecialistDefinition.Folder}/{Name}.json"], proposal.Asked.Writes);
         Assert.Empty(desk.Tasks());
     }
 }
