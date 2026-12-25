@@ -177,12 +177,15 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
         {
             var (uri, refusal) = ParseUrl(current, previous);
             if (uri is null)
-                return WebFetchResult.Refused(refusal!);
+            {
+                // Only a redirect has a found host here. A target that is not a URL is named by the refusal itself.
+                var refused = foundHost is not null && Uri.TryCreate(previous, current.Trim(), out var to) ? RedirectRefused(to) : "";
+                return WebFetchResult.Refused(refused + refusal);
+            }
+            var target = foundHost is not null ? RedirectRefused(uri) : "";
             if (hop == 0 && rules.Found)
                 foundHost = HostOf(uri);
 
-            // AbsoluteUri is escaped, so a server's Location cannot put a sentence into the refusal.
-            var target = foundHost is not null && hop > 0 ? $"The redirect to {uri.AbsoluteUri} is refused. " : "";
             var hostRefusal = CheckHost(uri, rules, any, foundHost);
             if (hostRefusal is not null)
                 return WebFetchResult.Refused(target + hostRefusal);
@@ -241,6 +244,10 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
     }
 
     private static string HostOf(Uri uri) => uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+
+    // Escaped, so a server's Location cannot put a sentence into the refusal, and without the credentials it may carry.
+    private static string RedirectRefused(Uri to) =>
+        $"The redirect to {to.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped)} is refused. ";
 
     private static string? CheckHost(Uri uri, WebFetchRules rules, bool any, string? foundHost)
     {

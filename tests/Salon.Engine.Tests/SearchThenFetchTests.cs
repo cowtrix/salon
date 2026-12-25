@@ -20,17 +20,17 @@ public sealed class SearchThenFetchTests
                 [IPAddress.Parse(host == "private.example.net" ? "192.168.1.10" : "93.184.216.34")]);
     }
 
-    /// <summary>Redirects the first request where <see cref="RedirectTo"/> says, and answers every other with a page.</summary>
+    /// <summary>Answers with each of the <see cref="Redirects"/> in turn, and then with a page.</summary>
     private sealed class FakeTransport : IWebTransport
     {
         public List<string> Asked { get; } = [];
 
-        public string? RedirectTo { get; set; }
+        public Queue<string> Redirects { get; } = new();
 
         public Task<WebTransportResponse> GetAsync(Uri url, IPAddress address, CancellationToken cancellation)
         {
             Asked.Add(url.AbsoluteUri);
-            if (RedirectTo is { } target && Asked.Count == 1)
+            if (Redirects.TryDequeue(out var target))
                 return Task.FromResult(new WebTransportResponse(302, target, new MemoryStream()));
             return Task.FromResult(new WebTransportResponse(200, null, new MemoryStream(Encoding.UTF8.GetBytes("page text"))));
         }
@@ -191,7 +191,7 @@ public sealed class SearchThenFetchTests
         var (tools, _, transport) = Make(repo, Config(Offered()), Author(Search, Web));
         await using var _ = tools;
         await SearchFor(tools, found);
-        transport.RedirectTo = target;
+        transport.Redirects.Enqueue(target);
 
         var result = await Fetch(tools, found);
 
@@ -206,13 +206,14 @@ public sealed class SearchThenFetchTests
     [InlineData("https://example.net/guide")]
     [InlineData("http://localhost/guide")]
     [InlineData("https://private.example.net/guide")]
+    [InlineData("https://login.example.org/start?return=guide")]
     public async Task A_redirect_of_a_found_url_elsewhere_is_refused_and_names_the_target(string target)
     {
         using var repo = new SimulatedTestRepo();
         var (tools, _, transport) = Make(repo, Config(Offered()), Author(Search, Web));
         await using var _ = tools;
         await SearchFor(tools, Found);
-        transport.RedirectTo = target;
+        transport.Redirects.Enqueue(target);
 
         var result = await Fetch(tools, Found);
 
@@ -222,20 +223,39 @@ public sealed class SearchThenFetchTests
     }
 
     [Theory]
-    [InlineData("https://found.example.net/guide?page=2", "query string")]
-    [InlineData("https://name:word@found.example.net/guide", "credentials")]
-    public async Task A_redirect_of_a_found_url_to_its_own_host_is_still_held_to_the_url_rules(string target, string why)
+    [InlineData("https://found.example.net/guide?page=2", "query string", "https://found.example.net/guide?page=2")]
+    [InlineData("https://name:s3cret@found.example.net/guide", "credentials", Found)]
+    [InlineData("ftp://found.example.net/guide", "http and https", "ftp://found.example.net/guide")]
+    public async Task A_redirect_of_a_found_url_to_its_own_host_is_still_held_to_the_url_rules(string target, string why, string named)
     {
         using var repo = new SimulatedTestRepo();
         var (tools, _, transport) = Make(repo, Config(), Author(Search));
         await using var _ = tools;
         await SearchFor(tools, Found);
-        transport.RedirectTo = target;
+        transport.Redirects.Enqueue(target);
 
         var result = await Fetch(tools, Found);
 
         Assert.Contains(why, result.Text, StringComparison.Ordinal);
+        Assert.Contains($"redirect to {named} is", result.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cret", result.Text, StringComparison.Ordinal);
         Assert.Single(transport.Asked);
+    }
+
+    [Fact]
+    public async Task A_second_redirect_of_a_found_url_is_measured_against_the_url_first_asked_for()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, Config(Offered()), Author(Search, Web));
+        await using var _ = tools;
+        await SearchFor(tools, Found);
+        transport.Redirects.Enqueue("https://docs.example.com/guide");
+        transport.Redirects.Enqueue("https://www.docs.example.com/guide");
+
+        var result = await Fetch(tools, Found);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(2, transport.Asked.Count);
     }
 
     [Theory]
@@ -263,7 +283,7 @@ public sealed class SearchThenFetchTests
         var (tools, _, transport) = Make(repo, Config(), Author(Search));
         await using var _ = tools;
         await SearchFor(tools, Found);
-        transport.RedirectTo = "https://found.example.net/moved";
+        transport.Redirects.Enqueue("https://found.example.net/moved");
         await Fetch(tools, Found);
 
         var result = await Fetch(tools, "https://found.example.net/moved");
@@ -278,7 +298,7 @@ public sealed class SearchThenFetchTests
         using var repo = new SimulatedTestRepo();
         var (tools, _, transport) = Make(repo, Config(Offered()), Author(Search, Web));
         await using var _ = tools;
-        transport.RedirectTo = "https://www.docs.example.com/a";
+        transport.Redirects.Enqueue("https://www.docs.example.com/a");
 
         var result = await Fetch(tools, "https://docs.example.com/a");
 
@@ -293,7 +313,7 @@ public sealed class SearchThenFetchTests
         var (tools, _, transport) = Make(repo, Config(Offered(any: true)), Author(Search, AnyHost));
         await using var _ = tools;
         await SearchFor(tools, Found);
-        transport.RedirectTo = "https://other.example.net/guide";
+        transport.Redirects.Enqueue("https://other.example.net/guide");
 
         var result = await Fetch(tools, Found);
 
@@ -311,7 +331,7 @@ public sealed class SearchThenFetchTests
 
         var read = await Fetch(tools, Found);
         transport.Asked.Clear();
-        transport.RedirectTo = "https://other.example.net/guide";
+        transport.Redirects.Enqueue("https://other.example.net/guide");
         var redirected = await Fetch(tools, Found);
 
         Assert.Equal(0, read.ExitCode);
