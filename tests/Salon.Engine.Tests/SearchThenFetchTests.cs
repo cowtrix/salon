@@ -158,8 +158,8 @@ public sealed class SearchThenFetchTests
     public async Task A_url_found_in_an_earlier_attempt_is_still_found_on_a_retry()
     {
         using var repo = new SimulatedTestRepo(Config());
-        // The query string has the fetch stop before any request, so the driver's own fetcher reaches no network.
-        const string found = Found + "?page=2";
+        // The local host has the fetch stop before any request, so the driver's own fetcher reaches no network.
+        const string found = "http://localhost/guide";
         List<FakeToolCall> search = [new() { Tool = Rights.SearchTool, Select = [found] }];
         List<FakeToolCall> fetch = [new() { Tool = Rights.FetchTool, Select = [found] }];
         var provider = new FakeProvider(Script(new FakeAttempt { ToolCalls = search, Succeeded = false }, Passing with { ToolCalls = fetch }));
@@ -179,8 +179,45 @@ public sealed class SearchThenFetchTests
         Assert.Equal(2, Assert.Single(repo.Events(failed.TaskId).OfType<ToolCallStarted>(), c => c.Tool == Rights.FetchTool).Attempt);
     }
 
+    [Fact]
+    public async Task A_found_url_with_a_query_string_is_read_and_one_with_a_character_changed_is_not()
+    {
+        const string found = Found + "?page=2";
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, Config(), Author(Search));
+        await using var _ = tools;
+        await SearchFor(tools, found);
+
+        var read = await Fetch(tools, found);
+        var altered = await Fetch(tools, Found + "?page=3");
+
+        Assert.Equal(0, read.ExitCode);
+        Assert.Contains($"source=\"{found}\"", read.Text, StringComparison.Ordinal);
+        Assert.True(altered.Refused);
+        Assert.Equal([found], transport.Asked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_url_with_a_query_string_that_no_search_returned_is_refused_whatever_the_grant(bool any)
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, Config(Offered(any)), Author(Search, any ? AnyHost : Web));
+        await using var _ = tools;
+        await SearchFor(tools, Found);
+
+        var result = await Fetch(tools, "https://docs.example.com/guide?page=2");
+
+        Assert.Contains("query string", result.Text, StringComparison.Ordinal);
+        Assert.Empty(transport.Asked);
+    }
+
     [Theory]
     [InlineData(Found, "https://found.example.net/elsewhere")]
+    [InlineData(Found, "https://found.example.net/guide?page=2")]
+    [InlineData(Found, "?page=2")]
+    [InlineData(Found, "https://docs.example.com/guide?page=2")]
     [InlineData(Found, "/elsewhere")]
     [InlineData(Found, "https://www.found.example.net/guide")]
     [InlineData("https://www.found.example.net/guide", "https://found.example.net/guide")]
@@ -207,6 +244,7 @@ public sealed class SearchThenFetchTests
     [InlineData("http://localhost/guide")]
     [InlineData("https://private.example.net/guide")]
     [InlineData("https://login.example.org/start?return=guide")]
+    [InlineData("https://private.example.net/guide?page=2")]
     public async Task A_redirect_of_a_found_url_elsewhere_is_refused_and_names_the_target(string target)
     {
         using var repo = new SimulatedTestRepo();
@@ -223,8 +261,7 @@ public sealed class SearchThenFetchTests
     }
 
     [Theory]
-    [InlineData("https://found.example.net/guide?page=2", "query string", "https://found.example.net/guide?page=2")]
-    [InlineData("https://name:s3cret@found.example.net/guide", "credentials", Found)]
+    [InlineData("https://name:s3cret@found.example.net/guide?page=2", "credentials", Found + "?page=2")]
     [InlineData("ftp://found.example.net/guide", "http and https", "ftp://found.example.net/guide")]
     public async Task A_redirect_of_a_found_url_to_its_own_host_is_still_held_to_the_url_rules(string target, string why, string named)
     {
@@ -259,9 +296,8 @@ public sealed class SearchThenFetchTests
     }
 
     [Theory]
-    [InlineData("https://found.example.net/guide?page=2", "query string")]
-    [InlineData("https://name:word@found.example.net/guide", "credentials")]
-    [InlineData("https://private.example.net/guide", "private")]
+    [InlineData("https://name:word@found.example.net/guide?page=2", "credentials")]
+    [InlineData("https://private.example.net/guide?page=2", "private")]
     public async Task A_found_url_is_still_held_to_the_url_and_address_rules(string url, string why)
     {
         using var repo = new SimulatedTestRepo();
@@ -302,6 +338,22 @@ public sealed class SearchThenFetchTests
 
         var result = await Fetch(tools, "https://docs.example.com/a");
 
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Single(transport.Asked);
+    }
+
+    [Fact]
+    public async Task A_found_url_redirected_to_a_private_address_is_refused_with_any_host_granted()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, transport) = Make(repo, Config(Offered(any: true)), Author(Search, AnyHost));
+        await using var _ = tools;
+        await SearchFor(tools, Found);
+        transport.Redirects.Enqueue("https://private.example.net/guide?page=2");
+
+        var result = await Fetch(tools, Found);
+
+        Assert.Contains("private", result.Text, StringComparison.Ordinal);
         Assert.NotEqual(0, result.ExitCode);
         Assert.Single(transport.Asked);
     }

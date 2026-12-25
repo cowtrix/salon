@@ -123,8 +123,8 @@ What the reach port does:
   step is granted such a right only in its workflow or proposal, and approving the proposal is
   the grant. A grant is an event and is named in the task summary. A verifier holds none.
 - `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
-  is set; off by default), no query strings, no local, private or metadata addresses, caps on
-  size, time and count.
+  is set; off by default), no query strings except in a URL that `search` found (below), no local,
+  private or metadata addresses, caps on size, time and count.
 - `fetch` returns the readable text of a page, marked as untrusted.
   - An HTML page comes as its title, then headings, paragraphs, list items, table rows and code
     blocks on lines of their own. Code keeps its line breaks. A link has its address beside its
@@ -144,6 +144,9 @@ What the reach port does:
   service `rights.search` names and returns titles and URLs. The one provider it may name is
   `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
   attempts. Each query is on the task's log before it is sent. A query leaves this machine.
+  - A result also has a short extract where the service sends text for it: at most 300
+    characters, on one line. It is untrusted as a title is. It helps the step choose a page to
+    fetch and is no source for a claim.
 - `search` gives a step the `fetch` tool too, with or without `web-read`, and whether or not the
   repository offers `web-read`.
   - `fetch` reads a URL that a `search` of the same step returned, in any attempt, whatever its
@@ -153,8 +156,12 @@ What the reach port does:
   - A redirect of a URL that was found may go to that URL's host, with or without `www.`, to a
     host that `web-read` grants, or to any host where the step was granted any and the repository
     still offers it. A page reached so does not make its URL a found one.
-  - A query string, credentials and a local or private address are refused, at the first request
-    and at every redirect. A search result with a query string cannot be read.
+  - A URL that was found may have a query string, and so may a redirect of it to a host the rule
+    above allows. Every other URL with a query string is refused, on a granted host and with any
+    host granted, and so is a redirect to one from a URL that was not found. This keeps a step
+    from putting what it knows into an address.
+  - Credentials and a local or private address are refused, at the first request and at every
+    redirect, for a found URL too.
   - Every fetch of the step counts toward one count, over all its attempts. The limits are those
     of `rights.web-read`, or its defaults where the repository offers none: 20 fetches, 1,000,000
     bytes and 30 seconds each.
