@@ -507,6 +507,19 @@ public sealed class GitSourceControlTests : IDisposable
     }
 
     [Fact]
+    public void An_edited_file_whose_name_git_quotes_is_read_under_its_real_name()
+    {
+        _repo.Write("pörträt.txt", "one\n");
+        _repo.Commit("start");
+        var first = _source.Head();
+        _repo.Write("pörträt.txt", "two\n");
+        _repo.Commit("edited");
+        var second = _source.Head();
+
+        Assert.Equal([new ChangedFile("pörträt.txt", ChangeKind.Edited, 1, 1)], ChangedFile.Parse(_source.ReadDiff(first, second)));
+    }
+
+    [Fact]
     public void Export_writes_the_files_and_registers_nothing()
     {
         var first = _source.Head();
