@@ -107,7 +107,7 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
         await (record?.DiscardAsync() ?? DiscardAsync(Profile));
     }
 
-    /// <summary>Ends a process with everything it started.</summary>
+    /// <summary>Ends a process with everything it started, and waits for all of it as <see cref="BrowserProcess"/> does.</summary>
     internal static async Task EndAsync(Process? process)
     {
         if (process is null)
@@ -115,6 +115,8 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
             return;
         }
 
+        // Found while the process lives: once it has ended, its descendants may no longer be known as its own.
+        var tree = BrowserProcess.Tree(process);
         try
         {
             process.Kill(entireProcessTree: true);
@@ -124,14 +126,8 @@ internal sealed class HeadlessBrowser : IAsyncDisposable
             // It had ended, or part of what it started could not be stopped.
         }
 
-        try
-        {
-            await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-        }
-        catch (Exception e) when (e is TimeoutException or InvalidOperationException)
-        {
-        }
-
+        await BrowserProcess.GoneAsync(tree);
+        tree.ForEach(member => member.Dispose());
         process.Dispose();
     }
 
