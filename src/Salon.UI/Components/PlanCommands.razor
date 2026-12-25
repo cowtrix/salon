@@ -168,8 +168,15 @@
             <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
             <div class="commands">
                 <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_changeReason" />
-                <button type="button" class="primary" disabled="@busy" @onclick='() => State.SendAsync(() => moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
-                @Beside("approve change")
+                @if (Parts.Paired && change.Budget > 0)
+                {
+                    <span class="muted">Approved at the machine</span>
+                }
+                else
+                {
+                    <button type="button" class="primary" disabled="@busy" @onclick='() => State.SendAsync(() => moves.ApproveChangeAsync(repository, address, number), "approve change")'>Approve</button>
+                    @Beside("approve change")
+                }
                 <button type="button" class="danger" disabled="@busy" @onclick='() => State.SendAsync(() => moves.RejectChangeAsync(repository, address, number, _changeReason), "decline change")'>Decline</button>
                 @Beside("decline change")
             </div>

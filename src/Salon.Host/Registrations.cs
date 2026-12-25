@@ -18,6 +18,11 @@ public delegate bool RepositoryMark(string folder);
 /// <summary>The machine's queue for memory and processors, as kept in a data folder. A server with a data folder needs one.</summary>
 public delegate ResourceQueue QueueMaker(string dataFolder);
 
+/// <summary>
+/// The port of the listener that phones reach, where reach is on. A server told none takes <see cref="Reach.Port"/>.
+/// </summary>
+public sealed record ReachPort(int Number);
+
 /// <summary>Where a server's log goes.</summary>
 public delegate void ServerLogging(ILoggingBuilder logging);
 

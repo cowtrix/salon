@@ -29,6 +29,9 @@ public enum SetupError
 public sealed class SalonSetupException(SetupError error, string message, IReadOnlyList<Violation>? violations = null)
     : Exception(message)
 {
+    /// <inheritdoc cref="Refusals.WorkChanged"/>
+    public const string WorkChanged = Refusals.WorkChanged;
+
     public SetupError Error { get; } = error;
 
     public IReadOnlyList<Violation> Violations { get; } = violations ?? [];

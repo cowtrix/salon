@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Core;
@@ -86,6 +87,11 @@ public sealed class Program
         salon repos
         salon repos add [<path>]
         salon repos remove <key or path>
+        salon reach on https://<host name>
+        salon reach off
+        salon reach pair
+        salon reach devices
+        salon reach forget <device>
         salon install [<commit>] [--from <path>]
         salon status [--since <length of time or date>]
         salon status <address>
@@ -140,6 +146,8 @@ public sealed class Program
         plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at; --all runs every check at the tip, failed or not.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
+        reach lets paired devices use salon from away, and is off until reach on, which takes effect when the server next
+        starts. pair shows a one-time code; a device stays signed in until unused for 30 days or forgotten.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
         task, resume, retry, decide, budget, answer and merge return once a process of their own has the task in hand, and the
@@ -320,6 +328,13 @@ public sealed class Program
                     Report(await (await DriverFor(taskId)).RetryAsync(taskId, note, draft: sent)),
                 ["plan", "decide", var plan, "revise", "--reason", var note, SubjectOption, var subject, DraftOption, var draft, .. var edited] when DraftSend(subject, draft, edited) is { } sent =>
                     PlanHere().Revise(plan, note, sent),
+                // What the server runs for a decision on a task's gate: the subject is the record that opened the gate the page showed.
+                ["decide", var taskId, "approve" or "decline", SubjectOption, var subject] when long.TryParse(subject, out var shown) =>
+                    Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", shown: shown)),
+                ["decide", var taskId, "approve" or "decline", "--reason", var reason, SubjectOption, var subject] when long.TryParse(subject, out var shown) =>
+                    Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve", reason, shown: shown)),
+                ["decide", var taskId, "revise", "--reason", var note, SubjectOption, var subject] when long.TryParse(subject, out var shown) =>
+                    Report(await (await DriverFor(taskId)).SendBackAsync(taskId, note, shown: shown)),
                 ["decide", var taskId, "revise", "--reason", var note] when PlanHere().SendBack(taskId, note) is { } sentBack => sentBack,
                 ["start", var workflow, .. var rest] => await StartAsync(workflow, rest),
                 ["decide", var taskId, "approve" or "decline"] => Report(await (await DriverFor(taskId)).DecideAsync(taskId, args[2] == "approve")),
@@ -359,6 +374,11 @@ public sealed class Program
                 ["repos", "add"] => AddRepository(_working),
                 ["repos", "add", var path] when !path.StartsWith('-') => AddRepository(Full(path)),
                 ["repos", "remove", var keyOrPath] when !keyOrPath.StartsWith('-') => RemoveRepository(keyOrPath),
+                ["reach", "on", var outside] => ReachOn(outside),
+                ["reach", "off"] => ReachOff(),
+                ["reach", "pair"] => PairDevice(),
+                ["reach", "devices"] => ListDevices(),
+                ["reach", "forget", var device] => ForgetDevice(device),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
@@ -505,7 +525,10 @@ public sealed class Program
     /// <summary>On <c>resume</c> of a task: what salon gives it where no person asked for that task, so that its own pause stays.</summary>
     internal const string KeepPause = "--keep-pause";
 
-    /// <summary>Internal options of send back and retry that the server passes for a send of the Desk's draft: not for the person.</summary>
+    /// <summary>
+    /// Internal options the server passes, not for the person: all three of send back and retry for a send of the Desk's
+    /// draft, and the subject alone of a decision on a task's gate, which names what the page showed.
+    /// </summary>
     internal const string SubjectOption = "--subject";
     internal const string DraftOption = "--draft";
     internal const string EditedOption = "--edited";
@@ -657,6 +680,12 @@ public sealed class Program
                 .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
                 .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
             return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
+        }
+        catch (ReachPortInUseException e)
+        {
+            return Fail(SetupFailed, e.Port == port
+                ? $"Port {port} is the one phones reach salon on. Serve on another with --port."
+                : $"Port {e.Port}, which phones reach salon on, is in use. Free it, or turn reach off: salon reach off.");
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
         {
@@ -880,6 +909,58 @@ public sealed class Program
     }
 
     private static string Line(ListedRepository repository) => $"{repository.Key}  {repository.Path}";
+
+    private Reach Reach => new(_data, _clock);
+
+    private int ReachOn(string address)
+    {
+        var host = Reach.On(address);
+        Out.WriteLine($"""
+            reach is on for https://{host}
+            Start the salon server again: this takes effect when it next starts.
+            Point the address at salon with Tailscale, on this machine:
+              tailscale serve --bg http://127.0.0.1:{Reach.Port}
+            """);
+        return Ok;
+    }
+
+    private int ReachOff()
+    {
+        Reach.Off();
+        Out.WriteLine("reach is off");
+        return Ok;
+    }
+
+    private int PairDevice()
+    {
+        var code = Reach.Pair();
+        Out.WriteLine(code);
+        Out.WriteLine($"Enter it on the device within {Reach.CodeLife.TotalMinutes:0} minutes. It pairs one device.");
+        return Ok;
+    }
+
+    private int ListDevices()
+    {
+        string Day(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, _clock.LocalTimeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+        foreach (var device in Reach.Devices())
+        {
+            Out.WriteLine($"{device.Id}  paired {Day(device.Paired)}, last used {Day(device.Used)}");
+        }
+
+        return Ok;
+    }
+
+    private int ForgetDevice(string id)
+    {
+        if (!Reach.Forget(id))
+        {
+            return Fail(SetupFailed, $"'{id}' is not a paired device. `salon reach devices` shows them.");
+        }
+
+        Out.WriteLine($"forgot {id}");
+        return Ok;
+    }
 
     private int PrintVersion()
     {

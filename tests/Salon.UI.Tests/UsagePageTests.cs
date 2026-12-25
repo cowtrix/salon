@@ -434,6 +434,22 @@ public class UsagePageTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal("1,000", Rows(cut, "usage-now")[0][3]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_the_machines_own_page_is_offered_to_allow_more_spending(bool paired)
+    {
+        Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, paired));
+        Services.AddSingleton<ISpendingCommands>(new FakeSpendingCommands());
+        _usage.Configs[FakeFeed.Demo] = Config(limit: 1000);
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 10, 0))];
+
+        var cut = Open();
+
+        Assert.NotEmpty(cut.FindAll(".meter"));
+        Assert.Equal(!paired, cut.FindAll("section.usage-now input").Count > 0);
+    }
+
     [Fact]
     public void A_repository_with_no_limit_says_none_and_has_no_meter_or_allow_control()
     {

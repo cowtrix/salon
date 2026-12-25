@@ -18,8 +18,15 @@ public sealed class OptionalParts(
     PageBuild? build = null,
     WorldSession? session = null,
     ISpecialistCommands? specialists = null,
-    IPauseCommands? pauses = null)
+    IPauseCommands? pauses = null,
+    bool paired = false)
 {
+    /// <summary>
+    /// Whether the page is a paired device's. What it is given here then refuses the moves that are made at the
+    /// machine, and it is offered no control for one.
+    /// </summary>
+    public bool Paired => paired;
+
     public ISpecialistCommands? Specialists => specialists;
 
     public IPauseCommands? Pauses => pauses;

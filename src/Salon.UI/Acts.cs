@@ -90,6 +90,9 @@ public sealed record PlanActState
 
     public string? DeclineTip { get; init; }
 
+    /// <summary>The page is a paired device's, which raises no budget and runs no check that did not fail.</summary>
+    public bool Paired { get; init; }
+
     /// <summary>What holds the plan; null where it is offered no pause act.</summary>
     public PauseHolds? Pause { get; init; }
 
@@ -119,6 +122,9 @@ public sealed record ActState(Stands Stands)
 {
     public string? Message { get; init; }
 
+    /// <summary>The page is a paired device's, which raises no budget.</summary>
+    public bool Paired { get; init; }
+
     public bool Resume { get; init; }
 
     public string? ResumeTip { get; init; }
@@ -147,6 +153,9 @@ public sealed record SpecialistActState
 
     public string? Message { get; init; }
 
+    /// <summary>The page is a paired device's, which does not change a Specialist.</summary>
+    public bool Paired { get; init; }
+
     /// <summary>Its last turn failed, and neither the provider nor a spending limit holds the next one.</summary>
     public bool TurnFailed { get; init; }
 
@@ -172,7 +181,7 @@ public static class Acts
                 acts.Add(new Act(ActKind.Retry, "Retry", "Run the failed step again", Main: true));
                 acts.Add(new Act(ActKind.RetryWithNote, "Retry with a note"));
                 break;
-            case Stands.OverBudget:
+            case Stands.OverBudget when !state.Paired:
                 acts.Add(new Act(ActKind.AddBudget, $"Add {state.Amount}", "Weighted tokens; the task resumes", Main: true));
                 acts.Add(new Act(ActKind.OtherAmount, "Other amount"));
                 break;
@@ -286,6 +295,11 @@ public static class Acts
             acts.Add(new Act(ActKind.Archive, "Archive", control.Archive, Disabled: control.Archive is not null) { Ends = true });
         }
 
+        if (state.Paired)
+        {
+            acts.RemoveAll(a => a.Kind is not (ActKind.Message or ActKind.Retry or ActKind.Resume or ActKind.Pause or ActKind.Abort));
+        }
+
         if (acts.Count > 0 && acts[0] is { Withheld: false, Kind: ActKind.Activate or ActKind.Confirm or ActKind.Retry or ActKind.Resume or ActKind.Message } first
             && (first.Kind != ActKind.Confirm || waits))
         {
@@ -303,8 +317,12 @@ public static class Acts
 
         if (state.Unapproved)
         {
-            Add(ActKind.Approve, "Approve", disabled: state.Refused || !state.Budgeted);
-            Add(ActKind.OtherBudget, "Other budget", disabled: state.Refused);
+            // A plan with no budget of its own is given one with its approval, which is raising one.
+            Add(ActKind.Approve, "Approve", state.Paired && !state.Budgeted ? "Budgeted at the machine" : null, disabled: state.Refused || !state.Budgeted);
+            if (!state.Paired)
+            {
+                Add(ActKind.OtherBudget, "Other budget", disabled: state.Refused);
+            }
         }
 
         if (state.Landing)
@@ -334,7 +352,7 @@ public static class Acts
             Add(ActKind.CompleteStep, letter == state.Step ? "Complete step" : $"Complete {letter}", part: letter);
         }
 
-        if (state.Amount is { } amount)
+        if (state.Amount is { } amount && !state.Paired)
         {
             Add(ActKind.AddBudget, $"Add {amount}", "Weighted tokens");
             Add(ActKind.OtherAmount, "Other amount");
@@ -345,12 +363,12 @@ public static class Acts
             Add(ActKind.Message, message);
         }
 
-        if (state.Amount is null && state.MayAddBudget)
+        if (state.Amount is null && state.MayAddBudget && !state.Paired)
         {
             Add(ActKind.OtherAmount, "Add budget", "Weighted tokens");
         }
 
-        if (state.MayCheckAll)
+        if (state.MayCheckAll && !state.Paired)
         {
             // Rarely needed: it never takes the main place from the act the plan waits for.
             acts.Add(new Act(ActKind.CheckAllAgain, "Check all again", "Runs every check at the tip"));

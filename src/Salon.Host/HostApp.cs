@@ -1,5 +1,7 @@
 using System.Net;
 using System.Reflection;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Salon.Engine;
@@ -14,6 +16,8 @@ public static class HostApp
     public const int DefaultPort = 5140;
 
     private static readonly string[] LocalNames = ["localhost", "127.0.0.1"];
+
+    private static readonly string[] ProxyHeaders = ["X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "Tailscale-User-Login"];
 
     public static int Main()
     {
@@ -35,7 +39,16 @@ public static class HostApp
     /// <summary>Serves an app that was built here until told to stop.</summary>
     public static async Task<int> ServeAsync(WebApplication app, TextWriter output, Action<string>? listening = null, CancellationToken cancellationToken = default)
     {
-        await app.StartAsync(cancellationToken);
+        try
+        {
+            await app.StartAsync(cancellationToken);
+        }
+        catch (IOException e) when (e.InnerException is AddressInUseException
+            && app.Services.GetService<ReachSignIn>() is { } reach && e.Message.Contains($":{reach.Port}:", StringComparison.Ordinal))
+        {
+            throw new ReachPortInUseException(reach.Port, e);
+        }
+
         if (app.Urls.Any(url => !url.StartsWith($"http://{IPAddress.Loopback}:", StringComparison.Ordinal)))
         {
             var found = string.Join(", ", app.Urls);
@@ -43,6 +56,12 @@ public static class HostApp
             throw new InvalidOperationException($"Refusing to serve: the server was listening on {found}, and it may listen only on this machine.");
         }
 
+        if (app.Services.GetService<ReachUnread>() is { } unread)
+        {
+            output.WriteLine($"reach is off: {unread.Why}");
+        }
+
+        // The first is the machine's own: the reach listener is added after it.
         listening?.Invoke(app.Urls.First());
         output.WriteLine($"repositories {app.Services.GetRequiredService<ITaskFeed>().Repositories.Count}");
         output.WriteLine($"listening on {app.Urls.First()}");
@@ -50,17 +69,26 @@ public static class HostApp
         return 0;
     }
 
-    /// <summary>The app, with the tasks already read once. Port 0 takes any free port.</summary>
+    /// <summary>
+    /// The app, with the tasks already read once. Port 0 takes any free port. Where reach is on in the data folder now,
+    /// the app also has the listener that phones reach.
+    /// </summary>
     /// <param name="program">
     /// What the program registers: the <see cref="IRepositorySource"/>, the source control and the clock, and what it
     /// has of <see cref="DataFolder"/> with its <see cref="QueueMaker"/>, <see cref="ServedRegistrations.AddServedCommands"/>,
     /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/> and
-    /// <see cref="PageBuild"/>. It is read and not changed.
+    /// <see cref="PageBuild"/>, and may have of <see cref="ReachPort"/>. It is read and not changed.
     /// </param>
     public static WebApplication Build(IServiceCollection program, int port)
     {
-        var app = Build(port, Logging(program), services =>
+        var (reach, unread) = ReachAtStart(program);
+        var app = Build(port, Logging(program), reach, services =>
         {
+            if (unread is not null)
+            {
+                services.AddSingleton(unread);
+            }
+
             // The engine's first, so that what the program registers replaces it.
             services.AddSalonEngine();
             foreach (var registration in program)
@@ -90,6 +118,32 @@ public static class HostApp
     {
         using var given = program.BuildServiceProvider();
         return given.GetService<ServerLogging>();
+    }
+
+    /// <summary>
+    /// Reach as the server starts, which settles whether there is a second listener and what name it goes by. Neither is
+    /// read again while the server runs.
+    /// </summary>
+    private static (ReachSignIn?, ReachUnread?) ReachAtStart(IServiceCollection program)
+    {
+        using var given = program.BuildServiceProvider();
+        if (given.GetService<DataFolder>() is not { } data)
+        {
+            return default;
+        }
+
+        var time = given.GetRequiredService<TimeProvider>();
+        var reach = new Reach(data.Path, time);
+        try
+        {
+            return reach.Host() is { } host
+                ? (new ReachSignIn(reach, host, given.GetService<ReachPort>()?.Number ?? Reach.Port, time), null)
+                : default;
+        }
+        catch (ReachException e)
+        {
+            return (null, new ReachUnread(e.Message));
+        }
     }
 
     private static string? Data(IServiceProvider provider) => provider.GetService<DataFolder>()?.Path;
@@ -220,7 +274,7 @@ public static class HostApp
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
     /// <param name="program">What the page's components are given, registered by the caller.</param>
     public static WebApplication BuildShown(IServiceCollection program, int port) =>
-        Build(port, Logging(program), services =>
+        Build(port, Logging(program), reach: null, services =>
         {
             foreach (var registration in program)
             {
@@ -231,7 +285,7 @@ public static class HostApp
     /// <summary>For a host whose commands make no move on a plan: each is refused.</summary>
     private sealed class NoPlanMoves : IPlanMoves;
 
-    private static WebApplication Build(int port, ServerLogging? logging, Action<IServiceCollection> register)
+    private static WebApplication Build(int port, ServerLogging? logging, ReachSignIn? reach, Action<IServiceCollection> register)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -244,14 +298,27 @@ public static class HostApp
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["AllowedHosts"] = string.Join(';', LocalNames),
+            // One list for both listeners: the machine's own refuses the outside name itself.
+            ["AllowedHosts"] = string.Join(';', reach is null ? LocalNames : [.. LocalNames, reach.Host]),
             [WebHostDefaults.ServerUrlsKey] = "",
             [WebHostDefaults.PreferHostingUrlsKey] = "false",
         });
         builder.WebHost.UseSetting(WebHostDefaults.ServerUrlsKey, "");
         builder.WebHost.UseSetting(WebHostDefaults.PreferHostingUrlsKey, "false");
         builder.Services.Configure<HostFilteringOptions>(options => options.AllowEmptyHosts = false);
-        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, port));
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            kestrel.Listen(IPAddress.Loopback, port);
+            if (reach is not null)
+            {
+                // Which listener a connection came in on is what tells a phone from the machine's own browser.
+                kestrel.Listen(IPAddress.Loopback, reach.Port, listener => listener.Use(next => connection =>
+                {
+                    connection.Features.Set(new FromReach());
+                    return next(connection);
+                }));
+            }
+        });
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         logging?.Invoke(builder.Logging);
 
@@ -260,9 +327,18 @@ public static class HostApp
         builder.Services.AddScoped<SentMoves>();
         builder.Services.AddScoped<OptionalParts>();
         register(builder.Services);
+        if (reach is not null)
+        {
+            builder.Services.AddSingleton(reach);
+            builder.Services.AddScoped(PageParts);
+        }
+
         builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetRequiredService<TimeProvider>()));
         var app = builder.Build();
-        app.Use(RefuseOtherOrigins);
+        // Ahead of the status pages, so that a refusal is never answered with a page of salon's.
+        app.Use((context, next) => reach is not null && context.Features.Get<FromReach>() is not null
+            ? reach.Invoke(context, next)
+            : FromThisMachine(context, next));
         app.UseStatusCodePagesWithReExecute("/not-found");
         app.UseAntiforgery();
         app.MapStaticAssets(AssetManifest());
@@ -270,6 +346,15 @@ public static class HostApp
             .AddInteractiveServerRenderMode()
             .AddAdditionalAssemblies(typeof(ITaskFeed).Assembly);
         return app;
+    }
+
+    /// <summary>What a page's components are given, which is limited where a paired device asked for the page.</summary>
+    private static OptionalParts PageParts(IServiceProvider provider)
+    {
+        var own = ActivatorUtilities.CreateInstance<OptionalParts>(provider);
+        // The request's user, or in a circuit the user of the connection that opened it. Both are known by now.
+        var user = provider.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync().GetAwaiter().GetResult().User;
+        return PairedPage.Is(user) ? PairedPage.Limit(own, provider.GetRequiredService<ITaskFeed>()) : own;
     }
 
     /// <summary>The list of the page's files: the host's own in a build output, the executable's in a published build.</summary>
@@ -286,13 +371,28 @@ public static class HostApp
         return Path.Combine(AppContext.BaseDirectory, entry + suffix);
     }
 
-    /// <summary>Only this server's own pages may send it requests: an origin must be the address the request came to.</summary>
-    private static Task RefuseOtherOrigins(HttpContext context, RequestDelegate next)
+    /// <summary>Marks a connection made to the reach listener.</summary>
+    private sealed class FromReach;
+
+    /// <summary>
+    /// The listener for this machine, which asks for no sign-in. A request a proxy passed on is refused, as is another
+    /// host name, and an origin that is not the address the request came to: only this server's own pages may send it
+    /// requests.
+    /// </summary>
+    private static Task FromThisMachine(HttpContext context, RequestDelegate next)
     {
-        var origin = context.Request.Headers.Origin.ToString();
-        if (origin.Length > 0 && !string.Equals(origin, $"http://{context.Request.Host.Value}", StringComparison.OrdinalIgnoreCase))
+        var request = context.Request;
+        var origin = request.Headers.Origin.ToString();
+        if (ProxyHeaders.Any(request.Headers.ContainsKey)
+            || (origin.Length > 0 && !string.Equals(origin, $"http://{request.Host.Value}", StringComparison.OrdinalIgnoreCase)))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+
+        if (!LocalNames.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return Task.CompletedTask;
         }
 

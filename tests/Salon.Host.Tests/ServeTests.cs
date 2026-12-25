@@ -261,6 +261,32 @@ public class ServeInProcessTests
         ServerLock.Take(home.Path).Dispose();
     }
 
+    [Theory]
+    [InlineData(false, "which phones reach salon on, is in use.")]
+    [InlineData(true, "is the one phones reach salon on.")]
+    public async Task A_taken_reach_port_is_the_one_named_also_where_it_was_given_as_the_servers_own(bool askedFor, string said)
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        new Reach(home.Path, TimeProvider.System).On("https://phone.example.ts.net");
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        var port = ((IPEndPoint)other.LocalEndpoint).Port;
+        if (askedFor)
+        {
+            // Then it is the server's own listener that has it.
+            other.Stop();
+        }
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(
+            repo.Root, home.Path, repo.Source, salon => salon.AddSingleton(new ReachPort(port)), "serve", "--port", askedFor ? $"{port}" : "0");
+
+        Assert.Equal(Program.SetupFailed, exitCode);
+        Assert.Contains($"Port {port}", output);
+        Assert.Contains(said, output);
+        ServerLock.Take(home.Path).Dispose();
+    }
+
     [Fact]
     public async Task A_list_that_cannot_be_read_stops_a_starting_server_naming_the_file()
     {

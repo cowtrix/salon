@@ -1,3 +1,4 @@
+using System.Globalization;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -147,6 +148,45 @@ public class InterveneLauncherTests
         Assert.NotEqual(0, exit);
         Assert.Contains("gate was opened again", output);
         Assert.Equal(before, launch.Repo.Events(taskId).Count);
+    }
+
+    [Fact]
+    public async Task A_decision_naming_an_earlier_gate_opening_is_refused_by_the_launched_command_and_one_naming_the_opening_that_waits_goes_through()
+    {
+        using var launch = new SimulatedLaunch();
+        var late = Direct with { Id = "late", Steps = [.. Direct.Steps.Take(3), new Step { Id = "mid", Kind = StepKind.HumanGate }, new Step { Id = "late", Kind = StepKind.Check, Checks = ["build"] }, Direct.Steps[3]] };
+        var taskId = await launch.TaskAsync(workflow: Written(launch, "late", late));
+        long Opened() => launch.Repo.Events(taskId).OfType<GateOpened>().Last().Seq;
+        var shown = Opened();
+        var named = shown.ToString(CultureInfo.InvariantCulture);
+        await Move(launch, taskId, Intervention.SendBack, "toolbar", 0, "decide", taskId, "revise", "--reason", "toolbar");
+        var before = launch.Repo.Events(taskId).Count;
+
+        var decisions = new (Func<Task<CommandOutcome>> Ask, string[] Arguments)[]
+        {
+            (() => launch.Launcher.DecideAsync(taskId, approve: true, "", shown), ["decide", taskId, "approve", "--subject", named]),
+            (() => launch.Launcher.DecideAsync(taskId, approve: false, "", shown), ["decide", taskId, "decline", "--subject", named]),
+            (() => launch.Launcher.DecideAsync(taskId, approve: false, "no", shown), ["decide", taskId, "decline", "--reason", "no", "--subject", named]),
+            (() => launch.Launcher.InterveneAsync(taskId, Intervention.SendBack, "again", 0, gate: shown), ["decide", taskId, "revise", "--reason", "again", "--subject", named]),
+        };
+        foreach (var (ask, arguments) in decisions)
+        {
+            await ask();
+            Assert.Equal([TaskLauncher.Detached, .. arguments], launch.StandIn.Launches[^1].Arguments);
+            var (exit, output) = await launch.RunLastAsync();
+
+            Assert.NotEqual(0, exit);
+            Assert.Contains(SalonSetupException.WorkChanged, output);
+            StandIn.NeverDriving(output);
+        }
+
+        Assert.Equal(before, launch.Repo.Events(taskId).Count);
+
+        await launch.Launcher.DecideAsync(taskId, approve: true, "", Opened());
+        var (approved, said) = await launch.RunLastAsync();
+
+        Assert.True(approved == 0, said);
+        Assert.Single(launch.Repo.Events(taskId).OfType<GateDecided>());
     }
 
     [Fact]

@@ -4,8 +4,8 @@ Read this before you plan, review or build anything drawn on the page. It says w
 thing goes. `visual.md` says how it looks and `language.md` how it is worded.
 
 The places are the command bar, the right-hand column, the plane, the list (also called the
-outline) and the toolbar. A task also has a page at full width, and spending has the Usage
-page.
+outline) and the toolbar. A task also has a page at full width, spending has the Usage
+page, and a phone that is not yet paired has the pairing page, which has none of the places.
 
 ## The page
 
@@ -323,6 +323,11 @@ On a desktop:
   size. Names that do not fit wrap and are not cut off.
 - Widening the column and folding the left bar away trade room.
 - Just above 640 pixels, a Usage panel scrolls its table sideways inside itself.
+
+A device paired from away is offered no control for a move it would be refused: see "Reach
+from away" in [server.md](../manual/server.md). This depends on the device and not on the
+width, so a narrow window at the machine keeps every control. What such a control would act
+on stays readable.
 
 At 640 pixels and below:
 

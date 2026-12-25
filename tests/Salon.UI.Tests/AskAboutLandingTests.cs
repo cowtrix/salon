@@ -64,7 +64,7 @@ public class AskAboutLandingTests : PlaneContext
 
         public Task<CommandOutcome> StartAsync(string repository, string description, string workflow, long? budget) => Task.FromResult(Reply);
 
-        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Task.FromResult(Reply);
+        public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => Task.FromResult(Reply);
 
         public Task<CommandOutcome> AddRepositoryAsync(string path) => Task.FromResult(Reply);
 

@@ -190,7 +190,11 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 /// <summary>A change to a plan that waits on the person.</summary>
 /// <param name="Why">The owner's line for the person.</param>
 /// <param name="Difference">How the plan would differ from what was approved, each difference a line.</param>
-public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string> Difference);
+public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string> Difference)
+{
+    /// <summary>The tokens that approving it adds to the plan's budget.</summary>
+    public long Budget { get; init; }
+}
 
 /// <summary>A check that failed on a plan's branch or for its landing, and still stands.</summary>
 public sealed record PlanFailedCheckView(BranchFailure Of, string Check, string Commit, bool Twice = false);
@@ -415,7 +419,7 @@ public sealed record PlanView
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },
             Checks = declined || landed ? null : PlanChecksView.Of(state),
             ChecksRun = declined ? null : state.LatestRun,
-            Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) : null,
+            Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) { Budget = change.Budget } : null,
             FailedChecks = declined || landed
                 ? []
                 : [.. Enum.GetValues<BranchFailure>()

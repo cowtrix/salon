@@ -438,14 +438,14 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return new CommandOutcome(true, "", task.TaskId);
     });
 
-    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason) => Do(() =>
+    public Task<CommandOutcome> DecideAsync(string repository, string taskId, bool approve, string reason, long? gate = null) => Do(() =>
         _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
             ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
             : task.Decide(approve, "you", reason, Now)
                 ? new CommandOutcome(true, "", taskId)
                 : new CommandOutcome(false, $"Task '{taskId}' is not waiting at a gate."));
 
-    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0) => Do(() =>
+    public Task<CommandOutcome> InterveneAsync(string repository, string taskId, Intervention what, string note = "", long tokens = 0, long? gate = null) => Do(() =>
         _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId) is not { } task
             ? new CommandOutcome(false, $"There is no task '{taskId}' in '{repository}'.")
             // A person's resume of a paused task lifts its pause.
@@ -1041,7 +1041,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return new CommandOutcome(true, $"{plan} declined. Its document is moved to docs/salon/plans/declined/.");
     });
 
-    public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan) => Do(() =>
+    public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan, string? shown = null) => Do(() =>
     {
         var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
         if (at < 0)
