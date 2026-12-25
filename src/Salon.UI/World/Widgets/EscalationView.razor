@@ -9,34 +9,17 @@
 {
     var open = escalation.Open;
     var act = open && escalation.Suggestion is { } suggested ? Acts.OfSuggestion(suggested.Act) : null;
-    var compact = Compact && escalation.Pending == PendingState.Open;
     <PendingItem State="escalation.Pending" Kind="Escalation" From="@escalation.From" Class="@($"escalation {escalation.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Escalation from {escalation.From}: {escalation.Title}")" Headline="@escalation.Title"
-                 Compact="compact" Line="@(compact ? Format.Cut(escalation.Passing, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
                  BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")">
-        <Buttons>
-            @if (act is { } compactAct && escalation.Suggestion is { } compactSuggestion)
-            {
-                @Suggested(escalation, compactSuggestion, compactAct)
-            }
-        </Buttons>
-        <ChildContent>
-        @if (compact)
-        {
-            <p><span class="tag">@escalation.Plan</span></p>
-        }
-        else
-        {
-            <p class="fork">@escalation.Title <span class="tag">@escalation.Plan</span></p>
-        }
+        <p class="fork">@escalation.Title <span class="tag">@escalation.Plan</span></p>
         <p class="why">@escalation.Passing</p>
-        @if (!compact && act is { } kind && escalation.Suggestion is { } suggestion)
+        @if (act is { } kind && escalation.Suggestion is { } suggestion)
         {
             @Suggested(escalation, suggestion, kind)
         }
 
-        <button type="button" class="as-link" @onclick="() => Session.Select(Subject(escalation))">@(compact ? "Open in column" : "Details")</button>
-        </ChildContent>
+        <button type="button" class="as-link" @onclick="() => Session.Select(Subject(escalation))">Details</button>
     </PendingItem>
 }
 
@@ -49,10 +32,6 @@
 
     [Parameter]
     public AnswerWidget? Answer { get; set; }
-
-    /// <summary>Set where the widget is drawn in the actions lane.</summary>
-    [CascadingParameter(Name = "Compact")]
-    public bool Compact { get; set; }
 
     [Parameter]
     public bool Expanded { get; set; }

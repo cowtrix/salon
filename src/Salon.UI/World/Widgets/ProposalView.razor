@@ -6,14 +6,11 @@
     var open = proposal.State == ProposalState.Open;
     var waits = proposal.State is ProposalState.Waiting or ProposalState.Held;
     var sent = _busy || Move is { AsSent: true };
-    var compact = Compact && proposal.Pending == PendingState.Open;
-    // Drawn in full, an open proposal folds the workflow's steps and the description, and keeps what is approved in sight.
-    var inFull = open && !compact;
-    // Where the body may be out of sight, compact or shut behind its line, what a move answered is said outside it.
-    var toldOutside = compact || Ended is not null && proposal.Pending != PendingState.Open;
+    // An open proposal folds the workflow's steps and the description, and keeps what is approved in sight.
+    // Where the body may be shut behind its line, what a move answered is said outside it.
+    var toldOutside = Ended is not null && proposal.Pending != PendingState.Open;
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")" Headline="@proposal.Name"
-                 Compact="compact" Line="@(compact ? Format.Cut(proposal.Why.Length > 0 ? proposal.Why : proposal.Description, 100) : null)" Expanded="Expanded" OnExpand="OnExpand"
                  Told="@(toldOutside ? _refusal ?? Move?.Refusal : null)" ActionsBesideLine="waits"
                  BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
                  BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {string.Join(", ", proposal.Waits ?? [])}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
@@ -31,28 +28,8 @@
                 </span>
             }
         </Actions>
-        <Buttons>
-            @if (open && CanAnswer)
-            {
-                <div class="compact-buttons">
-                    <button type="button" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))" @onclick="() => AnswerAsync(Widgets.Approve)">Approve</button>
-                    <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
-                    @if (sent)
-                    {
-                        <SentMark />
-                    }
-                </div>
-            }
-        </Buttons>
         <ChildContent>
-        @if (!compact)
-        {
-            <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
-        }
-        else if (proposal.Address is { } tagged)
-        {
-            <p><span class="tag">@tagged</span></p>
-        }
+        <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
         <dl class="facts">
             @if (proposal.Assembled is null)
             {
@@ -76,13 +53,13 @@
             <div><dt>Budget</dt><dd @attributes='Tip.On("Weighted tokens")'>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
             <div><dt>Run location</dt><dd @attributes="Tip.On(WhereNote(proposal.Where))">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
-        @if (!inFull && proposal.Assembled is { } workflow)
+        @if (!open && proposal.Assembled is { } workflow)
         {
             @Steps(workflow)
         }
 
         @* An assembled workflow's steps carry their rights as tags; listed here too where those are folded. *@
-        @if ((proposal.Assembled is null ? proposal.Named : inFull ? proposal.Assembled : null) is { } granting && granting.Steps.Any(s => s.Rights is { Count: > 0 }))
+        @if ((proposal.Assembled is null ? proposal.Named : open ? proposal.Assembled : null) is { } granting && granting.Steps.Any(s => s.Rights is { Count: > 0 }))
         {
             <ul class="assembled rights" aria-label="Rights this workflow grants">
                 @foreach (var step in granting.Steps.Where(s => s.Rights is { Count: > 0 }))
@@ -114,36 +91,29 @@
         @if (open && CanAnswer)
         {
             <form class="say" @onsubmit="() => AnswerAsync(Widgets.Approve)">
-                @if (compact)
-                {
+                <details class="proposal-details" @key="Item.Id">
+                    <summary>Details</summary>
+                    @if (proposal.Assembled is { } folded)
+                    {
+                        @Steps(folded)
+                    }
+
                     @DescriptionBox(sent)
-                }
-                else
+                </details>
+                @if (string.IsNullOrWhiteSpace(_description))
                 {
-                    <details class="proposal-details" @key="Item.Id">
-                        <summary>Details</summary>
-                        @if (proposal.Assembled is { } folded)
-                        {
-                            @Steps(folded)
-                        }
+                    <p class="muted no-description">The description is empty</p>
+                }
 
-                        @DescriptionBox(sent)
-                    </details>
-                    @if (string.IsNullOrWhiteSpace(_description))
-                    {
-                        <p class="muted no-description">The description is empty</p>
-                    }
-
-                    <button type="submit" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
-                    <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
-                    @if (sent)
-                    {
-                        <SentMark />
-                    }
+                <button type="submit" class="primary" @attributes='Tip.On("Start the task")' disabled="@(sent || string.IsNullOrWhiteSpace(_description))">Approve</button>
+                <button type="button" @attributes='Tip.On("Start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Decline)">Decline</button>
+                @if (sent)
+                {
+                    <SentMark />
                 }
             </form>
         }
-        else if (inFull)
+        else if (open)
         {
             <details class="proposal-details" @key="Item.Id">
                 <summary>Details</summary>
@@ -191,10 +161,6 @@
 
     [Parameter]
     public AnswerWidget? Answer { get; set; }
-
-    /// <summary>Set where the widget is drawn in the actions lane.</summary>
-    [CascadingParameter(Name = "Compact")]
-    public bool Compact { get; set; }
 
     [Parameter]
     public bool Expanded { get; set; }

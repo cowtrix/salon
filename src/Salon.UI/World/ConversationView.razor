@@ -153,16 +153,6 @@
         }
     }
 
-    /// <summary>Called by the script when a marker takes the person to an action: a folded one is opened.</summary>
-    [JSInvokable]
-    public void Open(string itemId)
-    {
-        if (_expanded.Add(itemId))
-        {
-            StateHasChanged();
-        }
-    }
-
     /// <summary>The script goes to the nearest hidden action when this is pressed.</summary>
     private RenderFragment Marker(bool above, int count) => @<div class="lane-marker @(above ? "above" : "below")">
         @if (count > 0)
@@ -293,10 +283,8 @@
             <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
         }
         <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
-            <CascadingValue TValue="bool" Name="Compact" Value="false">
-                <CascadingValue TValue="EndedLine" Value="@ended">
-                    <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
-                </CascadingValue>
+            <CascadingValue TValue="EndedLine" Value="@ended">
+                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
             </CascadingValue>
         </CascadingValue>
     </li>;

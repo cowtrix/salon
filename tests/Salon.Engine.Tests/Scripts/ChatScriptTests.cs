@@ -257,7 +257,6 @@ public sealed class ChatScriptTests(ScriptFixture scripts)
 
         await tab.WaitUntilAsync("document.activeElement.getAttribute('data-item') === 'row15'", "the action focused");
         await tab.WaitUntilAsync("list.scrollTop > 0 && document.activeElement.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom", "the action in view");
-        Assert.Equal("""["Open","row15"]""", await ValueAsync(tab, "JSON.stringify(calls.filter(c => c[0] === 'Open').at(-1))"));
     });
 
     [Fact]
