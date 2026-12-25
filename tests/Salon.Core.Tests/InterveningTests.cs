@@ -90,6 +90,29 @@ public class InterveningPlannerTests
         Assert.Equal(("implement", 2, null), (run.Step.Id, run.Attempt, run.RewindTo));
     }
 
+    [Theory]
+    [InlineData(false, "c1")]
+    [InlineData(true, "c2")]
+    public void A_retry_of_a_step_stopped_before_it_ran_leaves_it_as_it_was_about_to_run(bool broughtUp, string rewindTo)
+    {
+        var state = After(
+            Done("implement", 1, true), Done("check", 1, true), Done("review", 1, true), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "smaller" },
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c1" },
+            new Escalated { StepId = "implement", Reason = "r", BeforeRun = true });
+        if (broughtUp)
+        {
+            state = state.Apply(new BroughtUpToDate { With = "main", Base = "b", Head = "c2" });
+        }
+
+        var retried = state.Apply(new Retried { StepId = "implement", From = "implement", BeforeRun = true });
+
+        var run = Assert.IsType<RunStep>(Planner.Next(retried, Flow));
+        Assert.Equal(("implement", 2, rewindTo), (run.Step.Id, run.Attempt, run.RewindTo));
+        Assert.Equal("approve", retried.SentBackBy);
+        Assert.Equal("smaller", retried.Notes["implement"].Text);
+    }
+
     [Fact]
     public void A_task_sent_back_from_its_gate_runs_the_step_it_went_back_to()
     {

@@ -16,7 +16,7 @@ public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
 
-    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "listeners", "look", "mend", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task"];
+    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "copy", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "listeners", "look", "mend", "move", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task"];
 
     private McpToolServer _server = null!;
     private readonly Recording _tools = new();
@@ -126,6 +126,24 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["build", "test A.B,C", "test", "list_files ", "edit_file src/new.txt,,abc", "read_file docs/rules.md,2", "search_files Dispatch,docs/",
             "search_files Desk,,1,2,3,True,*.md,Owner", "read_file a.md,after,# Desk,90", "read_file a.md,line,4,2", "read_file a.md,whole,1",
             $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
+    }
+
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("move")]
+    public async Task The_copy_and_move_tools_pass_each_pair_as_its_from_path_then_its_to_path(string tool)
+    {
+        await using var client = await Connect(_endpoint);
+
+        var pairs = JsonDocument.Parse("""[{"from":"a.png","to":"src/a.png"},{"to":"src/b","from":"art"}]""").RootElement;
+        var listed = await client.CallToolAsync(tool, new Dictionary<string, object?> { ["pairs"] = pairs });
+        var written = await client.CallToolAsync(tool, new Dictionary<string, object?> { ["pairs"] = pairs.GetRawText() });
+        var flat = await client.CallToolAsync(tool, new Dictionary<string, object?> { ["pairs"] = new[] { "a.png", "src/a.png" } });
+
+        Assert.Equal($"ran {tool} a.png,src/a.png,art,src/b", Text(listed));
+        Assert.Equal(Text(listed), Text(written));
+        Assert.Contains("list of pairs", Text(flat));
+        Assert.Equal(2, _tools.Calls.Count);
     }
 
     [Fact]
@@ -284,8 +302,11 @@ public sealed class ServerTests : IAsyncLifetime
         var rewriting = await client.CallToolAsync("propose_task", Asked(("workflow", "plan"), ("rewrites", "SAL-PL-4")));
         var assembledRewriting = await client.CallToolAsync("propose_task", Asked(("steps", steps), ("builds", " "), ("rewrites", "SAL-PL-4")));
         var reshaping = await client.CallToolAsync("propose_task", Asked(("workflow", "direct"), ("reshapes", "SAL-PL-4, SAL-PL-7")));
+        var rights = JsonDocument.Parse("""{"plan":[{"name":"search"}]}""").RootElement;
+        var granting = await client.CallToolAsync("propose_task", Asked(("workflow", "plan"), ("rights", rights)));
 
         Assert.Equal("ran propose_task n,d,direct,0,w,,,,,SAL-PL-4, SAL-PL-7", Text(reshaping));
+        Assert.Equal("""ran propose_task n,d,plan,0,w,,,,,,,{"plan":[{"name":"search"}]}""", Text(granting));
         Assert.Equal("ran propose_task n,d,,0,w,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
         Assert.Equal("ran propose_task n,d,direct,0,w", Text(named));
         Assert.Equal("""ran propose_task n,d,plan,0,w,,,,{"plan":"two/deep"}""", Text(choices));
@@ -314,7 +335,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["file", "task"], Parameters("task_changes").Order());
         Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
-        Assert.Equal(["after", "budget", "builds", "description", "loops", "name", "reshapes", "rewrites", "stepModels", "steps", "why", "workflow"], Parameters("propose_task").Order());
+        Assert.Equal(["after", "budget", "builds", "description", "loops", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.Empty(Parameters("list_friction"));

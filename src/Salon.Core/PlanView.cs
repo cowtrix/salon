@@ -108,9 +108,15 @@ public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, b
     /// <summary>For a choice away from a gate: the letters of the unticked steps and parts that wait on it.</summary>
     public IReadOnlyList<string> Holds { get; init; } = [];
 
+    /// <summary>For an ended choice that a gate asked: the gate's letter. Null for any other.</summary>
+    public string? Gate { get; init; }
+
+    /// <summary>When <see cref="Gate"/> last recorded asking the choice; null where <see cref="Gate"/> is.</summary>
+    public DateTimeOffset? QuotedAt { get; init; }
+
     /// <summary>Whether two show the same.</summary>
     public bool Same(PlanChoiceView other) =>
-        MayAnswer == other.MayAnswer && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
+        MayAnswer == other.MayAnswer && Gate == other.Gate && QuotedAt == other.QuotedAt && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
         && Choice.Options.SequenceEqual(other.Choice.Options) && Choice.Ticks.SequenceEqual(other.Choice.Ticks) && Holds.SequenceEqual(other.Holds)
         && Answer?.Option == other.Answer?.Option && Answer?.Words == other.Answer?.Words && Answer?.By == other.Answer?.By
         && PickedOf(Answer) == PickedOf(other.Answer);
@@ -130,6 +136,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 {
     /// <summary>What the landing's checks carried to the commit; null where they carried none.</summary>
     public CarriedRun? Carried { get; init; }
+
+    /// <summary><see cref="PlanState.LeftOutAt"/> of the commit.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
 
     /// <summary>Why the checkout refused the merge of the landing approved, and so what the person is to clear; null where it did not.</summary>
     public LandingRefusal? Refused { get; init; }
@@ -166,7 +175,8 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 
     /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null, Refused = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, Refused = null, Quotes = [], Choices = [], Findings = [] }
+        this with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [] }
+        && LeftOut.SequenceEqual(other.LeftOut)
         && Refused?.Gate == other.Refused?.Gate && Refused?.Reason == other.Refused?.Reason
         && (Refused?.Paths ?? []).SequenceEqual(other.Refused?.Paths ?? [])
         && Findings.SequenceEqual(other.Findings)
@@ -251,8 +261,8 @@ public sealed record PlanView
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
     /// <summary>
-    /// The choices written away from a gate that have ended: dropped, or of a plan that landed, was declined or was
-    /// rejected. None may be answered.
+    /// The choices that have ended: dropped, or of a plan that landed or was declined, whether written at a gate or
+    /// away from one; and, of a plan that was rejected, those written away from a gate. None may be answered.
     /// </summary>
     public IReadOnlyList<PlanChoiceView> EndedChoices { get; init; } = [];
 
@@ -399,7 +409,7 @@ public sealed record PlanView
                 .Where(step => step is { Choice: true, Of: null }
                     && state.Steps.FirstOrDefault(approved => approved.Letter == step.Letter) is { } approved
                     && (step.Dropped || approved.Dropped || landed || declined || (state.Rejected is not null && document.GateOfChoice(step) is null)))
-                .Select(step => new PlanChoiceView(GateChoice.Of(step), state.AnswerTo(GateChoice.Of(step)), false))],
+                .Select(step => Ended(document, state, step))],
             Declined = declined,
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },
@@ -467,6 +477,16 @@ public sealed record PlanView
         };
     }
 
+    /// <summary>A choice that has ended, with its gate and the gate's time where a record of that gate asks it.</summary>
+    private static PlanChoiceView Ended(PlanDocument document, PlanState state, PlanStep choice)
+    {
+        var asked = GateChoice.Of(choice);
+        var record = document.GateOfChoice(choice) is { } gate
+            ? state.Quoted.LastOrDefault(q => q.Gate == gate.Letter && q.Choices.Any(c => c.Step == choice.Letter))
+            : null;
+        return new PlanChoiceView(asked, state.AnswerTo(asked), false) { Gate = record?.Gate, QuotedAt = record?.At };
+    }
+
     private static PlanLandingView? LandingOf(PlanDocument document, PlanState state, string? tip)
     {
         if (state.DisplayedAt(tip) is not { } landing)
@@ -480,6 +500,7 @@ public sealed record PlanView
         return new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
         {
             Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
+            LeftOut = state.LeftOutAt(landing.Commit),
             Refused = state.Approving == landing && state.Refusal is { } refusal && refusal.Gate == landing.Gate ? refusal : null,
             Quotes = record?.Quotes ?? [],
             Record = record is null ? null : new QuoteRecord(record.Seq, record.Commit),

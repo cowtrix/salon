@@ -183,7 +183,7 @@ public sealed record EvidenceShown : TaskEvent
     public required IReadOnlyList<RecordReference> Records { get; init; }
 }
 
-/// <summary>The agent used one of its harness's own tools in a turn. Salon's tools record their own calls.</summary>
+/// <summary>The agent used a tool in a turn: one of its harness's own, or one of salon's, recorded as salon serves it.</summary>
 public sealed record TurnToolCall : TaskEvent
 {
     public required int Turn { get; init; }

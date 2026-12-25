@@ -1,6 +1,7 @@
 @using Microsoft.JSInterop
 @namespace Salon.UI.World
 @inject OptionalParts Parts
+@inject IJSRuntime Script
 
 @* A Specialist's listeners on this machine, and the person's moves on them. *@
 @* What a move said is drawn even where the listeners can no longer be read, and so have no tab to be shown in. *@
@@ -31,7 +32,7 @@
                             <div class="listener-acts">
                                 @if (view.Unable is null)
                                 {
-                                    <button type="button" aria-label="@($"Edit {rule.Listener.Name}")" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
+                                    <button type="button" @ref="_edits[rule.Listener.Name]" aria-label="@($"Edit {rule.Listener.Name}")" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
                                 }
                                 <button type="button" aria-label="@($"Remove {rule.Listener.Name}")" disabled="@_busy" @onclick="() => RemoveAsync(rule.Listener.Name)">Remove</button>
                             </div>
@@ -47,9 +48,9 @@
             <div class="listener-acts">
                 @if (view.Unable is null)
                 {
-                    <button type="button" disabled="@_busy" @onclick="Add">Add listener</button>
+                    <button type="button" @ref="_addButton" disabled="@_busy" @onclick="Add">Add listener</button>
                 }
-                <button type="button" disabled="@_busy" @onclick="() => Open(Form.Preview)">Preview rescan</button>
+                <button type="button" @ref="_previewButton" disabled="@_busy" @onclick="() => Open(Form.Preview)">Preview rescan</button>
             </div>
 
             @if (_form == Form.Set && view.Unable is null)
@@ -68,7 +69,7 @@
                     </label>
                     @if (RefusedInForm)
                     {
-                        <div class="banner failed" role="alert">@_message!.Message</div>
+                        <div class="banner failed" role="alert" @ref="_refusal">@_message!.Message</div>
                     }
                     <div class="listener-acts">
                         <button type="submit" disabled="@_busy">Set</button>
@@ -135,6 +136,15 @@
     private ElementReference _first;
     private bool _enter;
     private bool _ofSet;
+    private bool _reveal;
+    private ElementReference _refusal;
+    private ElementReference _addButton;
+    private ElementReference _previewButton;
+    private readonly Dictionary<string, ElementReference> _edits = [];
+    // The listener whose Edit opened the form; null where Add listener did.
+    private string? _edited;
+    // The form that has closed, whose opener the focus goes back to once no move disables the buttons.
+    private Form _left;
     private string _name = "";
     private string _events = "";
     private string _paths = "";
@@ -225,68 +235,113 @@
 
     private Task PromoteAsync(string listener) => Do(() => Parts.Specialists!.PromoteAsync(Repository, Name, [listener]));
 
-    // Closed before the act is over, while no other form can be opened: a later one is not this Set's to close.
-    private Task SetAsync() => Do(async () =>
+    private async Task SetAsync()
     {
-        var outcome = await Parts.Specialists!.SetListenerAsync(Repository, Name, new SpecialistListener
+        var set = false;
+        // Closed before the act is over, while no other form can be opened: a later one is not this Set's to close.
+        await Do(async () =>
         {
-            Name = _name.Trim(),
-            Assignment = Words(_events),
-            Paths = Words(_paths),
-            Origin = _origin,
-        });
-        if (outcome.Done)
-        {
-            _form = Form.None;
-        }
+            var outcome = await Parts.Specialists!.SetListenerAsync(Repository, Name, new SpecialistListener
+            {
+                Name = _name.Trim(),
+                Assignment = Words(_events),
+                Paths = Words(_paths),
+                Origin = _origin,
+            });
+            if (outcome.Done)
+            {
+                (_form, set) = (Form.None, true);
+            }
 
-        return outcome;
-    }, ofSet: true);
+            return outcome;
+        }, ofSet: true);
+
+        // Only now are the listeners read again, so that whether the row is still there is known.
+        if (set)
+        {
+            _left = Form.Set;
+        }
+        else
+        {
+            _reveal = RefusedInForm;
+        }
+    }
 
     private void Add()
     {
         (_name, _events, _paths, _origin) = ("", "", "", "any");
         Open(Form.Set);
+        _edited = null;
     }
 
     private void Edit(SpecialistListener listener)
     {
         (_name, _events, _paths, _origin) = (listener.Name, string.Join(", ", listener.Assignment), string.Join(", ", listener.Paths), listener.Origin);
         Open(Form.Set);
+        _edited = listener.Name;
     }
 
+    // The form that is replaced gives no focus back: the new one's first field takes it.
     private void Open(Form form)
     {
         Close();
-        (_form, _enter) = (form, true);
+        (_form, _enter, _left) = (form, true, Form.None);
         (_since, _preview, _previewProblem) = ("", null, null);
     }
 
     // A refusal is of the form that was open, and would read as the next one's.
     private void Close()
     {
-        _form = Form.None;
+        (_form, _left) = (Form.None, _form);
         if (_message is { Done: false })
         {
             _message = null;
         }
     }
 
+    private ElementReference Opener(Form form)
+    {
+        if (form == Form.Preview || _listeners is not { Unable: null } view)
+        {
+            return _previewButton;
+        }
+
+        return _edited is { } name && view.Rules.Any(r => r.Listener.Name == name && r.From != SpecialistListening.Intrinsic)
+            ? _edits[name]
+            : _addButton;
+    }
+
     // Entering the form also brings it into view below a long list.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_enter || !Shown)
+        if (_reveal)
         {
-            return;
+            _reveal = false;
+            if (Shown && RefusedInForm)
+            {
+                await Script.RevealAsync(_refusal);
+            }
         }
 
-        _enter = false;
-        try
+        if (_enter && Shown)
         {
-            await _first.FocusAsync();
+            _enter = false;
+            try
+            {
+                await _first.FocusAsync();
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
         }
-        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        else if (_left != Form.None && !_busy)
         {
+            var left = _left;
+            _left = Form.None;
+            if (Shown)
+            {
+                await Script.GiveBackAsync(Opener(left));
+            }
         }
     }
 

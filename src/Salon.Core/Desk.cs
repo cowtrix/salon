@@ -25,6 +25,13 @@ public sealed record TaskProposed : TaskEvent
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Salon.Core.Workflow? Named { get; init; }
 
+    /// <summary>
+    /// The rights the Desk added to the named workflow for this task, by step id; null for none. <see cref="Named"/> has
+    /// them applied, and approval adds them to the workflow's file as it is then.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, IReadOnlyList<StepRight>>? AddedRights { get; init; }
+
     public long Budget { get; init; }
     public string Where { get; init; } = Desk.Alongside;
     public string Why { get; init; } = "";
@@ -716,7 +723,7 @@ public static class Desk
     }
 
     /// <summary>
-    /// The rights an assembled step may be granted, with the hosts and limits offered. Empty where the repository offers none,
+    /// The rights a step may be granted, assembled or of a named workflow, with the hosts and limits offered. Empty where the repository offers none,
     /// so that nothing is added to what the Desk is told.
     /// </summary>
     public static string OfferedRights(SalonConfig config)
@@ -748,13 +755,18 @@ public static class Desk
             }));
         }
 
-        return lines.Count == 0 ? "" : "\n\n" + Texts.Fill("desk-rights", new Dictionary<string, string> { ["lines"] = string.Join('\n', lines) });
+        return lines.Count == 0 ? "" : "\n\n" + Texts.Fill("desk-rights", new Dictionary<string, string> { ["proposeTask"] = ProposeTask, ["lines"] = string.Join('\n', lines) });
     }
 
     private static string Named(string workflow, IReadOnlyDictionary<string, IReadOnlyList<string>>? writes) =>
         writes is null || !writes.TryGetValue(workflow, out var where) ? $"`{workflow}`"
         : where.Count == 0 ? Texts.Fill("desk-writes-nothing", new Dictionary<string, string> { ["workflow"] = workflow })
         : Texts.Fill("desk-writes", new Dictionary<string, string> { ["workflow"] = workflow, ["where"] = string.Join(", ", where.Select(w => $"`{w}`")) });
+
+    private const string MergedInto = "approved, and merged into ";
+
+    /// <summary>Whether a standing a task was reported with is of its merge.</summary>
+    public static bool MergedStanding(string standing) => standing.StartsWith(MergedInto, StringComparison.Ordinal);
 
     /// <summary>
     /// How a task stands when its Desk is to be told of it: null while it is under way or waits at a gate, and
@@ -763,7 +775,7 @@ public static class Desk
     public static string? StandingOf(TaskView task) => task switch
     {
         { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: true } => "approved, then declined by the user: its branch is not to be merged",
-        { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"approved, and merged into `{into}`",
+        { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"{MergedInto}`{into}`",
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: not null } => "approved, but not merged: its branch waits on the user",
         { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
         { Finished: true, Outcome: TaskOutcome.Rejected } => "declined",
@@ -1204,9 +1216,14 @@ public static class Desk
             sb.Append($"  Wrote outside where it may: {Paths(attempt.ScopeViolations)}\n");
         }
 
-        if (attempt.PutBack.Count > 0)
+        if (attempt.PutBack.Except(attempt.PutBackByCommand).ToList() is { Count: > 0 } beyond)
         {
-            sb.Append($"  Wrote outside where it may, and salon put back: {Paths(attempt.PutBack)}\n");
+            sb.Append($"  Wrote outside where it may, and salon put back: {Paths(beyond)}\n");
+        }
+
+        if (attempt.PutBackByCommand.Count > 0)
+        {
+            sb.Append($"  A command left these, and salon put them back: {Paths(attempt.PutBackByCommand)}\n");
         }
 
         if (attempt.Decision is { } decision)

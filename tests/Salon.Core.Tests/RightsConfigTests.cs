@@ -12,7 +12,7 @@ public class RightsConfigTests
     private const string Full = """
         {
           "web-read": { "hosts": ["docs.example.com", "example.org"], "any": true, "maxBytes": 5000, "timeoutSeconds": 10, "fetches": 3 },
-          "search": { "provider": "brave", "queries": 4 }
+          "search": { "provider": "tavily", "queries": 4 }
         }
         """;
 
@@ -32,7 +32,7 @@ public class RightsConfigTests
         Assert.Equal(5000, rights.WebRead.MaxBytes);
         Assert.Equal(10, rights.WebRead.TimeoutSeconds);
         Assert.Equal(3, rights.WebRead.Fetches);
-        Assert.Equal("brave", rights.Search!.Provider);
+        Assert.Equal("tavily", rights.Search!.Provider);
         Assert.Equal(4, rights.Search.Queries);
     }
 
@@ -60,7 +60,7 @@ public class RightsConfigTests
     [InlineData("""{ "web-read": { "hosts": [], "maxBytes": 0 } }""", "maxBytes")]
     [InlineData("""{ "web-read": { "hosts": [], "timeoutSeconds": -1 } }""", "timeoutSeconds")]
     [InlineData("""{ "web-read": { "hosts": [], "fetches": 0 } }""", "fetches")]
-    [InlineData("""{ "search": { "provider": "brave", "queries": 0 } }""", "queries")]
+    [InlineData("""{ "search": { "provider": "tavily", "queries": 0 } }""", "queries")]
     public void A_limit_below_one_is_refused_by_name(string rights, string named) =>
         Assert.Contains(named, Refused(rights));
 
@@ -80,6 +80,10 @@ public class RightsConfigTests
         var message = Refused($$"""{ "web-read": { "hosts": ["{{host}}"] } }""");
         Assert.Contains("host", message);
     }
+
+    [Fact]
+    public void A_search_provider_salon_does_not_have_is_refused_naming_the_one_it_has() =>
+        Assert.Contains("tavily", Refused("""{ "search": { "provider": "brave" } }"""));
 
     [Fact]
     public void A_search_without_a_provider_and_a_wrong_shape_are_refused()

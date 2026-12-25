@@ -475,6 +475,12 @@ public sealed record ToolCallFinished : TaskEvent
 
     /// <summary>Paths the call left changed that were clean before it.</summary>
     public IReadOnlyList<string> ChangedPaths { get; init; } = [];
+
+    /// <summary>
+    /// The URLs a <c>search</c> returned, each exactly as the service gave it and never cut. A page is matched against
+    /// them character for character, which <see cref="Output"/> cannot serve.
+    /// </summary>
+    public IReadOnlyList<string> Urls { get; init; } = [];
 }
 
 /// <summary>A call salon would not carry out.</summary>
@@ -556,12 +562,28 @@ public sealed record ScopeViolation : TaskEvent
     public IReadOnlyList<string> Paths { get; init; } = [];
 }
 
-/// <summary>Files an author wrote outside where it may, which salon put back as they were before the attempt. The rest of its work stands.</summary>
+/// <summary>
+/// Files salon put back as they were before the attempt, the rest of whose work stands: those a command of the attempt
+/// left, and those written outside where it may. Written when the attempt ends, and before a command where an earlier
+/// one left files outside, so one attempt may have several, which may name a path again.
+/// </summary>
 public sealed record FilesPutBack : TaskEvent
 {
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public IReadOnlyList<string> Paths { get; init; } = [];
+
+    /// <summary>Those of <see cref="Paths"/> that a command left. The others were written outside where the step may write.</summary>
+    public IReadOnlyList<string> ByCommand { get; init; } = [];
+
+    /// <summary>Those of each attempt as one, which names a path once however often it was put back.</summary>
+    public static IEnumerable<FilesPutBack> ByAttempt(IEnumerable<FilesPutBack> put) => put
+        .GroupBy(p => (p.StepId, p.Attempt))
+        .Select(attempt => attempt.First() with
+        {
+            Paths = attempt.SelectMany(p => p.Paths).Distinct(StringComparer.Ordinal).ToList(),
+            ByCommand = attempt.SelectMany(p => p.ByCommand).Distinct(StringComparer.Ordinal).ToList(),
+        });
 }
 
 public sealed record CheckResult : TaskEvent
@@ -683,6 +705,13 @@ public sealed record Escalated : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OfFinish { get; init; }
+
+    /// <summary>
+    /// <see cref="StepId"/> was stopped before it ran, so a retry runs it and not the step that ran last, with what
+    /// it was to run with: why it was sent back, its note and the rewind of an interrupted attempt.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BeforeRun { get; init; }
 }
 
 public sealed record GateOpened : TaskEvent
@@ -727,6 +756,13 @@ public sealed record Retried : TaskEvent
     public required string From { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>
+    /// The escalation stopped <see cref="StepId"/> before it ran (<see cref="Escalated.BeforeRun"/>). Nothing failed:
+    /// <see cref="From"/> is the same step, and what had sent it back still holds.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BeforeRun { get; init; }
 
     /// <summary>The finish is tried again and no step runs. <see cref="StepId"/> and <see cref="From"/> are the last step.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

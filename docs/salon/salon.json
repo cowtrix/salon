@@ -11,7 +11,7 @@
   "checks": {
     "build": { "run": "dotnet build -m:6", "reads": "dotnet-build", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/roadmap.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
     "test": { "run": "dotnet test -m:6 --filter \"Tier!=process&Tier!=slow&Tier!=live&Tier!=flaky\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/roadmap.md", "docs/salon/README.md", "docs/salon/catalogue.json"] },
-    "process": { "run": "dotnet test -m:6 --filter \"Tier=process\"", "reads": "dotnet-test", "landing": true, "advisory": 20 }
+    "process": { "run": "dotnet test -m:6 --filter \"Tier=process\"", "reads": "dotnet-test", "ignores": ["docs/salon/plans/**", "docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/tasks/**", "docs/salon/plan-runs/**", "docs/salon/styles/**", "docs/salon/design.md", "docs/salon/roadmap.md", "docs/salon/README.md", "docs/salon/catalogue.json"], "landing": true, "advisory": 20 }
   },
   "landing": ["build", "test", "process"],
   "scopes": {
@@ -37,6 +37,7 @@
       "settle": 6
     }
   },
+  "rights": { "search": { "provider": "tavily", "queries": 10 } },
   "contextFiles": ["AGENTS.md"],
   "budget": 0,
   "running": 6,

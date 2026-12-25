@@ -96,7 +96,6 @@ public sealed class SpecialistFeedTests : IDisposable
 
         var conversation = _feed.Conversation(IdOf(Migration))!;
 
-        Assert.True(conversation.Rowed);
         Assert.Equal((null, "Asked by migration"), (conversation.Items.Single().Row, conversation.Items.Single().Belongs));
     }
 

@@ -227,7 +227,8 @@
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
   marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. An advisory check that ended is drawn where it ran,
   as any check, with "passed", "failed" or "timed out", its time and "does not hold the gate",
-  and with no exit code where it timed out. The `landing-checks` scene shows a landing part
+  and with no exit code where it timed out. A landing names the advisory checks not run on its
+  commit. The `landing-checks` scene shows a landing part
   way through its checks, with a failed advisory check, and `landing-failed` one that failed a check. `landing-refused`
   shows an approved landing the checkout refused: a stop that names the files in the way.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
@@ -245,7 +246,9 @@
   nothing. Folders fold. A pattern stands, marked "scope", on the folder its literal start
   names, or as a row of its own. A folder or file in the write scope carries ✎, which its
   contents do not repeat; a folder only partly covered has none. A file the attempt wrote
-  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". What
+  says "Out of scope" or "Put back", and one no pattern matches says "Not in scope". "Put
+  back" is on a file salon put back and kept the rest of the work: one written outside the
+  scope, or one a command left, in the scope or outside it. What
   matches is decided by `Globs`, as when a scope is enforced. A step that may write nothing
   says so. The task's change lists its files in the same tree, with no scope. The
   `write-scope` scene shows both.
@@ -343,6 +346,9 @@
   drawer, the bar's panel, the machine panel (a sheet at the foot of the window), the Add
   repository dialog and the View switch is over the page at a time. The closed bar gives the
   recipient a line of its own, and the open panel shows the names above the recipient in full.
+- **When a dialog or form closes, the keyboard focus goes back to the control that opened it**, or,
+  where that is gone, to the nearest that stands in its place; it is not moved if the person has
+  put it elsewhere.
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,
@@ -555,27 +561,23 @@
   answer and who gave it, its head showing the item's question, fork, title or name on one
    line, clipped, with the whole text in a tip; or *ended*, greyed, folded to a line and with no buttons, where the
   plan landed or was declined, the choice was dropped or the escalation was answered
-  elsewhere. Open items are first, above the messages, newest first; the rest follow, newest
-  first. An item answered or ended goes back to its place in time order. Drawn in full, as
-  everywhere but the lane below, an open question shows its background (a long one by its first
-  line, which opens the whole text), what it blocks and its reply box, with only earlier
+  elsewhere. Drawn open, a card is whole: an open question shows its background (a long one by
+  its first line, which opens the whole text), what it blocks and its reply box, with only earlier
   replies folded, behind a button that counts them. A proposal still to be decided shows its
   name, facts, the rights its steps would hold and their hosts, warnings, reason, "Approve" and
   "Decline", with the workflow's steps and the description behind "Details"; where the description
-  has been emptied, a line says why "Approve" is off. In a window of at
-  least 1100 px, a conversation marked rowed is drawn instead as rows, newest first: each
-  message with its open actions beside it, in the actions lane of the panel. An action
-  answered or ended is one line under its message; one no message prompted heads its own row
-  with what it belongs to; drafts are placed the same way. The panel grows to the right while
-  an action is open, and the "Waiting on you" strip is not drawn. An open action in the
-  lane is compact: its header, its title, one line and its buttons, with the rest (the long
-  background, what each option leads to and costs, the replies, the sources) behind a
-  "Details" button; every option of a fork keeps its button, and a fork of ticks is not
-  folded. A marker's press opens the action's details. When an action in the lane is
-  answered, the focus goes to the next open action of its row, else to the next in the lane,
-  else to the box to write in. Where the list is scrolled away from the top, messages that
-  arrive above leave the rows being read where they are; at the top it stays at the top. A
-  proposal that waits or is held is the one answered item that keeps buttons (below).
+  has been emptied, a line says why "Approve" is off. At every width, and wherever it stands, a
+  conversation is one column of rows, newest first by time: each message with its actions inside
+  it, each open one a whole card and each answered or ended one a line that opens. An action no
+  message prompted has a row of its own, headed by what it belongs to; drafts are placed the
+  same way, and are drawn in the bar only. In the bar, markers above and below the list count the
+  open actions out of sight, and a press goes to the nearest. When an open action is answered,
+  the focus goes to the next open action of its row, else of a later row, else to the box to
+  write in; on a task's own page, which has no box, to the line of the one answered. After
+  "Start now" or "Drop wait" it goes to that proposal's own line. Where the list is scrolled away
+  from the top, messages that arrive above leave the rows being read where they are; at the top
+  it stays at the top. A proposal that waits or is held is the one answered item that keeps
+  buttons (below).
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
   task anyway or end the wait. They stand in its header, outside the fold, or beside its line
@@ -588,7 +590,13 @@
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,
   and pressing it points the bar at that agent. Pointing the bar elsewhere hides and answers
   nothing: each item stays with the agent that put it.
-- **A task's change is a unified diff**, and "Wrap lines" says whether its lines fit the width.
+- **A task's change is a unified diff**, as the step that reviews it reads it. A new file with
+  the content of a file the change began with is shown as a copy, "copy from" and "copy to",
+  and a file moved unchanged as a rename, "rename from" and "rename to", neither with content
+  lines. A moved and edited file is a rename where git finds it one. An empty file is never a
+  copy. The person's git settings change none of this. The file tree marks a rename `→` and a
+  copy `⧉`.
+- **"Wrap lines" says whether a diff's lines fit the width.**
   On, which it is until the person turns it off, a continued row starts past the line's `+`, `-`
   or space, and a string with no break is broken. Off, each line keeps one row and the diff
   scrolls sideways. The browser keeps the choice. In a run of removed lines followed by added
@@ -606,7 +614,7 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`, `questions`,
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions beside rows near the top, the middle and the end; the Desk's "Message" button opens it, and in a window of at least 1100 px it is drawn as rows, with the actions lane). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it). Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
 

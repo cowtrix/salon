@@ -98,34 +98,31 @@ page, and a phone that is not yet paired has the pairing page, which has none of
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
 - In the panel the box is at the top.
-- In a window under 1100 px, or a conversation that is not rowed: open items stand first, above
-  the messages, newest first. The rest follow, newest first. An item answered or ended goes back
-  to its place in time order. The strip "Waiting on you" is drawn.
-- In a window of at least 1100 px, a rowed conversation is drawn in rows, newest first, in the
-  one list. Each row is a message with its open actions beside it, in the actions lane of the
-  panel, to the right of the messages. An action answered or ended is one line under its
-  message, not in the lane. An action no message prompted heads its own row, with what it
-  belongs to as the heading; one with neither stands above the rows. Drafts are placed the same
-  way. The panel grows to the right to hold the lane, and only while an action is open. No strip
-  is drawn there. The message stays in view beside its actions until the last of them has
-  scrolled past, and each action names its agent once, in its header.
-- An open action in the lane is compact: its header, a title, one line (the start of its
-  background, reason or line) and its answering buttons. Everything else, such as the long
-  background, what each option leads to and costs, the replies and the sources, is behind a
-  "Details" button, which stays open once pressed. Every option of a fork keeps its button.
-  Actions of one row stack with a small gap. The one shape below holds, with the body folded.
-  A fork of ticks is not folded.
-- Once an action in the lane is answered, the focus goes to the next open action of the same
-  row, else to the next in the lane, else to the box to write in.
+- At every width, and wherever a conversation stands, it is drawn in one column of rows, newest
+  first by time. A row is a message with its actions inside it. Each open action is a whole card;
+  each answered or ended one is a line that opens. An action no message prompted has a row of
+  its own, headed by what it belongs to where that is said. Those of one gate or task that have no
+  message between them share a row. A row whose time is not known stands first. Drafts are placed
+  the same way, and are drawn in the command bar only.
+- In the command bar, markers above and below the list count the open actions out of sight, and
+  a press goes to the nearest. They and "Newest ↑" stand outside the part that scrolls, in room
+  that is kept when they are not shown. Where the list does not scroll by itself, there are none.
+- Once an open action is answered, the focus goes to the next open action of the same row, else
+  of a later row, else to the box to write in; where there is no box, as on a task's own page,
+  to the line of the one answered. After "Start now" or "Drop wait" it goes to that proposal's
+  own line.
 - Where the list is scrolled away from the top, messages that arrive above do not move the rows
   being read. At the top, the list stays at the top. "Newest ↑" still takes it there.
+- What salon says of a taken answer stands above the list; where the whole page scrolls, it
+  stays at the top of the window.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
   answer in words is a reply in the item's thread. A Desk's draft is an exception: its
   text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
   a proposal that waits or is held: on a page that may write, it keeps "Start now" and
-  "Drop wait" in its header, outside the fold, in one row that wraps.
+  "Drop wait" in its header, outside the fold, or beside its line where it is drawn as one line,
+  in one row that wraps.
 - The closed bar always shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.

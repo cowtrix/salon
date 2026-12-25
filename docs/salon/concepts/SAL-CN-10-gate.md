@@ -136,14 +136,21 @@ counted. A check that is not advisory ends the run when it fails, so an advisory
 does not run. The minutes are the advisory check's own limit, on its run alone and not its wait
 for a turn. The gate is shown only after it ends, so it can delay a gate though it cannot fail
 one. Like any check it is run once more after some failures, as a fault or a few named tests
-that failed, so the delay can reach about twice its minutes, and its waits come on top.
+that failed, but not after it was stopped at its limit: that run says all it will say. So the
+delay can still reach about twice its minutes, and its waits come on top.
+
+Where the landing is approved already, and its checks run again only because the repository's
+branch was taken in, an advisory check is not run: it could not change what lands. One that can
+be carried is carried as usual. An approval given while the checks run leaves none out. Where
+the approval is then withdrawn and the gate stays shown, the gate and `salon plan show` name
+the advisory checks not run on that commit, until `salon plan recheck SAL-PL-1 --all` runs them.
 
 `salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
 where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
 document, the repository's branch is moved up to the plan's branch, and the plan's steps
 after the gate start. Where the repository's branch has moved since the gate was shown,
-the approval stands while the server takes that in and runs the checks again, and the plan
-lands without a second asking if they pass; a failure or a conflict withdraws the gate and
+the approval stands while the server takes that in and runs the checks again, leaving out the
+advisory ones, and the plan lands without a second asking if they pass; a failure or a conflict withdraws the gate and
 the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made.
 
 With `"landAs": "squash"` in `salon.json`, read when the landing is made, a gate lands as one

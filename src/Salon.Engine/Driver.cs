@@ -139,12 +139,15 @@ public sealed class Driver
     private readonly PlanNoteFolders _noteFolders;
 
     private readonly IProcessEnder _processes;
+    private readonly string? _searchKey;
 
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey)
     {
+        _searchKey = string.IsNullOrWhiteSpace(searchKey) ? null : searchKey;
+        Searcher = new WebSearcher(new HttpWebSearchTransport(), time);
         _processes = processes;
         Pauses = pauses;
         Readings = readings;
@@ -201,6 +204,9 @@ public sealed class Driver
     internal IMachineReadings Readings { get; set; }
 
     internal IPageLooker Looker { get; set; }
+
+    /// <summary>What sends a step's searches. Tests give one that reaches no service.</summary>
+    internal WebSearcher Searcher { get; set; }
 
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
@@ -1612,6 +1618,14 @@ public sealed class Driver
                     case RunStep step when Unauthorised() is { } barred:
                         Append(new Escalated { StepId = step.Step.Id, Reason = barred });
                         break;
+                    case RunStep step when driver._searchKey is null && Rights.SearchGrant(config, step.Step) is not null:
+                        Append(new Escalated
+                        {
+                            StepId = step.Step.Id,
+                            Reason = $"Step '{step.Step.Id}' holds the right '{Rights.Search}', and no search key is set. Set {Rights.SearchKeyVariable} and restart the server, then retry.",
+                            BeforeRun = true,
+                        });
+                        break;
                     case RunStep when !_admitted:
                         await TakingInAsync(() => AdmitAsync(cancellationToken));
                         break;
@@ -2335,6 +2349,11 @@ public sealed class Driver
 
         public Retried Retry(string failed, string note, string by)
         {
+            if (State.StoppedBeforeRun)
+            {
+                return new() { StepId = failed, From = failed, Note = note, By = by, BeforeRun = true };
+            }
+
             // A branch moved with nothing recording it holds work no step has seen, which a step run again from
             // the log's head would pass over on the way to an approved end.
             if (State.FinishEscalated)
@@ -3361,6 +3380,10 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
+                searcher: driver.Searcher,
+                searched: State.Searches.GetValueOrDefault(step.Id),
+                searchKey: driver._searchKey,
+                found: State.FoundUrls.GetValueOrDefault(step.Id, []),
                 budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
@@ -3516,63 +3539,72 @@ public sealed class Driver
             // Before either commit below: what may not be kept is put back, or the attempt fails.
             var changedPaths = Repo.ChangedPaths(worktree);
             var putBack = new List<string>();
+            var byCommand = new List<string>();
             while (true)
             {
-                var left = tools.StillLeftBehind()
-                    .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
-                    .Where(call => call.Paths.Count > 0)
-                    .ToList();
-                if (left.Count > 0)
+                var left = tools.LeftByCommands(changedPaths);
+                if (left.Ends.Count > 0)
                 {
                     Violated(
-                        left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList(),
-                        "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                        left.Paths,
+                        "files left behind by tool calls: " + string.Join("; ", left.Calls.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths.Keys)}"))
+                            + ". Salon cannot put these back and keep the rest: " + string.Join("; ", left.Ends.Select(end => $"{end.Key}, as {end.Value}"))
                             + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.");
                     return;
                 }
 
                 var document = PlanDocumentIn(worktree);
                 var outside = Outside(step, changedPaths, document);
-                if (outside.Count == 0)
+                var back = left.Paths.Union(outside, StringComparer.Ordinal).ToList();
+                if (back.Count == 0)
                 {
                     break;
                 }
 
-                if (!MayBePutBack(step, _protectedPaths, outside, document))
+                if (outside.Count > 0 && !MayBePutBack(step, _protectedPaths, outside, document))
                 {
                     Violated(outside, $"scope violation: {PlanDocumentChange.Explain(outside, document)}");
                     return;
                 }
 
+                var refused = left.Calls.Count > 0 ? "files to be put back" : "scope violation";
                 try
                 {
-                    Repo.PutBack(worktree, outside);
+                    Repo.PutBack(worktree, back);
                     // Looked at again: an ignore rule put back may uncover files that it hid.
                     changedPaths = Repo.ChangedPaths(worktree);
                 }
                 catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
                 {
-                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. They could not be put back: {e.Message}");
+                    Violated(back, $"{refused}: {string.Join(", ", back)}. They could not be put back: {e.Message}");
                     return;
                 }
 
-                if (outside.Intersect(changedPaths, StringComparer.Ordinal).ToList() is { Count: > 0 } stayed)
+                if (back.Intersect(changedPaths, StringComparer.Ordinal).ToList() is { Count: > 0 } stayed)
                 {
-                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. These could not be put back: {string.Join(", ", stayed)}");
+                    Violated(back, $"{refused}: {string.Join(", ", back)}. These could not be put back: {string.Join(", ", stayed)}");
                     return;
                 }
 
-                putBack.AddRange(outside);
+                putBack.AddRange(back);
+                byCommand.AddRange(left.Paths);
             }
 
             if (putBack.Count > 0)
             {
-                Append(new FilesPutBack { StepId = step.Id, Attempt = action.Attempt, Paths = putBack });
+                Append(new FilesPutBack { StepId = step.Id, Attempt = action.Attempt, Paths = putBack, ByCommand = byCommand });
             }
 
-            var nothingLeft = putBack.Count > 0 && changedPaths.Count == 0
-                ? $"Everything it wrote was outside where it may write, and salon put it back: {Desk.Paths(putBack)}. "
-                : "";
+            var nothingLeft = "";
+            if (putBack.Count > 0 && changedPaths.Count == 0)
+            {
+                var beyond = putBack.Except(byCommand, StringComparer.Ordinal).ToList();
+                nothingLeft = byCommand.Count == 0
+                    ? $"Everything it wrote was outside where it may write, and salon put it back: {Desk.Paths(beyond)}. "
+                    : $"A command wrote {Desk.Paths(byCommand)}, and salon put that back, so the change does not hold it. "
+                        + (beyond.Count == 0 ? "" : $"It also put back what was written outside where the step may write: {Desk.Paths(beyond)}. ");
+            }
+
             string? commit = null;
             var asking = succeeded && State.AsksStill(step.Id);
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };

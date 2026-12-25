@@ -472,6 +472,27 @@ public sealed class LookToolTests
     }
 
     [Fact]
+    public async Task A_reviewer_is_warned_that_the_attempt_is_discarded_and_told_no_way_to_keep_the_file()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, _, looker, _) = Make(repo, Config, Reviewer);
+        await using var _ = tools;
+        var gives = looker.Gives;
+        looker.Gives = job =>
+        {
+            File.WriteAllText(Path.Combine(job.WorkingDirectory, "served.log"), "wrote this");
+            return gives(job);
+        };
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        var warning = result.Text.Split("\n\n")[0];
+        Assert.StartsWith("WARNING: this attempt will be discarded", warning, StringComparison.Ordinal);
+        Assert.Contains("served.log", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', warning);
+    }
+
+    [Fact]
     public async Task A_look_is_not_a_call_that_report_can_be_asked_about()
     {
         using var repo = new SimulatedTestRepo();

@@ -382,7 +382,7 @@ public class ProposalInConversationTests : PlaneContext
         new("Desk", Stamp, name, "d", "direct", 0, "alongside", "", state, null, "");
 
     [Fact]
-    public void The_waiting_strip_lists_an_open_proposal_as_proposed_task_and_its_name_and_not_a_decided_one()
+    public void An_open_proposal_is_an_open_card_with_its_name_and_a_decided_one_is_not()
     {
         var cut = View(new Conversation([
             new ConversationItem("m1", new WorldMessage("you", "hello", Stamp, true)),
@@ -391,21 +391,11 @@ public class ProposalInConversationTests : PlaneContext
             new ConversationItem("P3", Widget: Proposal("Turned down", ProposalState.Declined)),
         ]));
 
-        Assert.Equal(["Proposed task · Fix the login"], cut.FindAll("nav.waiting-strip button").Select(b => b.TextContent));
+        var open = Assert.Single(cut.FindAll("[data-open-action]"));
+        Assert.Equal("P1", open.GetAttribute("data-item"));
+        Assert.Contains("Fix the login", open.TextContent);
         Assert.Equal(3, cut.FindAll("li.holds-widget").Count);
         Assert.NotNull(cut.Find("li[data-item=P1] article.widget.proposal.open"));
-        Assert.NotNull(cut.Find("li[data-item=P2] article.widget.proposal.approved"));
-    }
-
-    [Fact]
-    public void A_long_name_is_cut_in_the_strip()
-    {
-        var cut = View(new Conversation([new ConversationItem("P1", Widget: Proposal(new string('n', 80)))]));
-
-        var text = cut.Find("nav.waiting-strip button").TextContent;
-
-        Assert.StartsWith("Proposed task · ", text);
-        Assert.True(text.Length < "Proposed task: ".Length + 80);
     }
 
     [Fact]

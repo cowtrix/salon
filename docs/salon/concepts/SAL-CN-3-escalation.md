@@ -26,6 +26,9 @@ limit once more. An escalation
 from a task's finish that is retried with no note tries only the finish again. Where the
 task has been brought up to date since, the steps after the last author run instead, so
 that they see what was taken in.
+A step stopped before it ran, as one holding `search` is where no key is set, runs on a retry as it
+was about to: it is still told why it was sent back, and keeps its earlier note unless the retry
+brings a new one.
 
 A pause (SAL-CN-15) leaves what waits where it is. While the task is held, a gate's approval
 still merges, a retry, a send back, an answer or an added budget is recorded with the next step
@@ -128,9 +131,9 @@ Desk") is the one exception: a text the Desk wrote for a retry with a note, a se
 message, which the person reads, may edit and sends; nothing is sent without their press. Calls with only `about` and
 `line`, and escalations and logs from before the title, still work and are drawn as they were.
 The person answers in the command bar: an escalation that waits on the person is a pending
-item in the conversation of the one who passed it up. On a wide page it stands beside the Desk's
-message of the turn that passed it up, at that time; with none it stands in a row of its own
-saying what it belongs to. It has its title, the reason and the
+item in the conversation of the one who passed it up. It stands inside the Desk's message of the
+turn that passed it up, at that time; with none it stands in a row of its own saying what it
+belongs to. It has its title, the reason and the
 suggested act as its button, asked about before it acts. The column keeps the detail (title,
 who has it, its text folded behind a button that opens it) and a way to the bar, and draws no
 suggested act. An act the toolbar no longer offers is not drawn, and the item ends once the

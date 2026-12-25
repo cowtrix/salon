@@ -142,6 +142,8 @@ public class DraftItemTests : BunitContext
     {
         var cut = Show(Draft(state: state));
 
+        cut.Find("li[data-item=d1] button[aria-expanded=false]").Click();
+
         Assert.Empty(Buttons(cut));
         Assert.True(cut.Find("textarea.draft-text").HasAttribute("readonly"));
         Assert.Empty(_commands.Sent);
@@ -152,7 +154,8 @@ public class DraftItemTests : BunitContext
     {
         var cut = Show(Draft(state: DraftState.Sent));
 
-        Assert.Empty(cut.FindAll(".drafts textarea, .drafts button"));
+        Assert.Empty(cut.FindAll("textarea"));
+        Assert.Empty(Buttons(cut));
         Assert.Contains("Sent", cut.Find(".draft-sent").TextContent);
     }
 
@@ -209,61 +212,12 @@ public class DraftItemTests : BunitContext
         reloaded.WaitForAssertion(() => Assert.Equal("My version.", Value(reloaded.Find("textarea.draft-text"))));
     }
 
-    private async Task<IRenderedComponent<ConversationView>> ShowRowedAsync(Conversation conversation)
-    {
-        _feed.Now = conversation with { Rowed = true };
-        var cut = Render<ConversationView>(p => p.Add(x => x.Id, "r/@desk").Add(x => x.Node, DeskNode).Add(x => x.Commands, _commands).Add(x => x.Docked, true).Add(x => x.Writes, false));
-        await cut.InvokeAsync(() => cut.Instance.SetSpread(true));
-        return cut;
-    }
-
-    private static readonly ConversationItem Message = new("m1", new WorldMessage("Desk", "Here is a draft.", Stamp, false));
-
-    [Fact]
-    public async Task An_edit_made_above_the_list_is_still_in_the_box_once_the_draft_stands_in_the_lane()
-    {
-        var cut = Show(Draft());
-        cut.Find("textarea.draft-text").Input("My version.");
-        cut.Dispose();
-
-        var spread = await ShowRowedAsync(new Conversation([Message]) { Drafts = [Draft() with { Row = "m1" }] });
-
-        var box = spread.Find(".actions-lane textarea.draft-text");
-        Assert.Equal("My version.", Value(box));
-        Assert.Equal(["Return to Desk", "Send back", "Dismiss"], Buttons(spread));
-    }
-
-    [Fact]
-    public async Task A_draft_whose_subject_has_moved_on_is_one_line_under_its_message()
-    {
-        var cut = await ShowRowedAsync(new Conversation([Message]) { Drafts = [Draft(state: DraftState.Moved) with { Row = "m1" }] });
-
-        var row = cut.Find(".row");
-        Assert.Empty(cut.FindAll(".actions-lane"));
-        Assert.Empty(cut.FindAll("textarea.draft-text"));
-        Assert.Contains("Here is a draft.", row.QuerySelector(".message-cell")!.TextContent);
-        Assert.Contains("Draft", Assert.Single(row.QuerySelectorAll(".action-lines li")).TextContent);
-    }
-
-    [Fact]
-    public async Task A_task_question_stands_in_a_row_of_its_own_headed_by_its_step()
-    {
-        var question = new ConversationItem("q7", Widget: new AskWidget("implement", Stamp, "Who reads it?", "", "Step b", AskState.Open, []))
-        {
-            Belongs = "Step implement of SAL-TK-796",
-        };
-        var cut = await ShowRowedAsync(new Conversation([question]));
-
-        var row = cut.Find("li[data-item=q7]").Closest(".row")!;
-        Assert.Equal("Step implement of SAL-TK-796", row.QuerySelector(".row-belongs")!.TextContent);
-        Assert.NotNull(cut.Find("li[data-item=q7]").Closest(".actions-lane"));
-    }
-
     [Fact]
     public void A_new_draft_shows_the_Desks_new_text_and_the_replaced_one_keeps_the_edits()
     {
         _session.DraftEdits[StoredKey("d1")] = "My version of the first.";
         var cut = Show(Draft("d1", state: DraftState.Replaced), Draft("d2", text: "Second try."));
+        cut.Find("li[data-item=d1] button[aria-expanded=false]").Click();
 
         var boxes = cut.FindAll("textarea.draft-text");
         Assert.Equal(["Second try.", "My version of the first."], boxes.Select(Value));

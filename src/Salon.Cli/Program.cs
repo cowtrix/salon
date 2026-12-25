@@ -51,6 +51,7 @@ public sealed class Program
         salon friction
         salon explain <task-id> <step-id> [--attempt <number>] [--role]
         salon measure [--since <date>] [--until <date>] [--build <id>]...
+        salon measure --turns [--since <date>] [--until <date>]
         salon profile preview <workflow> [--file <trial.json> --profile <name>]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] {provider-options}
@@ -126,6 +127,8 @@ public sealed class Program
         measure counts, over this repository's tasks, how the first implement attempt of each 'reviewed' task read and changed
         files, by build and by size, with sample sizes and missing evidence. --since is inclusive and --until exclusive, by
         when the attempt started. Each --build names one recorded build. It changes nothing.
+        measure --turns counts instead what the turns of this repository's Desk, plan owners and Specialists cost, above all
+        turns after a long break, from their logs on this machine. The dates are of when a turn began. It changes nothing.
         profile preview shows a workflow's steps and models as a task started now would choose them, beside what the profile
         would choose: the shipped default, or with --file and --profile a trial's. It changes nothing: no profile takes effect.
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
@@ -447,7 +450,7 @@ public sealed class Program
             return Fail(Invalid, refusal!);
         }
 
-        return new MeasureCommand(ArchiveHere(), Out).Run(request);
+        return new MeasureCommand(ArchiveHere(), _sourceControl, _working, _data, Out).Run(request);
     }
 
     private int PreviewProfile(string workflow, string[] options)
@@ -835,7 +838,7 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        var driver = _drivers.For(_working, provider, _queues(_data), _data, _toolServer);
+        var driver = _drivers.For(_working, provider, _queues(_data), _data, _variables(Rights.SearchKeyVariable), _toolServer);
         foreach (var other in others)
         {
             driver.RegisterProvider(other);

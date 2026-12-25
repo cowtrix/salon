@@ -76,6 +76,18 @@ public class PromptTests
         Assert.DoesNotContain("Implementer", prompt, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Only_an_author_with_a_command_tool_is_told_salon_keeps_no_file_a_command_writes()
+    {
+        const string Told = "Salon does not keep a file that a ";
+        var state = State("Do it.");
+
+        Assert.Contains(Told + "`build`, `test` or `look` call writes.\n",
+            PromptBuilder.Build(Implement, 1, state, [], tools: [ToolCommands.Build, ToolCommands.Test, ToolCommands.Look]), StringComparison.Ordinal);
+        Assert.DoesNotContain(Told, PromptBuilder.Build(Implement, 1, state, [], tools: [DeleteFiles.Tool]), StringComparison.Ordinal);
+        Assert.DoesNotContain(Told, PromptBuilder.Build(Review, 1, state, [], "change.diff", [ToolCommands.Build]), StringComparison.Ordinal);
+    }
+
     private static ToolCallStarted Looked(string step, int attempt, params string[] select) =>
         new() { StepId = step, Attempt = attempt, Tool = ToolCommands.Look, Select = select };
 

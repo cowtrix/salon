@@ -229,6 +229,12 @@ public sealed record TaskState
     /// <summary>Per step, the fetches it has made over all its attempts. A refused call is none.</summary>
     public ImmutableDictionary<string, int> Fetches { get; init; } = ImmutableDictionary<string, int>.Empty;
 
+    /// <summary>Per step, the searches it has sent over all its attempts. A refused call is none.</summary>
+    public ImmutableDictionary<string, int> Searches { get; init; } = ImmutableDictionary<string, int>.Empty;
+
+    /// <summary>Per step, the URLs its searches returned over all its attempts, each as the service gave it.</summary>
+    public ImmutableDictionary<string, ImmutableHashSet<string>> FoundUrls { get; init; } = ImmutableDictionary<string, ImmutableHashSet<string>>.Empty;
+
     /// <summary>Per step and attempt, the reports of friction it has left. A refused call is none.</summary>
     public ImmutableDictionary<(string StepId, int Attempt), int> FrictionReports { get; init; } = ImmutableDictionary<(string StepId, int Attempt), int>.Empty;
 
@@ -276,6 +282,9 @@ public sealed record TaskState
 
     /// <summary>The task waits after an escalation of its finish, not of a step.</summary>
     public bool FinishEscalated { get; init; }
+
+    /// <summary>The latest escalation stopped <see cref="CurrentStep"/> before it ran.</summary>
+    public bool StoppedBeforeRun { get; init; }
 
     /// <summary>The task was brought up to date since it last escalated.</summary>
     public bool BroughtUpSinceEscalated { get; init; }
@@ -400,6 +409,8 @@ public sealed record TaskState
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            ToolCallStarted { Tool: Rights.SearchTool } x => this with { Searches = Searches.SetItem(x.StepId, Searches.GetValueOrDefault(x.StepId) + 1) },
+            ToolCallFinished { Urls.Count: > 0 } x => this with { FoundUrls = FoundUrls.SetItem(x.StepId, FoundUrls.GetValueOrDefault(x.StepId, []).Union(x.Urls)) },
             ToolCallStarted { Tool: BoardTools.Post } x => this with { BoardPosts = BoardPosts.SetItem((x.StepId, x.Attempt), BoardPosts.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
@@ -432,7 +443,17 @@ public sealed record TaskState
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x), SkippedChecks = SkippedChecks.Remove(x.Name) },
             CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
             FilesPutBack x => this with { PutBack = PutBack.Add(x) },
-            Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false, ApprovedGate = null },
+            Escalated x => this with
+            {
+                Outcome = TaskOutcome.Escalated,
+                FinishEscalated = x.OfFinish,
+                BroughtUpSinceEscalated = false,
+                ApprovedGate = null,
+                StoppedBeforeRun = x.BeforeRun,
+                CurrentStep = x.BeforeRun ? x.StepId : CurrentStep,
+                // An interrupted attempt stays one, so that its rewind still comes.
+                Phase = x.BeforeRun && Phase != StepPhase.InProgress ? StepPhase.Ready : Phase,
+            },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
@@ -465,13 +486,13 @@ public sealed record TaskState
             {
                 CurrentStep = x.StepId,
                 // Left as passed, the last step has the planner finish the task and run nothing.
-                Phase = x.FinishOnly ? StepPhase.Succeeded : StepPhase.Ready,
+                Phase = x.FinishOnly ? StepPhase.Succeeded : x.BeforeRun ? Phase : StepPhase.Ready,
                 Outcome = TaskOutcome.Running,
                 FinishEscalated = false,
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
-                SentBackBy = x.From,
-                Notes = Noted(x.StepId, x.Note, x.At),
+                SentBackBy = x.BeforeRun ? SentBackBy : x.From,
+                Notes = x.BeforeRun && x.Note.Length == 0 ? Notes : Noted(x.StepId, x.Note, x.At),
                 RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.StepId, new StepNote(x.Note, x.At))),
                 GivenUp = false,
                 NotUpToDate = null,
@@ -480,7 +501,8 @@ public sealed record TaskState
             },
             WaitSet x => this with { WaitsOn = x.Address, WaitEndReason = null },
             WaitEnded x => this with { WaitsOn = null, WaitEndReason = x.Reason },
-            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, NotUpToDate = null, BroughtUpSinceEscalated = true },
+            // An interrupted attempt is rewound to the new head, as its own start would drop what was brought in.
+            BroughtUpToDate x => this with { BaseCommit = x.Base, Head = x.Head, CurrentBaseCommit = CurrentBaseCommit is null ? null : x.Head, NotUpToDate = null, BroughtUpSinceEscalated = true },
             // Nobody sent the work back: the author runs again for the conflict alone, and loops count from nothing.
             ConflictBegun x => this with
             {

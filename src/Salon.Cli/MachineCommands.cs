@@ -84,7 +84,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         if (assembled is null)
         {
             // A right the user has not seen is not granted: the file may have changed since the proposal.
-            var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named);
+            var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named, asked.AddedRights);
             if (refusal is not null)
             {
                 return new CommandOutcome(false, refusal);
@@ -636,7 +636,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     if (assembled is null)
                     {
                         // A right the user has not seen is not granted: the file may have changed since the proposal.
-                        var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named);
+                        var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named, asked.AddedRights);
                         if (refusal is not null)
                         {
                             return new CommandOutcome(false, refusal);
@@ -776,7 +776,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 (done, message) = await ProposalAnswers.DecideAsync(host, settings, name, itemId, option == Widgets.Approve, text, async (description, asked) =>
                 {
                     // A right the user has not seen is not granted: the file may have changed since the proposal.
-                    var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named);
+                    var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named, added: null);
                     if (refusal is not null)
                     {
                         return new ProposalStarted(false, refusal, null, null);

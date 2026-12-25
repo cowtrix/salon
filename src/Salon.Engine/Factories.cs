@@ -197,6 +197,10 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         int fetched,
         int reported,
         string description,
+        WebSearcher searcher,
+        int searched,
+        string? searchKey,
+        IReadOnlyCollection<string> found,
         Func<long>? budget = null,
         StepFiles? files = null,
         Func<string, (string Text, bool Refused)>? address = null,
@@ -204,7 +208,8 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
             afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
-            description: description, budget: budget, files: files, address: address, definition: definition);
+            description: description, budget: budget, files: files, address: address, definition: definition,
+            searcher: searcher, searched: searched, searchKey: searchKey, found: found);
 }
 
 public sealed class DriverFactory
@@ -245,7 +250,8 @@ public sealed class DriverFactory
         _looker = looker;
     }
 
+    /// <param name="searchKey">The search service's key, or null where none is set. A step that holds <c>search</c> then does not run.</param>
     /// <exception cref="GitException">The folder is in no repository.</exception>
-    public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes);
+    public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, string? searchKey, IToolServer? toolServer = null) =>
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey);
 }

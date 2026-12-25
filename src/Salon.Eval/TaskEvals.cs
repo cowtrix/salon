@@ -147,7 +147,8 @@ public sealed class TaskEvals(ISourceControl sourceControl, DriverFactory driver
                 var serving = settings.Provider.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) && settings.Serving is { } served
                     ? new Served(served)
                     : null;
-                var driver = drivers.For(repository, settings.Provider, resources: null, Path.Combine(root, "data"), serving);
+                // No search key: an eval reaches no search service.
+                var driver = drivers.For(repository, settings.Provider, resources: null, Path.Combine(root, "data"), searchKey: null, serving);
                 driver.BuildVersion = settings.BuildVersion;
                 var ran = await driver.StartAsync(workflow, new TaskOptions
                 {

@@ -499,6 +499,11 @@ public sealed class PlanCheck
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
             output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
             WriteCarried(carried);
+            if (state.LeftOutAt(tip) is { Count: > 0 } leftOut)
+            {
+                output.WriteLine($"  Advisory, not run on this commit: {string.Join(", ", leftOut.Select(name => $"'{name}'"))}.");
+            }
+
             if (!branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");

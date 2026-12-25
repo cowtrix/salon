@@ -16,39 +16,31 @@
     var said = conversation?.Items;
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var name = Node is null ? null : WorldSession.SpeakerName(Node);
-    var waiting = said?.Where(i => i.Widget is { Open: true }).ToList() ?? [];
-    // What is drawn, from the top: what waits on the person, then everything else, each newest first. Null is the message just sent.
-    ConversationItem?[] shown =
-    [
-        .. waiting.AsEnumerable().Reverse(),
-        .. unlisted is null ? [] : new ConversationItem?[] { null },
-        .. (said ?? []).Where(i => i.Widget is not { Open: true }).Reverse(),
-    ];
-
-    // A draft is edited and sent in the bar only, from a server that can act. Live ones stand first, newest first.
-    var allDrafts = Docked && Commands is not null ? conversation?.Drafts ?? [] : [];
-    var drafts = DraftOrder(allDrafts);
-
-    // Inline, the bar draws rows at every width, each action inside its message, and every row as a message.
-    var inline = InlineIn(conversation);
-    // Otherwise, where wide and rowed, each message heads a row with its actions beside it; what no row holds is drawn above them, as before.
-    var rowed = !inline && _spread && conversation is { Rowed: true };
-    var rows = rowed || inline ? ConversationRows.Of([.. (said ?? []).AsEnumerable().Reverse()], drafts, inline) : [];
-    var loose = rowed ? rows.Where(r => r.Message is null && r.Belongs is null).ToList() : [];
-    var body = rows.Where(r => inline || r.Message is not null || r.Belongs is not null).ToList();
-    var looseItems = loose.Select(r => r.Actions[0].Item).OfType<ConversationItem>().ToList();
-    var shownDrafts = inline ? [] : rowed ? loose.Select(r => r.Actions[0].Draft).OfType<DraftItem>().ToList() : drafts;
+    var rows = _rows = Rows(conversation);
+    var persistent = Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist };
 }
 
 @if (said is not null || mayWrite)
 {
     <section class="conversation @(Docked ? "docked" : "")" @ref="_element" aria-label="@(Node is null ? "Conversation" : $"Conversation with {name}")">
-        @if (Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist })
+        @* The markers and "Newest" stand outside the list, so they cover nothing in it, in room that is there with or without
+           them, so their coming and going leaves the list its size. Only a docked list scrolls by itself. *@
+        @if (persistent || Docked)
         {
-            <header class="speaker">
-                <svg class="speaker-mark" viewBox="-12 -12 24 24" aria-hidden="true"><Salon.UI.Plane.PersistentMark R="10" /></svg>
-                <strong>@name</strong>
-            </header>
+            <div class="conversation-head">
+                @if (persistent)
+                {
+                    <header class="speaker">
+                        <svg class="speaker-mark" viewBox="-12 -12 24 24" aria-hidden="true"><Salon.UI.Plane.PersistentMark R="10" /></svg>
+                        <strong>@name</strong>
+                    </header>
+                }
+                @if (Docked)
+                {
+                    <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
+                    @Marker(true, _above)
+                }
+            </div>
         }
         @if (mayWrite && Writes)
         {
@@ -65,16 +57,13 @@
                 <p class="banner failed" role="alert">@told</p>
             }
         }
-        @* Outside the list: the focus has moved on by now, so inside it this would be out of sight. *@
+        @* Outside the list: the focus has moved on by now, so inside it this would be out of sight. Where the whole page
+           scrolls instead, it stays at the top of the window. *@
         @if (_answerTold is { } answered && answered.Id == Id && ReferenceEquals(answered.LastSent, sending?.What))
         {
             <p class="answer-told" role="status">@answered.Message</p>
         }
         <div class="said-scroll" role="log">
-            @if (rowed || inline)
-            {
-                @Marker(true, _above)
-            }
             @if (conversation is { Answering: true })
             {
                 <p class="answering" role="status"><span class="who">@(name ?? "Agent")</span> is answering<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
@@ -88,59 +77,7 @@
                 <p class="unanswered" role="status" @attributes='Tip.On("Send a message to retry")'>Not answered yet.</p>
             }
 
-            @if (shownDrafts.Count > 0)
-            {
-                <div class="drafts" role="group" aria-label="Drafts from the Desk">
-                    @foreach (var draft in shownDrafts)
-                    {
-                        <DraftView @key="draft.Id" Draft="draft" NodeId="@Id" Commands="Commands" />
-                    }
-                </div>
-            }
-
-            @if (rowed && (rows.Count > 0 || unlisted is not null))
-            {
-                @if (looseItems.Count > 0)
-                {
-                    <ol class="said" reversed>
-                        @foreach (var item in looseItems)
-                        {
-                            @WidgetItem(item, item.Widget!, mayWrite)
-                        }
-                    </ol>
-                }
-                <div class="rows">
-                    @if (unlisted is not null)
-                    {
-                        <div class="row">
-                            <div class="message-cell"><ol class="said" reversed>@SentItem(unlisted)</ol></div>
-                        </div>
-                    }
-                    @foreach (var row in body)
-                    {
-                        <div class="row" @key="RowKey(row)">
-                            <div class="message-cell">
-                                <ol class="said" reversed>
-                                    @if (row.Message is { Message: { } head } headItem)
-                                    {
-                                        @MessageItem(headItem, head, true)
-                                    }
-                                    else
-                                    {
-                                        <li class="row-belongs"><strong>@row.Belongs</strong></li>
-                                    }
-                                </ol>
-                                @EndedLines(row)
-                            </div>
-                            @if (row.OpenActions is { Count: > 0 } open)
-                            {
-                                @OpenCards(open, mayWrite, true)
-                            }
-                        </div>
-                    }
-                </div>
-            }
-            else if (inline && (rows.Count > 0 || unlisted is not null))
+            @if (rows.Count > 0 || unlisted is not null)
             {
                 <div class="rows">
                     @if (unlisted is not null)
@@ -149,17 +86,17 @@
                             <ol class="said" reversed>@SentItem(unlisted)</ol>
                         </div>
                     }
-                    @foreach (var row in body)
+                    @foreach (var row in rows)
                     {
                         <div class="row" @key="RowKey(row)">
                             <ol class="said" reversed>
                                 @if (row.Message is { Message: { } head } headItem)
                                 {
-                                    @MessageItem(headItem, head, true, Within(row, head.From, mayWrite))
+                                    @MessageItem(headItem, head, Within(row, head.From, mayWrite))
                                 }
                                 else
                                 {
-                                    var from = Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist }
+                                    var from = persistent
                                         ? name
                                         : row.Actions[0].Item?.Widget?.From ?? name;
                                     <li>
@@ -180,36 +117,16 @@
                     }
                 </div>
             }
-            else if (!rowed && !inline && shown.Length > 0)
-            {
-                <ol class="said" reversed>
-                    @foreach (var item in shown)
-                    {
-                        @if (item is null)
-                        {
-                            @SentItem(unlisted!)
-                        }
-                        else if (item.Message is { } message)
-                        {
-                            @MessageItem(item, message, false)
-                        }
-                        else if (item.Widget is { } widget)
-                        {
-                            @WidgetItem(item, widget, mayWrite)
-                        }
-                    }
-                </ol>
-            }
             else if (conversation is not { Answering: true })
             {
                 <p class="muted none">Nothing said yet.</p>
             }
-            @if (rowed || inline)
-            {
-                @Marker(false, _below)
-            }
         </div>
-        @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && waiting.Count > 0)
+        @if (Docked)
+        {
+            @Marker(false, _below)
+        }
+        @if (Node is { Kind: NodeKind.Task, TaskId: { } taskId } && Commands is null && said?.Any(i => i.Widget is { Open: true }) == true)
         {
             <div class="commands">
                 <span class="muted">In a terminal in @(Folder ?? Node.Repository):</span>
@@ -218,25 +135,10 @@
                 <code>salon answer @taskId &lt;number&gt; --withdraw</code>
             </div>
         }
-
-        <button type="button" class="jump" data-jump aria-label="Go to the newest">Newest ↑</button>
-
-        @if (waiting.Count > 0 && !rowed && !inline)
-        {
-            <nav class="waiting-strip" aria-label="Waiting on you in this conversation">
-                <span class="muted">Waiting on you</span>
-                @foreach (var item in waiting)
-                {
-                    <button type="button" @onclick="() => GoToAsync(item.Id)">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
-                }
-            </nav>
-        }
-
     </section>
 }
 
 @code {
-    private readonly Dictionary<string, ElementReference> _widgets = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     // The answered and ended lines that are open, held apart from _expanded so that folding a thread does not shut its card.
     private readonly HashSet<string> _openLines = new(StringComparer.Ordinal);
@@ -245,44 +147,26 @@
     private ElementReference _element;
     private string? _focusItem;
     private bool _focusBox;
+    // An item focused while it was still a card. Its line is a new element, drawn when the change is read, and takes the focus again.
+    private string? _follow;
+    // What the last render drew.
+    private List<ConversationRow> _rows = [];
     private IJSObjectReference? _module;
     private string? _started;
     private string _text = "";
     private SentMove? _restored;
     private bool _disposed;
-    private bool _spread;
     private int _above;
     private int _below;
     private DotNetObjectReference<ConversationView>? _self;
 
-    /// <summary>Called by the script as the window passes the width at which a rowed conversation is drawn in rows.</summary>
-    [JSInvokable]
-    public void SetSpread(bool spread)
-    {
-        if (_spread != spread)
-        {
-            _spread = spread;
-            StateHasChanged();
-        }
-    }
-
-    /// <summary>Called by the script with how many open actions of the lane are out of sight above and below.</summary>
+    /// <summary>Called by the script with how many open actions are out of sight above and below.</summary>
     [JSInvokable]
     public void SetHidden(int above, int below)
     {
         if (_above != above || _below != below)
         {
             (_above, _below) = (above, below);
-            StateHasChanged();
-        }
-    }
-
-    /// <summary>Called by the script when a marker takes the person to an action: a folded one is opened.</summary>
-    [JSInvokable]
-    public void Open(string itemId)
-    {
-        if (_expanded.Add(itemId))
-        {
             StateHasChanged();
         }
     }
@@ -300,9 +184,9 @@
         <p>@text</p>
     </li>;
 
-    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, bool rowed, RenderFragment? within = null) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")">
+    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, RenderFragment within) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")">
         <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
-        @if (rowed && message.Prompt is { Length: > 0 } prompt)
+        @if (message.Prompt is { Length: > 0 } prompt)
         {
             <span class="prompt muted">@prompt</span>
         }
@@ -354,7 +238,7 @@
     private RenderFragment Within(ConversationRow row, string? heading, bool mayWrite) => @<CascadingValue TValue="string" Name="Heading" Value="heading">
         @if (row.OpenActions is { Count: > 0 } open)
         {
-            @OpenCards(open, mayWrite, false)
+            @OpenCards(open, mayWrite)
         }
         @EndedCards(row, mayWrite)
     </CascadingValue>;
@@ -369,13 +253,13 @@
                 {
                     @if (action.Item is { Widget: { } widget } item)
                     {
-                        @WidgetItem(item, widget, mayWrite, inRow: true, ended: Line(item.Id))
+                        @WidgetItem(item, widget, mayWrite, Line(item.Id))
                     }
                     else if (action.Draft is { } draft)
                     {
                         <li @key="draft.Id" class="holds-widget" data-item="@draft.Id">
                             <CascadingValue TValue="EndedLine" Value="@Line(draft.Id)">
-                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                                <DraftView Draft="draft" NodeId="@Id" Commands="Commands" Acted="OnDraftActed" />
                             </CascadingValue>
                         </li>
                     }
@@ -394,64 +278,36 @@
         }
     }));
 
-    /// <summary>The open actions of a row: compact in the lane, full inside a message. <c>data-open-action</c> marks each.</summary>
-    private RenderFragment OpenCards(IReadOnlyList<RowAction> open, bool mayWrite, bool lane) => @<ol class="@(lane ? "actions-lane" : "inline-actions")">
+    /// <summary>The open actions of a row, each a whole card. <c>data-open-action</c> marks each.</summary>
+    private RenderFragment OpenCards(IReadOnlyList<RowAction> open, bool mayWrite) => @<ol class="inline-actions">
         @foreach (var action in open)
         {
             @if (action.Item is { Widget: { } widget } item)
             {
-                @WidgetItem(item, widget, mayWrite, compact: lane, inRow: true)
+                @WidgetItem(item, widget, mayWrite)
             }
             else if (action.Draft is { } draft)
             {
                 <li @key="draft.Id" class="holds-widget" data-item="@draft.Id" data-open-action tabindex="-1">
-                    <DraftView Draft="draft" NodeId="@Id" Commands="Commands" />
+                    <DraftView Draft="draft" NodeId="@Id" Commands="Commands" Acted="OnDraftActed" />
                 </li>
             }
         }
     </ol>;
 
-    private RenderFragment EndedLines(ConversationRow row) => __builder =>
-    {
-        if (row.Actions.Any(a => !a.Open))
-        {
-            <ul class="action-lines">
-                @foreach (var action in row.Actions.Where(a => !a.Open))
-                {
-                    <li @key="action.Item?.Id ?? action.Draft!.Id" class="muted">@ActionLine(action)</li>
-                }
-            </ul>
-        }
-    };
-
-    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, bool compact = false, bool inRow = false, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@(inRow && ended is null)" tabindex="-1" @ref="_widgets[item.Id]">
-        @if (!inRow)
-        {
-            <span class="who">@widget.From</span> <time class="muted">@Format.Time(widget.At)</time>
-        }
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@(ended is null)" tabindex="-1">
         @if (item.Tag is { } tag)
         {
             <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
         }
         <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
-            <CascadingValue TValue="bool" Name="Compact" Value="compact">
-                <CascadingValue TValue="EndedLine" Value="@ended">
-                    <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
-                </CascadingValue>
+            <CascadingValue TValue="EndedLine" Value="@ended">
+                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
             </CascadingValue>
         </CascadingValue>
     </li>;
 
     private static string RowKey(ConversationRow row) => row.Message?.Id ?? row.Actions[0].Item?.Id ?? row.Actions[0].Draft!.Id;
-
-    /// <summary>An action that is answered or ended, in one line.</summary>
-    private static string ActionLine(RowAction action) => action switch
-    {
-        { Item.Widget: { } s } when s.Summary == s.Label => $"{s.Label} · {s.Pending.ToString().ToLowerInvariant()}",
-        { Item.Widget: { } w } => $"{w.Label} · {Format.Cut(w.Summary, 60)} · {w.Pending.ToString().ToLowerInvariant()}",
-        { Draft: { } d } => $"Draft · {d.ActName} · {d.State.ToString().ToLowerInvariant()}",
-        _ => "",
-    };
 
     /// <summary>The id of the node or link whose conversation this is.</summary>
     [Parameter, EditorRequired]
@@ -505,23 +361,29 @@
         }
     }
 
+    /// <summary>A draft sent, returned or dismissed is a later act than the answer the words above the list are of.</summary>
+    private void OnDraftActed() => _answerTold = null;
+
+    private bool DrawnAsCard(string item) => _rows.Any(r => r.OpenActions.Any(a => a.Item?.Id == item));
+
     /// <summary>The script makes Enter send and keeps a way back to the newest; it is started again when the section is a new element.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_disposed && (_focusItem is not null || _focusBox))
         {
-            var (item, box) = (_focusItem, _focusBox);
+            var item = _focusItem;
             (_focusItem, _focusBox) = (null, false);
-            try
+            if (item is not null && item == _follow && !DrawnAsCard(item))
             {
-                if (_module is not null && (item is not null || box))
-                {
-                    await _module.InvokeVoidAsync("focusAction", _element, item);
-                }
+                _follow = null;
             }
-            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
-            {
-            }
+
+            await FocusAsync(item, onlyIfLost: false);
+        }
+        else if (!_disposed && _follow is { } line && !DrawnAsCard(line))
+        {
+            _follow = null;
+            await FocusAsync(line, onlyIfLost: true);
         }
 
         if (_disposed || _element.Id is null || _element.Id == _started)
@@ -537,6 +399,20 @@
             await _module.InvokeVoidAsync("start", _element, _self);
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task FocusAsync(string? item, bool onlyIfLost)
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("focusAction", _element, item, onlyIfLost);
+            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
         {
         }
     }
@@ -594,9 +470,10 @@
             return "This cannot be answered here.";
         }
 
-        // Asked before the answer is sent, as the item leaves the lane once it is answered.
-        var after = FocusAfter(itemId);
-        var inline = InlineIn(World.Conversation(Id));
+        // Asked before the answer is sent, as the card leaves the open ones once it is answered. A proposal that waited or
+        // was held keeps the focus on its own line.
+        var after = option is Salon.UI.Widgets.StartNow or Salon.UI.Widgets.DropWait ? (itemId, false) : FocusAfter(itemId);
+        var card = DrawnAsCard(itemId);
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
@@ -616,37 +493,38 @@
             return null;
         }
 
-        // A done answer may still have something to say, such as that no turn could be taken. In rows the answered card
-        // leaves its place, so that is said above the list and is no refusal; elsewhere the card stays and says it.
-        var words = outcome.Message.Length > 0 ? outcome.Message : null;
-        var stays = after is null && !inline;
-        _answerTold = !stays && words is not null ? (id, words, Sent.On(SentMoves.MessageTo(node))?.What) : null;
+        // A done answer may still have something to say, such as that no turn could be taken. The answered card leaves
+        // its place, so that is said above the list and is no refusal.
+        _answerTold = outcome.Message.Length > 0 ? (id, outcome.Message, Sent.On(SentMoves.MessageTo(node))?.What) : null;
         if (after is { } target)
         {
             (_focusItem, _focusBox) = target;
+            _follow = card && target.Item == itemId ? itemId : null;
         }
 
         StateHasChanged();
-        return stays ? words : null;
+        return null;
     }
 
-    private bool InlineIn(Conversation? conversation) => Docked && conversation is { Inline: true };
+    /// <summary>What is drawn: each action inside its message, newest first. A draft is edited and sent in the bar only, from a server that can act.</summary>
+    private List<ConversationRow> Rows(Conversation? conversation) =>
+    [
+        .. ConversationRows.Of(
+            [.. (conversation?.Items ?? []).Reverse()],
+            Docked && Commands is not null ? DraftOrder(conversation?.Drafts ?? []) : []),
+    ];
 
     private static List<DraftItem> DraftOrder(IReadOnlyList<DraftItem> drafts) =>
         [.. drafts.Where(d => d.Live).Reverse(), .. drafts.Where(d => !d.Live).Reverse()];
 
-    /// <summary>Where the focus goes once an action of a row is answered: the next open action of its row, then of a later row, then the box. Null where no row holds the item.</summary>
+    /// <summary>
+    /// Where the focus goes once an open action is answered: the next open action of its row, then of a later row, then the box,
+    /// and where there is no box, neither the conversation's own nor the bar's, the line of the one answered. Null where the item
+    /// was not open.
+    /// </summary>
     private (string? Item, bool Say)? FocusAfter(string answered)
     {
-        var conversation = World.Conversation(Id);
-        var inline = InlineIn(conversation);
-        if (conversation is null || !inline && !(_spread && conversation.Rowed))
-        {
-            return null;
-        }
-
-        var rows = ConversationRows.Of([.. conversation.Items.AsEnumerable().Reverse()], inline && Commands is not null ? DraftOrder(conversation.Drafts) : [], inline)
-            .Where(r => inline || r.Message is not null || r.Belongs is not null).ToList();
+        var rows = Rows(World.Conversation(Id));
         var at = rows.FindIndex(r => r.OpenActions.Any(a => a.Item?.Id == answered));
         if (at < 0)
         {
@@ -656,7 +534,7 @@
         var next = rows[at].OpenActions.SkipWhile(a => a.Item?.Id != answered).Skip(1)
             .Concat(rows.Skip(at + 1).SelectMany(r => r.OpenActions))
             .Select(a => a.Item?.Id ?? a.Draft?.Id).OfType<string>().FirstOrDefault();
-        return (next, next is null);
+        return next is null && !Writes && !Docked ? (answered, false) : (next, next is null);
     }
 
     private static string AnswerKey(string node, string item) => $"answer {node} {item}";
@@ -667,22 +545,6 @@
             ? $"Evidence: {link.Task}#{link.Record}"
             : $"Evidence: {link.Task} {link.Step}{(link.Attempt is { } attempt ? $", attempt {attempt}" : "")}"
                 + (links.Count(o => (o.Task, o.Step, o.Attempt) == (link.Task, link.Step, link.Attempt)) > 1 ? $" · start #{link.Record}" : "");
-
-    /// <summary>Opens a widget that waits and puts it in view, by giving it the focus.</summary>
-    private async Task GoToAsync(string itemId)
-    {
-        _expanded.Add(itemId);
-        if (_widgets.TryGetValue(itemId, out var element))
-        {
-            try
-            {
-                await element.FocusAsync();
-            }
-            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
-            {
-            }
-        }
-    }
 
     private async Task SendAsync()
     {

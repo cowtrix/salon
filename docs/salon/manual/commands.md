@@ -349,6 +349,83 @@ salon measure --build 0.9.2 --build 0.9.3
 
 A refusal ends with exit code 1.
 
+## Measuring turns
+
+```
+salon measure --turns [--since <date>] [--until <date>]
+```
+
+It counts what turns of this repository's conversations cost, and above all turns after a long
+break. It reads the logs of the Desk, of each plan's owner and of each Specialist in salon's data
+folder, and the weights in `salon.json`. It may be run from a worktree: the repository is found by
+its main checkout. It starts no provider or server, takes no lock and writes nothing. It records
+nothing new, so it counts only what the logs already hold.
+
+The output gives the dates and the conversations left out. Then it gives the figures for owners,
+for each plan's owner, for the Desk and for Specialists: turns, fresh and weighted tokens, turns
+after a break, the fresh tokens in them, the old session read again, and the turns after a break
+that were told of nothing that asked for anything. For each provider it counts turns by length of
+break (under 5, 5 to 15, 15 to 60 and over 60 minutes), and how many of each reached 80% of the
+earlier session. Next it splits all fresh tokens, estimates the saving, and prints the definitions
+it used. A figure that cannot be known is printed as `unknown`, and not as zero.
+
+- **Fresh tokens:** input less cached, output left out. **Weighted tokens:** fresh and output,
+  times the model's weight in `salon.json`.
+- **Began a session:** the turn's start is marked as beginning one, whatever ended the session
+  before.
+- **Break:** from the end of the last turn of the same session to the turn's start. A turn that
+  began a session has none.
+- **After a break:** the turn began over an hour after that end, and its fresh tokens came to 80%
+  or more of the session's size before it.
+- **Size before:** the last size above zero the log records in the session before the turn. A
+  size from before a compression does not count.
+- **Cannot be judged:** over an hour, with no known size or no recorded usage. Such turns are
+  counted apart, and not as below 80%.
+- **Old session read again:** of a turn after a break, the smaller of its fresh tokens and the
+  earlier session's size.
+- **No recorded usage:** the turn is counted as a turn, and is in no median and no sum.
+- **Split:** each turn is in one place: after a break, else began a session, else compressed,
+  else the rest. The rest is shown by cause and by length of break, with output tokens and tool
+  calls. The cause is the one salon recorded, else whether the turn was told of the person's words
+  or of salon's lines only.
+- **Tool calls:** every call the log records in the turn, of the harness's own tools and of
+  salon's.
+- **Told only of a merge, an expected cost passed or an unchanged check:** every line the turn was
+  told of is salon's telling of one.
+- **Estimate:** the median fresh tokens of turns after a break, less the median of turns that
+  began a session, times the turns after a break. It is given for owners, the Desk and Specialists
+  apart, with the number of turns behind each median. It is an estimate and no measured saving. It
+  is printed as it comes out, below zero too. The median of an even number is the mean of the
+  middle two. It is `n/a` where a median has no turns.
+- **Dates:** `--since` is inclusive and `--until` is exclusive. A date is read as UTC. They choose
+  turns by when each began. Each log is still read whole, so a turn knows the session before it.
+
+Two limits on what the log can show. Several model calls in one turn add up, so a long turn can
+reach 80% without the session having been read again. And a turn that was cut off is ended in the
+log only when salon next looks at the conversation, so the break after it reads short.
+
+A part of the output, for one plan's owner:
+
+```
+== Owner of SAL-PL-4 ==
+Turns: 12. No recorded usage: 1, in no sum.
+Fresh tokens: 410000. Weighted tokens: 455000.
+Turns after a break: 3. Over an hour and cannot be judged: 1.
+Fresh tokens in turns after a break: 270000.
+Old session read again: 240000.
+Turns after a break told only of a merge, an expected cost passed or an unchanged check: 1.
+```
+
+A conversation whose log cannot be read to its end is listed by name and is in no figure.
+
+| It refuses | Why |
+|---|---|
+| `--build` with `--turns` | a build selects builds of tasks, and `--turns` measures conversations |
+| a repository that is not on this machine's list | salon keeps no conversations of it; `salon repos add` lists it |
+| a bad date or option | as for `salon measure` above |
+
+A refusal ends with exit code 1.
+
 ## Previewing a profile
 
 ```
@@ -461,6 +538,6 @@ salon plan owner <address> [<text>]                           says something to 
 
 `salon plan check` refuses a document in `docs/salon/plans/` (its top level) that has no address in its file name, holds a step line and is not on the main branch, the branch checked out in the main checkout, and tells the author to run `salon plan address <file>`. A document already on the main branch is not refused, and one with no step line is not read. The refusal runs where `salon plan check` runs: the `check` step of the `plan` workflow, and by hand. A hand commit is not checked until `salon plan check` is run.
 
-`salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A carried check says the commit it passed at and how many paths changed since, and the task whose own check step passed it where a task did. Where every check of a run was carried, the heading says that no check was run, and the checks follow as carried. A failed check says that its output is on the plan's page; the command does not print it. An advisory check's line stands where the check ran, among the others; one that failed or timed out says which, and that it does not hold the gate, with no exit code where it timed out. A plan with no run prints no section.
+`salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A carried check says the commit it passed at and how many paths changed since, and the task whose own check step passed it where a task did. Where every check of a run was carried, the heading says that no check was run, and the checks follow as carried. A failed check says that its output is on the plan's page; the command does not print it. An advisory check's line stands where the check ran, among the others; one that failed or timed out says which, and that it does not hold the gate, with no exit code where it timed out. A landing that waits names the advisory checks not run on its commit. A plan with no run prints no section.
 
 Where the checkout refused the merge of an approved landing, `salon plan show` says so beneath the landing: git's reason, then the files in the way and that they are to be committed, stashed or discarded in the folder, after which salon merges by itself.

@@ -101,7 +101,7 @@ public class PlanWorkflowTests
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         var check = Assert.Single(repo.Events("t").OfType<CheckResult>());
         Assert.Equal((Plans.CheckName, 0, "1 plan read, nothing refused."), (check.Name, check.ExitCode, check.Output));
-        Assert.Equal([DeleteFiles.Tool, "name_task", "cannot_do", "describe_change", "plan_note", Questions.Ask, Questions.Choose, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All, AddressRequests.Tool], provider.Requests.Single(r => r.StepId == "plan").Tools!.Names);
+        Assert.Equal([DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, "name_task", "cannot_do", "describe_change", "plan_note", Questions.Ask, Questions.Choose, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All, AddressRequests.Tool], provider.Requests.Single(r => r.StepId == "plan").Tools!.Names);
         var review = provider.Requests.Single(r => r.StepId == "review").Prompt;
         Assert.Contains("`plans`", review, StringComparison.Ordinal);
         Assert.Contains("## How you work\n\n", review, StringComparison.Ordinal);

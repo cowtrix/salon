@@ -143,6 +143,11 @@
                 </ul>
             }
 
+            @if (landing.LeftOut.Count > 0)
+            {
+                <p class="muted">Advisory, not run on this commit: <code>@string.Join(", ", landing.LeftOut)</code></p>
+            }
+
             @if (landing.Approved)
             {
                 <p class="muted">Approved, not yet merged.</p>

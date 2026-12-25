@@ -88,7 +88,7 @@ public static class SummaryWriter
             g => $"- {g.Key.StepId} attempt {g.Key.Attempt}: {g.Count()}");
         Section(sb, "Scope violations", events.OfType<ScopeViolation>(),
             v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
-        Section(sb, "Files put back", events.OfType<FilesPutBack>(),
+        Section(sb, "Files put back", FilesPutBack.ByAttempt(events.OfType<FilesPutBack>()),
             v => $"- {v.StepId} attempt {v.Attempt}: {string.Join(", ", v.Paths.Select(p => $"`{p}`"))}");
         Section(sb, "Loops", events.OfType<LoopIteration>(),
             l => $"- {l.From} back to {l.BackTo}, iteration {l.Count}");
@@ -113,6 +113,7 @@ public static class SummaryWriter
         {
             WaitSet x => $"- had the task wait for {x.Address} to be merged before it is retried{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
+            Retried { BeforeRun: true } x => $"- had {x.StepId} run, which was stopped before it ran{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             Retried { FinishOnly: true } x => $"- after {x.From} escalated, had the task's finish tried again",
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit, a Specialist's cap or its plan's budget",

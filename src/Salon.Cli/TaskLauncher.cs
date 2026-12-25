@@ -32,12 +32,13 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     ];
 
     /// <summary>
-    /// A proposal's named workflow as the repository has it now, to be started as read here. Refused where its steps carry
-    /// other rights than the proposal showed, or it cannot be read. Neither for a name that is no workflow of the
-    /// repository, which <see cref="StartAsync"/> refuses.
+    /// A proposal's named workflow as the repository has it now, with the rights the proposal added, to be started as read
+    /// here. Refused where its steps carry other rights than the proposal showed, or it cannot be read. Neither for a name
+    /// that is no workflow of the repository, which <see cref="StartAsync"/> refuses.
     /// </summary>
     /// <param name="shown">The workflow the proposal showed. Null where it showed no right.</param>
-    public (Workflow? Now, string? Refusal) AsShown(string name, Workflow? shown)
+    /// <param name="added">The rights the proposal added to the file's own, by step id; null for none.</param>
+    public (Workflow? Now, string? Refusal) AsShown(string name, Workflow? shown, IReadOnlyDictionary<string, IReadOnlyList<StepRight>>? added)
     {
         if (!Workflows.Contains(name))
         {
@@ -54,9 +55,21 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             return (null, $"The workflow '{name}' could not be read: {e.Message}");
         }
 
+        var changed = $"The workflow '{name}' changed since it was shown: its steps carry other rights. Turn the proposal down and have it proposed again.";
+        if (added is not null)
+        {
+            // A step that is gone, or whose file has since come to grant an added right itself, is a change the sets compared below cannot show.
+            if (added.Any(a => now.FindStep(a.Key) is not { } step || a.Value.Any(right => step.Rights?.Any(held => held.Name == right.Name) == true)))
+            {
+                return (null, changed);
+            }
+
+            now = Rights.Adding(now, added);
+        }
+
         if (!Rights.SameGrants(shown, now))
         {
-            return (null, $"The workflow '{name}' changed since it was shown: its steps carry other rights. Turn the proposal down and have it proposed again.");
+            return (null, changed);
         }
 
         if (shown?.Steps.Any(s => s.Assignment is not null) == true)

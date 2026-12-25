@@ -13,7 +13,7 @@ public sealed record Right(string Name, string Lets);
 /// </summary>
 public static class Rights
 {
-    /// <summary>Write under the step's territories (<see cref="Step.WriteScope"/>), and delete files with <see cref="DeleteFiles.Tool"/>.</summary>
+    /// <summary>Write under the step's territories (<see cref="Step.WriteScope"/>), delete files with <see cref="DeleteFiles.Tool"/>, and copy and move them with <see cref="CopyFiles.Copy"/> and <see cref="CopyFiles.Move"/>.</summary>
     public const string Write = "write";
 
     /// <summary>Run the project's build and test and ask for their reports: <c>build</c>, <c>test</c> and <c>report</c>.</summary>
@@ -61,7 +61,7 @@ public static class Rights
     /// <summary>Every right, in the order the tools they offer are listed.</summary>
     public static IReadOnlyList<Right> All { get; } =
     [
-        new(Write, "Write files under the territories the step is given, and delete them with `delete`."),
+        new(Write, "Write files under the territories the step is given, delete them with `delete`, and copy and move them with `copy` and `move`."),
         new(Checks, "Run the project's build and test, and ask for the report of a failed test."),
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
@@ -192,6 +192,13 @@ public static class Rights
             + (offered.Count == 0 ? "It offers none." : $"It offers: {string.Join(", ", offered)}.");
     }
 
+    /// <summary>
+    /// The workflow with rights added after its steps' own, by step id, so that <see cref="Refusals(Step, SalonConfig)"/>
+    /// sees a right given twice. An id the workflow lacks adds nothing: the caller refuses it.
+    /// </summary>
+    public static Workflow Adding(Workflow workflow, IReadOnlyDictionary<string, IReadOnlyList<StepRight>> added) =>
+        workflow with { Steps = [.. workflow.Steps.Select(s => added.TryGetValue(s.Id, out var more) ? s with { Rights = [.. s.Rights ?? [], .. more] } : s)] };
+
     /// <summary>The granted rights a step holds: an author's. A verifier holds none, whatever its step says.</summary>
     public static IReadOnlyList<StepRight> HeldBy(Step step) => step.Kind == StepKind.Author ? step.Rights ?? [] : [];
 
@@ -284,6 +291,8 @@ public static class Rights
             {
                 case Write:
                     tools.Add(DeleteFiles.Tool);
+                    tools.Add(CopyFiles.Copy);
+                    tools.Add(CopyFiles.Move);
                     break;
                 case Checks:
                     tools.AddRange(ToolCommands.Available(config));
@@ -319,9 +328,15 @@ public static class Rights
             }
         }
 
-        if (WebReadGrant(config, step) is not null)
+        var searches = SearchGrant(config, step) is not null;
+        if (searches || WebReadGrant(config, step) is not null)
         {
             tools.Add(FetchTool);
+        }
+
+        if (searches)
+        {
+            tools.Add(SearchTool);
         }
 
         if (CitedLogs.Offered(step, description))
@@ -357,7 +372,7 @@ public static class Rights
     /// </summary>
     public const string ReadLogTool = "read_log";
 
-    /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/>.</summary>
+    /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/> and by <see cref="Search"/>.</summary>
     public const string FetchTool = "fetch";
 
     /// <summary>
@@ -366,5 +381,17 @@ public static class Rights
     public static StepRight? WebReadGrant(SalonConfig config, Step step) =>
         step.Kind == StepKind.Author && config.Rights?.WebRead is not null
             ? step.Rights?.FirstOrDefault(r => r.Name == WebRead)
+            : null;
+
+    /// <summary>The environment variable that holds the search service's key. An agent's process is started without it.</summary>
+    public const string SearchKeyVariable = "SALON_SEARCH_KEY";
+
+    /// <summary>The name of the tool that asks the search service, offered by <see cref="Search"/>.</summary>
+    public const string SearchTool = "search";
+
+    /// <summary>The <c>search</c> grant of an author step, under the same terms as <see cref="WebReadGrant"/>.</summary>
+    public static StepRight? SearchGrant(SalonConfig config, Step step) =>
+        step.Kind == StepKind.Author && config.Rights?.Search is not null
+            ? step.Rights?.FirstOrDefault(r => r.Name == Search)
             : null;
 }

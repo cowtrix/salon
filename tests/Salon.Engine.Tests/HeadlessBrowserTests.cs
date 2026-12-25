@@ -117,9 +117,7 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
         await using var own = await StartAsync(NewProfile());
 
         Assert.True(Directory.Exists(left));
-        var tree = Tree(browser);
-        QueueProbes.Kill(starter);
-        QueueProbes.WaitFor(() => !tree.Any(p => ProcessIdentity.IsAlive(p.Id, p.Started)), "the browser's processes to end");
+        KillAndAwaitTree(starter, browser);
 
         await using var next = await StartAsync(NewProfile());
 
@@ -140,12 +138,10 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
         }
 
         var (starter, browser, left) = StartElsewhere("held");
-        var tree = Tree(browser);
         var file = Path.Combine(left, "held");
         using (new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            QueueProbes.Kill(starter);
-            QueueProbes.WaitFor(() => !tree.Any(p => ProcessIdentity.IsAlive(p.Id, p.Started)), "the browser's processes to end");
+            KillAndAwaitTree(starter, browser);
 
             await using var during = await StartAsync(NewProfile());
 
@@ -161,13 +157,11 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
     public async Task A_folder_put_where_a_left_profile_was_is_not_removed()
     {
         var (starter, browser, left) = StartElsewhere("replaced");
-        var tree = Tree(browser);
         var file = Path.Combine(left, "another's");
         // Held meanwhile by this test, so that no other start removes the folder before it is replaced.
         using (new FileStream(Path.Combine(left, "held"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            QueueProbes.Kill(starter);
-            QueueProbes.WaitFor(() => !tree.Any(p => ProcessIdentity.IsAlive(p.Id, p.Started)), "the browser's processes to end");
+            KillAndAwaitTree(starter, browser);
             File.WriteAllText(Path.Combine(left, BrowserProfile.Mark), "another");
             File.WriteAllText(file, "kept");
         }
@@ -211,6 +205,19 @@ public sealed class HeadlessBrowserTests : IAsyncLifetime
         var browser = int.Parse(File.ReadAllText(_probes.Signal(signal) + ".granted"), CultureInfo.InvariantCulture);
         _tree.Add((browser, ProcessIdentity.StartOf(browser)));
         return (starter, browser, profile);
+    }
+
+    /// <summary>
+    /// Kills the starter and waits until the browser's processes have closed their files, which one that has its exit
+    /// code may not yet have done.
+    /// </summary>
+    private void KillAndAwaitTree(Process starter, int browser)
+    {
+        var held = Tree(browser).Select(p => Held(p.Id)).OfType<Process>().ToList();
+        QueueProbes.Kill(starter);
+        // With its starter gone, nothing hurries the browser's end, and on busy processors it has taken over a minute.
+        QueueProbes.WaitFor(() => held.TrueForAll(p => p.WaitForExit(0)), "the browser's processes to end", 180);
+        held.ForEach(p => p.Dispose());
     }
 
     /// <summary>A process and its descendants, each with when it started.</summary>
