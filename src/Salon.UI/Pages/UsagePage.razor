@@ -8,18 +8,21 @@
     var more = Parts.Usage;
     var commands = Parts.Spending;
     var all = Usage.Entries(Feed, more);
+    var searches = Usage.Searches(Feed);
 
-    // With nothing to tell the time, now is the last spending, in universal time.
-    var now = more?.Now ?? (all.Count > 0 ? all.Max(e => e.Spent.At) : default);
+    // With nothing to tell the time, now is the last spending or search, in universal time.
+    var now = more?.Now ?? all.Select(e => e.Spent.At).Concat(searches.Select(s => s.At)).DefaultIfEmpty().Max();
     var zone = more?.Zone ?? TimeZoneInfo.Utc;
     DateTime Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, zone).Date;
     var today = Local(now);
-    var shown = _range switch
+    bool InRange(DateTimeOffset at) => _range switch
     {
-        "today" => all.Where(e => Local(e.Spent.At) == today).ToList(),
-        "week" => all.Where(e => Local(e.Spent.At) > today.AddDays(-7)).ToList(),
-        _ => all,
+        "today" => Local(at) == today,
+        "week" => Local(at) > today.AddDays(-7),
+        _ => true,
     };
+    var shown = all.Where(e => InRange(e.Spent.At)).ToList();
+    var searched = searches.Where(s => InRange(s.At)).ToList();
 }
 
 <div class="page-head">
@@ -36,7 +39,6 @@
     <div class="empty">
         <p>No tokens reported yet.</p>
     </div>
-    @Passed(unchanged, passes, zone)
 }
 else
 {
@@ -82,7 +84,10 @@ else
             </tbody>
         </table>
     </section>
+}
 
+@if (all.Count > 0 || searches.Count > 0)
+{
     <div class="tabs" role="tablist" aria-label="Range">
         @foreach (var (id, label) in Ranges)
         {
@@ -90,11 +95,12 @@ else
         }
     </div>
 
-    @if (shown.Count == 0)
+    @if (all.Count > 0 && shown.Count == 0)
     {
         <p class="muted">Nothing spent in this range.</p>
     }
-    else
+
+    @if (shown.Count > 0)
     {
         <section class="panel usage-models" aria-labelledby="usage-models">
             <header class="panel-head">
@@ -180,8 +186,37 @@ else
         </section>
     }
 
-    @Passed(unchanged, passes, zone)
+    @if (searched.Count > 0)
+    {
+        <section class="panel usage-searches" aria-labelledby="usage-searches">
+            <header class="panel-head">
+                <h2 id="usage-searches">Web searches</h2>
+            </header>
+            <table class="usage">
+                <thead>
+                    <tr><th>Repository</th><th class="num">Searches</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in searched.GroupBy(s => s.Repository).OrderByDescending(g => g.Count()))
+                    {
+                        <tr>
+                            <td>@group.Key</td>
+                            <td class="num">@Format.Tokens(group.Count())</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th>Total</th>
+                        <td class="num">@Format.Tokens(searched.Count)</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </section>
+    }
 }
+
+@Passed(unchanged, passes, zone)
 
 @code {
     /// <summary>The most days listed.</summary>

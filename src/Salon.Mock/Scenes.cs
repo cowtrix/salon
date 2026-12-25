@@ -248,7 +248,7 @@ public static class Scenes
             world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
         }),
         (new("specialist-failed", "a Specialist whose last turn failed on a launch fault, with its reason in one line and Retry, and one whose turn did not fail and offers none", false), SpecialistFailed),
-        (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions", false), Usage),
+        (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions; tasks of two of them sent web searches", false), Usage),
         (new("long-change", "one task at its gate whose change edits a few words in long Markdown paragraphs and adds a long unbroken string", false), LongChange),
         (new("paused", "a paused plan with a task still pausing, one held and one held at its gate, beside a plan whose owner alone is paused", false), Paused),
     ];
@@ -275,9 +275,20 @@ public static class Scenes
         world.Limit("ledger", 200_000);
         world.Limit("orchard", 500_000);
 
-        foreach (var (repository, n, ago) in new[] { ("demo", 0, 30), ("demo", 1, 3 * 24 * 60), ("demo", 2, 20 * 24 * 60), ("atlas", 3, 45) })
+        var implement = MockWorkflows.Reviewed.FindStep("implement")!;
+        foreach (var (repository, n, ago, searches) in new[] { ("demo", 0, 30, 2), ("demo", 1, 3 * 24 * 60, 3), ("demo", 2, 20 * 24 * 60, 4), ("atlas", 3, 45, 1) })
         {
-            world.AddTask(repository, MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(ago))
+            var script = Scripts.Of(MockWorkflows.Reviewed);
+            // The beat in which the author is at work.
+            script[2] += task =>
+            {
+                for (var i = 1; i <= searches; i++)
+                {
+                    var call = task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = task.Attempt(implement), Tool = Rights.SearchTool, Select = [$"resuming a broken export, part {i}"] });
+                    task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = task.Attempt(implement), Call = call, ExitCode = 0, DurationMs = 900 });
+                }
+            };
+            world.AddTask(repository, MockWorkflows.Reviewed, Want(n), script, 100, Minutes(ago))
                 .Decide(true, "you", "", MockWorld.Start - Minutes(ago) + Minutes(20));
         }
 
