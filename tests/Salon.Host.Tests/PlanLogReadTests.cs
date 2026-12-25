@@ -143,6 +143,27 @@ public class PlanLogReadTests
     }
 
     [Fact]
+    public void A_plan_whose_task_log_could_not_be_opened_once_shows_its_escalations_later_with_nothing_moved()
+    {
+        FileStream? held = null;
+        // A task at every step that could start: a plan with a step next is read whole again whatever it holds.
+        var (feed, repo) = Fed(r =>
+        {
+            Task(r, "one", "a");
+            Task(r, "two", "b");
+            held = new FileStream(Path.Combine(r.TasksDirectory, "one", "events.jsonl"), FileMode.Open, FileAccess.Read, FileShare.None);
+        });
+        using var _ = repo;
+        using (held)
+        {
+            Assert.False(Assert.Single(feed.Plans).Plan.EscalationsRead);
+        }
+
+        Until.True(() => { feed.Refresh(); return Shown(feed).Count == 2; }, "both escalations to be read");
+        Assert.True(Assert.Single(feed.Plans).Plan.EscalationsRead);
+    }
+
+    [Fact]
     public void A_plan_task_log_replaced_by_another_is_read_again()
     {
         var (feed, repo) = Fed(r =>

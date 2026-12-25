@@ -118,6 +118,35 @@ public class DeskStandingTests
         Assert.Null(Desk.StandingOf(view));
     }
 
+    // Conversations' and plans' logs hold these numbers: a task told of under one is told again under another.
+    [Fact]
+    public void Only_an_escalation_repeated_with_no_new_attempt_adds_to_the_number_a_task_is_told_by()
+    {
+        static TaskEvent[] Failed(int attempt) =>
+        [
+            new StepStarted { StepId = "implement", Attempt = attempt, BaseCommit = "c0" },
+            new StepFinished { StepId = "implement", Attempt = attempt, Succeeded = false },
+            new Escalated { StepId = "implement", Reason = "r" },
+        ];
+        TaskEvent[] first = [TaskViewTests.ToTheGate[0], .. Failed(1)];
+        TaskEvent[] again = [new Retried { StepId = "implement", From = "implement" }, .. Failed(2)];
+        TaskEvent[] barred =
+        [
+            new Retried { StepId = "implement", From = "implement", BeforeRun = true },
+            new Escalated { StepId = "implement", Reason = "r", BeforeRun = true },
+        ];
+        TaskEvent[] declined = [new GivenUp { By = "person" }, new TaskFinished { Outcome = TaskOutcome.Escalated }];
+        static int Number(params TaskEvent[] events) => Desk.Attempts(TaskViewTests.ViewOf(events));
+
+        Assert.Equal(1, Number(first));
+        Assert.Equal(2, Number([.. first, .. again]));
+        Assert.Equal(2, Number([.. first, .. barred]));
+        Assert.Equal(3, Number([.. first, .. barred, .. barred]));
+        Assert.Equal(4, Number([.. first, .. barred, .. barred, .. again]));
+        // Only a waiting escalation is counted so: any other standing keeps the number it was told under.
+        Assert.Equal(1, Number([.. first, .. barred, .. declined]));
+    }
+
     [Fact]
     public void The_desk_has_exactly_its_tools_and_none_starts_a_task_by_itself()
     {

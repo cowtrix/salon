@@ -86,6 +86,49 @@ public sealed class EscalationTests : IDisposable
         return (repo, news);
     }
 
+    /// <summary>Retries the task's stop and stops it again with no attempt made, as a cause that still stands does.</summary>
+    private static void StopAgain(SimulatedTestRepo repo, string taskId)
+    {
+        var store = new EventStore(Path.Combine(repo.TasksDirectory, taskId, "events.jsonl"));
+        var step = store.ReadAll().OfType<Escalated>().Last().StepId;
+        Stamped(store, new Retried { StepId = step, From = step, By = "person", BeforeRun = true });
+        Stamped(store, new Escalated { StepId = step, Reason = "Still barred.", BeforeRun = true });
+    }
+
+    [Fact]
+    public async Task An_escalation_repeated_with_no_new_attempt_is_told_to_the_owner_once_more()
+    {
+        var (repo, news) = await OneEscalated();
+        using var _ = repo;
+        int Told() => Salon(Conversation).Count(l => l.Contains("escalated"));
+        Assert.Equal(1, Told());
+
+        StopAgain(repo, "u");
+        news.Due();
+        news.Due();
+
+        Assert.Equal(2, Told());
+    }
+
+    [Fact]
+    public async Task An_escalation_repeated_with_no_new_attempt_is_told_to_the_desk_once_more()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "v", DispatchedBy = Core.Desk.Dispatcher });
+        var (room, host) = (Desk(repo), TestEngine.Conversations());
+        room.ReportTasks(host);
+        Assert.False(room.EscalationDue());
+
+        StopAgain(repo, "v");
+
+        Assert.True(room.EscalationDue());
+        room.ReportTasks(host);
+        room.ReportTasks(host);
+        Assert.Equal(2, Salon(DeskConversation).Length);
+        Assert.False(room.EscalationDue());
+    }
+
     [Fact]
     public async Task An_owner_stopped_at_the_usage_limit_is_due_again_once_it_resets_with_nothing_else_happening()
     {

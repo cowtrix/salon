@@ -119,6 +119,22 @@ public sealed class DraftSubjectFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tied_message_has_moved_on_once_its_task_stops_again_with_no_new_attempt()
+    {
+        var key = await EscalatedPlan();
+        Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, key));
+        Open();
+        Until.True(() => Read(p => p.Escalations.Count == 1), "the escalation to be read");
+        Assert.Equal(DraftState.Open, State());
+
+        var step = _world.Repo.Events("u").OfType<Escalated>().Last().StepId;
+        Retry();
+        Append(new Escalated { StepId = step, Reason = "Again." }, "u");
+
+        Moves(DraftState.Moved, "the message to be seen to be out of date");
+    }
+
+    [Fact]
     public async Task A_tied_message_is_not_out_of_date_while_a_task_of_its_plan_cannot_be_read()
     {
         await EscalatedPlan();
