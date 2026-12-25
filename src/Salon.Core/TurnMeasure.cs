@@ -72,6 +72,12 @@ public sealed record MeasuredTurn
     public required int ToolCalls { get; init; }
     public required bool Compressed { get; init; }
 
+    /// <summary>
+    /// The tokens the session held when a turn that compressed it ended; null for a turn that did not, and where no
+    /// size was recorded after the compression.
+    /// </summary>
+    public required long? CompressedSize { get; init; }
+
     /// <summary>Why salon gave the turn, or else one of the words above.</summary>
     public required string Cause { get; init; }
 
@@ -164,13 +170,20 @@ public sealed record SavingEstimate(double? BeganMedian, int Began, double? Afte
     public static SavingEstimate Of(IEnumerable<MeasuredTurn> turns)
     {
         var all = turns.Where(t => t.Recorded).ToList();
-        var began = all.Where(t => t.Place == TurnPlace.Began).Select(t => t.FreshTokens).Order().ToList();
-        var after = all.Where(t => t.AfterBreak).Select(t => t.FreshTokens).Order().ToList();
-        return new(Median(began), began.Count, Median(after), after.Count);
+        var began = all.Where(t => t.Place == TurnPlace.Began).Select(t => (double)t.FreshTokens).ToList();
+        var after = all.Where(t => t.AfterBreak).Select(t => (double)t.FreshTokens).ToList();
+        return new(AttemptMeasure.Median(began), began.Count, AttemptMeasure.Median(after), after.Count);
     }
+}
 
-    private static double? Median(List<long> sorted) =>
-        sorted.Count == 0 ? null : (sorted[(sorted.Count - 1) / 2] + sorted[sorted.Count / 2]) / 2.0;
+/// <summary>The median size a compressed session was left at, over the turns that record it.</summary>
+public sealed record CompressedSizes(double? Median, int Turns)
+{
+    public static CompressedSizes Of(IEnumerable<MeasuredTurn> turns)
+    {
+        var sizes = turns.Where(t => t.CompressedSize is not null).Select(t => (double)t.CompressedSize!.Value).ToList();
+        return new(AttemptMeasure.Median(sizes), sizes.Count);
+    }
 }
 
 /// <summary>The turns of a repository's conversations. Pure: it reads the events it is given.</summary>
@@ -203,6 +216,7 @@ public static class TurnMeasure
         public List<Spent> Spent { get; } = [];
         public int ToolCalls { get; set; }
         public bool Compressed { get; set; }
+        public long? CompressedSize { get; set; }
     }
 
     private static IEnumerable<MeasuredTurn> Turns(MeasuredConversation conversation)
@@ -235,6 +249,10 @@ public static class TurnMeasure
                     if (x.SessionTokens > 0)
                     {
                         sizes[turn.Start.SessionId] = x.SessionTokens;
+                        if (turn.Compressed)
+                        {
+                            turn.CompressedSize = x.SessionTokens;
+                        }
                     }
 
                     break;
@@ -243,6 +261,7 @@ public static class TurnMeasure
                     break;
                 case TurnCompressed x when turns.TryGetValue(x.Turn, out var turn):
                     turn.Compressed = true;
+                    turn.CompressedSize = null;
                     sizes.Remove(turn.Start.SessionId);
                     break;
                 case TurnFinished x when turns.TryGetValue(x.Turn, out var turn):
@@ -281,6 +300,7 @@ public static class TurnMeasure
             Spent = t.Spent,
             ToolCalls = t.ToolCalls,
             Compressed = t.Compressed,
+            CompressedSize = t.CompressedSize,
             Cause = t.Start.Cause
                 ?? (t.Told.Any(l => l.From == ConversationState.Human) ? MeasuredTurn.PersonsWords
                     : t.Told.Count > 0 ? MeasuredTurn.SalonsLines

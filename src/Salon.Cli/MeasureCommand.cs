@@ -6,15 +6,20 @@ using Salon.SourceControl;
 namespace Salon.Cli;
 
 /// <summary>
-/// `salon measure`: what <see cref="CompressionMeasure"/> counts over this repository's task archive, and with
-/// `--turns` what <see cref="TurnMeasure"/> counts over the logs of its conversations in salon's data folder. It
-/// writes only to the terminal. It takes no provider.
+/// `salon measure`: what <see cref="CompressionMeasure"/> counts over this repository's task archive, with
+/// `--attempts` what <see cref="AttemptMeasure"/> counts over it, and with `--turns` what <see cref="TurnMeasure"/>
+/// counts over the logs of its conversations in salon's data folder. It writes only to the terminal. It takes no
+/// provider.
 /// </summary>
 internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceControl, string working, string data, TextWriter output)
 {
-    public sealed record Request(DateTimeOffset? Since, DateTimeOffset? Until, IReadOnlyList<string> Builds, bool Turns);
+    public sealed record Request(
+        DateTimeOffset? Since, DateTimeOffset? Until, IReadOnlyList<string> Builds, bool Turns, bool Attempts, CostShares Shares);
 
-    private const string Usage = "measure takes --turns, --since <date>, --until <date> and --build <id>, which may be repeated.";
+    private const string Usage = "measure takes --turns or --attempts, --since <date>, --until <date> and --build <id>, which may be repeated; "
+        + "with --attempts also --cache-read-share, --cache-write-share, --cache-hour-write-share and --output-share <number>.";
+
+    private static readonly string[] ShareOptions = ["--cache-read-share", "--cache-write-share", "--cache-hour-write-share", "--output-share"];
 
     /// <summary>What the options ask; null where they are not understood, which <paramref name="refusal"/> then says.</summary>
     public static Request? Options(string[] options, out string? refusal)
@@ -24,6 +29,8 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         DateTimeOffset? until = null;
         var builds = new List<string>();
         var turns = false;
+        var attempts = false;
+        var shares = new Dictionary<string, double>(StringComparer.Ordinal);
         for (var i = 0; i < options.Length; i++)
         {
             var name = options[i];
@@ -33,7 +40,13 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
                 continue;
             }
 
-            if (name is not ("--since" or "--until" or "--build"))
+            if (name == "--attempts")
+            {
+                attempts = true;
+                continue;
+            }
+
+            if (name is not ("--since" or "--until" or "--build") && !ShareOptions.Contains(name, StringComparer.Ordinal))
             {
                 refusal = $"measure has no option '{name}'. {Usage}";
                 return null;
@@ -51,6 +64,23 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
                 if (!builds.Contains(value, StringComparer.Ordinal))
                 {
                     builds.Add(value);
+                }
+
+                continue;
+            }
+
+            if (ShareOptions.Contains(name, StringComparer.Ordinal))
+            {
+                if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var share) || !double.IsFinite(share) || share < 0)
+                {
+                    refusal = $"{name} takes a number of zero or more, such as 1.25, not '{value}'.";
+                    return null;
+                }
+
+                if (!shares.TryAdd(name, share))
+                {
+                    refusal = $"{name} is given twice.";
+                    return null;
                 }
 
                 continue;
@@ -90,7 +120,31 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
             return null;
         }
 
-        return new Request(since, until, builds, turns);
+        if (turns && attempts)
+        {
+            refusal = "--attempts measures the attempts of tasks, and --turns measures conversations: give one of them.";
+            return null;
+        }
+
+        if (!attempts && shares.Count > 0)
+        {
+            refusal = $"{shares.Keys.First()} prices the cost of attempts: give it with --attempts.";
+            return null;
+        }
+
+        var priced = new CostShares();
+        foreach (var (name, share) in shares)
+        {
+            priced = name switch
+            {
+                "--cache-read-share" => priced with { CacheRead = share },
+                "--cache-write-share" => priced with { CacheWrite = share },
+                "--cache-hour-write-share" => priced with { CacheHourWrite = share },
+                _ => priced with { Output = share },
+            };
+        }
+
+        return new Request(since, until, builds, turns, attempts, priced);
     }
 
     public int Run(Request range)
@@ -100,21 +154,13 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
             return RunTurns(range);
         }
 
-        var tasks = new List<MeasuredTask>();
-        var unreadable = new List<string>();
-        foreach (var id in archive.TaskIds())
+        if (range.Attempts)
         {
-            try
-            {
-                tasks.Add(MeasuredTask.Of(archive.Saved(id)));
-            }
-            catch (SalonSetupException)
-            {
-                unreadable.Add(id);
-            }
+            return RunAttempts(range);
         }
 
-        var whole = CompressionMeasure.Of(tasks);
+        var (tasks, unreadable) = SavedTasks();
+        var whole = CompressionMeasure.Of(tasks.Select(MeasuredTask.Of));
         var report = new CompressionReport([.. whole.Attempts.Where(a => (range.Since is not { } s || a.Started >= s) && (range.Until is not { } u || a.Started < u))]);
 
         Line($"Measure of the first implement attempts of tasks of the 'reviewed' workflow, {report.Attempts.Count} in range.");
@@ -160,6 +206,160 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Definitions();
         return Program.Ok;
     }
+
+    private (List<SavedTask> Tasks, List<string> Unreadable) SavedTasks()
+    {
+        var tasks = new List<SavedTask>();
+        var unreadable = new List<string>();
+        foreach (var id in archive.TaskIds())
+        {
+            try
+            {
+                tasks.Add(archive.Saved(id));
+            }
+            catch (SalonSetupException)
+            {
+                unreadable.Add(id);
+            }
+        }
+
+        return (tasks, unreadable);
+    }
+
+    private int RunAttempts(Request range)
+    {
+        var weights = ConfigLoader.Weights(PlanLandings.Open(working, sourceControl).MainRootFolder);
+        var (tasks, unreadable) = SavedTasks();
+        var chosen = AttemptMeasure.Of(tasks)
+            .Where(a => (range.Since is not { } s || a.Started >= s) && (range.Until is not { } u || a.Started < u))
+            .OrderBy(a => a.Started)
+            .ToList();
+        var finished = chosen.Where(a => a.Finished).ToList();
+        var shares = range.Shares;
+
+        Line($"Measure of the attempts of implementer steps, {chosen.Count} in range.");
+        Line("Implementer: an author step titled 'Implementer' or taken from the step 'implement' or 'implement-contained'; "
+            + "with neither a title nor a step it was taken from, an author step with the id 'implement'. Every workflow is counted.");
+        Line("Time used for the dates: when the attempt's first start was logged, in UTC.");
+        Line($"Dates: since {Date(range.Since, "the beginning")} (inclusive), until {Date(range.Until, "now")} (exclusive).");
+        Line($"Builds: {(range.Builds.Count == 0 ? "all together, named under each group" : string.Join(", ", range.Builds))}");
+        Line($"Cost of a token in fresh input tokens: fresh input 1, cache read {Number(shares.CacheRead)}, cache write kept five minutes "
+            + $"{Number(shares.CacheWrite)}, kept an hour {Number(shares.CacheHourWrite)}, output {Number(shares.Output)}.");
+
+        Heading("Left out of every figure");
+        Tasks("Unfinished attempts (the log holds no finish)", chosen.Where(a => !a.Finished).Select(a => $"{Named(a)} ({Built(a)})"));
+        if (range.Builds.Count > 0)
+        {
+            Tasks("Attempts of no single known build", finished.Where(a => a.BuildState != BuildState.Known).Select(a => $"{Named(a)} ({Built(a)})"));
+        }
+
+        Tasks("Tasks whose records could not be read", unreadable);
+
+        if (range.Builds.Count == 0)
+        {
+            Heading("All builds");
+            Attempted(finished, weights, shares);
+        }
+        else
+        {
+            foreach (var build in range.Builds)
+            {
+                Heading($"Build {Printable(build)}");
+                var these = finished.Where(a => a.Build == build).ToList();
+                if (these.Count > 0)
+                {
+                    Attempted(these, weights, shares);
+                }
+                else
+                {
+                    Line("No finished attempt of this build records it as its one build.");
+                }
+            }
+
+            Heading($"Combined: {Printable(string.Join(", ", range.Builds))}");
+            Attempted([.. finished.Where(a => a.Build is { } build && range.Builds.Contains(build, StringComparer.Ordinal))], weights, shares);
+        }
+
+        AttemptDefinitions();
+        return Program.Ok;
+    }
+
+    private void Attempted(IReadOnlyList<MeasuredStepAttempt> attempts, SalonConfig weights, CostShares shares)
+    {
+        var f = AttemptFigures.Of(attempts, weights, shares);
+
+        Group("First attempts", f.First, [.. attempts.Where(a => !a.Repeat)]);
+        Line($"  Read files an earlier step of the task had read: {Share(f.ReadEarlierShare)} "
+            + $"({f.ReadEarlier} of {f.ReadFiles} files, {f.ReadShareAttempts} attempts). Left out for no earlier agent step: {f.NoEarlierStep} attempts.");
+
+        Line();
+        Group("Repeat attempts", f.Repeat, [.. attempts.Where(a => a.Repeat)]);
+        Line($"  Began within an hour of the attempt before: {f.WithinHour} of {f.Repeat.Attempts}. Later: {f.AfterHour}. Unknown: {f.HourUnknown}.");
+        Line($"  Repeats whose attempt before has a known session size: {f.SizedBefore}.");
+        foreach (var size in AttemptFigures.Sizes)
+        {
+            Line($"  Attempt before ended at {size} tokens or over: {Share(f.AtOrOverShare(size))} ({f.AtOrOver[size]} of {f.SizedBefore}).");
+        }
+
+        Line();
+        Line($"Share of weighted tokens that repeats took: {Share(f.RepeatShare)} ({f.RepeatWeighted} of {f.FirstWeighted + f.RepeatWeighted}; "
+            + $"{f.Repeat.Recorded} repeat and {f.First.Recorded} first attempts with recorded usage).");
+    }
+
+    private void Group(string label, AttemptGroupFigures f, IReadOnlyList<MeasuredStepAttempt> attempts)
+    {
+        Line($"{label}: {f.Attempts}. With recorded usage: {f.Recorded}; the others are in no median, cost, weighted share or file share.");
+        if (f.Attempts == 0)
+        {
+            return;
+        }
+
+        var builds = attempts.GroupBy(Built).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} ({g.Count()})");
+        Line($"  Builds: {string.Join("; ", builds)}.");
+        Line($"  Median fresh input tokens: {Typical(f.FreshInput)} ({f.Recorded} attempts).");
+        Line($"  Median tool calls: {Typical(f.ToolCalls)} ({f.Recorded} attempts).");
+        Line($"  Median minutes: {Typical(f.Minutes)} ({f.Recorded} attempts).");
+        Line($"  Median session size at the end: {Typical(f.SessionAtEnd)} ({f.Sized} attempts).");
+        Line(f.Recorded == 0
+            ? "  Cost in fresh input tokens: unknown (0 attempts)."
+            : $"  Cost in fresh input tokens: {f.Cost.ToString("0", CultureInfo.InvariantCulture)} in total, median {Typical(f.CostMedian)} ({f.Recorded} attempts)."
+                + (f.CostTooLow > 0 ? $" TOO LOW: {f.CostTooLow} of them have no record of cache writes, or only a lower bound of their use." : ""));
+    }
+
+    private void AttemptDefinitions()
+    {
+        Heading("Definitions");
+        Line("First attempt: number 1. Repeat: any higher number, whatever sent the step back. A restarted attempt is one attempt.");
+        Line("Tokens and tool calls are summed over an attempt's starts. Minutes are those of each start, to its finish or else its last event, without the pauses.");
+        Line("Fresh input tokens: input less cached, what was written to the cache included. Tool calls: the calls of salon's tools the log records.");
+        Line("Cost: each kind of token at its share above, times the model's weight in salon.json. A write with no record is counted as fresh input.");
+        Line("Weighted tokens: as budgets count them, with no cache reads and output as input, times the model's weight.");
+        Line("Session size at the end: the last size the attempt records; unknown where the session was compressed after it.");
+        Line("Within an hour: from the finish of the attempt before to the repeat's first start.");
+        Line("Attempt before ended at a size or over: of the repeats whose attempt before has a known size, whether or not their own usage was recorded.");
+        Line("Read file: a distinct path of a successful textual read. Earlier step: another agent step of the task, before the attempt started.");
+        Line("The median of an even number is the mean of the middle two; unknown where a median has no attempts.");
+        Line("These figures show association. They do not show that one thing causes another.");
+    }
+
+    private static string Named(MeasuredStepAttempt a) => $"{a.TaskId} {a.StepId} attempt {a.Number}";
+
+    private static string Built(MeasuredStepAttempt a) => a.BuildState switch
+    {
+        BuildState.Known => $"build {Printable(a.Build!)}",
+        BuildState.Missing => "no recorded build",
+        BuildState.Unidentifiable => "unidentifiable build",
+        _ => $"mixed builds: {string.Join(", ", a.Builds.Select(Starting))}",
+    };
+
+    private static string Starting(string? build) =>
+        build is null ? "none recorded"
+        : build.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) ? "unidentifiable"
+        : Printable(build);
+
+    private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Typical(double? median) => median is { } known ? known.ToString("0.#", CultureInfo.InvariantCulture) : "unknown";
 
     private int RunTurns(Request range)
     {
@@ -229,6 +429,19 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
             {
                 Split([.. turns.Where(t => t.Role == role)], weights);
             }
+        }
+
+        Heading("Size of a compressed session");
+        foreach (var (label, role) in Roles.Where(r => r.Role != ConversationRole.Specialist))
+        {
+            if (Unknown(role))
+            {
+                Line($"{label}: unknown, as no log of these could be read to its end.");
+                continue;
+            }
+
+            var sizes = CompressedSizes.Of(turns.Where(t => t.Role == role));
+            Line($"{label}: median {Typical(sizes.Median)} tokens at the end of the turn that compressed it ({sizes.Turns} turns).");
         }
 
         Heading("Estimate of the saving");
@@ -445,6 +658,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Line("Given up for age: a session salon ended as large and no longer kept by the provider, counted by when it ended.");
         Line("A session the provider lost, or one left for another provider, is not given up for age.");
         Line("First call: the fresh tokens of a turn's first model call, summed beside the size before, over the turns that record both.");
+        Line("Size of a compressed session: the size a turn records after its compression. A turn that records none is not counted.");
     }
 
     private static List<string> Gaps(MeasuredAttempt a)
