@@ -165,10 +165,6 @@ function watchLane(list, view) {
             }
             target.focus();
             target.scrollIntoView({ block: 'nearest' });
-            const id = target.getAttribute('data-item');
-            if (id) {
-                view.invokeMethodAsync('Open', id).catch(() => {});
-            }
         },
     };
 }
