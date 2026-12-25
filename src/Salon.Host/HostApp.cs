@@ -76,13 +76,9 @@ public static class HostApp
     /// <param name="program">
     /// What the program registers: the <see cref="IRepositorySource"/>, the source control and the clock, and what it
     /// has of <see cref="DataFolder"/> with its <see cref="QueueMaker"/>, <see cref="ServedRegistrations.AddServedCommands"/>,
-<<<<<<< 7f4f8f7eb9dc5b1b4fb2d573794cd8888ae2871e
     /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/>,
-    /// <see cref="PageBuild"/> and <see cref="SearchKey"/>. It is read and not changed.
-=======
-    /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/> and
-    /// <see cref="PageBuild"/>, and may have of <see cref="ReachPort"/>. It is read and not changed.
->>>>>>> e3b1917a6d5559aca1fe77097427a44583f0d399
+    /// <see cref="PageBuild"/> and <see cref="SearchKey"/>, and may have of <see cref="ReachPort"/>. It is read and not
+    /// changed.
     /// </param>
     public static WebApplication Build(IServiceCollection program, int port)
     {
