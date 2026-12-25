@@ -45,6 +45,13 @@ public class TurnMeasureTests
             return this;
         }
 
+        public Log Lost(int minute, bool forAge = false, string movedTo = "")
+        {
+            _minute = minute;
+            Add(new SessionLost { SessionId = "s1", ForAge = forAge, MovedTo = movedTo });
+            return this;
+        }
+
         public Log Person()
         {
             Add(new Said { From = ConversationState.Human, Text = "Please look." });
@@ -138,6 +145,16 @@ public class TurnMeasureTests
         var turn = Assert.Single(turns);
         Assert.True(turn.AfterBreak);
         Assert.Equal(1000, turn.SessionBefore);
+    }
+
+    [Fact]
+    public void Only_a_session_given_up_for_age_and_within_the_range_is_counted_as_given_up()
+    {
+        var log = new Log().Lost(1, forAge: true).Lost(60, forAge: true).Lost(61).Lost(62, movedTo: "two").Lost(90, forAge: true);
+
+        var givenUp = TurnMeasure.GivenUp([log.Of(ConversationRole.Desk)], since: Noon.AddMinutes(60), until: Noon.AddMinutes(90));
+
+        Assert.Equal(ConversationRole.Desk, Assert.Single(givenUp).Role);
     }
 
     [Fact]

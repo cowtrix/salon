@@ -164,6 +164,14 @@ public sealed record TurnUsage : TaskEvent
 
     /// <summary>The tokens the session held at the turn's last model call. Zero where the provider did not say.</summary>
     public long SessionTokens { get; init; }
+
+    /// <summary>How long the provider keeps what the turn wrote. Null where it did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimeSpan? KeptFor { get; init; }
+
+    /// <summary>The fresh tokens of the turn's first model call. Null where the provider did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? FirstCallFresh { get; init; }
 }
 
 /// <summary>The agent asked that its session end with the turn, and wrote what the sessions after it are to be told.</summary>
@@ -201,13 +209,20 @@ public sealed record TurnCompressed : TaskEvent
     public bool Requested { get; init; }
 }
 
-/// <summary>The provider no longer held the session, so the next turn begins a new one.</summary>
+/// <summary>The session is held no longer, so the next turn begins a new one.</summary>
 public sealed record SessionLost : TaskEvent
 {
     public required string SessionId { get; init; }
 
-    /// <summary>The provider the conversation moved to, where the session was left because its role's provider changed. Empty where the provider lost it.</summary>
+    /// <summary>The provider the conversation moved to, where the session was left because its role's provider changed. Empty otherwise.</summary>
     public string MovedTo { get; init; } = "";
+
+    /// <summary>
+    /// Salon gave the session up, large and unused for longer than the provider keeps what it wrote. Where this and
+    /// <see cref="MovedTo"/> say nothing, the provider lost it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ForAge { get; init; }
 }
 
 /// <summary>The owner of a plan has been told of something that happened to the plan, so that it is told once.</summary>
@@ -513,6 +528,18 @@ public sealed record ConversationState
     /// <summary>The tokens the session now held was last said to hold. Zero where that is not known.</summary>
     public long SessionTokens { get; init; }
 
+    /// <summary>
+    /// How long the provider keeps what the session now held last wrote; null where no turn of it has said. A turn that
+    /// says none leaves the earlier time, as what that turn wrote is still what the session holds.
+    /// </summary>
+    public TimeSpan? KeptFor { get; init; }
+
+    /// <summary>
+    /// When the last thing a turn itself recorded was written. The end of a turn does not count, as a turn that was cut
+    /// off is ended only when salon next looks at the conversation.
+    /// </summary>
+    public DateTimeOffset? UsedAt { get; init; }
+
     /// <summary>What the agent has put to the human to approve, oldest first.</summary>
     public ImmutableList<Proposal> Proposals { get; init; } = [];
 
@@ -672,6 +699,7 @@ public sealed record ConversationState
                 SessionCheckout = x.Fresh ? x.Quoting : x.Quoting ?? SessionCheckout,
                 ToldUpTo = x.Fresh ? x.UpTo : Math.Max(ToldUpTo, x.UpTo),
                 SessionTokens = x.Fresh ? 0 : SessionTokens,
+                KeptFor = x.Fresh ? null : KeptFor,
                 HandingOver = null,
                 Limited = null,
                 Cut = false,
@@ -757,6 +785,7 @@ public sealed record ConversationState
             TurnUsage x => this with
             {
                 SessionTokens = x.SessionTokens > 0 ? x.SessionTokens : SessionTokens,
+                KeptFor = x.KeptFor ?? KeptFor,
                 ContextTokens = x.SessionTokens > 0 ? x.SessionTokens : ContextTokens,
                 ContextTurn = x.SessionTokens > 0 ? x.Turn : ContextTurn,
                 TokensUsed = TokensUsed + global::Salon.Core.Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens,
@@ -803,9 +832,14 @@ public sealed record ConversationState
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Withdrawn = true }) },
             // Older logs hold the word that standing had, and the task is not to be told of again.
             TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing == "rejected" ? "declined" : x.Standing, x.Attempts)) },
-            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0 },
+            SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0, KeptFor = null },
             _ => this,
         };
+
+        if (e is TurnStarted || (OpenTurn is not null && e is TurnToolCall or TurnUsage or TurnCompressed or Said { From: Agent }))
+        {
+            next = next with { UsedAt = e.At };
+        }
 
         if (OpenTurn is not null && e is Said { From: Agent })
         {

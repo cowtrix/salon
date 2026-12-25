@@ -83,7 +83,11 @@ what is happening and what to do next.
   with `why`, one line of at most as many characters as a `pass_up` line; it is refused where
   no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
   `Confirmed` with the line, or `Unanswered`.
-- A session grows with each turn. The Desk may end it with a note for the next one.
+- A session grows with each turn. The Desk may end it with a note for the next one. Salon also
+  gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
+  last used longer ago than the provider keeps what it last wrote. Where the provider gave no
+  time, the session goes on. A plan's owner's session is renewed the same way; a Specialist's is
+  not.
 - A session that begins is told what the last 12,000 characters of the talk do not hold whole:
   each proposal and fork (its number, whether it still waits, what you decided and why, and
   whether you later declined its task), salon's lines of your decisions, and your words, each

@@ -26,6 +26,12 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
 
     /// <summary>Whether a session that begins is told what the person said and decided that the end of the talk does not hold.</summary>
     public bool SaidAndDecided { get; init; }
+
+    /// <summary>
+    /// The size in tokens from which a session that the provider no longer keeps is given up for a new one. Null never
+    /// gives one up.
+    /// </summary>
+    public long? RenewFrom { get; init; }
 }
 
 /// <summary>
@@ -354,6 +360,14 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return true;
         }
 
+        // A session the provider no longer keeps is paid for whole, so that a large one costs more than a new one.
+        if (told.SessionId is { } old && settings.RenewFrom is { } size && state.SessionTokens >= size
+            && state.KeptFor is { } kept && _time.GetUtcNow() - state.UsedAt > kept)
+        {
+            state = Append(store, new SessionLost { SessionId = old, ForAge = true });
+            told = state.ToldTo(checkout);
+        }
+
         var first = told.SessionId is null;
         var session = told.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
@@ -407,7 +421,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
                         state = Append(store, new Said { From = ConversationState.Agent, Text = text.Text });
                         break;
                     case AgentUsage usage:
-                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, SessionTokens = usage.SessionTokens });
+                        state = Append(store, new TurnUsage { Turn = turn, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, SessionTokens = usage.SessionTokens, KeptFor = usage.KeptFor, FirstCallFresh = usage.FirstCallFresh });
                         break;
                     case AgentModels ran:
                         state = Append(store, new TurnModelsReported { Turn = turn, Models = ran.Models });
