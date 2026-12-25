@@ -700,6 +700,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes, after),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes, after, rights),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
@@ -962,7 +963,8 @@ public sealed class DeskRoom
         /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead; empty for none. Any plan refused refuses the proposal.</param>
         /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
         /// <param name="after">The tasks, proposals and plan steps or gates that the proposal waits on once approved, separated by commas; empty for none. Any refused refuses the proposal.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "")
+        /// <param name="rights">The rights to add to the named workflow's steps for this task, as JSON from a step's id to its rights; empty for none.</param>
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "", string rights = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -994,6 +996,29 @@ public sealed class DeskRoom
                 }
             }
 
+            IReadOnlyDictionary<string, IReadOnlyList<StepRight>>? added = null;
+            if (rights.Length > 0)
+            {
+                if (!string.IsNullOrWhiteSpace(steps))
+                {
+                    return Refused("`rights` goes with a named workflow only. Give assembled steps their rights in the steps themselves.");
+                }
+
+                try
+                {
+                    added = SalonJson.ParseAddedRights(rights);
+                }
+                catch (JsonException)
+                {
+                    return Refused("""Give rights as an object mapping a step's id to a list of rights, such as { "plan": [ { "name": "search" } ] }. A right has a `name`, and for `web-read` either `hosts` or `any`. Give no other key, no null, and each step id and key once.""");
+                }
+
+                if (room._config is null)
+                {
+                    return Refused("The repository's configuration could not be read, so no right can be added.");
+                }
+            }
+
             Salon.Core.Workflow? assembled = null;
             Salon.Core.Workflow? named = null;
             if (string.IsNullOrWhiteSpace(steps))
@@ -1004,6 +1029,26 @@ public sealed class DeskRoom
                 }
 
                 named = room.ReadNamed(workflow);
+                if (added is not null)
+                {
+                    if (named is null)
+                    {
+                        return Refused($"The workflow '{workflow}' could not be read, so no right can be added.");
+                    }
+
+                    if (added.Keys.FirstOrDefault(step => named.FindStep(step) is null) is { } unknown)
+                    {
+                        return Refused($"The workflow '{workflow}' has no step '{Desk.Brief(unknown)}'. Its steps are: {string.Join(", ", named.Steps.Select(s => s.Id))}.");
+                    }
+
+                    named = Rights.Adding(named, added);
+                    var unoffered = named.Steps.SelectMany(s => Rights.Refusals(s, room._config!)).ToList();
+                    if (unoffered.Count > 0)
+                    {
+                        return Refused($"Those rights cannot be granted:\n{string.Join('\n', unoffered.Select(p => $"- {p}"))}");
+                    }
+                }
+
                 if (room._config is { } config && named is not null)
                 {
                     var (bound, refused) = BindNamed(named, config, choices);
@@ -1154,7 +1199,7 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting };
+            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, AddedRights = added, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting };
             host.Record(room.Settings, proposed);
             var waits = awaiting.Count == 0 ? "" : $" Once approved, it waits on {string.Join(", ", awaiting)} and is made when all have merged.";
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);

@@ -131,6 +131,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the landing's checks carried to the commit; null where they carried none.</summary>
     public CarriedRun? Carried { get; init; }
 
+    /// <summary><see cref="PlanState.LeftOutAt"/> of the commit.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
+
     /// <summary>Why the checkout refused the merge of the landing approved, and so what the person is to clear; null where it did not.</summary>
     public LandingRefusal? Refused { get; init; }
 
@@ -166,7 +169,8 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
 
     /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null, Refused = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, Refused = null, Quotes = [], Choices = [], Findings = [] }
+        this with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [] }
+        && LeftOut.SequenceEqual(other.LeftOut)
         && Refused?.Gate == other.Refused?.Gate && Refused?.Reason == other.Refused?.Reason
         && (Refused?.Paths ?? []).SequenceEqual(other.Refused?.Paths ?? [])
         && Findings.SequenceEqual(other.Findings)
@@ -480,6 +484,7 @@ public sealed record PlanView
         return new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
         {
             Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
+            LeftOut = state.LeftOutAt(landing.Commit),
             Refused = state.Approving == landing && state.Refusal is { } refusal && refusal.Gate == landing.Gate ? refusal : null,
             Quotes = record?.Quotes ?? [],
             Record = record is null ? null : new QuoteRecord(record.Seq, record.Commit),

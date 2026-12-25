@@ -25,6 +25,13 @@ public sealed record TaskProposed : TaskEvent
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Salon.Core.Workflow? Named { get; init; }
 
+    /// <summary>
+    /// The rights the Desk added to the named workflow for this task, by step id; null for none. <see cref="Named"/> has
+    /// them applied, and approval adds them to the workflow's file as it is then.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, IReadOnlyList<StepRight>>? AddedRights { get; init; }
+
     public long Budget { get; init; }
     public string Where { get; init; } = Desk.Alongside;
     public string Why { get; init; } = "";
@@ -716,7 +723,7 @@ public static class Desk
     }
 
     /// <summary>
-    /// The rights an assembled step may be granted, with the hosts and limits offered. Empty where the repository offers none,
+    /// The rights a step may be granted, assembled or of a named workflow, with the hosts and limits offered. Empty where the repository offers none,
     /// so that nothing is added to what the Desk is told.
     /// </summary>
     public static string OfferedRights(SalonConfig config)
@@ -748,7 +755,7 @@ public static class Desk
             }));
         }
 
-        return lines.Count == 0 ? "" : "\n\n" + Texts.Fill("desk-rights", new Dictionary<string, string> { ["lines"] = string.Join('\n', lines) });
+        return lines.Count == 0 ? "" : "\n\n" + Texts.Fill("desk-rights", new Dictionary<string, string> { ["proposeTask"] = ProposeTask, ["lines"] = string.Join('\n', lines) });
     }
 
     private static string Named(string workflow, IReadOnlyDictionary<string, IReadOnlyList<string>>? writes) =>

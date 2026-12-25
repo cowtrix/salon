@@ -221,7 +221,8 @@
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
   marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. An advisory check that ended is drawn where it ran,
   as any check, with "passed", "failed" or "timed out", its time and "does not hold the gate",
-  and with no exit code where it timed out. The `landing-checks` scene shows a landing part
+  and with no exit code where it timed out. A landing names the advisory checks not run on its
+  commit. The `landing-checks` scene shows a landing part
   way through its checks, with a failed advisory check, and `landing-failed` one that failed a check. `landing-refused`
   shows an approved landing the checkout refused: a stop that names the files in the way.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows

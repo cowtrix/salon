@@ -445,4 +445,17 @@ public class CommandTests
         environment[ClaudeCommand.UseApiKey] = "0";
         Assert.Equal(2, ClaudeCommand.Dropped(environment).Count);
     }
+
+    [Fact]
+    public void The_search_key_is_kept_from_claude_code_also_where_salon_is_told_to_use_the_api_key()
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["ANTHROPIC_API_KEY"] = "k",
+            ["SALON_SEARCH_KEY"] = "s",
+            [ClaudeCommand.UseApiKey] = "1",
+        };
+
+        Assert.Equal(["SALON_SEARCH_KEY"], ClaudeCommand.Dropped(environment));
+    }
 }

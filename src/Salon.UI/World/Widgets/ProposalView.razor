@@ -319,7 +319,9 @@
         right.Any ? $"{right.Name}: any host" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name}: {string.Join(", ", hosts)}" : right.Name;
 
     private static string RightNote(StepRight right) =>
-        right.Any ? "Unrestricted web access, granted on approval" : $"Granted on approval";
+        right.Any ? "Unrestricted web access, granted on approval"
+        : right.Name == Rights.Search ? "Granted on approval. Queries go to the service that salon.json names. The step reads the pages found"
+        : "Granted on approval";
 
     private static string Where(string where) => where switch
     {

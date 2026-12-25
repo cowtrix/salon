@@ -16,8 +16,8 @@ internal static class SimulatedTestRepoDrivers
 {
     public static Driver Driver(
         this SimulatedTestRepo repo, IAgentProvider provider, TimeProvider? time = null, ISourceControl? sourceControl = null,
-        IToolServer? toolServer = null) =>
-        TestEngine.SimulatedDriver(repo.Root, provider, sourceControl ?? repo.Source, time, toolServer);
+        IToolServer? toolServer = null, string? searchKey = null) =>
+        TestEngine.SimulatedDriver(repo.Root, provider, sourceControl ?? repo.Source, time, toolServer, searchKey);
 }
 
 /// <summary>

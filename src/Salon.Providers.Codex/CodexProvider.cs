@@ -144,7 +144,7 @@ public sealed class CodexProvider(string executable) : IAgentProvider
         void Set(string key, object value) => Add("-c", $"{key}={JsonSerializer.Serialize(value)}");
 
         info.Environment[StepMark.Variable] = StepMark.Value;
-        foreach (var key in new[] { "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", Token })
+        foreach (var key in new[] { "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", Token, Salon.Core.Rights.SearchKeyVariable })
         {
             info.Environment.Remove(key);
         }

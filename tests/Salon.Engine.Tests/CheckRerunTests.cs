@@ -148,6 +148,29 @@ public class CheckRerunTests
         Assert.Equal([Whole, Whole], table.CommandLines);
     }
 
+    [Fact]
+    public async Task An_advisory_check_stopped_at_its_limit_is_not_run_again()
+    {
+        var table = new TableCommandRunner().TimesOut(Whole, "slow");
+
+        var outcome = await Run(table, Named with { Advisory = new Dictionary<string, int> { ["test"] = 20 } });
+
+        Assert.NotEqual(0, outcome.ExitCode);
+        Assert.Null(outcome.Rerun);
+        Assert.Equal([Whole], table.CommandLines);
+    }
+
+    [Fact]
+    public async Task An_advisory_checks_named_failure_is_run_again()
+    {
+        var table = new TableCommandRunner().Answers(Whole, 1, Failure()).AnswersMatching(Selected, 0, OnePassed);
+
+        var outcome = await Run(table, Named with { Advisory = new Dictionary<string, int> { ["test"] = 20 } });
+
+        Assert.True(outcome.PassedUnchanged);
+        Assert.Equal(2, table.CommandLines.Count);
+    }
+
     private static async Task<SimulatedTestRepo> Merged(SimulatedChecks checks, SalonConfig? config = null)
     {
         var repo = new SimulatedTestRepo(config ?? Planned);

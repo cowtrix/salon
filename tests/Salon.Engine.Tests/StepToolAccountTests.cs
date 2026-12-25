@@ -133,7 +133,7 @@ public sealed class StepToolAccountTests : IDisposable
     {
         var task = new SavedTask(
             "old",
-            new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [Web] }] },
+            new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [Web, new() { Name = Rights.Search }] }] },
             null,
             [new StepStarted { Seq = 2, StepId = "write", Attempt = 1, BaseCommit = "abc" }]);
         _repo.Write(SalonConfig.RelativePath, "not json");
@@ -145,13 +145,29 @@ public sealed class StepToolAccountTests : IDisposable
         var today = Assert.Single(explanation.ToolsToday);
         Assert.Empty(today.Eligible);
         Assert.Contains(DescribeChange.Tool, today.Undecided);
+        Assert.Contains(Rights.SearchTool, today.Undecided);
         Assert.All(
             [
-                ToolCondition.Naming, ToolCondition.PlanSteps, ToolCondition.CitedLogs, ToolCondition.FileTools, ToolCondition.WebRead,
+                ToolCondition.Naming, ToolCondition.PlanSteps, ToolCondition.CitedLogs, ToolCondition.FileTools, ToolCondition.WebRead, ToolCondition.Search,
                 ToolCondition.ProjectCommands, ToolCondition.AddressRequests, ToolCondition.Transport,
             ],
             condition => Assert.Null(Holds(today, condition)));
         Assert.True(Holds(today, ToolCondition.Checks));
+    }
+
+    [Fact]
+    public void A_step_holding_only_search_has_fetch_undecided_while_the_configuration_cannot_be_read()
+    {
+        var task = new SavedTask(
+            "old",
+            new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [new() { Name = Rights.Search }] }] },
+            null,
+            [new StepStarted { Seq = 2, StepId = "write", Attempt = 1, BaseCommit = "abc" }]);
+        _repo.Write(SalonConfig.RelativePath, "not json");
+
+        var explanation = Explain(task, "write", null, TodaysTools.Inputs(_repo.Root, provider: null, toolServer: false));
+
+        Assert.Single(Assert.Single(explanation.ToolsToday).Undecided, tool => tool == Rights.FetchTool);
     }
 
     private static bool? Holds(ToolsToday today, ToolCondition condition) => today.Conditions.Single(c => c.Condition == condition).Holds;

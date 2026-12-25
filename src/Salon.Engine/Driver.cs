@@ -139,12 +139,15 @@ public sealed class Driver
     private readonly PlanNoteFolders _noteFolders;
 
     private readonly IProcessEnder _processes;
+    private readonly string? _searchKey;
 
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey)
     {
+        _searchKey = string.IsNullOrWhiteSpace(searchKey) ? null : searchKey;
+        Searcher = new WebSearcher(new HttpWebSearchTransport(), time);
         _processes = processes;
         Pauses = pauses;
         Readings = readings;
@@ -201,6 +204,9 @@ public sealed class Driver
     internal IMachineReadings Readings { get; set; }
 
     internal IPageLooker Looker { get; set; }
+
+    /// <summary>What sends a step's searches. Tests give one that reaches no service.</summary>
+    internal WebSearcher Searcher { get; set; }
 
     /// <summary>Called with the task id and task folder once this driver holds the task and is about to carry it on.</summary>
     public Action<string, string>? Driving { get; set; }
@@ -1609,6 +1615,14 @@ public sealed class Driver
                     case RunStep step when Unauthorised() is { } barred:
                         Append(new Escalated { StepId = step.Step.Id, Reason = barred });
                         break;
+                    case RunStep step when driver._searchKey is null && Rights.SearchGrant(config, step.Step) is not null:
+                        Append(new Escalated
+                        {
+                            StepId = step.Step.Id,
+                            Reason = $"Step '{step.Step.Id}' holds the right '{Rights.Search}', and no search key is set. Set {Rights.SearchKeyVariable} and restart the server, then retry.",
+                            BeforeRun = true,
+                        });
+                        break;
                     case RunStep when !_admitted:
                         await TakingInAsync(() => AdmitAsync(cancellationToken));
                         break;
@@ -2314,6 +2328,11 @@ public sealed class Driver
 
         public Retried Retry(string failed, string note, string by)
         {
+            if (State.StoppedBeforeRun)
+            {
+                return new() { StepId = failed, From = failed, Note = note, By = by, BeforeRun = true };
+            }
+
             // A branch moved with nothing recording it holds work no step has seen, which a step run again from
             // the log's head would pass over on the way to an approved end.
             if (State.FinishEscalated)
@@ -3340,6 +3359,10 @@ public sealed class Driver
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,
+                searcher: driver.Searcher,
+                searched: State.Searches.GetValueOrDefault(step.Id),
+                searchKey: driver._searchKey,
+                found: State.FoundUrls.GetValueOrDefault(step.Id, []),
                 budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),

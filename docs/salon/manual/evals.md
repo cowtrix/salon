@@ -43,7 +43,7 @@ A turn or an authoring step is scored by the first call of one of salon's tools 
 than read, or by the end with none; an author case may also ask whether files were changed. Not
 scored are the tools that only tell the agent something (`list_tasks`, `task_status`,
 `step_evidence`, `task_changes`, `list_friction`, `repository_state`, `plan_changes`,
-`build`, `test`, `report`, `look`, `fetch`,
+`build`, `test`, `report`, `look`, `fetch`, `search`,
 `read_log`, `own_tasks` and those that read files), and `send_report` and `edit_file`.
 
 A Desk's case may also expect words that its reply holds or lacks. It is right only where both the

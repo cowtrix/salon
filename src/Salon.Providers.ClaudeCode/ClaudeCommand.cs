@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Salon.Core;
 
 namespace Salon.Providers.ClaudeCode;
 
@@ -13,13 +14,17 @@ public static class ClaudeCommand
     public const string UseApiKey = "SALON_CLAUDE_USE_API_KEY";
 
     /// <summary>
-    /// The variables salon keeps from Claude Code: with a key or token in its environment a headless run is
-    /// charged to the API account and not to the sign-in Claude Code has.
+    /// The variables salon keeps from Claude Code. With a key or token in its environment a headless run is
+    /// charged to the API account and not to the sign-in Claude Code has. The search key is salon's alone, so
+    /// <see cref="UseApiKey"/> does not keep it.
     /// </summary>
-    public static IReadOnlyList<string> Dropped(IDictionary<string, string?> environment) =>
-        environment.TryGetValue(UseApiKey, out var keep) && keep == "1"
-            ? []
-            : [.. new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN" }.Where(environment.ContainsKey)];
+    public static IReadOnlyList<string> Dropped(IDictionary<string, string?> environment)
+    {
+        string[] dropped = environment.TryGetValue(UseApiKey, out var keep) && keep == "1"
+            ? [Rights.SearchKeyVariable]
+            : ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", Rights.SearchKeyVariable];
+        return [.. dropped.Where(environment.ContainsKey)];
+    }
 
     /// <summary>Desk and owner conversations read the repository without a task worktree.</summary>
     public const string ConversationTools = "Read,Glob,Grep";

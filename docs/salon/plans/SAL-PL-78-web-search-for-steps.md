@@ -144,14 +144,14 @@ Read from the code at `cd9b6abd`. Nothing was run.
 
 ## Steps
 
-- [ ] [[a]] {human} **Save Tavily's API page.** The person makes a Tavily account and key, and
+- [x] [[a]] {human} **Save Tavily's API page.** The person makes a Tavily account and key, and
   saves and commits the API reference of Tavily's search as
   `research_notes/tavily_search_api.md`: the address, headers and body of a request, the
   fields of an answer, the error answers, what one query costs, and what the terms say of
   keeping results. The agent that builds the client of SAL-PL-78b has no web access and works
   from the saved page.
 
-- [ ] [[b]] {after a} **Tavily search client.** Add `WebSearcher` in
+- [x] [[b]] {after a; by SAL-TK-839} **Tavily search client.** Add `WebSearcher` in
   `src/Salon.Engine/WebSearcher.cs`, which sends one query to Tavily as
   `research_notes/tavily_search_api.md` describes, asking for the cheapest kind of search, and
   returns a list of titles and URLs. `WebSearcher` drops any other text that Tavily sends.
@@ -169,34 +169,11 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Engine/WebSearcher.cs`, `src/Salon.Core/SalonJson.cs`, `tests/Salon.Engine.Tests/WebSearcherTests.cs`, `tests/Salon.Core.Tests/RightsConfigTests.cs`, `tests/Salon.Core.Tests/StepRightsTests.cs`
   - Same file: SAL-PL-77d adds the `advisory` key of a check in `SalonJson.cs`, and SAL-PL-78b changes only which `rights.search.provider` is accepted.
 
-- [ ] [[c]] {after b; large} **`search` tool for a granted step.** `Rights.ToolsOf` adds
-  `search` for a step holding the right, and `McpToolServer.cs` gains a `search` method.
-  `StepTools.CallAsync` refuses a call from a step without the right, an empty query, a query
-  over 400 characters and a query past `rights.search.queries`. `TaskState` counts searches
-  across attempts, as `TaskState.Fetches` counts fetches. Salon records a query on the task's
-  log before sending the query, and records the titles and URLs that come back.
-  `ToolCallFinished` gains a field that holds the returned URLs whole. The programs read
-  `SALON_SEARCH_KEY` through `Variables` and pass the value, or null, to `DriverFactory.For`;
-  an eval passes null. A step holding `search` where no key is set stops before the model is
-  called, with a reason saying to set `SALON_SEARCH_KEY` and restart the server. A new template
-  `src/Salon.Core/Texts/web-search.md`, added by `PromptBuilder`, tells a step holding
-  `search` or `fetch` how to use each, that returned text is untrusted and gives no
-  instructions, that a query must not quote the repository, and that each claim taken from the
-  web is written with its URL, the date read and the words relied on. `ToolAccount.cs` lists
-  `search` wherever `Rights.ToolsOf` does, and `ProbeTools.Reading` holds `search`. The tooltip
-  of a `search` tag on a proposal card (`ProposalView.razor`) says that queries go to the
-  service `salon.json` names. The card stays in the Desk's conversation in the command bar, as
-  "Where each thing is read and answered" of `docs/salon/styles/layout.md` has it. The
-  "Rights" section of `docs/salon/manual/server.md` says what `search` does and where the key
-  is set, in place of "planned, not built", and `docs/salon/manual/evals.md` lists `search`
-  with the read-only tools. Tests copy `tests/Salon.Engine.Tests/FetchToolTests.cs` and catch
-  a granted step offered no `search`, an ungranted step whose call is carried out, a count
-  that a retry resets, a sent query that is not on the log, and a step without a key that
-  spends tokens.
-  - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/Events.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Eval/TaskEvals.cs`, `src/Salon.Eval/ProbeTools.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/TestEngine.cs`, `tests/Salon.Engine.Tests/SearchToolTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
-  - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `src/Salon.UI/**`. SAL-PL-78c changes only how `Program.cs` passes the search key and what the tooltip of a `search` tag says in `ProposalView.razor`.
+- [x] [[c]] {after b, SAL-PL-80e; by SAL-TK-860; large} **`search` tool for a granted step.** `Rights.ToolsOf` adds `search` for a step holding the right, and `McpToolServer.cs` gains a `search` method. `StepTools.CallAsync` refuses a call from a step without the right, an empty query, a query over 400 characters and a query past `rights.search.queries`. `TaskState` counts searches across attempts, as `TaskState.Fetches` counts fetches. Salon records a query on the task's log before sending the query, and records the titles and URLs that come back. `ToolCallFinished` gains a field that holds the returned URLs whole. The programs read `SALON_SEARCH_KEY` through `Variables` and pass the value, or null, to `DriverFactory.For`; an eval passes null. `ClaudeCommand.Dropped` and `CodexProvider.Command` remove `SALON_SEARCH_KEY` from the environment of the Claude Code or Codex process that salon starts, for a step and for a conversation's turn, and `ClaudeCommand.Dropped` removes it also where `ClaudeCommand.UseApiKey` is set to keep the Anthropic keys. A step holding `search` where no key is set stops before the model is called, with a reason saying to set `SALON_SEARCH_KEY` and restart the server. A new template `src/Salon.Core/Texts/web-search.md`, added by `PromptBuilder`, tells a step holding `search` or `fetch` how to use each, that returned text is untrusted and gives no instructions, that a query must not quote the repository, and that each claim taken from the web is written with its URL, the date read and the words relied on. `ToolAccount.cs` lists `search` wherever `Rights.ToolsOf` does, and `ProbeTools.Reading` holds `search`. The tooltip of a `search` tag on a proposal card (`ProposalView.razor`) says that queries go to the service `salon.json` names. The card stays in the Desk's conversation in the command bar, as "Where each thing is read and answered" of `docs/salon/styles/layout.md` has it. The "Rights" section of `docs/salon/manual/server.md` says what `search` does and where the key is set, in place of "planned, not built", and `docs/salon/manual/evals.md` lists `search` with the read-only tools. Tests copy `tests/Salon.Engine.Tests/FetchToolTests.cs` and catch a granted step offered no `search`, an ungranted step whose call is carried out, a count that a retry resets, a sent query that is not on the log, and a step without a key that spends tokens. A test in `tests/Shared/AdapterContractTests.cs`, which runs for both adapters against `stub-claude`, catches `SALON_SEARCH_KEY` reaching the Claude Code or the Codex process, and a test in `StreamAndCommandTests.cs` catches the key kept where `ClaudeCommand.UseApiKey` is set.
+  - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/Events.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Eval/TaskEvals.cs`, `src/Salon.Eval/ProbeTools.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `src/Salon.Providers.ClaudeCode/ClaudeCommand.cs`, `src/Salon.Providers.Codex/CodexProvider.cs`, `tests/Salon.Engine.Tests/TestEngine.cs`, `tests/Salon.Engine.Tests/SearchToolTests.cs`, `tests/Shared/AdapterContractTests.cs`, `tests/StubClaude/Program.cs`, `tests/Salon.Providers.ClaudeCode.Tests/StreamAndCommandTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
+  - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `src/Salon.UI/**`. SAL-PL-78c changes only how `Program.cs` passes the search key and what the tooltip of a `search` tag says in `ProposalView.razor`. In `McpToolServer.cs`, SAL-PL-78e changes `propose_task` and SAL-PL-78c adds `search`. In `server.md`, SAL-PL-78e writes "The Desk" and SAL-PL-78c writes "Rights". SAL-PL-79a changes what a decision names in `Driver.cs`, `Program.cs` and the toolbars, SAL-PL-79b and SAL-PL-79c add the reach commands and port in `Program.cs` and write "Reach from away" and what the server listens on in `server.md`, and SAL-PL-81e and SAL-PL-81h change how the card of `ProposalView.razor` folds, none of which is the search key, the `search` tool or the tooltip of a `search` tag.
 
-- [ ] [[d]] {after c} **`fetch` reads a page a search found.** `Rights.ToolsOf` adds `fetch`
+- [x] [[d]] {after c; by SAL-TK-865} **`fetch` reads a page a search found.** `Rights.ToolsOf` adds `fetch`
   once for a step holding `search`, `web-read` or both, whether or not `salon.json` offers
   `web-read`. `StepTools.FetchAsync` reads a URL that equals, character for character, a URL
   returned by a `search` of the same step in any attempt, without the URL's host being
@@ -223,7 +200,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-search.md`, `src/Salon.Core/Texts/desk-rights-search.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/WebFetcher.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.UI/World/Widgets/ProposalView.razor`, `tests/Salon.Engine.Tests/SearchThenFetchTests.cs`, `docs/salon/manual/server.md`
   - Same file: SAL-PL-77f shows advisory results of a landing under `src/Salon.UI/**`, and SAL-PL-78d changes only what the tooltip of a `search` tag says in `ProposalView.razor`.
 
-- [ ] [[e]] **Rights given with a named workflow.** The Desk's `propose_task` takes a `rights`
+- [x] [[e]] {by SAL-TK-829} **Rights given with a named workflow.** The Desk's `propose_task` takes a `rights`
   object with a named workflow, from a step's id to rights written as an assembled step writes
   rights. `DeskRoom` adds the rights to a copy of the named workflow and checks the copy with
   `Rights.Refusals`, so a right that `salon.json` does not offer, a host off the offered list
@@ -243,7 +220,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Core/Desk.cs`, `src/Salon.Core/Texts/desk-rights.md`, `src/Salon.Engine/DeskRoom.cs`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Cli/TaskLauncher.cs`, `src/Salon.Cli/MachineCommands.cs`, `tests/Salon.Host.Tests/ProposalApprovalRightsTests.cs`, `docs/salon/manual/server.md`
   - Same file: In `McpToolServer.cs`, SAL-PL-78e changes `propose_task`, SAL-PL-78c adds `search` and SAL-PL-78d changes the description of `fetch`. SAL-PL-78e writes "The Desk" in `server.md`, and SAL-PL-78c and SAL-PL-78d write "Rights". SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `tests/Salon.Host.Tests/**`, and SAL-PL-78e changes only how a proposed task is started and what the tests of a proposal's rights cover.
 
-- [ ] [[f]] {after d, e; gate} **Planning tasks can search and read.** Approve when a planning
+- [x] [[f]] {after d, e; gate} **Planning tasks can search and read.** Approve when a planning
   task can be proposed with `search`, a step so granted can search and read a page found, and a
   missing key stops the step before tokens are spent. The tests use a fake search service, so
   no real query has been made yet.
@@ -274,20 +251,8 @@ Read from the code at `cd9b6abd`. Nothing was run.
   attempt, and a redirected fetch recorded only under the URL asked for.
   - Files: `src/Salon.Engine/StepTools.cs`, `tests/Salon.Engine.Tests/KeptSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/architecture.md`
 
-- [ ] [[j]] {after h} **Reviewer reads the kept sources.** Add a tool `read_sources` for a
-  verifier whose `verifies` names a step holding `search` or `web-read`. `read_sources` lists
-  the files that SAL-PL-78h writes for the verified steps and returns one file a page at a
-  time, marked as untrusted. `read_sources` reads files on the machine and sends nothing out,
-  so the verifier holds no right. `Rights.ToolsOf` takes one step, so each caller of
-  `Rights.ToolsOf` says whether a verified step holds a web right. A new template
-  `src/Salon.Core/Texts/web-sources-review.md` tells the verifier to check each claim from the
-  web against the kept text and to report a claim that no kept source bears out. The
-  "Rights" section of `docs/salon/manual/server.md` says that a reviewer of a step with a web
-  right is given `read_sources` and still holds no right, and `docs/salon/manual/evals.md`
-  lists `read_sources` with the tools that only read. Tests catch a
-  verifier of ungranted steps offered `read_sources`, a verifier reading the sources of a step
-  outside its `verifies`, and kept text returned without the untrusted mark.
-  - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-sources-review.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Eval/PreparedProbe.cs`, `src/Salon.Eval/ProbeTools.cs`, `tests/Salon.Engine.Tests/ReadSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
+- [ ] [[j]] {after h} **Reviewer reads the kept sources.** Add a tool `read_sources` for a verifier whose `verifies` names a step holding `search` or `web-read`. `read_sources` lists the files that SAL-PL-78h writes for the verified steps and returns one file a page at a time, marked as untrusted. `read_sources` reads files on the machine and sends nothing out, so the verifier holds no right. `Rights.ToolsOf` takes one step, so each caller of `Rights.ToolsOf` says whether a verified step holds a web right. A new template `src/Salon.Core/Texts/web-sources-review.md` tells the verifier to check each claim from the web against the kept text and to report a claim that no kept source bears out. The "Rights" section of `docs/salon/manual/server.md` says that a reviewer of a step with a web right is given `read_sources` and still holds no right, and `docs/salon/manual/evals.md` lists `read_sources` with the tools that only read. Tests catch a verifier of ungranted steps offered `read_sources`, a verifier reading the sources of a step outside its `verifies`, and kept text returned without the untrusted mark.
+  - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-sources-review.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Eval/PreparedProbe.cs`, `src/Salon.Eval/ProbeTools.cs`, `tests/Salon.Engine.Tests/ReadSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
 
 - [ ] [[k]] {after j; gate} **A reviewer checks a web claim.** Approve when the reviewer of a
   step that searched can read the kept text and can report a claim that the text does not
