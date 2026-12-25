@@ -385,37 +385,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = conversation with { Drafts = [.. drafts] };
             }
 
-            if (conversation is not null && _rowed.Contains(id))
-            {
-                conversation = conversation with { Rowed = true };
-            }
-
-            if (conversation is not null && _inline.Contains(id))
-            {
-                conversation = conversation with { Inline = true };
-            }
-
             return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
-        }
-    }
-
-    private readonly HashSet<string> _rowed = new(StringComparer.Ordinal);
-
-    /// <summary>Marks the conversation as one whose items and drafts all carry a row or a belonging, for a scene that keeps to that.</summary>
-    internal void Rowed(string conversationId) => _rowed.Add(conversationId);
-
-    private readonly HashSet<string> _inline = new(StringComparer.Ordinal);
-
-    /// <summary>Sets whether the conversation's actions are drawn inside their messages.</summary>
-    internal void Inline(string conversationId, bool set = true)
-    {
-        if (set)
-        {
-            _inline.Add(conversationId);
-        }
-        else
-        {
-            _inline.Remove(conversationId);
         }
     }
 

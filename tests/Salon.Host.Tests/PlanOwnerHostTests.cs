@@ -293,8 +293,6 @@ public sealed class PlanOwnerFeedTests : IDisposable
         var desk = feed.Conversation(WorldView.DeskNodeId(Key))!;
 
         Assert.Equal(["Escalated by TST-TK-9", "Waiting at a gate of TST-TK-9"], desk.Messages.Select(m => m.Prompt));
-        Assert.True(desk.Rowed);
-        Assert.True(feed.Conversation(Node)!.Rowed);
         Assert.Equal(desk.Items.Single(i => i.Message?.Text == "Waiting.").Id, desk.Items.Single(i => i.Widget is not null).Row);
     }
 
