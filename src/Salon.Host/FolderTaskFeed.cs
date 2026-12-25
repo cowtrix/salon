@@ -652,7 +652,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     {
                         // What could not be read or counted is also tried again with nothing moved.
                         var lately = now - before.Escalations.At < UnmetLook;
-                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (before.Escalations.Spent is not null || lately))
+                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (!before.Escalations.Partial || lately))
                         {
                             continue;
                         }

@@ -276,6 +276,9 @@ public sealed record TaskView
     public long GateRecord { get; init; }
     public long EscalationRecord { get; init; }
 
+    /// <summary>How many escalations came with no attempt made since the one before. <see cref="Desk.Attempts"/> tells them apart by it.</summary>
+    public int RepeatedEscalations { get; init; }
+
     /// <summary>The step last finished was one its agent said cannot be done as asked.</summary>
     public bool Blocked { get; init; }
     public BudgetStop? BudgetStop { get; init; }
@@ -452,6 +455,7 @@ public sealed record TaskView
         string? escalatedStep = null, escalationReason = null, givenUpBy = null, givenUpReason = null, summaryCommit = null, outcomeCommit = null, workHead = null;
         BudgetStop? budgetStop = null;
         ProviderStop? providerStop = null;
+        var (escalatedAfter, repeatedEscalations) = (-1, 0);
 
         StepBuilder? Find(string id) => byId.GetValueOrDefault(id);
 
@@ -635,6 +639,9 @@ public sealed record TaskView
                     escalatedStep = x.StepId;
                     escalationReason = x.Reason;
                     escalationRecord = x.Seq;
+                    var made = steps.Sum(s => s.Attempts.Count);
+                    repeatedEscalations += made == escalatedAfter ? 1 : 0;
+                    escalatedAfter = made;
                     // The approval no longer stands, and the gate is to be asked again.
                     if (approvedGate is not null && approvedGate != x.StepId && Find(approvedGate) is { } unapproved)
                     {
@@ -766,6 +773,7 @@ public sealed record TaskView
             EscalationReason = escalationReason,
             GateRecord = gateRecord,
             EscalationRecord = escalationRecord,
+            RepeatedEscalations = repeatedEscalations,
             Blocked = state.Blocked,
             EndedAsking = state.WaitsOnAnswers,
             DiedSinceStep = state.DiedSinceStep,

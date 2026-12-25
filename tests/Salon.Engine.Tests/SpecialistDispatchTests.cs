@@ -247,6 +247,34 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.Single(_repo.Events(task).OfType<StepStarted>());
     }
 
+    [Fact]
+    public async Task A_review_an_archive_stopped_runs_on_a_retry_once_the_archive_is_gone_and_no_author_runs_again()
+    {
+        var driver = Driving();
+        driver.Probe = (point, step, _) => point == DriverPoint.AfterStepStarted && step == "review";
+        // With the loops that send a failed review back to the author.
+        var looping = Templates.Load("direct") with { Loops = Templates.Load("reviewed").Loops };
+        await Assert.ThrowsAsync<DriverInterruptedException>(() => driver.StartAsync(looping, new TaskOptions { TaskId = "t", Specialist = Name }));
+        Assert.Null(Controls().Archive(Opened(), Name).Refusal);
+        await Driving().ResumeAsync("t");
+
+        await Driving().RetryAsync("t");
+
+        var stops = _repo.Events("t").OfType<Escalated>().ToList();
+        Assert.Equal(["review", "review"], stops.Select(s => s.StepId));
+        Assert.Equal(stops[0].Reason, stops[1].Reason);
+
+        // Salon offers no move that undoes an archive: the person removes the activation by hand and activates anew.
+        File.Delete(Path.Combine(_data.Path, SpecialistActivations.FileName));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(Opened(), Name, activations.Look(Opened(), Name).Difference!).Refusal);
+
+        var run = await Driving().RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, run.Outcome);
+        Assert.Single(_repo.Events("t").OfType<StepStarted>(), s => s.StepId == "implement");
+    }
+
     private ProjectBoard Board => new(_data.Path, Key, new BoardConfig(), TimeProvider.System);
 
     private void Warn(string text) => Board.Post(new BoardDraft(BoardAgent.Person, text));

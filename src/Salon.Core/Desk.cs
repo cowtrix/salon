@@ -818,8 +818,13 @@ public static class Desk
         _ => null,
     };
 
-    /// <summary>How many attempts a task's steps have made: with its standing, what tells one escalation from the next.</summary>
-    public static int Attempts(TaskView task) => task.Steps.Sum(s => s.Attempts.Count);
+    /// <summary>
+    /// With a task's standing, what tells one escalation from the next: the attempts its steps have made, and while an
+    /// escalation waits, the escalations that came with none. Logs hold these numbers, so any other standing keeps
+    /// the attempts alone.
+    /// </summary>
+    public static int Attempts(TaskView task) =>
+        task.Steps.Sum(s => s.Attempts.Count) + (task is { Finished: false, Outcome: TaskOutcome.Escalated } ? task.RepeatedEscalations : 0);
 
     /// <summary>
     /// The tasks of a Desk's repository that it dispatched, that wait escalated, and that it has not been told
