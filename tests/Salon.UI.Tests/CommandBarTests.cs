@@ -191,6 +191,40 @@ public class CommandBarTests : BunitContext
     private static string[] Found(IRenderedComponent<CommandBar> cut) =>
         [.. cut.FindAll("ul.found li button").Select(b => $"{b.QuerySelector(".kind")!.TextContent}|{b.QuerySelector("bdi")!.TextContent}|{b.QuerySelector(".muted")!.TextContent}")];
 
+    private sealed class OldServer : IMachineFeed
+    {
+        public MachineView Machine => MachineView.Empty with { Older = new("aaaaaaaaaaaa", "bbbbbbbbbbbb") };
+
+        public event Action? Changed
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    [Fact]
+    public void An_old_server_is_told_in_one_line_where_a_gate_or_a_decision_waits()
+    {
+        var world = new ChattyFeed();
+        Services.AddSingleton<IWorldFeed>(world);
+        Services.AddSingleton<IMachineFeed>(new OldServer());
+        var cut = Bar();
+        Assert.Empty(cut.FindAll(".older-server"));
+
+        var at = DateTimeOffset.UnixEpoch;
+        var gate = new ChooseWidget("Desk", at, "What should the gate do?", [new ChoiceOption("a", "Pass it", "It merges", "A revert")], null, "", "", false, ChooseState.Open, null, null);
+        void Says(Conversation conversation, int lines)
+        {
+            world.Conversations["r/@desk"] = conversation;
+            world.Raise();
+            cut.WaitForAssertion(() => Assert.Equal(lines, cut.FindAll(".older-server").Count));
+        }
+
+        Says(new([new ConversationItem("f1", Widget: gate)]), 1);
+        Says(new([new ConversationItem("f1", Widget: gate with { State = ChooseState.Chosen, Taken = "a" })]), 0);
+        Says(new([]) { Drafts = [new DraftItem("d1", "r", "main", DraftActs.Message, "TST-TK-1", "A word.", at, DraftState.Open)] }, 1);
+    }
+
     [Fact]
     public void It_names_the_listener_before_anything_is_sent()
     {

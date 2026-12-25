@@ -32,6 +32,12 @@ public sealed record MachineEntry(
 /// </summary>
 public sealed record MachineLoad(double Total, double Other);
 
+/// <summary>The server runs a build other than the one in use, as after an install made while it runs.</summary>
+public sealed record OlderServer(string Running, string InUse)
+{
+    public string Said => $"This server runs build {Running}; build {InUse} is in use. Start the server again.";
+}
+
 /// <summary>
 /// What the machine's budget is and who holds or waits for it: a snapshot, never changed. Totals of 0 are unknown, as
 /// when the budget file cannot be read. <see cref="Problem"/> says why the queue or the budget could not be understood.
@@ -55,6 +61,9 @@ public sealed record MachineView(
     /// <summary>What the first in line lacks to start; null where nothing waits or all would fit.</summary>
     public Lack? Lacks { get; init; }
 
+    /// <summary>Null where the server's build is the one in use, or where either is unknown.</summary>
+    public OlderServer? Older { get; init; }
+
     /// <summary>Nothing held, nothing waiting and nothing wrong.</summary>
     public bool Idle => Claims.Count == 0 && Waiters.Count == 0 && Problem is null;
 
@@ -62,7 +71,7 @@ public sealed record MachineView(
         MemoryMb == other.MemoryMb && Processors == other.Processors
         && UsedMemoryMb == other.UsedMemoryMb && UsedProcessors == other.UsedProcessors
         && Problem == other.Problem && MemoryLoad == other.MemoryLoad && CpuLoad == other.CpuLoad
-        && Lacks == other.Lacks
+        && Lacks == other.Lacks && Older == other.Older
         && Claims.SequenceEqual(other.Claims) && Waiters.SequenceEqual(other.Waiters);
 }
 

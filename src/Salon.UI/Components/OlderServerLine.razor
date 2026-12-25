@@ -1,0 +1,45 @@
+@implements IDisposable
+@inject OptionalParts Parts
+
+@* One line where the person decides, saying what the machine's button says of an old server. *@
+@if (Older is { } older)
+{
+    <p class="older-server" role="status">@older.Said</p>
+}
+
+@code {
+    private IMachineFeed? _watching;
+    // What the last render drew: the feed changes with the machine's load too, which draws nothing here.
+    private OlderServer? _drawn;
+    private bool _disposed;
+
+    private OlderServer? Older => _watching?.Machine.Older;
+
+    protected override void OnInitialized()
+    {
+        _watching = Parts.Machine;
+        if (_watching is not null)
+        {
+            _watching.Changed += OnChanged;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        if (_watching is not null)
+        {
+            _watching.Changed -= OnChanged;
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender) => _drawn = Older;
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (!_disposed && Older != _drawn)
+        {
+            StateHasChanged();
+        }
+    });
+}

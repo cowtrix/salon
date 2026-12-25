@@ -30,6 +30,11 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   - The reach port takes a paired device's request from outside, by way of the proxy.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
+- **An old server says so.** A running server keeps the build it started with. Where
+  `salon/current` in its data folder names another, as after an install, the page says both and to
+  start the server again: a problem on [the button of the machine](page.md) and, in one line, in
+  the command bar where something waits on you. The file is read while the server runs. A missing
+  or unreadable file says nothing, and so does a server run from the source tree.
 
 ## Reach from away
 

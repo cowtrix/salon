@@ -684,6 +684,11 @@ public sealed class Program
                 .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
                 .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
                 .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
+            if (Served(Version, _data) is { } served)
+            {
+                server.AddSingleton(served);
+            }
+
             if (_variables(Rights.SearchKeyVariable) is { } searchKey && !string.IsNullOrWhiteSpace(searchKey))
             {
                 server.AddSingleton(new SearchKey(searchKey));
@@ -702,6 +707,13 @@ public sealed class Program
             return Fail(SetupFailed, $"Port {port} is in use by something that is not this salon server. Free it, or serve on another with --port.");
         }
     }
+
+    /// <summary>
+    /// What a server of this version holds against the build in use in this data folder. Null for a build of the source
+    /// tree, which no install replaces.
+    /// </summary>
+    internal static ServedBuild? Served(string version, string data) =>
+        version == SalonHome.Dev ? null : new(version, new InstalledBuilds(data).Current);
 
     /// <summary>Beside the machine's server, never in its place.</summary>
     public const int MockPort = HostApp.DefaultPort + 1;
