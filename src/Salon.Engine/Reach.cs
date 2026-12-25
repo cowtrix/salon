@@ -15,7 +15,8 @@ public sealed class ReachException(string message) : Exception(message);
 
 /// <summary>
 /// Whether salon is reached from away and by which devices, kept in one file in salon's data folder. Every call reads the
-/// file again, so what one process changes holds for the others at once. The file holds hashes, never a code or a secret.
+/// file again, so what one process changes holds for the others at once. The file holds a code and a device's secret as
+/// hashes only. A device's push subscription is in it as the browser gave it, with its authentication secret.
 /// </summary>
 public sealed class Reach(string dataFolder, TimeProvider time)
 {
@@ -74,6 +75,48 @@ public sealed class Reach(string dataFolder, TimeProvider time)
     });
 
     /// <summary>
+    /// Keeps a signed-in device's push subscription, in place of any it had. False when no signed-in device has that id.
+    /// </summary>
+    public bool Subscribe(string id, PushSubscription subscription)
+    {
+        if (WebPush.Fault(subscription) is { } fault)
+        {
+            throw new ReachException($"The push subscription is refused: {fault}");
+        }
+
+        return Change(document =>
+        {
+            if (document.Devices.All(device => device.Id != id))
+            {
+                return (document, false);
+            }
+
+            // A phone paired anew gives the endpoint its old device has. Left there, it would be sent each message twice,
+            // and still be sent them after the new device was forgotten.
+            var devices = document.Devices.Select(device =>
+                device.Id == id ? device with { Push = subscription }
+                : device.Push?.Endpoint == subscription.Endpoint ? device with { Push = null }
+                : device);
+            return (document with { Devices = [.. devices] }, true);
+        });
+    }
+
+    /// <summary>The devices to send a message to now, each with its subscription: none while reach is off.</summary>
+    internal IReadOnlyList<(string Device, PushSubscription Subscription)> Subscriptions()
+    {
+        var document = Read();
+        return document.Host is null
+            ? []
+            : [.. document.Devices.Where(device => device.Push is not null && SignedIn(device)).Select(device => (device.Id, device.Push!))];
+    }
+
+    /// <summary>Drops a subscription that its push service says is gone, unless the device has since taken another.</summary>
+    internal void Drop(string id, PushSubscription gone) => Change(document => (document with
+    {
+        Devices = [.. document.Devices.Select(device => device.Id == id && device.Push == gone ? device with { Push = null } : device)],
+    }, true));
+
+    /// <summary>
     /// Pairs a device with the code a person typed, as one change, so that a code pairs one device and guesses made at
     /// once are each counted. Null when the code is wrong, used, expired or has had its wrong tries, or reach is off.
     /// </summary>
@@ -99,7 +142,7 @@ public sealed class Reach(string dataFolder, TimeProvider time)
         while (document.Devices.Any(device => device.Id == id));
 
         var secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        var added = new Device(id, Hash(secret), now, now);
+        var added = new Device(id, Hash(secret), now, now, null);
         return (document with { Code = null, Devices = [.. document.Devices, added] }, new PairedDevice(Shown(added), secret));
     });
 
@@ -371,5 +414,5 @@ public sealed class Reach(string dataFolder, TimeProvider time)
 
     private sealed record PairingCode(string Hash, DateTimeOffset Expires, int Wrong);
 
-    private sealed record Device(string Id, string Hash, DateTimeOffset Paired, DateTimeOffset Used);
+    private sealed record Device(string Id, string Hash, DateTimeOffset Paired, DateTimeOffset Used, PushSubscription? Push);
 }

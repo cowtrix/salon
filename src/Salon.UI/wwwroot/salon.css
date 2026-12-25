@@ -329,6 +329,9 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 
 /* Dialogs */
 
+/* The notice of a lost connection: a modal dialog, so it is in the top layer, over everything else. */
+.lost { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3); color: inherit; max-width: calc(100vw - 2rem); padding: 0.4rem 1.6rem; text-align: center; }
+.lost::backdrop { background: rgba(10, 14, 20, 0.55); }
 .modal-backdrop { align-items: center; background: rgba(10, 14, 20, 0.55); display: flex; inset: 0; justify-content: center; position: fixed; z-index: 20; }
 .modal {
     background: var(--panel);

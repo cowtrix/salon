@@ -50,6 +50,7 @@ public class RealUseTests
     [
         // The pages' scripts, which a browser runs against a served page.
         "Salon.Engine.Tests/ChatPageTests",
+        "Salon.Engine.Tests/LostLinkTests",
         "Salon.Engine.Tests/MockPageTests",
         "Salon.Engine.Tests/PageLookerTests",
 

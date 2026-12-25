@@ -651,7 +651,8 @@ choice and approves nothing.
 
 Your ordinary draft is kept apart, and is in the box again after you press Cancel, or once the bar turns back after you send.
 Cancel keeps what you wrote; Discard throws it away. A kept question is reached again from
-"Question" in the header, also from another repository, until the page is reloaded. While the
+"Question" in the header, also from another repository, and is still there after the page is
+reloaded. While the
 bar's panel is open over the header, "Unsent question" inside the panel does the same. Pressing
 the plan and gate beside the box takes you to the landing. If you press "Ask Desk" on another
 passage while one is unsent, you choose which to keep.
@@ -689,6 +690,20 @@ match. Nothing else is shown in its place. Where the plan's record cannot be rea
 does not match, your question and the answer stay. Where another checkout takes a repository's key, the conversation
 shows neither the earlier questions about quotations, nor what the Desk said about them, nor
 their sources, nor what the Desk proposed or asked you once it had been told of one.
+
+## When the connection is lost
+
+The page says "Connection lost" over everything else, and takes no press until it is current
+again. A connection that closes is noticed at once; a network that just stops answering can
+take about 30 seconds, and what you press in that time may never arrive. The page then carries
+on where it was, and the notice goes only once salon has what is in the command bar. salon keeps
+a lost page's session for 3 minutes. Where it has let the session go, or was started again, the
+page reloads. While salon cannot be reached, or no longer accepts the device, the notice
+stays.
+
+What is typed in the command bar and not sent is kept in the browser over a reload: the
+ordinary line, words held for a Desk, which wait for the next hold on it, and questions about
+a landing, which wait behind "Question".
 
 ## Send a Desk's draft
 

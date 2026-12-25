@@ -14,7 +14,12 @@
 
 <body>
     <Routes @rendermode="InteractiveServer" />
+    <dialog id="components-reconnect-modal" class="lost" role="alertdialog" closedby="none" aria-labelledby="lost-title" aria-describedby="lost-detail">
+        <p id="lost-title"><b>Connection lost</b></p>
+        <p id="lost-detail" class="muted">Reconnecting…</p>
+    </dialog>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["_content/Salon.UI/lost.js"]"></script>
 </body>
 
 </html>
