@@ -135,9 +135,9 @@ internal static class Samples
     ]);
 
     /// <summary>A task whose process died, was taken up, and died again during its first step.</summary>
-    public static TaskView StalledTwice(string? plan) => Build("20261125-0930-reviewed",
+    public static TaskView StalledTwice() => Build("20261125-0930-reviewed",
     [
-        Started("20261125-0930-reviewed", "Fix the importer", 0) with { Plan = plan },
+        Started("20261125-0930-reviewed", "Fix the importer", 0),
         new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000", Model = "model-strong" },
         new DriverDied(),
     ]);

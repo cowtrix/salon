@@ -304,6 +304,19 @@ public sealed class PauseMovesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_repository_neither_pauses_nor_resumes_a_task_of_no_plan_that_died_again()
+    {
+        Task("left", ofPlan: false, new DriverDied());
+
+        var paused = Moves.Pause(PauseNode.Repository);
+        var resumed = await Resume(PauseNode.Repository);
+
+        Assert.DoesNotContain(_repo.Events("left"), e => e is TaskPaused);
+        Assert.Empty(_started);
+        Assert.All([paused, resumed], move => Assert.Contains("task left: stalled, and waits on you as before.", move.Lines));
+    }
+
+    [Fact]
     public async Task Resume_under_a_paused_parent_names_it_and_lifts_nothing()
     {
         Moves.Pause(PauseNode.Repository);
