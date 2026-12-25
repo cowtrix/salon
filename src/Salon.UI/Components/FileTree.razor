@@ -106,7 +106,7 @@
                     }
                     @if (reverted)
                     {
-                        <span class="tree-flag" @attributes='Tip.On("Written out of scope; the rest was kept")'>Put back</span>
+                        <span class="tree-flag" @attributes='Tip.On("Not kept; the rest was")'>Put back</span>
                     }
                     @if (!flagged && !inScope && Scope is not null)
                     {

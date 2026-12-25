@@ -28,7 +28,7 @@ public class QuestionsTests
 
         var tools = Rights.ToolsOf(new SalonConfig(), author, checks: false, naming: false, asking: true);
 
-        Assert.Equal([DeleteFiles.Tool, CannotDo.Tool, DescribeChange.Tool, PlanNotes.Tool, Questions.Ask, Questions.Choose, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All], tools);
+        Assert.Equal([DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, CannotDo.Tool, DescribeChange.Tool, PlanNotes.Tool, Questions.Ask, Questions.Choose, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All], tools);
         Assert.DoesNotContain(Questions.Ask, Rights.ToolsOf(new SalonConfig(), author, checks: false, naming: false));
     }
 

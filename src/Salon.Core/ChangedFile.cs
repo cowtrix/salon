@@ -6,12 +6,13 @@ public enum ChangeKind
     Added,
     Deleted,
     Renamed,
+    Copied,
 }
 
 /// <summary>One file of a change, as git's unified diff tells of it.</summary>
 public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Removed)
 {
-    /// <summary>The files of a diff, in its order. A renamed file is named by its new path.</summary>
+    /// <summary>The files of a diff, in its order. A renamed or copied file is named by its new path.</summary>
     public static IReadOnlyList<ChangedFile> Parse(string? diff)
     {
         var files = new List<ChangedFile>();
@@ -28,8 +29,7 @@ public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Re
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
                 Keep();
-                var at = line.LastIndexOf(" b/", StringComparison.Ordinal);
-                file = new ChangedFile(at < 0 ? "" : Unquoted(line[(at + 3)..]), ChangeKind.Edited, 0, 0);
+                file = new ChangedFile(HeaderPath(line["diff --git ".Length..]), ChangeKind.Edited, 0, 0);
                 inHunk = false;
             }
             else if (file is null)
@@ -59,15 +59,19 @@ public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Re
             }
             else if (line.StartsWith("rename to ", StringComparison.Ordinal))
             {
-                file = file with { Kind = ChangeKind.Renamed, Path = Unquoted(line["rename to ".Length..]) };
+                file = file with { Kind = ChangeKind.Renamed, Path = GitPath.Unquoted(line["rename to ".Length..]) };
             }
-            else if (line.StartsWith("+++ b/", StringComparison.Ordinal))
+            else if (line.StartsWith("copy to ", StringComparison.Ordinal))
             {
-                file = file with { Path = Unquoted(line[6..]) };
+                file = file with { Kind = ChangeKind.Copied, Path = GitPath.Unquoted(line["copy to ".Length..]) };
             }
-            else if (line.StartsWith("--- a/", StringComparison.Ordinal) && file.Kind == ChangeKind.Deleted)
+            else if (line.StartsWith("+++ ", StringComparison.Ordinal) && GitPath.Unquoted(line[4..]) is ['b', '/', ..] named)
             {
-                file = file with { Path = Unquoted(line[6..]) };
+                file = file with { Path = named[2..] };
+            }
+            else if (line.StartsWith("--- ", StringComparison.Ordinal) && file.Kind == ChangeKind.Deleted && GitPath.Unquoted(line[4..]) is ['a', '/', ..] old)
+            {
+                file = file with { Path = old[2..] };
             }
         }
 
@@ -83,6 +87,34 @@ public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Re
         }
     }
 
-    // Git puts a path with unusual characters in quotes, and a tab after one with spaces.
-    private static string Unquoted(string path) => path.TrimEnd('\t').Trim('"');
+    /// <summary>
+    /// The new path of a "diff --git" line's text after the words, where each path is quoted on its own. An unquoted
+    /// path holds no quotation mark, so a quote after a space is where the second one starts.
+    /// </summary>
+    private static string HeaderPath(string names)
+    {
+        int second;
+        if (names.StartsWith('"'))
+        {
+            var close = 1;
+            while (close < names.Length && names[close] != '"')
+            {
+                close += names[close] == '\\' ? 2 : 1;
+            }
+
+            second = close + 2;
+        }
+        else
+        {
+            var quoted = names.IndexOf(" \"", StringComparison.Ordinal);
+            second = quoted >= 0 ? quoted + 1 : names.LastIndexOf(" b/", StringComparison.Ordinal) + 1;
+        }
+
+        if (second <= 0 || second >= names.Length)
+        {
+            return "";
+        }
+
+        return GitPath.Unquoted(names[second..]) is ['b', '/', ..] named ? named[2..] : "";
+    }
 }

@@ -180,6 +180,7 @@ internal static class Format
         ChangeKind.Added => "+",
         ChangeKind.Deleted => "−",
         ChangeKind.Renamed => "→",
+        ChangeKind.Copied => "⧉",
         _ => "~",
     };
 

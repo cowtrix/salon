@@ -149,7 +149,7 @@ public static partial class Plans
             else if (line.StartsWith("+++ ", StringComparison.Ordinal) && i > 0 && lines[i - 1].StartsWith("--- ", StringComparison.Ordinal)
                 && i + 1 < lines.Length && lines[i + 1].StartsWith("@@ ", StringComparison.Ordinal))
             {
-                var named = line[4..].TrimEnd('\t');
+                var named = GitPath.Unquoted(line[4..]);
                 path = named.StartsWith("b/", StringComparison.Ordinal) ? named[2..] : named;
                 hunk = false;
             }

@@ -29,10 +29,10 @@ public class RightsTests
     {
         var workflow = Assembled();
         var docs = Offered(workflow.Steps[0], workflow, 2, true);
-        Assert.Equal([DeleteFiles.Tool, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All, AddressRequests.Tool], docs);
+        Assert.Equal([DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All, AddressRequests.Tool], docs);
         Assert.Equal([AgentReports.Tool, ReportFriction.Tool], Offered(workflow.Steps[1], workflow, 2, true));
 
-        Assert.Equal([DeleteFiles.Tool, ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All], Offered(workflow.Steps[2], workflow, 2, true));
+        Assert.Equal([DeleteFiles.Tool, CopyFiles.Copy, CopyFiles.Move, ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, CannotDo.Tool, DescribeChange.Tool, AgentReports.Tool, ReportFriction.Tool, .. BoardTools.All], Offered(workflow.Steps[2], workflow, 2, true));
         Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, AgentReports.Tool, ReportFriction.Tool], Offered(workflow.Steps[3], workflow, 2, true));
         Assert.Equal([ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, AgentReports.Tool, ReportFriction.Tool], Offered(workflow.Steps[4], workflow, 2, true));
     }

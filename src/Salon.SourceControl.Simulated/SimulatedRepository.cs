@@ -548,6 +548,15 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return Store.Ignored(state.Folder, store.Find(state.Commit).Tree);
     });
 
+    public IReadOnlyList<string> WouldIgnore(WorkingCopy copy, IReadOnlyList<string> paths) => Locked<IReadOnlyList<string>>(() =>
+    {
+        var state = Known(copy);
+        var tree = store.Find(state.Commit).Tree;
+        var ignoring = Path.Combine(state.Folder, ".gitignore");
+        var ignore = new IgnoreRules(File.Exists(ignoring) ? File.ReadAllText(ignoring) : null);
+        return paths.Where(path => !tree.ContainsKey(path) && ignore.Covers(path)).ToList();
+    });
+
     public string? CommitAll(WorkingCopy copy, CommitMessage message) => Locked<string?>(() =>
     {
         var text = Text(message);
