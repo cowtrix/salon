@@ -756,6 +756,11 @@ public static class Desk
         : where.Count == 0 ? Texts.Fill("desk-writes-nothing", new Dictionary<string, string> { ["workflow"] = workflow })
         : Texts.Fill("desk-writes", new Dictionary<string, string> { ["workflow"] = workflow, ["where"] = string.Join(", ", where.Select(w => $"`{w}`")) });
 
+    private const string MergedInto = "approved, and merged into ";
+
+    /// <summary>Whether a standing a task was reported with is of its merge.</summary>
+    public static bool MergedStanding(string standing) => standing.StartsWith(MergedInto, StringComparison.Ordinal);
+
     /// <summary>
     /// How a task stands when its Desk is to be told of it: null while it is under way or waits at a gate, and
     /// otherwise a word for how it completed or broke.
@@ -763,7 +768,7 @@ public static class Desk
     public static string? StandingOf(TaskView task) => task switch
     {
         { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: true } => "approved, then declined by the user: its branch is not to be merged",
-        { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"approved, and merged into `{into}`",
+        { Finished: true, Outcome: TaskOutcome.Approved, Merge: { Done: true, Into: var into } } => $"{MergedInto}`{into}`",
         { Finished: true, Outcome: TaskOutcome.Approved, Merge: not null } => "approved, but not merged: its branch waits on the user",
         { Finished: true, Outcome: TaskOutcome.Approved } => "approved",
         { Finished: true, Outcome: TaskOutcome.Rejected } => "declined",
