@@ -229,7 +229,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Read: account of SAL-PL-78e
   - Read: `docs/salon/manual/server.md`, "Rights"
 
-- [ ] [[g]] {after f; human; spends} **Run one research task with search.** With a build
+- [x] [[g]] {after f; human; spends} **Run one research task with search.** With a build
   installed that holds this plan's work, the person adds
   `"rights": { "search": { "provider": "tavily", "queries": 10 } }` to
   `docs/salon/salon.json`, sets `SALON_SEARCH_KEY` and restarts the server. The person asks
@@ -239,7 +239,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   is also the first real use of `fetch`, which step R10 of
   `docs/salon/plans/done/rights_plan.md` asked for.
 
-- [ ] [[h]] {after g; small} **Keep the text of searches and fetches.** `StepTools` writes the
+- [x] [[h]] {after g; by SAL-TK-873; small} **Keep the text of searches and fetches.** `StepTools` writes the
   whole text that each `search` and each `fetch` returned to a file of its own under
   `sources/` in the task's folder, with the query or the URL, the final URL after redirects and
   the time. The task's log keeps the 4,000-character bound and gains the final URL. The
@@ -251,10 +251,10 @@ Read from the code at `cd9b6abd`. Nothing was run.
   attempt, and a redirected fetch recorded only under the URL asked for.
   - Files: `src/Salon.Engine/StepTools.cs`, `tests/Salon.Engine.Tests/KeptSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/architecture.md`
 
-- [ ] [[j]] {after h} **Reviewer reads the kept sources.** Add a tool `read_sources` for a verifier whose `verifies` names a step holding `search` or `web-read`. `read_sources` lists the files that SAL-PL-78h writes for the verified steps and returns one file a page at a time, marked as untrusted. `read_sources` reads files on the machine and sends nothing out, so the verifier holds no right. `Rights.ToolsOf` takes one step, so each caller of `Rights.ToolsOf` says whether a verified step holds a web right. A new template `src/Salon.Core/Texts/web-sources-review.md` tells the verifier to check each claim from the web against the kept text and to report a claim that no kept source bears out. The "Rights" section of `docs/salon/manual/server.md` says that a reviewer of a step with a web right is given `read_sources` and still holds no right, and `docs/salon/manual/evals.md` lists `read_sources` with the tools that only read. Tests catch a verifier of ungranted steps offered `read_sources`, a verifier reading the sources of a step outside its `verifies`, and kept text returned without the untrusted mark.
+- [x] [[j]] {after h; by SAL-TK-874} **Reviewer reads the kept sources.** Add a tool `read_sources` for a verifier whose `verifies` names a step holding `search` or `web-read`. `read_sources` lists the files that SAL-PL-78h writes for the verified steps and returns one file a page at a time, marked as untrusted. `read_sources` reads files on the machine and sends nothing out, so the verifier holds no right. `Rights.ToolsOf` takes one step, so each caller of `Rights.ToolsOf` says whether a verified step holds a web right. A new template `src/Salon.Core/Texts/web-sources-review.md` tells the verifier to check each claim from the web against the kept text and to report a claim that no kept source bears out. The "Rights" section of `docs/salon/manual/server.md` says that a reviewer of a step with a web right is given `read_sources` and still holds no right, and `docs/salon/manual/evals.md` lists `read_sources` with the tools that only read. Tests catch a verifier of ungranted steps offered `read_sources`, a verifier reading the sources of a step outside its `verifies`, and kept text returned without the untrusted mark.
   - Files: `src/Salon.Core/Rights.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/ToolAccount.cs`, `src/Salon.Core/Texts/web-sources-review.md`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Engine/StepTools.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/Factories.cs`, `src/Salon.Eval/PreparedProbe.cs`, `src/Salon.Eval/ProbeTools.cs`, `tests/Salon.Engine.Tests/ReadSourcesTests.cs`, `docs/salon/manual/server.md`, `docs/salon/manual/evals.md`
 
-- [ ] [[k]] {after j; gate} **A reviewer checks a web claim.** Approve when the reviewer of a
+- [x] [[k]] {after j; gate} **A reviewer checks a web claim.** Approve when the reviewer of a
   step that searched can read the kept text and can report a claim that the text does not
   bear out. The tests use a fake search service.
   - Read: account of SAL-PL-78h

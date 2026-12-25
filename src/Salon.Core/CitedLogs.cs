@@ -177,14 +177,11 @@ public static partial class CitedLogs
     }
 
     /// <summary>
-    /// One part of what a log says, at most <see cref="PartLimit"/> characters in all, marked as data. Null when
-    /// there is no part of that number; <paramref name="parts"/> says how many there are.
+    /// A long text cut at line ends, where it can be, into pieces that leave room within <see cref="PartLimit"/> for
+    /// what is said around one. None for an empty text.
     /// </summary>
-    /// <param name="log">The log's address or id, which the caller has resolved.</param>
-    public static string? Part(string log, string said, int part, out int parts)
+    public static List<string> Pieces(string body)
     {
-        // Nothing in a log may end the mark that says it is data.
-        var body = Mark().Replace(said, "<\\$1");
         var pieces = new List<string>();
         var room = PartLimit - Around;
         for (var at = 0; at < body.Length;)
@@ -207,6 +204,19 @@ public static partial class CitedLogs
             at += length;
         }
 
+        return pieces;
+    }
+
+    /// <summary>
+    /// One part of what a log says, at most <see cref="PartLimit"/> characters in all, marked as data. Null when
+    /// there is no part of that number; <paramref name="parts"/> says how many there are.
+    /// </summary>
+    /// <param name="log">The log's address or id, which the caller has resolved.</param>
+    public static string? Part(string log, string said, int part, out int parts)
+    {
+        // Nothing in a log may end the mark that says it is data.
+        var body = Mark().Replace(said, "<\\$1");
+        var pieces = Pieces(body);
         if (pieces.Count == 0)
         {
             pieces.Add("The log holds nothing of this kind.\n");

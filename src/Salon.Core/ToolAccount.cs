@@ -39,6 +39,7 @@ public enum ToolCondition
     AddressRequests,
     Transport,
     Search,
+    KeptSources,
 }
 
 /// <summary>Something a <see cref="ToolCondition"/> is decided from.</summary>
@@ -99,6 +100,7 @@ public sealed record ToolsToday(
         var checks = Rights.ChecksOffered(step, workflow);
         var asking = Questions.OfferedTo(step, workflow);
         var drafting = SpecialistDrafting.Is(workflow);
+        var sources = Rights.WebStepsVerified(step, workflow).Count > 0;
         bool? planSteps = !PlanStepTool.OfferedTo(step) ? false
             : state is null ? null
             : PlanStepTool.Built(state) is var (_, letters) && PlanStepTool.Offered(Addresses.Parse(state.Address), letters);
@@ -135,12 +137,13 @@ public sealed record ToolsToday(
             new(ToolCondition.ProjectCommands, commands, [configuration]),
             new(ToolCondition.AddressRequests, addresses, [workflowInput, configuration]),
             new(ToolCondition.Transport, today.Transport, [Provider(today.Transport)]),
+            new(ToolCondition.KeptSources, sources, [workflowInput]),
         ];
 
         // Each condition only ever adds tools, so the least and the most come from taking the unknown ones as false and as true.
         IReadOnlyList<string> Offered(bool otherwise) => Rights.ToolsOf(
             config ?? new SalonConfig { Registered = today.Registered }, step, checks, naming ?? otherwise, asking, planSteps ?? otherwise, state?.Description ?? "",
-            fileTools: today.FileTools ?? otherwise, drafting: drafting);
+            fileTools: today.FileTools ?? otherwise, drafting: drafting, sources: sources);
 
         var least = Offered(false).Where(tool => config is not null || tool != AddressRequests.Tool).ToList();
         // An empty configuration names none of these, and one that was not read may name any.

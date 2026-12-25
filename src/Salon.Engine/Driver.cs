@@ -3363,6 +3363,7 @@ public sealed class Driver
                 searched: State.Searches.GetValueOrDefault(step.Id),
                 searchKey: driver._searchKey,
                 found: State.FoundUrls.GetValueOrDefault(step.Id, []),
+                sourceSteps: Rights.WebStepsVerified(step, workflow),
                 budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
