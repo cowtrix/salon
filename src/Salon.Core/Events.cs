@@ -435,6 +435,26 @@ public sealed record UsageReported : TaskEvent
     /// <summary>The figures are a lower bound: the session used these tokens and may have used more.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AtLeast { get; init; }
+
+    /// <summary>The part of <see cref="InputTokens"/> written to the provider's cache to be kept five minutes. Null where it did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? FiveMinuteWriteTokens { get; init; }
+
+    /// <summary>The part of <see cref="InputTokens"/> written to the provider's cache to be kept an hour. Null where it did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? HourWriteTokens { get; init; }
+
+    /// <summary>The tokens the session held at the attempt's last model call. Null where the provider did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? SessionTokens { get; init; }
+
+    /// <summary>How long the provider keeps what the attempt wrote. Null where it did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TimeSpan? KeptFor { get; init; }
+
+    /// <summary>The fresh tokens of the attempt's first model call. Null where the provider did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? FirstCallFresh { get; init; }
 }
 
 /// <summary>An agent called one of salon's tools. The event's sequence number names the call.</summary>

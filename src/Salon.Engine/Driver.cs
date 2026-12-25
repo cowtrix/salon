@@ -3452,7 +3452,7 @@ public sealed class Driver
                             Append(new ProviderVersionReported { StepId = step.Id, Attempt = action.Attempt, Version = version.Version });
                             break;
                         case AgentUsage usage:
-                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast });
+                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast, FiveMinuteWriteTokens = usage.FiveMinuteWriteTokens, HourWriteTokens = usage.HourWriteTokens, SessionTokens = usage.SessionTokens > 0 ? usage.SessionTokens : null, KeptFor = usage.KeptFor, FirstCallFresh = usage.FirstCallFresh });
                             break;
                         case AgentSessionCompressed compressed:
                             Append(new SessionCompressed

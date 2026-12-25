@@ -349,6 +349,74 @@ salon measure --build 0.9.2 --build 0.9.3
 
 A refusal ends with exit code 1.
 
+## Measuring repeat attempts
+
+```
+salon measure --attempts [--since <date>] [--until <date>] [--build <id>]...
+          [--cache-read-share <number>] [--cache-write-share <number>]
+          [--cache-hour-write-share <number>] [--output-share <number>]
+```
+
+It counts what the first and the repeat attempts of implementer steps took, so that the cost of
+sending an author back can be seen. It reads this repository's task folders and the weights in
+`salon.json`. It starts no provider or server, takes no lock and writes nothing.
+
+The output gives the dates, the builds, the shares, and what is left out. Then, for first and
+for repeat attempts apart, it gives: their number, the builds their starts record, the median
+fresh input tokens, tool calls, minutes and session size, and the cost in total and as a median.
+For first attempts it gives the share of read files that an earlier step had read. For repeats it
+gives how many began within an hour of the attempt before, and how many followed a session at or
+over 50,000, 75,000, 100,000 and 150,000 tokens. Last come the share of weighted tokens that
+repeats took and the definitions. Each figure is given with the number of attempts behind it. A
+median of nothing is `unknown`, and a share with nothing to divide by is `n/a`.
+
+- **Implementer:** an author step titled `Implementer`, or taken from the step `implement` or
+  `implement-contained`. A step of an older workflow with neither a title nor such a source
+  counts where its id is `implement`. Every workflow is counted.
+- **First and repeat:** a first attempt is number 1. A repeat is any higher number, whatever
+  sent the step back. A restarted attempt is one attempt. An attempt that never finished is
+  listed and is in no figure.
+- **Tokens, tool calls and minutes:** summed over all starts of an attempt. The minutes of a
+  start run to its finish, or else to its last event. The pause between starts is not counted.
+  Tool calls are the calls of salon's tools that the log records.
+- **Fresh input tokens:** input less cached, what was written to the cache included.
+- **Cost:** in fresh input tokens. A fresh input token counts 1, a cache write 1.25 for five
+  minutes or 2 for an hour, a cache read 0.05 and an output token 5. The four options set the
+  last four. Each model's figure is then weighted as budgets weigh it. Where a log gives no
+  count of writes, those tokens count as fresh input and the cost is marked as too low. It is
+  also marked where the use is recorded as a lower bound.
+- **Weighted tokens:** as budgets count them: no cache reads, output as input, times the
+  model's weight.
+- **Session size:** the last size the attempt records. It is unknown where the session was
+  compressed after it.
+- **Attempt before ended at a size or over:** of the repeats whose attempt before has a known
+  size. That number is printed. A repeat counts here even where its own use was not recorded.
+- **Within an hour:** from the finish of the attempt before to the repeat's first start. It is
+  unknown where the log holds no such finish.
+- **Read files an earlier step had read:** distinct paths a first attempt read as text, summed
+  over the attempts, and of those the ones that another step of the task had read before the
+  attempt started. First attempts with no earlier agent step are left out and counted.
+- **No recorded usage:** the attempt is counted as an attempt, and is in no median, cost,
+  weighted share or file share.
+- **Builds:** with no `--build`, all attempts are counted together, those with no recorded
+  build or mixed builds among them. With one or more, each build is printed, then their totals
+  together, and only attempts of one known build are counted. The others are listed.
+- **Dates:** `--since` is inclusive and `--until` is exclusive. A date is read as UTC. They
+  choose attempts by their first start. The attempt before is found also outside the range.
+
+```
+salon measure --attempts --since 2026-12-18
+salon measure --attempts --build 0.9.3 --cache-read-share 0.1
+```
+
+| It refuses | Why |
+|---|---|
+| `--turns` with `--attempts` | one measures conversations, the other tasks |
+| a share option without `--attempts` | it prices the cost of attempts |
+| a share that is no number, or is below zero | a number is written with a point, such as `1.25` |
+
+It also refuses what "Measuring compression" refuses. A refusal ends with exit code 1.
+
 ## Measuring turns
 
 ```
@@ -368,7 +436,7 @@ after a break, the fresh tokens in them, the old session read again, the turns a
 that were told of nothing that asked for anything, and the sessions given up for age. For each
 provider it counts turns by length of break (under 5, 5 to 15, 15 to 60 and over 60 minutes), and
 how many of each reached 80% of the earlier session. Under each length it gives the first call's
-fresh tokens beside the earlier session's size, or says that they are unknown. Next it splits all fresh tokens, estimates the saving, and prints the definitions
+fresh tokens beside the earlier session's size, or says that they are unknown. Next it splits all fresh tokens, gives the size of a compressed session, estimates the saving, and prints the definitions
 it used. A figure that cannot be known is printed as `unknown`, and not as zero.
 
 - **Fresh tokens:** input less cached, output left out. **Weighted tokens:** fresh and output,
@@ -392,6 +460,9 @@ it used. A figure that cannot be known is printed as `unknown`, and not as zero.
   It is summed beside the size before, over the turns that record both. A turn that began a
   session has no size before.
 - **No recorded usage:** the turn is counted as a turn, and is in no median and no sum.
+- **Size of a compressed session:** the size a turn records after it compressed its session. It
+  is given as a median for owners and for the Desk apart, with the number of turns behind it. A
+  turn that records no size after its compression is not counted.
 - **Split:** each turn is in one place: after a break, else began a session, else compressed,
   else the rest. The rest is shown by cause and by length of break, with output tokens and tool
   calls. The cause is the one salon recorded, else whether the turn was told of the person's words

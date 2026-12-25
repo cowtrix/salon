@@ -6,11 +6,16 @@ namespace Salon.Providers.ClaudeCode;
 
 /// <summary>
 /// Runs each step attempt, and each turn of a conversation, as one headless Claude Code process in its working
-/// directory. A conversation's session is kept by the harness between turns, under the id salon gave it.
+/// directory. A conversation's session, and a step's where it is given one, is kept by the harness, under the id
+/// salon gave it.
 /// </summary>
-public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "claude") : IAgentProvider, IConversationProvider
+/// <param name="userProfile">The folder the harness keeps its sessions under; null for the user's profile.</param>
+public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "claude", string? userProfile = null)
+    : IAgentProvider, IConversationProvider, ISessionRemover
 {
     public const string ProviderName = "claude-code";
+
+    private readonly ClaudeSessions _sessions = new(userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     public string Name => ProviderName;
 
@@ -41,6 +46,9 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             waits: null,
             new ClaudeStream(request.WorkingDirectory, verdict: false, time),
             cancellationToken);
+
+    public Task RemoveSessionAsync(string sessionId, CancellationToken cancellationToken) =>
+        _sessions.RemoveAsync(sessionId, cancellationToken);
 
     /// <param name="arguments">The command line, given the file that points the harness at salon's tools when there is one.</param>
     /// <param name="input">What the agent is told, written to the process's standard input.</param>

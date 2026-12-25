@@ -86,6 +86,13 @@ count what came before and after the resume together. Twice or more in one attem
 provider is asked to compress. A Desk whose session was compressed is given its standing text
 again.
 
+With an attempt's tokens, `UsageReported` records the size its session held at the last model
+call (`SessionTokens`), how long the provider keeps what it wrote (`KeptFor`), the fresh tokens
+of its first call (`FirstCallFresh`), and the tokens written to the cache to be kept five minutes
+(`FiveMinuteWriteTokens`) and an hour (`HourWriteTokens`). One that the provider did not say is
+left out, as all are in an older log, and is unknown, not zero. A task's state holds each step's
+last size and when it was reported. Nothing acts on these yet.
+
 ## The provider's usage limit
 
 A step that meets the usage limit is not judged and does not count against a loop. The task

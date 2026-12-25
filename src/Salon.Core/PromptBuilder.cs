@@ -37,77 +37,40 @@ public static class PromptBuilder
     /// <param name="inWorktree">Whether the step's folder is a copy salon made for it.</param>
     /// <param name="board">The board's active posts by others, for an author. A Verify step is told none of them.</param>
     /// <param name="listedFiles">The paths the plan's <c>Files:</c> items list for the steps the task builds. Null or empty says nothing.</param>
-    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null)
+    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null) =>
+        Prompt(step, attempt, state, context, diffPath, tools, selectTests, config, workflow, inWorktree, since, board, listedFiles, inSession: false);
+
+    /// <summary>
+    /// The prompt for an author that goes on in the session it had: that of <see cref="Build"/> less what the session
+    /// holds unchanged, and then what is new. Only an author's step goes on.
+    /// </summary>
+    /// <param name="differing">The files that differ from what the author left. Empty where none does.</param>
+    /// <param name="compressed">Whether the session was compressed. A summary may have dropped any of the prompt, so it is then given whole.</param>
+    public static string BuildContinued(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, IReadOnlyList<string> differing, bool compressed, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null)
+    {
+        if (step.Kind != StepKind.Author)
+        {
+            throw new ArgumentException($"Only an author goes on in its session, and step '{step.Id}' is not one.", nameof(step));
+        }
+
+        var prompt = Prompt(step, attempt, state, context, diffPath: null, tools, selectTests, config, workflow, inWorktree, since: null, board, listedFiles, inSession: !compressed);
+
+        // A path is an agent's words, so it is fenced like any other.
+        var files = differing.Count == 0 ? "None." : Fenced(string.Join('\n', differing.Select(OneLine)));
+        var added = Texts.Fill("continued-attempt", new Dictionary<string, string> { ["files"] = files });
+        return $"{prompt}\n{added}\n".TrimStart('\n');
+    }
+
+    /// <param name="inSession">
+    /// Whether the reader's session holds an earlier prompt of this step, so that what does not change between attempts
+    /// is left out. A section is given either way unless it is left out here on purpose.
+    /// </param>
+    private static string Prompt(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string>? tools, bool selectTests, SalonConfig? config, Workflow? workflow, bool inWorktree, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listedFiles, bool inSession)
     {
         var sb = new StringBuilder();
-        if (workflow is not null)
+        if (!inSession)
         {
-            sb.Append(StepStanding.Of(step, state, workflow, inWorktree, config)).Append("\n\n");
-        }
-
-        sb.Append(step.Role.Trim()).Append('\n');
-
-        if (context.Count > 0)
-        {
-            sb.Append("\n## Project context\n\nThese files from the repository describe the project and its rules.\n");
-            foreach (var file in context)
-            {
-                sb.Append($"\n### {file.Path}\n\n{Fenced(file.Text)}\n");
-            }
-        }
-
-        if (state.Description.Length > 0)
-        {
-            sb.Append("\n## Task\n\n");
-
-            // A plan quotes the person's words with their date, and its task's description may be those words.
-            if (state.WritesPlan is not null && state.DispatchedBy.Length == 0)
-            {
-                sb.Append($"The person asked this on {Date(state.StartedAt)}:\n\n");
-            }
-
-            sb.Append(Quote(state.Description)).Append('\n');
-        }
-
-        if (step.Kind == StepKind.Author && state.WritesPlan is { } plan)
-        {
-            sb.Append("\n## The plan's address\n\n");
-            if (state.RewrittenPlans.Count >= 2)
-            {
-                sb.Append("The plans this task rewrites are ");
-                sb.Append(string.Join(", ", state.RewrittenPlans.Select(p => $"`{p.Plan}`, whose document is `{p.Document}`")));
-                sb.Append($". They are there already. The first, `{plan}`, is the lead: the questions of this task are listed in its document. ");
-                sb.Append("Rewrite each plan where it is, not as a new plan: two documents of one address fail the plan check. ");
-                sb.Append("Keep each plan's ticked steps and parts as they are, with their letters. ");
-                sb.Append("Give no other plan an address, and change no other plan.\n");
-            }
-            else if (state.RewrittenDocument is { } document)
-            {
-                sb.Append($"The plan this task writes is `{plan}`, which is there already, and its document is `{document}`. It is to be rewritten where it is, not written as a new one: two documents of one address fail the plan check. ");
-                sb.Append("Its ticked steps and parts are kept as they are, with their letters. ");
-            }
-            else
-            {
-                sb.Append($"The plan this task writes is `{plan}`, and its document is `{Plans.Folder}/{plan}-<a few words>.md`, the words lower case and joined by hyphens. ");
-            }
-
-            if (state.RewrittenPlans.Count < 2)
-            {
-                sb.Append($"Its steps are `{plan}a`, `{plan}b` and on. Give no other plan an address.\n");
-            }
-        }
-
-        if (step.Kind == StepKind.Author && state.Concept is { } concept)
-        {
-            sb.Append("\n## The new concept's address\n\n");
-            sb.Append($"The new concept this task writes is `{concept}`, and its file is `docs/salon/concepts/{concept}-<term>.md`, the term lower case and joined by hyphens. ");
-            sb.Append("Give it no other address, and give no other new concept one.\n");
-        }
-        else if (step.Kind == StepKind.Author && tools?.Contains(AddressRequests.Tool) == true)
-        {
-            sb.Append("\n## A new concept\n\n");
-            sb.Append($"If this task writes a concept that is not there yet, get its address with `{AddressRequests.Tool}` and never choose one. ");
-            sb.Append("A change to a concept that exists keeps its address and asks for nothing.\n");
+            Opening(sb, step, state, context, tools, config, workflow, inWorktree);
         }
 
         if (state.Notes.TryGetValue(step.Id, out var note))
@@ -195,7 +158,7 @@ public static class PromptBuilder
                 sb.Append("Your last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n");
             }
 
-            if (attempt > 1)
+            if (attempt > 1 && !inSession)
             {
                 LastAccount(sb, step, state);
             }
@@ -320,7 +283,7 @@ public static class PromptBuilder
 
         if (step.Kind == StepKind.Author)
         {
-            ProjectBoard(sb, step, state, tools, board ?? []);
+            ProjectBoard(sb, step, state, tools, board ?? [], inSession);
         }
 
         if (state.StartCommit is { } began)
@@ -348,7 +311,7 @@ public static class PromptBuilder
                 : "\n");
         }
 
-        if (tools is not null)
+        if (tools is not null && !inSession)
         {
             if (tools.Contains(TaskNames.Tool))
             {
@@ -472,9 +435,84 @@ public static class PromptBuilder
         return sb.ToString();
     }
 
-    private static void ProjectBoard(StringBuilder sb, Step step, TaskState state, IReadOnlyList<string>? tools, IReadOnlyList<BoardPost> posts)
+    /// <summary>What the prompt opens with, which does not change between attempts: an author in its session is not given it again.</summary>
+    private static void Opening(StringBuilder sb, Step step, TaskState state, IReadOnlyList<ContextFile> context, IReadOnlyList<string>? tools, SalonConfig? config, Workflow? workflow, bool inWorktree)
     {
-        var offered = tools?.Contains(BoardTools.Post) == true;
+        if (workflow is not null)
+        {
+            sb.Append(StepStanding.Of(step, state, workflow, inWorktree, config)).Append("\n\n");
+        }
+
+        sb.Append(step.Role.Trim()).Append('\n');
+
+        if (context.Count > 0)
+        {
+            sb.Append("\n## Project context\n\nThese files from the repository describe the project and its rules.\n");
+            foreach (var file in context)
+            {
+                sb.Append($"\n### {file.Path}\n\n{Fenced(file.Text)}\n");
+            }
+        }
+
+        if (state.Description.Length > 0)
+        {
+            sb.Append("\n## Task\n\n");
+
+            // A plan quotes the person's words with their date, and its task's description may be those words.
+            if (state.WritesPlan is not null && state.DispatchedBy.Length == 0)
+            {
+                sb.Append($"The person asked this on {Date(state.StartedAt)}:\n\n");
+            }
+
+            sb.Append(Quote(state.Description)).Append('\n');
+        }
+
+        if (step.Kind == StepKind.Author && state.WritesPlan is { } plan)
+        {
+            sb.Append("\n## The plan's address\n\n");
+            if (state.RewrittenPlans.Count >= 2)
+            {
+                sb.Append("The plans this task rewrites are ");
+                sb.Append(string.Join(", ", state.RewrittenPlans.Select(p => $"`{p.Plan}`, whose document is `{p.Document}`")));
+                sb.Append($". They are there already. The first, `{plan}`, is the lead: the questions of this task are listed in its document. ");
+                sb.Append("Rewrite each plan where it is, not as a new plan: two documents of one address fail the plan check. ");
+                sb.Append("Keep each plan's ticked steps and parts as they are, with their letters. ");
+                sb.Append("Give no other plan an address, and change no other plan.\n");
+            }
+            else if (state.RewrittenDocument is { } document)
+            {
+                sb.Append($"The plan this task writes is `{plan}`, which is there already, and its document is `{document}`. It is to be rewritten where it is, not written as a new one: two documents of one address fail the plan check. ");
+                sb.Append("Its ticked steps and parts are kept as they are, with their letters. ");
+            }
+            else
+            {
+                sb.Append($"The plan this task writes is `{plan}`, and its document is `{Plans.Folder}/{plan}-<a few words>.md`, the words lower case and joined by hyphens. ");
+            }
+
+            if (state.RewrittenPlans.Count < 2)
+            {
+                sb.Append($"Its steps are `{plan}a`, `{plan}b` and on. Give no other plan an address.\n");
+            }
+        }
+
+        if (step.Kind == StepKind.Author && state.Concept is { } concept)
+        {
+            sb.Append("\n## The new concept's address\n\n");
+            sb.Append($"The new concept this task writes is `{concept}`, and its file is `docs/salon/concepts/{concept}-<term>.md`, the term lower case and joined by hyphens. ");
+            sb.Append("Give it no other address, and give no other new concept one.\n");
+        }
+        else if (step.Kind == StepKind.Author && tools?.Contains(AddressRequests.Tool) == true)
+        {
+            sb.Append("\n## A new concept\n\n");
+            sb.Append($"If this task writes a concept that is not there yet, get its address with `{AddressRequests.Tool}` and never choose one. ");
+            sb.Append("A change to a concept that exists keeps its address and asks for nothing.\n");
+        }
+    }
+
+    private static void ProjectBoard(StringBuilder sb, Step step, TaskState state, IReadOnlyList<string>? tools, IReadOnlyList<BoardPost> posts, bool inSession)
+    {
+        // Where the session holds the words on the board's tools, only the posts are new.
+        var offered = !inSession && tools?.Contains(BoardTools.Post) == true;
         var plans = state.PlanSteps.Select(s => Addresses.ParseStep(s)?.Plan.ToString())
             .Append(state.Plan)
             .Append(state.WritesPlan)

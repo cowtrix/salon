@@ -45,6 +45,11 @@ public enum AgentStepKind
     Verify,
 }
 
+/// <summary>The session of a step's run, which outlives the process that runs it.</summary>
+/// <param name="SessionId">The step's session, a UUID that salon minted. The provider keeps the session under it between runs.</param>
+/// <param name="First">True begins the session. False continues the one begun earlier under <see cref="SessionId"/>.</param>
+public sealed record StepSession(string SessionId, bool First);
+
 public sealed record StepRequest
 {
     public required string TaskId { get; init; }
@@ -61,6 +66,12 @@ public sealed record StepRequest
     public string? Effort { get; init; }
     public AgentStepKind Kind { get; init; }
     public required string WorkingDirectory { get; init; }
+
+    /// <summary>
+    /// The session this run begins or goes on in. Null for a run whose session is not kept. Only a provider with
+    /// <see cref="ProviderCapabilities.Resume"/> is given one.
+    /// </summary>
+    public StepSession? Session { get; init; }
 
     /// <summary>An existing directory outside the repository that the step may write in freely. Nothing in it is kept.</summary>
     public string ScratchDirectory { get; init; } = "";
@@ -137,8 +148,8 @@ public sealed record TurnRequest
 public abstract record AgentEvent;
 
 /// <summary>
-/// The provider no longer holds the session a turn asked it to continue, so nothing was said to the agent.
-/// The turn then ends as failed, and the caller may begin a new session.
+/// The provider no longer holds the session a turn or a step's run asked it to continue, so nothing was said to
+/// the agent. The turn or run then ends as failed, and the caller may begin a new session.
 /// </summary>
 public sealed record AgentSessionLost : AgentEvent;
 
@@ -156,7 +167,12 @@ public sealed record AgentFileChanged(string Path) : AgentEvent;
 /// shortest where it wrote for several. Null where the provider cannot say.
 /// </param>
 /// <param name="FirstCallFresh">The input tokens of the turn's first model call that were not read from the cache. Null where the provider cannot say.</param>
-public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null) : AgentEvent;
+/// <param name="FiveMinuteWriteTokens">
+/// The part of <paramref name="InputTokens"/> written to the provider's cache to be kept five minutes, over the same calls as
+/// it. Null where the provider cannot say, and zero where it said none.
+/// </param>
+/// <param name="HourWriteTokens">As <paramref name="FiveMinuteWriteTokens"/>, of what is kept an hour.</param>
+public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null, long? FiveMinuteWriteTokens = null, long? HourWriteTokens = null) : AgentEvent;
 
 /// <summary>
 /// The models the provider itself reports running, which need not be the one asked for. A provider that reports
@@ -207,6 +223,16 @@ public interface IConversationProvider
 {
     /// <summary>The events of one turn, ending in <see cref="AgentFinished"/> whose result is of no use beyond whether it succeeded.</summary>
     IAsyncEnumerable<AgentEvent> RunTurnAsync(TurnRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Implemented by a provider with <see cref="ProviderCapabilities.Resume"/>, to remove a session it keeps.</summary>
+public interface ISessionRemover
+{
+    /// <summary>
+    /// Removes what is kept of the session. It is no error where nothing is left; a removal that fails is thrown to
+    /// the caller.
+    /// </summary>
+    Task RemoveSessionAsync(string sessionId, CancellationToken cancellationToken);
 }
 
 /// <summary>Implemented by a provider that can compress a session it still holds, when asked.</summary>
