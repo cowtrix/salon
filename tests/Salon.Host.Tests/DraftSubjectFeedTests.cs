@@ -79,8 +79,7 @@ public sealed class DraftSubjectFeedTests : IDisposable
         _world.Repo.CommitPath(document, "A plan");
         PlanApprovals.Approve(_world.Repo.Root, _world.Repo.Source, ClaimLogs.One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         await _world.Repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "u", Steps = [$"{Plan}a"] });
-        var archive = new TaskArchive(_world.Repo.Root, _world.Repo.Source);
-        return PlanEscalations.Current(archive, PlanLog.State(), spent: null).Single().Key;
+        return PlanEscalations.Current(_world.Repo.Source.ArchiveAt(_world.Repo.Root), PlanLog.State(), spent: null).Single().Key;
     }
 
     private void Retry() =>
