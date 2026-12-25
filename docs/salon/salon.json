@@ -37,6 +37,7 @@
       "settle": 6
     }
   },
+  "rights": { "search": { "provider": "tavily", "queries": 10 } },
   "contextFiles": ["AGENTS.md"],
   "budget": 0,
   "running": 6,
