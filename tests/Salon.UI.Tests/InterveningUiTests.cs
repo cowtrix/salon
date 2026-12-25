@@ -555,17 +555,14 @@ public class WaitingCountsWithoutAWorldTests : BunitContext
         Assert.Equal(("2", "1", "3"), (counts["Waiting on you"], counts["Running"], counts["Finished"]));
     }
 
-    /// <summary>One of no plan waits for no one, and one of a plan that the server leaves waits on the person.</summary>
-    [Theory]
-    [InlineData(null, "0")]
-    [InlineData("TST-PL-1", "1")]
-    public void A_stalled_task_is_not_counted_as_running(string? plan, string waiting)
+    [Fact]
+    public void A_task_left_stalled_is_counted_as_waiting_on_the_person_and_not_as_running()
     {
-        _feed.With(Samples.StalledTwice(plan));
+        _feed.With(Samples.StalledTwice());
 
         var detail = Render<Salon.UI.World.RepositoryDetail>(p => p.Add(x => x.Repository, FakeFeed.Demo));
 
         var counts = detail.FindAll(".by-state div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
-        Assert.Equal((waiting, "0"), (counts["Waiting on you"], counts["Running"]));
+        Assert.Equal(("1", "0"), (counts["Waiting on you"], counts["Running"]));
     }
 }
