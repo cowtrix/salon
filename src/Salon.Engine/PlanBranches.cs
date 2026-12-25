@@ -311,7 +311,7 @@ public sealed partial class PlanBranches(
         };
         try
         {
-            if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, aborts, cancellationToken) is not var (ran, carried))
+            if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, aborts, cancellationToken) is not var (ran, carried, _))
             {
                 RecordStopped(log, null, commit, false);
                 return;
@@ -345,7 +345,8 @@ public sealed partial class PlanBranches(
     /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, those carried from an
     /// earlier landing's left out, and records what they said: passing, the gate is shown. Nothing is run where they
     /// were run for the commit already, or the branch waits on something else. A run the branch moves past is stopped and recorded as that, as is
-    /// the dropping of the result of checks that ended before the move was seen.
+    /// the dropping of the result of checks that ended before the move was seen. Where the landing is approved already
+    /// at the commit, its advisory checks are left out, and recorded as that: none could change what lands.
     /// </summary>
     public Task CheckLandingAsync(PlanLog log, string gate, string commit, CancellationToken cancellationToken = default) =>
         CheckLandingAsync(log, gate, commit, AbortStamp(log.Plan), cancellationToken);
@@ -367,9 +368,11 @@ public sealed partial class PlanBranches(
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
         var begun = new ChecksBegun { Commit = commit, Checks = [], Why = BranchFailure.ForLanding, Gate = gate };
+        // Read once, before the run, so that what is left out does not change under it.
+        var approved = log.State().Approving == new PlanLanding(gate, commit);
         try
         {
-            if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, aborts, cancellationToken) is not var (ran, carried))
+            if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, aborts, cancellationToken, approved ? config.Advisory.ContainsKey : null) is not var (ran, carried, leftOut))
             {
                 RecordStopped(log, gate, commit, false);
                 return;
@@ -381,7 +384,7 @@ public sealed partial class PlanBranches(
                 _quoting.Record(repository, log, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, LeftOut = leftOut, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -410,14 +413,17 @@ public sealed partial class PlanBranches(
     /// Null where it left the commit first: nothing more is run, a claim held or waited for is let go and the
     /// worktree is removed. Where there is nothing to run, no worktree is made and where the branch is is not asked.
     /// </summary>
-    private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken)
+    /// <param name="leaveOut">Which of those not carried are not to be run, given back by name; null where all are run.</param>
+    private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried, IReadOnlyList<string>? LeftOut)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken, Func<string, bool>? leaveOut = null)
     {
         var commit = begun.Commit;
         var carried = Carried(repository, log, landing, config, checks, commit);
         List<string> left = [.. checks.Where(name => carried.All(c => c.Check != name))];
+        IReadOnlyList<string>? leftOut = leaveOut is not null && left.Where(leaveOut).ToList() is { Count: > 0 } omitted ? omitted : null;
+        left.RemoveAll(name => leftOut?.Contains(name) == true);
         if (left.Count == 0)
         {
-            return (new Ran(null, "", []), carried);
+            return (new Ran(null, "", []), carried, leftOut);
         }
 
         if (HasLeft(branch, commit))
@@ -431,7 +437,7 @@ public sealed partial class PlanBranches(
         var watching = WatchAsync(branch, commit, overtaken, ended.Token);
         try
         {
-            return await RunInWorktreeAsync(log, config, left, begun with { Carried = carried }, aborts, running.Token) is { } ran ? (ran, carried) : null;
+            return await RunInWorktreeAsync(log, config, left, begun with { Carried = carried }, aborts, running.Token) is { } ran ? (ran, carried, leftOut) : null;
         }
         catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

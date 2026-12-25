@@ -669,6 +669,10 @@ public sealed record LandingChecked : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AdvisedCheck>? Advised { get; init; }
 
+    /// <summary>The advisory checks neither run nor carried, the landing having been approved already. Null where none was left out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? LeftOut { get; init; }
+
     /// <summary>The checks that were not run, being carried.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
@@ -1110,6 +1114,17 @@ public sealed record PlanState
         _ => null,
     };
 
+    private IReadOnlyList<LeftOutRun> LandingLeftOut { get; init; } = [];
+
+    /// <summary>The advisory checks a landing's checks left out at a commit, and nothing has run there since.</summary>
+    public IReadOnlyList<string> LeftOutAt(string commit) => LandingLeftOut.FirstOrDefault(run => run.Commit == commit)?.Checks ?? [];
+
+    private IReadOnlyList<LeftOutRun> WithLeftOut(string commit, IEnumerable<string> checks) =>
+        checks.ToList() is { Count: > 0 } names ? [.. LandingLeftOut.Where(run => run.Commit != commit), new LeftOutRun(commit, names)]
+        : [.. LandingLeftOut.Where(run => run.Commit != commit)];
+
+    private sealed record LeftOutRun(string Commit, IReadOnlyList<string> Checks);
+
     // A recheck runs only what was left unrun, so what was carried to the commit stays carried.
     private static IReadOnlyList<CarriedRun> WithRun(IReadOnlyList<CarriedRun> runs, string commit, IReadOnlyList<CarriedCheck> carried, bool noneRan) =>
         carried.Count > 0 ? [.. runs.Where(run => run.Commit != commit), new CarriedRun(commit, carried, noneRan)]
@@ -1416,6 +1431,10 @@ public sealed record PlanState
                 TaskEscalation = x.Overtaken ? TaskEscalation : null,
                 Approving = x.Failed is null ? Approving : null,
             },
+            BranchRechecked { Of: BranchFailure.ForLanding, Advised: { } advised } x => Rechecked(x) with
+            {
+                LandingLeftOut = WithLeftOut(x.Commit, LeftOutAt(x.Commit).Where(name => advised.All(run => run.Check != name))),
+            },
             BranchRechecked x => Rechecked(x),
             GateQuoted x => this with { Quoted = [.. Quoted.Where(q => q.Gate != x.Gate || q.Commit != x.Commit), x] },
             ChoiceAnswered x => this with { Answers = [.. Answers.Where(a => a.Choice.Step != x.Choice.Step), x] },
@@ -1428,7 +1447,8 @@ public sealed record PlanState
                 Landing = x.Held ? null : new PlanLanding(x.Gate, x.Commit),
                 HeldGate = x.Held ? new PlanLanding(x.Gate, x.Commit) : null,
                 LandingEscalation = null,
-                LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, x is { Passed.Count: 0, Advised: null }),
+                LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, x is { Passed.Count: 0, Advised: null, LeftOut: null }),
+                LandingLeftOut = WithLeftOut(x.Commit, x.LeftOut ?? []),
             },
             LandingChecked x => this with
             {
@@ -1437,6 +1457,7 @@ public sealed record PlanState
                 Approving = null,
                 LandingEscalation = new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 LandingCarried = WithRun(LandingCarried, x.Commit, x.Carried, false),
+                LandingLeftOut = WithLeftOut(x.Commit, x.LeftOut ?? []),
             },
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
