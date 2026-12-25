@@ -65,28 +65,34 @@ public class StopWarningTests
         Assert.Single(commanded.Repo.Events(taskId).OfType<GivenUp>());
     }
 
+    [Fact]
+    public async Task A_task_between_steps_is_warned_of_with_the_time_of_the_process_that_drives_it()
+    {
+        using var commanded = new CommandedRepo();
+        var (_, _, taskId) = await commanded.Start(SimulatedTestRepo.Script(CommandedRepo.Passing));
+        var folder = Path.Combine(commanded.Repo.TasksDirectory, taskId);
+        var log = Path.Combine(folder, "events.jsonl");
+        var kept = commanded.Repo.Events(taskId).TakeWhile(e => e is not StepFinished).Count() + 1;
+        File.WriteAllText(log, string.Concat(File.ReadAllLines(log).Take(kept).Select(line => line + "\n")));
+        using var driving = System.Diagnostics.Process.GetCurrentProcess();
+        File.WriteAllText(Path.Combine(folder, TaskLock.OwnerFile),
+            $$"""{"processId":{{driving.Id}},"startedAt":"{{driving.StartTime.ToUniversalTime():O}}"}""");
+
+        var (warned, warning) = await Salon(commanded, new Ender(), "decline", taskId);
+
+        Assert.True(warned == Program.NotConfirmed, warning);
+        Assert.Matches("no step is under way; the process that drives it started .+ ago", warning);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task A_plan_whose_task_runs_is_declined_only_once_yes_is_given_and_the_task_ends_with_it(bool approved)
     {
         using var commanded = new CommandedRepo();
-        var repo = commanded.Repo;
         var plan = new Address("TST", "PL", 1);
-        repo.ConfigureUserName("test");
-        repo.Write(Document, "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
-        repo.CommitPath(Document, "A plan");
-        if (approved)
-        {
-            PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**", "tests/**"], TimeProvider.System);
-        }
-
-        // A task that passed would merge into an approved plan's branch, and the decline would have nothing to end.
-        var script = SimulatedTestRepo.Script(SimulatedTestRepo.Failing);
-        var options = new TaskOptions { TaskId = "t", ProviderName = "fake", ProviderOptions = new Dictionary<string, string> { ["script"] = commanded.Script(script) } };
-        options = approved ? options with { Steps = ["TST-PL-1a"] } : options with { Builds = ["TST-PL-1a"] };
-        await repo.DriverWithChecks(new FakeProvider(script)).StartAsync(Templates.Load("direct"), options);
-        LeaveRunning(repo, "t");
+        await StartPlanTask(commanded, plan, approved);
+        var repo = commanded.Repo;
         var before = repo.Events("t").Count;
         var ender = new Ender();
         bool Declined() => approved ? new PlanLog(repo.Root, plan).State().Declined is not null : !File.Exists(Path.Combine(repo.Root, Document));
@@ -104,5 +110,51 @@ public class StopWarningTests
         Assert.True(exitCode == Program.Ok, output);
         Assert.True(Declined());
         Assert.Single(repo.Events("t").OfType<GivenUp>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_declined_plan_whose_task_still_runs_is_not_said_to_be_undeclined(bool approved)
+    {
+        using var commanded = new CommandedRepo();
+        var plan = new Address("TST", "PL", 1);
+        await StartPlanTask(commanded, plan, approved);
+        var repo = commanded.Repo;
+        var ender = new Ender();
+        // Held as a driver that cannot be ended holds it, so that the plan is declined and the task is not.
+        using var held = TaskLock.Take(Path.Combine(repo.TasksDirectory, "t"), "t");
+        var (declined, said) = await Salon(commanded, ender, "plan", "decline", "TST-PL-1", "--yes");
+        Assert.True(declined == Program.SetupFailed, said);
+        Assert.Contains("salon plan decline TST-PL-1 --yes", said);
+        ender.Asked.Clear();
+        var before = repo.Events("t").Count;
+
+        var (warned, warning) = await Salon(commanded, ender, "plan", "decline", "TST-PL-1");
+
+        Assert.True(warned == Program.NotConfirmed, warning);
+        Assert.DoesNotContain("is not declined", warning);
+        Assert.Empty(ender.Asked);
+        Assert.Equal(before, repo.Events("t").Count);
+    }
+
+    /// <summary>Leaves task <c>t</c> of the plan running.</summary>
+    private static async Task StartPlanTask(CommandedRepo commanded, Address plan, bool approved)
+    {
+        var repo = commanded.Repo;
+        repo.ConfigureUserName("test");
+        repo.Write(Document, "# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath(Document, "A plan");
+        if (approved)
+        {
+            PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        }
+
+        // A task that passed would merge into an approved plan's branch, and the decline would have nothing to end.
+        var script = SimulatedTestRepo.Script(SimulatedTestRepo.Failing);
+        var options = new TaskOptions { TaskId = "t", ProviderName = "fake", ProviderOptions = new Dictionary<string, string> { ["script"] = commanded.Script(script) } };
+        options = approved ? options with { Steps = ["TST-PL-1a"] } : options with { Builds = ["TST-PL-1a"] };
+        await repo.DriverWithChecks(new FakeProvider(script)).StartAsync(Templates.Load("direct"), options);
+        LeaveRunning(repo, "t");
     }
 }

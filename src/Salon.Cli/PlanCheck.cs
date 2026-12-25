@@ -929,7 +929,9 @@ public sealed class PlanCheck
             return false;
         }
 
-        output.WriteLine($"{plan} is not declined, and nothing was stopped. Declining it would stop:");
+        output.WriteLine(PlanDeclines.IsDeclined(repository, plan)
+            ? $"{plan} is declined already, and nothing was stopped. Declining it again would stop:"
+            : $"{plan} is not declined, and nothing was stopped. Declining it would stop:");
         running.ForEach(output.WriteLine);
         output.WriteLine(ToGoOn);
         return true;
@@ -976,7 +978,7 @@ public sealed class PlanCheck
 
         if (ended.Left is { Count: > 0 } left)
         {
-            output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan}");
+            output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan} --yes");
             return Program.SetupFailed;
         }
 

@@ -58,6 +58,16 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         return new PlanDeclineEnd(result, left, commit, inFolder);
     }
 
+    /// <summary>Whether the plan is recorded declined, or, never approved, its document is moved to <c>declined/</c>.</summary>
+    public static bool IsDeclined(IRepository repository, Address plan)
+    {
+        var main = repository.MainRootFolder;
+        var state = new PlanLog(main, plan).State();
+        var documents = PlanFiles.PathsOf(main, plan);
+        return state.Declined is not null
+            || (!state.Approved && documents.Any(PlanFiles.IsDeclined) && documents.All(d => PlanFiles.IsFinished(d) || PlanFiles.IsDeclined(d)));
+    }
+
     /// <summary>
     /// The tasks, each by id or address, that declining the plan now would go on to end. Records nothing.
     /// </summary>
