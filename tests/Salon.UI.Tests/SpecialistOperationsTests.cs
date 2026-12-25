@@ -1,5 +1,7 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Salon.Mock;
 using Salon.UI.World;
 
 namespace Salon.UI.Tests;
@@ -123,5 +125,97 @@ public class SpecialistOperationsTests : PlaneContext
         moves.Find(".listener-preview").Submit();
 
         moves.WaitForAssertion(() => Assert.NotEmpty(moves.Find(".listener-preview + p.muted").TextContent));
+    }
+
+    private string? Focused =>
+        ((ElementReference?)Script.Direct.LastOrDefault(c => c.Name == "Blazor._internal.domWrapper.focus").Arguments?[0])?.Id;
+
+    private static string? Reference(IRenderedComponent<SpecialistListeners> moves, string selector) =>
+        moves.Find(selector).GetAttribute("blazor:elementreference");
+
+    private static string? ButtonReference(IRenderedComponent<SpecialistListeners> moves, string name) =>
+        moves.FindAll("button").Single(b => (b.GetAttribute("aria-label") ?? b.TextContent.Trim()) == name).GetAttribute("blazor:elementreference");
+
+    [Theory]
+    [InlineData("Add listener")]
+    [InlineData("Edit notes")]
+    [InlineData("Preview rescan")]
+    public void A_cancelled_listener_form_gives_the_focus_back_to_the_button_that_opened_it(string opener)
+    {
+        var moves = Listeners("quiet");
+        var button = ButtonReference(moves, opener);
+        Press(moves, opener);
+
+        Press(moves, "Cancel");
+
+        moves.WaitForAssertion(() => Assert.Equal(button, Focused));
+    }
+
+    [Theory]
+    [InlineData("Add listener")]
+    [InlineData("Edit notes")]
+    public void A_listener_that_was_set_gives_the_focus_back_to_the_button_that_opened_the_form(string opener)
+    {
+        var moves = Listeners("quiet");
+        var button = ButtonReference(moves, opener);
+        Press(moves, opener);
+        if (opener == "Add listener")
+        {
+            Type(moves, "guides", "", "docs/guides/**");
+        }
+
+        moves.Find(".listener-form").Submit();
+
+        moves.WaitForAssertion(() => Assert.Equal(button, Focused));
+    }
+
+    [Fact]
+    public void A_form_opened_from_another_keeps_the_focus_in_its_first_field()
+    {
+        var moves = Listeners("quiet");
+        Press(moves, "Add listener");
+
+        Press(moves, "Preview rescan");
+
+        moves.WaitForAssertion(() => Assert.Equal(Reference(moves, ".listener-preview input"), Focused));
+
+        Press(moves, "Edit notes");
+
+        moves.WaitForAssertion(() => Assert.Equal(Reference(moves, ".listener-form input"), Focused));
+    }
+
+    [Fact]
+    public void A_refused_Set_brings_its_refusal_into_view()
+    {
+        var moves = Listeners("quiet");
+        Press(moves, "Add listener");
+
+        moves.Find(".listener-form").Submit();
+
+        moves.WaitForAssertion(() => Assert.NotNull(moves.Find(".listener-form .banner.failed")));
+        Assert.IsType<ElementReference>(Assert.Single(Script.Of("reveal"))[0]);
+    }
+}
+
+/// <summary>A focus that the person has put elsewhere, such as in the command bar, is left where it is.</summary>
+public sealed class SpecialistFocusElsewhereTests : BunitContext
+{
+    public SpecialistFocusElsewhereTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.SetupModule("./_content/Salon.UI/focus.js").Setup<bool>("held").SetResult(true);
+        Services.AddSingleton<ISpecialistCommands>(Scenes.Load("specialist-operations")!);
+    }
+
+    [Fact]
+    public void Closing_the_listener_form_then_moves_nothing()
+    {
+        var moves = Render<SpecialistListeners>(p => p.Add(x => x.Repository, "demo").Add(x => x.Name, "quiet"));
+        moves.FindAll("button").Single(b => b.TextContent.Trim() == "Add listener").Click();
+
+        moves.FindAll("button").Single(b => b.TextContent.Trim() == "Cancel").Click();
+
+        // The one focus is the form's first field, as it opened.
+        Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
     }
 }

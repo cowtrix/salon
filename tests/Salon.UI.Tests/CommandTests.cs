@@ -118,6 +118,35 @@ public class StartTaskTests : BunitContext
         return page;
     }
 
+    [Theory]
+    [InlineData("Escape")]
+    [InlineData("Cancel")]
+    [InlineData("backdrop")]
+    public void A_closed_New_task_dialog_gives_the_focus_back_to_New_task(string how)
+    {
+        var page = Render<TasksPage>();
+        // Read now: bUnit keeps an element's reference only until the next render.
+        var button = page.Find("button.new-task").GetAttribute("blazor:elementreference");
+        page.Find("button.new-task").Click();
+
+        switch (how)
+        {
+            case "Escape":
+                page.Find(".modal-backdrop").KeyDown("Escape");
+                break;
+            case "Cancel":
+                page.Find("form.start .modal-foot button").Click();
+                break;
+            default:
+                page.Find(".modal-backdrop").Click();
+                break;
+        }
+
+        page.WaitForAssertion(() => Assert.Equal(
+            button,
+            ((Microsoft.AspNetCore.Components.ElementReference)JSInterop.Invocations.Last(i => i.Identifier == "Blazor._internal.domWrapper.focus").Arguments[0]!).Id));
+    }
+
     [Fact]
     public void New_task_opens_a_dialog_with_the_focus_on_what_is_to_be_done()
     {
