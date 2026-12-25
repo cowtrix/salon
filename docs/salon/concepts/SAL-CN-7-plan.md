@@ -160,9 +160,11 @@ plan has no step left and its work has landed: after the last gate's landing, af
 `human` step is marked done, and after an approved change drops the last open step
 (SAL-CN-11). Where it cannot, the landing, the mark or the change stands, and the command or
 the page says why. Nobody is told where the server lands an approved landing and cannot move
-the plan. `salon plan finish <address>...` makes the move then, and for a plan with no
-address it is the only way. The move is refused, and the command moves none of the plans
-named, where one has no document in `docs/salon/plans/`, has a step left or changes not
+the plan. `salon plan finish <address>...` makes the move then, and it is the only way for a
+plan with an address that was never approved and is followed by hand, as no landing, mark or
+change of salon's finishes it. A plan with no address is moved by hand, or is first given an
+address with `salon plan address`. The move is refused, and the command moves none of the
+plans named, where one has no document in `docs/salon/plans/`, has a step left or changes not
 committed, or is approved and has a task under way, a change or a landing waiting, or work on
 its branch not yet landed. Of itself salon also moves nothing while the repository's branch
 is not checked out.
