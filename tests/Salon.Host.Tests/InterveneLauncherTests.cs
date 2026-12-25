@@ -58,7 +58,7 @@ public class InterveneLauncherTests
         using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(SimulatedTestRepo.Failing));
         var taskId = await Escalated(launch);
 
-        await Move(launch, taskId, Intervention.GiveUp, reason, 0, reason.Length > 0 ? ["decline", taskId, "--reason", reason] : ["decline", taskId]);
+        await Move(launch, taskId, Intervention.GiveUp, reason, 0, reason.Length > 0 ? ["decline", taskId, "--reason", reason, "--yes"] : ["decline", taskId, "--yes"]);
 
         Assert.Equal(reason, Assert.Single(launch.Repo.Events(taskId).OfType<GivenUp>()).Reason);
         Assert.Single(launch.Repo.Events(taskId).OfType<TaskFinished>());
@@ -254,7 +254,7 @@ public class InterveneLauncherTests
         using var launch = new SimulatedLaunch();
         var taskId = await launch.TaskAsync();
 
-        await Move(launch, taskId, Intervention.GiveUp, "no", 0, "decline", taskId, "--reason", "no");
+        await Move(launch, taskId, Intervention.GiveUp, "no", 0, "decline", taskId, "--reason", "no", "--yes");
 
         var state = TaskState.Fold(launch.Repo.Events(taskId));
         Assert.True(state.Finished);

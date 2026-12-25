@@ -25,7 +25,12 @@ public class StopTaskHostTests
         Assert.True(HeldTask.IsRunning(held.Driver.Id));
         Assert.True(HeldTask.IsRunning(waiter));
 
-        var (exitCode, output) = held.Salon("decline", HeldTask.Id, "--reason", "not wanted");
+        var (warned, warning) = held.Salon("decline", HeldTask.Id, "--reason", "not wanted");
+        Assert.True(warned == Salon.Cli.Program.NotConfirmed, warning);
+        Assert.True(HeldTask.IsRunning(held.Driver.Id));
+        Assert.True(HeldTask.IsRunning(waiter));
+
+        var (exitCode, output) = held.Salon("decline", HeldTask.Id, "--reason", "not wanted", "--yes");
 
         Assert.True(exitCode == 2, output);
         Assert.Contains("task held: Declined (it was Escalated)", output);
@@ -48,7 +53,7 @@ public class StopTaskHostTests
     public void A_task_that_was_declined_while_driven_cannot_be_declined_again()
     {
         using var held = new HeldTask();
-        held.Salon("decline", HeldTask.Id);
+        held.Salon("decline", HeldTask.Id, "--yes");
         var before = held.Repo.Events(HeldTask.Id).Count;
 
         var (exitCode, output) = held.Salon("decline", HeldTask.Id);

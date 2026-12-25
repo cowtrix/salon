@@ -59,6 +59,18 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     }
 
     /// <summary>
+    /// The tasks, each by id or address, that declining the plan now would go on to end. Records nothing.
+    /// </summary>
+    public static IReadOnlyList<string> WouldEnd(IRepository repository, Address plan)
+    {
+        var main = repository.MainRootFolder;
+        var state = new PlanLog(main, plan).State();
+        return !state.Approved && PlanFiles.PathsOf(main, plan).Count > 0
+            ? PlanTasks.Unfinished(TaskArchive.OfMain(repository), plan)
+            : [.. state.Tasks.Where(task => !task.Dropped && task.Merged is null).Select(task => task.TaskId)];
+    }
+
+    /// <summary>
     /// Records the plan as declined and tags its branch where it stands, then records in every other plan of the
     /// repository the steps that waited on what this one will now never land. A task of the plan whose start was
     /// cut off, or that ended with the plan's log not told, is given up there. Declining a plan already declined

@@ -74,6 +74,11 @@ internal static class TaskInfoJson
         JsonSerializer.Deserialize<TaskInfo>(json, Options) ?? throw new JsonException("The task document is empty.");
 }
 
+/// <summary>A task that runs, as <see cref="Driver.RunningIn"/> finds it.</summary>
+/// <param name="Step">The step under way; null between steps.</param>
+/// <param name="StepStarted">When <paramref name="Step"/> started; <see cref="TaskOwner.StartedAt"/> is when the driving process did.</param>
+public sealed record TaskToStop(TaskOwner Owner, string? Address, string? Step, DateTimeOffset? StepStarted);
+
 public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskDirectory, string TaskBranch)
 {
     /// <summary>Where an approved task's branch stands; null when no merge was tried.</summary>
@@ -1046,18 +1051,41 @@ public sealed class Driver
     /// </summary>
     private void StopDriver(string taskId)
     {
-        var directory = Path.Combine(TasksDirectory(_repo.RootFolder), taskId);
-        var log = Path.Combine(directory, "events.jsonl");
-        if (!Validator.IsValidTaskId(taskId)
-            || !File.Exists(log)
-            || TaskState.Fold(new EventStore(log).ReadFrom(0).Events) is not { Outcome: TaskOutcome.Running, Finished: false }
-            || TaskLock.Driver(directory) is not { } owner)
+        if (Running(taskId) is not { } running)
         {
             return;
         }
 
         // Where it cannot be ended, or is this process, taking the task's lock says so.
-        _ = _processes.End(owner, []);
+        _ = _processes.End(running.Owner, []);
+    }
+
+    /// <summary>The task where <see cref="GiveUpAsync"/> would stop it; null where it would not.</summary>
+    public TaskToStop? Running(string taskId) =>
+        Validator.IsValidTaskId(taskId) ? RunningIn(Path.Combine(TasksDirectory(_repo.RootFolder), taskId)) : null;
+
+    /// <summary>
+    /// The task in <paramref name="directory"/> where it runs, which declining it would stop; null where it waits,
+    /// has ended or its driver has died.
+    /// </summary>
+    public static TaskToStop? RunningIn(string directory)
+    {
+        var log = Path.Combine(directory, "events.jsonl");
+        if (!File.Exists(log))
+        {
+            return null;
+        }
+
+        var events = new EventStore(log).ReadFrom(0).Events;
+        if (TaskState.Fold(events) is not { Outcome: TaskOutcome.Running, Finished: false } state
+            || TaskLock.Driver(directory) is not { } owner)
+        {
+            return null;
+        }
+
+        var step = state.Phase == StepPhase.InProgress ? state.CurrentStep : null;
+        var started = step is null ? null : events.OfType<StepStarted>().LastOrDefault(s => s.StepId == step)?.At;
+        return new TaskToStop(owner, state.Address, step, started);
     }
 
     /// <summary>Records one move of the human's on a task that waits, then drives the task on from there.</summary>

@@ -75,7 +75,7 @@ public class PlanMovesHostTests
 
         Assert.True(outcome.Done, outcome.Message);
         var decline = Assert.Single(launch.StandIn.Launches, l => l.Arguments.Contains("decline"));
-        Assert.Equal(["decline", taskId, "--reason", "Plan TST-PL-1 was declined."], decline.Arguments);
+        Assert.Equal(["decline", taskId, "--reason", "Plan TST-PL-1 was declined.", "--yes"], decline.Arguments);
         var (exitCode, output) = await launch.StandIn.RunAsync(decline, launch.Home.Path, launch.Repo.Source);
         Assert.True(exitCode == Program.Escalated, output);
         Assert.Contains(launch.Repo.Events(taskId), e => e is GivenUp { Reason: "Plan TST-PL-1 was declined." });

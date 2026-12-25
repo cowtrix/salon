@@ -159,7 +159,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     /// </summary>
     public async Task<bool> EndAsync(string taskId, string reason) =>
         Validator.IsValidTaskId(taskId)
-        && (await LaunchAsync(["decline", taskId, "--reason", reason], ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded, Program.ProviderLimit])).Outcome.Done;
+        && (await LaunchAsync(["decline", taskId, "--reason", reason, Program.Yes], ends: [Program.Ok, Program.Escalated, Program.BudgetExceeded, Program.ProviderLimit])).Outcome.Done;
 
     /// <param name="dispatchedBy">Who dispatched the task: empty for the human themselves.</param>
     /// <param name="assembled">A workflow assembled for this task, run in place of the one <paramref name="workflow"/> names.</param>
@@ -448,8 +448,8 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             Intervention.Merge => [Detached, "merge", taskId],
             Intervention.SendBack => [Detached, "decide", taskId, "revise", "--reason", note],
             Intervention.RaiseBudget => [Detached, "budget", taskId, tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)],
-            Intervention.GiveUp when note.Length > 0 => [Detached, "decline", taskId, "--reason", note],
-            Intervention.GiveUp => [Detached, "decline", taskId],
+            Intervention.GiveUp when note.Length > 0 => [Detached, "decline", taskId, "--reason", note, Program.Yes],
+            Intervention.GiveUp => [Detached, "decline", taskId, Program.Yes],
             _ when note.Length > 0 => [Detached, "retry", taskId, "--note", note],
             _ => [Detached, "retry", taskId],
         };

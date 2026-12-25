@@ -24,6 +24,12 @@ public sealed class Program
     public const int SetupFailed = 4;
     public const int ProviderLimit = 5;
 
+    /// <summary>A decline that would stop what runs was not given <see cref="Yes"/>, and nothing was done.</summary>
+    public const int NotConfirmed = 6;
+
+    /// <summary>The second action of a decline that stops what runs.</summary>
+    public const string Yes = "--yes";
+
     private const string UsageTemplate = """
         salon validate <workflow>
         {task-providers}
@@ -38,7 +44,7 @@ public sealed class Program
         salon retry <task-id> --after <task address> [--note <text>]
         salon budget <task-id> <weighted tokens>
         salon update <task-id>
-        salon decline <task-id> [--reason <text>]
+        salon decline <task-id> [--reason <text>] [--yes]
         salon pause <target>
         salon resume <target>
         salon abort <target>
@@ -75,7 +81,7 @@ public sealed class Program
         salon plan decide <address> revert [--reason <text>]
         salon plan change <address> approve <number>
         salon plan change <address> decline <number> [--reason <text>]
-        salon plan decline <address> [--reason <text>]
+        salon plan decline <address> [--reason <text>] [--yes]
         salon plan owner <address> [<text>]
         salon desk say <repository> <text>
         salon desk turn <repository>
@@ -163,7 +169,8 @@ public sealed class Program
         --wait, given first or last to one of the seven, keeps it in the shell until the task stops.
         Exit codes: 0 done, or without --wait the task is in hand; 1 the command or the workflow is not valid; 2 the task is
         escalated; 3 its budget stopped it; 4 refused, or salon could not be set up to do it; 5 the provider's usage limit
-        stopped it. Without --wait, how a task that was in hand ends is not in the exit code.
+        stopped it; 6 a decline would stop what runs, so nothing was done: give it again with --yes. Without --wait, how a
+        task that was in hand ends is not in the exit code.
         <target> of pause and resume is a task's id or address, a plan's address, a Specialist's name, repository (the one
         you are in), desk (its Desk), or owner <plan address>. What is paused starts nothing new and stops at its next safe
         point. resume lifts that one pause and starts again the paused and stalled tasks nothing else holds.
@@ -355,8 +362,7 @@ public sealed class Program
                 ["retry", var taskId, "--waited", var after] => await FollowWaitAsync(taskId, after),
                 ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
                 ["update", var taskId] => await UpdateAsync(taskId),
-                ["decline", var taskId] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId)),
-                ["decline", var taskId, "--reason", var reason] => Report(await (await DriverFor(taskId)).GiveUpAsync(taskId, reason)),
+                ["decline", var taskId, .. var rest] when DeclineOptions(rest) is var (reason, yes) => await DeclineAsync(taskId, reason, yes),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true)),
                 ["resume", var taskId, KeepPause] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is var code && code != Ok ? code : merged.Merge is { Done: true } ? Ok : SetupFailed,
@@ -412,8 +418,10 @@ public sealed class Program
                 ["plan", "change", var plan, "decline", var number, "--reason", var reason] => PlanHere().Change(plan, false, number, reason),
                 ["plan", "owner", var plan] => await OwnerAsync(plan, null),
                 ["plan", "owner", var plan, var text] => await OwnerAsync(plan, text),
-                ["plan", "decline", var plan] => await PlanHere().DeclineAsync(plan, null, EndTaskAsync, SpendingHere()),
-                ["plan", "decline", var plan, "--reason", var reason] => await PlanHere().DeclineAsync(plan, reason, EndTaskAsync, SpendingHere()),
+                ["plan", "decline", var plan, .. var rest] when DeclineOptions(rest) is var (reason, yes) =>
+                    !yes && PlanHere().WarnsBeforeDecline(plan, _clock.GetUtcNow())
+                        ? NotConfirmed
+                        : await PlanHere().DeclineAsync(plan, reason, EndTaskAsync, SpendingHere()),
                 ["version"] => PrintVersion(),
                 _ => Fail(Invalid, Usage),
             };
@@ -1492,9 +1500,34 @@ public sealed class Program
         }
     }
 
-    /// <summary>Ends a task as <c>salon decline</c> does.</summary>
+    /// <summary>Ends a task as <c>salon decline</c> does, for a person who has already asked.</summary>
     private async Task<bool> EndTaskAsync(string taskId, string reason) =>
-        await CommandAsync(["decline", taskId, "--reason", reason]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
+        await CommandAsync(["decline", taskId, "--reason", reason, Yes]) is Ok or Escalated or BudgetExceeded or ProviderLimit;
+
+    /// <summary>What follows the thing to decline; null where it is not options of declining.</summary>
+    private static (string? Reason, bool Yes)? DeclineOptions(string[] options) => options switch
+    {
+        [] => (null, false),
+        [Yes] => (null, true),
+        ["--reason", var reason] => (reason, false),
+        ["--reason", var reason, Yes] => (reason, true),
+        [Yes, "--reason", var reason] => (reason, true),
+        _ => null,
+    };
+
+    private async Task<int> DeclineAsync(string taskId, string? reason, bool yes)
+    {
+        var driver = await DriverFor(taskId);
+        if (!yes && driver.Running(taskId) is { } running)
+        {
+            Out.WriteLine($"Nothing was stopped, and {running.Address ?? taskId} is not declined. Declining it would stop:");
+            Out.WriteLine(PlanCheck.WouldStop(taskId, running, _clock.GetUtcNow()));
+            Out.WriteLine(PlanCheck.ToGoOn);
+            return NotConfirmed;
+        }
+
+        return Report(await driver.GiveUpAsync(taskId, reason));
+    }
 
     private Task<Driver> DriverFor(string taskId)
     {

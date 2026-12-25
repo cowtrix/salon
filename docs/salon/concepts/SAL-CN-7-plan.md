@@ -178,6 +178,14 @@ declined plan had not landed has those steps recorded in its log as never to be 
 `plans/done/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
 
+A stop from a terminal warns first. Where a task of the plan is running, the command ends
+nothing and declines no plan, approved or not: it names each such task, the step under way
+and how long it has run, or between steps how long the process that drives it has, and exits
+6. The same command with `--yes` goes on. `salon decline` warns in the same way of a task that
+is running. A task that waits, or whose driver has died, is not running, and where nothing is
+running neither command asks. The page's decline has already been asked for, and gives
+`--yes`.
+
 A plan not approved is declined by the same command. Its document moves, with its name kept,
 to `docs/salon/plans/declined/` in one commit on the repository's branch, headed
 `[SAL-PL-1 plan] Declined: moved to plans/declined`, with the reason as the commit's body. It
