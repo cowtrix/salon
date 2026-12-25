@@ -66,8 +66,8 @@ public interface IPlanCommands
 /// that turn has ended: then it is started here with its line. A task of no plan that waits to be retried after
 /// another is followed here too, in every listed repository; one that cannot be is left for a while. So is a task
 /// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
-/// A plan's task found stalled at the first look at its repository is resumed too, once, when the repository's
-/// spending limit is not reached.
+/// A task found stalled at the first look at its repository is resumed too, of a plan or of none, once, when the
+/// repository's spending limit is not reached.
 /// Under a pause none of this is started, resumed, done or checked for what it holds, and nothing is recorded as
 /// refused or failed for it: it is done at a look after Resume. A landing the person approved is still merged.
 /// </summary>

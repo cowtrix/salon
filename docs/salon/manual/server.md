@@ -17,6 +17,15 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   resumption of earlier tasks, are not affected.
 - **One server per machine.** It holds `salon/serve.lock` in the data folder, and a second
   `salon serve` is refused and told the address of the first.
+- **A starting server resumes stalled tasks**, those under way that nothing drives: of no plan,
+  or of an approved plan that still waits for them. It asks once for each that has stalled by its
+  first look at the repository, as soon as the spending limit and any pause allow. What stalls
+  later waits for you or the next server. A task at a gate, escalated, asking or stopped for its
+  budget or at the provider's limit is not stalled. One whose process died again with no step
+  finished since is left, and waits on you; `salon resume <task>` still starts it. How a task
+  was started makes no difference: one run with `--wait` and ended by Ctrl+C, or by closing its
+  window, is resumed too. To stop a task and keep it stopped, use `salon pause` or
+  `salon abort`.
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.

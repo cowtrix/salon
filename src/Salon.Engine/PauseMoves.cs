@@ -673,7 +673,7 @@ public sealed class PauseMoves(
     }
 
     /// <summary><see cref="TaskView.LeftStalled"/>, of a task no process drives.</summary>
-    private static bool LeftStalled(TaskState state) => state is { DiedSinceStep: true, Plan: not null };
+    private static bool LeftStalled(TaskState state) => state.DiedSinceStep;
 
     private PauseSubject Subject(PauseNode node)
     {

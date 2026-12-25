@@ -592,7 +592,7 @@ public sealed class PauseHoldTests : IDisposable
     [Fact]
     public async Task A_stalled_task_and_one_whose_limit_reset_are_resumed_once_after_resume()
     {
-        Task("stalled", One.ToString());
+        Task("stalled", null);
         Task("limited", null, new ProviderLimitReached { StepId = "implement", Attempt = 1, Until = DateTimeOffset.UtcNow.AddHours(-1) });
         Pause(PauseNode.Repository);
         var server = Server();
@@ -608,6 +608,29 @@ public sealed class PauseHoldTests : IDisposable
         await server.RunOnceAsync();
 
         Assert.Equal(["resume limited", "resume stalled"], _commands.Made.Where(m => m.StartsWith("resume", StringComparison.Ordinal)).Order());
+    }
+
+    [Fact]
+    public async Task A_new_server_resumes_no_task_of_no_plan_that_waits_for_something()
+    {
+        Task("stalled", null);
+        Task("gate", null, new GateOpened { StepId = "approve" });
+        Task("escalated", null, new Escalated { StepId = "implement", Reason = "It failed." });
+        Task(
+            "asking",
+            null,
+            new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Which?", Blocks = "All of it." },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Asking = true });
+        Task("budget", null, new BudgetExceeded { Used = 100, Budget = 50 });
+        Task("limited", null, new ProviderLimitReached { StepId = "implement", Attempt = 1, Until = DateTimeOffset.UtcNow.AddHours(1) });
+        Task("given-up", null, new Escalated { StepId = "implement", Reason = "It failed." }, new GivenUp { By = "test" });
+        // Paused while its step ran, and the computer went down before the task came to where it records that.
+        Task("paused", null);
+        Pause(PauseNode.Task("paused"));
+
+        await Look(Server());
+
+        Assert.Equal(["resume stalled"], _commands.Made.Where(m => m.StartsWith("resume", StringComparison.Ordinal)));
     }
 
     [Theory]

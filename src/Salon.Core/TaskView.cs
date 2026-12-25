@@ -325,8 +325,8 @@ public sealed record TaskView
     /// <summary><see cref="TaskState.DiedSinceStep"/>.</summary>
     public bool DiedSinceStep { get; init; }
 
-    /// <summary>A plan's task that died again after being taken up: the server leaves it, and it waits on the person.</summary>
-    public bool LeftStalled => Stalled && DiedSinceStep && Plan is not null;
+    /// <summary>A task that died again after being taken up: the server leaves it, and it waits on the person.</summary>
+    public bool LeftStalled => Stalled && DiedSinceStep;
 
     /// <summary>A step ended asking, and the task waits on the person's answers before it runs the step again.</summary>
     public bool EndedAsking { get; init; }

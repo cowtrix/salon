@@ -336,21 +336,33 @@ public class PlanRunnerSimulatedTests
     }
 
     [Fact]
-    public async Task A_new_server_resumes_a_plans_stalled_task_once_until_a_step_of_it_finishes()
+    public async Task A_new_server_resumes_a_stalled_task_of_a_plan_or_of_none_once_until_a_step_of_it_finishes()
     {
         using var repo = Approved();
         await DiesAt(repo, "implement", "planned", start: true);
         await DiesAt(repo, "implement", "planless", start: true, ofPlan: false);
 
         Assert.Empty(await ResumedByANewServer(repo, gone: _ => false));
-        Assert.Equal(["planned"], await ResumedByANewServer(repo));
+        Assert.Equal(["planless", "planned"], (await ResumedByANewServer(repo)).Order());
 
         // Taken up and dead again with no step finished: it is left to the person, however often the server starts.
         await DiesAt(repo, "implement", "planned");
+        await DiesAt(repo, "implement", "planless");
         Assert.Empty(await ResumedByANewServer(repo));
 
         await DiesAt(repo, "review", "planned");
-        Assert.Equal(["planned"], await ResumedByANewServer(repo));
+        await DiesAt(repo, "review", "planless");
+        Assert.Equal(["planless", "planned"], (await ResumedByANewServer(repo)).Order());
+    }
+
+    [Fact]
+    public async Task A_new_server_leaves_the_stalled_task_of_a_declined_plan()
+    {
+        using var repo = Approved();
+        await DiesAt(repo, "implement", "planned", start: true);
+        new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { By = "test", Commit = "1111111111", Tag = "declined" });
+
+        Assert.Empty(await ResumedByANewServer(repo));
     }
 
     [Fact]
