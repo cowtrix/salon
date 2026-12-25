@@ -17,6 +17,43 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
     private const string Ready = "!!document.querySelector('.plane.ready .mark') && !" + Box
         + ".dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))";
 
+    // The framework writes each try to reconnect to the console as an error, which fails a test. So does an answer it
+    // still had to send when the link went, which a busy machine leaves it holding.
+    private const string Unbroken = "console.error = () => {}, addEventListener('unhandledrejection', e => String(e.reason).includes(\"not in the 'Connected' State\") && e.preventDefault()), ''";
+
+    [Fact]
+    public async Task Enter_pressed_as_the_connection_returns_sends_all_that_was_typed_while_it_was_silent()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                Task TypeAsync(string words) => tab.EvaluateAsync($"{Box}.value = '{words}', {Box}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+
+                await UntilAsync(Ready);
+                // The notice's script asks this by name and goes on where it fails, so nothing else shows that it answers.
+                await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                // A command whose answer quotes what was sent.
+                await TypeAsync("/find zzq");
+                await UntilAsync("localStorage.getItem('salon bar line') === '/find zzq'");
+                await tab.EvaluateAsync(Unbroken);
+                link.Silence();
+                await TypeAsync("/find zzq and the rest");
+                await tab.WaitUntilAsync($"{Notice}.open", "The silence is noticed", TimeSpan.FromMinutes(1.5));
+
+                // What the silent line still held is dropped, so that the server has heard no more than was typed before.
+                link.Cut();
+                link.Restore();
+                await tab.WaitUntilAsync(
+                    $"!{Notice}.open && !{Box}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true, cancelable: true }}))",
+                    "Enter is pressed as the notice goes", TimeSpan.FromMinutes(1));
+                await UntilAsync("document.querySelector('.bar-said')?.textContent.includes(\"'zzq and the rest'\")");
+            },
+            width: 1200, height: 800);
+    }
+
     [Fact]
     public async Task A_half_written_line_outlives_a_reload_and_a_lost_connection_takes_no_press_until_it_is_back()
     {
@@ -36,20 +73,17 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
                 await UntilAsync(Ready);
                 await UntilAsync($"{Box}.value === 'Half a li'");
 
-                // The framework writes each try to reconnect to the console as an error, which fails a test. So does an
-                // answer it still had to send when the link went, which a busy machine leaves it holding.
-                await tab.EvaluateAsync("console.error = () => {}, addEventListener('unhandledrejection', e => String(e.reason).includes(\"not in the 'Connected' State\") && e.preventDefault()), ''");
+                await tab.EvaluateAsync(Unbroken);
                 link.Cut();
                 await UntilAsync($"{Notice}.open");
                 await tab.PressAsync("/");
                 await UntilAsync($"!document.querySelector('.bar-panel').checkVisibility() && {Notice}.contains(document.elementFromPoint(5, 5))");
 
                 link.Restore();
-                await UntilAsync($"!{Notice}.open && {Box}.value === 'Half a li'");
+                await UntilAsync($"!{Notice}.open && {Box}.value === 'Half a li' && !document.querySelector('.bar-panel').checkVisibility()");
 
                 // Started again, the server has none of the page's session: the page loads anew by itself.
-                // The words kept are handed to the server a second after its return, which should not meet it going.
-                await tab.EvaluateAsync("new Promise(done => setTimeout(() => done(window.asItWas = true), 1500))");
+                await tab.EvaluateAsync("window.asItWas = true");
                 await server.StopAsync();
                 await UntilAsync($"{Notice}.open && window.asItWas");
                 await server.StartAsync();

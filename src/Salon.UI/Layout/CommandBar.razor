@@ -303,7 +303,7 @@
             {
                 question.Text = value;
             }
-            else
+            else if (value != Ordinary)
             {
                 (Ordinary, _said) = (value, null);
             }
@@ -357,12 +357,13 @@
 
         foreach (var question in Session.Questions.All)
         {
-            if (question.Text.Length == 0 || (question.Sending && question.Text == question.OnItsWay))
+            if (question.Sending && question.Text == question.OnItsWay)
             {
                 continue;
             }
 
-            // Stored under its own checkout, whether or not that one is listed now.
+            // Stored under its own checkout, whether or not that one is listed now. The subject is stored before
+            // there are words: the script may be the only one to hear them. Without words nothing is restored.
             var checkout = new RepositoryView(question.About.Repository, "") { Checkout = question.About.Checkout };
             texts[BarStore.Question(checkout)] = BarStore.Subject(question);
             texts[BarStore.QuestionText(checkout)] = question.Text;

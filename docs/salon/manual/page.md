@@ -684,9 +684,10 @@ their sources, nor what the Desk proposed or asked you once it had been told of 
 The page says "Connection lost" over everything else, and takes no press until it is current
 again. A connection that closes is noticed at once; a network that just stops answering can
 take about 30 seconds, and what you press in that time may never arrive. The page then carries
-on where it was. Where salon has let the page's session go, after some minutes away or because
-it was started again, the page reloads. While salon cannot be reached, or no longer accepts
-the device, the notice stays.
+on where it was, and the notice goes only once salon has what is in the command bar. salon keeps
+a lost page's session for 3 minutes. Where it has let the session go, or was started again, the
+page reloads. While salon cannot be reached, or no longer accepts the device, the notice
+stays.
 
 What is typed in the command bar and not sent is kept in the browser over a reload: the
 ordinary line, words held for a Desk, which wait for the next hold on it, and questions about

@@ -291,17 +291,43 @@ public class CommandBarTests : BunitContext
     }
 
     [Fact]
-    public async Task Words_kept_for_a_Desk_wait_for_its_next_hold_after_a_reload()
+    public async Task Words_typed_while_held_wait_for_the_next_hold_after_a_reload()
     {
-        Storage().Kept["salon bar held r "] = "And the keyboard?";
+        Storage();
         var cut = Bar();
-        cut.WaitForAssertion(() => Assert.Equal("And the keyboard?", _session.KeptFor("r/@desk")));
-        Assert.Null(_session.Held);
-        Assert.Equal("", Value(cut));
-
         await cut.InvokeAsync(() => _session.HoldOnDesk("r"));
+        Type(cut, "And the keyb");
 
-        cut.WaitForAssertion(() => Assert.Equal("And the keyboard?", Value(cut)));
+        // As a reload leaves it: a new session, and the browser still has the words.
+        await DisposeComponentsAsync();
+        _session.Keep("r/@desk", "");
+        _session.ReleaseHold();
+        var reloaded = Render<CommandBar>();
+
+        reloaded.WaitForAssertion(() => Assert.Equal("And the keyb", _session.KeptFor("r/@desk")));
+        Assert.Null(_session.Held);
+        Assert.Equal("", Value(reloaded));
+        await reloaded.InvokeAsync(() => _session.HoldOnDesk("r"));
+        reloaded.WaitForAssertion(() => Assert.Equal("And the keyb", Value(reloaded)));
+    }
+
+    [Fact]
+    public async Task A_held_line_is_not_stored_while_it_is_on_its_way_or_once_sent_and_a_refused_one_is()
+    {
+        var browser = Storage();
+        var cut = Bar();
+        await cut.InvokeAsync(() => _session.HoldOnDesk("r"));
+        var answer = _commands.Saying = new TaskCompletionSource<CommandOutcome>();
+        Type(cut, "And the keyboard?");
+        Enter(cut);
+        Assert.Empty(browser.Kept);
+
+        await cut.InvokeAsync(() => answer.SetResult(new CommandOutcome(false, "No.")));
+        cut.WaitForAssertion(() => Assert.Equal("And the keyboard?", Assert.Single(browser.Kept).Value));
+
+        _commands.Saying = null;
+        Enter(cut);
+        cut.WaitForAssertion(() => Assert.Empty(browser.Kept));
     }
 
     private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";

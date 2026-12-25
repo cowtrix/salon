@@ -37,11 +37,17 @@ export function start(wrap) {
             set(true);
         }
     });
-    wrap.addEventListener('input', reopen);
+    // Words handed to the server after a lost connection (lost.js) are not the person typing: they open nothing, and
+    // the server stores them itself, unless they are on their way.
+    wrap.addEventListener('input', (e) => {
+        if (!e.handedOver) {
+            reopen();
+        }
+    });
     // Kept here as well as by the server, which may not hear what is typed before a lost connection is noticed.
     wrap.addEventListener('input', (e) => {
         const at = e.target.dataset?.keep;
-        if (!at) {
+        if (!at || e.handedOver) {
             return;
         }
 

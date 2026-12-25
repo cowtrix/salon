@@ -7,29 +7,43 @@
     }
 
     let lost = false;
+    // Counted, so that a return which another loss has overtaken closes nothing.
+    let turn = 0;
 
     // A modal dialog lies over everything else on the page and keeps the pointer and the focus from it.
     const show = () => {
         lost = true;
+        turn++;
         if (!notice.open) {
             notice.setAttribute('aria-modal', 'true');
             notice.showModal();
         }
     };
 
-    const hide = () => {
+    // The server may not have heard what was typed before the loss was noticed, so the page is not current until it
+    // has the words in the boxes. What it drew meanwhile arrives before it answers, which empties a box whose words it
+    // did send; the words go before the notice does, so that a press after it follows them.
+    const hide = async () => {
+        const at = ++turn;
+        try {
+            await DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard');
+        } catch {
+            // A connection lost again says so itself.
+        }
+
+        if (at !== turn) {
+            return;
+        }
+
+        for (const box of document.querySelectorAll('[data-keep]')) {
+            const words = new Event('input', { bubbles: true });
+            words.handedOver = true;
+            box.dispatchEvent(words);
+        }
+
         lost = false;
         notice.removeAttribute('aria-modal');
         notice.close();
-        // Words typed before the loss was noticed reach the server now. The wait lets what the server drew meanwhile
-        // arrive first, and storage no longer matches a box whose words have since been sent.
-        setTimeout(() => {
-            for (const box of document.querySelectorAll('[data-keep]')) {
-                if (!lost && box.value && box.value === localStorage.getItem(box.dataset.keep)) {
-                    box.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-            }
-        }, 1000);
     };
 
     // The framework gives up after its last try; the server may still come back.

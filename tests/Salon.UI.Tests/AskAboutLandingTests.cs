@@ -684,6 +684,41 @@ public class AskAboutLandingTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_question_whose_words_only_the_browser_heard_is_back_after_a_reload()
+    {
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        // The bar's script stores what is typed under the key on the box; the server hears none of it.
+        _calls.Kept[bar.Find("textarea.bar-input").GetAttribute("data-keep")!] = "Why";
+
+        await DisposeComponentsAsync();
+        Session.Questions.Discard(Session.Questions.All[0]);
+        var reloaded = Render<CommandBar>();
+
+        reloaded.WaitForAssertion(() => Assert.NotEmpty(reloaded.FindAll("button.bar-question")));
+        reloaded.Find("button.bar-question").Click();
+        reloaded.WaitForAssertion(() => Assert.Equal("Why", Value(reloaded)));
+    }
+
+    [Fact]
+    public async Task A_discarded_question_is_not_back_after_a_reload()
+    {
+        var (column, bar) = Page();
+        Asks(column)[0].Click();
+        bar.WaitForAssertion(() => Assert.NotEmpty(bar.FindAll(".bar-subject")));
+        Type(bar, "Why?");
+
+        Button(bar, "Discard").Click();
+        Assert.Empty(_calls.Kept);
+        await DisposeComponentsAsync();
+        var reloaded = Render<CommandBar>();
+
+        Assert.Empty(Session.Questions.All);
+        Assert.Empty(reloaded.FindAll("button.bar-question"));
+    }
+
+    [Fact]
     public async Task A_question_on_its_way_is_not_kept_and_a_refused_one_is()
     {
         _commands.Held = new TaskCompletionSource<CommandOutcome>();
