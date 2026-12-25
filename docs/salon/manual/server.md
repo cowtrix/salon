@@ -74,6 +74,15 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   - Every fetch of the step counts toward one count, over all its attempts. The limits are those
     of `rights.web-read`, or its defaults where the repository offers none: 20 fetches, 1,000,000
     bytes and 30 seconds each.
+- Salon keeps the whole text that each `search` and each `fetch` returned, in a file of its own
+  under `sources/` in the task's folder, `docs/salon/tasks/<task id>/sources/`.
+  - The file is named by the step's id and the call's number in the task's log, and is never
+    written over.
+  - Above the text it has the query, or the URL asked for and the final URL after redirects, and
+    the time.
+  - A refused or failed call leaves no file, nor does a search that found nothing. A call whose
+    file cannot be written fails.
+  - The task's log keeps the first 4,000 characters of the text, and for a fetch the final URL.
 - The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
   value in the repository. Salon starts Claude Code and Codex without it. A step that holds
   `search` where no key is set does not run: set the key, restart the server and retry.

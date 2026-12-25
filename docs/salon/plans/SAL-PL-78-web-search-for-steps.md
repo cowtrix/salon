@@ -239,7 +239,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   is also the first real use of `fetch`, which step R10 of
   `docs/salon/plans/done/rights_plan.md` asked for.
 
-- [ ] [[h]] {after g; small} **Keep the text of searches and fetches.** `StepTools` writes the
+- [x] [[h]] {after g; by SAL-TK-873; small} **Keep the text of searches and fetches.** `StepTools` writes the
   whole text that each `search` and each `fetch` returned to a file of its own under
   `sources/` in the task's folder, with the query or the URL, the final URL after redirects and
   the time. The task's log keeps the 4,000-character bound and gains the final URL. The

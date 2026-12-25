@@ -969,6 +969,40 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private static string Head(string text, int limit) =>
         text.Length <= limit ? text : $"{text[..limit]}\n[{text.Length - limit} more characters not kept]";
 
+    /// <summary>
+    /// Keeps the whole text a call returned from the web in a file of its own under <c>sources/</c> in the task's
+    /// folder, named by the step's id and the call's number in the log. No file is written over, and a write that
+    /// fails leaves none.
+    /// </summary>
+    /// <param name="asked">What salon puts above the text, one line each.</param>
+    private void KeepSource(long call, string text, params (string Name, string Value)[] asked)
+    {
+        if (_taskId.Length == 0)
+        {
+            return;
+        }
+
+        var folder = Directory.CreateDirectory(Path.Combine(Driver.TasksDirectory(_repository.RootFolder), _taskId, "sources"));
+        var path = Path.Combine(folder.FullName, $"{_step.Id}-{call.ToString(CultureInfo.InvariantCulture)}.txt");
+        var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        try
+        {
+            using var writer = new StreamWriter(file);
+            foreach (var (name, value) in asked)
+            {
+                writer.Write($"{name}: {value.ReplaceLineEndings(" ")}\n");
+            }
+
+            writer.Write($"Time: {_time.GetUtcNow().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}\n\n");
+            writer.Write(text);
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
+    }
+
     private async Task<ToolCallResult> FetchAsync(IReadOnlyList<string> given, CancellationToken token)
     {
         if (!Names.Contains(Rights.FetchTool))
@@ -1014,7 +1048,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             var duration = (long)watch.Elapsed.TotalMilliseconds;
             var size = System.Text.Encoding.UTF8.GetByteCount(result.Text);
             var body = result.Ok ? result.Text : result.Refusal!;
-            var record = $"URL: {Head(url, 500)}\nStatus: {result.Status}\nSize: {size} bytes\n\n{Head(body, FetchLogLimit)}";
+            var final = result.FinalUrl?.AbsoluteUri;
+            var finalLine = final is null ? "" : $"Final URL: {Head(final, 500)}\n";
+            var record = $"URL: {Head(url, 500)}\n{finalLine}Status: {result.Status}\nSize: {size} bytes\n\n{Head(body, FetchLogLimit)}";
+            if (result.Ok)
+            {
+                KeepSource(started.Seq, result.Text, ("URL", url), ("Final URL", final!));
+            }
+
             _append(Finished(started, result.Ok ? 0 : 1, record, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Completed)
                 with { DurationMs = duration });
             return result.Ok
@@ -1068,8 +1109,15 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         try
         {
             var result = await (_searcher ??= new WebSearcher(new HttpWebSearchTransport(), _time)).SearchAsync(query, key, token);
-            _found.UnionWith(result.Hits.Select(h => h.Url));
             var record = result.Ok ? Head(result.Text, FetchLogLimit) : result.Refusal!;
+            // A search that found nothing returned no text from the web.
+            if (result.Hits.Count > 0)
+            {
+                KeepSource(started.Seq, result.Text, ("Query", query));
+            }
+
+            // After the text is kept, so that a call that fails leaves no URL found.
+            _found.UnionWith(result.Hits.Select(h => h.Url));
             _append(Finished(started, result.Ok ? 0 : 1, record, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Completed)
                 with { DurationMs = (long)watch.Elapsed.TotalMilliseconds, Urls = [.. result.Hits.Select(h => h.Url)] });
             return result.Ok
