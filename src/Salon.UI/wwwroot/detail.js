@@ -1,5 +1,5 @@
-// At 640 pixels and below the column is the whole page while something is selected (salon.css). This keeps the focus
-// and scroll of each selection for the way back, and lets Back leave a chat or a dialog before the selection.
+// At 640 pixels and below the column is the whole page while it is open over a selection (salon.css). This keeps the
+// focus and scroll of each selection for the way back, and lets Back leave a chat or a dialog before the selection.
 const narrow = window.matchMedia('(max-width: 640px)');
 const places = new Map();
 let owner = null;
@@ -9,7 +9,11 @@ let settling = false;
 let stepped = false;
 let chatWasOpen = false;
 
-const selected = () => document.querySelector('.world')?.dataset.at ?? '';
+// The selection the column is open over; empty where it is closed or nothing is selected, and the skin is shown.
+const shown = () => {
+    const world = document.querySelector('.world');
+    return world?.classList.contains('detail') ? world.dataset.at ?? '' : '';
+};
 const place = key => places.get(key) ?? places.set(key, {}).get(key);
 const holder = key => document.querySelector(key ? '.world .column' : '.world .world-skin');
 
@@ -62,7 +66,7 @@ function settle(key, back) {
 }
 
 function moved() {
-    const key = selected();
+    const key = shown();
     if (key === at) {
         return;
     }
@@ -145,11 +149,11 @@ function listen() {
         tell();
         // The focus is not left on what the new width hides.
         const active = document.activeElement;
-        if (narrow.matches && selected() && active?.closest('.world-skin')) {
+        if (narrow.matches && shown() && active?.closest('.world-skin')) {
             document.querySelector('.column > .back')?.focus({ preventScroll: true });
         }
     });
-    new MutationObserver(moved).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-at'] });
+    new MutationObserver(moved).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-at', 'class'] });
 }
 
 const tell = () => owner?.invokeMethodAsync('Narrowed', narrow.matches).catch(() => { });
@@ -160,7 +164,7 @@ export function watch(frame) {
     }
 
     owner = frame;
-    at = selected();
+    at = shown();
     tell();
 }
 

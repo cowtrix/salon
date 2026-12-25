@@ -9,6 +9,7 @@
 /usage                     what was spent: against each limit, by model, by repository and by day
 /pair                      on the reach port alone: a device enters its pairing code
 ?at=<node id>              on /plane, /list and /r/<key>: what is selected
+&column=closed             beside at, on a narrow window only: the column is closed over the selection
 ```
 
 - The page is in three layers. **State** is `WorldView` (`Salon.Core`), mapped from tasks.
@@ -338,13 +339,16 @@
   bar, and collapsing the left bar gives its width to the skin. Where there is no room on one
   line, a repository's name, a list row and a task's facts wrap and are not cut off.
 - **At 640 pixels and below the skin has the whole width, and a selection has the whole
-  page.** With nothing selected the column is not shown. Selecting something, or opening
-  `?at=`, shows its detail at full width with Back above it; the skin stays beneath, where
-  it was. Back returns to the selection before, or to the skin, with the same focus and
-  scroll, and also from the browser's Back. A link opened straight on a selection has no
-  history of its own, so Back clears the selection. With a chat or a dialog open, Back
-  closes that first. `detail.js` keeps the places; the Desk, chats, drafts and pending
-  actions are not touched. The `three-repositories` scene shows it.
+  page.** With nothing selected, or with the column closed over the selection, the column is
+  not shown. Selecting something, or opening `?at=` with no `column=closed`, shows its
+  detail at full width with Back above it; the skin stays beneath, where it was. Back returns
+  to the selection before, or to the skin, with the same focus and scroll, and also from the
+  browser's Back. A link opened straight on a selection has no history of its own, so Back
+  closes the column and keeps the selection. While the column is closed, a change of
+  selection adds to the history only where it goes into or out of a scene, or selects from
+  nothing or back. With a chat or a dialog open, Back closes that first. `detail.js` keeps
+  the places; the Desk, chats, drafts and pending actions are not touched. The
+  `three-repositories` scene shows it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
   point in the middle stay. A reload keeps which of the two it was. A kept view is given back

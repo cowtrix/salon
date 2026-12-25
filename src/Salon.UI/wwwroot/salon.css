@@ -936,7 +936,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .talk .waits { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 /* Widened, the column still leaves the skin room for its View switch. */
 .world.wide .column { width: min(76rem, 68vw, 100% - 9rem); }
-/* At 640 pixels and below the skin has the whole width until something is selected, and then the column has it. The
+/* At 640 pixels and below the skin has the whole width until the column is open over a selection, which then has it. The
    covered skin is hidden rather than removed, so that it keeps its size, its scroll and the plane's view. */
 .column > .back { display: none; }
 @media (max-width: 640px) {

@@ -4,15 +4,16 @@
 @inject WorldSession Session
 @inject NavigationManager Navigation
 @inject IJSRuntime Script
+@using System.Web
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.JSInterop
 
 @* What every skin shares: the notice, the switch between skins, the selection in the address and the column. *@
-@if (_narrow && Session.Selected is not null)
+@if (_narrow == true && Session.Selected is not null)
 {
     <NavigationLock OnBeforeInternalNavigation="LeavingAsync" />
 }
-<div class="world @(_wide ? "wide" : "") @(Session.Selected is null ? "" : "detail")" data-at="@Session.Selected">
+<div class="world @(_wide ? "wide" : "") @(Session.Selected is not null && Session.ColumnOpen ? "detail" : "")" data-at="@Session.Selected">
     @if (Feed.Notice is { } notice)
     {
         <p class="world-notice" role="note">@notice</p>
@@ -43,12 +44,17 @@
 
     private IJSObjectReference? _detail;
     private DotNetObjectReference<WorldFrame>? _self;
-    private bool _narrow;
+    // Null until detail.js has said how wide the window is.
+    private bool? _narrow;
     private bool _following;
     private bool _disposed;
     private bool _wide;
     private string? _addressed;
+    private bool _addressedClosed;
+    // The session's scope at its last change, which is not the parameter of that name.
+    private string? _scene;
     private string? _at;
+    private bool _atClosed;
 
     /// <summary>The name of the skin the page shows, which becomes the one "/" leads to.</summary>
     [Parameter, EditorRequired]
@@ -95,6 +101,8 @@
     public void Narrowed(bool narrow)
     {
         _narrow = narrow;
+        // Only a narrow window's address says that the column is closed.
+        Quietly(WriteAddress);
         StateHasChanged();
     }
 
@@ -116,7 +124,7 @@
         else
         {
             // There is nothing of this page to go back to, as after following a link straight here.
-            Quietly(Session.Clear);
+            Quietly(Session.CloseColumn);
         }
     }
 
@@ -137,7 +145,8 @@
     protected override void OnInitialized()
     {
         Session.Show(Feed.World);
-        Session.Select(At);
+        (_at, _atClosed) = (At, ClosedInAddress);
+        Session.Select(At, open: !_atClosed);
         if (Scope is not null)
         {
             Session.LookAt(Scope);
@@ -145,28 +154,32 @@
 
         // An address that names a step for its only task is to be written again, with the task.
         _addressed = At is not null && Session.OnlyTask(At) is not null ? At : Session.Selected;
-        _at = At;
+        _addressedClosed = _atClosed;
+        _scene = Session.Scope;
         Feed.Changed += OnFeedChanged;
         Session.Changed += OnSessionChanged;
     }
 
     /// <summary>
-    /// An address that comes to name another selection, as a link to this same page may make it, is followed.
-    /// The same address given again is not, or it would undo a selection made since and not yet in the address.
+    /// An address that comes to name another selection or column, as a link to this same page or a step through
+    /// history may make it, is followed. The same address given again is not, or it would undo a change made since
+    /// and not yet in the address.
     /// </summary>
     protected override void OnParametersSet()
     {
-        if (At == _at)
+        var closed = ClosedInAddress;
+        if (At == _at && closed == _atClosed)
         {
             return;
         }
 
-        _at = At;
-        if (At != Session.Selected)
+        (_at, _atClosed) = (At, closed);
+        // A wide window shows the column whatever its address says, so there the address does not close or open it.
+        if (At != Session.Selected || (_narrow != false && closed == Session.ColumnOpen))
         {
             // Where the selection comes out other than the address says, as for a step with one task, it is written.
-            _addressed = At;
-            Quietly(() => Session.Select(At));
+            (_addressed, _addressedClosed) = (At, closed);
+            Quietly(() => Session.Select(At, open: !closed));
         }
     }
 
@@ -178,9 +191,14 @@
         Session.Changed -= OnSessionChanged;
     }
 
-    /// <summary>Another skin's address, with what is selected carried over.</summary>
+    private bool ClosedInAddress => HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["column"] == "closed";
+
+    /// <summary>Whether the address is to say that the column is closed. Until the width is known, what it says is kept.</summary>
+    private bool Closed => _narrow != false && Session.Selected is not null && !Session.ColumnOpen;
+
+    /// <summary>Another skin's address, with what is selected and a closed column carried over.</summary>
     private string Address(Skin skin) =>
-        Session.Selected is { } selected ? $"{skin.Address}?at={Uri.EscapeDataString(selected)}" : skin.Address;
+        Session.Selected is { } selected ? $"{skin.Address}?at={Uri.EscapeDataString(selected)}{(Closed ? "&column=closed" : "")}" : skin.Address;
 
     private void OnFeedChanged() => _ = InvokeAsync(() =>
     {
@@ -202,20 +220,28 @@
     });
 
     /// <summary>
-    /// The selection is in the address. On a wide window it takes the place of the entry before it, so Back leaves
-    /// the page. On a narrow one a selection the person makes adds an entry, so Back returns from it.
+    /// The selection and a closed column are in the address. On a wide window a change takes the place of the entry
+    /// before it, so Back leaves the page. On a narrow one a change the person makes adds an entry where it opens the
+    /// column over a selection, goes into or out of a scene, or selects from nothing or back. Any other replaces it,
+    /// so that one Back leaves a scene however much was pressed in it.
     /// </summary>
     private void WriteAddress()
     {
-        if (Session.Selected != _addressed)
+        var (scene, before, closed) = (Session.Scope, _scene, Closed);
+        _scene = scene;
+        if (Session.Selected == _addressed && closed == _addressedClosed)
         {
-            _addressed = Session.Selected;
-            var added = _narrow && !_following;
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", _addressed), new NavigationOptions
-            {
-                ReplaceHistoryEntry = !added,
-                HistoryEntryState = added ? Entry : Navigation.HistoryEntryState,
-            });
+            return;
         }
+
+        var added = _narrow == true && !_following
+            && ((Session.Selected is not null && Session.ColumnOpen) || scene != before || (Session.Selected is null) != (_addressed is null));
+        (_addressed, _addressedClosed) = (Session.Selected, closed);
+        var address = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["at"] = _addressed, ["column"] = closed ? "closed" : null });
+        Navigation.NavigateTo(address, new NavigationOptions
+        {
+            ReplaceHistoryEntry = !added,
+            HistoryEntryState = added ? Entry : Navigation.HistoryEntryState,
+        });
     }
 }

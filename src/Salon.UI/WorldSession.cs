@@ -58,6 +58,12 @@ public sealed class WorldSession
     /// <summary>The id of the selected node or link.</summary>
     public string? Selected { get; private set; }
 
+    /// <summary>
+    /// Whether the column is open over the selection. Only a window too narrow to show the column beside the skin
+    /// goes by it, and with nothing selected it means nothing.
+    /// </summary>
+    public bool ColumnOpen { get; private set; }
+
     /// <summary>The id of the node the keyboard is on.</summary>
     public string? Focus
     {
@@ -358,10 +364,43 @@ public sealed class WorldSession
     }
 
     /// <summary>
-    /// Selects a node or a link by id and puts focus on a selected node. A step that holds exactly one task selects the
-    /// task; where that task has no inside to show, the focus is on the step. An id of nothing in the world selects nothing.
+    /// Selects a node or a link by id, opens the column over it, also where it was selected already, and puts focus on
+    /// a selected node. A step that holds exactly one task selects the task; where that task has no inside to show, the
+    /// focus is on the step. An id of nothing in the world selects nothing.
     /// </summary>
-    public void Select(string? id)
+    public void Select(string? id) => Select(id, open: true);
+
+    /// <summary>As <see cref="Select(string?)"/>, with the column open or closed as the caller has it, as an address says.</summary>
+    public void Select(string? id, bool open)
+    {
+        Choose(id);
+        ColumnOpen = open;
+        Tell();
+    }
+
+    /// <summary>
+    /// As <see cref="Select(string?)"/>, but leaves the column closed, so that the skin stays in view. It is opened only
+    /// over what waits on the person and has no inside for the skin to show.
+    /// </summary>
+    public void SelectInPlace(string id)
+    {
+        Choose(id);
+        ColumnOpen = SelectedNode is { WaitsOnHuman: true } node && !HoldsScene(node.Id);
+        Tell();
+    }
+
+    /// <summary>Closes the column and keeps the selection.</summary>
+    public void CloseColumn()
+    {
+        if (ColumnOpen)
+        {
+            ColumnOpen = false;
+            Changed?.Invoke();
+        }
+    }
+
+    // Selects, and leaves the column as it was.
+    private void Choose(string? id)
     {
         var node = id is null ? null : OnlyTask(id) ?? World.Find(id);
         Selected = node?.Id ?? (id is not null && World.FindLink(id) is not null ? id : null);
@@ -372,7 +411,6 @@ public sealed class WorldSession
         }
 
         Reveal();
-        Tell();
     }
 
     // A selection made anew opens the way to its row in the list, through whatever had been folded.
@@ -401,9 +439,14 @@ public sealed class WorldSession
         }
     }
 
-    public void Clear() => Select(null);
+    /// <summary>Selects nothing, and leaves <see cref="ColumnOpen"/> as it was.</summary>
+    public void Clear()
+    {
+        Choose(null);
+        Tell();
+    }
 
-    /// <summary>Selects nothing and puts focus on a node, so that nothing stays opened for the focus being in it.</summary>
+    /// <summary>As <see cref="Clear"/>, and puts focus on a node, so that nothing stays opened for the focus being in it.</summary>
     public void ClearTo(string? focus)
     {
         if (focus is not null && World.Find(focus) is not null)
@@ -411,7 +454,7 @@ public sealed class WorldSession
             Focus = focus;
         }
 
-        Select(null);
+        Clear();
     }
 
     /// <summary>Raised when the user asks to write to the listener: the bar takes the focus.</summary>

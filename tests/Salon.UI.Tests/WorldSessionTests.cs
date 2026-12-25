@@ -190,6 +190,74 @@ public class WorldSessionTests
 
     private static string[] Ids(IEnumerable<WorldNode> nodes) => [.. nodes.Select(n => n.Id)];
 
+    private static WorldSession Waiting(string id)
+    {
+        var world = World();
+        var session = new WorldSession();
+        session.Show(new WorldView(world.Nodes.Select(n => n.Id == id ? n with { WaitsOnHuman = true } : n), world.Links));
+        return session;
+    }
+
+    [Theory]
+    [InlineData("demo/t-live2", null, false)]
+    [InlineData("demo/t-live/approve", "demo/t-live/approve", true)]
+    [InlineData("demo/t-live", "demo/t-live", false)]
+    public void Selecting_in_place_leaves_the_column_closed_but_over_what_waits_and_has_no_inside(string id, string? waits, bool open)
+    {
+        var session = Waiting(waits ?? "");
+        session.Select("demo");
+
+        session.SelectInPlace(id);
+
+        Assert.Equal((id, open), (session.Selected, session.ColumnOpen));
+    }
+
+    [Fact]
+    public void Selecting_a_step_in_place_goes_by_the_task_it_selects()
+    {
+        var session = new WorldSession();
+        session.Show(new WorldView(
+            [
+                Node("demo", NodeKind.Repository),
+                Node("demo/step", NodeKind.PlanStep, "demo"),
+                Node("demo/step/t", NodeKind.Task, "demo/step") with { WaitsOnHuman = true },
+            ],
+            []));
+
+        session.SelectInPlace("demo/step");
+
+        Assert.Equal(("demo/step/t", true), (session.Selected, session.ColumnOpen));
+    }
+
+    [Fact]
+    public void Selecting_what_is_selected_opens_its_column_and_closing_keeps_it_selected()
+    {
+        var session = Session();
+        var changes = 0;
+        session.SelectInPlace("demo/t-live");
+        session.Changed += () => changes++;
+
+        session.Select("demo/t-live");
+        Assert.True(session.ColumnOpen);
+
+        session.CloseColumn();
+        Assert.Equal(("demo/t-live", false), (session.Selected, session.ColumnOpen));
+        Assert.Equal(2, changes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Leaving_a_scene_keeps_the_column_open_or_closed_as_it_was(bool open)
+    {
+        var session = Session();
+        session.Select("demo/t-live/implement", open);
+
+        session.Leave();
+
+        Assert.Equal((null, open), (session.Selected, session.ColumnOpen));
+    }
+
     [Theory]
     [InlineData("ArrowRight")]
     [InlineData("ArrowDown")]
