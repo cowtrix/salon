@@ -38,6 +38,8 @@
 
     ActKind? pressed = decision?.Button ?? move?.Button;
     var refusal = Only is null ? _message ?? decide?.Refusal ?? intervene?.Refusal ?? archive?.Refusal : _message;
+    // A decision's refusal may be held over an opening of the gate, so it does not stand for a later move's.
+    var later = Only is null && _message is null && decide?.Refusal is not null ? intervene?.Refusal ?? archive?.Refusal : null;
 
     var acts = Acts.For(State(task, stands, archiving, move?.Intervention))
         .Where(a => sent is null || a.Kind is ActKind.Message or ActKind.Archive or ActKind.Unarchive)
@@ -173,6 +175,11 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 @if (refusal is not null)
 {
     <div class="banner failed" role="alert">@refusal</div>
+}
+
+@if (later is not null)
+{
+    <div class="banner failed" role="alert">@later</div>
 }
 
 @if (_told is { } told)
@@ -899,7 +906,12 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     {
         _message = null;
         var (feed, repository, taskId) = (Feed, Task!.Repository, Task.TaskId);
-        return Sent.SendAsync(DecideKey(Task), send, decision, () => SentMoves.Standing(feed.Find(repository, taskId)));
+        // The gate's next opening must not take away the word that nothing was decided.
+        var changed = new LastingRefusal(
+            answer => answer.Message.Contains(Refusals.WorkChanged, StringComparison.Ordinal),
+            () => feed.Find(repository, taskId) is { } found && Acts.StandsOf(found) == Stands.Gate,
+            feed);
+        return Sent.SendAsync(DecideKey(Task), send, decision, () => SentMoves.Standing(feed.Find(repository, taskId)), changed);
     }
 
     private System.Threading.Tasks.Task InterveneAsync(ITaskCommands commands, Intervention what, ActKind button, long tokens = 0)

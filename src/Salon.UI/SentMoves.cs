@@ -25,15 +25,25 @@ public sealed record SentMessage(string Text, int Before)
 }
 
 /// <summary>
+/// A refusal that outlasts a change of how its move's thing stands. Where <paramref name="Is"/> says an answer is one,
+/// and <paramref name="While"/> holds when it comes, it is held for as long as <paramref name="While"/> does, which is
+/// asked again at every change of <paramref name="Feed"/>.
+/// </summary>
+public sealed record LastingRefusal(Func<CommandOutcome, bool> Is, Func<bool> While, ITaskFeed Feed);
+
+/// <summary>
 /// The moves one person's page has sent, each under a key that names what it is on, held apart from whatever draws
 /// them. A key takes no second move while one waits. An answer is held until the next move on its key, or, where the
 /// sender says how the thing stands, until the thing stands otherwise: a move that was done is measured from when it
-/// was sent, so that its answer lasts until the change is shown, and a refused one from when it was answered.
+/// was sent, so that its answer lasts until the change is shown, and a refused one from when it was answered. A
+/// <see cref="LastingRefusal"/> is held by its own condition instead, and once let go of does not come back.
 /// </summary>
-public sealed class SentMoves
+public sealed class SentMoves : IDisposable
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Held> _moves = new(StringComparer.Ordinal);
+    private readonly Dictionary<Action, ITaskFeed> _watches = [];
+    private bool _disposed;
 
     /// <summary>Raised on any thread when a move is sent, answered or let go of.</summary>
     public event Action? Changed;
@@ -69,7 +79,7 @@ public sealed class SentMoves
     /// Records a move and then makes it. Null, with nothing made, where one already waits under the key. A move that
     /// throws is answered as refused, with what it threw.
     /// </summary>
-    public async Task<CommandOutcome?> SendAsync(string key, Func<Task<CommandOutcome>> move, object? what = null, Func<object?>? standing = null)
+    public async Task<CommandOutcome?> SendAsync(string key, Func<Task<CommandOutcome>> move, object? what = null, Func<object?>? standing = null, LastingRefusal? lasting = null)
     {
         var sent = new Held(new SentMove(what, null), standing, standing?.Invoke());
         lock (_gate)
@@ -93,14 +103,68 @@ public sealed class SentMoves
             answer = new CommandOutcome(false, e.Message);
         }
 
-        var stood = answer.Done ? sent.Stood : standing?.Invoke();
+        var answered = sent.Move with { Answer = answer };
+        var lasts = !answer.Done && lasting is not null && lasting.Is(answer) && lasting.While();
+        var held = lasts
+            ? new Held(answered, () => lasting!.While(), true)
+            : new Held(answered, standing, answer.Done ? sent.Stood : standing?.Invoke());
         lock (_gate)
         {
-            _moves[key] = new Held(sent.Move with { Answer = answer }, standing, stood);
+            _moves[key] = held;
+        }
+
+        if (lasts)
+        {
+            Watch(key, answered, lasting!.Feed);
         }
 
         Changed?.Invoke();
         return answer;
+    }
+
+    /// <summary>
+    /// Looks at a held move at every change of the feed, whether or not anything draws it: looked at only when drawn,
+    /// a condition that failed and holds again would pass unseen.
+    /// </summary>
+    private void Watch(string key, SentMove move, ITaskFeed feed)
+    {
+        Action? look = null;
+        look = () =>
+        {
+            if (!ReferenceEquals(On(key), move))
+            {
+                feed.Changed -= look;
+                lock (_gate)
+                {
+                    _watches.Remove(look!);
+                }
+            }
+        };
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _watches[look] = feed;
+            feed.Changed += look;
+        }
+    }
+
+    /// <summary>A feed outlasts the page, so it is let go of with it.</summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            foreach (var (look, feed) in _watches)
+            {
+                feed.Changed -= look;
+            }
+
+            _watches.Clear();
+        }
     }
 
     /// <summary>Lets go of an answered move. One that waits is kept.</summary>

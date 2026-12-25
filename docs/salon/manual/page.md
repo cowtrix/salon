@@ -366,7 +366,8 @@
   At a gate, Approve, Send back and Decline are for the gate the page showed. Where the work has
   changed since, such as a send back that has arrived at the gate again, salon refuses the press,
   records nothing and says that the work has changed. A note or a question left open closes
-  once the page draws the new gate.
+  once the page draws the new gate; on a task's gate the refusal stays shown over it, until
+  another decision is sent on the task or the task no longer waits at a gate.
 - **A plan and its steps have the same toolbar.** A plan not approved offers Approve,
   Other budget and, last and apart, Decline, which is offered where approval is refused too.
   A landing at a gate offers Approve, Send back, Decline and, under "More",

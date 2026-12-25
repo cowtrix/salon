@@ -106,6 +106,118 @@ public class SentMoveComponentTests : BunitContext
         Assert.False(Disabled(back, "Approve"));
     }
 
+    /// <summary>The gate's next opening: a new record, and another attempt made since the last.</summary>
+    private static TaskView NextOpening(TaskView gate) => gate with
+    {
+        GateRecord = gate.GateRecord + 5,
+        Steps = [gate.Steps[0] with { Attempts = [.. gate.Steps[0].Attempts, gate.Steps[0].Attempts[^1]] }, .. gate.Steps.Skip(1)],
+    };
+
+    private void Reads(IRenderedComponent<Toolbar> cut, TaskView task)
+    {
+        _feed.Publish(task);
+        cut.Render(p => p.Add(x => x.Task, task));
+    }
+
+    private static List<string> Alerts(IRenderedComponent<Toolbar> cut) => [.. cut.FindAll("[role=alert]").Select(a => a.TextContent)];
+
+    private IRenderedComponent<Toolbar> Refused(TaskView gate, string message)
+    {
+        _feed.With(gate);
+        var cut = Decide(gate);
+        Press(cut, "Approve");
+        Refuse(message);
+        cut.WaitForAssertion(() => Assert.Equal([message], Alerts(cut)));
+        return cut;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refusal_for_changed_work_stays_over_the_next_opening_of_the_gate_until_another_decision(bool answeredFirst)
+    {
+        var first = Samples.AtGate() with { GateRecord = 7 };
+        var next = NextOpening(first);
+        IRenderedComponent<Toolbar> cut;
+        if (answeredFirst)
+        {
+            cut = Refused(first, Refusals.WorkChanged);
+            Reads(cut, next);
+        }
+        else
+        {
+            _feed.With(first);
+            cut = Decide(first);
+            Press(cut, "Approve");
+            Reads(cut, next);
+            Refuse(Refusals.WorkChanged);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal([Refusals.WorkChanged], Alerts(cut)));
+
+        await DisposeComponentsAsync();
+        var back = Decide(next);
+        Assert.Equal([Refusals.WorkChanged], Alerts(back));
+        Assert.False(Disabled(back, "Approve"));
+
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        Press(back, "Approve");
+        Assert.Empty(Alerts(back));
+        Assert.Equal(["Sent"], Sends(back));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refusal_for_changed_work_ends_when_the_task_leaves_the_gate_and_does_not_come_back(bool watched)
+    {
+        var next = NextOpening(Samples.AtGate() with { GateRecord = 7 });
+        var cut = Refused(Samples.AtGate() with { GateRecord = 7 }, Refusals.WorkChanged);
+        Reads(cut, next);
+        var left = next with { Outcome = TaskOutcome.Running };
+
+        if (watched)
+        {
+            Reads(cut, left);
+            Assert.Empty(Alerts(cut));
+        }
+        else
+        {
+            await DisposeComponentsAsync();
+            _feed.Publish(left);
+        }
+
+        var again = NextOpening(next);
+        _feed.Publish(again);
+        Assert.Empty(Alerts(Decide(again)));
+    }
+
+    [Fact]
+    public void Another_refusal_of_a_decision_is_let_go_of_when_the_gate_is_read_anew()
+    {
+        var first = Samples.AtGate() with { GateRecord = 7 };
+        var cut = Refused(first, "The gate is closed.");
+
+        Reads(cut, NextOpening(first));
+
+        Assert.Empty(Alerts(cut));
+    }
+
+    [Fact]
+    public void A_refusal_for_changed_work_does_not_hide_a_later_refusal_of_another_move()
+    {
+        var first = Samples.AtGate() with { GateRecord = 7 };
+        var cut = Refused(first, Refusals.WorkChanged);
+        Reads(cut, NextOpening(first));
+
+        _commands.Pending = new TaskCompletionSource<CommandOutcome>();
+        Press(cut, "Archive");
+        Press(cut, "Decline and archive");
+        Refuse("Not now.");
+
+        cut.WaitForAssertion(() => Assert.Equal([Refusals.WorkChanged, "Not now."], Alerts(cut)));
+    }
+
     private IRenderedComponent<Toolbar> Intervene(TaskView task) => Render<Toolbar>(p => p.Add(x => x.Task, task));
 
     [Fact]
