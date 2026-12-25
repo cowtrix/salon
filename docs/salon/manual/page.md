@@ -319,7 +319,8 @@
 - **Selection is let go** with Close on the column, the breadcrumbs above the selection, or
   by zooming the plane out. Where a scene fits the view twice over, the plane leaves it for
   the one above. At the top the selection steps out to what holds it, and from a repository
-  to nothing. The view stays where it is.
+  to nothing. The view stays where it is. A pinch out on a touch screen does what zooming out
+  with the wheel does, once the fingers have lifted.
 - **The machine is in the header** (`MachineBlock`). Its button has meters of the memory and
   processors that are claimed, the number waiting, and a mark where there is a problem. Its
   panel lists the active claims, each with its task, time, step, size and command, and those
@@ -349,6 +350,8 @@
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
   point in the middle stay. A reload keeps which of the two it was. A kept view is given back
   only to the scene it was kept in; any other scene opens fitted.
+- **Fingers zoom and pan the plane.** On a touch screen two fingers zoom it within the wheel's
+  limits, and the point between them stays between them. One finger pans.
 - **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
   the screen. Where there is not room for all, the selected thing gets it first, then what
   waits on you, then what runs or is checked, and finished work last. A name goes under its

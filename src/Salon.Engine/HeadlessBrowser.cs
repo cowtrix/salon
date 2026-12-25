@@ -669,6 +669,16 @@ internal sealed class BrowserTab : IAsyncDisposable
         await ButtonAsync("mouseReleased", to);
     }
 
+    /// <summary>
+    /// One touch event: <c>touchStart</c> and <c>touchMove</c> give every finger that is down, <c>touchEnd</c> those
+    /// it lifts, or none for all, and <c>touchCancel</c> none.
+    /// </summary>
+    public Task TouchAsync(string type, params (int Finger, double X, double Y)[] fingers) => SendAsync("Input.dispatchTouchEvent", new JsonObject
+    {
+        ["type"] = type,
+        ["touchPoints"] = new JsonArray([.. fingers.Select(f => (JsonNode)new JsonObject { ["id"] = f.Finger, ["x"] = f.X, ["y"] = f.Y })]),
+    });
+
     private Task<JsonNode?> SendAsync(string method, JsonObject? parameters = null) => _cdp.SendAsync(method, parameters, _session, _token);
 
     private async Task<JsonNode?> EvaluateAsync(string expression, CancellationToken token)
