@@ -111,6 +111,10 @@ public static class Owner
     /// <summary>The key the owner is told under that a task of its plan is past its expected cost: once for each task.</summary>
     public static string OverEstimateKey(string taskId) => $"over-estimate:{taskId}";
 
+    /// <summary>Whether a key is of news that asks for nothing: a task merged, one past its expected cost, a check that passed unchanged.</summary>
+    public static bool AsksNothingKey(string key) =>
+        key.StartsWith("merged:", StringComparison.Ordinal) || key.StartsWith("over-estimate:", StringComparison.Ordinal) || key.StartsWith("unchanged:", StringComparison.Ordinal);
+
     /// <summary>What is added to what the owner is told of a task stopped at twice its step's estimate.</summary>
     public const string StepStopWaits = $" That stop waits on the user. You have no tool to extend it, `{AddBudget}` included.";
 

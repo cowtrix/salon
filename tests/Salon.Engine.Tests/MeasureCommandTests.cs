@@ -154,6 +154,77 @@ public sealed class MeasureCommandTests : IDisposable
         Assert.DoesNotContain("== ", output);
     }
 
+    [Fact]
+    public async Task Measuring_turns_prints_each_owner_by_its_plan_and_writes_nothing()
+    {
+        await Attempt("a", "b1", Day);
+        var key = new RepositoryList(_data, _repo.Source).Add(_repo.Root).Key;
+        var owners = PlanNoteFile.Folder(_data, key);
+        Conversation(DeskRoom.Folder(_data, key), [.. Turn(1, 0, 100, begins: true)]);
+        Conversation(Path.Combine(owners, "SAL-PL-1"), [.. Turn(1, 0, 100, begins: true), .. Turn(2, 2, 1000)]);
+        Conversation(Path.Combine(owners, "SAL-PL-2"), [.. Turn(1, 0, 300, begins: true)]);
+        Conversation(SpecialistRoom.Folder(_data, key, "Keeper"), [.. Turn(1, 0, null, begins: true)]);
+        Directory.CreateDirectory(Path.Combine(owners, "SAL-PL-3"));
+        File.WriteAllText(Path.Combine(owners, "SAL-PL-3", ConversationHost.LogFile), "not an event\n");
+        var commands = new TableCommandRunner();
+        string[] Data() =>
+        [
+            .. Directory.EnumerateFiles(_data, "*", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal)
+                .Select(f => $"{f} {Convert.ToBase64String(File.ReadAllBytes(f))}"),
+        ];
+        var (before, dataBefore) = (Left(), Data());
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(
+            _repo.Root, _data, _repo.Source, salon => salon.AddSingleton<ICommandRunner>(commands), ["measure", "--turns"]);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(before, Left());
+        Assert.Equal(dataBefore, Data());
+        Assert.Empty(commands.Requests);
+        Assert.Contains("Turns after a break: 1.", Section(output, "Owner of SAL-PL-1"));
+        Assert.Contains("Old session read again: 1000.", Section(output, "Owner of SAL-PL-1"));
+        Assert.Contains("Turns: 1.", Section(output, "Owner of SAL-PL-2"));
+        Assert.Contains("Unknown", Section(output, "Owner of SAL-PL-3"));
+        Assert.Contains("the owner of SAL-PL-3", Section(output, "Left out of every figure"));
+        Assert.Contains("Fresh tokens: 100.", Section(output, "Desk"));
+        Assert.Contains("Fresh tokens: unknown.", Section(output, "Specialists"));
+    }
+
+    [Fact]
+    public async Task Measuring_turns_is_refused_with_a_build_and_in_a_repository_that_is_not_listed()
+    {
+        var (withBuild, buildRefusal) = await Run(["--turns", "--build", "b1"]);
+        var (unlisted, listRefusal) = await Run(["--turns"]);
+
+        Assert.NotEqual(0, withBuild);
+        Assert.Contains("--build", buildRefusal);
+        Assert.NotEqual(0, unlisted);
+        Assert.Contains("not on this machine's list of repositories", listRefusal);
+        Assert.DoesNotContain("== ", listRefusal);
+    }
+
+    /// <summary>Writes a conversation's log as salon keeps it, one event on a line.</summary>
+    private static void Conversation(string folder, params TaskEvent[] events)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllLines(Path.Combine(folder, ConversationHost.LogFile), events.Select((e, i) => SalonJson.SerializeEvent(e with { Seq = i + 1 })));
+    }
+
+    /// <summary>One turn of a session that holds 1000 tokens; with no <paramref name="fresh"/> its usage was not recorded.</summary>
+    private static List<TaskEvent> Turn(int turn, int hours, long? fresh, bool begins = false)
+    {
+        var at = Day.AddHours(hours);
+        List<TaskEvent> events = [new TurnStarted { Turn = turn, SessionId = "s1", Fresh = begins, Provider = "fake", At = at }];
+        if (fresh is { } tokens)
+        {
+            events.Add(new TurnUsage { Turn = turn, InputTokens = tokens, SessionTokens = 1000, At = at });
+        }
+
+        events.Add(new TurnFinished { Turn = turn, Succeeded = true, At = at });
+        return events;
+    }
+
     /// <summary>
     /// A first implement attempt of a task, run to its gate and then given the build and start time the test asks.
     /// An unfinished one has its finish taken out of the log.
