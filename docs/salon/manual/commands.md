@@ -360,7 +360,8 @@ it used. A figure that cannot be known is printed as `unknown`, and not as zero.
   else the rest. The rest is shown by cause and by length of break, with output tokens and tool
   calls. The cause is the one salon recorded, else whether the turn was told of the person's words
   or of salon's lines only.
-- **Tool calls:** those of the harness's own tools. Salon's tools are not among them.
+- **Tool calls:** every call the log records in the turn, of the harness's own tools and of
+  salon's.
 - **Told only of a merge, an expected cost passed or an unchanged check:** every line the turn was
   told of is salon's telling of one.
 - **Estimate:** the median fresh tokens of turns after a break, less the median of turns that

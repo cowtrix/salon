@@ -19,7 +19,7 @@ public class TurnMeasureTests
         }
 
         /// <param name="fresh">Null where the turn's usage was not recorded.</param>
-        public Log Turn(int minute, long? fresh, long held = 0, bool begins = false, string session = "s1", bool compressed = false)
+        public Log Turn(int minute, long? fresh, long held = 0, bool begins = false, string session = "s1", bool compressed = false, long output = 0, int calls = 0)
         {
             var turn = ++_turn;
             var upTo = _events.Count;
@@ -30,9 +30,14 @@ public class TurnMeasureTests
                 Add(new TurnCompressed { Turn = turn });
             }
 
+            for (var i = 0; i < calls; i++)
+            {
+                Add(new TurnToolCall { Turn = turn, Name = "Read" });
+            }
+
             if (fresh is { } tokens)
             {
-                Add(new TurnUsage { Turn = turn, InputTokens = tokens, SessionTokens = held });
+                Add(new TurnUsage { Turn = turn, InputTokens = tokens, OutputTokens = output, SessionTokens = held });
             }
 
             _minute = minute + 1;
@@ -146,6 +151,26 @@ public class TurnMeasureTests
         Assert.Equal(TurnPlace.Compressed, turns[1].Place);
         Assert.Null(turns[2].SessionBefore);
         Assert.True(turns[2].Unjudged);
+    }
+
+    [Fact]
+    public void Each_turn_is_in_one_part_of_the_split_with_its_tokens_and_tool_calls()
+    {
+        var turns = Measure(new Log()
+            .Turn(0, 100, held: 1000, begins: true, compressed: true, output: 1, calls: 1)
+            .Turn(2, 200, held: 1000, output: 2)
+            .Turn(4, 400, held: 1000, compressed: true, output: 4, calls: 2)
+            .Turn(200, 800, held: 1000, compressed: true, output: 8, calls: 3)
+            .Turn(400, 16, held: 1000, output: 16, calls: 4));
+
+        var parts = turns.GroupBy(t => t.Place)
+            .OrderBy(g => g.Key)
+            .Select(g => (g.Key, Figures: TurnFigures.Of(g, new SalonConfig())))
+            .Select(p => (p.Key, p.Figures.Fresh, p.Figures.Output, p.Figures.ToolCalls));
+
+        Assert.Equal(
+            [(TurnPlace.AfterBreak, 800L, 8L, 3), (TurnPlace.Began, 100, 1, 1), (TurnPlace.Compressed, 400, 4, 2), (TurnPlace.Rest, 216, 18, 4)],
+            parts);
     }
 
     [Fact]

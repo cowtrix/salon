@@ -419,7 +419,7 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Line("No recorded usage: the turn is counted as a turn, and is in no median and no sum.");
         Line("Split: each turn is in one place: after a break, else began a session, else compressed, else the rest.");
         Line("The rest is by the cause salon recorded, else by whether the turn was told of the person's words or of salon's lines only.");
-        Line("Tool calls: those of the harness's own tools. Salon's tools are not among them.");
+        Line("Tool calls: every call the log records in the turn, of the harness's own tools and of salon's.");
         Line("Told only of a merge, an expected cost passed or an unchanged check: every line the turn was told of is salon's telling of one.");
         Line("Estimate: median fresh tokens of turns after a break, less the median of turns that began a session, times the turns after a break.");
         Line("It is an estimate and no measured saving. The median of an even number is the mean of the middle two; n/a where a median has no turns.");

@@ -189,6 +189,23 @@ public sealed class MeasureCommandTests : IDisposable
         Assert.Contains("the owner of SAL-PL-3", Section(output, "Left out of every figure"));
         Assert.Contains("Fresh tokens: 100.", Section(output, "Desk"));
         Assert.Contains("Fresh tokens: unknown.", Section(output, "Specialists"));
+        Assert.Contains("Break over 60 minutes: 1 turns, 1 reached 80%", Section(output, "Turns by length of break: fake"));
+    }
+
+    [Fact]
+    public async Task Measuring_turns_from_a_worktree_reads_the_conversations_of_the_listed_main_checkout()
+    {
+        var key = new RepositoryList(_data, _repo.Source).Add(_repo.Root).Key;
+        Conversation(DeskRoom.Folder(_data, key), [.. Turn(1, 0, 100, begins: true)]);
+        var repository = _repo.Source.Open(_repo.Root, new Salon.SourceControl.Signature("test", "test@localhost"));
+        var worktree = Path.Combine(_data, "worktree");
+        repository.AddWorkingCopy(worktree, repository.Head());
+
+        var (exitCode, output) = await InProcessSalon.RunAsync(
+            worktree, _data, _repo.Source, salon => salon.AddSingleton<ICommandRunner>(new TableCommandRunner()), ["measure", "--turns"]);
+
+        Assert.True(exitCode == 0, output);
+        Assert.Contains("Fresh tokens: 100.", Section(output, "Desk"));
     }
 
     [Fact]
