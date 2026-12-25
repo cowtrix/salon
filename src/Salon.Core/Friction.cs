@@ -286,7 +286,7 @@ public static class Friction
         var steps = new Dictionary<string, (int Last, int SentBack, List<StepStarted> Counted)>(StringComparer.Ordinal);
         foreach (var e in reading.Log)
         {
-            if (e is LoopIteration or GateSentBack or Retried { FinishOnly: false })
+            if (e is LoopIteration or GateSentBack or Retried { FinishOnly: false, BeforeRun: false })
             {
                 sentBack++;
             }

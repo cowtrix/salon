@@ -56,6 +56,9 @@ public class ToolQueueTests
 
         public readonly SemaphoreSlim Waiting = new(0);
 
+        /// <summary>Released once for each claim that has left the line ungranted, and can no longer take <see cref="Free"/>.</summary>
+        public readonly SemaphoreSlim Left = new(0);
+
         public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
         {
             lock (Requests)
@@ -76,7 +79,15 @@ public class ToolQueueTests
                     Waiting.Release();
                 }
 
-                await Free.WaitAsync(cancel);
+                try
+                {
+                    await Free.WaitAsync(cancel);
+                }
+                catch (OperationCanceledException)
+                {
+                    Left.Release();
+                    throw;
+                }
             }
 
             var claim = new FakeClaim(this) { ThrowOnAttach = Throws };

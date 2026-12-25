@@ -19,7 +19,7 @@ internal sealed record CheckOutcome(int ExitCode, string Output, CommandUsage? U
 
 /// <summary>
 /// Runs a check, and once more on the same commit where it failed for a fault, or its few named tests failed. There is
-/// never a third run.
+/// never a third run, and an advisory check stopped at its limit gets no second.
 /// </summary>
 internal static class CheckReruns
 {
@@ -40,6 +40,12 @@ internal static class CheckReruns
 
         var failed = CheckFaults.NamedFailures(config, name, first.Output);
         once = once with { Tests = failed };
+
+        // It holds nothing, and a second run would only delay what waits on it by its limit again.
+        if (config.Advisory.ContainsKey(name) && CheckOutput.StopOf(first.Output) is not null)
+        {
+            return once;
+        }
 
         var fault = CheckFaults.Of(config, name, first.Output);
         IReadOnlyList<string> tests = [];

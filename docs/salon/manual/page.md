@@ -221,7 +221,8 @@
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
   marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. An advisory check that ended is drawn where it ran,
   as any check, with "passed", "failed" or "timed out", its time and "does not hold the gate",
-  and with no exit code where it timed out. The `landing-checks` scene shows a landing part
+  and with no exit code where it timed out. A landing names the advisory checks not run on its
+  commit. The `landing-checks` scene shows a landing part
   way through its checks, with a failed advisory check, and `landing-failed` one that failed a check. `landing-refused`
   shows an approved landing the checkout refused: a stop that names the files in the way.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
@@ -339,6 +340,9 @@
   drawer, the bar's panel, the machine panel (a sheet at the foot of the window), the Add
   repository dialog and the View switch is over the page at a time. The closed bar gives the
   recipient a line of its own, and the open panel shows the names above the recipient in full.
+- **When a dialog or form closes, the keyboard focus goes back to the control that opened it**, or,
+  where that is gone, to the nearest that stands in its place; it is not moved if the person has
+  put it elsewhere.
 - **The header is the same with the left bar open or collapsed**: the name, the build beside
   it, and the bar, which below 640px takes a line of its own.
 - **One toolbar holds every act** on a task and on its gate, merge, agents and attempts,

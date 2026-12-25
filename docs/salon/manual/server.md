@@ -56,7 +56,27 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
   is set; off by default), no query strings, no local, private or metadata addresses, caps on
   size, time and count.
-- `search` is planned, not built.
+- `search` gives a step the `search` tool, which sends a query of at most 400 characters to the
+  service `rights.search` names and returns titles and URLs. The one provider it may name is
+  `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
+  attempts. Each query is on the task's log before it is sent. A query leaves this machine.
+- `search` gives a step the `fetch` tool too, with or without `web-read`, and whether or not the
+  repository offers `web-read`.
+  - `fetch` reads a URL that a `search` of the same step returned, in any attempt, whatever its
+    host. The URL must be the one returned, character for character, apart from spaces around it.
+  - Any other URL is held to the hosts that `web-read` grants, and is refused where the step has
+    no `web-read`.
+  - A redirect of a URL that was found may go to that URL's host, with or without `www.`, to a
+    host that `web-read` grants, or to any host where the step was granted any and the repository
+    still offers it. A page reached so does not make its URL a found one.
+  - A query string, credentials and a local or private address are refused, at the first request
+    and at every redirect. A search result with a query string cannot be read.
+  - Every fetch of the step counts toward one count, over all its attempts. The limits are those
+    of `rights.web-read`, or its defaults where the repository offers none: 20 fetches, 1,000,000
+    bytes and 30 seconds each.
+- The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
+  value in the repository. Salon starts Claude Code and Codex without it. A step that holds
+  `search` where no key is set does not run: set the key, restart the server and retry.
 
 ## The Desk
 
@@ -83,6 +103,14 @@ what is happening and what to do next.
   with `why`, one line of at most as many characters as a `pass_up` line; it is refused where
   no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
   `Confirmed` with the line, or `Unanswered`.
+- With a named workflow, `propose_task` takes `rights`: from a step's id to rights to add for
+  that task, written as a step writes `rights`. The workflow's file is not changed. A right the
+  repository does not offer, a host off its list, a step that is not an author or that the
+  workflow lacks, and `rights` beside assembled `steps` are refused. The person sees the added
+  rights on the proposal in the Desk's conversation, with the workflow's own. Approval reads the
+  file again, adds the recorded rights (`TaskProposed.AddedRights`) and starts the task with
+  exactly the rights shown; where the file has since changed its rights, lost such a step or come
+  to grant an added right itself, approval is refused.
 - A session grows with each turn. The Desk may end it with a note for the next one.
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.

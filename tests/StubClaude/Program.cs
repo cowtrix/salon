@@ -86,6 +86,8 @@ if (outDirectory is not null)
 {
     File.WriteAllText(Path.Combine(outDirectory, "stub.pid"), Environment.ProcessId.ToString());
     File.WriteAllLines(Path.Combine(outDirectory, "stub.args"), args);
+    // Only whether the key was there: its value is written nowhere.
+    File.WriteAllText(Path.Combine(outDirectory, "stub.searchkey"), Environment.GetEnvironmentVariable("SALON_SEARCH_KEY") is null ? "absent" : "present");
 }
 
 if (codex)

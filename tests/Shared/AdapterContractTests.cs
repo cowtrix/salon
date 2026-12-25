@@ -122,6 +122,26 @@ public abstract class AdapterContractTests : IDisposable
 
     [Fact]
     [Trait("Tier", "process")]
+    public async Task The_search_key_does_not_reach_the_harness()
+    {
+        const string Variable = Salon.Core.Rights.SearchKeyVariable;
+        var before = Environment.GetEnvironmentVariable(Variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(Variable, "tvly-secret-key");
+
+            await RunAsync(Request("author"));
+
+            Assert.Equal("absent", File.ReadAllText(Path.Combine(Out, "stub.searchkey")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Variable, before);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "process")]
     public async Task A_pass_a_fail_and_an_unreadable_verdict_end_differently()
     {
         var pass = await FinishAsync(Request("verdict-pass", AgentStepKind.Verify));

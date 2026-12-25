@@ -7,14 +7,19 @@ namespace Salon.Engine;
 /// <summary>What one fetch is allowed: the offered host list and limits (from the <c>rights</c> config).</summary>
 /// <param name="Hosts">Plain host names that may be fetched from. An entry <c>any</c> is the same as <paramref name="Any"/>.</param>
 /// <param name="Any">The step was granted any host.</param>
-/// <param name="AllowAny">The caller says <c>any</c> may be honoured. Off, a fetch asking for it is refused.</param>
+/// <param name="AllowAny">The caller says <c>any</c> may be honoured. Off, a fetch asking for it is refused, unless the URL was found.</param>
+/// <param name="Found">
+/// A search returned the URL asked for. Its host need not be listed, and a redirect may also keep to that host, with or
+/// without <c>www.</c>.
+/// </param>
 public sealed record WebFetchRules(
     IReadOnlyList<string> Hosts,
     int MaxBytes,
     TimeSpan Timeout,
     bool Any = false,
     bool AllowAny = false,
-    int MaxRedirects = 5);
+    int MaxRedirects = 5,
+    bool Found = false);
 
 /// <summary>The outcome of a fetch: the wrapped text, or the reason it was refused or stopped.</summary>
 public sealed record WebFetchResult(bool Ok, string Text, string? Refusal, Uri? FinalUrl = null, int Redirects = 0)
@@ -142,14 +147,15 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
     public async Task<WebFetchResult> FetchAsync(string url, WebFetchRules rules, CancellationToken cancellation = default)
     {
         var wantsAny = rules.Any || rules.Hosts.Any(h => string.Equals(h?.Trim(), "any", StringComparison.OrdinalIgnoreCase));
-        if (wantsAny && !rules.AllowAny)
+        // A found URL is read without the grant of any host, so it is not refused for asking.
+        if (wantsAny && !rules.AllowAny && !rules.Found)
             return WebFetchResult.Refused("Fetching from any host is not allowed here.");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(rules.Timeout);
         try
         {
-            return await RunAsync(url, rules, wantsAny, timeout.Token);
+            return await RunAsync(url, rules, wantsAny && rules.AllowAny, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
@@ -165,19 +171,28 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
     {
         var current = url;
         Uri? previous = null;
+        // The host of the found URL first asked for, which its redirects are measured against.
+        string? foundHost = null;
         for (var hop = 0; ; hop++)
         {
             var (uri, refusal) = ParseUrl(current, previous);
             if (uri is null)
-                return WebFetchResult.Refused(refusal!);
+            {
+                // Only a redirect has a found host here. A target that is not a URL is named by the refusal itself.
+                var refused = foundHost is not null && Uri.TryCreate(previous, current.Trim(), out var to) ? RedirectRefused(to) : "";
+                return WebFetchResult.Refused(refused + refusal);
+            }
+            var target = foundHost is not null ? RedirectRefused(uri) : "";
+            if (hop == 0 && rules.Found)
+                foundHost = HostOf(uri);
 
-            var hostRefusal = CheckHost(uri, rules, any);
+            var hostRefusal = CheckHost(uri, rules, any, foundHost);
             if (hostRefusal is not null)
-                return WebFetchResult.Refused(hostRefusal);
+                return WebFetchResult.Refused(target + hostRefusal);
 
             var (address, addressRefusal) = await ResolveCheckedAsync(uri, token);
             if (address is null)
-                return WebFetchResult.Refused(addressRefusal!);
+                return WebFetchResult.Refused(target + addressRefusal);
 
             using var response = await transport.GetAsync(uri, address, token);
             if (response.Status is 301 or 302 or 303 or 307 or 308)
@@ -228,12 +243,20 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
         return (uri, null);
     }
 
-    private static string? CheckHost(Uri uri, WebFetchRules rules, bool any)
+    private static string HostOf(Uri uri) => uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+
+    // Escaped, so a server's Location cannot put a sentence into the refusal, and without the credentials it may carry.
+    private static string RedirectRefused(Uri to) =>
+        $"The redirect to {to.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped)} is refused. ";
+
+    private static string? CheckHost(Uri uri, WebFetchRules rules, bool any, string? foundHost)
     {
-        var host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+        var host = HostOf(uri);
         if (host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal)
             || host == "metadata.google.internal" || host.EndsWith(".internal", StringComparison.Ordinal))
             return $"The host '{host}' is local or internal and is refused.";
+        if (foundHost is not null && (host == foundHost || host == "www." + foundHost || foundHost == "www." + host))
+            return null;
         if (!any && !rules.Hosts.Any(h => string.Equals(h?.Trim().TrimEnd('.'), host, StringComparison.OrdinalIgnoreCase)))
             return $"The host '{host}' is not on the list of hosts offered.";
         return null;

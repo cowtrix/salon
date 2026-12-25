@@ -11,7 +11,7 @@ public class StepRightsTests
         """;
 
     private static readonly SalonConfig Offering = TestProviders.Parse($$"""
-        { {{Base}}, "rights": { "web-read": { "hosts": ["github.com", "docs.example.com"] }, "search": { "provider": "brave" } } }
+        { {{Base}}, "rights": { "web-read": { "hosts": ["github.com", "docs.example.com"] }, "search": { "provider": "tavily" } } }
         """);
 
     private static readonly SalonConfig OfferingAny = TestProviders.Parse($$"""

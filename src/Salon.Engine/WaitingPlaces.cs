@@ -12,11 +12,19 @@ internal sealed class WaitingPlace
     private readonly object _gate = new();
     private Action<QueuePlace>? _told;
 
-    public WaitingPlace(Func<CancellationToken, Action<QueuePlace>, Task<IResourceClaim>> claim, CancellationToken closing)
+    public WaitingPlace(ResourceRequest asked, IResourceQueue queue, CancellationToken closing)
     {
         _cancel = CancellationTokenSource.CreateLinkedTokenSource(closing);
-        Claim = claim(_cancel.Token, Moved);
+        Asked = asked;
+        Claim = queue.ClaimAsync(asked, _cancel.Token, Moved);
     }
+
+    /// <summary>What the queue was asked for.</summary>
+    public ResourceRequest Asked { get; }
+
+    /// <summary>Whether a call may wait on in this place: it runs the same command, or claims no more than was asked.</summary>
+    public bool Serves(ResourceRequest call) =>
+        call.Command == Asked.Command || call.Claim.All(c => c.Value <= Asked.Claim.GetValueOrDefault(c.Key));
 
     /// <summary>The claim, once granted.</summary>
     public Task<IResourceClaim> Claim { get; }
@@ -78,7 +86,8 @@ internal sealed class WaitingPlace
 
 /// <summary>
 /// The places one attempt's calls have left in the machine's line, by kind of command. A place is taken by the next
-/// call of its kind; one granted while no call takes it is let go after a grace, and every one when the attempt ends.
+/// call of its kind that it serves, and let go by one it does not; one granted while no call takes it is let go after
+/// a grace, and every one when the attempt ends.
 /// </summary>
 internal sealed class WaitingPlaces : IDisposable
 {
@@ -93,12 +102,23 @@ internal sealed class WaitingPlaces : IDisposable
     /// <summary>How long a place granted while no call takes it is held.</summary>
     public TimeSpan Grace { get; }
 
-    /// <summary>The place a call of this kind left, now this call's; null where there is none.</summary>
-    public WaitingPlace? Take(string kind)
+    /// <summary>The place a call of this kind left, now this call's; null where there is none that serves it.</summary>
+    public WaitingPlace? Take(string kind, ResourceRequest call)
     {
         lock (_kept)
         {
-            return _kept.Remove(kind, out var place) ? place : null;
+            if (!_kept.Remove(kind, out var place))
+            {
+                return null;
+            }
+
+            if (place.Serves(call))
+            {
+                return place;
+            }
+
+            place.Abandon();
+            return null;
         }
     }
 

@@ -17,7 +17,14 @@ minutes, and ten minutes where that was never measured. Lowest goes first, ties 
 asked. The first in that order that does not fit still holds the rest, however small they are.
 The place an agent is told, the time it is told and the page's list follow this order. The claim is measured, on Windows: the largest
 of the last five runs of that kind of command in the repository, and a quarter more. A kind
-never measured claims a third of the budget, as does every command off Windows. A look is a kind like
+never measured claims a third of the budget, as does every command off Windows.
+An agent's `test` call with a selection is estimated from that selection's own runs: the same
+names in any order, and a run with `everyTier` apart from one without. A selection with no run of
+its own claims the memory of the largest of the last five selected runs, and a quarter more, but
+the processors of the middle one, and a quarter more. It is expected to take as long as the middle
+one. Of two middle runs the larger is taken. A run that failed may have stopped early, so it is a
+selection's first measure only where it took as much memory as any of the last five selected runs.
+The runs of the 100 selections run last are kept for each repository. A look is a kind like
 any other, measured as the server it starts, the browser and all that both start, together. A look that
 showed no page, was stopped or ran out of time is not recorded; one of which a step could not be done
 is. A check's run of
@@ -29,7 +36,9 @@ of the machine, or what `budget.json` in the data folder says (`{ "memoryMb": N,
 and the runs are kept beside it in `command-runs.json`. A check or tool given `"claims"` in
 `salon.json` claims that instead, and `{}` claims nothing. An agent's call that waits five
 minutes is answered with its place and, where it can be told, about when its turn comes; its
-place is kept for its next call of the same kind, and held two minutes once its turn comes. No
+place is kept for its next call of the same kind that runs the same command or claims no more than
+the place does, and held two minutes once its turn comes. A call of that kind that asks for more
+leaves the place and joins the line anew. No
 time is given where a command held or ahead of the call was never measured, where a command held
 has run longer than expected, or where the budget would admit the call, or one ahead of it, now
 and the machine's free memory does not. The time an agent's call waits in the queue does not

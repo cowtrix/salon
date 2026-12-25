@@ -319,7 +319,14 @@ public sealed class MachineQueueViewTests : IDisposable
     {
         var feed = Feed();
         var raised = new TaskCompletionSource();
-        feed.Changed += () => raised.TrySetResult();
+        // The first look raises Changed for the budget alone, before the queue file may be written.
+        feed.Changed += () =>
+        {
+            if (feed.Machine.Claims.Count > 0)
+            {
+                raised.TrySetResult();
+            }
+        };
         await feed.StartAsync(CancellationToken.None);
         try
         {

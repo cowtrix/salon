@@ -809,7 +809,7 @@ public sealed class Program
             _toolServer = await _toolServers();
         }
 
-        var driver = _drivers.For(_working, provider, _queues(_data), _data, _toolServer);
+        var driver = _drivers.For(_working, provider, _queues(_data), _data, _variables(Rights.SearchKeyVariable), _toolServer);
         foreach (var other in others)
         {
             driver.RegisterProvider(other);

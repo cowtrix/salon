@@ -9,15 +9,15 @@ namespace Salon.Engine.Tests;
 /// <summary>The engine's types as its registration makes them, over what a test hands it.</summary>
 internal static partial class TestEngine
 {
-    public static Driver Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null) =>
-        Of<DriverFactory>(sourceControl, time).For(repositoryPath, provider, resources: null, dataFolder: null, toolServer);
+    public static Driver Driver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null, string? searchKey = null) =>
+        Of<DriverFactory>(sourceControl, time).For(repositoryPath, provider, resources: null, dataFolder: null, searchKey, toolServer);
 
     /// <summary>
     /// A driver over a simulated repository whose steps run no command, which starts no process. TestTierTests
     /// takes <see cref="Driver"/> to start one, and not this.
     /// </summary>
-    public static Driver SimulatedDriver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null) =>
-        Driver(repositoryPath, provider, sourceControl, time, toolServer);
+    public static Driver SimulatedDriver(string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider? time = null, IToolServer? toolServer = null, string? searchKey = null) =>
+        Driver(repositoryPath, provider, sourceControl, time, toolServer, searchKey);
 
     /// <summary>
     /// The pause moves of a simulated repository with a stand-in that ends processes. They read task logs and start
