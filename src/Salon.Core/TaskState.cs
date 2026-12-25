@@ -229,6 +229,9 @@ public sealed record TaskState
     /// <summary>Per step, the fetches it has made over all its attempts. A refused call is none.</summary>
     public ImmutableDictionary<string, int> Fetches { get; init; } = ImmutableDictionary<string, int>.Empty;
 
+    /// <summary>Per step, the searches it has sent over all its attempts. A refused call is none.</summary>
+    public ImmutableDictionary<string, int> Searches { get; init; } = ImmutableDictionary<string, int>.Empty;
+
     /// <summary>Per step and attempt, the reports of friction it has left. A refused call is none.</summary>
     public ImmutableDictionary<(string StepId, int Attempt), int> FrictionReports { get; init; } = ImmutableDictionary<(string StepId, int Attempt), int>.Empty;
 
@@ -400,6 +403,7 @@ public sealed record TaskState
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
             ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            ToolCallStarted { Tool: Rights.SearchTool } x => this with { Searches = Searches.SetItem(x.StepId, Searches.GetValueOrDefault(x.StepId) + 1) },
             ToolCallStarted { Tool: BoardTools.Post } x => this with { BoardPosts = BoardPosts.SetItem((x.StepId, x.Attempt), BoardPosts.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
@@ -432,7 +436,15 @@ public sealed record TaskState
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x), SkippedChecks = SkippedChecks.Remove(x.Name) },
             CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
             FilesPutBack x => this with { PutBack = PutBack.Add(x) },
-            Escalated x => this with { Outcome = TaskOutcome.Escalated, FinishEscalated = x.OfFinish, BroughtUpSinceEscalated = false, ApprovedGate = null },
+            Escalated x => this with
+            {
+                Outcome = TaskOutcome.Escalated,
+                FinishEscalated = x.OfFinish,
+                BroughtUpSinceEscalated = false,
+                ApprovedGate = null,
+                CurrentStep = x.BeforeRun ? x.StepId : CurrentStep,
+                Phase = x.BeforeRun ? StepPhase.Ready : Phase,
+            },
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },

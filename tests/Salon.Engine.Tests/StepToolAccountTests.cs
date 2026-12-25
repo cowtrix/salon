@@ -133,7 +133,7 @@ public sealed class StepToolAccountTests : IDisposable
     {
         var task = new SavedTask(
             "old",
-            new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [Web] }] },
+            new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [Web, new() { Name = Rights.Search }] }] },
             null,
             [new StepStarted { Seq = 2, StepId = "write", Attempt = 1, BaseCommit = "abc" }]);
         _repo.Write(SalonConfig.RelativePath, "not json");
@@ -145,9 +145,10 @@ public sealed class StepToolAccountTests : IDisposable
         var today = Assert.Single(explanation.ToolsToday);
         Assert.Empty(today.Eligible);
         Assert.Contains(DescribeChange.Tool, today.Undecided);
+        Assert.Contains(Rights.SearchTool, today.Undecided);
         Assert.All(
             [
-                ToolCondition.Naming, ToolCondition.PlanSteps, ToolCondition.CitedLogs, ToolCondition.FileTools, ToolCondition.WebRead,
+                ToolCondition.Naming, ToolCondition.PlanSteps, ToolCondition.CitedLogs, ToolCondition.FileTools, ToolCondition.WebRead, ToolCondition.Search,
                 ToolCondition.ProjectCommands, ToolCondition.AddressRequests, ToolCondition.Transport,
             ],
             condition => Assert.Null(Holds(today, condition)));

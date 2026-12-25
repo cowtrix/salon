@@ -475,6 +475,12 @@ public sealed record ToolCallFinished : TaskEvent
 
     /// <summary>Paths the call left changed that were clean before it.</summary>
     public IReadOnlyList<string> ChangedPaths { get; init; } = [];
+
+    /// <summary>
+    /// The URLs a <c>search</c> returned, each exactly as the service gave it and never cut. A page is matched against
+    /// them character for character, which <see cref="Output"/> cannot serve.
+    /// </summary>
+    public IReadOnlyList<string> Urls { get; init; } = [];
 }
 
 /// <summary>A call salon would not carry out.</summary>
@@ -699,6 +705,12 @@ public sealed record Escalated : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OfFinish { get; init; }
+
+    /// <summary>
+    /// <see cref="StepId"/> was stopped before it ran, so a retry runs it and not the step that ran last.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BeforeRun { get; init; }
 }
 
 public sealed record GateOpened : TaskEvent

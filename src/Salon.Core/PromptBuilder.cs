@@ -441,6 +441,11 @@ public static class PromptBuilder
                 sb.Append("\n## What got in your way\n\n").Append(Texts.Template("report-friction")).Append('\n');
             }
 
+            if (tools.Contains(Rights.SearchTool) || tools.Contains(Rights.FetchTool))
+            {
+                sb.Append("\n## The web\n\n").Append(Texts.Template("web-search")).Append('\n');
+            }
+
             if (tools.Contains(Rights.ReadLogTool))
             {
                 sb.Append("\n## Logs the task cites\n\n");

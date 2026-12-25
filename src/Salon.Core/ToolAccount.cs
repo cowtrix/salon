@@ -38,6 +38,7 @@ public enum ToolCondition
     ProjectCommands,
     AddressRequests,
     Transport,
+    Search,
 }
 
 /// <summary>Something a <see cref="ToolCondition"/> is decided from.</summary>
@@ -104,6 +105,8 @@ public sealed record ToolsToday(
         bool? cited = !agent ? false : state is null ? null : CitedLogs.Offered(step, state.Description);
         bool? web = config is not null ? Rights.WebReadGrant(config, step) is not null
             : Rights.HeldBy(step).Any(r => r.Name == Rights.WebRead) ? null : false;
+        bool? search = config is not null ? Rights.SearchGrant(config, step) is not null
+            : Rights.HeldBy(step).Any(r => r.Name == Rights.Search) ? null : false;
         bool? commands = config is null ? null : ToolCommands.Available(config).Count > 0;
         bool? addresses = config is not null ? AddressRequests.OfferedTo(step, config)
             : step.Kind == StepKind.Author && step.WriteScope.Count > 0 ? null : false;
@@ -128,6 +131,7 @@ public sealed record ToolsToday(
             new(ToolCondition.CitedLogs, cited, [taskStart]),
             new(ToolCondition.FileTools, today.FileTools, [Provider(today.FileTools)]),
             new(ToolCondition.WebRead, web, [workflowInput, configuration]),
+            new(ToolCondition.Search, search, [workflowInput, configuration]),
             new(ToolCondition.ProjectCommands, commands, [configuration]),
             new(ToolCondition.AddressRequests, addresses, [workflowInput, configuration]),
             new(ToolCondition.Transport, today.Transport, [Provider(today.Transport)]),
@@ -146,7 +150,8 @@ public sealed record ToolsToday(
         var most = Offered(true)
             .Concat(cited is null ? [Rights.ReadLogTool] : [])
             .Concat(configured)
-            .Concat(web is null ? [Rights.FetchTool] : []);
+            .Concat(web is null ? [Rights.FetchTool] : [])
+            .Concat(search is null ? [Rights.SearchTool] : []);
         List<string> eligible = today.Transport == true ? least : [];
         return new(start?.Seq, conditions, eligible, today.Transport == false ? [] : [.. most.Except(eligible)]);
     }

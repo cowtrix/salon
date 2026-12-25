@@ -333,6 +333,11 @@ public static class Rights
             tools.Add(FetchTool);
         }
 
+        if (SearchGrant(config, step) is not null)
+        {
+            tools.Add(SearchTool);
+        }
+
         if (CitedLogs.Offered(step, description))
         {
             tools.Add(ReadLogTool);
@@ -375,5 +380,17 @@ public static class Rights
     public static StepRight? WebReadGrant(SalonConfig config, Step step) =>
         step.Kind == StepKind.Author && config.Rights?.WebRead is not null
             ? step.Rights?.FirstOrDefault(r => r.Name == WebRead)
+            : null;
+
+    /// <summary>The environment variable that holds the search service's key. An agent's process is started without it.</summary>
+    public const string SearchKeyVariable = "SALON_SEARCH_KEY";
+
+    /// <summary>The name of the tool that asks the search service, offered by <see cref="Search"/>.</summary>
+    public const string SearchTool = "search";
+
+    /// <summary>The <c>search</c> grant of an author step, under the same terms as <see cref="WebReadGrant"/>.</summary>
+    public static StepRight? SearchGrant(SalonConfig config, Step step) =>
+        step.Kind == StepKind.Author && config.Rights?.Search is not null
+            ? step.Rights?.FirstOrDefault(r => r.Name == Search)
             : null;
 }

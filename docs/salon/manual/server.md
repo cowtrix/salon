@@ -56,7 +56,13 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
   is set; off by default), no query strings, no local, private or metadata addresses, caps on
   size, time and count.
-- `search` is planned, not built. The one provider `rights.search` may name is `tavily`.
+- `search` gives a step the `search` tool, which sends a query of at most 400 characters to the
+  service `rights.search` names and returns titles and URLs. The one provider it may name is
+  `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
+  attempts. Each query is on the task's log before it is sent. A query leaves this machine.
+- The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
+  value in the repository. Salon starts Claude Code and Codex without it. A step that holds
+  `search` where no key is set does not run: set the key, restart the server and retry.
 
 ## The Desk
 

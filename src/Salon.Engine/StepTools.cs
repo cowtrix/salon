@@ -114,6 +114,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private bool _closed;
     private WebFetcher? _fetcher;
     private int _fetches;
+    private WebSearcher? _searcher;
+    private readonly string? _searchKey;
+    private int _searches;
     private int _reports;
     private readonly string? _planNotes;
     private readonly Func<long>? _budget;
@@ -139,6 +142,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="callWait">How long a call waits in the machine's line before it is answered that it still waits.</param>
     /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
     /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
+    /// <param name="searched">The searches the step sent in earlier attempts, which count toward the most it may send.</param>
+    /// <param name="searchKey">The search service's key. Null where none is set, and then nothing is searched.</param>
     /// <param name="reported">The reports of friction this attempt left before it was resumed, which count toward the most it may leave.</param>
     /// <param name="description">The task's description, which says whose logs the step may read.</param>
     /// <param name="definition">What landing's check says of the draft in the working copy. Null for a task that does not draft a definition.</param>
@@ -173,8 +178,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<long>? budget = null,
         StepFiles? files = null,
         Func<string, (string Text, bool Refused)>? address = null,
-        Func<string>? definition = null)
+        Func<string>? definition = null,
+        WebSearcher? searcher = null,
+        int searched = 0,
+        string? searchKey = null)
     {
+        _searcher = searcher;
+        _searches = searched;
+        _searchKey = searchKey;
         _definition = definition;
         _address = address;
         _budget = budget;
@@ -596,6 +607,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return await FetchAsync(select, stop.Token);
             }
 
+            if (tool == Rights.SearchTool)
+            {
+                return await SearchAsync(select, stop.Token);
+            }
+
             if (tool == Rights.ReadLogTool)
             {
                 return ReadLog(select);
@@ -992,6 +1008,62 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             _append(Finished(started, -1, e.Message, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Failed)
                 with { DurationMs = (long)watch.Elapsed.TotalMilliseconds });
             return new ToolCallResult($"fetch could not be carried out: {e.Message}", null);
+        }
+    }
+
+    /// <summary>The most characters a query may have.</summary>
+    internal const int MostQueryCharacters = 400;
+
+    private async Task<ToolCallResult> SearchAsync(IReadOnlyList<string> given, CancellationToken token)
+    {
+        var grant = Rights.SearchGrant(_config, _step);
+        if (!Names.Contains(Rights.SearchTool) || grant is null || _config.Rights?.Search is not { } offered)
+        {
+            return Refuse(Rights.SearchTool, given, $"This step does not hold the right '{Rights.Search}', and is given no search.");
+        }
+
+        if (given.Count != 1 || string.IsNullOrWhiteSpace(given[0]))
+        {
+            return Refuse(Rights.SearchTool, given, "Give one query.");
+        }
+
+        var query = given[0].Trim();
+        if (query.Length > MostQueryCharacters)
+        {
+            return Refuse(Rights.SearchTool, given, $"The query has {query.Length} characters. A query may have {MostQueryCharacters}.");
+        }
+
+        if (_searches >= offered.QueriesOrDefault)
+        {
+            return Refuse(Rights.SearchTool, given, $"This step has made its {offered.QueriesOrDefault} searches, the most it may make.");
+        }
+
+        if (_searchKey is not { } key)
+        {
+            return Refuse(Rights.SearchTool, given, "No search key is set, so nothing can be searched.");
+        }
+
+        _searches++;
+        // The query as it is sent, whole: Shown would cut it.
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.SearchTool, Select = [query] });
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var result = await (_searcher ??= new WebSearcher(new HttpWebSearchTransport(), _time)).SearchAsync(query, key, token);
+            var record = result.Ok ? Head(result.Text, FetchLogLimit) : result.Refusal!;
+            _append(Finished(started, result.Ok ? 0 : 1, record, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Completed)
+                with { DurationMs = (long)watch.Elapsed.TotalMilliseconds, Urls = [.. result.Hits.Select(h => h.Url)] });
+            return result.Ok
+                ? new ToolCallResult(result.Text, 0)
+                : new ToolCallResult($"Not searched: {result.Refusal}", 1);
+        }
+        catch (Exception e) when (e is not DriverInterruptedException)
+        {
+            // An exception may quote what it was given, and the key is in no log and no answer.
+            var message = e.Message.Replace(key, "[key]", StringComparison.Ordinal);
+            _append(Finished(started, -1, message, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Failed)
+                with { DurationMs = (long)watch.Elapsed.TotalMilliseconds });
+            return new ToolCallResult($"search could not be carried out: {message}", null);
         }
     }
 
