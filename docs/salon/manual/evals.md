@@ -44,7 +44,7 @@ than read, or by the end with none; an author case may also ask whether files we
 scored are the tools that only tell the agent something (`list_tasks`, `task_status`,
 `step_evidence`, `task_changes`, `list_friction`, `repository_state`, `plan_changes`,
 `build`, `test`, `report`, `look`, `fetch`, `search`,
-`read_log`, `own_tasks` and those that read files), and `send_report` and `edit_file`.
+`read_log`, `read_sources`, `own_tasks` and those that read files), and `send_report` and `edit_file`.
 
 A Desk's case may also expect words that its reply holds or lacks. It is right only where both the
 call and the words are.

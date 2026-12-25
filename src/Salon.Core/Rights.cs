@@ -276,7 +276,8 @@ public static class Rights
     /// <param name="description">The task's description: what it cites decides <see cref="ReadLogTool"/>.</param>
     /// <param name="fileTools">Whether salon serves the working copy for this attempt.</param>
     /// <param name="drafting">Whether the task's workflow is the Specialist drafting workflow: <see cref="SpecialistDrafting.Is"/>.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false)
+    /// <param name="sources">Whether a step the reviewer verifies holds a web right: <see cref="WebStepsVerified"/>.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false)
     {
         var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
@@ -344,6 +345,11 @@ public static class Rights
             tools.Add(ReadLogTool);
         }
 
+        if (sources && step.Kind == StepKind.Verify)
+        {
+            tools.Add(ReadSourcesTool);
+        }
+
         if (AddressRequests.OfferedTo(step, config))
         {
             tools.Add(AddressRequests.Tool);
@@ -371,6 +377,22 @@ public static class Rights
     /// repository grants it: the citation does, to an author or a reviewer.
     /// </summary>
     public const string ReadLogTool = "read_log";
+
+    /// <summary>
+    /// The name of the tool that reads what salon kept from the web for a verified step. No right grants it, as it
+    /// sends nothing out.
+    /// </summary>
+    public const string ReadSourcesTool = "read_sources";
+
+    /// <summary>
+    /// The steps a verifier names in <c>verifies</c> that the workflow grants a web right. Read from the grant and not
+    /// from what salon.json offers now, so that what was kept can still be checked once an offer is withdrawn. Unlike
+    /// elsewhere, an empty <c>verifies</c> names no step.
+    /// </summary>
+    public static IReadOnlyList<string> WebStepsVerified(Step step, Workflow workflow) =>
+        step.Kind != StepKind.Verify
+            ? []
+            : [.. step.Verifies.Where(id => workflow.FindStep(id) is { } judged && HeldBy(judged).Any(r => r.Name is WebRead or Search))];
 
     /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/> and by <see cref="Search"/>.</summary>
     public const string FetchTool = "fetch";
