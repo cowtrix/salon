@@ -656,6 +656,11 @@ public sealed class Program
                 .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
                 .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
                 .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
+            if (_variables(Rights.SearchKeyVariable) is { } searchKey && !string.IsNullOrWhiteSpace(searchKey))
+            {
+                server.AddSingleton(new SearchKey(searchKey));
+            }
+
             return await HostApp.RunAsync(server, port, Out, address => held.Announce(address, Version), _stop);
         }
         catch (IOException e) when (e.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
@@ -695,6 +700,12 @@ public sealed class Program
         if (logging is not null)
         {
             shown.AddSingleton(logging);
+        }
+
+        // A scene with no figures of Tavily's is as a server with no key.
+        if (world.SearchCredits is not null)
+        {
+            shown.AddSingleton<ISearchFiguresFeed>(world);
         }
 
         return HostApp.BuildShown(shown, port);

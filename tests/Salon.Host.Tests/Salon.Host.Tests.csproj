@@ -38,5 +38,7 @@
     <Compile Include="..\Salon.Engine.Tests\NovaTrial.cs" Link="NovaTrial.cs" />
     <Compile Include="..\Salon.Engine.Tests\TestEngine.cs" Link="TestEngine.cs" />
     <Compile Include="..\Salon.Engine.Tests\TestEngine.Runner.cs" Link="TestEngine.Runner.cs" />
-    <Compile Include="..\Salon.Engine.Tests\TestEngine.Plans.cs" Link="TestEngine.Plans.cs" />  </ItemGroup>
+    <Compile Include="..\Salon.Engine.Tests\TestEngine.Plans.cs" Link="TestEngine.Plans.cs" />
+    <Compile Include="..\Salon.Engine.Tests\HandTime.cs" Link="HandTime.cs" />
+  </ItemGroup>
 </Project>

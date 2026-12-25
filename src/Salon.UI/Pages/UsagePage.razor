@@ -86,6 +86,8 @@ else
     </section>
 }
 
+@Reported(Parts.SearchFigures?.Figures, Parts.Clock?.Now)
+
 @if (all.Count > 0 || searches.Count > 0)
 {
     <div class="tabs" role="tablist" aria-label="Range">
@@ -97,7 +99,7 @@ else
 
     @if (all.Count > 0 && shown.Count == 0)
     {
-        <p class="muted">Nothing spent in this range.</p>
+        <p class="muted">No tokens in this range.</p>
     }
 
     @if (shown.Count > 0)
@@ -225,6 +227,73 @@ else
     /// <summary>The most tests listed that passed unchanged.</summary>
     public const int Tests = 20;
 
+    // Tavily's own figures, of its own period: the range does not filter them. Null is a server with no key.
+    private static RenderFragment Reported(SearchFigures? reported, DateTimeOffset? now) => __builder =>
+    {
+        if (reported is null)
+        {
+            return;
+        }
+
+        <section class="panel usage-reported" aria-labelledby="usage-reported">
+            <header class="panel-head">
+                <h2 id="usage-reported">Reported by Tavily</h2>
+                @if (reported.Credits is { } answered && now is { } time)
+                {
+                    <span class="muted usage-age">@Ago(time - answered.At)</span>
+                }
+            </header>
+            @if (reported.Credits is { } credits)
+            {
+                @if (reported.Failed)
+                {
+                    <p class="muted">The last ask failed.</p>
+                }
+                <table class="usage">
+                    <thead>
+                        <tr><th></th><th class="num">Credits used</th><th class="num">Limit</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>This key</td>
+                            <td class="num">@Credits(credits.KeyUsage)</td>
+                            <td class="num">@(credits.KeyUnlimited ? "None" : Credits(credits.KeyLimit))</td>
+                        </tr>
+                        <tr>
+                            <td>Account's plan</td>
+                            <td class="num">@Credits(credits.PlanUsage)</td>
+                            <td class="num">@Credits(credits.PlanLimit)</td>
+                        </tr>
+                        @if (credits.PaygoUsage > 0 || credits.PaygoLimit is not null)
+                        {
+                            <tr>
+                                <td>Pay-as-you-go</td>
+                                <td class="num">@Credits(credits.PaygoUsage)</td>
+                                <td class="num">@Credits(credits.PaygoLimit)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <p class="muted">@(reported.Failed ? "Cannot be read." : "Asking Tavily…")</p>
+            }
+        </section>
+    };
+
+    // Every digit Tavily sent: a fraction of a credit is not dropped, as Format.Tokens would.
+    private static string Credits(decimal? figure) =>
+        figure?.ToString("#,0.############################", System.Globalization.CultureInfo.InvariantCulture) ?? Format.NoValue;
+
+    private static string Ago(TimeSpan age) => age switch
+    {
+        { TotalMinutes: < 1 } => "under 1 min ago",
+        { TotalHours: < 1 } => $"{(int)age.TotalMinutes} min ago",
+        { TotalDays: < 1 } => $"{(int)age.TotalHours} h ago",
+        _ => $"{(int)age.TotalDays} d ago",
+    };
+
     // Of all time, whatever range is shown.
     private static RenderFragment Passed(IUnchangedPassFeed? feed, IReadOnlyList<UnchangedPass>? passes, TimeZoneInfo zone) => __builder =>
     {
@@ -276,12 +345,24 @@ else
 
     private IUsageFeed? _more;
     private IUnchangedPassFeed? _passes;
+    private ISearchFiguresFeed? _figures;
+    private IDisposable? _tick;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
         _more = Parts.Usage;
         _passes = Parts.Passes;
+        _figures = Parts.SearchFigures;
+        if (_figures is not null)
+        {
+            _figures.Changed += OnFeedChanged;
+            _figures.Opened();
+
+            // The age of the figures moves on an open page. The tick only draws again.
+            _tick = Parts.Clock?.Every(TimeSpan.FromSeconds(15), OnFeedChanged);
+        }
+
         if (_more is not null)
         {
             _more.Changed += OnFeedChanged;
@@ -304,6 +385,13 @@ else
         {
             _passes.Changed -= OnFeedChanged;
         }
+
+        if (_figures is not null)
+        {
+            _figures.Changed -= OnFeedChanged;
+        }
+
+        _tick?.Dispose();
     }
 
     private static string Number(double weighted) => Format.Tokens((long)Math.Round(weighted));

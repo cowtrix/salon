@@ -9,7 +9,7 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISpecialistCommands
+public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISearchFiguresFeed, ISpecialistCommands
 {
     private readonly List<UnchangedPass> _passes = [];
     private readonly List<(string Repository, UnreadTask Task)> _unread = [];
@@ -25,6 +25,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     SalonConfig? IUsageFeed.Config(string repository) => _limits.TryGetValue(repository, out var tokens)
         ? MockOutput.Config with { Limit = new LimitConfig { Tokens = tokens } }
         : MockOutput.Config;
+
+    /// <summary>Tavily's made-up figures, null where the world is as a server with no key.</summary>
+    public SearchCredits? SearchCredits { get; internal set; }
+
+    SearchFigures ISearchFiguresFeed.Figures => new(SearchCredits, Failed: false);
+
+    void ISearchFiguresFeed.Opened()
+    {
+    }
 
     /// <summary>The zone the periods of spending are counted in.</summary>
     internal TimeZoneInfo UsageZone { get; set; } = TimeZoneInfo.Utc;

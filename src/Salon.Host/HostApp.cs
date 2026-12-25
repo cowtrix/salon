@@ -54,8 +54,8 @@ public static class HostApp
     /// <param name="program">
     /// What the program registers: the <see cref="IRepositorySource"/>, the source control and the clock, and what it
     /// has of <see cref="DataFolder"/> with its <see cref="QueueMaker"/>, <see cref="ServedRegistrations.AddServedCommands"/>,
-    /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/> and
-    /// <see cref="PageBuild"/>. It is read and not changed.
+    /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/>,
+    /// <see cref="PageBuild"/> and <see cref="SearchKey"/>. It is read and not changed.
     /// </param>
     public static WebApplication Build(IServiceCollection program, int port)
     {
@@ -72,7 +72,8 @@ public static class HostApp
                 services,
                 desk: Registers<DataFolder>(program),
                 commanded: Registers<ServedCommands>(program),
-                plans: Registers<IPlanCommands>(program));
+                plans: Registers<IPlanCommands>(program),
+                searchKeyed: Registers<SearchKey>(program));
         });
         app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
         foreach (var held in app.Services.GetServices<HeldFeed>())
@@ -106,8 +107,20 @@ public static class HostApp
     }
 
     /// <summary>The server's own registrations, over the program's.</summary>
-    private static void AddServer(IServiceCollection services, bool desk, bool commanded, bool plans)
+    private static void AddServer(IServiceCollection services, bool desk, bool commanded, bool plans, bool searchKeyed)
     {
+        if (searchKeyed)
+        {
+            // Not a HeldFeed: it asks only when the page of spending is opened.
+            services.AddSingleton<ISearchFiguresFeed>(provider =>
+            {
+                var time = provider.GetRequiredService<TimeProvider>();
+                return new SearchUsageFeed(
+                    new SearchUsageReader(new HttpSearchUsageTransport(), time), provider.GetRequiredService<SearchKey>(), time,
+                    provider.GetRequiredService<ILogger<SearchUsageFeed>>());
+            });
+        }
+
         services.AddSingleton(provider => new FolderTaskFeed(
             provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<ILogger<FolderTaskFeed>>(),
             provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),

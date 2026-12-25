@@ -260,7 +260,10 @@ public static class Scenes
         world.Changes("demo", task.TaskId, LongTexts.Change);
     }
 
-    /// <summary>The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending.</summary>
+    /// <summary>
+    /// The mock app gives the page this world as its usage feed, which holds the limits and the Desks' spending, and
+    /// as its feed of Tavily's figures.
+    /// </summary>
     private static void Usage(MockWorld world)
     {
         foreach (var repository in new[] { "demo", "atlas", "ledger", "orchard", "payments-reconciliation-service-and-provider-adapters" })
@@ -274,6 +277,11 @@ public static class Scenes
         world.Limit("demo", 2_000_000);
         world.Limit("ledger", 200_000);
         world.Limit("orchard", 500_000);
+        world.SearchCredits = new(
+            MockWorld.Start - Minutes(3),
+            KeyUsage: 8_412, KeyLimit: 10_000, KeyUnlimited: false,
+            PlanUsage: 15_000, PlanLimit: 15_000,
+            PaygoUsage: 212, PaygoLimit: 5_000);
 
         var implement = MockWorkflows.Reviewed.FindStep("implement")!;
         foreach (var (repository, n, ago, searches) in new[] { ("demo", 0, 30, 2), ("demo", 1, 3 * 24 * 60, 3), ("demo", 2, 20 * 24 * 60, 4), ("atlas", 3, 45, 1) })

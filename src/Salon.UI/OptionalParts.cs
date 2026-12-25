@@ -18,8 +18,11 @@ public sealed class OptionalParts(
     PageBuild? build = null,
     WorldSession? session = null,
     ISpecialistCommands? specialists = null,
-    IPauseCommands? pauses = null)
+    IPauseCommands? pauses = null,
+    ISearchFiguresFeed? searchFigures = null)
 {
+    public ISearchFiguresFeed? SearchFigures => searchFigures;
+
     public ISpecialistCommands? Specialists => specialists;
 
     public IPauseCommands? Pauses => pauses;
