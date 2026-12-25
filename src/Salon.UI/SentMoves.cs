@@ -203,7 +203,7 @@ public sealed class SentMoves : IDisposable
     /// <summary>How a task stands, as far as a move on it would change that.</summary>
     public static object? Standing(TaskView? task) => task is null
         ? null
-        : (task.Outcome, task.Finished, task.MergeWaits, task.CurrentStep, task.DrivenBy is null, task.WaitsOnAnswers, task.Steps.Sum(s => s.Attempts.Count));
+        : (task.Outcome, task.Finished, task.MergeWaits, task.CurrentStep, task.DrivenBy is null, task.WaitsOnAnswers, Desk.Attempts(task));
 
     /// <summary>How a widget stands, as far as an answer to it would change that.</summary>
     public static object? Standing(Widget? widget) => widget switch

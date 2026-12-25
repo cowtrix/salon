@@ -245,6 +245,49 @@ public class SentMoveComponentTests : BunitContext
         Assert.False(Disabled(back, "Retry"));
     }
 
+    /// <summary>A task that escalated, and the retry sent to it that stopped again before the step ran: the feed's first reading, then its repeat.</summary>
+    private static (TaskView Escalated, TaskView Repeated) StoppedAgain(bool attempted)
+    {
+        const string id = "20261125-0700-reviewed";
+        var start = Samples.ToTheGate(id)[0];
+        TaskEvent[] first = attempted
+            ?
+            [
+                start,
+                new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "aaaaaaaa00000000" },
+                new StepFinished { StepId = "implement", Attempt = 1, Succeeded = false },
+                new Escalated { StepId = "implement", Reason = "The step failed." },
+            ]
+            : [start, new Escalated { StepId = "implement", Reason = "No search key is set.", BeforeRun = true }];
+        TaskEvent[] again =
+        [
+            new Retried { StepId = "implement", From = "implement", BeforeRun = true },
+            new Escalated { StepId = "implement", Reason = "No search key is set.", BeforeRun = true },
+        ];
+        return (Samples.Build(id, first), Samples.Build(id, [.. first, .. again]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_retry_stopped_again_before_its_step_runs_is_let_go_of_once_the_repeat_is_shown(bool attempted)
+    {
+        var (escalated, repeated) = StoppedAgain(attempted);
+        _feed.With(escalated);
+        var cut = Intervene(escalated);
+
+        Press(cut, "Retry");
+        _commands.Pending!.SetResult(new CommandOutcome(true, ""));
+        cut.WaitForAssertion(() => Assert.Equal("Retrying", cut.Find(".toolbar .muted").TextContent));
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Trim() == "Retry");
+
+        Reads(cut, repeated);
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toolbar .muted")));
+        Assert.Contains(cut.FindAll("button"), b => b.TextContent.Trim() == "Retry");
+        Assert.Contains(cut.FindAll("button"), b => b.TextContent.Trim() == "Decline");
+    }
+
     private sealed class Spending : ISpendingCommands
     {
         public TaskCompletionSource<string?> Held { get; } = new();
