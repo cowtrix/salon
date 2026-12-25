@@ -886,14 +886,14 @@ public sealed class PlanCheck
         return Program.Ok;
     }
 
-<<<<<<< cef73ceea98298a3043aaa0f1424802554435902
     private void Say(IReadOnlyList<string> lines)
     {
         foreach (var line in lines)
         {
             output.WriteLine(line);
         }
-=======
+    }
+
     /// <summary>What says how to go on, after the warning of a decline that would stop something.</summary>
     internal const string ToGoOn = "To go on, give the same command with --yes added.";
 
@@ -943,7 +943,6 @@ public sealed class PlanCheck
         running.ForEach(output.WriteLine);
         output.WriteLine(ToGoOn);
         return true;
->>>>>>> feb61024aa0742e374b5c7a8dd3c2dbbfd74adaf
     }
 
     /// <summary>
