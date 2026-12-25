@@ -52,6 +52,13 @@ public sealed record TaskProposed : TaskEvent
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? After { get; init; }
 
+    /// <summary>
+    /// The paths the task must change, each a path or a pattern, to be compared with what it changed; empty for a workflow that
+    /// writes nothing. Null for a Specialist's proposal and for one made before this was asked for.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Writes { get; init; }
+
     /// <summary>Every plan the task splits or rewrites: <see cref="Reshapes"/> and <see cref="Rewrites"/>, each once.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> Reshaped => [.. (Reshapes ?? []).Concat(Plans.Named(Rewrites)).Distinct(StringComparer.Ordinal)];
@@ -89,6 +96,24 @@ public sealed record ForkPut : TaskEvent
 public sealed record ForkWithdrawn : TaskEvent
 {
     public required string Id { get; init; }
+}
+
+/// <summary>A proposal that was refused for what it would write or what its description names, kept so that refusals can be counted.</summary>
+public sealed record ProposalRefused : TaskEvent
+{
+    public required int Turn { get; init; }
+    public required string Name { get; init; }
+
+    /// <summary>The entries of <c>writes</c> that lie outside what the workflow writes.</summary>
+    public IReadOnlyList<string> Outside { get; init; } = [];
+
+    public IReadOnlyList<string> Protected { get; init; } = [];
+
+    /// <summary>The uncommitted paths the description named.</summary>
+    public IReadOnlyList<string> Uncommitted { get; init; } = [];
+
+    /// <summary>Nothing shows or acts on it, so a build that does not know it may pass it.</summary>
+    public override bool Passable => true;
 }
 
 /// <summary>The Desk took back a proposal the person had not decided. It no longer waits on the person, and starts nothing.</summary>

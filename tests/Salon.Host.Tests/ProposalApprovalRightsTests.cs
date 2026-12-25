@@ -60,7 +60,7 @@ public sealed class ProposalApprovalRightsTests : IDisposable
 
         var desk = TestEngine.DeskRoom(world.Home, world.Key, world.Repo.Root, ["direct"], "model-a", world.Repo.Source, config);
         var proposed = await desk.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask,
-            ["Fix it", "Do the thing", "direct", "0", "", "", "", "", "", "", after, """{"implement":[{"name":"search"}]}"""], CancellationToken.None);
+            ["Fix it", "Do the thing", "direct", "0", "", "src/fix.cs", "", "", "", "", "", after, """{"implement":[{"name":"search"}]}"""], CancellationToken.None);
         Assert.False(proposed.Refused, proposed.Text);
         var id = Assert.Single(world.State.Proposals).Asked.Id;
 
