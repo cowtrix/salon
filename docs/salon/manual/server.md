@@ -125,6 +125,21 @@ What the reach port does:
 - `web-read` gives a step the `fetch` tool: hosts a list, or any (offered only if `any: true`
   is set; off by default), no query strings, no local, private or metadata addresses, caps on
   size, time and count.
+- `fetch` returns the readable text of a page, marked as untrusted.
+  - An HTML page comes as its title, then headings, paragraphs, list items, table rows and code
+    blocks on lines of their own. Code keeps its line breaks. A link has its address beside its
+    words. Scripts, styles and hidden parts are left out. Broken markup gives the text that can
+    be read.
+  - Plain text, Markdown, JSON and other text are returned as they are. A body that is not text,
+    such as a PDF or an image, is refused with a line that says what it is.
+  - An answer has at most 20,000 characters. It says which part of how many it is, and where more
+    follows. The argument `part`, from 1, asks for another part.
+  - A part of a page the step has fetched, in any attempt, is read from the kept text. It sends
+    no request and does not count as a fetch. A call with no `part` fetches the page again.
+  - A part of a page the step has not fetched, and a number past the last part, are refused.
+  - A page over the size cap is cut there: the text of what was read is given and kept, and the
+    answer and the kept file say that the page was cut. Nothing past the cap is kept: one byte
+    past it is asked for, to tell whether the page goes on.
 - `search` gives a step the `search` tool, which sends a query of at most 400 characters to the
   service `rights.search` names and returns titles and URLs. The one provider it may name is
   `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
@@ -147,11 +162,13 @@ What the reach port does:
   under `sources/` in the task's folder, `docs/salon/tasks/<task id>/sources/`.
   - The file is named by the step's id and the call's number in the task's log, and is never
     written over.
+  - For a `fetch` the file holds the whole readable text, all its parts together.
   - Above the text it has the query, or the URL asked for and the final URL after redirects, and
-    the time.
-  - A refused or failed call leaves no file, nor does a search that found nothing. A call whose
-    file cannot be written fails.
-  - The task's log keeps the first 4,000 characters of the text, and for a fetch the final URL.
+    the time. A page cut at the size cap has a line that says so.
+  - A refused or failed call leaves no file, nor does a search that found nothing, nor a part
+    read from the kept text. A call whose file cannot be written fails.
+  - The task's log keeps the first 4,000 characters of the answer, and for a fetch the final URL.
+    For a part read from the kept text it keeps which part was given, and none of the text.
 - A reviewer whose `verifies` names a step granted `web-read` or `search` is given the tool
   `read_sources`, and still holds no right: the tool reads files on the machine and sends nothing
   out. The grant is read from the workflow, so kept files can be checked after the repository has

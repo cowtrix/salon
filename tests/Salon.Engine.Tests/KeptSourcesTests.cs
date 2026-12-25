@@ -29,10 +29,15 @@ public sealed class KeptSourcesTests
 
         public int Status { get; set; } = 200;
 
-        public Task<WebTransportResponse> GetAsync(Uri url, IPAddress address, CancellationToken cancellation) =>
-            Task.FromResult(Redirects.TryDequeue(out var target)
+        public int Requests { get; private set; }
+
+        public Task<WebTransportResponse> GetAsync(Uri url, IPAddress address, CancellationToken cancellation)
+        {
+            Requests++;
+            return Task.FromResult(Redirects.TryDequeue(out var target)
                 ? new WebTransportResponse(302, target, new MemoryStream())
                 : new WebTransportResponse(Status, null, new MemoryStream(Encoding.UTF8.GetBytes(Page))));
+        }
     }
 
     /// <summary>Answers each query with the one URL that is the query.</summary>
@@ -101,7 +106,7 @@ public sealed class KeptSourcesTests
         var result = await Fetch(tools, Asked);
 
         Assert.Contains("the last words", result.Text, StringComparison.Ordinal);
-        Assert.Equal($"URL: {Asked}\nFinal URL: {Asked}\n{Time}\n\n{result.Text}", Kept(repo)["implement-1.txt"]);
+        Assert.Equal($"URL: {Asked}\nFinal URL: {Asked}\n{Time}\n\n{transport.Page}", Kept(repo)["implement-1.txt"]);
     }
 
     [Fact]

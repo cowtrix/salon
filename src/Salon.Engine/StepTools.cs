@@ -1021,12 +1021,34 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return Refuse(Rights.FetchTool, given, $"This step holds neither '{Rights.WebRead}' nor '{Rights.Search}', and is given no fetch.");
         }
 
-        if (given.Count != 1 || string.IsNullOrWhiteSpace(given[0]))
+        if (given.Count is < 1 or > 2 || string.IsNullOrWhiteSpace(given[0]))
         {
             return Refuse(Rights.FetchTool, given, "Give one URL.");
         }
 
         var url = given[0].Trim();
+        if (given.Count > 1 && !string.IsNullOrWhiteSpace(given[1]))
+        {
+            if (!int.TryParse(given[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var part) || part < 1)
+            {
+                return Refuse(Rights.FetchTool, given, "Give the part as a number from 1.");
+            }
+
+            KeptPage? kept;
+            try
+            {
+                kept = KeptPageOf(url);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Refuse(Rights.FetchTool, given, $"The kept text could not be read: {e.Message}");
+            }
+
+            return kept is null
+                ? Refuse(Rights.FetchTool, given, "This step has no text of this URL. Call fetch with the URL and no part first.")
+                : GivePart(given, url, kept, part);
+        }
+
         var grant = Rights.WebReadGrant(_config, _step);
         var found = Rights.SearchGrant(_config, _step) is not null && _found.Contains(url);
         if (!found && grant is null)
@@ -1057,14 +1079,15 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         {
             var result = await (_fetcher ??= new WebFetcher()).FetchAsync(url, rules, token);
             var duration = (long)watch.Elapsed.TotalMilliseconds;
-            var size = System.Text.Encoding.UTF8.GetByteCount(result.Text);
+            var size = System.Text.Encoding.UTF8.GetByteCount(result.Page);
             var body = result.Ok ? result.Text : result.Refusal!;
             var final = result.FinalUrl?.AbsoluteUri;
             var finalLine = final is null ? "" : $"Final URL: {Head(final, 500)}\n";
             var record = $"URL: {Head(url, 500)}\n{finalLine}Status: {result.Status}\nSize: {size} bytes\n\n{Head(body, FetchLogLimit)}";
             if (result.Ok)
             {
-                KeepSource(started.Seq, result.Text, ("URL", url), ("Final URL", final!));
+                (string, string)[] cut = result.Cut is { } said ? [("Cut", said)] : [];
+                KeepSource(started.Seq, result.Page, [("URL", url), ("Final URL", final!), .. cut]);
             }
 
             _append(Finished(started, result.Ok ? 0 : 1, record, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Completed)
@@ -1079,6 +1102,57 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 with { DurationMs = (long)watch.Elapsed.TotalMilliseconds });
             return new ToolCallResult($"fetch could not be carried out: {e.Message}", null);
         }
+    }
+
+    private sealed record KeptPage(Uri FinalUrl, string? Cut, string Text);
+
+    /// <summary>The text last kept for this step of a fetch of <paramref name="url"/>, in any attempt, or null.</summary>
+    private KeptPage? KeptPageOf(string url)
+    {
+        if (_taskId.Length == 0 || !Directory.Exists(SourcesFolder))
+        {
+            return null;
+        }
+
+        var asked = $"URL: {url.ReplaceLineEndings(" ")}";
+        var files = Directory.GetFiles(SourcesFolder, "*.txt")
+            .Select(path => (Path: path, Call: CallOfKept(Path.GetFileName(path), [_step.Id])))
+            .Where(file => file.Call is not null)
+            .OrderByDescending(file => file.Call);
+        foreach (var file in files)
+        {
+            using var reader = new StreamReader(file.Path);
+            if (reader.ReadLine() != asked)
+            {
+                continue;
+            }
+
+            var above = new Dictionary<string, string>(StringComparer.Ordinal);
+            while (reader.ReadLine() is { Length: > 0 } line && line.Split(": ", 2) is [var name, var value])
+            {
+                above[name] = value;
+            }
+
+            return new KeptPage(new Uri(above["Final URL"]), above.GetValueOrDefault("Cut"), reader.ReadToEnd());
+        }
+
+        return null;
+    }
+
+    /// <summary>A part of a page from its kept text: no request is sent and no fetch counted. The log keeps none of the text.</summary>
+    private ToolCallResult GivePart(IReadOnlyList<string> given, string url, KeptPage kept, int part)
+    {
+        if (WebFetcher.Part(kept.FinalUrl, kept.Text, kept.Cut, part, out var parts) is not { } text)
+        {
+            return Refuse(Rights.FetchTool, given,
+                $"There {(parts == 1 ? "is 1 part" : $"are {parts} parts")} of this page. Give a part from 1 to {parts}, or no part to fetch the page again.");
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.FetchTool, Select = Shown(given), Kept = true });
+        _append(Finished(started, 0,
+            $"URL: {Head(url, 500)}\nFinal URL: {Head(kept.FinalUrl.AbsoluteUri, 500)}\nGave part {part} of {parts} from the kept text, {text.Length} characters.",
+            ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
     }
 
     /// <summary>The most characters a query may have.</summary>
@@ -1248,20 +1322,20 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             ? []
             : [.. Directory.GetFiles(SourcesFolder, "*.txt")
                 .Select(path => Path.GetFileName(path))
-                .Select(name => (Name: name, Call: CallOfKept(name)))
+                .Select(name => (Name: name, Call: CallOfKept(name, _sourceSteps)))
                 .Where(file => file.Call is not null)
                 .OrderBy(file => file.Call)
                 .Select(file => file.Name)];
 
     /// <summary>
-    /// The call's number in a file named as <see cref="KeepSource"/> names one, for a verified step. A step's id may
-    /// hold hyphens and digits, so all before the last hyphen is the id. Null for any other file.
+    /// The call's number in a file named as <see cref="KeepSource"/> names one, for one of <paramref name="steps"/>.
+    /// A step's id may hold hyphens and digits, so all before the last hyphen is the id. Null for any other file.
     /// </summary>
-    private long? CallOfKept(string name)
+    private static long? CallOfKept(string name, IReadOnlyList<string> steps)
     {
         var stem = Path.GetFileNameWithoutExtension(name);
         var at = stem.LastIndexOf('-');
-        return at > 0 && _sourceSteps.Contains(stem[..at], StringComparer.Ordinal)
+        return at > 0 && steps.Contains(stem[..at], StringComparer.Ordinal)
             && long.TryParse(stem[(at + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var call)
                 ? call
                 : null;

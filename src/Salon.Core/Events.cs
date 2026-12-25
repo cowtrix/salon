@@ -464,6 +464,10 @@ public sealed record ToolCallStarted : TaskEvent
     public required int Attempt { get; init; }
     public required string Tool { get; init; }
     public IReadOnlyList<string> Select { get; init; } = [];
+
+    /// <summary>The call was a <c>fetch</c> answered from text salon had kept: it sent no request and counts as no fetch.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Kept { get; init; }
 }
 
 public sealed record ToolCallFinished : TaskEvent

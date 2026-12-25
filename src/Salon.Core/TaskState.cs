@@ -411,7 +411,7 @@ public sealed record TaskState
             // A call answered that it still waits looked at nothing, and the call that takes up its place is recorded anew.
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
             RightsGranted x => this with { Granted = Granted.SetItem(x.StepId, x.Rights) },
-            ToolCallStarted { Tool: Rights.FetchTool } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
+            ToolCallStarted { Tool: Rights.FetchTool, Kept: false } x => this with { Fetches = Fetches.SetItem(x.StepId, Fetches.GetValueOrDefault(x.StepId) + 1) },
             ToolCallStarted { Tool: Rights.SearchTool } x => this with { Searches = Searches.SetItem(x.StepId, Searches.GetValueOrDefault(x.StepId) + 1) },
             ToolCallFinished { Urls.Count: > 0 } x => this with { FoundUrls = FoundUrls.SetItem(x.StepId, FoundUrls.GetValueOrDefault(x.StepId, []).Union(x.Urls)) },
             ToolCallStarted { Tool: BoardTools.Post } x => this with { BoardPosts = BoardPosts.SetItem((x.StepId, x.Attempt), BoardPosts.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
