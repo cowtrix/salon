@@ -220,7 +220,7 @@ Read from the code at `cd9b6abd`. Nothing was run.
   - Files: `src/Salon.Core/Desk.cs`, `src/Salon.Core/Texts/desk-rights.md`, `src/Salon.Engine/DeskRoom.cs`, `src/Salon.Tools.Mcp/McpToolServer.cs`, `src/Salon.Cli/TaskLauncher.cs`, `src/Salon.Cli/MachineCommands.cs`, `tests/Salon.Host.Tests/ProposalApprovalRightsTests.cs`, `docs/salon/manual/server.md`
   - Same file: In `McpToolServer.cs`, SAL-PL-78e changes `propose_task`, SAL-PL-78c adds `search` and SAL-PL-78d changes the description of `fetch`. SAL-PL-78e writes "The Desk" in `server.md`, and SAL-PL-78c and SAL-PL-78d write "Rights". SAL-PL-77f shows advisory results of a landing under `src/Salon.Cli/**` and `tests/Salon.Host.Tests/**`, and SAL-PL-78e changes only how a proposed task is started and what the tests of a proposal's rights cover.
 
-- [ ] [[f]] {after d, e; gate} **Planning tasks can search and read.** Approve when a planning
+- [x] [[f]] {after d, e; gate} **Planning tasks can search and read.** Approve when a planning
   task can be proposed with `search`, a step so granted can search and read a page found, and a
   missing key stops the step before tokens are spent. The tests use a fake search service, so
   no real query has been made yet.
