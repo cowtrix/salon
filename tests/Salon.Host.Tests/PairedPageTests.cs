@@ -42,8 +42,9 @@ public class PairedPageTests
             pauses: Recorder.Of<IPauseCommands>(_reached)),
         new Feed(() => [new RepositoryPlan(Repository, new PlanView { Address = Plan, Title = "T", Change = _change })]));
 
+    // By type, never by property name: TestTierTests reads the name of the first as InstallTests' process helper.
     private static object Given(OptionalParts page, Type one) =>
-        new object?[] { page.Commands, page.Moves, page.Pauses, page.Specialists, page.Spending, page.Folders }.Single(one.IsInstanceOfType)!;
+        typeof(OptionalParts).GetProperties().Select(property => property.GetValue(page)).Single(one.IsInstanceOfType)!;
 
     private static object? Argument(Type type) =>
         type == typeof(string) ? Repository
@@ -96,7 +97,7 @@ public class PairedPageTests
     [Fact]
     public async Task Of_the_interventions_a_paired_page_raises_no_budget_and_gives_none_with_another()
     {
-        var commands = Page().Commands!;
+        var commands = (ITaskCommands)Given(Page(), typeof(ITaskCommands));
         var passed = new List<Intervention>();
         foreach (var what in Enum.GetValues<Intervention>().Append((Intervention)99))
         {
@@ -122,7 +123,7 @@ public class PairedPageTests
     [Fact]
     public async Task A_paired_page_raises_no_budget_by_approving_a_plan_or_a_change_of_one()
     {
-        var moves = Page().Moves!;
+        var moves = (IPlanMoves)Given(Page(), typeof(IPlanMoves));
 
         Assert.False((await moves.ApprovePlanAsync(Repository, Plan, 5)).Done);
         Assert.False((await moves.ApproveChangeAsync(Repository, Plan, 2)).Done);
