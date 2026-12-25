@@ -84,6 +84,14 @@ what is happening and what to do next.
   no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
   `Confirmed` with the line, or `Unanswered`.
 - A session grows with each turn. The Desk may end it with a note for the next one.
+- A session that begins is told what the last 12,000 characters of the talk do not hold whole:
+  each proposal and fork (its number, whether it still waits, what you decided and why, and
+  whether you later declined its task), salon's lines of your decisions, and your words, each
+  line with the first answer to it. This part holds at most 16,000 characters, cuts a line of
+  salon's and its answer at 2,000 and any other entry at 1,000, and says how many entries it
+  left out. Waiting proposals and forks are kept first, then decisions, then words, each
+  newest first. What another checkout quoted stays withheld. A plan's owner is told the same;
+  a Specialist is not.
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.
 - What it is told a task used is "at least" a figure where the figure is a lower bound, and

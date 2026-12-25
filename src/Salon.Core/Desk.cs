@@ -761,6 +761,10 @@ public static class Desk
     /// <summary>Whether a standing a task was reported with is of its merge.</summary>
     public static bool MergedStanding(string standing) => standing.StartsWith(MergedInto, StringComparison.Ordinal);
 
+    /// <summary>Whether a standing a task was reported with is of the user having declined it, at whatever point.</summary>
+    public static bool DeclinedStanding(string standing) =>
+        standing.StartsWith("declined", StringComparison.Ordinal) || standing.StartsWith("approved, then declined", StringComparison.Ordinal);
+
     /// <summary>
     /// How a task stands when its Desk is to be told of it: null while it is under way or waits at a gate, and
     /// otherwise a word for how it completed or broke.
@@ -1308,7 +1312,7 @@ public static class Desk
     /// <summary>Words that are not salon's, in one line and cut, for quoting back in a refusal.</summary>
     public static string Brief(string text) => Format(text, PathLimit);
 
-    private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
+    internal static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
 
     /// <summary>A task's own words, cut at a length and set in so that no line of them can pass for one of the status's own.</summary>
     private static string SetIn(string text, int limit, string margin = "  ")

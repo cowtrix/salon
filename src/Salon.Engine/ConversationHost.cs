@@ -23,6 +23,9 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
 
     /// <summary>What salon supplies with a question about a quoted passage.</summary>
     public Func<QuoteReference, string>? Evidence { get; init; }
+
+    /// <summary>Whether a session that begins is told what the person said and decided that the end of the talk does not hold.</summary>
+    public bool SaidAndDecided { get; init; }
 }
 
 /// <summary>
@@ -355,7 +358,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         var session = told.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
         var mark = TextMarks.OfAsWritten(settings.Standing);
-        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: settings.Aside?.Invoke(told), opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence);
+        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: settings.Aside?.Invoke(told), opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence, saidAndDecided: settings.SaidAndDecided);
         var upTo = told.Pending.Last().Seq;
         var withheld = state.Pending.Where(l => l.Seq <= upTo && l.Checkout is not null && l.Checkout != checkout).Select(l => l.Seq).ToList();
         state = Append(store, new TurnStarted
@@ -368,7 +371,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Provider = provider!.Name,
             Model = settings.Model,
             Effort = settings.Effort,
-            Quoting = told.TellsQuotation(first) ? checkout : null,
+            Quoting = told.TellsQuotation(first, settings.SaidAndDecided) ? checkout : null,
             Withheld = withheld.Count > 0 ? withheld : null,
             Cause = cause,
             Subject = subject,

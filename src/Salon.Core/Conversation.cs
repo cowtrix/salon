@@ -378,6 +378,13 @@ public sealed record ConversationState
     /// <summary>How much of what was said before is given to a session that has to begin again, in characters.</summary>
     public const int RecapLimit = 12_000;
 
+    /// <summary>The most of what the person said and decided that a session which begins is given, in characters.</summary>
+    public const int SaidAndDecidedLimit = 16_000;
+
+    /// <summary>The most of one entry of it: a line of salon's with its answer, and any other.</summary>
+    private const int SalonEntryLimit = 2_000;
+    private const int EntryLimit = 1_000;
+
     public static ConversationState Initial { get; } = new();
 
     public ImmutableList<Line> Lines { get; init; } = [];
@@ -428,6 +435,9 @@ public sealed record ConversationState
 
     /// <summary>The number of the last thing said that the session now held was told of, by a turn that finished or not.</summary>
     public long ToldUpTo { get; init; }
+
+    /// <summary>By the number of a line, that of the first thing the agent said in a turn that was told of it.</summary>
+    private ImmutableDictionary<long, long> FirstReplies { get; init; } = ImmutableDictionary<long, long>.Empty;
 
     /// <summary>The number in the log of the start of the turn under way.</summary>
     private long OpenFrom { get; init; }
@@ -489,11 +499,12 @@ public sealed record ConversationState
 
     /// <summary>
     /// Whether what <see cref="Message"/> tells may repeat a quoted passage: a pending line, or, for a session that
-    /// begins, a line said before or what was handed over. Asked of what <see cref="ToldTo"/> gives, so that the
-    /// passage is that checkout's.
+    /// begins, a line said before, what was handed over, or, where it is told what was said and decided, a proposal
+    /// or fork. Asked of what <see cref="ToldTo"/> gives, so that the passage is that checkout's.
     /// </summary>
-    public bool TellsQuotation(bool first) => first
+    public bool TellsQuotation(bool first, bool saidAndDecided = false) => first
         ? Lines.Any(l => l.Checkout is not null) || (Handover is not null && HandoverCheckout is not null)
+            || (saidAndDecided && (Proposals.Any(p => p.Checkout is not null) || Forks.Any(f => f.Checkout is not null)))
         : Pending.Any(l => l.Checkout is not null);
 
     /// <summary>A hand-over asked for in the turn under way, which takes effect if that turn ends well.</summary>
@@ -796,6 +807,19 @@ public sealed record ConversationState
             _ => this,
         };
 
+        if (OpenTurn is not null && e is Said { From: Agent })
+        {
+            // What it was told of is what was pending when it began, less what it was kept from.
+            for (var i = Lines.Count - 1; i >= 0 && Lines[i].Seq > AnsweredUpTo; i--)
+            {
+                var line = Lines[i];
+                if (line.From != Agent && line.Seq <= OpenUpTo && OpenWithheld?.Contains(line.Seq) != true && !FirstReplies.ContainsKey(line.Seq))
+                {
+                    next = next with { FirstReplies = next.FirstReplies.Add(line.Seq, e.Seq) };
+                }
+            }
+        }
+
         if (OpenTurn is not null && WaysToAct.Offers(e))
         {
             next = next with { OpenActs = OpenActs + 1 };
@@ -892,7 +916,8 @@ public sealed record ConversationState
     /// <summary>
     /// What a turn is told: the pending things said, each marked with who said it when salon said any of them.
     /// A session that begins is first told what the agent is, and, where the conversation is older than the
-    /// session, the end of what was said before. A session that may already have been told some of it, by a
+    /// session, the end of what was said before, after what the person said and decided that the end does not
+    /// hold, where that is asked for. A session that may already have been told some of it, by a
     /// turn that did not finish, is told so. A session compressed since its last turn began is told what the
     /// agent is again. A session that begins after the agent ended one itself is told what it then wrote
     /// to be kept. Whatever is under a mark of who said it is set in from the
@@ -903,7 +928,8 @@ public sealed record ConversationState
     /// <param name="aside">Something salon has to tell a session in being at this turn only, which is not in the log.</param>
     /// <param name="opening">What a session that begins is told after the standing text, as things then stand. No other session is told it.</param>
     /// <param name="evidence">What salon supplies with a pending question about a quoted passage. It is set in under a mark of salon's own.</param>
-    public string Message(bool first, string standing, bool again = false, string? aside = null, string? opening = null, Func<QuoteReference, string>? evidence = null)
+    /// <param name="saidAndDecided">Whether a session that begins is told what the person said and decided.</param>
+    public string Message(bool first, string standing, bool again = false, string? aside = null, string? opening = null, Func<QuoteReference, string>? evidence = null, bool saidAndDecided = false)
     {
         aside = first || string.IsNullOrWhiteSpace(aside) ? null : aside.Trim();
         again &= !first;
@@ -926,11 +952,19 @@ public sealed record ConversationState
 
             // What the agent said comes after what it was answering, so it is never pending and always before.
             var before = Lines.Where(l => l.From == Agent || l.Seq <= AnsweredUpTo).ToList();
+            var held = before.Select(l => $"{Who(l.From)}:\n{SetIn(l.Text)}").ToList();
+            var recap = string.Join('\n', held);
+            // Before the first turn no session has been, so there is nothing one could have lost.
+            var kept = saidAndDecided && Turns > 0 ? SaidAndDecided(before.Skip(before.Count - Whole(recap, held, RecapLimit))) : "";
+            sb.Append(kept);
             if (before.Count > 0)
             {
-                var recap = string.Join('\n', before.Select(l => $"{Who(l.From)}:\n{SetIn(l.Text)}"));
                 sb.Append("\n## What was said before\n\nThis conversation is older than your memory of it. It ended like this:\n\n");
                 sb.Append(Fenced(Ending(recap, RecapLimit))).Append('\n');
+            }
+
+            if (before.Count > 0 || kept.Length > 0)
+            {
                 sb.Append("\n## Now\n");
             }
 
@@ -1001,6 +1035,180 @@ public sealed record ConversationState
         }
 
         return "[earlier lines removed]\n" + string.Join('\n', kept);
+    }
+
+    /// <summary>How many of the last entries of a recap <see cref="Ending"/> keeps whole.</summary>
+    private static int Whole(string recap, IReadOnlyList<string> entries, int limit)
+    {
+        if (recap.Length <= limit)
+        {
+            return entries.Count;
+        }
+
+        var whole = 0;
+        var room = limit;
+        while (whole < entries.Count && entries[^(whole + 1)].Length + 1 <= room)
+        {
+            room -= entries[^(whole + 1)].Length + 1;
+            whole++;
+        }
+
+        return whole;
+    }
+
+    /// <summary>
+    /// The part of a new session's message that holds what the end of the talk does not: the proposals and forks,
+    /// salon's lines of the person's decisions, and the person's words, each line with the first answer to it.
+    /// Empty where there is nothing to hold.
+    /// </summary>
+    /// <param name="reached">The lines the end of the talk holds whole.</param>
+    private string SaidAndDecided(IEnumerable<Line> reached)
+    {
+        const int waiting = 0, decision = 1, words = 2;
+        var found = new List<(int Rank, long At, string Text)>();
+        foreach (var proposal in Proposals)
+        {
+            found.Add((proposal.Open || proposal.Waiting ? waiting : decision, proposal.Decided?.Seq ?? proposal.Asked.Seq, Entry(proposal)));
+        }
+
+        foreach (var fork in Forks)
+        {
+            found.Add((fork.Open ? waiting : decision, fork.Answer?.Seq ?? fork.Put.Seq, Entry(fork)));
+        }
+
+        // A key whose line is 0, or was withheld from this checkout, finds no line here, and so counts for nothing.
+        var decisions = Told.Where(t => TellsDecision(t.Key)).Select(t => t.Value).ToHashSet();
+        var recapped = reached.Select(l => l.Seq).ToHashSet();
+        var said = Lines.Where(l => l.From == Agent).ToDictionary(l => l.Seq);
+        foreach (var line in Lines.Where(l => l.From != Agent && l.Seq <= AnsweredUpTo && !recapped.Contains(l.Seq)))
+        {
+            var decided = decisions.Contains(line.Seq);
+            if (decided || line.From == Human)
+            {
+                var reply = FirstReplies.TryGetValue(line.Seq, out var seq) ? said.GetValueOrDefault(seq) : null;
+                found.Add((decided ? decision : words, line.Seq, Exchange(line, reply, decided ? SalonEntryLimit : EntryLimit)));
+            }
+        }
+
+        var entries = found.OrderBy(e => e.Rank).ThenByDescending(e => e.At).Select(e => e.Text).ToList();
+        var part = "";
+        for (var count = 1; count <= entries.Count; count++)
+        {
+            var longer = Part(entries.Take(count), entries.Count - count);
+            if (longer.Length > SaidAndDecidedLimit)
+            {
+                break;
+            }
+
+            part = longer;
+        }
+
+        return part;
+    }
+
+    private static string Part(IEnumerable<string> entries, int left) =>
+        "\n## What the person said and decided\n\n"
+        + "The end of the talk does not hold this. Waiting proposals and forks come first, then the user's decisions, then the user's words, each newest first.\n\n"
+        + Fenced(string.Join('\n', entries)) + '\n'
+        + (left > 0 ? $"\n{left} {(left == 1 ? "entry is" : "entries are")} left out for room.\n" : "");
+
+    private static bool TellsDecision(string key) =>
+        key.StartsWith("change:", StringComparison.Ordinal) || key.StartsWith("answered:", StringComparison.Ordinal)
+        || key.StartsWith("landed:", StringComparison.Ordinal) || key.StartsWith("rejected:", StringComparison.Ordinal)
+        || Owner.RevisedKey(key)
+        || (key.StartsWith("news:", StringComparison.Ordinal) && key.EndsWith(":declined", StringComparison.Ordinal));
+
+    private string Entry(Proposal proposal)
+    {
+        var task = proposal.Decided?.TaskId;
+        var stands = proposal switch
+        {
+            { Withdrawn: true } => "withdrawn before the user decided it. It no longer waits.",
+            { Open: true } => "waits for the user's decision.",
+            { Decided.Approved: false } => "the user declined it. It no longer waits.",
+            { Dropped: true } => "the user approved it, then dropped it before its task was made. It no longer waits.",
+            { Waiting: true, Held: true } => "the user approved it. Work it waits on ended unmerged, so it still waits, for the user to start or drop it.",
+            { Waiting: true } => "the user approved it. It still waits on other work, and can no longer be withdrawn.",
+            _ when Reported.Any(r => r.TaskId == task && Desk.DeclinedStanding(r.Standing)) =>
+                $"the user approved it, and later declined its task `{task}`. It no longer waits.",
+            _ => $"the user approved it{(task is null ? "" : $", and its task is `{task}`")}. It no longer waits.",
+        };
+
+        var details = new List<string> { $"Name: {Desk.OneLine(proposal.Asked.Name)}" };
+        if (proposal.Decided is { Note.Length: > 0 } noted)
+        {
+            details.Add($"The user's reason: {noted.Note}");
+        }
+
+        if (proposal.Decided?.Description is { } changed)
+        {
+            details.Add($"The user changed what it asks to: {changed}");
+        }
+
+        return Trimmed($"Proposal {proposal.Asked.Id}: {stands}\n{SetIn(string.Join('\n', details))}", EntryLimit);
+    }
+
+    private static string Entry(Fork fork)
+    {
+        var stands = fork switch
+        {
+            { Open: true } => "waits for the user's answer.",
+            { Answer: null } => "withdrawn. It no longer waits.",
+            _ => "the user answered it. It no longer waits.",
+        };
+
+        var options = fork.Put.Options;
+        string Option(string letter) => options.FirstOrDefault(o => o.Id == letter) is { } option ? $"{letter} ({Desk.OneLine(option.Label)})" : letter;
+        var details = new List<string>();
+        if (fork.Answer is { Option: { Length: > 0 } taken })
+        {
+            details.Add($"The user took option {Option(taken)}.");
+        }
+
+        if (fork.Answer is { Words.Length: > 0 } answer)
+        {
+            details.Add($"The user's words: {answer.Words}");
+        }
+
+        details.Add($"Asked: {Desk.OneLine(fork.Put.Fork)}");
+        if (fork.Open && options.Count > 0)
+        {
+            details.Add($"Options: {string.Join("; ", options.Select(o => Option(o.Id)))}");
+        }
+
+        return Trimmed($"{(fork.IsQuestion ? "Question" : "Fork")} {fork.Put.Id}: {stands}\n{SetIn(string.Join('\n', details))}", EntryLimit);
+    }
+
+    /// <summary>A line with the first answer to it. They share the entry's room, so that a long line does not leave out its answer.</summary>
+    private static string Exchange(Line line, Line? reply, int limit)
+    {
+        var said = $"{Who(line.From)}:\n{SetIn(line.Text)}";
+        if (reply is null)
+        {
+            return Trimmed(said, limit);
+        }
+
+        var answer = $"{Who(reply.From)}:\n{SetIn(reply.Text)}";
+        var room = limit - 1;
+        var first = Trimmed(said, Math.Max(room - answer.Length, Math.Min(said.Length, room - room / 3)));
+        return $"{first}\n{Trimmed(answer, room - first.Length)}";
+    }
+
+    private static string Trimmed(string text, int limit)
+    {
+        const string mark = " […cut]";
+        if (text.Length <= limit)
+        {
+            return text;
+        }
+
+        var end = limit - mark.Length;
+        if (char.IsHighSurrogate(text[end - 1]))
+        {
+            end--;
+        }
+
+        return text[..end].TrimEnd() + mark;
     }
 
     private static string SetIn(string text) =>

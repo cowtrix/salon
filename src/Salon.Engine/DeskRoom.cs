@@ -58,6 +58,7 @@ public sealed class DeskRoom
         Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told)
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "desk")?.Effort,
+            SaidAndDecided = true,
         };
     }
 
