@@ -3495,63 +3495,72 @@ public sealed class Driver
             // Before either commit below: what may not be kept is put back, or the attempt fails.
             var changedPaths = Repo.ChangedPaths(worktree);
             var putBack = new List<string>();
+            var byCommand = new List<string>();
             while (true)
             {
-                var left = tools.StillLeftBehind()
-                    .Select(call => (call.Call, call.Tool, Paths: call.Paths.Keys.Intersect(changedPaths, StringComparer.Ordinal).ToList()))
-                    .Where(call => call.Paths.Count > 0)
-                    .ToList();
-                if (left.Count > 0)
+                var left = tools.LeftByCommands(changedPaths);
+                if (left.Ends.Count > 0)
                 {
                     Violated(
-                        left.SelectMany(call => call.Paths).Distinct(StringComparer.Ordinal).ToList(),
-                        "files left behind by tool calls: " + string.Join("; ", left.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths)}"))
+                        left.Paths,
+                        "files left behind by tool calls: " + string.Join("; ", left.Calls.Select(call => $"{call.Tool} (call {call.Call}) left {string.Join(", ", call.Paths.Keys)}"))
+                            + ". Salon cannot put these back and keep the rest: " + string.Join("; ", left.Ends.Select(end => $"{end.Key}, as {end.Value}"))
                             + ". Nothing a tool call writes may be kept; the project's .gitignore should cover build and test output.");
                     return;
                 }
 
                 var document = PlanDocumentIn(worktree);
                 var outside = Outside(step, changedPaths, document);
-                if (outside.Count == 0)
+                var back = left.Paths.Union(outside, StringComparer.Ordinal).ToList();
+                if (back.Count == 0)
                 {
                     break;
                 }
 
-                if (!MayBePutBack(step, _protectedPaths, outside, document))
+                if (outside.Count > 0 && !MayBePutBack(step, _protectedPaths, outside, document))
                 {
                     Violated(outside, $"scope violation: {PlanDocumentChange.Explain(outside, document)}");
                     return;
                 }
 
+                var refused = left.Calls.Count > 0 ? "files to be put back" : "scope violation";
                 try
                 {
-                    Repo.PutBack(worktree, outside);
+                    Repo.PutBack(worktree, back);
                     // Looked at again: an ignore rule put back may uncover files that it hid.
                     changedPaths = Repo.ChangedPaths(worktree);
                 }
                 catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
                 {
-                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. They could not be put back: {e.Message}");
+                    Violated(back, $"{refused}: {string.Join(", ", back)}. They could not be put back: {e.Message}");
                     return;
                 }
 
-                if (outside.Intersect(changedPaths, StringComparer.Ordinal).ToList() is { Count: > 0 } stayed)
+                if (back.Intersect(changedPaths, StringComparer.Ordinal).ToList() is { Count: > 0 } stayed)
                 {
-                    Violated(outside, $"scope violation: {string.Join(", ", outside)}. These could not be put back: {string.Join(", ", stayed)}");
+                    Violated(back, $"{refused}: {string.Join(", ", back)}. These could not be put back: {string.Join(", ", stayed)}");
                     return;
                 }
 
-                putBack.AddRange(outside);
+                putBack.AddRange(back);
+                byCommand.AddRange(left.Paths);
             }
 
             if (putBack.Count > 0)
             {
-                Append(new FilesPutBack { StepId = step.Id, Attempt = action.Attempt, Paths = putBack });
+                Append(new FilesPutBack { StepId = step.Id, Attempt = action.Attempt, Paths = putBack, ByCommand = byCommand });
             }
 
-            var nothingLeft = putBack.Count > 0 && changedPaths.Count == 0
-                ? $"Everything it wrote was outside where it may write, and salon put it back: {Desk.Paths(putBack)}. "
-                : "";
+            var nothingLeft = "";
+            if (putBack.Count > 0 && changedPaths.Count == 0)
+            {
+                var beyond = putBack.Except(byCommand, StringComparer.Ordinal).ToList();
+                nothingLeft = byCommand.Count == 0
+                    ? $"Everything it wrote was outside where it may write, and salon put it back: {Desk.Paths(beyond)}. "
+                    : $"A command wrote {Desk.Paths(byCommand)}, and salon put that back, so the change does not hold it. "
+                        + (beyond.Count == 0 ? "" : $"It also put back what was written outside where the step may write: {Desk.Paths(beyond)}. ");
+            }
+
             string? commit = null;
             var asking = succeeded && State.AsksStill(step.Id);
             var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };

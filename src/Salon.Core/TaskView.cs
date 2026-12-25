@@ -134,8 +134,11 @@ public sealed record AttemptView
     public QueuedCheck? QueuedCheck { get; init; }
     public IReadOnlyList<string> ScopeViolations { get; init; } = [];
 
-    /// <summary>What the attempt wrote outside where it may and salon put back, keeping the rest.</summary>
+    /// <summary>What salon put back, keeping the rest of the attempt's work.</summary>
     public IReadOnlyList<string> PutBack { get; init; } = [];
+
+    /// <inheritdoc cref="FilesPutBack.ByCommand"/>
+    public IReadOnlyList<string> PutBackByCommand { get; init; } = [];
     public IReadOnlyList<SessionCompressed> Compressions { get; init; } = [];
 
     /// <summary>The rights the attempt was granted when it started; empty for a step with none, and in a log from before rights.</summary>
@@ -564,7 +567,8 @@ public sealed record TaskView
                     attempt.ScopeViolations.AddRange(x.Paths);
                     break;
                 case FilesPutBack x when Find(x.StepId)?.Latest is { } attempt:
-                    attempt.PutBack.AddRange(x.Paths);
+                    attempt.PutBack.AddRange([.. x.Paths.Except(attempt.PutBack)]);
+                    attempt.PutBackByCommand.AddRange([.. x.ByCommand.Except(attempt.PutBackByCommand)]);
                     break;
                 case CheckResult x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.Checks.Add(x);
@@ -840,6 +844,7 @@ public sealed record TaskView
         public readonly List<string> SkippedChecks = [];
         public readonly List<string> ScopeViolations = [];
         public readonly List<string> PutBack = [];
+        public readonly List<string> PutBackByCommand = [];
         public readonly List<SessionCompressed> Compressions = [];
         public QueuedCheck? QueuedCheck;
         public IReadOnlyList<StepRight> Granted = [];
@@ -891,6 +896,7 @@ public sealed record TaskView
             QueuedCheck = QueuedCheck,
             ScopeViolations = ScopeViolations,
             PutBack = PutBack,
+            PutBackByCommand = PutBackByCommand,
             Compressions = Compressions,
             Granted = Granted,
         };

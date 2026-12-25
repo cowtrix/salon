@@ -13,6 +13,13 @@ public sealed partial class StepFiles
         }
     }
 
+    /// <summary>A file that was copied or moved to <paramref name="path"/> is listed as the others are: where it is text.</summary>
+    internal void Written(string path)
+    {
+        Deleted(path);
+        Add(Path.Combine(_working, path), path);
+    }
+
     public ToolCallResult Edit(IReadOnlyList<string> given, Func<string, bool> writable)
     {
         static ToolCallResult Refused(string why) => new(why, null, Refused: true);
@@ -66,10 +73,16 @@ public sealed partial class StepFiles
             var create = before.Length == 0;
             var text = after;
             var bom = false;
+            // A command may have removed a listed file, which is then there to be created.
+            if (create && !Path.Exists(full))
+            {
+                Deleted(path);
+            }
+
             var available = _left;
             if (create)
             {
-                if (Path.Exists(full) || _texts.ContainsKey(path) || _texts.Count >= 50_000)
+                if (Path.Exists(full) || _texts.Count >= 50_000)
                 {
                     return Refused("Cannot create this file. To change an existing file, give the text to replace.");
                 }

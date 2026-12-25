@@ -1209,9 +1209,14 @@ public static class Desk
             sb.Append($"  Wrote outside where it may: {Paths(attempt.ScopeViolations)}\n");
         }
 
-        if (attempt.PutBack.Count > 0)
+        if (attempt.PutBack.Except(attempt.PutBackByCommand).ToList() is { Count: > 0 } beyond)
         {
-            sb.Append($"  Wrote outside where it may, and salon put back: {Paths(attempt.PutBack)}\n");
+            sb.Append($"  Wrote outside where it may, and salon put back: {Paths(beyond)}\n");
+        }
+
+        if (attempt.PutBackByCommand.Count > 0)
+        {
+            sb.Append($"  A command left these, and salon put them back: {Paths(attempt.PutBackByCommand)}\n");
         }
 
         if (attempt.Decision is { } decision)
