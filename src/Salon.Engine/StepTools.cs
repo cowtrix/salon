@@ -114,6 +114,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private bool _closed;
     private WebFetcher? _fetcher;
     private int _fetches;
+    // What this step's own searches returned, in every attempt. Nothing a page or a title says goes in here.
+    private readonly HashSet<string> _found;
     private WebSearcher? _searcher;
     private readonly string? _searchKey;
     private int _searches;
@@ -181,8 +183,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         Func<string>? definition = null,
         WebSearcher? searcher = null,
         int searched = 0,
-        string? searchKey = null)
+        string? searchKey = null,
+        IReadOnlyCollection<string>? found = null)
     {
+        _found = new HashSet<string>(found ?? [], StringComparer.Ordinal);
         _searcher = searcher;
         _searches = searched;
         _searchKey = searchKey;
@@ -963,10 +967,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     private async Task<ToolCallResult> FetchAsync(IReadOnlyList<string> given, CancellationToken token)
     {
-        var grant = Rights.WebReadGrant(_config, _step);
-        if (!Names.Contains(Rights.FetchTool) || grant is null || _config.Rights?.WebRead is not { } offered)
+        if (!Names.Contains(Rights.FetchTool))
         {
-            return Refuse(Rights.FetchTool, given, $"This step does not hold the right '{Rights.WebRead}', and is given no fetch.");
+            return Refuse(Rights.FetchTool, given, $"This step holds neither '{Rights.WebRead}' nor '{Rights.Search}', and is given no fetch.");
         }
 
         if (given.Count != 1 || string.IsNullOrWhiteSpace(given[0]))
@@ -975,6 +978,16 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         var url = given[0].Trim();
+        var grant = Rights.WebReadGrant(_config, _step);
+        var found = Rights.SearchGrant(_config, _step) is not null && _found.Contains(url);
+        if (!found && grant is null)
+        {
+            return Refuse(Rights.FetchTool, given,
+                $"No search of this step returned this URL, and the step does not hold '{Rights.WebRead}'. Give a URL exactly as search returned it.");
+        }
+
+        // A step that reads only what it found is held to the default limits where the repository offers no web-read.
+        var offered = _config.Rights?.WebRead ?? new WebReadConfig();
         if (_fetches >= offered.FetchesOrDefault)
         {
             return Refuse(Rights.FetchTool, given, $"This step has made its {offered.FetchesOrDefault} fetches, the most it may make.");
@@ -982,11 +995,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         _fetches++;
         var rules = new WebFetchRules(
-            (grant.Hosts ?? []).Where(h => offered.Hosts.Contains(h, StringComparer.OrdinalIgnoreCase)).ToList(),
+            (grant?.Hosts ?? []).Where(h => offered.Hosts.Contains(h, StringComparer.OrdinalIgnoreCase)).ToList(),
             offered.MaxBytesOrDefault,
             TimeSpan.FromSeconds(offered.TimeoutSecondsOrDefault),
-            Any: grant.Any,
-            AllowAny: offered.Any);
+            Any: grant?.Any ?? false,
+            AllowAny: offered.Any,
+            Found: found);
 
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = Rights.FetchTool, Select = Shown(given) });
         var watch = Stopwatch.StartNew();
@@ -1050,6 +1064,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         try
         {
             var result = await (_searcher ??= new WebSearcher(new HttpWebSearchTransport(), _time)).SearchAsync(query, key, token);
+            _found.UnionWith(result.Hits.Select(h => h.Url));
             var record = result.Ok ? Head(result.Text, FetchLogLimit) : result.Refusal!;
             _append(Finished(started, result.Ok ? 0 : 1, record, token.IsCancellationRequested ? ToolCallFinished.Stopped : ToolCallFinished.Completed)
                 with { DurationMs = (long)watch.Elapsed.TotalMilliseconds, Urls = [.. result.Hits.Select(h => h.Url)] });

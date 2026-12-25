@@ -155,6 +155,21 @@ public sealed class StepToolAccountTests : IDisposable
         Assert.True(Holds(today, ToolCondition.Checks));
     }
 
+    [Fact]
+    public void A_step_holding_only_search_has_fetch_undecided_while_the_configuration_cannot_be_read()
+    {
+        var task = new SavedTask(
+            "old",
+            new Workflow { Id = "w", Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = [new() { Name = Rights.Search }] }] },
+            null,
+            [new StepStarted { Seq = 2, StepId = "write", Attempt = 1, BaseCommit = "abc" }]);
+        _repo.Write(SalonConfig.RelativePath, "not json");
+
+        var explanation = Explain(task, "write", null, TodaysTools.Inputs(_repo.Root, provider: null, toolServer: false));
+
+        Assert.Single(Assert.Single(explanation.ToolsToday).Undecided, tool => tool == Rights.FetchTool);
+    }
+
     private static bool? Holds(ToolsToday today, ToolCondition condition) => today.Conditions.Single(c => c.Condition == condition).Holds;
 
     private Driver Driven(IAgentProvider provider)

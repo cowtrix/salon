@@ -200,6 +200,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         WebSearcher searcher,
         int searched,
         string? searchKey,
+        IReadOnlyCollection<string> found,
         Func<long>? budget = null,
         StepFiles? files = null,
         Func<string, (string Text, bool Refused)>? address = null,
@@ -208,7 +209,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
             afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
             description: description, budget: budget, files: files, address: address, definition: definition,
-            searcher: searcher, searched: searched, searchKey: searchKey);
+            searcher: searcher, searched: searched, searchKey: searchKey, found: found);
 }
 
 public sealed class DriverFactory

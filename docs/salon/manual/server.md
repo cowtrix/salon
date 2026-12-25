@@ -60,6 +60,20 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   service `rights.search` names and returns titles and URLs. The one provider it may name is
   `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
   attempts. Each query is on the task's log before it is sent. A query leaves this machine.
+- `search` gives a step the `fetch` tool too, with or without `web-read`, and whether or not the
+  repository offers `web-read`.
+  - `fetch` reads a URL that a `search` of the same step returned, in any attempt, whatever its
+    host. The URL must be the one returned, character for character, apart from spaces around it.
+  - Any other URL is held to the hosts that `web-read` grants, and is refused where the step has
+    no `web-read`.
+  - A redirect of a URL that was found may go to that URL's host, with or without `www.`, to a
+    host that `web-read` grants, or to any host where the step was granted any and the repository
+    still offers it. A page reached so does not make its URL a found one.
+  - A query string, credentials and a local or private address are refused, at the first request
+    and at every redirect. A search result with a query string cannot be read.
+  - Every fetch of the step counts toward one count, over all its attempts. The limits are those
+    of `rights.web-read`, or its defaults where the repository offers none: 20 fetches, 1,000,000
+    bytes and 30 seconds each.
 - The key of the service is the environment variable `SALON_SEARCH_KEY` of the server, never a
   value in the repository. Salon starts Claude Code and Codex without it. A step that holds
   `search` where no key is set does not run: set the key, restart the server and retry.

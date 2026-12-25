@@ -328,12 +328,13 @@ public static class Rights
             }
         }
 
-        if (WebReadGrant(config, step) is not null)
+        var searches = SearchGrant(config, step) is not null;
+        if (searches || WebReadGrant(config, step) is not null)
         {
             tools.Add(FetchTool);
         }
 
-        if (SearchGrant(config, step) is not null)
+        if (searches)
         {
             tools.Add(SearchTool);
         }
@@ -371,7 +372,7 @@ public static class Rights
     /// </summary>
     public const string ReadLogTool = "read_log";
 
-    /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/>.</summary>
+    /// <summary>The name of the tool that reads a page, offered by <see cref="WebRead"/> and by <see cref="Search"/>.</summary>
     public const string FetchTool = "fetch";
 
     /// <summary>

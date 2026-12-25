@@ -3362,6 +3362,7 @@ public sealed class Driver
                 searcher: driver.Searcher,
                 searched: State.Searches.GetValueOrDefault(step.Id),
                 searchKey: driver._searchKey,
+                found: State.FoundUrls.GetValueOrDefault(step.Id, []),
                 budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),

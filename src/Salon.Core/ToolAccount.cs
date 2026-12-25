@@ -150,7 +150,7 @@ public sealed record ToolsToday(
         var most = Offered(true)
             .Concat(cited is null ? [Rights.ReadLogTool] : [])
             .Concat(configured)
-            .Concat(web is null ? [Rights.FetchTool] : [])
+            .Concat(web is null || search is null ? [Rights.FetchTool] : [])
             .Concat(search is null ? [Rights.SearchTool] : []);
         List<string> eligible = today.Transport == true ? least : [];
         return new(start?.Seq, conditions, eligible, today.Transport == false ? [] : [.. most.Except(eligible)]);
