@@ -239,7 +239,7 @@ SAL-PL-85g and SAL-PL-85k, which wait on them.
   - Files: `src/Salon.Cli/MeasureCommand.cs`, `src/Salon.Cli/Program.cs`, `src/Salon.Core/AttemptMeasure.cs`, `src/Salon.Core/TurnMeasure.cs`, `tests/Salon.Core.Tests/AttemptMeasureTests.cs`, `docs/salon/manual/commands.md`
   - Same file: `SAL-PL-79h` lists `src/Salon.Cli/**` for start at logon, which is an option of `salon serve`. This step changes what `salon measure` takes and prints, and its usage in `Program.cs`.
   - Same file: the steps of SAL-PL-78 and SAL-PL-79 that change `Program.cs` change other commands than `measure`. The steps of SAL-PL-79 that change `commands.md` write under other headings.
-- [ ] [[d]] {after c; gate} **Sizes and cache writes are recorded.** The person merges the recording and the measure, so that figures gather from ordinary tasks once a build that holds them is installed.
+- [x] [[d]] {after c; gate} **Sizes and cache writes are recorded.** The person merges the recording and the measure, so that figures gather from ordinary tasks once a build that holds them is installed.
   - Read: account of SAL-PL-85b
   - Read: account of SAL-PL-85c
 - [ ] [[e]] {after d; human} **Gather the session sizes.** The person installs a build that holds SAL-PL-85b and SAL-PL-85c, lets ordinary tasks run until 50 sent-back implement attempts have the size of the attempt before recorded, runs `salon measure --attempts`, and gives the output to this plan's owner.
