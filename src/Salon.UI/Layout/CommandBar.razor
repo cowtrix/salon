@@ -237,7 +237,7 @@
     else if (_feed is not null)
     {
         <TurnFigures @key="@($"figures {listener.Id}")" ContextTokens="conversation?.ContextTokens" Since="conversation?.TurnSince" />
-        @if (waiting > 0 || conversation?.Drafts.Any(d => d.Live) == true)
+        @if (waiting > 0 || conversation?.Drafts.Any(d => d.Live) == true || AtGate(listener.Id))
         {
             <OlderServerLine />
         }
@@ -420,6 +420,15 @@
         var landing = Tasks.Plans.FirstOrDefault(p => p.Repository == about.Repository && p.Plan.Address == about.Plan)?.Plan.Landing;
         return landing is not { Waits: true, Approved: false } || landing.ReferenceTo(about.Repository, about.Plan, about.Position) != about;
     }
+
+    /// <summary>
+    /// Whether the listener owns a plan whose landing waits, or the selected task is at its gate. A gate is decided in
+    /// the toolbar, so the conversation beside it may hold nothing open.
+    /// </summary>
+    private bool AtGate(string listener) =>
+        Tasks.Plans.Any(p => p.Plan.Landing is { Waits: true, Approved: false } && WorldView.PlanNodeId(p.Repository, p.Plan.Address) == listener)
+        || (Session.SelectedLink is { } link ? Session.World.Find(link.From) : Session.SelectedNode) is { Repository: { } repository, TaskId: { } taskId }
+            && Tasks.Find(repository, taskId) is { Outcome: TaskOutcome.AwaitingGate };
 
     private void GoTo(QuestionDraft question) =>
         Session.Select(question.From is { } from && Session.World.Find(from) is not null ? from : WorldView.PlanNodeId(question.About.Repository, question.About.Plan));

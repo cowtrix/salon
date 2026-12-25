@@ -33,8 +33,8 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
 - **An old server says so.** A running server keeps the build it started with. Where
   `salon/current` in its data folder names another, as after an install, the page says both and to
   start the server again: a problem on [the button of the machine](page.md) and, in one line, in
-  the command bar where something waits on you. The file is read while the server runs. A missing
-  or unreadable file says nothing, and so does a server run from the source tree.
+  the command bar where a gate or a decision waits on you. The file is read while the server runs.
+  A missing or unreadable file says nothing, and so does a server run from the source tree.
 
 ## Reach from away
 

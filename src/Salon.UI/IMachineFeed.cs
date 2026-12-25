@@ -64,7 +64,7 @@ public sealed record MachineView(
     /// <summary>Null where the server's build is the one in use, or where either is unknown.</summary>
     public OlderServer? Older { get; init; }
 
-    /// <summary>Nothing held, nothing waiting and nothing wrong.</summary>
+    /// <summary>Nothing held, nothing waiting and no <see cref="Problem"/>; <see cref="Older"/> does not count.</summary>
     public bool Idle => Claims.Count == 0 && Waiters.Count == 0 && Problem is null;
 
     public bool SameAs(MachineView other) =>

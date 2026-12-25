@@ -98,6 +98,8 @@ internal sealed class ArchiveFeed : ITaskFeed
 
     public IReadOnlyList<TaskView> Archived { get; set; } = [];
 
+    public IReadOnlyList<RepositoryPlan> Plans { get; set; } = [];
+
     public int Listeners => Changed?.GetInvocationList().Length ?? 0;
 
     public TaskView? Find(string repository, string taskId) =>
@@ -223,6 +225,42 @@ public class CommandBarTests : BunitContext
         Says(new([new ConversationItem("f1", Widget: gate)]), 1);
         Says(new([new ConversationItem("f1", Widget: gate with { State = ChooseState.Chosen, Taken = "a" })]), 0);
         Says(new([]) { Drafts = [new DraftItem("d1", "r", "main", DraftActs.Message, "TST-TK-1", "A word.", at, DraftState.Open)] }, 1);
+    }
+
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(false, true, 1)]
+    [InlineData(true, false, 0)]
+    public void An_old_server_is_told_to_a_plans_owner_while_its_gate_waits(bool approved, bool choiceAnswered, int lines)
+    {
+        var address = new Address("TST", Addresses.Plan, 1);
+        var landing = new PlanLandingView("d", "The moves land.", "abcdef0123456789", Waits: true, Approved: approved);
+        _feed.Plans = [new RepositoryPlan("r", new PlanView { Address = address, Title = "T", Runs = true, Landing = landing })];
+        var owner = WorldView.PlanNodeId("r", address);
+        var seen = WorldView.Of([new("r")], [], _feed.Plans);
+        _session.Show(new WorldView([.. seen.Nodes.Select(n => n.Id == owner ? n with { MayBeTalkedTo = true } : n)], seen.Links));
+        _session.Select(owner);
+        var world = new ChattyFeed { World = _session.World };
+        var chosen = new ChooseWidget("Owner", DateTimeOffset.UnixEpoch, "What should the gate do?", [new ChoiceOption("a", "Pass it", "It merges", "A revert")], null, "", "", false, ChooseState.Chosen, "a", null);
+        world.Conversations[owner] = new(choiceAnswered ? [new ConversationItem("f1", Widget: chosen)] : []);
+        Services.AddSingleton<IWorldFeed>(world);
+        Services.AddSingleton<IMachineFeed>(new OldServer());
+
+        Assert.Equal(lines, Bar().FindAll(".older-server").Count);
+    }
+
+    [Fact]
+    public void An_old_server_is_told_where_the_selected_task_is_at_its_gate()
+    {
+        _feed.Tasks = [Task("t1", "first task") with { Outcome = TaskOutcome.AwaitingGate }];
+        Services.AddSingleton<IWorldFeed>(new ChattyFeed());
+        Services.AddSingleton<IMachineFeed>(new OldServer());
+        var cut = Bar();
+        Assert.Empty(cut.FindAll(".older-server"));
+
+        cut.InvokeAsync(() => _session.Select("r/t1"));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".older-server")));
     }
 
     [Fact]

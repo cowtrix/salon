@@ -330,7 +330,8 @@
   A server whose build is not the one in use ([server.md](server.md)) is a problem here: the panel
   names both builds and says to start the server again. The command bar says the same in one line
   above a conversation that holds something open or a draft that waits, such as a gate's choice or
-  a decision.
+  a decision. It also says it above the conversation of a plan's owner while the plan's gate waits
+  and is not approved, and while the selected task is at its gate.
 - **A wait for the machine is not a failure.** A check or a salon call that waits shows
   "Waiting for resources", its place in line and how long. A call that was answered that it
   still waits shows "Still waiting".
