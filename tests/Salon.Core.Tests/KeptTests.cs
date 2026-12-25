@@ -162,8 +162,9 @@ public class KeptTests
         Assert.Equal(35, given + LeftOut(part));
     }
 
+    // A decision's line has 2,000 and its answer 1,000 beside it; the person's words and theirs share 1,000.
     [Theory]
-    [InlineData("change:1", 2_000)]
+    [InlineData("change:1", 3_000)]
     [InlineData(null, 1_000)]
     public void A_long_line_is_cut_where_it_shows_and_leaves_room_for_its_answer(string? key, int limit)
     {
@@ -174,9 +175,53 @@ public class KeptTests
 
         var entry = Body(Kept(state));
 
-        Assert.InRange(entry.Length, limit - 100, limit);
+        Assert.InRange(entry.Length, limit - 100, limit + 1);
         Assert.Contains("[…cut]\nYou:\n  Promised.", entry);
         Assert.EndsWith("[…cut]", entry);
+    }
+
+    [Fact]
+    public void A_long_answer_takes_no_room_from_the_persons_answers_at_a_gate()
+    {
+        var said = "The user answered at the gate. " + new string('a', 1_900) + " Last answer.";
+        var state = Fold([Salon(said), new OwnerTold { Key = "landed:c", Line = -1 }, .. Turn(1, Agent(new string('p', 5_000))), .. LongTalk()]);
+
+        var entry = Body(Kept(state));
+        var answer = entry[entry.IndexOf("You:", StringComparison.Ordinal)..entry.IndexOf("The user:", StringComparison.Ordinal)].TrimEnd('\n');
+
+        Assert.Contains("Last answer.", entry);
+        Assert.InRange(answer.Length, 900, 1_000);
+        Assert.EndsWith("[…cut]", answer);
+    }
+
+    [Fact]
+    public void A_long_option_label_does_not_push_out_the_persons_words()
+    {
+        var state = Fold([
+            new ForkPut { Id = "SAL-PR-1", Fork = "Which way?", Options = [new ForkOption("b", new string('l', 1_200), "", "")] },
+            new ForkAnswered { Id = "SAL-PR-1", Option = "b", Words = "Not before Friday." },
+            .. LongTalk()]);
+
+        var part = Kept(state);
+
+        Assert.Contains("took option b.", part);
+        Assert.Contains("Not before Friday.", part);
+    }
+
+    [Fact]
+    public void A_proposals_entry_says_whether_it_waits_was_approved_or_was_declined()
+    {
+        var state = Fold([
+            Proposed("SAL-PR-1"),
+            Proposed("SAL-PR-2"), new ProposalDecided { Id = "SAL-PR-2", Approved = true, TaskId = "t2" },
+            Proposed("SAL-PR-3"), Declined("SAL-PR-3", ""),
+            .. LongTalk()]);
+
+        var part = Kept(state);
+
+        Assert.Contains("Proposal SAL-PR-1: waits for the user's decision.", part);
+        Assert.Contains("Proposal SAL-PR-2: the user approved it, and its task is `t2`.", part);
+        Assert.Contains("Proposal SAL-PR-3: the user declined it.", part);
     }
 
     [Fact]

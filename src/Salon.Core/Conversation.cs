@@ -396,7 +396,10 @@ public sealed record ConversationState
     /// <summary>The most of what the person said and decided that a session which begins is given, in characters.</summary>
     public const int SaidAndDecidedLimit = 16_000;
 
-    /// <summary>The most of one entry of it: a line of salon's with its answer, and any other.</summary>
+    /// <summary>
+    /// The most of a line of salon's in it, and of any other entry. The answer to a line of salon's is beside that
+    /// line's limit, with <see cref="EntryLimit"/> of its own; the person's words and their answer share one.
+    /// </summary>
     private const int SalonEntryLimit = 2_000;
     private const int EntryLimit = 1_000;
 
@@ -1120,7 +1123,7 @@ public sealed record ConversationState
             if (decided || line.From == Human)
             {
                 var reply = FirstReplies.TryGetValue(line.Seq, out var seq) ? said.GetValueOrDefault(seq) : null;
-                found.Add((decided ? decision : words, line.Seq, Exchange(line, reply, decided ? SalonEntryLimit : EntryLimit)));
+                found.Add((decided ? decision : words, line.Seq, Exchange(line, reply, decided)));
             }
         }
 
@@ -1194,14 +1197,21 @@ public sealed record ConversationState
         var options = fork.Put.Options;
         string Option(string letter) => options.FirstOrDefault(o => o.Id == letter) is { } option ? $"{letter} ({Desk.OneLine(option.Label)})" : letter;
         var details = new List<string>();
-        if (fork.Answer is { Option: { Length: > 0 } taken })
+        var taken = fork.Answer?.Option ?? "";
+        if (taken.Length > 0)
         {
-            details.Add($"The user took option {Option(taken)}.");
+            details.Add($"The user took option {taken}.");
         }
 
         if (fork.Answer is { Words.Length: > 0 } answer)
         {
             details.Add($"The user's words: {answer.Words}");
+        }
+
+        // After the person's words, so that a long label cannot push them past the cut.
+        if (options.Any(o => o.Id == taken))
+        {
+            details.Add($"The option taken: {Option(taken)}");
         }
 
         details.Add($"Asked: {Desk.OneLine(fork.Put.Fork)}");
@@ -1213,16 +1223,25 @@ public sealed record ConversationState
         return Trimmed($"{(fork.IsQuestion ? "Question" : "Fork")} {fork.Put.Id}: {stands}\n{SetIn(string.Join('\n', details))}", EntryLimit);
     }
 
-    /// <summary>A line with the first answer to it. They share the entry's room, so that a long line does not leave out its answer.</summary>
-    private static string Exchange(Line line, Line? reply, int limit)
+    /// <summary>
+    /// A line with the first answer to it. A line that tells of a decision is cut by itself, and so is its answer. The
+    /// person's words share one entry's room with theirs, so that long words do not leave out the answer.
+    /// </summary>
+    private static string Exchange(Line line, Line? reply, bool decided)
     {
         var said = $"{Who(line.From)}:\n{SetIn(line.Text)}";
+        var limit = decided ? SalonEntryLimit : EntryLimit;
         if (reply is null)
         {
             return Trimmed(said, limit);
         }
 
         var answer = $"{Who(reply.From)}:\n{SetIn(reply.Text)}";
+        if (decided)
+        {
+            return $"{Trimmed(said, limit)}\n{Trimmed(answer, EntryLimit)}";
+        }
+
         var room = limit - 1;
         var first = Trimmed(said, Math.Max(room - answer.Length, Math.Min(said.Length, room - room / 3)));
         return $"{first}\n{Trimmed(answer, room - first.Length)}";

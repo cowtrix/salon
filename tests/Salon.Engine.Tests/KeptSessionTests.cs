@@ -84,6 +84,39 @@ public sealed class KeptSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_session_told_a_checkouts_proposal_is_marked_as_quoting_that_checkout()
+    {
+        var room = TestEngine.DeskRoom(_data.Path, Key, _repo.Root, ["direct"], "model-a", _repo.Source);
+        var checkout = GateSources.CheckoutOf(_repo.Root);
+        var settings = room.Settings with { Checkout = () => checkout };
+
+        // The session before it was told of a passage and proposed, and said nothing: its words would quote the checkout too.
+        Directory.CreateDirectory(settings.Directory);
+        var log = new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile));
+        TaskEvent[] before =
+        [
+            new TurnStarted { Turn = 1, SessionId = "s", Fresh = true, Quoting = checkout },
+            new TaskProposed { Id = "TST-PR-7", Name = "Kept", Description = "d", Workflow = "direct" },
+            new TurnFinished { Turn = 1, Succeeded = true },
+            new SessionLost { SessionId = "s" },
+        ];
+        foreach (var e in before)
+        {
+            log.Append(e with { Seq = log.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
+        }
+
+        var provider = new FakeProvider(new FakeScript { Sessions = _sessions.Path });
+        var host = TestEngine.Conversations(provider);
+        host.Say(settings, ConversationState.Human, "Where are we?");
+        Assert.True(await host.RunTurnAsync(settings));
+
+        Assert.Contains("TST-PR-7", provider.Turns[^1].Message);
+        var started = log.ReadAll().OfType<TurnStarted>().Last();
+        Assert.True(started.Fresh);
+        Assert.Equal(checkout, started.Quoting);
+    }
+
+    [Fact]
     public async Task A_Specialists_new_session_is_not_given_the_part()
     {
         _repo.Write("docs/salon/specialists/migration.json", """
