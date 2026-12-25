@@ -83,6 +83,18 @@ public class TurnMeasureTests
     private static IReadOnlyList<MeasuredTurn> Measure(Log log, DateTimeOffset? since = null) => TurnMeasure.Of([log.Of()], since);
 
     [Fact]
+    public void The_size_of_a_compressed_session_is_the_one_its_turn_ends_with_and_a_turn_that_records_none_is_not_counted()
+    {
+        var turns = Measure(new Log()
+            .Turn(0, 100, held: 90_000, begins: true)
+            .Turn(2, 100, held: 20_000, compressed: true)
+            .Turn(4, 100, compressed: true)
+            .Turn(6, 100, held: 30_000));
+
+        Assert.Equal(new CompressedSizes(20_000, 1), CompressedSizes.Of(turns));
+    }
+
+    [Fact]
     public void A_turn_that_begins_a_session_long_after_the_last_is_not_after_a_break()
     {
         var turns = Measure(new Log()

@@ -52,6 +52,8 @@ public sealed class Program
         salon explain <task-id> <step-id> [--attempt <number>] [--role]
         salon measure [--since <date>] [--until <date>] [--build <id>]...
         salon measure --turns [--since <date>] [--until <date>]
+        salon measure --attempts [--since <date>] [--until <date>] [--build <id>]... [--cache-read-share <number>]
+                  [--cache-write-share <number>] [--cache-hour-write-share <number>] [--output-share <number>]
         salon profile preview <workflow> [--file <trial.json> --profile <name>]
         salon eval probes [<case>...] --provider <provider> --model <model> --budget <weighted tokens>
                   [--repeats <number>] [--resume <run>] {provider-options}
@@ -129,6 +131,9 @@ public sealed class Program
         when the attempt started. Each --build names one recorded build. It changes nothing.
         measure --turns counts instead what the turns of this repository's Desk, plan owners and Specialists cost, above all
         turns after a long break, from their logs on this machine. The dates are of when a turn began. It changes nothing.
+        measure --attempts counts instead the first and repeat attempts of this repository's implementer steps: their tokens,
+        calls, minutes, session sizes and cost. The dates are of when an attempt started. Each share option says what a token of
+        that kind costs beside a fresh input token. It changes nothing.
         profile preview shows a workflow's steps and models as a task started now would choose them, beside what the profile
         would choose: the shipped default, or with --file and --profile a trial's. It changes nothing: no profile takes effect.
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what

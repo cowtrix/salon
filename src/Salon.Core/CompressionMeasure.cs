@@ -255,20 +255,9 @@ public static class CompressionMeasure
         var starts = attempt.Starts;
         var events = starts.SelectMany(s => s.Events).ToList();
         var reads = new List<Read>();
-        foreach (var call in starts.SelectMany(s => s.Calls).OrderBy(c => c.Started.Seq))
+        foreach (var (call, passage) in TextReads(starts.SelectMany(s => s.Calls).OrderBy(c => c.Started.Seq)))
         {
-            if (call.Started.Tool != ToolCommands.ReadFile || ReadPassage.Of(call.Started.Select) is not { } passage)
-            {
-                continue;
-            }
-
-            var summary = call.Outcome?.Output;
-            if (summary == "Gave a picture.")
-            {
-                continue;
-            }
-
-            reads.Add(new(passage.Path, passage.Kind, Sized(summary), call.Started.Seq));
+            reads.Add(new(passage.Path, passage.Kind, Sized(call.Outcome?.Output), call.Started.Seq));
         }
 
         var squeezed = events.OfType<SessionCompressed>().Select(e => (long?)e.Seq).Min();
@@ -305,6 +294,19 @@ public static class CompressionMeasure
         };
     }
 
+    /// <summary>The calls that read a file as text, each with what it asked for, in the order given.</summary>
+    internal static IEnumerable<(ToolCall Call, ReadPassage Passage)> TextReads(IEnumerable<ToolCall> calls)
+    {
+        foreach (var call in calls)
+        {
+            if (call.Started.Tool == ToolCommands.ReadFile && ReadPassage.Of(call.Started.Select) is { } passage
+                && call.Outcome?.Output != "Gave a picture.")
+            {
+                yield return (call, passage);
+            }
+        }
+    }
+
     /// <summary>A path from the repository's root appears in the brief. A bare file name does not.</summary>
     private static bool Named(string brief, string path)
     {
@@ -328,7 +330,7 @@ public static class CompressionMeasure
             ? size
             : null;
 
-    private static string? BuildOf(IReadOnlyList<StartRecord> starts, out BuildState state)
+    internal static string? BuildOf(IReadOnlyList<StartRecord> starts, out BuildState state)
     {
         var builds = starts.Select(s => s.BuildVersion).Distinct(StringComparer.Ordinal).ToList();
         switch (builds)
