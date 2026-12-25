@@ -95,10 +95,13 @@ internal static class GlobIntersection
 
     private readonly record struct Token(Kind Kind, char Literal);
 
-    /// <param name="without">Matched ignoring case, as protected paths are.</param>
-    public static bool Any(IReadOnlyList<IReadOnlyList<string>> every, IReadOnlyList<string> without)
+    /// <param name="without">Matched ignoring case, as protected paths are, unless <paramref name="withoutIgnoresCase"/> is false, as for a write scope.</param>
+    /// <param name="alsoIgnoringCase">One more set a pattern of which must match, ignoring case.</param>
+    public static bool Any(IReadOnlyList<IReadOnlyList<string>> every, IReadOnlyList<string> without, bool withoutIgnoresCase = true, IReadOnlyList<string>? alsoIgnoringCase = null)
     {
-        Token[][][] sets = [.. every.Append(without).Select(set => set.Select(Parse).ToArray())];
+        IReadOnlyList<IReadOnlyList<string>> required = alsoIgnoringCase is null ? every : [.. every, alsoIgnoringCase];
+        Token[][][] sets = [.. required.Append(without).Select(set => set.Select(Parse).ToArray())];
+        bool IgnoresCase(int set) => set == sets.Length - 1 ? withoutIgnoresCase : set >= every.Count;
         var literals = sets.SelectMany(s => s).SelectMany(p => p).Where(t => t.Kind == Kind.Literal).Select(t => t.Literal).ToHashSet();
         // One character no pattern names stands for all of them.
         var other = Enumerable.Range('a', 2000).Select(i => (char)i).First(c => !literals.Contains(c) && !literals.Contains(char.ToUpperInvariant(c)));
@@ -120,7 +123,7 @@ internal static class GlobIntersection
                 var next = new HashSet<(int, int)>[sets.Length];
                 for (var i = 0; i < sets.Length; i++)
                 {
-                    next[i] = Step(sets[i], at.States[i], c, ignoreCase: i == sets.Length - 1);
+                    next[i] = Step(sets[i], at.States[i], c, IgnoresCase(i));
                 }
 
                 if (next.Take(sets.Length - 1).Any(states => states.Count == 0))

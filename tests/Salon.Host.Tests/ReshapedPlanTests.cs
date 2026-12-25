@@ -69,7 +69,7 @@ public sealed class ReshapedPlanTests : IDisposable
     {
         var proposed = await TestEngine.DeskRoom(_data.Path, _key, _repo.Root, ["direct"], "model-a", _repo.Source)
             .Tools(TestEngine.Conversations())
-            .CallAsync(Desk.ProposeTask, ["Split the plan", "Split TST-PL-1 in two.", "direct", "0", "nothing else is near", "", "", "", "", "TST-PL-1"], CancellationToken.None);
+            .CallAsync(Desk.ProposeTask, ["Split the plan", "Split TST-PL-1 in two.", "direct", "0", "nothing else is near", "src/fix.cs", "", "", "", "", "TST-PL-1"], CancellationToken.None);
         Assert.False(proposed.Refused, proposed.Text);
         var proposal = Assert.Single(ConversationHost.Read(DeskRoom.Folder(_data.Path, _key)).Proposals).Asked;
 

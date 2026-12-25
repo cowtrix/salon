@@ -43,10 +43,15 @@ public sealed class SpecialistListeners(string dataFolder, TimeProvider time)
     /// What a task of the drafting workflow is to be asked, so that the named edits become shared defaults; or why
     /// there is nothing to ask. The edits stay here until the landed defaults say the same.
     /// </summary>
-    public (string? Description, string? Refusal) Promotion(IRepository repository, string name, IReadOnlyList<string> listeners)
+    public (string? Description, string? Refusal) Promotion(IRepository repository, string name, IReadOnlyList<string> listeners) =>
+        Promotion(repository, name, listeners, out _);
+
+    /// <param name="definition">The definition's file as it is committed, which the task changes; null where there is none.</param>
+    public (string? Description, string? Refusal) Promotion(IRepository repository, string name, IReadOnlyList<string> listeners, out string? definition)
     {
         var (view, path) = _activations.Holding(
             repository, name, (standing, record, committed) => ((SpecialistActivation?)null, (View(standing, record, committed), committed?.Path)));
+        definition = path;
         if (view.Unable is not null || path is null)
         {
             return (null, view.Unable ?? $"{view.Specialist} has no committed definition.");

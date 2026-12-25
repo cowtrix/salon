@@ -727,6 +727,9 @@ internal sealed class StepToolCalls
         [Description("What the task is to do, written for an agent that knows nothing of this conversation: what is wanted, where, and how to tell it is done.")] string description,
         [Description("The most weighted tokens it may use, or 0 for the repository's own budget.")] long budget,
         [Description("The tasks under way that were weighed, and the files they share with this one. With steps, also what no workflow fitted.")] string why,
+        // The default lets a call without it reach the refusal that says how to give it.
+        [System.ComponentModel.DataAnnotations.Required]
+        [Description("The paths the task must change, as a list from the repository's root, such as [\"src/App/Menu.cs\", \"tests/**\"]. Give a file by its path where you know it, and the narrowest folder or pattern (`*`, `?`, `**`) where you do not. Never guess at file names. A plan task lists `docs/salon/plans/**` where its document has no name yet, and the document itself where it rewrites a plan. Leave out a plan's document that is only ticked because of `builds`. Empty only where no author step of the workflow writes.")] JsonElement? writes = null,
         [Description("The workflow to run it with, by name. Leave out when giving steps.")] string? workflow = null,
         [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\", \"goesTo\" }, as your instructions describe.")] JsonElement? steps = null,
         [Description("With steps: its loops, as an array of { \"from\", \"backTo\", \"limit\" }.")] JsonElement? loops = null,
@@ -738,7 +741,12 @@ internal sealed class StepToolCalls
         [Description("With a named workflow: rights to add to its steps for this task only, as an object from a step's id to a list, such as { \"plan\": [ { \"name\": \"search\" } ] }; `web-read` takes `hosts` or `any` as well. The user sees each right in the preview, and approval grants them. Refused with steps, for a step the workflow lacks or that is not an author, and for a right or host the repository does not offer.")] JsonElement? rights = null,
         CancellationToken cancellationToken = default)
     {
-        string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why];
+        if (ListArguments.ReadAll(out var refusal, (writes, "writes")) is not [var written])
+        {
+            return Task.FromResult(refusal!);
+        }
+
+        string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why, string.Join("\n", written)];
         var assembled = Raw(steps) is null && Raw(loops) is null ? null : $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}""";
         // The optional arguments are told apart by their places, so an earlier one left out is passed empty.
         string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? "", string.IsNullOrWhiteSpace(reshapes) ? "" : reshapes, string.IsNullOrWhiteSpace(after) ? "" : after, Raw(rights) ?? ""];

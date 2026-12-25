@@ -165,7 +165,7 @@ internal sealed class SimulatedDesk : IDisposable
     {
         When = when,
         Say = "I have proposed it",
-        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near"] }],
+        ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [name, description, workflow, "0", "nothing else is near", workflow == Plans.Workflow ? "docs/salon/plans/**" : "src/**"] }],
     };
 
     public Task<(int ExitCode, string Output)> RunAsync(params string[] arguments) =>

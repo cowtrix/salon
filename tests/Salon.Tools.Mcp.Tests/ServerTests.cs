@@ -285,7 +285,7 @@ public sealed class ServerTests : IAsyncLifetime
     {
         await using var client = await Connect(_endpoint);
         Dictionary<string, object?> Asked(params (string Name, object? Value)[] more) =>
-            new Dictionary<string, object?>([.. new (string Name, object? Value)[] { ("name", "n"), ("description", "d"), ("budget", 0), ("why", "w") }.Concat(more).Select(p => KeyValuePair.Create(p.Name, p.Value))]);
+            new Dictionary<string, object?>([.. new (string Name, object? Value)[] { ("name", "n"), ("description", "d"), ("budget", 0), ("why", "w"), ("writes", new[] { "x" }) }.Concat(more).Select(p => KeyValuePair.Create(p.Name, p.Value))]);
         var steps = System.Text.Json.JsonDocument.Parse("""[{"id":"approve","step":"approve"}]""").RootElement;
         var loops = System.Text.Json.JsonDocument.Parse("""[{"from":"b","backTo":"a","limit":2}]""").RootElement;
 
@@ -305,19 +305,23 @@ public sealed class ServerTests : IAsyncLifetime
         var rights = JsonDocument.Parse("""{"plan":[{"name":"search"}]}""").RootElement;
         var granting = await client.CallToolAsync("propose_task", Asked(("workflow", "plan"), ("rights", rights)));
 
-        Assert.Equal("ran propose_task n,d,direct,0,w,,,,,SAL-PL-4, SAL-PL-7", Text(reshaping));
-        Assert.Equal("""ran propose_task n,d,plan,0,w,,,,,,,{"plan":[{"name":"search"}]}""", Text(granting));
-        Assert.Equal("ran propose_task n,d,,0,w,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
-        Assert.Equal("ran propose_task n,d,direct,0,w", Text(named));
-        Assert.Equal("""ran propose_task n,d,plan,0,w,,,,{"plan":"two/deep"}""", Text(choices));
-        Assert.Equal("ran propose_task n,d,direct,0,w,,SAL-PL-3a, SAL-PL-3b", Text(building));
-        Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]},SAL-PL-3a""", Text(assembledBuilding));
-        Assert.Equal("ran propose_task n,d,plan,0,w,,,SAL-PL-4", Text(rewriting));
-        Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]},,SAL-PL-4""", Text(assembledRewriting));
-        Assert.Equal("ran propose_task n,d,direct,0,w", Text(blank));
-        Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[{"from":"b","backTo":"a","limit":2}]}""", Text(both));
-        Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(stepsOnly));
-        Assert.Equal("""ran propose_task n,d,,0,w,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(written));
+        // A call that leaves `writes` out still reaches the engine, which says how to give it.
+        var without = await client.CallToolAsync("propose_task", new Dictionary<string, object?> { ["name"] = "n", ["description"] = "d", ["budget"] = 0, ["why"] = "w", ["workflow"] = "direct" });
+
+        Assert.Equal("ran propose_task n,d,direct,0,w,", Text(without));
+        Assert.Equal("ran propose_task n,d,direct,0,w,x,,,,,SAL-PL-4, SAL-PL-7", Text(reshaping));
+        Assert.Equal("""ran propose_task n,d,plan,0,w,x,,,,,,,{"plan":[{"name":"search"}]}""", Text(granting));
+        Assert.Equal("ran propose_task n,d,,0,w,x,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
+        Assert.Equal("ran propose_task n,d,direct,0,w,x", Text(named));
+        Assert.Equal("""ran propose_task n,d,plan,0,w,x,,,,{"plan":"two/deep"}""", Text(choices));
+        Assert.Equal("ran propose_task n,d,direct,0,w,x,,SAL-PL-3a, SAL-PL-3b", Text(building));
+        Assert.Equal("""ran propose_task n,d,,0,w,x,{"steps":[{"id":"approve","step":"approve"}],"loops":[]},SAL-PL-3a""", Text(assembledBuilding));
+        Assert.Equal("ran propose_task n,d,plan,0,w,x,,,SAL-PL-4", Text(rewriting));
+        Assert.Equal("""ran propose_task n,d,,0,w,x,{"steps":[{"id":"approve","step":"approve"}],"loops":[]},,SAL-PL-4""", Text(assembledRewriting));
+        Assert.Equal("ran propose_task n,d,direct,0,w,x", Text(blank));
+        Assert.Equal("""ran propose_task n,d,,0,w,x,{"steps":[{"id":"approve","step":"approve"}],"loops":[{"from":"b","backTo":"a","limit":2}]}""", Text(both));
+        Assert.Equal("""ran propose_task n,d,,0,w,x,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(stepsOnly));
+        Assert.Equal("""ran propose_task n,d,,0,w,x,{"steps":[{"id":"approve","step":"approve"}],"loops":[]}""", Text(written));
     }
 
     [Fact]
@@ -335,8 +339,8 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["file", "task"], Parameters("task_changes").Order());
         Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
-        Assert.Equal(["after", "budget", "builds", "description", "loops", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow"], Parameters("propose_task").Order());
-        Assert.Equal(["budget", "description", "name", "why"], Required("propose_task").Order());
+        Assert.Equal(["after", "budget", "builds", "description", "loops", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow", "writes"], Parameters("propose_task").Order());
+        Assert.Equal(["budget", "description", "name", "why", "writes"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.Empty(Parameters("list_friction"));
         Assert.Empty(Parameters("repository_state"));
@@ -355,12 +359,13 @@ public sealed class ServerTests : IAsyncLifetime
             ["workflow"] = "direct",
             ["description"] = "do it\nall",
             ["name"] = "Fix it",
+            ["writes"] = new[] { "src/a.cs", "tests/**" },
         });
 
         Assert.Equal("ran list_tasks", Text(listed));
         Assert.Equal("ran task_status t-1", Text(status));
-        Assert.Equal("ran propose_task Fix it,do it\nall,direct,1234567,because", Text(proposed));
-        Assert.Equal(["list_tasks", "task_status t-1", "propose_task Fix it,do it\nall,direct,1234567,because"], _tools.Calls);
+        Assert.Equal("ran propose_task Fix it,do it\nall,direct,1234567,because,src/a.cs\ntests/**", Text(proposed));
+        Assert.Equal(["list_tasks", "task_status t-1", "propose_task Fix it,do it\nall,direct,1234567,because,src/a.cs\ntests/**"], _tools.Calls);
     }
 
     [Fact]
