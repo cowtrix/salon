@@ -104,19 +104,25 @@ page.
   its own, headed by what it belongs to where that is said. Those of one gate or task that have no
   message between them share a row. A row whose time is not known stands first. Drafts are placed
   the same way, and are drawn in the command bar only.
-- Markers over the list count the open actions out of sight above and below, and a press goes to
-  the nearest.
+- In the command bar, markers above and below the list count the open actions out of sight, and
+  a press goes to the nearest. They and "Newest ↑" stand outside the part that scrolls, in room
+  that is kept when they are not shown. Where the list does not scroll by itself, there are none.
 - Once an open action is answered, the focus goes to the next open action of the same row, else
-  of a later row, else to the box to write in.
+  of a later row, else to the box to write in; where there is no box, as on a task's own page,
+  to the line of the one answered. After "Start now" or "Drop wait" it goes to that proposal's
+  own line.
 - Where the list is scrolled away from the top, messages that arrive above do not move the rows
   being read. At the top, the list stays at the top. "Newest ↑" still takes it there.
+- What salon says of a taken answer stands above the list; where the whole page scrolls, it
+  stays at the top of the window.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
   line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
   answer in words is a reply in the item's thread. A Desk's draft is an exception: its
   text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
   a proposal that waits or is held: on a page that may write, it keeps "Start now" and
-  "Drop wait" in its header, outside the fold, in one row that wraps.
+  "Drop wait" in its header, outside the fold, or beside its line where it is drawn as one line,
+  in one row that wraps.
 - The closed bar always shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.

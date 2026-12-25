@@ -290,13 +290,20 @@ public class ConversationRowsViewTests : PlaneContext
     /// <summary>A conversation of these items and drafts, of a node of this kind. With no commands the page may not write.</summary>
     private IRenderedComponent<ConversationView> DrawOf(NodeKind kind, ITaskCommands? commands, IReadOnlyList<ConversationItem> items, params DraftItem[] drafts)
     {
-        Open("actions", _ => new OneConversationFeed(new Conversation(items) { Drafts = drafts }));
+        return DrawFed(new OneConversationFeed(new Conversation(items) { Drafts = drafts }), kind, commands);
+    }
+
+    /// <param name="taskPage">As a task's own page draws it: the list does not scroll and there is no box to write in.</param>
+    private IRenderedComponent<ConversationView> DrawFed(IWorldFeed feed, NodeKind kind, ITaskCommands? commands, bool taskPage = false)
+    {
+        Open("actions", _ => feed);
         var node = new WorldNode { Id = "demo/n", Kind = kind, Label = "Desk", Repository = "demo", MayBeTalkedTo = true };
         return Render<ConversationView>(p => p
             .Add(x => x.Id, node.Id)
             .Add(x => x.Node, node)
             .Add(x => x.Commands, commands)
-            .Add(x => x.Docked, true));
+            .Add(x => x.Docked, !taskPage)
+            .Add(x => x.Writes, !taskPage));
     }
 
     private static ChooseWidget Answered(ChooseState state, string? taken = null, string? takenBy = null) =>
@@ -337,11 +344,13 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.NotNull(li.QuerySelector(how == "question" ? ".ask-question" : ".fork"));
     }
 
-    [Fact]
-    public void A_tasks_answered_question_takes_a_follow_up_after_one_press_on_its_line()
+    [Theory]
+    [InlineData("question")]
+    [InlineData("option")]
+    public void A_tasks_answered_question_or_choice_takes_a_follow_up_after_one_press_on_its_line(string how)
     {
         var commands = new FakeCommands();
-        var cut = DrawOf(NodeKind.Task, commands, [new("q1", Widget: Ended("question"))]);
+        var cut = DrawOf(NodeKind.Task, commands, [new("q1", Widget: Ended(how))]);
         Assert.Empty(cut.FindAll("textarea[placeholder='Follow up']"));
 
         Li(cut, "q1").QuerySelector("button[aria-expanded=false]")!.Click();
@@ -415,6 +424,60 @@ public class ConversationRowsViewTests : PlaneContext
         Answer(cut, last);
         FocusedOn(cut, null);
         Assert.Equal(4, commands.Answered.Count);
+    }
+
+    [Theory]
+    [InlineData(ProposalState.Waiting, "Start now", ProposalState.Approved)]
+    [InlineData(ProposalState.Waiting, "Drop wait", ProposalState.Dropped)]
+    [InlineData(ProposalState.Held, "Start now", ProposalState.Approved)]
+    public void After_a_waiting_or_held_proposal_is_moved_on_focus_goes_to_its_own_line(ProposalState before, string button, ProposalState after)
+    {
+        var proposal = Queued() with { State = before };
+        var feed = new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([new("p1", Widget: proposal)]));
+        var cut = DrawFed(feed, NodeKind.Desk, new FakeCommands());
+
+        WaitMoves(cut).Single(b => b.TextContent == button).Click();
+        FocusedOn(cut, "p1");
+
+        // The change is read only after the answer. A held proposal's card gives way to a new line then.
+        feed.Now = new Conversation([new("p1", Widget: proposal with { State = after })]);
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal(before == ProposalState.Held ? 2 : 1, Focuses.Count));
+        FocusedOn(cut, "p1");
+    }
+
+    [Fact]
+    public void After_the_last_answer_on_a_page_with_no_box_focus_goes_to_the_answered_items_line()
+    {
+        var asked = new ConversationItem("w1", Widget: Answered(ChooseState.Open));
+        var feed = new AnsweringInConversationTests.ChangingConversationFeed(new Conversation([asked]));
+        var cut = DrawFed(feed, NodeKind.Task, new FakeCommands(), taskPage: true);
+
+        Answer(cut, asked);
+        FocusedOn(cut, "w1");
+
+        feed.Now = new Conversation([asked with { Widget = Ended("option") }]);
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, Focuses.Count));
+        FocusedOn(cut, "w1");
+    }
+
+    [Fact]
+    public void The_words_of_a_taken_answer_go_once_a_draft_is_sent()
+    {
+        var draft = new DraftItem("d1", "demo", "main", DraftActs.Message, "DEM-TK-9", "A word.", Then, DraftState.Open);
+        var asked = new ConversationItem("w1", Widget: Answered(ChooseState.Open));
+        var commands = new DraftCommands { Reply = new CommandOutcome(true, "The Desk has not taken its turn: paused.") };
+        var cut = DrawOf(NodeKind.Desk, commands, [asked], draft);
+        Answer(cut, asked);
+        cut.WaitForAssertion(() => Assert.Contains("paused", cut.Find("[role=status].answer-told").TextContent));
+
+        Li(cut, "d1").QuerySelector("button.primary")!.Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".answer-told")));
+        Assert.Single(commands.Sent);
     }
 
     [Fact]
