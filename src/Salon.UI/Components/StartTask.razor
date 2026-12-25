@@ -1,5 +1,7 @@
 @inherits SendingComponent
 @inject NavigationManager Navigation
+@inject IJSRuntime Script
+@using Microsoft.JSInterop
 
 @{
     var held = Held();
@@ -7,7 +9,7 @@
     var busy = move is { Waiting: true };
 }
 
-<button type="button" class="primary new-task" @onclick="Open">New task</button>
+<button type="button" class="primary new-task" @ref="_opener" @onclick="Open">New task</button>
 @if (!_open && held is { } pending)
 {
     if (pending.Move.Waiting)
@@ -71,9 +73,11 @@
 }
 
 @code {
+    private ElementReference _opener;
     private ElementReference _box;
     private bool _open;
     private bool _focus;
+    private bool _leave;
 
     private void Open()
     {
@@ -94,6 +98,7 @@
     private void Close()
     {
         _open = false;
+        _leave = true;
         Sent.Forget(Key(Chosen));
     }
 
@@ -134,6 +139,11 @@
         {
             _focus = false;
             await _box.FocusAsync();
+        }
+        else if (_leave && !_open)
+        {
+            _leave = false;
+            await Script.GiveBackAsync(_opener);
         }
     }
 

@@ -109,6 +109,35 @@ public class FolderPickerTests : BunitContext
         Assert.Single(JSInterop.Invocations, i => i.Identifier == "Blazor._internal.domWrapper.focus");
     }
 
+    [Theory]
+    [InlineData("Escape")]
+    [InlineData("Cancel")]
+    [InlineData("backdrop")]
+    public void A_closed_picker_gives_the_focus_back_to_the_button_that_opened_it(string how)
+    {
+        var picker = Render<AddRepository>();
+        // Read now: bUnit keeps an element's reference only until the next render.
+        var button = picker.Find("button").GetAttribute("blazor:elementreference");
+        picker.Find("button").Click();
+
+        switch (how)
+        {
+            case "Escape":
+                picker.Find(".modal-backdrop").KeyDown("Escape");
+                break;
+            case "Cancel":
+                picker.FindAll(".modal-foot button")[0].Click();
+                break;
+            default:
+                picker.Find(".modal-backdrop").Click();
+                break;
+        }
+
+        picker.WaitForAssertion(() => Assert.Equal(
+            button,
+            ((Microsoft.AspNetCore.Components.ElementReference)JSInterop.Invocations.Last(i => i.Identifier == "Blazor._internal.domWrapper.focus").Arguments[0]!).Id));
+    }
+
     [Fact]
     public void It_opens_at_the_place_it_was_last_used()
     {

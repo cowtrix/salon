@@ -1,18 +1,20 @@
 using System.Globalization;
 using Salon.Core;
 using Salon.Engine;
+using Salon.SourceControl;
 
 namespace Salon.Cli;
 
 /// <summary>
-/// `salon measure`: what <see cref="CompressionMeasure"/> counts over this repository's task archive. It reads the
-/// task folders and writes only to the terminal. It takes no provider.
+/// `salon measure`: what <see cref="CompressionMeasure"/> counts over this repository's task archive, and with
+/// `--turns` what <see cref="TurnMeasure"/> counts over the logs of its conversations in salon's data folder. It
+/// writes only to the terminal. It takes no provider.
 /// </summary>
-internal sealed class MeasureCommand(TaskArchive archive, TextWriter output)
+internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceControl, string working, string data, TextWriter output)
 {
-    public sealed record Request(DateTimeOffset? Since, DateTimeOffset? Until, IReadOnlyList<string> Builds);
+    public sealed record Request(DateTimeOffset? Since, DateTimeOffset? Until, IReadOnlyList<string> Builds, bool Turns);
 
-    private const string Usage = "measure takes --since <date>, --until <date> and --build <id>, which may be repeated.";
+    private const string Usage = "measure takes --turns, --since <date>, --until <date> and --build <id>, which may be repeated.";
 
     /// <summary>What the options ask; null where they are not understood, which <paramref name="refusal"/> then says.</summary>
     public static Request? Options(string[] options, out string? refusal)
@@ -21,9 +23,16 @@ internal sealed class MeasureCommand(TaskArchive archive, TextWriter output)
         DateTimeOffset? since = null;
         DateTimeOffset? until = null;
         var builds = new List<string>();
+        var turns = false;
         for (var i = 0; i < options.Length; i++)
         {
             var name = options[i];
+            if (name == "--turns")
+            {
+                turns = true;
+                continue;
+            }
+
             if (name is not ("--since" or "--until" or "--build"))
             {
                 refusal = $"measure has no option '{name}'. {Usage}";
@@ -75,11 +84,22 @@ internal sealed class MeasureCommand(TaskArchive archive, TextWriter output)
             return null;
         }
 
-        return new Request(since, until, builds);
+        if (turns && builds.Count > 0)
+        {
+            refusal = "--build selects builds of tasks, and --turns measures conversations: give one of them.";
+            return null;
+        }
+
+        return new Request(since, until, builds, turns);
     }
 
     public int Run(Request range)
     {
+        if (range.Turns)
+        {
+            return RunTurns(range);
+        }
+
         var tasks = new List<MeasuredTask>();
         var unreadable = new List<string>();
         foreach (var id in archive.TaskIds())
@@ -139,6 +159,272 @@ internal sealed class MeasureCommand(TaskArchive archive, TextWriter output)
 
         Definitions();
         return Program.Ok;
+    }
+
+    private int RunTurns(Request range)
+    {
+        // The list holds main checkouts, and this may be run from a worktree.
+        var mainRoot = PlanLandings.Open(working, sourceControl).MainRootFolder;
+        var key = ListedKey(mainRoot);
+        var weights = ConfigLoader.Weights(mainRoot);
+
+        var conversations = new List<MeasuredConversation>();
+        var unreadable = new List<(ConversationRole Role, string Name)>();
+        var owners = new List<string>();
+        Read(ConversationRole.Desk, "", DeskRoom.Folder(data, key));
+        var plans = PlanNoteFile.Folder(data, key);
+        foreach (var folder in Directory.Exists(plans) ? Directory.EnumerateDirectories(plans).Order(StringComparer.Ordinal) : Enumerable.Empty<string>())
+        {
+            Read(ConversationRole.Owner, Path.GetFileName(folder), folder);
+        }
+
+        foreach (var folder in SpecialistRoom.Folders(data, key).Order(StringComparer.Ordinal))
+        {
+            Read(ConversationRole.Specialist, Path.GetFileName(folder), folder);
+        }
+
+        var turns = TurnMeasure.Of(conversations, range.Since, range.Until);
+
+        Line($"Measure of the turns of this repository's conversations, {turns.Count} in range.");
+        Line("Time used for the dates: when the turn began, in UTC.");
+        Line($"Dates: since {Date(range.Since, "the beginning")} (inclusive), until {Date(range.Until, "now")} (exclusive).");
+
+        Heading("Left out of every figure");
+        Tasks("Conversations whose log could not be read to its end", unreadable.Select(u => Conversation(u.Role, u.Name)));
+
+        Role("Owners", ConversationRole.Owner);
+        foreach (var plan in owners)
+        {
+            Heading($"Owner of {Printable(plan)}");
+            if (unreadable.Contains((ConversationRole.Owner, plan)))
+            {
+                Line("Unknown: its log could not be read to its end.");
+            }
+            else
+            {
+                Turned(TurnFigures.Of(turns.Where(t => t.Role == ConversationRole.Owner && t.Name == plan), weights));
+            }
+        }
+
+        Role("Desk", ConversationRole.Desk);
+        Role("Specialists", ConversationRole.Specialist);
+
+        foreach (var provider in turns.GroupBy(t => t.Provider).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            Heading($"Turns by length of break: {(provider.Key.Length == 0 ? "no recorded provider" : Printable(provider.Key))}");
+            ByBreak([.. provider]);
+        }
+
+        foreach (var (label, role) in Roles)
+        {
+            Heading($"Split of fresh tokens: {label}");
+            if (Unknown(role))
+            {
+                Line("Unknown: no log of these could be read to its end.");
+            }
+            else
+            {
+                Split([.. turns.Where(t => t.Role == role)], weights);
+            }
+        }
+
+        Heading("Estimate of the saving");
+        foreach (var (label, role) in Roles)
+        {
+            if (Unknown(role))
+            {
+                Line($"{label}: unknown, as no log of these could be read to its end.");
+                continue;
+            }
+
+            var e = SavingEstimate.Of(turns.Where(t => t.Role == role));
+            Line($"{label}: median fresh tokens of a turn that began a session {Median(e.BeganMedian)} ({e.Began} turns), "
+                + $"of a turn after a break {Median(e.AfterBreakMedian)} ({e.AfterBreak} turns). "
+                + $"Estimate of the saving: {Median(e.Saving)}.");
+        }
+
+        TurnDefinitions();
+        return Program.Ok;
+
+        void Read(ConversationRole role, string name, string folder)
+        {
+            var log = Path.Combine(folder, ConversationHost.LogFile);
+            if (!File.Exists(log))
+            {
+                return;
+            }
+
+            if (role == ConversationRole.Owner)
+            {
+                owners.Add(name);
+            }
+
+            try
+            {
+                var read = new EventStore(log).ReadFrom(0);
+                if (read.Problem is null)
+                {
+                    conversations.Add(new(role, name, read.Events));
+                    return;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            unreadable.Add((role, name));
+        }
+
+        // Every log there is of the role was unreadable, so its figures are not nothing.
+        bool Unknown(ConversationRole role) => unreadable.Any(u => u.Role == role) && conversations.All(c => c.Role != role);
+
+        void Role(string label, ConversationRole role)
+        {
+            Heading(label);
+            if (Unknown(role))
+            {
+                Line("Unknown: no log of these could be read to its end.");
+                return;
+            }
+
+            if (unreadable.Count(u => u.Role == role) is var lost and > 0)
+            {
+                Line($"Without {lost} that could not be read.");
+            }
+
+            Turned(TurnFigures.Of(turns.Where(t => t.Role == role), weights));
+        }
+    }
+
+    private static readonly (string Label, ConversationRole Role)[] Roles =
+        [("Owners", ConversationRole.Owner), ("Desk", ConversationRole.Desk), ("Specialists", ConversationRole.Specialist)];
+
+    private string ListedKey(string mainRoot)
+    {
+        var root = Path.GetFullPath(mainRoot);
+        try
+        {
+            return new RepositoryList(data, sourceControl).Read()
+                    .FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase))?.Key
+                ?? throw new SalonSetupException(SetupError.NothingToActOn,
+                    $"{root} is not on this machine's list of repositories, so salon keeps no conversations of it to measure. 'salon repos add' lists it.");
+        }
+        catch (RepositoryListException e)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, e.Message);
+        }
+    }
+
+    private static string Conversation(ConversationRole role, string name) => role switch
+    {
+        ConversationRole.Desk => "the Desk",
+        ConversationRole.Owner => $"the owner of {name}",
+        _ => $"the Specialist {name}",
+    };
+
+    private void Turned(TurnFigures f)
+    {
+        var sums = f.Turns == 0 || f.Unrecorded < f.Turns;
+        var judged = f.AfterBreak > 0 || f.Unjudged == 0;
+        Line($"Turns: {f.Turns}.{(f.Unrecorded > 0 ? $" No recorded usage: {f.Unrecorded}, in no sum." : "")}");
+        Line($"Fresh tokens: {Known(f.Fresh, sums)}. Weighted tokens: {Known(f.Weighted, sums)}.");
+        Line($"Turns after a break: {Known(f.AfterBreak, judged)}."
+            + (f.Unjudged > 0 ? $" Over an hour and cannot be judged: {f.Unjudged}." : ""));
+        Line($"Fresh tokens in turns after a break: {Known(f.FreshAfterBreak, judged)}.");
+        Line($"Old session read again: {Known(f.ReadAgain, judged)}.");
+        Line($"Turns after a break told only of a merge, an expected cost passed or an unchanged check: {Known(f.AfterBreakAskedNothing, judged)}.");
+    }
+
+    private void ByBreak(IReadOnlyList<MeasuredTurn> turns)
+    {
+        Line($"Began a session, with no break: {turns.Count(t => t.Fresh)} turns.");
+        foreach (var length in Enum.GetValues<BreakLength>())
+        {
+            var these = turns.Where(t => !t.Fresh && t.Length == length).ToList();
+            if (length == BreakLength.Unknown)
+            {
+                if (these.Count > 0)
+                {
+                    Line($"{Sentence(Length(length))}: {these.Count} turns.");
+                }
+
+                continue;
+            }
+
+            var unsized = these.Count(t => t.Recorded && t.SessionBefore is null);
+            var unrecorded = these.Count(t => !t.Recorded);
+            var judged = these.Count == 0 || unsized + unrecorded < these.Count;
+            Line($"{Sentence(Length(length))}: {these.Count} turns, {Known(these.Count(t => t.ReachedShare == true), judged)} reached 80% of the earlier session."
+                + (unsized + unrecorded > 0 ? $" Cannot be judged: {unsized} with no known size of the session, {unrecorded} with no recorded usage." : ""));
+        }
+    }
+
+    private void Split(IReadOnlyList<MeasuredTurn> turns, SalonConfig weights)
+    {
+        foreach (var place in Enum.GetValues<TurnPlace>())
+        {
+            var these = turns.Where(t => t.Place == place).ToList();
+            var label = place switch
+            {
+                TurnPlace.AfterBreak => "After a break",
+                TurnPlace.Began => "Began a session",
+                TurnPlace.Compressed => "Compressed",
+                _ => "The rest",
+            };
+            Line($"{label}: {Part(TurnFigures.Of(these, weights))}");
+            if (place != TurnPlace.Rest)
+            {
+                continue;
+            }
+
+            foreach (var group in these.GroupBy(t => (t.Cause, t.Length)).OrderBy(g => g.Key.Cause, StringComparer.Ordinal).ThenBy(g => g.Key.Length))
+            {
+                Line($"  {group.Key.Cause}, {Length(group.Key.Length)}: {Part(TurnFigures.Of(group, weights))}");
+            }
+        }
+    }
+
+    private static string Part(TurnFigures f)
+    {
+        var sums = f.Turns == 0 || f.Unrecorded < f.Turns;
+        return $"{f.Turns} turns{(f.Unrecorded > 0 ? $" ({f.Unrecorded} with no recorded usage)" : "")}, "
+            + $"fresh tokens {Known(f.Fresh, sums)}, output tokens {Known(f.Output, sums)}, tool calls {Known(f.ToolCalls, sums)}.";
+    }
+
+    private static string Length(BreakLength length) => length switch
+    {
+        BreakLength.UnderFive => "break under 5 minutes",
+        BreakLength.FiveToFifteen => "break of 5 to 15 minutes",
+        BreakLength.FifteenToSixty => "break of 15 to 60 minutes",
+        BreakLength.OverSixty => "break over 60 minutes",
+        _ => "break not known",
+    };
+
+    private static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+
+    private static string Known(long value, bool known) => known ? value.ToString(CultureInfo.InvariantCulture) : "unknown";
+
+    private static string Median(double? value) => value is { } known ? known.ToString("0.#", CultureInfo.InvariantCulture) : "n/a";
+
+    private void TurnDefinitions()
+    {
+        Heading("Definitions");
+        Line("Fresh tokens: input less cached, output left out. Weighted tokens: fresh and output, times the model's weight in salon.json.");
+        Line("Began a session: the turn's start is marked as beginning one, whatever ended the session before.");
+        Line("Break: from the end of the last turn of the same session to the turn's start. A turn that began a session has none.");
+        Line("After a break: began over an hour after that end, and its fresh tokens came to 80% or more of the session's size before it.");
+        Line("Size before: the last size above zero the log records in the session before the turn. A size from before a compression does not count.");
+        Line("Cannot be judged: over an hour, with no known size or no recorded usage. It is not counted as below 80%.");
+        Line("Old session read again: of a turn after a break, the smaller of its fresh tokens and the earlier session's size.");
+        Line("No recorded usage: the turn is counted as a turn, and is in no median and no sum.");
+        Line("Split: each turn is in one place: after a break, else began a session, else compressed, else the rest.");
+        Line("The rest is by the cause salon recorded, else by whether the turn was told of the person's words or of salon's lines only.");
+        Line("Tool calls: every call the log records in the turn, of the harness's own tools and of salon's.");
+        Line("Told only of a merge, an expected cost passed or an unchanged check: every line the turn was told of is salon's telling of one.");
+        Line("Estimate: median fresh tokens of turns after a break, less the median of turns that began a session, times the turns after a break.");
+        Line("It is an estimate and no measured saving. The median of an even number is the mean of the middle two; n/a where a median has no turns.");
+        Line("Several model calls in one turn add up, so a long turn can reach 80% without the session having been read again. The log cannot tell these apart.");
+        Line("A turn that was cut off is ended in the log only when salon next looks at the conversation, so the break after it reads short.");
     }
 
     private static List<string> Gaps(MeasuredAttempt a)

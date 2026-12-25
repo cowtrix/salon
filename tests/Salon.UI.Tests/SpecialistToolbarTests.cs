@@ -1,8 +1,10 @@
 using AngleSharp.Dom;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
+using Salon.UI.Components;
 using Salon.UI.World;
 
 namespace Salon.UI.Tests;
@@ -278,6 +280,66 @@ public sealed class SpecialistToolbarTests : PlaneContext
         column.WaitForAssertion(() => Assert.Contains("DEM-TK-5", column.Find("[role=dialog] .banner.failed").TextContent));
         Assert.Equal(SpecialistPhase.Active, Picture("racing").Phase);
         Assert.True(Button(column, "Archive").HasAttribute("disabled"));
+    }
+
+    private string? Focused =>
+        ((ElementReference?)Script.Direct.LastOrDefault(c => c.Name == "Blazor._internal.domWrapper.focus").Arguments?[0])?.Id;
+
+    private static string? Reference(IElement element) => element.GetAttribute("blazor:elementreference");
+
+    [Theory]
+    [InlineData("Escape")]
+    [InlineData("Cancel")]
+    [InlineData("backdrop")]
+    public void A_closed_Archive_dialog_gives_the_focus_back_to_Archive(string how)
+    {
+        // Drawn on its own: bUnit keeps an element's reference only until the next render, and a column renders several times.
+        var row = Column("quiet").FindComponent<SpecialistToolbar>().Instance.Row;
+        var toolbar = Render<SpecialistToolbar>(p => p.Add(x => x.Row, row));
+        IElement Archive() => toolbar.FindAll(".toolbar button").Single(b => b.TextContent == "Archive");
+        var archive = Reference(Archive());
+        Archive().Click();
+
+        switch (how)
+        {
+            case "Escape":
+                toolbar.Find(".modal-backdrop").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+                break;
+            case "Cancel":
+                toolbar.Find(".modal-foot button").Click();
+                break;
+            default:
+                toolbar.Find(".modal-backdrop").Click();
+                break;
+        }
+
+        toolbar.WaitForAssertion(() => Assert.Equal(archive, Focused));
+    }
+
+    [Fact]
+    public void A_dropped_Abort_question_gives_the_focus_back_to_the_Abort_that_is_drawn_again()
+    {
+        var column = Column("quiet");
+        Button(column, "Abort").Click();
+
+        Button(column, "Cancel").Click();
+
+        column.WaitForAssertion(() => Assert.Equal(Reference(Button(column, "Abort")), Focused));
+    }
+
+    [Fact]
+    public void Once_archived_no_act_is_left_and_the_focus_goes_to_the_selected_tab()
+    {
+        // With no Message to offer, as the page draws an archived Specialist.
+        var column = Render<SpecialistColumn>(p => p.Add(x => x.Picture, Picture("quiet")).Add(x => x.Repository, "demo").Add(x => x.Session, Session));
+        // The tab strip focuses its tab on an arrow, which says what the first tab's element is.
+        column.Find("[role=tab][aria-selected=true]").KeyDown("ArrowRight");
+        var tab = Focused;
+        Button(column, "Archive").Click();
+
+        column.Find(".modal-foot button.primary").Click();
+
+        column.WaitForAssertion(() => Assert.Equal(tab, Focused));
     }
 
     [Fact]
