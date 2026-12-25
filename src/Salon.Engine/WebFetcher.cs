@@ -11,7 +11,7 @@ namespace Salon.Engine;
 /// <param name="AllowAny">The caller says <c>any</c> may be honoured. Off, a fetch asking for it is refused, unless the URL was found.</param>
 /// <param name="Found">
 /// A search returned the URL asked for. Its host need not be listed, and a redirect may also keep to that host, with or
-/// without <c>www.</c>.
+/// without <c>www.</c>. It and its redirects may carry a query string.
 /// </param>
 public sealed record WebFetchRules(
     IReadOnlyList<string> Hosts,
@@ -189,7 +189,7 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
         string? foundHost = null;
         for (var hop = 0; ; hop++)
         {
-            var (uri, refusal) = ParseUrl(current, previous);
+            var (uri, refusal) = ParseUrl(current, previous, rules.Found);
             if (uri is null)
             {
                 // Only a redirect has a found host here. A target that is not a URL is named by the refusal itself.
@@ -299,7 +299,7 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
             return null;
 
         // A part leaves little room around its piece, and an address has no bound of its own.
-        var source = uri.GetLeftPart(UriPartial.Path);
+        var source = uri.GetLeftPart(UriPartial.Query);
         if (source.Length > 200)
             source = source[..200] + "…";
         var more = part < parts ? $"\nMore follows: call fetch with the same url and part {part + 1}." : "";
@@ -311,11 +311,12 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
             + (cut is null ? "" : $"\n{cut}");
     }
 
-    private static (Uri? Uri, string? Refusal) ParseUrl(string text, Uri? baseUri)
+    // A query string is refused so that a step puts nothing it knows into an address. A found URL is not the step's writing.
+    private static (Uri? Uri, string? Refusal) ParseUrl(string text, Uri? baseUri, bool found)
     {
         if (string.IsNullOrWhiteSpace(text))
             return (null, "No URL was given.");
-        if (text.Contains('?'))
+        if (!found && text.Contains('?'))
             return (null, "A URL with a query string is refused.");
 
         Uri? uri;
@@ -329,7 +330,7 @@ public sealed class WebFetcher(IWebTransport transport, IHostResolver resolver)
 
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             return (null, $"Only http and https are allowed, not '{uri.Scheme}'.");
-        if (!string.IsNullOrEmpty(uri.Query))
+        if (!found && !string.IsNullOrEmpty(uri.Query))
             return (null, "A URL with a query string is refused.");
         if (!string.IsNullOrEmpty(uri.UserInfo))
             return (null, "A URL with credentials is refused.");
