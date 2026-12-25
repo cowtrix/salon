@@ -100,7 +100,7 @@
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">
     <form class="bar" role="search" @onsubmit="SubmitAsync">
-        <textarea class="bar-input" rows="1" data-enter-sends data-question="@(question is null ? null : "")"
+        <textarea class="bar-input" rows="1" data-enter-sends data-question="@(question is null ? null : "")" data-keep="@BoxKey"
                   aria-label="@(question is null ? $"A message to {name ?? "no one"}, or a command beginning with a stroke" : $"A question to the Desk of {question.About.Repository}")"
                   placeholder="@placeholder" autocomplete="off" spellcheck="false"
                   @attributes='Tip.On("Enter sends. Shift+Enter makes a new line.")' @ref="_box"
@@ -260,6 +260,11 @@
     private ElementReference _wrap;
     private ElementReference _box;
     private IJSObjectReference? _module;
+    private BarStore? _store;
+    // A command on its way: the box still shows it, and storage no longer holds it.
+    private string? _onItsWay;
+    // The key each Desk's words are stored under, fixed while there are words, so that they stay with their checkout.
+    private readonly Dictionary<string, string> _heldKeys = new(StringComparer.Ordinal);
 
     private ITaskCommands? Commands => Parts.Commands;
 
@@ -302,6 +307,105 @@
             {
                 (Ordinary, _said) = (value, null);
             }
+
+            Store();
+        }
+    }
+
+    /// <summary>The key storage holds the box's words under; null where they are not kept.</summary>
+    private string? BoxKey => Session.Questions.Composing is { } question
+        ? Checkout(question) is { } asked ? BarStore.QuestionText(asked) : null
+        : Session.Held is { } desk ? HeldKey(desk.Id) : BarStore.Line;
+
+    private RepositoryView? Checkout(QuestionDraft question) =>
+        Tasks.Repositories.FirstOrDefault(r => r.Key == question.About.Repository && r.Checkout == question.About.Checkout);
+
+    private string? HeldKey(string desk) => _heldKeys.TryGetValue(desk, out var key) ? key
+        : Tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == desk) is { } repository ? BarStore.Held(repository)
+        : null;
+
+    /// <summary>Has storage hold what is unsent as it now is. A text on its way is not held: it must not come back.</summary>
+    private void Store()
+    {
+        if (_store is null || _disposed)
+        {
+            return;
+        }
+
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (_own.Length > 0 && _own != _onItsWay)
+        {
+            texts[BarStore.Line] = _own;
+        }
+
+        foreach (var gone in _heldKeys.Keys.Where(desk => !Session.HeldWords.ContainsKey(desk)).ToList())
+        {
+            _heldKeys.Remove(gone);
+        }
+
+        foreach (var (desk, text) in Session.HeldWords)
+        {
+            if (HeldKey(desk) is { } key)
+            {
+                _heldKeys[desk] = key;
+                if (text != _onItsWay)
+                {
+                    texts[key] = text;
+                }
+            }
+        }
+
+        foreach (var question in Session.Questions.All)
+        {
+            if (question.Text.Length == 0 || (question.Sending && question.Text == question.OnItsWay))
+            {
+                continue;
+            }
+
+            // Stored under its own checkout, whether or not that one is listed now.
+            var checkout = new RepositoryView(question.About.Repository, "") { Checkout = question.About.Checkout };
+            texts[BarStore.Question(checkout)] = BarStore.Subject(question);
+            texts[BarStore.QuestionText(checkout)] = question.Text;
+        }
+
+        _store.Write(texts);
+    }
+
+    /// <summary>Takes back what storage kept over a reload. Nothing typed, sent or discarded since is replaced.</summary>
+    private async Task RestoreAsync(BarStore store)
+    {
+        var back = false;
+        if (await store.ReadAsync(BarStore.Line) is { Length: > 0 } line && !store.Touched(BarStore.Line) && _own.Length == 0)
+        {
+            (_own, back) = (line, true);
+            store.Took(BarStore.Line, line);
+        }
+
+        foreach (var repository in Tasks.Repositories.ToList())
+        {
+            var (desk, held) = (WorldView.DeskNodeId(repository.Key), BarStore.Held(repository));
+            if (await store.ReadAsync(held) is { Length: > 0 } words && !store.Touched(held) && Session.KeptFor(desk).Length == 0)
+            {
+                Session.Keep(desk, words);
+                _heldKeys[desk] = held;
+                store.Took(held, words);
+                back = true;
+            }
+
+            var (subject, text) = (BarStore.Question(repository), BarStore.QuestionText(repository));
+            if (await store.ReadAsync(subject) is { } about && await store.ReadAsync(text) is { Length: > 0 } asked
+                && !store.Touched(subject) && BarStore.Read(about, asked, repository) is { } question)
+            {
+                store.Took(subject, about);
+                store.Took(text, asked);
+                Session.Questions.Restore(question);
+            }
+        }
+
+        // A restored question has announced itself.
+        if (back && !_disposed)
+        {
+            StateHasChanged();
         }
     }
 
@@ -342,9 +446,12 @@
 
         if (!firstRender)
         {
+            Store();
             return;
         }
 
+        _store = new BarStore(Script);
+        var restored = RestoreAsync(_store);
         try
         {
             _module = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/bar.js");
@@ -353,6 +460,8 @@
         catch (Exception e) when (e is JSException or JSDisconnectedException)
         {
         }
+
+        await restored;
     }
 
     public async ValueTask DisposeAsync()
@@ -499,6 +608,7 @@
             questions.PutAside();
         }
 
+        Store();
         StateHasChanged();
     });
 
@@ -514,6 +624,7 @@
     {
         Ordinary = $"/{command.Name} ";
         _said = null;
+        Store();
     }
 
     private Task TakeAsync(BarCommand command)
@@ -545,7 +656,8 @@
 
         question.Said = null;
         CommandOutcome? outcome;
-        question.Sending = true;
+        (question.Sending, question.OnItsWay) = (true, typed);
+        Store();
         try
         {
             outcome = await Sent.AskAsync(commands, question.About, typed.Trim(), _feed?.Conversation(desk));
@@ -588,6 +700,9 @@
         {
             OnChanged();
         }
+
+        // A browser that has gone acknowledges no render, so what the answer changed is stored here.
+        Store();
     }
 
     private async Task SubmitAsync()
@@ -623,6 +738,8 @@
 
         _busy = true;
         var typed = Ordinary;
+        _onItsWay = typed;
+        Store();
         try
         {
             var outcome = await RunAsync(line);
@@ -635,6 +752,8 @@
         finally
         {
             _busy = false;
+            _onItsWay = null;
+            Store();
         }
     }
 
@@ -667,6 +786,7 @@
         var typed = Ordinary;
         var heldDesk = Session.Held?.Id;
         Ordinary = "";
+        Store();
         var outcome = await Sent.SayAsync(commands, listener.Id, text, _feed?.Conversation(listener.Id));
         if (outcome is { Done: true })
         {
@@ -683,6 +803,7 @@
             Session.Keep(heldDesk, typed);
         }
 
+        Store();
         return new CommandOutcome(false, "");
     }
 
@@ -743,9 +864,20 @@
         {
             if (line.Command?.Name == Bar.Names.Unarchive)
             {
-                outcome = Commands is { } commands
-                    ? await commands.ArchiveAsync(repository, taskId, false)
-                    : new CommandOutcome(false, "Read-only server.");
+                var was = _onItsWay;
+                _onItsWay = sent;
+                Store();
+                try
+                {
+                    outcome = Commands is { } commands
+                        ? await commands.ArchiveAsync(repository, taskId, false)
+                        : new CommandOutcome(false, "Read-only server.");
+                }
+                finally
+                {
+                    _onItsWay = was;
+                }
+
                 outcome = outcome.Done ? outcome with { Message = $"Unarchived {taskId}." } : outcome;
             }
             else

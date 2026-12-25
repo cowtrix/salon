@@ -53,13 +53,22 @@ public class MockPageServer : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        var process = _process;
-        _process = null;
-        await HeadlessBrowser.EndAsync(process);
+        await StopAsync();
         await HeadlessBrowser.DiscardAsync(_home);
     }
 
-    private async Task StartAsync()
+    /// <summary>Ends the server, and with it every page's session.</summary>
+    internal async Task StopAsync()
+    {
+        var process = _process;
+        _process = null;
+        await HeadlessBrowser.EndAsync(process);
+    }
+
+    internal int Port => new Uri(Origin).Port;
+
+    /// <summary>Starts the server, on the port it had where it has been stopped.</summary>
+    internal async Task StartAsync()
     {
         var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
         var root = output.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
@@ -67,8 +76,13 @@ public class MockPageServer : IAsyncLifetime
         Assert.True(File.Exists(salon), $"{salon} is not built.");
 
         int port;
-        using (var probe = new TcpListener(IPAddress.Loopback, 0))
+        if (Origin.Length > 0)
         {
+            port = Port;
+        }
+        else
+        {
+            using var probe = new TcpListener(IPAddress.Loopback, 0);
             probe.Start();
             port = ((IPEndPoint)probe.LocalEndpoint).Port;
         }

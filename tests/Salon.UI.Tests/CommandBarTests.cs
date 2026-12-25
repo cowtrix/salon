@@ -2,6 +2,7 @@ using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using Salon.Core;
 using Salon.UI.Layout;
 
@@ -131,10 +132,13 @@ internal sealed class RecordingCommands : ITaskCommands
 
     public Task<CommandOutcome> RemoveRepositoryAsync(string repository) => Task.FromResult(Reply);
 
+    /// <summary>Set, a message stays on its way until this is answered.</summary>
+    public TaskCompletionSource<CommandOutcome>? Saying { get; set; }
+
     public Task<CommandOutcome> SendAsync(string nodeId, string text)
     {
         Sent.Add((nodeId, text));
-        return Task.FromResult(Reply);
+        return Saying?.Task ?? Task.FromResult(Reply);
     }
 
     public Task<CommandOutcome> AnswerAsync(string nodeId, string itemId, string? option, string? text) => Task.FromResult(Reply);
@@ -144,6 +148,41 @@ internal sealed class RecordingCommands : ITaskCommands
         Archives.Add((repository, taskId, archive));
         return Gate?.Task ?? Task.FromResult(Reply);
     }
+}
+
+/// <summary>
+/// A page's script runtime and every module it imports: it writes down what was asked of them. bUnit's own lists
+/// calls by name, so what storage holds after them cannot be read from it.
+/// </summary>
+internal sealed class Calls : IJSRuntime, IJSObjectReference
+{
+    public List<(string Name, object?[] Args)> Made { get; } = [];
+
+    /// <summary>The browser's storage.</summary>
+    public Dictionary<string, string> Kept { get; } = [];
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+    {
+        Made.Add((identifier, args ?? []));
+        switch (identifier)
+        {
+            case "localStorage.getItem":
+                return ValueTask.FromResult((TValue)(object)Kept.GetValueOrDefault((string)args![0]!)!);
+            case "localStorage.setItem":
+                Kept[(string)args![0]!] = (string)args[1]!;
+                break;
+            case "localStorage.removeItem":
+                Kept.Remove((string)args![0]!);
+                break;
+        }
+
+        return ValueTask.FromResult(typeof(TValue) == typeof(IJSObjectReference) ? (TValue)(object)this : default!);
+    }
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+        InvokeAsync<TValue>(identifier, args);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
 public class CommandBarTests : BunitContext
@@ -183,6 +222,87 @@ public class CommandBarTests : BunitContext
     private static string To(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-to").TextContent.Trim();
 
     private static string Said(IRenderedComponent<CommandBar> cut) => cut.Find(".bar-said").TextContent.Trim();
+
+    /// <summary>A browser whose storage holds what it is given, over a reload too.</summary>
+    private Calls Storage()
+    {
+        var browser = new Calls();
+        Services.AddSingleton<IJSRuntime>(browser);
+        return browser;
+    }
+
+    [Fact]
+    public async Task A_half_written_line_is_back_after_a_reload()
+    {
+        Storage();
+        var cut = Bar();
+        Type(cut, "Half a li");
+
+        await DisposeComponentsAsync();
+        var reloaded = Render<CommandBar>();
+
+        reloaded.WaitForAssertion(() => Assert.Equal("Half a li", Value(reloaded)));
+    }
+
+    [Fact]
+    public void A_line_typed_before_storage_answers_stands()
+    {
+        var read = JSInterop.Setup<string?>("localStorage.getItem", "salon bar line");
+        var cut = Bar();
+        Type(cut, "Newer");
+
+        read.SetResult("Older");
+
+        cut.WaitForAssertion(() => Assert.Equal("Newer", Value(cut)));
+    }
+
+    [Fact]
+    public async Task A_line_is_no_longer_stored_while_it_is_on_its_way_and_a_refused_one_is_stored_again()
+    {
+        var answer = new TaskCompletionSource<CommandOutcome>();
+        _commands.Saying = answer;
+        _session.Select("r/@desk");
+        var browser = Storage();
+        var cut = Bar();
+        Type(cut, "Ship it");
+
+        Enter(cut);
+        Assert.Empty(browser.Kept);
+
+        await cut.InvokeAsync(() => answer.SetResult(new CommandOutcome(false, "No.")));
+        cut.WaitForAssertion(() => Assert.Equal("Ship it", Assert.Single(browser.Kept).Value));
+    }
+
+    [Fact]
+    public async Task A_line_that_was_sent_is_not_back_after_a_reload()
+    {
+        _session.Select("r/@desk");
+        var browser = Storage();
+        var cut = Bar();
+        Type(cut, "Ship it");
+        Enter(cut);
+        Assert.Single(_commands.Sent);
+        Assert.Empty(browser.Kept);
+
+        await DisposeComponentsAsync();
+        var reloaded = Render<CommandBar>();
+
+        Assert.Equal("", Value(reloaded));
+    }
+
+    [Fact]
+    public async Task Words_kept_for_a_Desk_wait_for_its_next_hold_after_a_reload()
+    {
+        Storage().Kept["salon bar held r "] = "And the keyboard?";
+        var cut = Bar();
+        cut.WaitForAssertion(() => Assert.Equal("And the keyboard?", _session.KeptFor("r/@desk")));
+        Assert.Null(_session.Held);
+        Assert.Equal("", Value(cut));
+
+        await cut.InvokeAsync(() => _session.HoldOnDesk("r"));
+
+        cut.WaitForAssertion(() => Assert.Equal("And the keyboard?", Value(cut)));
+    }
 
     private static string Value(IRenderedComponent<CommandBar> cut) => cut.Find("textarea.bar-input").GetAttribute("value") ?? "";
 

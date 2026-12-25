@@ -38,6 +38,23 @@ export function start(wrap) {
         }
     });
     wrap.addEventListener('input', reopen);
+    // Kept here as well as by the server, which may not hear what is typed before a lost connection is noticed.
+    wrap.addEventListener('input', (e) => {
+        const at = e.target.dataset?.keep;
+        if (!at) {
+            return;
+        }
+
+        try {
+            if (e.target.value) {
+                localStorage.setItem(at, e.target.value);
+            } else {
+                localStorage.removeItem(at);
+            }
+        } catch {
+            // Storage that fails is ignored.
+        }
+    });
     // Buttons that lie on the stand-in: their press must not open the panel, which would cover them before the click.
     const aside = (e) => e.target instanceof Element && e.target.closest('.bar-others, .bar-question');
     wrap.addEventListener('pointerdown', (e) => {
