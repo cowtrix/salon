@@ -126,10 +126,16 @@ What the reach port does:
   is set; off by default), no query strings except in a URL that `search` found (below), no local,
   private or metadata addresses, caps on size, time and count.
 - `fetch` returns the readable text of a page, marked as untrusted.
+  - The request sends the name `salon` as its `User-Agent`, and nothing about the user.
+  - A page is read in the character set it declares: a byte order mark decides first, then the
+    `charset` of the `Content-Type`, then for an HTML page a `<meta>` tag near its beginning, and
+    else UTF-8. ISO-8859-1 is read as windows-1252, as browsers do. US-ASCII is read as UTF-8, and
+    a name that cannot be used means UTF-8.
   - An HTML page comes as its title, then headings, paragraphs, list items, table rows and code
     blocks on lines of their own. Code keeps its line breaks. A link has its address beside its
-    words. Scripts, styles and hidden parts are left out. Broken markup gives the text that can
-    be read.
+    words, except in a `<pre>` block, where only its words are given, so that code stays clean.
+    Scripts, styles and hidden parts are left out. Broken markup gives the text that can be
+    read.
   - Plain text, Markdown, JSON and other text are returned as they are. A body that is not text,
     such as a PDF or an image, is refused with a line that says what it is.
   - An answer has at most 20,000 characters. It says which part of how many it is, and where more
@@ -145,8 +151,8 @@ What the reach port does:
   `tavily`. A step sends at most `queries` of them, 10 where left out, counted over all its
   attempts. Each query is on the task's log before it is sent. A query leaves this machine.
   - A result also has a short extract where the service sends text for it: at most 300
-    characters, on one line. It is untrusted as a title is. It helps the step choose a page to
-    fetch and is no source for a claim.
+    characters, on one line after the word `Extract:`. It is untrusted as a title is. It helps
+    the step choose a page to fetch and is no source for a claim.
 - `search` gives a step the `fetch` tool too, with or without `web-read`, and whether or not the
   repository offers `web-read`.
   - `fetch` reads a URL that a `search` of the same step returned, in any attempt, whatever its

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Salon.Engine;
 
@@ -40,12 +41,118 @@ public sealed class WebFetcherTests
         }
     }
 
-    private static WebTransportResponse Ok(string body, string? type = null) =>
-        new(200, null, new MemoryStream(Encoding.UTF8.GetBytes(body))) { ContentType = type };
+    private static WebTransportResponse Ok(string body, string? type = null) => Ok(Encoding.UTF8.GetBytes(body), type);
+
+    private static WebTransportResponse Ok(byte[] body, string? type) =>
+        new(200, null, new MemoryStream(body)) { ContentType = type };
 
     private static Task<WebFetchResult> Read(string body, string? type, int cap = 100_000) =>
+        Read(Encoding.UTF8.GetBytes(body), type, cap);
+
+    private static Task<WebFetchResult> Read(byte[] body, string? type, int cap = 100_000) =>
         new WebFetcher(new FakeTransport(_ => Ok(body, type)), Dns(("docs.example.com", "93.184.216.34")))
             .FetchAsync("https://docs.example.com/a/b", Rules("docs.example.com") with { MaxBytes = cap });
+
+    private static byte[] In(string charset, string text) =>
+        (CodePagesEncodingProvider.Instance.GetEncoding(charset) ?? Encoding.GetEncoding(charset)).GetBytes(text);
+
+    [Theory]
+    [InlineData("text/html; charset=windows-1252", "")]
+    // Browsers read this label as windows-1252, which alone has the dash and the curly quotes.
+    [InlineData("text/html; charset=\"ISO-8859-1\"", "")]
+    [InlineData("text/plain;charset=windows-1252", "")]
+    [InlineData("text/html", "<meta charset=\"windows-1252\">")]
+    [InlineData("text/html", "<!-- <meta charset=utf-8> --><META HTTP-EQUIV='Content-Type' CONTENT='text/html; charset=iso-8859-1'>")]
+    [InlineData(null, "<!DOCTYPE html><meta charset=windows-1252>")]
+    public async Task A_page_is_read_in_the_character_set_it_declares(string? type, string head)
+    {
+        const string words = "Café – “déjà vu”";
+
+        var result = await Read(In("windows-1252", head + words), type);
+
+        Assert.True(result.Ok, result.Refusal);
+        Assert.Equal(words, result.Page);
+    }
+
+    [Theory]
+    // A byte order mark decides before a wrong declaration, and the header before the page's own.
+    [InlineData("utf-8", "text/html; charset=windows-1252", "\uFEFF")]
+    [InlineData("utf-16", "text/html; charset=utf-8", "\uFEFF")]
+    [InlineData("utf-8", "text/html; charset=utf-8", "<meta charset=windows-1252>")]
+    // US-ASCII is read as UTF-8, so a page that declares it wrongly keeps its letters.
+    [InlineData("utf-8", "text/html; charset=us-ascii", "")]
+    // A name that cannot be used is read as UTF-8.
+    [InlineData("utf-8", "text/html; charset=klingon", "")]
+    [InlineData("utf-8", "text/html; charset=utf-7", "")]
+    [InlineData("utf-8", "text/html; charset=\"<obey me>\"", "")]
+    [InlineData("utf-8", "text/html", "<meta charset=klingon>")]
+    // A page whose meta tag could be read byte by byte is not in UTF-16.
+    [InlineData("utf-8", "text/html", "<meta charset=utf-16>")]
+    public async Task A_byte_order_mark_wins_and_an_unusable_name_means_UTF_8(string sent, string type, string head)
+    {
+        const string words = "Café – “déjà vu”";
+
+        var result = await Read(In(sent, head + words), type);
+
+        Assert.True(result.Ok, result.Refusal);
+        Assert.Equal(words, result.Page);
+    }
+
+    [Theory]
+    [InlineData("utf-8", "aé", 2, "a")]
+    [InlineData("shift_jis", "あい", 3, "あ")]
+    public async Task A_page_cut_inside_a_character_ends_before_it(string charset, string text, int cap, string given)
+    {
+        var result = await Read(In(charset, text), $"text/plain; charset={charset}", cap);
+
+        Assert.Equal(given, result.Page);
+    }
+
+    [Fact]
+    public async Task HTML5_entity_names_are_decoded_once_wherever_the_page_is_decoded()
+    {
+        const string page = "<title>&lbrace;&rbrace;</title><base href=\"https&colon;//other.example.com/\">"
+            + "<p><a href=\"a&lowbar;b\">x</a> &lpar;&rpar;&lsqb;&rsqb; &colon;&equals;&num;&ast;&sol;&bsol;&grave;&verbar;&check;"
+            + " &amp;lbrace; &nosuchname;</p>";
+
+        var result = await Read(page, "text/html");
+
+        Assert.Equal("{}\n\n[x](https://other.example.com/a_b) ()[] :=#*/\\`|✓ &lbrace; &nosuchname;", result.Page);
+    }
+
+    [Fact]
+    public async Task A_link_in_a_pre_block_is_given_as_its_words_alone()
+    {
+        var result = await Read("<pre>see <a href=\"/x\">the docs</a></pre>", "text/html");
+
+        Assert.Equal("```\nsee the docs\n```", result.Page);
+    }
+
+    // Against a server on this machine, because a fake transport cannot show what is sent.
+    [Fact]
+    public async Task The_real_transport_names_itself_salon_and_no_more()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serving = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync(stop.Token);
+            var stream = client.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            var head = new List<string>();
+            while (await reader.ReadLineAsync(stop.Token) is { Length: > 0 } line)
+                head.Add(line);
+            await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), stop.Token);
+            return head;
+        });
+
+        using var response = await new PinnedHttpTransport().GetAsync(new Uri($"http://127.0.0.1:{port}/a"), IPAddress.Loopback, stop.Token);
+
+        var sent = await serving;
+        Assert.Equal("User-Agent: salon", Assert.Single(sent, line => line.StartsWith("User-Agent:", StringComparison.OrdinalIgnoreCase)));
+    }
 
     [Fact]
     public async Task An_HTML_page_comes_back_as_readable_text()
