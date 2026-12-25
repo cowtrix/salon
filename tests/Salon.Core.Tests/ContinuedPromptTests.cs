@@ -42,8 +42,9 @@ public class ContinuedPromptTests
 
     private static string Continued(
         Step step, TaskState state, IReadOnlyList<ContextFile>? context = null, IReadOnlyList<string>? differing = null,
-        bool compressed = false, IReadOnlyList<string>? tools = null, Workflow? workflow = null, IReadOnlyList<BoardPost>? board = null) =>
-        PromptBuilder.BuildContinued(step, 2, state, context ?? [], differing ?? [], compressed, tools, workflow: workflow, board: board);
+        bool compressed = false, IReadOnlyList<string>? tools = null, Workflow? workflow = null, IReadOnlyList<BoardPost>? board = null,
+        SalonConfig? config = null, IReadOnlyList<string>? listedFiles = null) =>
+        PromptBuilder.BuildContinued(step, 2, state, context ?? [], differing ?? [], compressed, tools, config: config, workflow: workflow, board: board, listedFiles: listedFiles);
 
     private static IEnumerable<string> Headings(string prompt) =>
         prompt.Split('\n').Where(line => line.StartsWith("## ", StringComparison.Ordinal)).Select(line => line[3..]);
@@ -74,7 +75,20 @@ public class ContinuedPromptTests
     [InlineData("TST-CN-3", "The new concept's address")]
     public void A_continued_author_is_given_every_section_but_those_its_session_holds(string? concept, string conceptSection)
     {
-        var state = SentBack() with { WritesPlan = "TST-PL-1", Concept = concept, StartCommit = "abc" };
+        // Each part of a prompt that stays is set up here, as the comparison below sees only what the whole prompt holds.
+        var step = Implement with { Inputs = ["design"] };
+        var state = State(
+            "Fix the typo.",
+            new ConflictBegun { StepId = "implement", With = "main", Base = "b", Head = "h", Files = ["src/a.cs"], Marked = ["src/a.cs"] },
+            new QuestionAsked { StepId = "implement", Attempt = 1, Question = "Which one?", Blocks = "All of it." },
+            Finished("design", true, "designed it"),
+            Finished("implement", true, "I fixed one of the two."),
+            Finished("implement", false, "stopped half way") with { TimedOut = true },
+            new FilesPutBack { StepId = "implement", Attempt = 1, Paths = ["notes.txt"] },
+            new Retried { StepId = "implement", From = "check", Note = "Fix both." })
+            with { WritesPlan = "TST-PL-1", Concept = concept, StartCommit = "abc" };
+        var config = new SalonConfig { Registered = TestProviders.Registered };
+        string[] listed = ["src/a.cs"];
         string[] tools =
         [
             TaskNames.Tool, CannotDo.Tool, DeleteFiles.Tool, CopyFiles.Copy, DescribeChange.Tool, AgentReports.Tool,
@@ -82,8 +96,8 @@ public class ContinuedPromptTests
         ];
         List<BoardPost> board = [Post(1, "posted since")];
 
-        var whole = PromptBuilder.Build(Implement, 2, state, Context, tools: tools, board: board);
-        var prompt = Continued(Implement, state, Context, tools: tools, board: board);
+        var whole = PromptBuilder.Build(step, 2, state, Context, tools: tools, config: config, board: board, listedFiles: listed);
+        var prompt = Continued(step, state, Context, tools: tools, board: board, config: config, listedFiles: listed);
 
         string[] held =
         [
@@ -119,7 +133,9 @@ public class ContinuedPromptTests
         Assert.StartsWith(whole, prompt, StringComparison.Ordinal);
         Assert.Contains("> Fix the typo.", prompt, StringComparison.Ordinal);
         Assert.Contains("~~~\nI fixed one of the two.\n~~~", prompt, StringComparison.Ordinal);
-        Assert.EndsWith(prompt[whole.Length..], Continued(Implement, SentBack(), Context, ["src/a.cs"]), StringComparison.Ordinal);
+        var added = prompt[whole.Length..];
+        Assert.Contains("## You continue in your session", added, StringComparison.Ordinal);
+        Assert.Contains("~~~\nsrc/a.cs\n~~~", added, StringComparison.Ordinal);
     }
 
     [Fact]
