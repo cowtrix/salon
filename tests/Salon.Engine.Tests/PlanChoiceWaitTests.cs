@@ -126,7 +126,7 @@ public class PlanChoiceWaitTests
 
         PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
-        var document = repo.Show(repo.CheckedOutBranch()!, Document).ReplaceLineEndings("\n");
+        var document = repo.Show(repo.CheckedOutBranch()!, PlanFiles.Finished(Document)).ReplaceLineEndings("\n");
         Assert.Contains("- [x] [[e]] {after a; choice} Which colour?", document);
         Assert.Contains("- [x] [[g]] {after d; choice} Which size?", document);
         Assert.Contains("**TST-PL-1e: Which colour?** Option b", document);

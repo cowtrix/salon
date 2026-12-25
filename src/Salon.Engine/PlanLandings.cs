@@ -11,6 +11,9 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 {
     /// <summary>Why each step of another plan picked at this landing was not ticked.</summary>
     public IReadOnlyList<string> NotTicked { get; init; } = [];
+
+    /// <summary>Why the plan is finished by this landing and was not moved to <c>done/</c>; empty otherwise.</summary>
+    public IReadOnlyList<string> NotFinished { get; init; } = [];
 }
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
@@ -586,6 +589,7 @@ public sealed class PlanLandings(
         if (recorded is LandingMerged merged)
         {
             posts.Landed(repository, log.Plan, merged);
+            landed = landed with { NotFinished = PlanFinishing.OfItself(repository, log.Plan, landedWork) };
         }
 
         return landed;

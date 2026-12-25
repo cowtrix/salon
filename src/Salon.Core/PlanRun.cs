@@ -1766,7 +1766,11 @@ public static class PlanRuns
     /// <paramref name="plans"/>, which are every plan of the repository as committed. Each is held by itself to what
     /// <see cref="Plans.Binding"/> holds against it, and all of them to what they are refused for together.
     /// </summary>
-    public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths, IReadOnlySet<Address>? drafted = null)
+    /// <param name="change">
+    /// The plan is read as a change would leave it. A change may leave no step open, which finishes the plan; an
+    /// approval starts from none such.
+    /// </param>
+    public static IReadOnlyList<string> Refusals(Address plan, IReadOnlyList<PlanDocument> plans, long budget, IReadOnlyList<string> territory, IReadOnlyList<string> protectedPaths, IReadOnlySet<Address>? drafted = null, bool change = false)
     {
         var refusals = new List<string>();
         var named = plans.Where(p => p.Address == plan).ToList();
@@ -1781,7 +1785,7 @@ public static class PlanRuns
             .Concat(Plans.CheckTogether(plans, drafted: drafted).Problems.Where(p => needed.Contains(p.Plan)))
             .Select(p => p.Plan == plan ? p.Message : $"{p.Plan}: {p.Message}")
             .Distinct());
-        if (named.Count == 1 && !named[0].Steps.Any(s => s.Runs && !s.Ticked))
+        if (named.Count == 1 && !named[0].Steps.Any(s => s.Runs && !s.Ticked) && !(change && named[0].Open().Count == 0))
         {
             refusals.Add($"Plan {plan} has no step left to run.");
         }

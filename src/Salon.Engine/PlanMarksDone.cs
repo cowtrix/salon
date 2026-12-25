@@ -4,7 +4,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>The person's mark that a human step or part of a plan is done: <c>salon plan done</c> and the page.</summary>
-public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside)
+public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedWork landedWork)
 {
     public const string ByCommand = "command";
     public const string ByPage = "page";
@@ -33,9 +33,10 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside)
     /// <summary>
     /// Ticks the step in a commit of its own, on the plan's branch while the last gate has not landed and on the
     /// repository's branch after, and records the mark. Throws <see cref="SalonSetupException"/>, with nothing
-    /// recorded, where it cannot be marked.
+    /// recorded, where it cannot be marked. A plan the mark leaves finished is moved to <c>done/</c>.
     /// </summary>
-    public StepMarkedDone Mark(IRepository repository, Address plan, string letter, string how, string note)
+    /// <param name="notFinished">Why the plan is finished and was not moved; empty otherwise. The mark stands.</param>
+    public StepMarkedDone Mark(IRepository repository, Address plan, string letter, string how, string note, out IReadOnlyList<string> notFinished)
     {
         StepMarkedDone? marked = null;
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
@@ -117,7 +118,13 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside)
             return marked;
         });
 
-        return marked ?? throw Refused($"{plan}{letter} was not marked.");
+        if (marked is null)
+        {
+            throw Refused($"{plan}{letter} was not marked.");
+        }
+
+        notFinished = PlanFinishing.OfItself(repository, plan, landedWork);
+        return marked;
     }
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);

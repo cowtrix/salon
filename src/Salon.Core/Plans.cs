@@ -143,6 +143,14 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>The gate the plan finishes at: the last that is not dropped.</summary>
     public PlanStep? LastGate => Steps.LastOrDefault(s => s.Gate && !s.Dropped);
 
+    /// <summary>The letters of the steps and parts that are neither ticked nor dropped; a step with parts is read by its parts.</summary>
+    public IReadOnlyList<string> Open() =>
+    [
+        .. Steps
+            .Where(step => PartsOf(step.Letter).Count == 0 && !step.Ticked && !step.Dropped && (step.Of is null || Find(step.Of) is not { Dropped: true }))
+            .Select(step => step.Letter),
+    ];
+
     /// <summary>The gate a choice is written at; null for a step, and for a choice not written at a gate of the plan.</summary>
     public PlanStep? GateOfChoice(PlanStep step) =>
         step is { Choice: true, At: { } at } && Find(at) is { Gate: true, Choice: false, Dropped: false } gate ? gate : null;

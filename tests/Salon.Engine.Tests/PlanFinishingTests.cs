@@ -1,5 +1,7 @@
 using Salon.Cli;
 using Salon.Core;
+using Salon.Providers.Fake;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
@@ -10,6 +12,9 @@ public sealed class PlanFinishingTests : IDisposable
     private const string Done = "docs/salon/plans/done/";
     private const string Finished = "# A plan\n\n## Steps\n\n- [x] [[a]] Build it.\n- [ ] [[b]] {after a; dropped} Not wanted.\n";
     private const string Unfinished = "# A plan\n\n## Steps\n\n- [x] [[a]] Build it.\n- [ ] [[b]] {after a} Say it.\n";
+    private const string Staged = "# A plan\n\n- [ ] [[a]] Work.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    private static readonly Address One = new("TST", Addresses.Plan, 1);
 
     private readonly SimulatedTestRepo _repo = new();
 
@@ -74,6 +79,86 @@ public sealed class PlanFinishingTests : IDisposable
         var (code, said) = Finish("TST-PL-1");
 
         Assert.True(code == Program.Ok, said);
+    }
+
+    [Fact]
+    public async Task A_plan_is_moved_to_done_by_the_landing_that_leaves_it_no_step()
+    {
+        Approved(Staged);
+
+        var landed = await LandAsync();
+
+        Assert.Empty(landed.NotFinished);
+        Assert.False(_repo.BranchHas("main", First));
+        Assert.True(_repo.BranchHas("main", Done + "TST-PL-1-first.md"));
+    }
+
+    [Fact]
+    public async Task A_plan_with_a_human_step_left_stays_until_that_step_is_marked_done()
+    {
+        Approved(Staged + "- [ ] [[c]] {after b; human} Look.\n");
+        await LandAsync();
+        Assert.True(_repo.BranchHas("main", First));
+
+        var output = new StringWriter();
+        var code = TestEngine.PlanCheck(_repo.Root, output, _repo.Source).Done("TST-PL-1c", "");
+
+        Assert.True(code == Program.Ok, output.ToString());
+        Assert.False(_repo.BranchHas("main", First));
+        Assert.True(_repo.BranchHas("main", Done + "TST-PL-1-first.md"));
+    }
+
+    [Fact]
+    public async Task A_plan_that_cannot_be_moved_at_its_last_landing_stays_landed_and_is_finished_later()
+    {
+        Approved(Staged);
+
+        var landed = await LandAsync(before: () => _repo.StartBranch("other"));
+
+        Assert.StartsWith("TST-PL-1 is finished, and was not moved to plans/done: main is not checked out.", Assert.Single(landed.NotFinished));
+        Assert.Equal("b", Assert.Single(new PlanLog(_repo.Root, One).State().Landed).Gate);
+        Assert.True(_repo.BranchHas("main", First));
+        _repo.CheckOutBranch("main");
+        var (code, said) = Finish("TST-PL-1");
+        Assert.True(code == Program.Ok, said);
+    }
+
+    [Fact]
+    public async Task A_change_that_drops_the_last_open_steps_brings_the_document_across_and_moves_the_plan()
+    {
+        Approved(Staged + "- [ ] [[c]] Three.\n- [ ] [[d]] {after c; gate} Land.\n");
+        await LandAsync();
+        var repository = PlanLandings.Open(_repo.Root, _repo.Source);
+        var (_, refusals) = PlanChanges.Propose(repository, One, "- [ ] [[c]] {dropped} Three.\n- [ ] [[d]] {after c; dropped; gate} Land.\n", null, 0, "Not wanted.", TimeProvider.System);
+        Assert.Empty(refusals);
+
+        PlanChanges.Approve(repository, One, 1, TimeProvider.System);
+
+        Assert.False(_repo.BranchHas("main", First));
+        var document = Plans.Read(One, _repo.Show("main", Done + "TST-PL-1-first.md"));
+        Assert.True(document.Find("c") is { Dropped: true } && document.Find("d") is { Dropped: true }, _repo.Show("main", Done + "TST-PL-1-first.md"));
+        Assert.True(repository.IsAncestor(repository.ResolveBranch("tst/pl-1"), _repo.Head()));
+    }
+
+    private void Approved(string text)
+    {
+        _repo.ConfigureUserName("test");
+        Committed(First, text);
+        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+    }
+
+    /// <summary>Builds step a in a task, checks the plan's branch and approves the landing at gate b.</summary>
+    private async Task<Landed> LandAsync(Action? before = null)
+    {
+        await _repo.DriverWithChecks(new FakeProvider(Script(Passing)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, _repo.Source, new SimulatedChecks());
+        scheduler.Next(DateTimeOffset.UtcNow);
+        Assert.Null(await scheduler.CheckAsync(One));
+        before?.Invoke();
+        var landed = PlanLandings.Approve(PlanLandings.Open(_repo.Root, _repo.Source), One, TimeProvider.System, _repo.Source);
+        Assert.NotNull(landed.Commit);
+        return landed;
     }
 
     [Theory]

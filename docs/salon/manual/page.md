@@ -412,7 +412,9 @@
   branch as fields, with each detail (`Territory`, `Budget calculation`) open where it has
   five lines or fewer and otherwise folded with its line count. A landing says whether it
   landed, waits for the server to merge it, or was not merged. Warnings and what to do next
-  are never folded. Any other answer is its whole message, with its line breaks.
+  are never folded. Where a landing, a step marked done or a change approved leaves the plan
+  finished and salon cannot move it to `docs/salon/plans/done/`, the answer says why as a
+  warning. Any other answer is its whole message, with its line breaks.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.

@@ -75,7 +75,7 @@ internal static class TestPlanCalls
             Of<PlanChanges>(time: time).Propose(repository, plan, lines, territory, budget, why);
 
         public static ChangeApproved Approve(IRepository repository, Address plan, int number, TimeProvider time) =>
-            Of<PlanChanges>(time: time).Approve(repository, plan, number);
+            Of<PlanChanges>(time: time).Approve(repository, plan, number, out _);
 
         public static void Reject(IRepository repository, Address plan, int number, string? reason, TimeProvider time) =>
             Of<PlanChanges>(time: time).Reject(repository, plan, number, reason);
@@ -116,7 +116,7 @@ internal static class TestPlanCalls
     extension(PlanMarksDone)
     {
         public static StepMarkedDone Mark(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time) =>
-            Of<PlanMarksDone>(sourceControl, time).Mark(repository, plan, letter, how, note);
+            Of<PlanMarksDone>(sourceControl, time).Mark(repository, plan, letter, how, note, out _);
     }
 
     extension(PlanNoteFile)

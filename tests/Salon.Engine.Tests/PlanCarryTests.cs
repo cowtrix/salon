@@ -640,7 +640,8 @@ public class PlanCarryTests
         scheduler.Next(Noon);
 
         Assert.Equal(ran, checks.Table.CommandLines.Count);
-        Assert.Equal([new PlanLanding("b", repo.Head())], Log(repo).State().Landed);
+        // The finished plan's move to done/ stands on the landing.
+        Assert.Equal([new PlanLanding("b", Opened(repo).Describe(repo.Head()).Parents[0])], Log(repo).State().Landed);
     }
 
     [Fact]

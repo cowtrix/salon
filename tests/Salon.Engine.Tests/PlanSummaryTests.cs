@@ -180,7 +180,7 @@ public class PlanSummaryTests
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
         Assert.Contains($"That was its last gate. Its summary: {Summary}", said.ToString());
-        Assert.Equal(Source(repo).ResolveBranch(Main), Source(repo).ResolveBranch("tst/pl-1"));
+        Assert.Equal(Log(repo).State().Landed[^1].Commit, Source(repo).ResolveBranch("tst/pl-1"));
         Assert.Equal(["b", "d"], Log(repo).State().Landed.Select(landed => landed.Gate));
         var summary = repo.Show(Main, Summary);
         Assert.Contains("plan: TST-PL-1\noutcome: finished\n", summary);
@@ -199,7 +199,7 @@ public class PlanSummaryTests
         Assert.Equal(
             "## Friction\n\nBy task, as each task's log shows it:\n\n- TST-TK-1: review finding 1.\n- TST-TK-2: review finding 1.",
             FrictionOf(summary).TrimEnd());
-        Assert.Contains("- [x] [[d]] {gate} Land.", repo.Show(Main, Document));
+        Assert.Contains("- [x] [[d]] {gate} Land.", repo.Show(Main, PlanFiles.Finished(Document)));
         Assert.True(File.Exists(Path.Combine(repo.Root, Summary)));
 
         var tip = Source(repo).ResolveBranch("tst/pl-1");

@@ -153,12 +153,19 @@ step is left neither ticked nor dropped.
 
 ## Finished
 
-A plan whose every step and part is ticked or `dropped` is finished. `salon plan finish
-<address>...` moves its document to `docs/salon/plans/done/`, with its name kept, in one
-commit on the repository's branch, and salon still reads it there. The command moves none
-of the plans named where one has no document in `docs/salon/plans/`, has a step left or
-changes not committed, or is approved and has a task under way, a change or a landing
-waiting, or work on its branch not yet landed.
+A plan whose every step and part is ticked or `dropped` is finished. Salon moves the
+document of a finished plan with an address to `docs/salon/plans/done/`, with its name kept,
+in a commit on the repository's branch, and still reads it there. It does so as soon as the
+plan has no step left and its work has landed: after the last gate's landing, after a
+`human` step is marked done, and after an approved change drops the last open step
+(SAL-CN-11). Where it cannot, the landing, the mark or the change stands, and the command or
+the page says why. Nobody is told where the server lands an approved landing and cannot move
+the plan. `salon plan finish <address>...` makes the move then, and for a plan with no
+address it is the only way. The move is refused, and the command moves none of the plans
+named, where one has no document in `docs/salon/plans/`, has a step left or changes not
+committed, or is approved and has a task under way, a change or a landing waiting, or work on
+its branch not yet landed. Of itself salon also moves nothing while the repository's branch
+is not checked out.
 
 A plan in `done/` never waits for approval, whether or not it was ever run. The page and
 `salon plan check` do not show it as one to approve, `salon plan approve` refuses it, and no

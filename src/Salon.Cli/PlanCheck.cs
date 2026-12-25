@@ -269,8 +269,9 @@ public sealed class PlanCheck
         try
         {
             var repository = PlanLandings.Open(folder, sourceControl);
-            var marked = marks.Mark(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note);
+            var marked = marks.Mark(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note, out var notFinished);
             output.WriteLine($"{step.Plan}{step.Letter} is marked done, and ticked on {marked.Branch} at {Short(marked.Commit)}.");
+            Say(notFinished);
             return Program.Ok;
         }
         catch (SalonSetupException e)
@@ -792,15 +793,13 @@ public sealed class PlanCheck
         if (landed.Commit is { } commit)
         {
             output.WriteLine($"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {Short(commit)}.");
-            foreach (var left in landed.NotTicked)
-            {
-                output.WriteLine(left);
-            }
-
+            Say(landed.NotTicked);
             if (repository.FileExistsAt(commit, PlanSummary.PathOf(plan)))
             {
                 output.WriteLine($"That was its last gate. Its summary: {PlanSummary.PathOf(plan)}");
             }
+
+            Say(landed.NotFinished);
 
             return Program.Ok;
         }
@@ -881,9 +880,18 @@ public sealed class PlanCheck
             return Program.Ok;
         }
 
-        var approved = changes.Approve(repository, plan, change);
+        var approved = changes.Approve(repository, plan, change, out var notFinished);
         output.WriteLine($"{plan}: change {change} is approved, and written into the plan's document on {plan.Branch} at {Short(approved.Commit)}.");
+        Say(notFinished);
         return Program.Ok;
+    }
+
+    private void Say(IReadOnlyList<string> lines)
+    {
+        foreach (var line in lines)
+        {
+            output.WriteLine(line);
+        }
     }
 
     /// <summary>
