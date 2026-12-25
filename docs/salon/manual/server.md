@@ -254,6 +254,22 @@ what is happening and what to do next.
   file again, adds the recorded rights (`TaskProposed.AddedRights`) and starts the task with
   exactly the rights shown; where the file has since changed its rights, lost such a step or come
   to grant an added right itself, approval is refused.
+- `propose_task` takes `writes`: the paths the task must change, from the repository's root,
+  each an exact path or a pattern with `*`, `?` and `**`, as write scopes are written. A path that
+  ends in `/` means everything under it. Salon checks the list against what the authors of the
+  workflow can write together, without the protected paths, before the proposal reaches the
+  person. It refuses an entry that the workflow can write no part of, and says what the workflow
+  can write and which workflows and territories reach the entry. It refuses a description that
+  names an uncommitted file by its path, a list left out or empty (except for a workflow with no
+  author that writes), an absolute path, `..`, and a pattern with no letter or digit, such as
+  `**`. One refusal names everything found. An entry that can be written only in part goes
+  through, and the tool's answer names the committed files out of reach. The answer also names
+  uncommitted files that an entry matches, which the task will not see. The check refuses nothing
+  because it could not read something: without a configuration, a readable workflow or source
+  control, the answer says what was not checked. The list is kept with the proposal
+  (`TaskProposed.Writes`), and a refusal for a path or an uncommitted file is recorded in the
+  Desk's log as `ProposalRefused`. Approval checks nothing again, and a Specialist's
+  `propose_plan` gives no list.
 - A session grows with each turn. The Desk may end it with a note for the next one. Salon also
   gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
   last used longer ago than the provider keeps what it last wrote. Where the provider gave no

@@ -56,8 +56,8 @@ internal sealed class DeskFixture : IDisposable
 
     public async Task<ToolCallResult> Result(string tool, params string[] select) => await Tools.CallAsync(tool, select, CancellationToken.None);
 
-    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string budget = "0", string why = "") =>
-        [name, description, workflow, budget, why];
+    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string budget = "0", string why = "", string writes = "src/fix.cs") =>
+        [name, description, workflow, budget, why, writes];
 
     public void Dispose()
     {
@@ -318,7 +318,8 @@ public class DeskWithdrawalTests
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose("Two"));
         desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = false });
         await desk.Call(Desk.WithdrawProposal, "TST-PR-2");
-        var before = desk.State.Proposals;
+        // Compared as written: two reads of one list are not equal as records.
+        var before = System.Text.Json.JsonSerializer.Serialize(desk.State.Proposals);
 
         var decided = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
         var again = await desk.Result(Desk.WithdrawProposal, "TST-PR-2");
@@ -328,7 +329,7 @@ public class DeskWithdrawalTests
         Assert.Equal(("Refused: TST-PR-2 was withdrawn already.", true), (again.Text, again.Refused));
         Assert.True(unknown.Refused);
         Assert.Contains("no proposal TST-PR-9", unknown.Text);
-        Assert.Equal(before, desk.State.Proposals);
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(desk.State.Proposals));
     }
 
     [Fact]
@@ -419,7 +420,7 @@ public class DeskProposalTests
         var worktrees = desk.Repo.WorkingCopyCount();
         var status = desk.Repo.StatusBesidesCatalogue();
 
-        var first = await desk.Result(Desk.ProposeTask, " Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " nothing is near it ");
+        var first = await desk.Result(Desk.ProposeTask, " Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " nothing is near it ", " src/fix.cs ");
         var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second"));
 
         Assert.False(first.Refused);
@@ -1223,6 +1224,8 @@ public class DeskAssembledProposalTests : IDisposable
 
     private const string AddedSearch = """{"implement":[{"name":"search"}]}""";
 
+    private const string PlanDocuments = "docs/salon/plans/**";
+
     private const string Steps = """
         [
           { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
@@ -1253,10 +1256,11 @@ public class DeskAssembledProposalTests : IDisposable
               "providers": { "two": { "models": { "astra": { "id": "planner", "weight": 4 } } } },
               "roleModels": { "plan": "ordinary", "review-plan": "fable" }
             }
-            """);
+            """) with
+        { Registered = Config.Registered };
         var room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["plan"], "usual", _repo.Source, config);
         var result = await room.Tools(_host).CallAsync(Desk.ProposeTask,
-            [.. DeskFixture.Propose(workflow: "plan"), "", "", "", """{"plan":"two/astra","review":"one/fable"}"""], CancellationToken.None);
+            [.. DeskFixture.Propose(workflow: "plan", writes: PlanDocuments), "", "", "", """{"plan":"two/astra","review":"one/fable"}"""], CancellationToken.None);
 
         Assert.False(result.Refused, result.Text);
         var named = Assert.Single(Proposals).Asked.Named!;
@@ -1283,7 +1287,8 @@ public class DeskAssembledProposalTests : IDisposable
     }
 
     private Task<ToolCallResult> ProposeRights(DeskRoom room, string workflow, string rights, string steps = "") =>
-        room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), steps, "", "", "", "", "", rights], CancellationToken.None);
+        room.Tools(_host).CallAsync(Desk.ProposeTask,
+            [.. DeskFixture.Propose(workflow: workflow, writes: workflow == "plan" ? PlanDocuments : "src/fix.cs"), steps, "", "", "", "", "", rights], CancellationToken.None);
 
     [Fact]
     public async Task Rights_added_to_a_named_workflow_are_shown_on_its_copy_which_keeps_its_id()
@@ -1363,6 +1368,35 @@ public class DeskAssembledProposalTests : IDisposable
         Assert.Equal((string[])["build", "test"], asked.Assembled.Steps[1].Checks);
         Assert.Equal(new Loop("check", "implement", 3), Assert.Single(asked.Assembled.Loops));
         Assert.Empty(Validator.Validate(asked.Assembled, Policy.ProtectedPaths(Config)));
+    }
+
+    [Fact]
+    public async Task Two_authors_may_each_reach_one_of_the_entries()
+    {
+        const string two = """
+            { "steps": [
+              { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+              { "id": "write", "step": "implement", "model": "strong", "territories": ["docs"] },
+              { "id": "check", "step": "check" },
+              { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement", "write"] },
+              { "id": "approve", "step": "approve" }
+            ] }
+            """;
+
+        var result = await Room.Tools(_host).CallAsync(Desk.ProposeTask,
+            [.. DeskFixture.Propose(workflow: "", writes: "src/a.cs\nnotes/b.md"), two], CancellationToken.None);
+
+        Assert.False(result.Refused, result.Text);
+        Assert.Equal(["src/a.cs", "notes/b.md"], Assert.Single(Proposals).Asked.Writes);
+    }
+
+    [Fact]
+    public async Task A_refused_entry_is_told_with_the_territory_that_reaches_it()
+    {
+        var result = await Room.Tools(_host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(writes: "notes/b.md"), CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Contains("territory 'docs' (wholly)", result.Text);
     }
 
     [Fact]

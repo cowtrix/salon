@@ -97,7 +97,7 @@ public sealed class DeskRoom
             try
             {
                 var workflow = Templates.Resolve(Templates.Names.Contains(name) ? name : Path.Combine(repositoryRoot, "docs", "salon", "workflows", name));
-                writes[name] = [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope ?? []).Distinct(StringComparer.Ordinal)];
+                writes[name] = AuthorScopes(workflow);
                 shapes[name] = Desk.Shape(config is null ? workflow : ModelSelection.Bind(workflow, config, out _));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
@@ -107,6 +107,9 @@ public sealed class DeskRoom
 
         return (writes, shapes);
     }
+
+    private static IReadOnlyList<string> AuthorScopes(Workflow workflow) =>
+        [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope ?? []).Distinct(StringComparer.Ordinal)];
 
     public string Repository { get; }
 
@@ -693,14 +696,16 @@ public sealed class DeskRoom
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
                 Desk.ListFriction when select.Count == 0 => ListFriction(),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, ""),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps] => Propose(name, description, workflow, budget, why, steps),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds] => Propose(name, description, workflow, budget, why, steps, builds),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, steps, builds, rewrites),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes, after),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, steps, builds, rewrites, models, reshapes, after, rights),
+                // Without `writes`, so that the refusal says how to give it.
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, "", ""),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes] => Propose(name, description, workflow, budget, why, writes, ""),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps] => Propose(name, description, workflow, budget, why, writes, steps),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds] => Propose(name, description, workflow, budget, why, writes, steps, builds),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
@@ -799,10 +804,10 @@ public sealed class DeskRoom
                 }
 
                 var names = select[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                var (description, refusal) = listeners.Promotion(repository, name, names);
+                var (description, refusal) = listeners.Promotion(repository, name, names, out var definition);
                 return description is null
                     ? Refused(refusal!)
-                    : Propose("Promote listeners", description, SpecialistDrafting.Workflow, "0", $"Local listener edits of {name} become shared defaults.", "");
+                    : Propose("Promote listeners", description, SpecialistDrafting.Workflow, "0", $"Local listener edits of {name} become shared defaults.", definition!, "");
             }
             catch (Exception e) when (e is SpecialistActivationException or Salon.SourceControl.SourceControlException)
             {
@@ -961,12 +966,13 @@ public sealed class DeskRoom
         }
 
         /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
+        /// <param name="writes">The paths and patterns the task must change, a line each; empty only for a workflow that writes nothing.</param>
         /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
         /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead; empty for none. Any plan refused refuses the proposal.</param>
         /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
         /// <param name="after">The tasks, proposals and plan steps or gates that the proposal waits on once approved, separated by commas; empty for none. Any refused refuses the proposal.</param>
         /// <param name="rights">The rights to add to the named workflow's steps for this task, as JSON from a step's id to its rights; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "", string rights = "")
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string writes, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "", string rights = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -1023,6 +1029,8 @@ public sealed class DeskRoom
 
             Salon.Core.Workflow? assembled = null;
             Salon.Core.Workflow? named = null;
+            // The named workflow as read, also where the proposal does not keep it.
+            Salon.Core.Workflow? asRead = null;
             if (string.IsNullOrWhiteSpace(steps))
             {
                 if (!room.Workflows.Contains(workflow))
@@ -1030,7 +1038,7 @@ public sealed class DeskRoom
                     return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
                 }
 
-                named = room.ReadNamed(workflow);
+                named = asRead = room.ReadNamed(workflow);
                 if (added is not null)
                 {
                     if (named is null)
@@ -1188,6 +1196,18 @@ public sealed class DeskRoom
                 }
             }
 
+            var check = CheckWrites(writes, description, workflow, assembled ?? asRead);
+            if (check.Refusal is { } unfit)
+            {
+                if (check.Outside.Count + check.Protected.Count + check.Uncommitted.Count > 0)
+                {
+                    var turn = ConversationHost.Read(room.Settings.Directory).OpenTurn ?? 0;
+                    host.Record(room.Settings, new ProposalRefused { Turn = turn, Name = name, Outside = check.Outside, Protected = check.Protected, Uncommitted = check.Uncommitted });
+                }
+
+                return Refused(unfit);
+            }
+
             // Last, once nothing else can refuse the call: a number given is not given again.
             string id;
             string? uncommitted;
@@ -1201,10 +1221,44 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, AddedRights = added, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting };
+            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, AddedRights = added, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting, Writes = check.Entries };
             host.Record(room.Settings, proposed);
             var waits = awaiting.Count == 0 ? "" : $" Once approved, it waits on {string.Join(", ", awaiting)} and is made when all have merged.";
-            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+            var notes = check.Notes.Count == 0 ? "" : $"\n{string.Join('\n', check.Notes.Select(n => $"- {n}"))}";
+            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}{notes}", 0);
+        }
+
+        /// <summary>Reads what a proposal is checked against. What cannot be read is given to the check as such.</summary>
+        private ProposalCheck CheckWrites(string writes, string description, string workflowName, Salon.Core.Workflow? workflow)
+        {
+            var config = room._config;
+            IReadOnlyList<string> guarded = config is null ? Policy.BuiltInProtectedPaths : Policy.ProtectedPaths(config);
+            Writers Writing(string name, Salon.Core.Workflow of) => new(name, AuthorScopes(of), SpecialistDrafting.Guarding(guarded, SpecialistDrafting.Is(of)));
+
+            IReadOnlyList<string>? uncommitted = null;
+            IReadOnlyList<string>? committed = null;
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                uncommitted = repository.UncommittedPaths();
+                committed = repository.ListFilesUnder(repository.Head(), "");
+            }
+            catch (Exception e) when (e is Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                // The check says what it was not given.
+            }
+
+            return ProposalWrites.Check(new()
+            {
+                Writes = writes.Split('\n'),
+                Description = description,
+                Workflow = workflow is null ? null : Writing(workflowName, workflow),
+                Workflows = [.. room.Workflows.Select(name => (name, read: room.ReadNamed(name))).Where(w => w.read is not null).Select(w => Writing(w.name, w.read!))],
+                Territories = config is null ? [] : [.. Assembly.Territories(config).Select(t => new Writers(t, config.PathsOf(t) ?? [], guarded))],
+                Uncommitted = uncommitted,
+                Committed = committed,
+                Configured = config is not null,
+            });
         }
 
         /// <summary>

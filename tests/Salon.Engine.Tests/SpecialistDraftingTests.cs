@@ -249,7 +249,7 @@ public sealed class SpecialistDraftingTests
         using var desk = new DeskFixture();
         var room = TestEngine.DeskRoom(desk.Data, DeskFixture.Key, desk.Repo.Root, [SpecialistDrafting.Workflow], "model-a", desk.Repo.Source);
 
-        var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow, budget: "5000"), CancellationToken.None);
+        var said = await room.Tools(desk.Host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: SpecialistDrafting.Workflow, budget: "5000", writes: $"{SpecialistDefinition.Folder}/writer.json"), CancellationToken.None);
 
         Assert.False(said.Refused);
         Assert.Contains("Nothing has started", said.Text);

@@ -166,7 +166,7 @@ public sealed class BoardPostsTests : IDisposable
 
     private Task<ToolCallResult> ProposeReshaping(string workflow, string rewrites, string reshapes) =>
         TestEngine.DeskRoom(_data.Path, _key, _repo.Root, ["direct", "plan"], "model-a", _repo.Source).Tools(TestEngine.Conversations())
-            .CallAsync(Desk.ProposeTask, ["Split the plan", "Split it.", workflow, "0", "nothing", "", "", rewrites, "", reshapes], CancellationToken.None);
+            .CallAsync(Desk.ProposeTask, ["Split the plan", "Split it.", workflow, "0", "nothing", "docs/salon/plans/**", "", "", rewrites, "", reshapes], CancellationToken.None);
 
     private IReadOnlyList<Proposal> Proposals() => ConversationHost.Read(DeskRoom.Folder(_data.Path, _key)).Proposals;
 
