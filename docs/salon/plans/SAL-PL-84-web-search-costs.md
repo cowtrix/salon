@@ -240,7 +240,7 @@ the month, `GET /usage`, and the limit on asking `GET /usage`. No difference was
   - Read: account of SAL-PL-84d
   - Read: `docs/salon/manual/server.md`, "Rights"
 
-- [ ] [[f]] {after e; human} **Compare figures with Tavily's dashboard.** With a build installed that holds SAL-PL-84e and `SALON_SEARCH_KEY` set, open the Usage page and compare "Reported by Tavily" with the dashboard of the Tavily account. See which period the dashboard gives for the same figures. Open the page again after 5 minutes with no search in between, and see whether the credits used rose.
+- [x] [[f]] {after e; human} **Compare figures with Tavily's dashboard.** With a build installed that holds SAL-PL-84e and `SALON_SEARCH_KEY` set, open the Usage page and compare "Reported by Tavily" with the dashboard of the Tavily account. See which period the dashboard gives for the same figures. Open the page again after 5 minutes with no search in between, and see whether the credits used rose.
 - [x] [[g]] {at b; choice} What should the Usage page say where the chosen range holds web searches but no tokens? Today it says "Nothing spent in this range." directly above the "Web searches" panel.
   - a) (recommended) "No tokens in this range." | SAL-PL-84d, which changes the same page, also changes this sentence. It then matches "No tokens reported yet." | One sentence and its test
   - b) Keep "Nothing spent in this range." | The page stays as it is at this gate. A reader may take the sentence to include the searches listed below it. | One sentence and its test
