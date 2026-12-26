@@ -141,7 +141,9 @@ public partial class TestTierTests
             """);
 
         Assert.Equal(["Runner", "Wrapper"], ProcessHelpers(types).Order());
-        Assert.Equal(["Made.cs: MadeTests.Direct", "Made.cs: MadeTests.Through_a_member", "Made.cs: SharedTests"], Unmarked(types).Order());
+        Assert.Equal(
+            ["Made.cs: MadeTests.Direct, which has \"Process.Start(\"", "Made.cs: MadeTests.Through_a_member, through Wrapper", "Made.cs: SharedTests, through Wrapper"],
+            Unmarked(types).Order());
     }
 
     // A test starts git only where that is what it tests, or where the simulated repository will not do. The
@@ -227,7 +229,10 @@ public partial class TestTierTests
             MarkedOnTestRepo(types).Where(use => use.SaysWhy).Select(use => use.Where).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The tests of one project that start a process and have no Tier; a class by its name alone when what its tests share does.</summary>
+    /// <summary>
+    /// The tests of one project that start a process and have no Tier, each with what made it look so; a class by its
+    /// name alone when what its tests share does.
+    /// </summary>
     private static List<string> Unmarked(List<TypeSource> types)
     {
         var helpers = ProcessHelpers(types);
@@ -237,17 +242,25 @@ public partial class TestTierTests
             var (shared, tests, reaching) = Parts(type, helpers, Reaches);
             if (Reaches(shared, reaching))
             {
-                found.Add($"{type.File}: {type.Name}");
+                found.Add($"{type.File}: {type.Name}, {Why(shared, "", helpers, reaching)}");
             }
             else
             {
-                found.AddRange(tests.Where(test => !TierTrait().IsMatch(test.Text) && Reaches(test.Text, reaching))
-                    .Select(test => $"{type.File}: {type.Name}.{MemberDeclaration().Match(test.Text).Groups[1].Value}"));
+                foreach (var (_, text) in tests.Where(test => !TierTrait().IsMatch(test.Text) && Reaches(test.Text, reaching)))
+                {
+                    var name = MemberDeclaration().Match(text).Groups[1].Value;
+                    found.Add($"{type.File}: {type.Name}.{name}, {Why(text, name, helpers, reaching)}");
+                }
             }
         }
 
         return found;
     }
+
+    /// <summary>The text that starts a process in <paramref name="text"/>, or else a helper or member it names that does.</summary>
+    private static string Why(string text, string own, HashSet<string> helpers, HashSet<string> reaching) =>
+        Starters.FirstOrDefault(text.Contains) is { } starter ? $"which has \"{starter}\""
+        : $"through {helpers.Order(StringComparer.Ordinal).Concat(reaching.Order(StringComparer.Ordinal)).FirstOrDefault(name => name != own && Names(text, [name])) ?? own}";
 
     /// <summary>The classes and tests marked <c>process</c> that use <c>TestRepo</c>, and whether a comment is above the mark.</summary>
     private static List<(string Where, bool SaysWhy)> MarkedOnTestRepo(List<TypeSource> types)

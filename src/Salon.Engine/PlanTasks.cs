@@ -16,6 +16,9 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 
     /// <summary><see cref="TaskDispatched.TookInAt"/>.</summary>
     public DateTimeOffset? TookInAt { get; init; }
+
+    /// <summary><see cref="TaskDispatched.HeldSince"/>.</summary>
+    public DateTimeOffset? HeldSince { get; init; }
 }
 
 /// <summary>
@@ -136,7 +139,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
 
         var lacks = state.Into is { } into && repository.BranchExists(into)
             && !branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(tip, repository.ResolveBranch(into));
-        return new PlanStart(log, state, tip, steps) { TookInAt = lacks ? state.TookInAt : null };
+        return new PlanStart(log, state, tip, steps) { TookInAt = lacks ? state.TookInAt : null, HeldSince = lacks ? state.HeldSince : null };
     }
 
     /// <summary>
@@ -596,7 +599,7 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             }
         }
 
-        return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = letters, TookInAt = start.TookInAt };
+        return new TaskDispatched { TaskId = taskId, Address = address.ToString(), Steps = letters, TookInAt = start.TookInAt, HeldSince = start.HeldSince };
     }
 
     /// <summary>

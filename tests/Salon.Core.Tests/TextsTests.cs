@@ -164,10 +164,10 @@ public class TextsTests
     public void The_planners_example_question_heading_is_read_by_the_parser(string kind)
     {
         var template = Texts.Template("plan");
-        var heading = Regex.Matches(template, @"`(\*\*(?:Choice|Question) N of <task>: <title>\.\*\*)`").Single(m => m.Groups[1].Value.StartsWith($"**{kind} ", StringComparison.Ordinal)).Groups[1].Value
+        var heading = Regex.Matches(template, @"`(- \*\*(?:Choice|Question) N of <task>: <title>\.\*\*)`").Single(m => m.Groups[1].Value.StartsWith($"- **{kind} ", StringComparison.Ordinal)).Groups[1].Value
             .Replace("N of <task>: <title>", "3 of SAL-TK-9: Which way");
 
-        var entry = Assert.Single(PlanQuestions.Read($"## Decided\n\n- {heading} Option a.\n"));
+        var entry = Assert.Single(PlanQuestions.Read($"## Decided\n\n{heading} Option a.\n"));
 
         Assert.Equal(QuestionSection.Decided, entry.Section);
         Assert.Equal(3, entry.Number);

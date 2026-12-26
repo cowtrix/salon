@@ -18,7 +18,7 @@ public sealed record PlanNextStep(string Letter, string Title);
 
 /// <summary>
 /// What a plan that runs no task is doing, why, and what comes next; of one that runs a task, only that its owner waits
-/// for the usage limit, that it mends its branch, or that the task started without taking the repository's branch in.
+/// for the usage limit, that it mends its branch, or that the task started on a branch that lacked part of the repository's.
 /// Derived, never stored.
 /// </summary>
 /// <param name="What">What it does and why, in a few words.</param>
@@ -70,8 +70,11 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     /// <summary>When that check began to run, or to wait its turn.</summary>
     public DateTimeOffset? Since { get; init; }
 
-    /// <summary>When the repository's branch was last taken in, where a step under way started without taking it in.</summary>
-    public DateTimeOffset? TookIn { get; init; }
+    /// <summary>
+    /// Where a step under way started without taking the repository's branch in: the time since which the plan's branch
+    /// has held that branch as it then was (<see cref="PlanState.HeldSince"/>).
+    /// </summary>
+    public DateTimeOffset? UpToDateAsOf { get; init; }
 
     /// <summary>The steps that start next; empty where none does, or where <see cref="Gate"/> is next.</summary>
     public IReadOnlyList<PlanNextStep> Next { get; init; } = [];
@@ -104,7 +107,7 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
         return string.Join(" · ", new[]
         {
             What,
-            TookIn is { } took ? $"last taken in {clock(took)}" : null,
+            UpToDateAsOf is { } held ? $"up to date as of {clock(held)}" : null,
             Resumes is { } resumes ? $"resets {clock(resumes)}" : null,
             check is null ? null : Since is { } since ? $"{check}, {ran(since)}" : check,
             next is null ? null : $"next: {next}",
@@ -244,9 +247,9 @@ public static class PlanActivity
                 return Waits("Mending the branch", "Mending");
             }
 
-            // A taking in since the task started is the plan's last, so the line no longer holds.
-            return state.TookInAt is { } took && under.Any(task => task.TookInAt == took)
-                ? Waits($"{into} not taken in") with { TookIn = took }
+            // A taking in or a landing since the task started moves the plan's time, so the line no longer holds.
+            return state.HeldSince is { } since && under.Any(task => task.HeldSince == since)
+                ? Waits($"{into} not taken in") with { UpToDateAsOf = since }
                 : null;
         }
 

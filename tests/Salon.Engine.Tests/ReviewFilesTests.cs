@@ -25,6 +25,9 @@ public sealed class ReviewFilesTests
         Assert.True(Read("after", "missing", "5").Refused);
         Assert.True(Read("line", "5", "1").Refused);
         Assert.True(Read("line", "0", "1").Refused);
+        var clash = Read("clash", "part and line do not go together.");
+        Assert.True(clash.Refused);
+        Assert.Equal("part and line do not go together. Choose part (optionally whole), line with lines, or after or offset with count.", clash.Text);
     }
 
     [Fact]

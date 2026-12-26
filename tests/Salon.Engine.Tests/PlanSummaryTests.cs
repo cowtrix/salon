@@ -331,6 +331,24 @@ public class PlanSummaryTests
         Assert.Contains($"steps a can no longer be met: TST-PL-2 {because}", CitedLogs.Of(events, null));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_cited_log_names_the_checks_kept_from_before_a_restart_only_where_some_were(bool restarted)
+    {
+        string[]? kept = restarted ? ["build", "lint"] : null;
+        PlanEvent[] events =
+        [
+            new BranchChecked { Commit = "m1", Passed = ["build", "lint", "test"], Kept = kept },
+            new LandingChecked { Gate = "b", Commit = "m2", Passed = ["build", "lint", "test"], Kept = kept },
+        ];
+
+        var said = CitedLogs.Of(events, null);
+
+        Assert.Equal(restarted ? 2 : 0, said.Split("kept from before the restart, not run again: build, lint").Length - 1);
+        Assert.Equal(restarted, said.Contains("kept from before", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_summary_says_what_was_decided_what_went_up_and_what_got_in_the_way()
     {
@@ -357,6 +375,8 @@ public class PlanSummaryTests
             new ChangeRejected { Change = 1, Reason = "Not yet", By = "ann" },
             new ChangeProposed { Change = 2, Lines = "", Why = "Again.", Budget = 500 },
             new ChangeApproved { Change = 2, Steps = [Step("z", ticked: true), Step("a"), Step("b", gate: true)], Budget = 500, Commit = "c2", By = "ann" },
+            new ChangeProposed { Change = 3, Lines = "", Why = "Once more.", Budget = 0 },
+            new ChangeWithdrawn { Change = 3, Why = "Done elsewhere" },
             new PlanBudgetRaised { Tokens = 250, Desk = true },
             new StepsStranded { Steps = ["a"], After = "TST-PL-2" },
             new PlanDeclined { By = "ann", Reason = "Enough", Commit = "c2", Tag = "salon/declined/tst/pl-1" },
@@ -368,7 +388,7 @@ public class PlanSummaryTests
         var summary = PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used, NoFriction);
 
         Assert.Equal(summary, PlanSummary.Write(One, events, null, new PlanSpent(700, 50, 1750), used, NoFriction));
-        Assert.Contains("outcome: declined\napproved: 2026-11-30T12:00:00Z\nended: 2026-11-30T12:21:00Z\nbranch: tst/pl-1\ninto: main\nbase: base\ntokens: 750\nbudget: 1750\n", summary);
+        Assert.Contains("outcome: declined\napproved: 2026-11-30T12:00:00Z\nended: 2026-11-30T12:23:00Z\nbranch: tst/pl-1\ninto: main\nbase: base\ntokens: 750\nbudget: 1750\n", summary);
         // Below, each line is a branch of the writer. Beside the supplied values, the words kept are those that tell one branch from another.
         Assert.Contains("- **z** Step z.\n  Size: unmarked. Done before", summary);
         Assert.Contains("TST-TK-1 (200 weighted tokens): ended unmerged. It ended Escalated. TST-TK-2 (400 weighted tokens): merged, and discarded", summary);
@@ -379,6 +399,8 @@ public class PlanSummaryTests
         Assert.Contains("change 1 proposed: Try again.\n  - The same steps again.\n  - Budget: 500 weighted tokens more, 1500 in all.", summary);
         Assert.Contains("change 1: declined by ann: Not yet.", summary);
         Assert.Contains("change 2: approved by ann.", summary);
+        Assert.Contains("change 3: taken back by the plan's owner: Done elsewhere.", summary);
+        Assert.Contains("- Change 3 was taken back by the plan's owner.", summary);
         Assert.Contains("- Task TST-TK-1 waits escalated.\n  It went as far as the user.\n  The plan's owner passed it up, saying: \"It needs a 'key'.\"\n  The Desk ended its turn", summary);
         Assert.Contains("750 of 1,750 weighted tokens used: 700 by its tasks, 50 by its owner's turns.\n- Approved with 1,000 weighted tokens by ann.\n- 500 weighted tokens added with change 2.\n- 250 weighted tokens added by the Desk.", summary);
         Assert.Contains("- Task TST-TK-1 ended unmerged.", summary);

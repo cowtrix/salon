@@ -129,6 +129,27 @@ public class PlanTakeInIntervalTests
         Assert.Equal(at, Assert.Single(Log(repo).Read().OfType<TaskDispatched>()).TookInAt);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_task_started_on_a_plan_just_approved_records_since_when_its_branch_held_main_only_where_it_lacks_some(bool moved)
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        if (moved)
+        {
+            MoveMain(repo, "notes.txt");
+        }
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        DateTimeOffset? approved = Assert.Single(Log(repo).Read().OfType<PlanApproved>()).At;
+        Assert.Equal(moved ? approved : null, Assert.Single(Log(repo).Read().OfType<TaskDispatched>()).HeldSince);
+    }
+
     private static readonly Address Two = new("TST", "PL", 2);
     private const string LaterDocument = "docs/salon/plans/TST-PL-2-a-later-plan.md";
     private const string FirstText = "- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";

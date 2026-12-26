@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Salon.Core.Tests;
 
 public class PlanActivityTests
@@ -50,16 +52,41 @@ public class PlanActivityTests
     private static (PlanDoingKind, string, string) Said(PlanView view) =>
         (view.Doing!.Kind, view.Doing.What, view.Doing.Gate is { } gate ? $"gate {gate}" : string.Join(", ", view.Doing.Next.Select(step => step.Letter)));
 
-    [Fact]
-    public void A_step_started_without_taking_main_in_says_when_it_was_last_taken_in_until_main_is_taken_in_again()
-    {
-        var running = Approved
-            .Apply(new BranchTookIn { Seq = 2, At = DateTimeOffset.UnixEpoch, From = "m1", Commit = "c1" })
-            .Apply(new TaskDispatched { Seq = 3, TaskId = "t", Address = "TST-TK-1", Steps = ["a"], TookInAt = DateTimeOffset.UnixEpoch });
-        var later = running.Apply(new BranchTookIn { Seq = 4, At = DateTimeOffset.UnixEpoch.AddMinutes(31), From = "m2", Commit = "c2" });
+    private static BranchTookIn TookInAt(int minute) =>
+        new() { Seq = 2, At = DateTimeOffset.UnixEpoch.AddMinutes(minute), From = "m1", Commit = "c1" };
 
-        Assert.Equal("main not taken in · last taken in 14:02", Told(running with { Owed = null }).Doing!.Said(_ => "", _ => "14:02"));
-        Assert.Null(Told(later with { Owed = null }).Doing);
+    private static LandingMerged LandedAt(int minute) =>
+        new() { Seq = 3, At = DateTimeOffset.UnixEpoch.AddMinutes(minute), Gate = "x", From = "m1", Commit = "c2" };
+
+    [Theory]
+    [InlineData("an approval", 0, "00:00")]
+    [InlineData("a taking in", 10, "00:10")]
+    [InlineData("a landing", 20, "00:20")]
+    public void A_step_started_without_taking_main_in_says_since_when_the_branch_was_up_to_date_until_it_is_again(string last, int minute, string time)
+    {
+        var before = last switch
+        {
+            "an approval" => Approved,
+            "a taking in" => Approved.Apply(TookInAt(minute)),
+            _ => Approved.Apply(TookInAt(10)).Apply(LandedAt(minute)),
+        };
+        var running = before.Apply(new TaskDispatched
+        {
+            Seq = 4, TaskId = "t", Address = "TST-TK-1", Steps = ["a"],
+            HeldSince = DateTimeOffset.UnixEpoch.AddMinutes(minute),
+        });
+
+        Assert.Equal($"main not taken in · up to date as of {time}", Told(running).Doing!.Said(_ => "", at => at.ToString("HH:mm", CultureInfo.InvariantCulture)));
+        Assert.Null(Told(running.Apply(TookInAt(31))).Doing);
+        Assert.Null(Told(running.Apply(LandedAt(31))).Doing);
+    }
+
+    [Fact]
+    public void A_step_started_on_a_branch_that_lacked_nothing_says_nothing_of_main()
+    {
+        var running = Approved.Apply(new TaskDispatched { Seq = 2, TaskId = "t", Address = "TST-TK-1", Steps = ["a"] });
+
+        Assert.Null(Told(running).Doing);
     }
 
     [Fact]

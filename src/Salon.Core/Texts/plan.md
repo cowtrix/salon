@@ -16,7 +16,7 @@ A plan is a document that salon reads and runs, with one task for each step. The
 - "The author's choices": what you chose where the person would not mind which way. Give with each choice the facts that the choice rests on.
 - "Open": what is still undecided and is not the person's to decide, such as a fact that a step is to find out. Give with each item the work that waits for the item. Nothing that is the person's to decide goes under "Open". Ask the person instead.
 
-  Where you put a question or a choice to the person, give the question or choice an entry once the person has answered. The entry is under "Decided", and is headed `**Choice N of <task>: <title>.**` or `**Question N of <task>: <title>.**`.
+  Where you put a question or a choice to the person, give the question or choice an entry once the person has answered. The entry is under "Decided". The entry is a list item, and starts with its dash: `- **Choice N of <task>: <title>.**` or `- **Question N of <task>: <title>.**`.
 
 - "Steps": one line for each step.
 

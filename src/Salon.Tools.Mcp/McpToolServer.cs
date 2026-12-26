@@ -162,6 +162,15 @@ internal sealed class StepToolCalls
 
     private static string Digits(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    private static string[] Given(params (string Name, bool Is)[] arguments) =>
+        [.. arguments.Where(argument => argument.Is).Select(argument => argument.Name)];
+
+    private static string Clash(string[] one, string[] other) =>
+        one.Length == 1 && other.Length == 1 ? $"{one[0]} and {other[0]} do not go together."
+        : $"{Listed(one)} {(one.Length == 1 ? "does" : "do")} not go with {Listed(other)}.";
+
+    private static string Listed(string[] names) => names.Length == 1 ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
+
     [McpServerTool(Name = ToolCommands.ReadFile)]
     [Description("Read a listed path or review diff. Choose one mode. Give line from 1 with lines (default 40). Or give after (unique exact text, excluded, up to 500 characters) or the returned offset with count (default 2000). Passages stop at 16000 UTF-16 units. For sequential reads give part from 1. Keep whole=true across parts for 60000 units instead of 16000. For a look picture give only path.")]
     public static async Task<CallToolResult> ReadFile(IHttpContextAccessor accessor, string path, int? part = null,
@@ -174,22 +183,23 @@ internal sealed class StepToolCalls
         {
             args = whole ? [path, "whole", Digits(part ?? 1)] : [path, Digits(part ?? 1)];
         }
-        else if (part is not null || whole)
-        {
-            args = [path];
-        }
-        else if (line.HasValue && after is null && offset is null && count is null)
+        else if (part is null && !whole && line.HasValue && after is null && offset is null && count is null)
         {
             args = [path, "line", Digits(line.Value), Digits(lines ?? 40)];
         }
-        else if (line is null && lines is null && (after is null || offset is null))
+        else if (part is null && !whole && line is null && lines is null && (after is null || offset is null))
         {
             args = after is null ? [path, "offset", Digits(offset ?? 0), Digits(count ?? 2000)]
                 : [path, "after", after, Digits(count ?? 2000)];
         }
         else
         {
-            args = [path];
+            string[] pages = Given(("part", part is not null), ("whole", whole));
+            var passage = Given(("line", line is not null), ("lines", lines is not null), ("after", after is not null), ("offset", offset is not null), ("count", count is not null));
+            args = [path, "clash", line is null && lines is not null ? "lines is given without line."
+                : pages.Length > 0 ? Clash(pages, passage)
+                : line is not null ? Clash(Given(("line", true), ("lines", lines is not null)), Given(("after", after is not null), ("offset", offset is not null), ("count", count is not null)))
+                : Clash(["after"], ["offset"])];
         }
 
         var result = await tools.CallAsync(ToolCommands.ReadFile, args, cancellationToken);

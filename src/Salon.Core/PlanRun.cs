@@ -300,10 +300,16 @@ public sealed record TaskDispatched : PlanEvent
 
     /// <summary>
     /// For steps started on a plan's branch that lacked what the repository's branch held: when it last took that
-    /// in. Null where it lacked nothing.
+    /// in. Null where it lacked nothing, or never took it in.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? TookInAt { get; init; }
+
+    /// <summary>
+    /// For the same: <see cref="PlanState.HeldSince"/> as the steps started. Null where the branch lacked nothing.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? HeldSince { get; init; }
 }
 
 /// <summary>A task's work was merged into the plan's branch and its steps ticked in the plan's document there.</summary>
@@ -1115,8 +1121,8 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
     /// <summary>The paths a mend's branch began with marks in.</summary>
     public IReadOnlyList<string> Marked { get; init; } = [];
 
-    /// <summary><see cref="TaskDispatched.TookInAt"/>.</summary>
-    public DateTimeOffset? TookInAt { get; init; }
+    /// <summary><see cref="TaskDispatched.HeldSince"/>.</summary>
+    public DateTimeOffset? HeldSince { get; init; }
 
     /// <summary>Its work was in a landing the person rejected: its steps are no one's again.</summary>
     public bool Discarded { get; init; }
@@ -1530,7 +1536,7 @@ public sealed record PlanState
                 ApprovedBy = x.By,
                 ApprovedAt = x.At,
             },
-            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [], Started = x.Seq, TookInAt = x.TookInAt }] },
+            TaskDispatched x => this with { Tasks = [.. Tasks, new PlanTask(x.TaskId, x.Address, x.Steps) { Mend = x.Mend, Marked = x.Marked ?? [], Started = x.Seq, HeldSince = x.HeldSince }] },
             // A mend of checks that failed after a taking in is checked as a taking in is: a task's own checks may be fewer.
             TaskMerged x => this with
             {

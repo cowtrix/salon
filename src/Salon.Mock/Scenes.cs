@@ -220,7 +220,9 @@ public static class Scenes
         (new("plan-task-asks", "a plan that runs, with the task of its step waiting on a question", false), PlanTaskAsks),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
-        (new("landing-checks", "a plan whose landing is part way through its checks: two carried, one from a task, two passed, an advisory check failed, one running and one left", false), LandingChecks),
+        (new("landing-checks", "a plan whose landing is part way through its checks: two carried, one from a task, two passed, an advisory check failed, one running and one left; one passed row and the failed one kept from before a restart", false), LandingChecks),
+        (new("change-taken-back", "a plan that runs with a step under way, whose waiting change its owner took back", false), ChangeTakenBack),
+        (new("behind-main", "a plan that runs with a step under way that started without main", false), BehindMain),
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
@@ -2250,11 +2252,12 @@ public static class Scenes
         [
             new PlanCheckRow("format", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("format", "59e2620f13aa", 3) },
             new PlanCheckRow("lint", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("lint", "4c1f09d2e7b8", 1) { Task = "DEM-TK-4" } },
-            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000 },
+            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 74_000, KeptFromBefore = true },
             new PlanCheckRow("test", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 185_000 },
             new PlanCheckRow("browser", PlanCheckState.Failed)
             {
                 Advisory = AdvisedOutcome.Failed,
+                KeptFromBefore = true,
                 ExitCode = 1,
                 DurationMs = 251_000,
                 Output = MockOutput.TestFailed,
@@ -2754,6 +2757,18 @@ public static class Scenes
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
             Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] });
         world.Play(export);
+    }
+
+    private static void ChangeTakenBack(MockWorld world)
+    {
+        PlanPair(world);
+        world.ShownAs(plan => plan with { TakenBack = new ChangeWithdrawal(1, "The step it added is already done by another plan.") });
+    }
+
+    private static void BehindMain(MockWorld world)
+    {
+        PlanPair(world);
+        world.Doing(new(PlanDoingKind.Waiting, "main not taken in") { UpToDateAsOf = MockWorld.Start.AddHours(-2) });
     }
 
     /// <summary>A running plan with a step under way, and two mends of its branch, which are of no step: one under way and one escalated.</summary>

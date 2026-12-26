@@ -33,8 +33,10 @@ public sealed partial class StepFiles
             return new("Give a path listed by list_files.", null, Refused: true);
         }
 
+        const string modes = "Choose part (optionally whole), line with lines, or after or offset with count.";
         return given switch
         {
+            [_, "clash", var clash] => CannotRead($"{clash} {modes}"),
             [_, var page] when Number(page, out var part) => Page(text, part, Part),
             [_, "whole", var page] when Number(page, out var part) => Page(text, part, LargePart),
             [_, "line", var first, var length] when Number(first, out var line) && Number(length, out var lines)
@@ -42,7 +44,7 @@ public sealed partial class StepFiles
             [_, "after", var anchor, var length] when Number(length, out var count) => After(text, anchor, count),
             [_, "offset", var start, var length] when Number(start, out var offset) && Number(length, out var count)
                 => Window(text, offset, count),
-            _ => CannotRead("Choose part (optionally whole), line with lines, or after or offset with count."),
+            _ => CannotRead(modes),
         };
     }
 

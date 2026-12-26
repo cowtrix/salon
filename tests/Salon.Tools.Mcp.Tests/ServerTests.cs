@@ -140,6 +140,23 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("""{"part":1,"line":4}""", "part and line do not go together.")]
+    [InlineData("""{"whole":true,"part":1,"offset":9}""", "part and whole do not go with offset.")]
+    [InlineData("""{"line":4,"lines":2,"after":"# Desk"}""", "line and lines do not go with after.")]
+    [InlineData("""{"after":"# Desk","offset":9}""", "after and offset do not go together.")]
+    [InlineData("""{"lines":2}""", "lines is given without line.")]
+    public async Task A_read_with_arguments_that_clash_reaches_the_tool_naming_them(string arguments, string clash)
+    {
+        await using var client = await Connect(_endpoint);
+        var given = JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments)!;
+        given["path"] = "a.md";
+
+        await client.CallToolAsync("read_file", given);
+
+        Assert.Equal([$"read_file a.md,clash,{clash}"], _tools.Calls);
+    }
+
+    [Theory]
     [InlineData("copy")]
     [InlineData("move")]
     public async Task The_copy_and_move_tools_pass_each_pair_as_its_from_path_then_its_to_path(string tool)
