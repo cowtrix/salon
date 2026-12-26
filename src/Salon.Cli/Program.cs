@@ -726,14 +726,13 @@ public sealed class Program
         }
     }
 
-<<<<<<< d9a622dc7be9c60789a21567cdedc9cc2b00e09b
     /// <summary>
     /// What a server of this version holds against the build in use in this data folder. Null for a build of the source
     /// tree, which no install replaces.
     /// </summary>
     internal static ServedBuild? Served(string version, string data) =>
         version == SalonHome.Dev ? null : new(version, new InstalledBuilds(data).Current);
-=======
+
     private const string LogonEntry = "salon";
 
     /// <summary>Makes or removes the entry by which the system starts the installed <c>salon serve</c> at logon.</summary>
@@ -792,7 +791,6 @@ public sealed class Program
             """);
         return Ok;
     }
->>>>>>> 7e2d9dcb6e5ef27b3c6b7d73c5ad6ae40a12dad7
 
     /// <summary>Beside the machine's server, never in its place.</summary>
     public const int MockPort = HostApp.DefaultPort + 1;
