@@ -269,8 +269,9 @@ public sealed class PlanCheck
         try
         {
             var repository = PlanLandings.Open(folder, sourceControl);
-            var marked = marks.Mark(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note);
+            var marked = marks.Mark(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note, out var notFinished);
             output.WriteLine($"{step.Plan}{step.Letter} is marked done, and ticked on {marked.Branch} at {Short(marked.Commit)}.");
+            Say(notFinished);
             return Program.Ok;
         }
         catch (SalonSetupException e)
@@ -792,15 +793,13 @@ public sealed class PlanCheck
         if (landed.Commit is { } commit)
         {
             output.WriteLine($"{plan} landed at gate {state.Landed[^1].Gate}: {state.Into} is at {Short(commit)}.");
-            foreach (var left in landed.NotTicked)
-            {
-                output.WriteLine(left);
-            }
-
+            Say(landed.NotTicked);
             if (repository.FileExistsAt(commit, PlanSummary.PathOf(plan)))
             {
                 output.WriteLine($"That was its last gate. Its summary: {PlanSummary.PathOf(plan)}");
             }
+
+            Say(landed.NotFinished);
 
             return Program.Ok;
         }
@@ -881,9 +880,69 @@ public sealed class PlanCheck
             return Program.Ok;
         }
 
-        var approved = changes.Approve(repository, plan, change);
+        var approved = changes.Approve(repository, plan, change, out var notFinished);
         output.WriteLine($"{plan}: change {change} is approved, and written into the plan's document on {plan.Branch} at {Short(approved.Commit)}.");
+        Say(notFinished);
         return Program.Ok;
+    }
+
+    private void Say(IReadOnlyList<string> lines)
+    {
+        foreach (var line in lines)
+        {
+            output.WriteLine(line);
+        }
+    }
+
+    /// <summary>What says how to go on, after the warning of a decline that would stop something.</summary>
+    internal const string ToGoOn = "To go on, give the same command with --yes added.";
+
+    /// <summary>The line of that warning for one task: what would be stopped, and how long it has run.</summary>
+    internal static string WouldStop(string taskId, TaskToStop running, DateTimeOffset now)
+    {
+        var task = running.Address ?? taskId;
+        if (running is { Step: { } step, StepStarted: { } started })
+        {
+            return $"  {task}: its step {step}, which started {PlanDoing.Ran(now - started)} ago";
+        }
+
+        var driven = running.Owner.StartedAt is { } since ? $"; the process that drives it started {PlanDoing.Ran(now - since)} ago" : "";
+        return $"  {task}: no step is under way{driven}";
+    }
+
+    /// <summary>
+    /// Where declining the plan would stop a task that runs, says which, and answers true. Records nothing.
+    /// </summary>
+    public bool WarnsBeforeDecline(string address, DateTimeOffset now)
+    {
+        if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            return false;
+        }
+
+        var repository = PlanLandings.Open(folder, sourceControl);
+        var archive = archives.For(repository.MainRootFolder);
+        List<string> running = [];
+        foreach (var named in PlanDeclines.WouldEnd(repository, plan))
+        {
+            var taskId = Addresses.Parse(named) is { } task ? archive.TaskIdOf(task) ?? named : named;
+            if (Driver.RunningIn(Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), taskId)) is { } found)
+            {
+                running.Add(WouldStop(taskId, found, now));
+            }
+        }
+
+        if (running.Count == 0)
+        {
+            return false;
+        }
+
+        output.WriteLine(PlanDeclines.IsDeclined(repository, plan)
+            ? $"{plan} is declined already, and nothing was stopped. Declining it again would stop:"
+            : $"{plan} is not declined, and nothing was stopped. Declining it would stop:");
+        running.ForEach(output.WriteLine);
+        output.WriteLine(ToGoOn);
+        return true;
     }
 
     /// <summary>
@@ -927,7 +986,7 @@ public sealed class PlanCheck
 
         if (ended.Left is { Count: > 0 } left)
         {
-            output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan}");
+            output.WriteLine($"Not ended: {string.Join(", ", left)}. Decline again to end {(left.Count == 1 ? "it" : "them")}: salon plan decline {plan} --yes");
             return Program.SetupFailed;
         }
 

@@ -9,7 +9,7 @@ namespace Salon.Engine;
 public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Difference, IReadOnlyList<string> Refusals);
 
 /// <summary>A change to an approved plan: proposed by its owner, and approved or declined by the person.</summary>
-public sealed class PlanChanges(TimeProvider time)
+public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
 {
     /// <summary>A territory as given in one line, its paths separated by commas; null where none is given.</summary>
     public static IReadOnlyList<string>? Paths(string? territory) =>
@@ -90,7 +90,7 @@ public sealed class PlanChanges(TimeProvider time)
             .. Plans.Brought(stood, checkedPlan).Select(p => p.Message),
             .. Plans.DoesAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. Plans.TogetherAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
-            .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), DraftedPlans.Read(repository)),
+            .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), DraftedPlans.Read(repository), change: true),
             .. current.Refusals(plan, plans),
         ];
         if (refusals.Count > 0)
@@ -148,12 +148,14 @@ public sealed class PlanChanges(TimeProvider time)
     /// into the plan's document in a commit there, and recorded with the steps as they are approved from then.
     /// A document that holds it already is recorded as it stands.
     /// Throws <see cref="SalonSetupException"/> where no such change waits, the plan's check now refuses it, or
-    /// the plan's branch is checked out.
+    /// the plan's branch is checked out. A plan the change leaves finished is moved to <c>done/</c>, its document
+    /// brought to the repository's branch first where that is all its branch holds beyond it.
     /// </summary>
-    public ChangeApproved Approve(IRepository repository, Address plan, int number)
+    /// <param name="notFinished">Why the plan is finished and was not moved; empty otherwise. The change stands.</param>
+    public ChangeApproved Approve(IRepository repository, Address plan, int number, out IReadOnlyList<string> notFinished)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
-        return (ChangeApproved)log.Append(time, state =>
+        var approved = (ChangeApproved)log.Append(time, state =>
         {
             var change = Waiting(plan, state, number);
             var read = Read(repository, plan, state, change.Lines, change.Territory, change.Budget, written: true);
@@ -186,6 +188,117 @@ public sealed class PlanChanges(TimeProvider time)
                 By = repository.UserName(),
             };
         })!;
+
+        notFinished = Finished(repository, plan, number);
+        return approved;
+    }
+
+    /// <summary>
+    /// A change that leaves no step open drops every gate still to land, so nothing would carry it from the plan's
+    /// branch. Where only the plan's document is on that branch beyond the repository's, the document is brought
+    /// across and the plan moved; other work keeps the plan where it is. Answers why a finished plan was not moved.
+    /// </summary>
+    private IReadOnlyList<string> Finished(IRepository repository, Address plan, int number)
+    {
+        try
+        {
+            var state = new PlanLog(repository.MainRootFolder, plan).State();
+            if (state is not { Branch: { } branch, Into: { } into, Document: { } path }
+                || !repository.BranchExists(branch))
+            {
+                return [];
+            }
+
+            var tip = repository.ResolveBranch(branch);
+            if (repository.ReadFileAt(tip, path) is not { } onBranch)
+            {
+                return [];
+            }
+
+            var document = HumanSteps.Ticked(Plans.Read(plan, onBranch), state, PlanMarksDone.OnInto(repository, plan, state));
+            if (document.Open().Count > 0)
+            {
+                return [];
+            }
+
+            var from = repository.ResolveBranch(into);
+            if (landedWork.In(repository)(tip, from))
+            {
+                return PlanFinishing.OfItself(repository, plan, landedWork);
+            }
+
+            // A gate still to land carries what the branch holds, and its landing moves the plan.
+            if (document.LastGate is not null && !HumanSteps.HasLanded(document, state))
+            {
+                return [];
+            }
+
+            var message = CommitLines.Message(CommitKind.Change, $"change {number}") with { Plan = plan };
+            var byHand = $"Merge {branch} into {into}, then run `salon plan finish {plan}`.";
+            if (repository.MergeCommits(from, tip, message) is not { } merged)
+            {
+                return [PlanFinishing.NotMoved(plan, $"{branch} and {into} do not merge cleanly. {byHand}")];
+            }
+
+            if (repository.PathsChanged(from, merged).Any(changed => changed != path))
+            {
+                return [PlanFinishing.NotMoved(plan, $"{branch} holds work that is not on {into}, and no gate is left to land it. {byHand}")];
+            }
+
+            if (Bring(repository, plan, (branch, tip), (into, from), path, repository.ReadFileAt(merged, path)!, message) is { } why)
+            {
+                return [PlanFinishing.NotMoved(plan, $"{why} {byHand}")];
+            }
+
+            return PlanFinishing.OfItself(repository, plan, landedWork);
+        }
+        catch (Exception e) when (PlanFinishing.Expected(e))
+        {
+            return [PlanFinishing.NotMoved(plan, e.Message.ReplaceLineEndings(" "))];
+        }
+    }
+
+    /// <summary>
+    /// Writes the document on the repository's branch, in a commit of its own, and takes the plan's branch to where
+    /// that branch then stands. Why not, where it cannot without touching other work; null where it did.
+    /// </summary>
+    private static string? Bring(IRepository repository, Address plan, (string Name, string Tip) branch, (string Name, string Tip) into,
+        string path, string text, CommitMessage message)
+    {
+        var checkedOut = repository.CheckedOutBranch();
+        if (checkedOut == branch.Name)
+        {
+            return $"Branch {branch.Name} is checked out, and salon moves a plan's branch only where no checkout holds it.";
+        }
+
+        var stands = into.Tip;
+        if (repository.ReadFileAt(into.Tip, path) != text)
+        {
+            var commit = PlanLandings.Written(repository, plan, into.Tip, path, text, message);
+            if (checkedOut != into.Name)
+            {
+                repository.AdvanceBranch(into.Name, commit, into.Tip);
+                stands = commit;
+            }
+            else if (repository.Head() != into.Tip)
+            {
+                return $"{into.Name} moved while the plan's document was being written.";
+            }
+            // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
+            else if ((ConfigLoader.Load(repository.MainRootFolder).LandAs == SalonConfig.Squash
+                ? repository.FastForward(commit)
+                : repository.Merge(commit, message)) is { } said)
+            {
+                return $"{path} could not be written on {into.Name} without touching other work: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}";
+            }
+            else
+            {
+                stands = repository.ResolveBranch(into.Name);
+            }
+        }
+
+        repository.AdvanceBranch(branch.Name, stands, branch.Tip);
+        return null;
     }
 
     /// <summary>The person declines the change that waits, and the plan stays as approved.</summary>

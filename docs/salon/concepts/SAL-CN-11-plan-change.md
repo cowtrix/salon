@@ -22,5 +22,13 @@ what was approved. While it waits the steps it alters do not start, a gate it al
 shown, one shown already being withdrawn, and the rest go on. No change is made to a plan
 whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
 the plan's branch as that then stands, writes it into the plan's document in a commit
-there, and records the steps, territory and budget as approved from then; `decline` leaves
+there, and records the steps, territory and budget as approved from then. A change may leave
+no step open, which finishes the plan (SAL-CN-7); one that leaves only a `human` step open is
+refused. Where the change leaves no step open and the plan's document is all that the plan's
+branch holds beyond the repository's branch, the approval also writes the document on the
+repository's branch in a commit there, takes the plan's branch to it, and moves the plan to
+`done/`. Where the plan's branch holds other work that has not landed, the plan stays in
+`docs/salon/plans/`, and the command or the page says why. The plan's check still wants the last
+step left that is neither dropped nor the person's to be a gate, so a change that would drop
+every such step is refused; such a plan is declined instead. `decline` leaves
 the plan as it was. The owner is told which. The user changes a plan by telling its owner.

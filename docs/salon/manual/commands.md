@@ -186,7 +186,7 @@ salon decide <task-id> revise --reason <text>                 a task merged into
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
-salon decline <task-id> [--reason <text>]                     declines a task that waits or runs: ends it
+salon decline <task-id> [--reason <text>] [--yes]             declines a task that waits or runs: ends it; one that runs only with --yes, else it says what it would stop and exits 6
 salon pause <target>                                          holds what the target names (below)
 salon resume <target>                                         lifts that pause; given a task: a paused task, a task nothing is driving, or one stopped at the limit
 salon abort <target>                                          pauses it and ends what runs under it now (below)
@@ -612,13 +612,14 @@ is done.
 | 3 | its budget stopped it |
 | 4 | refused, or salon could not be set up to do it |
 | 5 | the provider's usage limit stopped it |
+| 6 | a decline would stop what runs, so nothing was done: give it again with `--yes` |
 
 ## Plans
 
 ```
 salon plan check                                              reads every plan with an address and says what its steps are refused for
 salon plan address <file>                                     gives a plan in docs/salon/plans/ written without an address the next one, and renames it, though the plan check would refuse it; a step waits on it by that address
-salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move
+salon plan finish <address>...                                moves finished plans' documents to docs/salon/plans/done/, and commits the move; salon does so itself after a landing, a mark or a change that leaves a plan finished
 salon plan approve <address> [--budget <tokens>]              approves a plan as committed, with the territory it names, and cuts its branch; the page's Approve on a plan not yet approved does the same; a finished or declined plan is refused
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
 salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
@@ -631,7 +632,7 @@ salon plan decide <address> revise --reason <text>            at a plan's gate: 
 salon plan decide <address> revert [--reason <text>]          at a plan's gate: discards the stretch and holds the plan
 salon plan change <address> approve <number>                  approves the change to a plan that waits, by its number
 salon plan change <address> decline <number> [--reason <text>] declines it, and the plan stays as approved
-salon plan decline <address> [--reason <text>]                ends an approved plan and each of its tasks under way; declines a plan not approved by moving its document to docs/salon/plans/declined/ and ending its tasks
+salon plan decline <address> [--reason <text>] [--yes]        where a task of it runs, needs --yes, else says what it would stop, declines nothing and exits 6; ends an approved plan and each of its tasks under way; declines a plan not approved by moving its document to docs/salon/plans/declined/ and ending its tasks
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
 

@@ -94,9 +94,19 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var marked = marks.Mark(opened, plan, letter, PlanMarksDone.ByPage, note);
-        return new CommandOutcome(true, $"{plan}{letter} is marked done, and ticked on {marked.Branch}.");
+        var marked = marks.Mark(opened, plan, letter, PlanMarksDone.ByPage, note, out var notFinished);
+        return Moved($"{plan}{letter} is marked done, and ticked on {marked.Branch}.", "Marked done",
+            [new("Step", $"{plan}{letter}"), new("Branch", marked.Branch)], notFinished);
     });
+
+    /// <summary>A move as answered by its message alone, unless it left the plan finished and salon could not move it: then why, as a warning.</summary>
+    private static CommandOutcome Moved(string said, string verdict, IReadOnlyList<PlanFact> facts, IReadOnlyList<string> notFinished) =>
+        notFinished.Count == 0
+            ? new CommandOutcome(true, said)
+            : new CommandOutcome(true, $"{said} {string.Join(" ", notFinished)}")
+            {
+                Plan = new PlanResult(verdict, PlanStanding.Done) { Facts = facts, Warnings = notFinished },
+            };
 
     public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan, string? shown = null) => MakeAsync(repository, plan, (opened, folder) =>
     {
@@ -120,7 +130,8 @@ public sealed class PlanMoves(
         {
             var document = opened.FileExistsAt(commit, PlanSummary.PathOf(plan)) ? PlanSummary.PathOf(plan) : null;
             var summary = document is null ? "" : $" That was its last gate. Its summary: {document}";
-            var left = string.Concat(landed.NotTicked.Select(why => $" {why}"));
+            string[] warnings = [.. landed.NotTicked, .. landed.NotFinished];
+            var left = string.Concat(warnings.Select(why => $" {why}"));
             var gate = state.Landed[^1].Gate;
             var at = commit[..Math.Min(12, commit.Length)];
             return new CommandOutcome(true, $"{plan} landed at gate {gate}: {state.Into} is at {at}.{summary}{left}")
@@ -128,7 +139,7 @@ public sealed class PlanMoves(
                 Plan = new PlanResult("Landed", PlanStanding.Done)
                 {
                     Facts = [new("Gate", gate), new("Branch", state.Into!), new("Commit", at), .. document is null ? [] : new PlanFact[] { new("Summary", document, "That was its last gate") }],
-                    Warnings = [.. landed.NotTicked],
+                    Warnings = warnings,
                 },
             };
         }
@@ -169,8 +180,10 @@ public sealed class PlanMoves(
 
     public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) => MakeAsync(repository, plan, (opened, _) =>
     {
-        var approved = changes.Approve(opened, plan, number);
-        return new CommandOutcome(true, $"{plan}: change {number} is approved, and written into the plan's document on {plan.Branch} at {approved.Commit[..Math.Min(12, approved.Commit.Length)]}.");
+        var approved = changes.Approve(opened, plan, number, out var notFinished);
+        var at = approved.Commit[..Math.Min(12, approved.Commit.Length)];
+        return Moved($"{plan}: change {number} is approved, and written into the plan's document on {plan.Branch} at {at}.", "Change approved",
+            [new("Change", Number(number)), new("Branch", plan.Branch), new("Commit", at)], notFinished);
     });
 
     public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) => MakeAsync(repository, plan, (opened, _) =>

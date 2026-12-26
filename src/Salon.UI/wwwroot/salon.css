@@ -196,6 +196,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-list .kind { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin-right: 0.4rem; text-transform: uppercase; }
 .bar-said { font-size: 0.9rem; margin: 0; }
 .bar-said.failed { color: var(--failed); }
+.older-server { color: var(--failed); flex: none; font-size: 0.85rem; margin: 0; overflow-wrap: anywhere; }
 .bar-subject { display: flex; flex: none; flex-direction: column; font-size: 0.85rem; gap: 0.3rem; overflow-wrap: anywhere; }
 .bar-subject p { margin: 0; }
 .bar-kept { flex: none; }

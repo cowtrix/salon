@@ -153,12 +153,21 @@ step is left neither ticked nor dropped.
 
 ## Finished
 
-A plan whose every step and part is ticked or `dropped` is finished. `salon plan finish
-<address>...` moves its document to `docs/salon/plans/done/`, with its name kept, in one
-commit on the repository's branch, and salon still reads it there. The command moves none
-of the plans named where one has no document in `docs/salon/plans/`, has a step left or
-changes not committed, or is approved and has a task under way, a change or a landing
-waiting, or work on its branch not yet landed.
+A plan whose every step and part is ticked or `dropped` is finished. Salon moves the
+document of a finished plan with an address to `docs/salon/plans/done/`, with its name kept,
+in a commit on the repository's branch, and still reads it there. It does so as soon as the
+plan has no step left and its work has landed: after the last gate's landing, after a
+`human` step is marked done, and after an approved change drops the last open step
+(SAL-CN-11). Where it cannot, the landing, the mark or the change stands, and the command or
+the page says why. Nobody is told where the server lands an approved landing and cannot move
+the plan. `salon plan finish <address>...` makes the move then, and it is the only way for a
+plan with an address that was never approved and is followed by hand, as no landing, mark or
+change of salon's finishes it. A plan with no address is moved by hand, or is first given an
+address with `salon plan address`. The move is refused, and the command moves none of the
+plans named, where one has no document in `docs/salon/plans/`, has a step left or changes not
+committed, or is approved and has a task under way, a change or a landing waiting, or work on
+its branch not yet landed. Of itself salon also moves nothing while the repository's branch
+is not checked out.
 
 A plan in `done/` never waits for approval, whether or not it was ever run. The page and
 `salon plan check` do not show it as one to approve, `salon plan approve` refuses it, and no
@@ -172,11 +181,19 @@ stood, `salon/declined/sal/pl-1`, and what it had landed stays landed. Nothing o
 starts, is taken in or lands after that, a task of it whose review passes later is not
 merged, and the plan cannot be approved again. The command then ends each task of the plan
 that is running or waits, as `salon decline` does; one it could not end is named, and
-declining again ends it. Every other approved plan with a step after something the
+declining again ends it, with `--yes` where it still runs. Every other approved plan with a step after something the
 declined plan had not landed has those steps recorded in its log as never to be met, which
 `salon plan show` says; the steps wait, and the rest of that plan goes on.
 `plans/done/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
+
+A stop from a terminal warns first. Where a task of the plan is running, the command ends
+nothing and declines no plan, approved or not: it names each such task, the step under way
+and how long it has run, or between steps how long the process that drives it has, and exits
+6. Where the plan is declined already, it says that instead. The same command with `--yes` goes on. `salon decline` warns in the same way of a task that
+is running. A task that waits, or whose driver has died, is not running, and where nothing is
+running neither command asks. The page's decline has already been asked for, and gives
+`--yes`.
 
 A plan not approved is declined by the same command. Its document moves, with its name kept,
 to `docs/salon/plans/declined/` in one commit on the repository's branch, headed
@@ -189,8 +206,8 @@ approved plan that comes after it is recorded in that plan's log as never to be 
 that, `salon plan check` refuses a step that comes after the plan: "Step b on line 12 comes
 after SAL-PL-1, which was declined." A step that is ticked or dropped is not refused. The
 command answers with the document's new path, the commit, the number of tasks ended and any it
-could not end. Declining again ends what is left and moves nothing, or, where nothing is
-left, is refused. Like `salon plan finish`, the command moves nothing on no branch, with a
+could not end. Declining again ends what is left and moves nothing, with `--yes` where a task
+of it still runs, or, where nothing is left, is refused. Like `salon plan finish`, the command moves nothing on no branch, with a
 merge or rebase under way, with the document not committed, or with the plan's address on more
 than one document. Undoing is moving the file back and committing it; there is no command to
 restore.

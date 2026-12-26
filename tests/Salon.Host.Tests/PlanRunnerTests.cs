@@ -143,14 +143,16 @@ public class PlanRunnerTests
         var said = new StringWriter();
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source)));
 
-        var head = launch.Repo.Head();
-        Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {head[..12]}.", said.ToString());
-        Assert.NotEqual(was, head);
+        var landed = Assert.Single(log.State().Landed).Commit;
+        Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {landed[..12]}.", said.ToString());
+        Assert.NotEqual(was, landed);
         Assert.Equal(main, launch.Repo.CheckedOutBranch());
-        Assert.Equal(head, launch.Repo.Rev("tst/pl-1"));
-        Assert.Contains("- [x] [[c]] {gate} Land.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
-        Assert.Contains($"- [x] [[b]] {{by {started.Address}}} Two.", File.ReadAllText(Path.Combine(launch.Repo.Root, Document)));
-        Assert.Equal([new PlanLanding("c", head)], log.State().Landed);
+        Assert.Equal(landed, launch.Repo.Rev("tst/pl-1"));
+        // Gate c is the last, so the plan is finished and its move to done/ is committed on top of the landing.
+        var finished = File.ReadAllText(Path.Combine(launch.Repo.Root, PlanFiles.Finished(Document)));
+        Assert.Contains("- [x] [[c]] {gate} Land.", finished);
+        Assert.Contains($"- [x] [[b]] {{by {started.Address}}} Two.", finished);
+        Assert.Equal([new PlanLanding("c", landed)], log.State().Landed);
         Assert.Equal(copies, launch.Repo.WorkingCopyCount());
         Assert.Equal(0, await runner.RunOnceAsync());
         await runner.Checks;

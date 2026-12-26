@@ -94,7 +94,10 @@ public class PlanSquashLandingTests
         var before = repo.Head();
         Approve(repo);
 
-        Assert.Equal([before], git.Describe(repo.Head()).Parents);
+        // The last gate leaves the plan finished, so its move to done/ stands on the landing.
+        var last = Log(repo).Read().OfType<LandingMerged>().Last().Commit;
+        Assert.Equal([before], git.Describe(last).Parents);
+        Assert.Equal([last], git.Describe(repo.Head()).Parents);
         for (var commit = before; commit != head; commit = git.Describe(commit).Parents[0])
         {
             Assert.Single(git.Describe(commit).Parents);
@@ -278,7 +281,7 @@ public class PlanSquashLandingTests
         Approve(repo);
 
         string Address(string id) => Log(repo).State().Tasks.Single(task => task.TaskId == id).Address;
-        var body = repo.MessageOf(repo.Head()).ReplaceLineEndings("\n").Split('\n');
+        var body = repo.MessageOf(Log(repo).Read().OfType<LandingMerged>().Last().Commit).ReplaceLineEndings("\n").Split('\n');
         Assert.Contains(Address("u"), body);
         Assert.DoesNotContain(Address("t"), body);
     }
@@ -309,14 +312,16 @@ public class PlanSquashLandingTests
         if (inTheWay)
         {
             repo.Write(Document, "changed, not committed\n");
-            Assert.Throws<SalonSetupException>(() => TestEngine.Of<PlanMarksDone>(repo.Source).Mark(Source(repo), One, "b", PlanMarksDone.ByCommand, ""));
+            Assert.Throws<SalonSetupException>(() => TestEngine.Of<PlanMarksDone>(repo.Source).Mark(Source(repo), One, "b", PlanMarksDone.ByCommand, "", out _));
             Assert.Equal(head, repo.Head());
             return;
         }
 
-        TestEngine.Of<PlanMarksDone>(repo.Source).Mark(Source(repo), One, "b", PlanMarksDone.ByCommand, "");
+        var marked = TestEngine.Of<PlanMarksDone>(repo.Source).Mark(Source(repo), One, "b", PlanMarksDone.ByCommand, "", out _);
 
-        Assert.Equal([head], Source(repo).Describe(repo.Head()).Parents);
+        Assert.Equal([head], Source(repo).Describe(marked.Commit).Parents);
+        // The move of the finished plan is moved up to as well.
+        Assert.Equal([marked.Commit], Source(repo).Describe(repo.Head()).Parents);
     }
 
     /// <summary>A plan landed whole, with a step of the person's left, where every merge would make a commit.</summary>

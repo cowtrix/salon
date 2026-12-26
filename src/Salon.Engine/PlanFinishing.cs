@@ -8,14 +8,63 @@ namespace Salon.Engine;
 /// <param name="Documents">Their new paths from the top of the checkout, in the order named.</param>
 public sealed record PlansFinished(IReadOnlyList<string> Documents, string? Commit, IReadOnlyList<string> Refusals);
 
-/// <summary><c>salon plan finish</c>: moves the documents of plans with no step left into <c>done/</c>, in one commit.</summary>
+/// <summary>
+/// Moves the documents of plans with no step left into <c>done/</c>, in one commit: for <c>salon plan finish</c>,
+/// and of itself after what may have left a plan no step.
+/// </summary>
 public static class PlanFinishing
 {
     public static PlansFinished Finish(string folder, IReadOnlyList<Address> plans, ISourceControl sourceControl, LandedWork landedWork)
     {
-        var opened = PlanLandings.Open(folder, sourceControl);
-        var main = opened.MainRootFolder;
-        var repository = PlanLandings.Open(main, sourceControl);
+        var main = PlanLandings.Open(folder, sourceControl).MainRootFolder;
+        return Finish(PlanLandings.Open(main, sourceControl), plans, landedWork);
+    }
+
+    /// <summary>
+    /// Moves a plan that a landing, a mark or an approved change has left finished. Empty where it was moved or has
+    /// work open; why not where it is finished and was not moved. It never throws for what keeps a plan from being
+    /// moved, as what came before it stands. Call it once that is recorded, outside <see cref="PlanLog.Append"/>.
+    /// </summary>
+    internal static IReadOnlyList<string> OfItself(IRepository repository, Address plan, LandedWork landedWork)
+    {
+        try
+        {
+            var state = new PlanLog(repository.MainRootFolder, plan).State();
+            // Read as the repository's branch has it: a mark made while another branch is checked out is not on disk.
+            if (state is not { Into: { } into, Document: { } path }
+                || PlanMarksDone.OnInto(repository, plan, state) is not { } document
+                || document.Open().Count > 0
+                || repository.FileExistsAt(repository.ResolveBranch(into), PlanFiles.Finished(path)))
+            {
+                return [];
+            }
+
+            if (repository.CheckedOutBranch() != into)
+            {
+                return [NotMoved(plan, $"{into} is not checked out. Switch to it and run `salon plan finish {plan}`.")];
+            }
+
+            return [.. Finish(repository, [plan], landedWork).Refusals.Select(why => NotMoved(plan, why))];
+        }
+        catch (Exception e) when (Expected(e))
+        {
+            return [NotMoved(plan, e.Message.ReplaceLineEndings(" "))];
+        }
+    }
+
+    /// <summary>What a move may throw for how the repository or its files stand.</summary>
+    internal static bool Expected(Exception e) =>
+        e is SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException or JsonException;
+
+    internal static string NotMoved(Address plan, string why)
+    {
+        var named = $"{plan}: ";
+        return $"{plan} is finished, and was not moved to plans/done: {(why.StartsWith(named, StringComparison.Ordinal) ? why[named.Length..] : why)}";
+    }
+
+    private static PlansFinished Finish(IRepository repository, IReadOnlyList<Address> plans, LandedWork landedWork)
+    {
+        var main = repository.MainRootFolder;
         if (PlanDocumentMoves.Refusal(repository, out var branch) is { } unready)
         {
             return Refused(unready);
@@ -109,10 +158,7 @@ public static class PlanFinishing
             return $"not every step of {found} can be read. {unread.Message} Correct it and commit.";
         }
 
-        var left = document.Steps
-            .Where(step => document.PartsOf(step.Letter).Count == 0 && !step.Ticked && !step.Dropped && (step.Of is null || document.Find(step.Of) is not { Dropped: true }))
-            .Select(step => step.Letter)
-            .ToList();
+        var left = document.Open();
         return left.Count == 0
             ? null
             : $"{(left.Count == 1 ? "step" : "steps")} {string.Join(", ", left)} {(left.Count == 1 ? "is" : "are")} neither ticked nor dropped in {found}. Build and tick what is left, or mark it dropped and commit.";

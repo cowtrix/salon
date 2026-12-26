@@ -122,7 +122,8 @@ public class PlanChecksHeldTests
         Assert.DoesNotContain(Process, checks.Table.CommandLines);
         Assert.Equal(["test"], Log(repo).Read().OfType<BranchChecked>().Last().Passed);
         Assert.Equal([new CarriedCheck("build", was, 1), new CarriedCheck("process", was, 1)], Log(repo).Read().OfType<LandingChecked>().Last().Carried);
-        Assert.Equal([new PlanLanding("b", repo.Head())], Log(repo).State().Landed);
+        // The finished plan's move to done/ stands on the landing.
+        Assert.Equal([new PlanLanding("b", Opened(repo).Describe(repo.Head()).Parents[0])], Log(repo).State().Landed);
     }
 
     [Theory]
