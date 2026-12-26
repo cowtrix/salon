@@ -144,13 +144,13 @@ public static partial class CitedLogs
                     break;
                 case BranchChecked s:
                     var after = s.TaskId.Length == 0 ? "after the repository's branch was taken in" : $"after task {s.TaskId}";
-                    Say(s, tasks.Contains(s.TaskId), $"checks of the plan's branch at {s.Commit} {after}: {Checked(s.Failed, s.Passed)}{Carried(s.Carried)}", Said(s.Rerun, s.Output));
+                    Say(s, tasks.Contains(s.TaskId), $"checks of the plan's branch at {s.Commit} {after}: {Checked(s.Failed, s.Passed)}{Carried(s.Carried)}{Kept(s.Kept)}", Said(s.Rerun, s.Output));
                     break;
                 case BranchRechecked s:
                     Say(s, false, $"checks run again at {s.Commit}: {Checked(s.Failed, s.Passed)}", Said(s.Rerun, s.Output));
                     break;
                 case LandingChecked s:
-                    Say(s, s.Gate == step, $"checks for the landing at gate {s.Gate}, commit {s.Commit}: {Checked(s.Failed, s.Passed)}{Carried(s.Carried)}", Said(s.Rerun, s.Output));
+                    Say(s, s.Gate == step, $"checks for the landing at gate {s.Gate}, commit {s.Commit}: {Checked(s.Failed, s.Passed)}{Carried(s.Carried)}{Kept(s.Kept)}", Said(s.Rerun, s.Output));
                     break;
                 case CheckPassedUnchanged s:
                     Say(s, false, s.Said(), Said(s.Rerun, ""));
@@ -281,6 +281,9 @@ public static partial class CitedLogs
 
     private static string Carried(IReadOnlyList<CarriedCheck> carried) =>
         carried.Count == 0 ? "" : $"; carried, not run there: {string.Join("; ", carried.Select(check => check.Said()))}";
+
+    private static string Kept(IReadOnlyList<string>? kept) =>
+        kept is null ? "" : $"; kept from before the restart, not run again: {string.Join(", ", kept)}";
 
     private static string Said(CheckRerun? rerun, string output) =>
         rerun is null ? output : $"The first run of '{rerun.Check}':\n{rerun.First}\nRun again ({rerun.Again()}):\n{rerun.Second}";

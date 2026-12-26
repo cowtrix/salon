@@ -2710,16 +2710,32 @@ public sealed class Driver
                 FailureReport? report = null;
                 CheckRerun? rerun = null;
                 IReadOnlyList<string>? failedTests = null;
-                List<string> passed = [];
-                List<CheckTook> took = [];
                 var carried = PlanBranches.Carried(Repo, log, false, config, names, commit, taskId, TaskRuns());
                 var remaining = names.Where(name => carried.All(c => c.Check != name)).ToList();
-                var worktree = remaining.Count == 0 ? null : Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
+                var begun = PlanBranches.Resumed(log, config, remaining, new ChecksBegun
+                {
+                    Commit = commit,
+                    Checks = remaining,
+                    Marks = PlanBranches.Marks(config, remaining),
+                    Carried = carried.Count > 0 ? carried : null,
+                    Why = BranchFailure.AfterTask,
+                    TaskId = taskId,
+                });
+                List<string> passed = [.. begun.Passed];
+                List<CheckTook> took = [.. begun.Took ?? []];
+                var toRun = remaining.Where(name => !passed.Contains(name)).ToList();
+                void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, begun with { Passed = [.. passed], Took = [.. took], AwaitsTurn = waits });
+                // With all of them kept none begins, and the record says what the result stands on.
+                if (toRun.Count == 0 && remaining.Count > 0)
+                {
+                    Begin();
+                }
+
+                var worktree = toRun.Count == 0 ? null : Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
-                    foreach (var name in remaining)
+                    foreach (var name in toRun)
                     {
-                        void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, new ChecksBegun { Commit = commit, Checks = remaining, Carried = carried.Count > 0 ? carried : null, Passed = [.. passed], Took = [.. took], Why = BranchFailure.AfterTask, TaskId = taskId, AwaitsTurn = waits });
                         Begin();
                         CheckOutcome outcome;
                         var started = driver._time.GetTimestamp();
@@ -2769,6 +2785,7 @@ public sealed class Driver
                     Failed = failed,
                     Passed = passed,
                     Carried = carried,
+                    Kept = begun.Kept,
                     Output = said,
                     Report = report,
                     Rerun = rerun,

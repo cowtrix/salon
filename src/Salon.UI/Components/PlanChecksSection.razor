@@ -110,6 +110,7 @@
             // A check stopped at its limit gave no exit code of its own.
             row.ExitCode is { } exit && !timedOut ? $"exit {exit}" : null,
             row.DurationMs is { } ms ? Format.Duration(TimeSpan.FromMilliseconds(ms)) : null,
+            row.KeptFromBefore ? "kept from before the restart" : null,
             row.Advisory is not null ? "does not hold the gate" : null,
         ];
         return @<text>

@@ -49,6 +49,18 @@ public class PlanChecksSectionTests : BunitContext
     }
 
     [Fact]
+    public void Only_a_check_kept_from_before_the_restart_says_so()
+    {
+        var cut = Draw(Landing(
+            new PlanCheckRow("build", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 4200, KeptFromBefore = true },
+            new PlanCheckRow("test", PlanCheckState.Passed) { ExitCode = 0, DurationMs = 75_000 }));
+
+        var rows = cut.FindAll(".check.passed").Select(row => row.TextContent).ToList();
+        Assert.Contains("kept from before the restart", rows[0]);
+        Assert.DoesNotContain("kept", rows[1]);
+    }
+
+    [Fact]
     public void A_merge_that_ran_nothing_shows_no_running_or_ran_text()
     {
         var cut = Draw(new("a1b2c3d4e5f6", BranchFailure.AfterTask,

@@ -461,6 +461,27 @@ the check runs at every merge.
 `salon plan recheck <address> --all` runs every check at the branch's tip and ignores carries.
 It is recorded as a full run.
 
+### What a run keeps over a restart
+
+Where the server ends in the middle of the checks of a plan's branch, the next run of the same
+commit and for the same reason (after main was taken in, after a task's merge, or at a gate)
+does not run again what had passed. It does not matter whether the server stopped in order or
+was killed, or how often: a later run keeps what both earlier runs passed.
+
+Kept are the checks that passed, an advisory check among them, where the check's command and the
+settings that bear on how it ends (its report reader, its time limit, whether it is advisory,
+and for a .NET test check `tools.test`) are as they were when it passed. `salon.json` is read
+from the main checkout, so a change to it there counts, committed or not.
+
+Run again are the check that was running, whole, and one that failed, timed out or gave no
+result; salon's own check of the plans, always; and every check after a change to its command
+or those settings, on another commit, or where the log was written before salon recorded them.
+A recheck a person asks for keeps nothing. A task's own check step keeps nothing either.
+
+The result says which checks were kept from before the restart. Their output is not in the new
+worktree, and none is made where every check is kept. **Each check must therefore stand alone**:
+one that needs the build before it has to build for itself.
+
 ### Where there is no report
 
 There is no report where no reader is named, or where the reader does not know the output.

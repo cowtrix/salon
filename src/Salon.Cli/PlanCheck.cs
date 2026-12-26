@@ -577,6 +577,7 @@ public sealed class PlanCheck
         {
             var time = check.DurationMs is { } ms ? $", {Took(ms)}" : "";
             var unheld = check.Advisory is AdvisedOutcome.Failed or AdvisedOutcome.TimedOut ? ", does not hold the gate" : "";
+            var kept = check.KeptFromBefore ? ", kept from before the restart" : "";
             output.WriteLine($"  {check.Name}: {check.State switch
             {
                 PlanCheckState.Passed => "passed",
@@ -587,7 +588,7 @@ public sealed class PlanCheck
                 PlanCheckState.Running => "running",
                 PlanCheckState.Waiting => "waiting its turn",
                 _ => "still to run",
-            }}{time}{unheld}");
+            }}{time}{kept}{unheld}");
             if (check.State == PlanCheckState.Failed)
             {
                 output.WriteLine("    Its output is on the plan's page.");

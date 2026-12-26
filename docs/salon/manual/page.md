@@ -227,7 +227,8 @@
   `CheckDetails`, `CheckRuns`): one that ended with its exit code and time, a failed one open
   with its report, errors, output and both runs; the one that runs with how long it has run,
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
-  marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. An advisory check that ended is drawn where it ran,
+  marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. A check that passed before the server was restarted, and was not run
+  again, says "kept from before the restart" beside its time. An advisory check that ended is drawn where it ran,
   as any check, with "passed", "failed" or "timed out", its time and "does not hold the gate",
   and with no exit code where it timed out. A landing names the advisory checks not run on its
   commit. The `landing-checks` scene shows a landing part

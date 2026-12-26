@@ -48,6 +48,20 @@ public sealed record ChecksBegun : PlanEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CheckTook>? Took { get; init; }
 
+    /// <summary>
+    /// Those of <see cref="Passed"/> and <see cref="Advised"/> that the run did not make: an earlier run of the commit
+    /// passed them and gave no result. Null where there is none, and in a log written before it was recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Kept { get; init; }
+
+    /// <summary>
+    /// A mark of each check's command and of the settings that bear on how it ends, by check name: a later run keeps a
+    /// pass only where the mark is the same. Null in a log written before it was recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? Marks { get; init; }
+
     /// <summary>The user asked for the run, to run failed checks again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Rechecked { get; init; }
@@ -111,6 +125,10 @@ public sealed record PlanChecksView(string? Gate, ChecksBegun? UnderWay, string?
 public static class PlanChecksText
 {
     public static string Short(string commit) => commit.Length > 7 ? commit[..7] : commit;
+
+    /// <summary>What a record of a run says of the checks it did not run again (<see cref="ChecksBegun.Kept"/>).</summary>
+    public static string Kept(IReadOnlyList<string> checks) =>
+        $"Kept from before the restart, not run again: {string.Join(", ", checks.Select(check => $"'{check}'"))}.";
 
     public static string Dropped(ChecksStopped stopped) =>
         $"{(stopped.Ended ? "Result" : "Checks")} on {Short(stopped.Commit)} {(stopped.Ended ? "dropped" : "stopped, no result")}: the branch moved ({Short(stopped.MovedTo)}).";

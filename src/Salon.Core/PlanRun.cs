@@ -443,6 +443,10 @@ public sealed record BranchChecked : PlanEvent
     /// <summary>The checks that were not run, being carried. A task's merge may carry checks too.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
 
+    /// <summary><see cref="ChecksBegun.Kept"/>: each is among <see cref="Passed"/>, and was not run again for this result.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Kept { get; init; }
+
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";
 
@@ -679,6 +683,10 @@ public sealed record LandingChecked : PlanEvent
 
     /// <summary>The checks that were not run, being carried.</summary>
     public IReadOnlyList<CarriedCheck> Carried { get; init; } = [];
+
+    /// <summary><see cref="ChecksBegun.Kept"/>: each is among <see cref="Passed"/> or <see cref="Advised"/>, and was not run again for this result.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Kept { get; init; }
 
     /// <summary>What <see cref="CheckOutput.Kept"/> keeps of what the failed check said.</summary>
     public string Output { get; init; } = "";

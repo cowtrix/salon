@@ -335,6 +335,7 @@ public sealed partial class PlanBranches(
                 Failed = ran.Failed,
                 Passed = ran.Passed,
                 Carried = carried,
+                Kept = ran.Kept,
                 Output = ran.Said,
                 Report = ran.Report,
                 Rerun = ran.Rerun,
@@ -396,7 +397,7 @@ public sealed partial class PlanBranches(
                 _quoting.Record(repository, log, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, LeftOut = leftOut, Carried = carried, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, LeftOut = leftOut, Carried = carried, Kept = ran.Kept, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -421,9 +422,11 @@ public sealed partial class PlanBranches(
         });
 
     /// <summary>
-    /// Runs checks on a commit of a plan's branch, those carried left out, for as long as the branch stays there.
+    /// Runs checks on a commit of a plan's branch, those carried left out and those kept (<see cref="Resumed"/>) not
+    /// run again, for as long as the branch stays there.
     /// Null where it left the commit first: nothing more is run, a claim held or waited for is let go and the
-    /// worktree is removed. Where there is nothing to run, no worktree is made and where the branch is is not asked.
+    /// worktree is removed. Where there is nothing to run, no worktree is made, and where all is carried or left out,
+    /// where the branch is is not asked.
     /// </summary>
     /// <param name="leaveOut">Which of those not carried are not to be run, given back by name; null where all are run.</param>
     private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried, IReadOnlyList<string>? LeftOut)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken, Func<string, bool>? leaveOut = null)
@@ -431,7 +434,9 @@ public sealed partial class PlanBranches(
         var commit = begun.Commit;
         var carried = Carried(repository, log, landing, config, checks, commit);
         List<string> left = [.. checks.Where(name => carried.All(c => c.Check != name))];
-        IReadOnlyList<string>? leftOut = leaveOut is not null && left.Where(leaveOut).ToList() is { Count: > 0 } omitted ? omitted : null;
+        var resumed = Resumed(log, config, left, begun with { Carried = carried });
+        // A kept check has said what it will say, so it is not left out.
+        IReadOnlyList<string>? leftOut = leaveOut is not null && left.Where(name => leaveOut(name) && resumed.Kept?.Contains(name) != true).ToList() is { Count: > 0 } omitted ? omitted : null;
         left.RemoveAll(name => leftOut?.Contains(name) == true);
         if (left.Count == 0)
         {
@@ -449,7 +454,7 @@ public sealed partial class PlanBranches(
         var watching = WatchAsync(branch, commit, overtaken, ended.Token);
         try
         {
-            return await RunInWorktreeAsync(log, config, left, begun with { Carried = carried }, aborts, running.Token) is { } ran ? (ran, carried, leftOut) : null;
+            return await RunInWorktreeAsync(log, config, left, resumed, aborts, running.Token) is { } ran ? (ran with { Kept = resumed.Kept }, carried, leftOut) : null;
         }
         catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -498,12 +503,16 @@ public sealed partial class PlanBranches(
     {
         /// <summary>The advisory checks that were run, which are in none of the others; null where none was.</summary>
         public IReadOnlyList<AdvisedCheck>? Advised { get; init; }
+
+        /// <summary><see cref="ChecksBegun.Kept"/>.</summary>
+        public IReadOnlyList<string>? Kept { get; init; }
     }
 
     /// <summary>
     /// Runs checks in order on a commit, in a worktree of its own, to the first that fails and is not advisory, recording each as it
     /// begins, the first before the worktree is made: the log is to say a run is under way for as long as it can.
-    /// One that waits its turn is recorded as waiting, and again once it has it.
+    /// One that waits its turn is recorded as waiting, and again once it has it. What <paramref name="begun"/> says
+    /// is kept is in every record from the first and is not run; where all is, no worktree is made.
     /// </summary>
     /// <param name="failedBefore">The tests a check named as failed on the commit before, which a pass of it shows to have passed unchanged.</param>
     /// <param name="taskId">The task whose checks these are, run again; null for the plan's own.</param>
@@ -559,18 +568,20 @@ public sealed partial class PlanBranches(
         var commit = begun.Commit;
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
-        List<string> passed = [];
-        List<CheckTook> took = [];
-        List<AdvisedCheck> advised = [];
+        List<string> passed = [.. begun.Passed];
+        List<CheckTook> took = [.. begun.Took ?? []];
+        List<AdvisedCheck> advised = [.. begun.Advised ?? []];
+        List<string> toRun = [.. checks.Where(name => begun.Kept?.Contains(name) != true)];
+        var marks = Marks(config, checks);
         IReadOnlyList<AdvisedCheck>? Advised() => advised.Count > 0 ? [.. advised] : null;
-        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Passed = [.. passed], Advised = Advised(), Took = [.. took], AwaitsTurn = waits });
+        void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Marks = marks, Passed = [.. passed], Advised = Advised(), Took = [.. took], AwaitsTurn = waits });
         Begin();
-        var worktree = repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
+        var worktree = toRun.Count == 0 ? null : repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
         {
-            foreach (var name in checks)
+            foreach (var name in toRun)
             {
-                if (passed.Count > 0 || advised.Count > 0)
+                if (name != toRun[0])
                 {
                     Begin();
                 }
@@ -586,7 +597,7 @@ public sealed partial class PlanBranches(
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
+                        selected => CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 
