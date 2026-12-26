@@ -24,6 +24,9 @@ public enum PlanStepState
 
     /// <summary>Salon would start it were no gate reached.</summary>
     Held,
+
+    /// <summary>A human step or part with a failure that stands, or a split step with such a part. For the view only: see <see cref="HumanSteps.Standing"/>.</summary>
+    Failed,
 }
 
 /// <summary>A step of a plan as the page shows it.</summary>
@@ -37,8 +40,17 @@ public sealed record PlanStepView
 
     public bool Human { get; init; }
 
-    /// <summary>A human step or part whose turn has come: it may be marked done.</summary>
+    /// <summary>A human step or part whose turn has come, with no failure of it standing: it waits on the person.</summary>
     public bool YourTurn { get; init; }
+
+    /// <summary>A human step or part whose turn has come: it may be marked done or failed, a failed one too.</summary>
+    public bool MayMark { get; init; }
+
+    /// <summary>The failure of the step or part that stands; null where none does.</summary>
+    public StepFailure? Standing { get; init; }
+
+    /// <summary>Every failure recorded of the step or part, the standing one among them, oldest first.</summary>
+    public IReadOnlyList<StepFailure> Failures { get; init; } = [];
     public bool Spends { get; init; }
     public bool Gate { get; init; }
     public bool Planning { get; init; }
@@ -92,7 +104,8 @@ public sealed record PlanStepView
 
     /// <summary>Whether two say the same, their lists compared item by item.</summary>
     public bool Same(PlanStepView other) =>
-        this with { TaskIds = [], After = [], AfterElsewhere = [], Parts = [] } == other with { TaskIds = [], After = [], AfterElsewhere = [], Parts = [] }
+        this with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [] } == other with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [] }
+        && Failures.SequenceEqual(other.Failures)
         && TaskIds.SequenceEqual(other.TaskIds)
         && After.SequenceEqual(other.After)
         && AfterElsewhere.SequenceEqual(other.AfterElsewhere)
@@ -264,6 +277,9 @@ public sealed record PlanView
     /// <summary>For a landed plan that is not declined: the letters of the human steps and parts not yet marked done.</summary>
     public IReadOnlyList<string> LeftToYou { get; init; } = [];
 
+    /// <summary>Those of <see cref="LeftToYou"/> with a failure that stands, which the page names apart.</summary>
+    public IReadOnlyList<string> LeftFailed => [.. LeftToYou.Where(letter => Steps.SelectMany(step => step.Parts.Prepend(step)).Any(step => step.Letter == letter && step.Standing is not null))];
+
     /// <summary>The choices written away from a gate that are asked, answered or not, in the order written.</summary>
     public IReadOnlyList<PlanChoiceView> Choices { get; init; } = [];
 
@@ -343,7 +359,8 @@ public sealed record PlanView
     /// </summary>
     public static IReadOnlyList<PlanEscalationView> EscalationsOf(PlanDocument document, PlanState state, IReadOnlyList<PlanEscalation> standing)
     {
-        var open = state.Approved && state.Declined is null && !HumanSteps.HasLanded(document, state);
+        var goesOn = state.Approved && state.Declined is null;
+        var landed = HumanSteps.HasLanded(document, state);
         return
         [
             .. standing.Select(escalation => new PlanEscalationView(
@@ -353,8 +370,11 @@ public sealed record PlanView
                 Title = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.Title.Length > 0)?.Title ?? "",
                 Suggestion = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.Suggestion is not null)?.Suggestion,
                 TaskId = state.Tasks.FirstOrDefault(task => escalation.Key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal))?.TaskId,
-                Step = escalation.Key.StartsWith("stranded:", StringComparison.Ordinal) ? escalation.Key.Split(':')[1] : null,
-                Open = open,
+                Step = escalation.Key.StartsWith("stranded:", StringComparison.Ordinal) ? escalation.Key.Split(':')[1]
+                    : Core.Escalations.FailureKeyed(escalation.Key) ? Core.Escalations.FailedLetter(escalation.Key)
+                    : null,
+                // A failed step is still to be done once the plan has landed, so it alone stays open then.
+                Open = goesOn && (!landed || Core.Escalations.FailureKeyed(escalation.Key)),
             }),
         ];
     }
@@ -379,12 +399,17 @@ public sealed record PlanView
         var reached = PlanSchedule.Held(state, document, met);
         var held = reached?.Steps.Select(s => s.Letter).Where(letter => !stranded.Contains(letter)).ToHashSet() ?? [];
 
+        var standing = HumanSteps.Standing(document, state).ToDictionary(failure => failure.Letter);
+
         PlanStepView View(PlanStep step, IReadOnlyList<PlanStepView> parts) => new()
         {
             Letter = step.Letter,
             Text = step.Text,
             Human = step.Human,
-            YourTurn = HumanSteps.Refusal(document, state, step.Letter, met) is null,
+            YourTurn = HumanSteps.Refusal(document, state, step.Letter, met) is null && !standing.ContainsKey(step.Letter),
+            MayMark = HumanSteps.Refusal(document, state, step.Letter, met) is null,
+            Standing = standing.GetValueOrDefault(step.Letter),
+            Failures = [.. state.Failures.Where(failure => failure.Letter == step.Letter)],
             Spends = step.Spends,
             Gate = step.Gate,
             Planning = step.Planning,
@@ -396,7 +421,7 @@ public sealed record PlanView
                 .Select(t => t.TaskId)],
             After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
             AfterElsewhere = [.. step.After.Where(a => a.Thing != document.Address && a.Letter is not null).Select(a => a.Step!.Value)],
-            State = parts.Count > 0 ? StateOfSplit(step, state, parts) : StateOf(step, state, ready, held, stranded),
+            State = parts.Count > 0 ? StateOfSplit(step, state, parts, standing.ContainsKey(step.Letter)) : StateOf(step, state, ready, held, stranded, standing.ContainsKey(step.Letter)),
             HeldBy = held.Contains(step.Letter) || parts.Any(p => p.HeldBy is not null) ? reached!.Value.Gate.Letter : null,
             By = step.By,
             Parts = parts,
@@ -529,7 +554,7 @@ public sealed record PlanView
         };
     }
 
-    private static PlanStepState StateOf(PlanStep step, PlanState state, HashSet<string> ready, HashSet<string> held, HashSet<string> stranded)
+    private static PlanStepState StateOf(PlanStep step, PlanState state, HashSet<string> ready, HashSet<string> held, HashSet<string> stranded, bool failed)
     {
         if (step.Dropped)
         {
@@ -539,6 +564,11 @@ public sealed record PlanView
         if (step.Ticked || (step.Gate && state.Landed.Any(l => l.Gate == step.Letter)))
         {
             return PlanStepState.Done;
+        }
+
+        if (failed)
+        {
+            return PlanStepState.Failed;
         }
 
         // A landing shown that is not the one approved is still the person's to decide.
@@ -560,10 +590,14 @@ public sealed record PlanView
             : PlanStepState.Waiting;
     }
 
-    /// <summary>A split step stands where its parts do: running while its own task or a part's runs, else ready where a part is, else held where one is.</summary>
-    private static PlanStepState StateOfSplit(PlanStep step, PlanState state, IReadOnlyList<PlanStepView> parts) =>
+    /// <summary>
+    /// A split step stands where its parts do: running while its own task or a part's runs, else failed where a part is
+    /// and none is the person's turn, else ready where a part is, else held where one is.
+    /// </summary>
+    private static PlanStepState StateOfSplit(PlanStep step, PlanState state, IReadOnlyList<PlanStepView> parts, bool failed) =>
         step.Ticked ? PlanStepState.Done
         : state.TaskOf(step.Letter) is { Merged: null } || parts.Any(p => p.State == PlanStepState.Running) ? PlanStepState.Running
+        : (failed || parts.Any(p => p.State == PlanStepState.Failed)) && !parts.Any(p => p.YourTurn) ? PlanStepState.Failed
         : parts.Any(p => p.State == PlanStepState.Ready) ? PlanStepState.Ready
         : parts.Any(p => p.State == PlanStepState.Held) ? PlanStepState.Held
         : PlanStepState.Waiting;

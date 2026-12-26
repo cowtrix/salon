@@ -48,6 +48,10 @@ and the summaries of the plan's tasks. The new session is also told what the per
 this conversation. What you read and worked out is not carried over. Therefore say every promise and every refusal in
 an answer.
 
+A step that is the person's may fail: the person tried it, and it did not work. Salon tells you once of such a
+failed step, with the person's note. Nothing is asked of you: the repository's Desk takes the failed step. You have
+no tool for it, and you do not pass it up.
+
 On a task that waits, you may act only so often before the person has acted on the task. After you have acted so
 often, salon still tells you when the task waits again. Salon then refuses your tools for the task. Where salon
 refuses your tools for a task, escalate the task, saying what you tried.

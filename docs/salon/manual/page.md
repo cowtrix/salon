@@ -423,7 +423,7 @@
   and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
   again. An approved plan that is not declined and has no checks running offers Check all
   again, after Check again where both show; it runs every check at the tip, as
-  `salon plan recheck <address> --all` does. A step that is yours offers Complete step. Revert… asks with the number of
+  `salon plan recheck <address> --all` does. A step that is yours offers Complete step and Fail step. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
   to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change, also one that the plan's owner
@@ -433,6 +433,13 @@
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
   A landing's Approve, Send back and Revert… are for the landing the page showed: where another
   waits by then, salon refuses, records nothing and says that the work has changed.
+- **A step of yours can fail.** Fail step opens a field for what did not work, and records
+  what `salon plan fail` records. An empty note is refused, and a note that is refused stays
+  in the field. A step with a failure that stands is drawn as failed, not as waiting on you,
+  and still offers Complete step and Fail step. Its column shows the note below the toolbar,
+  with the earlier notes folded beneath it. Once no failure stands, all of them are folded. A
+  landed plan names the failed steps apart from your steps, in its line ("failed steps: c")
+  and in its column under Failed.
 - **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
   A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
   offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume

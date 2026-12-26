@@ -116,7 +116,7 @@ Nothing is open.
 
 ## Steps
 
-- [ ] [[a]] **Record a failed step.** A new `stepFailed` event in `src/Salon.Core/PlanRun.cs` records
+- [x] [[a]] {by SAL-TK-947} **Record a failed step.** A new `stepFailed` event in `src/Salon.Core/PlanRun.cs` records
   the step, the note, who and whether by command or page. `PlanState` keeps every failure in the order
   made. The latest failure of a step stands while the step is neither ticked nor dropped. A failure made
   since the last landing stops standing on `LandingRejected`. `PlanMarksDone` defines the act that fails a
@@ -133,7 +133,7 @@ Nothing is open.
   - Same file: `SAL-PL-88e` and `SAL-PL-88f` add events for a Specialist's request to `PlanRun.cs`. The step adds a failure's event.
   - Same file: `SAL-PL-85m` and `SAL-PL-86w` change what `commands.md` says of `salon measure` and `abort`, not of a plan's steps.
   - Same file: `SAL-PL-86p` changes what the concepts say of forks, not of a plan's steps.
-- [ ] [[b]] {after a; large} **The Desk is told of a failed step.** A standing failure of
+- [x] [[b]] {after a; by SAL-TK-954; large} **The Desk is told of a failed step.** A standing failure of
   `SAL-PL-90a` is a `PlanEscalation` with the key `failed:<letter>:<seq>`, defined in
   `src/Salon.Core/Escalations.cs`. The escalation's text gives the step's address and words, the note as a
   quotation, and the earlier notes. `Escalations.With` gives such a key to the Desk at once.
@@ -158,7 +158,7 @@ Nothing is open.
   - Same file: `SAL-PL-86p` adds `withdraw` and its sentences to `DeskRoom.cs`, `desk.md`, `server.md` and the concepts. The step adds a failure's news.
   - Same file: `SAL-PL-89m` and `SAL-PL-89q` change how `FolderTaskFeed.cs` reads, not which escalations a plan has.
   - Same file: `SAL-PL-86s` and `SAL-PL-79m` change the server, the page and `server.md` for a Specialist's wait and for notices, not for a plan's escalations.
-- [ ] [[c]] {after b; large} **Fail step on the page.** `src/Salon.UI/Acts.cs` offers Fail step beside
+- [x] [[c]] {after b; by SAL-TK-960; large} **Fail step on the page.** `src/Salon.UI/Acts.cs` offers Fail step beside
   Complete step, with a note's field that appears once the act is pressed, as the rules of "The toolbar"
   in `docs/salon/styles/layout.md` say. `IPlanMoves` gains the move, `PlanMoves` makes it with the act of
   `SAL-PL-90a`, and `PairedPage` passes it on. `PlanStepView` carries a step's failures and notes. A step
@@ -181,7 +181,7 @@ Nothing is open.
   - Same file: `SAL-PL-88e` and `SAL-PL-88f` change what `page.md` and `server.md` say of a Specialist's request.
   - Same file: `SAL-PL-89m` and `SAL-PL-89q` change how files under `src/Salon.Host/` read, not a plan's moves or what a step shows.
   - Same file: `SAL-PL-86p`, `SAL-PL-86s`, `SAL-PL-79j` and `SAL-PL-79m` change the server, the page, `page.md` and `server.md` for forks, a Specialist's wait, the phone web app and notices, not for a plan's step.
-- [ ] [[d]] {after c; gate} **Fail a step, and the Desk hears.** The person merges Fail step, on the
+- [x] [[d]] {after c; gate} **Fail a step, and the Desk hears.** The person merges Fail step, on the
   page and as a command, and the Desk's turn on a failure. From then the person can fail a step, and the
   Desk can propose a task that mends the fault. The person marks the step done after trying again.
   - Read: account of SAL-PL-90a

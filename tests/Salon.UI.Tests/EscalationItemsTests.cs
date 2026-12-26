@@ -43,6 +43,16 @@ public class EscalationItemsTests
     }
 
     [Fact]
+    public void A_failed_step_that_came_with_no_title_is_named_as_the_step_that_failed()
+    {
+        var failed = Escalation(Escalations.User, "failed:b:3") with { About = "failed-b", Step = "b" };
+
+        var item = Assert.Single(EscalationWidgets.Items(Repository, [Holding(failed)], new Dictionary<string, EscalationWidget>(), DateTimeOffset.UnixEpoch));
+
+        Assert.Equal("Step b failed", Assert.IsType<EscalationWidget>(item.Widget).Title);
+    }
+
+    [Fact]
     public void An_escalation_keeps_the_time_it_was_first_shown_at()
     {
         var seen = new Dictionary<string, EscalationWidget>();

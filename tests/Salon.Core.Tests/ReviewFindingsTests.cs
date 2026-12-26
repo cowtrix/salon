@@ -27,7 +27,7 @@ public class ReviewFindingsTests
     {
         var state = PlanState.Initial with { Plan = "TST-PL-1", Tasks = [task] };
         var view = TaskViewTests.ViewOf(Approved(findings));
-        return Assert.Single(Owner.Events(state, [], _ => Desk.ReviewFindings(view))).Text;
+        return Assert.Single(Owner.Events(state, null, [], _ => Desk.ReviewFindings(view))).Text;
     }
 
     private static void CarriesWhatIsLeftBehind(string text)
@@ -64,7 +64,7 @@ public class ReviewFindingsTests
     {
         var state = PlanState.Initial with { Plan = "TST-PL-1", Tasks = [new PlanTask("r", "TST-TK-1", ["a"]) { Dropped = true }] };
 
-        Assert.Contains("is unknown, as its log could not be read", Assert.Single(Owner.Events(state, [], _ => null)).Text);
+        Assert.Contains("is unknown, as its log could not be read", Assert.Single(Owner.Events(state, null, [], _ => null)).Text);
     }
 
     [Fact]

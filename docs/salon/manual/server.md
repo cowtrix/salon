@@ -118,8 +118,8 @@ What the reach port does:
 - A paired device may decide, send back and decline gates, landings, plan changes, plans and
   proposals; answer questions and choices; message agents, post to a board and use the Desk's
   drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
-  earlier try left unmerged; mark a `human` step done; run failed checks again; and archive
-  tasks.
+  earlier try left unmerged; mark a `human` step done or failed; run failed checks again; and
+  archive tasks.
 - It may not add or remove a repository, browse folders, raise a budget or a spending limit,
   change a Specialist, or start a task from the form. So a plan is approved there only with the
   budget it has written, and a change that adds to a plan's budget can be declined there but is
@@ -272,6 +272,12 @@ what is happening and what to do next.
   the answer is kept and the person is told why no turn was taken.
 - It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
   SAL-CN-3 says what goes up to it. It decides no gate.
+- A `human` step the person failed is told to the Desk at the server's next look, with the
+  person's notes, and gives it a turn, on a plan that has landed too. The plan's owner, where
+  there is one, is told once and asked for nothing. The Desk cannot pass or fail the step. When
+  its turn ends the failure waits on the person, as an item in the Desk's conversation in the
+  command bar, until the step is marked done or dropped. A Desk that cannot take the turn is
+  treated as for any other matter passed up to it.
 - Each turn is told of the running plans as their branches have them, since a plan's ticks are
   made on its branch and the checkout's copy of its document may lag. For each approved plan that
   has not ended, salon gives its address and branch, the ticked steps, and the steps whose task is

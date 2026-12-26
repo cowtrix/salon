@@ -137,6 +137,21 @@ public class PlanResultTests
     }
 
     [Fact]
+    public async Task A_step_failed_from_the_page_is_recorded_with_its_note_and_a_refusal_is_answered()
+    {
+        using var repo = await Shown(OneGate + "- [ ] [[c]] {after b; human} Look.\n");
+
+        var early = await Moves(repo).FailStepAsync("repo", One, "c", "It opens blank.");
+        await Moves(repo).ApproveLandingAsync("repo", One);
+        var failed = await Moves(repo).FailStepAsync("repo", One, "c", "It opens blank.");
+
+        Assert.False(early.Done, early.Message);
+        Assert.True(failed.Done, failed.Message);
+        var failure = Assert.Single(new PlanLog(repo.Root, One).State().Failures);
+        Assert.Equal(("c", "It opens blank.", PlanMarksDone.ByPage), (failure.Letter, failure.Note, failure.How));
+    }
+
+    [Fact]
     public async Task An_approved_change_that_cannot_move_the_plan_warns_why()
     {
         using var repo = await Shown();

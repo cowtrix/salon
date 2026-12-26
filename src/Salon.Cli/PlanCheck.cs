@@ -281,6 +281,35 @@ public sealed class PlanCheck
         }
     }
 
+    /// <summary><c>salon plan fail</c>: the person records that a human step or part they tried did not work.</summary>
+    public int Fail(string address, string note)
+    {
+        if (Addresses.ParseStep(address) is not { } step)
+        {
+            output.WriteLine("A step is failed by its address: salon plan fail SAL-PL-1c --note <text>");
+            return Program.Invalid;
+        }
+
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            output.WriteLine($"A failed step needs a note that says what did not work: salon plan fail {step.Plan}{step.Letter} --note <text>");
+            return Program.Invalid;
+        }
+
+        try
+        {
+            var repository = PlanLandings.Open(folder, sourceControl);
+            marks.Fail(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note);
+            output.WriteLine($"{step.Plan}{step.Letter} is recorded as failed, and is still not done.");
+            return Program.Ok;
+        }
+        catch (SalonSetupException e)
+        {
+            output.WriteLine(e.Message);
+            return Program.Invalid;
+        }
+    }
+
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget.</param>
     public int Show(string address, SpendingLimit spending, string? dataFolder)
@@ -329,14 +358,43 @@ public sealed class PlanCheck
             output.WriteLine($"  {why}");
         }
 
-        if (document is not null && state.Declined is null && HumanSteps.HasLanded(document, state)
-            && HumanSteps.Unticked(document, state) is { Count: > 0 } left)
+        var failing = document is not null && state.Declined is null
+            ? HumanSteps.Standing(document, state).Select(failure => failure.Letter).ToHashSet()
+            : [];
+        var hasLanded = document is not null && state.Declined is null && HumanSteps.HasLanded(document, state);
+        var left = hasLanded ? HumanSteps.Unticked(document!, state).Where(step => !failing.Contains(step.Letter)).ToList() : [];
+        if (left.Count > 0)
         {
             output.WriteLine("The plan has landed, and is not finished: these wait on you.");
             foreach (var step in left)
             {
                 output.WriteLine($"  {plan}{step.Letter} {step.Title}");
                 output.WriteLine($"  salon plan done {plan}{step.Letter}");
+            }
+        }
+
+        if (failing.Count > 0)
+        {
+            output.WriteLine(hasLanded && left.Count == 0 ? "The plan has landed, and is not finished: these failed." : "These failed.");
+            foreach (var step in document!.Steps.Where(step => failing.Contains(step.Letter)))
+            {
+                output.WriteLine($"  {plan}{step.Letter} {step.Title}");
+                foreach (var failure in state.Failures.Where(failure => failure.Letter == step.Letter))
+                {
+                    output.WriteLine($"    {failure.Said()}");
+                }
+
+                output.WriteLine($"  salon plan done {plan}{step.Letter}");
+            }
+        }
+
+        // A step since marked done, dropped or taken back keeps what was said of it.
+        if (state.Failures.Where(failure => !failing.Contains(failure.Letter)).ToList() is { Count: > 0 } past)
+        {
+            output.WriteLine("Failed before.");
+            foreach (var failure in past)
+            {
+                output.WriteLine($"  {plan}{failure.Letter} {failure.Said()}");
             }
         }
 
@@ -440,7 +498,7 @@ public sealed class PlanCheck
             output.WriteLine($"  salon plan budget {plan} <weighted tokens to add>");
         }
 
-        foreach (var waits in Owner.Escalations(state, waiting, spent))
+        foreach (var waits in Owner.Escalations(state, document, waiting, spent))
         {
             var passes = state.Passes.Where(pass => pass.Key == waits.Key).ToList();
             if (passes.Count == 0)
@@ -448,7 +506,9 @@ public sealed class PlanCheck
                 continue;
             }
 
-            output.WriteLine($"{Escalations.With(state.Passes, waits.Key) switch { Escalations.User => "Waits on you", Escalations.Specialist => "With the Specialist", _ => "With the Desk" }}: {waits.Text}");
+            // A failed step's notes are listed above, so it is only named here.
+            var said = Escalations.FailureKeyed(waits.Key) ? $"{plan}{Escalations.FailedLetter(waits.Key)} failed." : waits.Text;
+            output.WriteLine($"{Escalations.With(state.Passes, waits.Key) switch { Escalations.User => "Waits on you", Escalations.Specialist => "With the Specialist", _ => "With the Desk" }}: {said}");
             foreach (var pass in passes)
             {
                 output.WriteLine($"  {Escalations.Passing(pass)}");

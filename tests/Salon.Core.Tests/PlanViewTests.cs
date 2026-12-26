@@ -146,6 +146,22 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void Only_a_failed_steps_escalation_is_open_on_a_plan_that_has_landed_and_none_on_a_declined_one()
+    {
+        var landed = new LandingMerged { Seq = 2, At = Noon, Gate = "h", From = "m0", Commit = "m1" };
+        PlanEscalation[] standing =
+        [
+            new("stranded:d:TST-PL-2a", "TST-PL-1d", "Step d cannot be met."),
+            new("failed:e:3", "failed-e", "Step e failed."),
+        ];
+        IReadOnlyList<PlanEscalationView> Shown(params PlanEvent[] then) =>
+            PlanView.Of(Read(Text), Approved(Text, then), "", escalations: standing).Escalations;
+
+        Assert.Equal([("d", false), ("e", true)], Shown(landed).Select(e => (e.Step, e.Open)));
+        Assert.All(Shown(landed, new PlanDeclined { Seq = 4, At = Noon, Commit = "abc", Tag = "tag" }), e => Assert.False(e.Open));
+    }
+
+    [Fact]
     public void An_escalation_of_a_declined_plan_is_shown_and_waits_on_nobody()
     {
         var state = Approved(Text,
@@ -381,6 +397,33 @@ public class PlanViewTests
     public void Checks_of_a_merge_or_a_taking_in_leave_a_gate_as_it_was(BranchFailure why)
     {
         Assert.Equal(GateState(AtLanding()), GateState(AtLanding(Checks(why))));
+    }
+
+    [Fact]
+    public void A_failed_step_of_a_landed_plan_is_not_the_persons_turn_is_named_apart_and_may_still_be_marked_done()
+    {
+        const string text = "- [x] [[a]] {gate} Land.\n- [ ] [[b]] {after a; human} Look.\n- [ ] [[c]] {after a; human} Try.";
+        var failed = Approved(text, new LandingMerged { Seq = 2, Gate = "a", Commit = "c2", From = "m1" }, new StepFailed { Seq = 3, Step = "c", Note = "Blank.", By = "test", How = "page" });
+        var view = PlanView.Of(Read(text), failed, "");
+
+        Assert.False(view.Finished);
+        Assert.Equal(["b", "c"], view.LeftToYou);
+        Assert.True(Step(view, "c") is { YourTurn: false, MayMark: true, State: PlanStepState.Failed, Standing.Note: "Blank." });
+        var world = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", view)]);
+        Assert.True(world.Find(WorldView.PlanStepNodeId("demo", One, "c")) is { State: NodeState.Failed, Live: true, WaitsOnHuman: false });
+        Assert.Equal("your steps: b · failed steps: c", world.Find(WorldView.PlanNodeId("demo", One))!.WaitingFor);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[c.2]] {after c.1; human} Second.", PlanStepState.Failed, NodeState.Failed)]
+    [InlineData("- [ ] [[c.2]] {human} Second.", PlanStepState.Waiting, NodeState.AwaitingHuman)]
+    public void A_failed_part_fails_its_step_unless_another_part_is_the_persons_turn(string second, PlanStepState state, NodeState drawn)
+    {
+        var text = $"- [ ] [[c]] Try.\n  - [ ] [[c.1]] {{human}} First.\n  {second}";
+        var view = PlanView.Of(Read(text), Approved(text, new StepFailed { Seq = 2, Step = "c.1", Note = "Blank." }), "");
+
+        Assert.Equal(state, Step(view, "c").State);
+        Assert.Equal(drawn, WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", view)]).Find(WorldView.PlanStepNodeId("demo", One, "c"))!.State);
     }
 
     [Fact]

@@ -99,6 +99,12 @@ public sealed class PlanMoves(
             [new("Step", $"{plan}{letter}"), new("Branch", marked.Branch)], notFinished);
     });
 
+    public Task<CommandOutcome> FailStepAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        marks.Fail(opened, plan, letter, PlanMarksDone.ByPage, note);
+        return new CommandOutcome(true, $"{plan}{letter} is recorded as failed.");
+    });
+
     /// <summary>A move as answered by its message alone, unless it left the plan finished and salon could not move it: then why, as a warning.</summary>
     private static CommandOutcome Moved(string said, string verdict, IReadOnlyList<PlanFact> facts, IReadOnlyList<string> notFinished) =>
         notFinished.Count == 0

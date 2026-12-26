@@ -100,6 +100,9 @@ internal static class PairedPage
         public Task<CommandOutcome> MarkStepDoneAsync(string repository, Address plan, string letter, string note) =>
             inner.MarkStepDoneAsync(repository, plan, letter, note);
 
+        public Task<CommandOutcome> FailStepAsync(string repository, Address plan, string letter, string note) =>
+            inner.FailStepAsync(repository, plan, letter, note);
+
         public Task<CommandOutcome> ApproveLandingAsync(string repository, Address plan, string? shown = null) =>
             inner.ApproveLandingAsync(repository, plan, shown);
 

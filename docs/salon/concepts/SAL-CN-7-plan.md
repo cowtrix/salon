@@ -154,9 +154,25 @@ marks made since the last landing. A plan is **landed** once its last gate has l
 ends its owner and its changes and meets others' waits on it. It is finished once no `human`
 step is left neither ticked nor dropped.
 
+`salon plan fail <step> --note <text>`, or the page's Fail step, records that a `human` step
+the person tried did not work, and what did not. It is refused wherever the mark is refused, and without a note. No
+agent has a tool for it. It ticks nothing, makes no commit and withdraws no landing, so what
+comes after the step still waits. The latest failure of a step stands while the step is
+neither ticked nor dropped, and earlier ones stay readable. A failed step is marked done as
+any other. A reverted landing ends the standing of the failures recorded since the last
+landing, which stay readable. `salon plan show` gives each failure. The plan's summary gives
+those recorded before it was written. The repository's Desk is told of a standing failure, and
+the failure then waits on the person, on a landed plan too ([SAL-CN-3](SAL-CN-3-escalation.md)).
+
+The page draws a step with a standing failure as failed, not as the person's turn, and still
+offers to mark it done or failed. A step in parts is drawn as failed where a part of it is,
+unless another part is under way or is the person's turn. A landed plan names its failed steps
+apart from those left to the person.
+
 ## Finished
 
-A plan whose every step and part is ticked or `dropped` is finished. Salon moves the
+A plan whose every step and part is ticked or `dropped` is finished. A failed step is
+neither until it is marked done or dropped. Salon moves the
 document of a finished plan with an address to `docs/salon/plans/done/`, with its name kept,
 in a commit on the repository's branch, and still reads it there. It does so as soon as the
 plan has no step left and its work has landed: after the last gate's landing, after a

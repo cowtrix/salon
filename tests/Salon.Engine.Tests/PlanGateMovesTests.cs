@@ -664,8 +664,8 @@ public sealed class PlanGateMovesTests : IDisposable
         var state = PlanState.Fold(events);
 
         Assert.Equal(["one", "three"], state.SentBack.Select(note => note.TaskId));
-        Assert.True(Owner.Escalations(state, []).All(e => e.About == Escalations.Branch && Owner.RevisedKey(e.Key)));
-        Assert.Equal(["branch:sent-back:one:8", "branch:sent-back:three:12"], Owner.Escalations(state, []).Select(e => e.Key));
+        Assert.True(Owner.Escalations(state, null, []).All(e => e.About == Escalations.Branch && Owner.RevisedKey(e.Key)));
+        Assert.Equal(["branch:sent-back:one:8", "branch:sent-back:three:12"], Owner.Escalations(state, null, []).Select(e => e.Key));
 
         var rejected = state.Apply(new LandingRejected { Gate = "d", Commit = "m4", Tag = Tag, To = "l1", Seq = 13 });
         Assert.Equal(["one"], rejected.SentBack.Select(note => note.TaskId));

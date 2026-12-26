@@ -38,6 +38,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
 [JsonDerivedType(typeof(EscalationPassed), "escalationPassed")]
 [JsonDerivedType(typeof(StepMarkedDone), "stepMarkedDone")]
+[JsonDerivedType(typeof(StepFailed), "stepFailed")]
 [JsonDerivedType(typeof(ChangeAsked), "changeAsked")]
 [JsonDerivedType(typeof(RequestsAnswered), "requestsAnswered")]
 [JsonDerivedType(typeof(RequestDeclined), "requestDeclined")]
@@ -68,7 +69,30 @@ public sealed record StepMarkedDone : PlanEvent
     public string Note { get; init; } = "";
 }
 
-/// <summary>What the person marks done of a plan: its human steps and parts.</summary>
+/// <summary>The person said that a human step or part they tried did not work. Nothing is ticked and no branch moves.</summary>
+public sealed record StepFailed : PlanEvent
+{
+    public required string Step { get; init; }
+
+    /// <summary>What did not work, in the person's words.</summary>
+    public required string Note { get; init; }
+    public string By { get; init; } = "";
+
+    /// <summary><c>command</c> or <c>page</c>.</summary>
+    public string How { get; init; } = "";
+}
+
+/// <summary>A failure the person recorded of a step or part.</summary>
+public sealed record StepFailure(string Letter, string Note, string By, string How, long Seq, DateTimeOffset At)
+{
+    /// <summary>A landing was reverted that took back what was tried, so the failure stands no more.</summary>
+    public bool Reverted { get; init; }
+
+    public string Said() =>
+        $"failed{(By.Length > 0 ? $" by {By}" : "")}: {Escalations.OneLine(Note)}{(Reverted ? " (taken back by a reverted landing)" : "")}";
+}
+
+/// <summary>What the person marks done or failed of a plan: its human steps and parts.</summary>
 public static class HumanSteps
 {
     /// <summary>The step or part is the person's: marked so itself, or a part of a step that is.</summary>
@@ -111,6 +135,17 @@ public static class HumanSteps
             document.PartsOf(step.Letter).Count == 0
             && IsHuman(document, step) && !step.Ticked && !IsDropped(document, step)
             && state.Steps.Any(approved => approved.Letter == (step.Of ?? step.Letter) && !approved.Dropped)),
+    ];
+
+    /// <summary>
+    /// The failures that stand, at most one for a step or part: its latest, while it is neither ticked nor dropped
+    /// and no reverted landing took it back. <paramref name="document"/> is one <see cref="Ticked"/> gave.
+    /// </summary>
+    public static IReadOnlyList<StepFailure> Standing(PlanDocument document, PlanState state) =>
+    [
+        .. state.Failures.GroupBy(failure => failure.Letter).Select(of => of.Last()).Where(failure =>
+            !failure.Reverted && document.Find(failure.Letter) is { Ticked: false } step && !IsDropped(document, step)
+            && !state.Steps.Any(approved => approved.Letter == (step.Of ?? step.Letter) && approved.Dropped)),
     ];
 
     /// <summary>
@@ -1293,6 +1328,9 @@ public sealed record PlanState
     /// <summary>The number of the event that recorded the last landing merged. Zero while none was.</summary>
     public long LandedSeq { get; init; }
 
+    /// <summary>Every failure the person recorded of a step or part, in the order made.</summary>
+    public IReadOnlyList<StepFailure> Failures { get; init; } = [];
+
     /// <summary>How the plan was declined; null while it is not.</summary>
     public PlanDecline? Declined { get; init; }
 
@@ -1577,6 +1615,7 @@ public sealed record PlanState
                 Owed = Owed == x.From ? x.Commit : Owed,
             },
             StepMarkedDone x => this with { Marked = [.. Marked, new MarkedStep(x.Step, x.Commit)] },
+            StepFailed x => this with { Failures = [.. Failures, new StepFailure(x.Step, x.Note, x.By, x.How, x.Seq, x.At)] },
             BranchConflicted x => this with { Landing = null, HeldGate = null,Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
@@ -1591,6 +1630,8 @@ public sealed record PlanState
                 Answers = [.. Answers.Where(a => a.Gate is null ? a.Seq < LandedSeq : Landed.Any(l => l.Gate == a.Gate))],
                 // The branch was set back past the ticks made since the last landing.
                 Marked = [.. Marked.Take(LandedMarks)],
+                // What was tried since the last landing is no longer there to have failed.
+                Failures = [.. Failures.Select(failure => failure.Seq > LandedSeq ? failure with { Reverted = true } : failure)],
                 Owed = null,
                 Mended = null,
                 Conflict = null,

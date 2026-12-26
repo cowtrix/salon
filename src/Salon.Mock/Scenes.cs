@@ -184,13 +184,19 @@ public static class Scenes
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
-        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, beside a plan that runs", false), world =>
+        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person and one that failed, beside a plan that runs", false), world =>
         {
             Plans(world, awaitsTurn: false);
+            const string Phone = "**Try it on a phone.** The person opens the page on a paired phone and presses through it.";
+            var first = new StepFailure("c", "The buttons run off the side of the screen.", "Alex", "page", 41, MockWorld.Start.AddHours(1));
+            var second = new StepFailure("c", "The page opens now, but the note's field is hidden behind the keyboard, so nothing typed can be seen.", "Alex", "page", 57, MockWorld.Start.AddHours(26));
             world.AddPlan("demo", "The page is looked over", finished: true, budget: null,
                 new PlanStepView { Letter = "a", Text = "**The new page.** The page lands.", State = PlanStepState.Done, Gate = true },
-                new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"] });
-            world.LeftToYou("b");
+                new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"] },
+                new PlanStepView { Letter = "c", Text = Phone, State = PlanStepState.Failed, Standing = second, Failures = [first, second], After = ["a"] });
+            world.LeftToYou("b", "c");
+            world.Escalate(Escalations.FailureKey(second), "failed-c", Escalations.FailureText("DEM-PL-3c", Phone, second, [first]),
+                Escalations.User, "The note's field is hidden on a phone", step: "c");
         }),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),
@@ -1075,7 +1081,7 @@ public static class Scenes
         });
 
         world.AddPlan("demo", "The page is looked over", finished: false, budget: (1_200, 20_000),
-            Step("a", "**Look at the page.** The person looks at the page.", PlanStepState.Waiting) with { Human = true, YourTurn = true },
+            Step("a", "**Look at the page.** The person looks at the page.", PlanStepState.Waiting) with { Human = true, YourTurn = true, MayMark = true },
             Step("b", "**The landing.** The page lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
         world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "test", "867d7771a2b3")] });
         // A task of no plan, under way, so that the scene moves.

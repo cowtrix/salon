@@ -362,7 +362,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             FailedChecks = whole && runs && plan.FailedChecks.Count > 0,
             MayCheckAll = whole && runs && plan.Checks?.UnderWay is null,
             Step = Step,
-            Yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.YourTurn).Select(one => one.Letter)],
+            Yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.MayMark).Select(one => one.Letter)],
             Amount = spent is null ? null : Format.Tokens(Raised(spent)),
             MayAddBudget = whole && runs,
             // A declined plan, or a landed one, may be declined again while that still ends something.
@@ -398,6 +398,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         ActKind.CheckAgain or ActKind.CheckAllAgain => "check",
         ActKind.AddBudget or ActKind.OtherAmount => "budget",
         ActKind.CompleteStep => $"done {act.Part}",
+        ActKind.FailStep => $"fail {act.Part}",
         ActKind.Decline => "end",
         _ => "",
     };
@@ -417,7 +418,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var busy = state.Busy;
         var pressed = state.Pressed;
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
-        var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true;
+        var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true || pressed?.StartsWith("fail ", StringComparison.Ordinal) == true;
 
         @if (_asking is ActKind.Abort or ActKind.AbortOwner && acts.Any(a => a.Kind == _asking))
         {
@@ -480,6 +481,11 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                     <input type="text" aria-label="Note for the owner" placeholder="What to change" disabled="@busy" @ref="_field" @bind="_note" />
                     <button type="button" class="primary" disabled="@busy" @onclick="() => SendLandingBackAsync(moves, state, commit)">Send back</button>
                 }
+                else if (opened.Kind == ActKind.FailStep)
+                {
+                    <input type="text" aria-label="Note on what failed" placeholder="What did not work" disabled="@busy" @ref="_field" @bind="_note" />
+                    <button type="button" class="primary" disabled="@busy" @onclick="() => FailAsync(moves, state, opened.Part!)">@opened.Label</button>
+                }
                 else
                 {
                     <input type="text" aria-label="Note on the step" placeholder="Note, if any" disabled="@busy" @ref="_field" @bind="_note" />
@@ -540,11 +546,6 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 }
             </div>
         }
-
-        @if (_message is not null)
-        {
-            <div class="banner failed" role="alert">@_message</div>
-        }
     };
 
     private System.Threading.Tasks.Task PressPlanAsync(IPlanMoves moves, PlanMoveState state, Act act, string? commit)
@@ -584,6 +585,12 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 return System.Threading.Tasks.Task.CompletedTask;
             default:
                 (_open, _part, _focus) = (act.Kind, act.Part, true);
+                // What was typed to complete a step says nothing of why it failed, nor the other way.
+                if (act.Kind is ActKind.CompleteStep or ActKind.FailStep)
+                {
+                    _note = "";
+                }
+
                 return System.Threading.Tasks.Task.CompletedTask;
         }
     }
@@ -617,6 +624,25 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     {
         var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
         return state.SendAsync(() => moves.MarkStepDoneAsync(repository, address, letter, note), $"done {letter}", step: Step);
+    }
+
+    private async System.Threading.Tasks.Task FailAsync(IPlanMoves moves, PlanMoveState state, string letter)
+    {
+        if (string.IsNullOrWhiteSpace(_note))
+        {
+            _message = "Give a note first.";
+            return;
+        }
+
+        _message = null;
+        var (repository, address, note, of) = (Plan!.Repository, Plan.Plan.Address, _note, _ofPlan);
+        await state.SendAsync(() => moves.FailStepAsync(repository, address, letter, note), $"fail {letter}", step: Step);
+
+        // The step may still be failed again, so the act stays offered and only this closes its form.
+        if (_ofPlan == of && (_open, _part) == (ActKind.FailStep, letter) && state.Answer is { Done: true })
+        {
+            (_open, _part, _note) = (null, null, "");
+        }
     }
 
     private System.Threading.Tasks.Task ConfirmPlanAsync(IPlanMoves moves, PlanMoveState state, ActKind asked, string? commit)

@@ -31,6 +31,8 @@ public sealed class TaskArchive
 
     public string Root => _root ?? _source.RootFolder;
 
+    internal Salon.SourceControl.IRepository Source => _source;
+
     /// <summary>The folders under the tasks directory that hold a workflow and an event log.</summary>
     public IReadOnlyList<string> TaskIds()
     {

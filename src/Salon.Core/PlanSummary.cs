@@ -48,6 +48,10 @@ public static class PlanSummary
         foreach (var step in steps.Where(step => !step.Choice))
         {
             sb.Append($"- **{step.Letter}** {OneLine(step.Text)}\n  {Became(state, step, events, used)}\n");
+            foreach (var failure in state.Failures.Where(failure => failure.Letter == step.Letter))
+            {
+                sb.Append($"  - {Stamp(failure.At)} {failure.Said()}\n");
+            }
         }
 
         sb.Append('\n');

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Salon.Core;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -31,11 +32,37 @@ public static class PlanEscalations
     }
 
     public static IReadOnlyList<PlanEscalation> Current(TaskArchive archive, PlanState state, PlanSpent? spent) =>
-        Owner.Escalations(state, Waiting(archive, state), spent);
+        Owner.Escalations(state, Judged(archive.Source, state), Waiting(archive, state), spent);
+
+    /// <summary>
+    /// The plan's document as its failed steps are judged from: as its branch has it, ticked as the log and, once the
+    /// last gate has landed, the repository's branch have it. Null where it cannot be read, and where no step of the
+    /// plan has failed, so that it is then not read.
+    /// </summary>
+    public static PlanDocument? Judged(IRepository repository, PlanState state)
+    {
+        if (state is not { Failures.Count: > 0, Plan: { } name, Branch: { } branch, Document: { } path }
+            || Addresses.Parse(name) is not { Kind: Addresses.Plan } plan)
+        {
+            return null;
+        }
+
+        try
+        {
+            return repository.ReadFileAt(repository.ResolveBranch(branch), path) is { } text
+                ? HumanSteps.Ticked(Plans.Read(plan, state.WithAdded(text)), state, PlanMarksDone.OnInto(repository, plan, state))
+                : null;
+        }
+        catch (SourceControlException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Whether the plan's problem of <paramref name="key"/> no longer stands. False where that cannot be told: its task's log
-    /// cannot be read, or it is the budget's and what was used cannot be counted.
+    /// cannot be read, it is the budget's and what was used cannot be counted, or it is a failed step's and the plan's
+    /// document cannot be read.
     /// </summary>
     public static bool Gone(TaskArchive archive, PlanState state, PlanSpent? spent, string key)
     {
@@ -44,10 +71,16 @@ public static class PlanEscalations
             return false;
         }
 
+        var document = Judged(archive.Source, state);
+        if (document is null && Escalations.FailureKeyed(key))
+        {
+            return false;
+        }
+
         var waiting = Waiting(archive, state);
         var unread = state.Tasks.Any(task => !task.Dropped && task.Merged is null && !task.NeverBegan
             && key.StartsWith($"task:{task.TaskId}:", StringComparison.Ordinal) && waiting.All(view => view.TaskId != task.TaskId));
-        return !unread && Owner.Escalations(state, waiting, spent).All(escalation => escalation.Key != key);
+        return !unread && Owner.Escalations(state, document, waiting, spent).All(escalation => escalation.Key != key);
     }
 
     /// <summary>

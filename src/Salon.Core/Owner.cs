@@ -114,9 +114,10 @@ public static class Owner
     /// <summary>The key the owner is told under that a task of its plan is past its expected cost: once for each task.</summary>
     public static string OverEstimateKey(string taskId) => $"over-estimate:{taskId}";
 
-    /// <summary>Whether a key is of news that asks for nothing: a task merged, one past its expected cost, a check that passed unchanged.</summary>
+    /// <summary>Whether a key is of news that asks for nothing: a task merged, one past its expected cost, a check that passed unchanged, a failed step.</summary>
     public static bool AsksNothingKey(string key) =>
-        key.StartsWith("merged:", StringComparison.Ordinal) || key.StartsWith("over-estimate:", StringComparison.Ordinal) || key.StartsWith("unchanged:", StringComparison.Ordinal);
+        key.StartsWith("merged:", StringComparison.Ordinal) || key.StartsWith("over-estimate:", StringComparison.Ordinal) || key.StartsWith("unchanged:", StringComparison.Ordinal)
+        || Core.Escalations.FailureKeyed(key);
 
     /// <summary>What is added to what the owner is told of a task stopped at twice its step's estimate.</summary>
     public const string StepStopWaits = $" That stop waits on the user. You have no tool to extend it, `{AddBudget}` included.";
@@ -189,8 +190,9 @@ public static class Owner
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task past its expected cost, a task that waits escalated or stopped, an escalation or a
     /// conflict of the plan's branch, a merged task sent back, a landing merged, sent back or reverted, a change decided, a step that can no longer be met, the plan's
-    /// budget used up.
+    /// budget used up, a step the user marked failed.
     /// </summary>
+    /// <param name="document">The plan as <see cref="HumanSteps.Ticked"/> gives it; null where it could not be read, and no failed step is then told.</param>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
     /// <param name="findings">
     /// What the reviews of a merged or ended task left, as <see cref="Desk.ReviewFindings"/> gives it; null where its
@@ -202,8 +204,12 @@ public static class Owner
     /// its expected cost; null where that cannot be read. A caller may give none for one told of under its
     /// <see cref="OverEstimateKey"/> or its <see cref="EndKey"/>.
     /// </param>
-    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent = null, Func<PlanTask, TaskView?>? costs = null) =>
-        [.. All(state, waiting, findings, spent, costs).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About)))];
+    public static IReadOnlyList<(string Key, string Text)> Events(PlanState state, PlanDocument? document, IReadOnlyList<TaskView> waiting, Func<PlanTask, IReadOnlyList<Finding>?> findings, PlanSpent? spent = null, Func<PlanTask, TaskView?>? costs = null) =>
+    [
+        .. All(state, waiting, findings, spent, costs).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About))),
+        // A failed step is the Desk's, so the owner only hears of it.
+        .. Failures(state, document).Select(e => (e.Key, $"{e.Text} Nothing is asked of you: the repository's Desk takes it.")),
+    ];
 
     /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
     public static string Printed(PlanState state, string key)
@@ -233,14 +239,29 @@ public static class Owner
     /// <summary>
     /// What of a plan waits on someone above its tasks: a task that waits escalated or stopped at a budget of its
     /// own, an escalation of the plan's branch, a conflict no task mends, a step that can no longer be met, the
-    /// plan's budget used up.
+    /// plan's budget used up, a failed step.
     /// </summary>
-    public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
+    /// <param name="document">The plan as <see cref="HumanSteps.Ticked"/> gives it; null where it could not be read, and no failed step is then given.</param>
+    public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, PlanDocument? document, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
+    [
         // No escalation is of a task that has ended, so none carries findings.
-        [.. All(state, waiting, _ => [], spent, costs: null).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
+        .. All(state, waiting, _ => [], spent, costs: null).Where(e => e.About is not null).Select(e => new PlanEscalation(e.Key, e.About!, e.Text)
         {
             Specialist = waiting.FirstOrDefault(task => TaskKey(task) == e.Key)?.Specialist,
-        })];
+        }),
+        .. Failures(state, document),
+    ];
+
+    /// <summary>The failed steps that stand, as <see cref="HumanSteps.Standing"/> has them.</summary>
+    private static IEnumerable<PlanEscalation> Failures(PlanState state, PlanDocument? document) =>
+        document is null ? [] : HumanSteps.Standing(document, state).Select(standing => new PlanEscalation(
+            Core.Escalations.FailureKey(standing),
+            Core.Escalations.FailureAbout(standing.Letter),
+            Core.Escalations.FailureText(
+                $"{state.Plan}{standing.Letter}",
+                document.Find(standing.Letter)!.Text,
+                standing,
+                [.. state.Failures.Where(failure => failure.Letter == standing.Letter && failure.Seq < standing.Seq)])));
 
     private static string Recheck(PlanState state) =>
         $" Where it failed for nothing in the code, running it again on that commit is the user's to do, from the plan's page, and you have no tool for it.";

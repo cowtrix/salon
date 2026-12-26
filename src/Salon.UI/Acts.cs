@@ -21,6 +21,7 @@ public enum ActKind
     CheckAgain,
     CheckAllAgain,
     CompleteStep,
+    FailStep,
     Revert,
     Pause,
     Abort,
@@ -78,7 +79,7 @@ public sealed record PlanActState
     /// <summary>The step the toolbar is drawn for; null where drawn for the plan.</summary>
     public string? Step { get; init; }
 
-    /// <summary>The letters of that step and its parts that are the person's to complete now.</summary>
+    /// <summary>The letters of that step and its parts that the person may mark done or failed now, a failed one among them.</summary>
     public IReadOnlyList<string> Yours { get; init; } = [];
 
     /// <summary>The budget offered to a plan that has used its own up, as shown; null where it has not.</summary>
@@ -350,6 +351,7 @@ public static class Acts
         foreach (var letter in state.Yours)
         {
             Add(ActKind.CompleteStep, letter == state.Step ? "Complete step" : $"Complete {letter}", part: letter);
+            Add(ActKind.FailStep, letter == state.Step ? "Fail step" : $"Fail {letter}", "The note says what did not work", part: letter);
         }
 
         if (state.Amount is { } amount && !state.Paired)

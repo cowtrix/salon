@@ -315,7 +315,7 @@ internal sealed class PreparedProbe : IDisposable
         }
 
         // A case gives a plan's log and no task's, so its tasks' reviews left nothing.
-        var events = Owner.Events(state, [], _ => []);
+        var events = Owner.Events(state, document: null, [], _ => []);
         return events.FirstOrDefault(e => e.Key == line.Event) is { Key: { } key, Text: { } happened }
             ? happened + Owner.Printed(state, key)
             : throw Bad(probe, $"Nothing in the case's log is told as '{line.Event}'. It holds: {string.Join(", ", events.Select(e => e.Key))}.");

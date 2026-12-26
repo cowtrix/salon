@@ -425,7 +425,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("waits on the user", stop);
         Assert.Contains("no tool to extend it, `add_budget` included", stop);
         var view = TaskView.Build("u", Reviewed, repo.Events("u"));
-        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), [view]));
+        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), null, [view]));
         Assert.Null(news.Pass());
         Assert.Empty(Passes(repo));
 
@@ -456,7 +456,7 @@ public sealed class PlanBudgetTests : IDisposable
         var told = Assert.Single(SaidOfCost);
         Assert.Contains("`TST-TK-2`, for step TST-PL-1b, has used 150 weighted tokens, 50 over its expected cost of 100.", told);
         Assert.Contains("asks for nothing", told);
-        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), []));
+        Assert.Empty(Owner.Escalations(new PlanLog(repo.Root, One).State(), null, []));
 
         await repo.DriverWithChecks(new FakeProvider(Script(Other))).RaiseBudgetAsync("u", 1000);
         news.Due();

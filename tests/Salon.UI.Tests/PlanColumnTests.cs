@@ -18,6 +18,8 @@ public class PlanColumnTests : PlaneContext
     {
         public List<string> Asked { get; } = [];
 
+        public Task<CommandOutcome> FailStepAsync(string repository, Address plan, string letter, string note) => Take($"fail {plan}{letter} '{note}'");
+
         /// <summary>What the next move answers; where null, done with the move's name.</summary>
         public TaskCompletionSource<CommandOutcome>? Held { get; set; }
 
@@ -77,7 +79,7 @@ public class PlanColumnTests : PlaneContext
             Title = "T",
             Landed = true,
             LeftToYou = ["b"],
-            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, State = PlanStepState.Waiting }],
+            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, MayMark = true, State = PlanStepState.Waiting }],
         });
         var step = WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b");
 
@@ -101,7 +103,7 @@ public class PlanColumnTests : PlaneContext
             Address = First,
             Title = "T",
             Runs = true,
-            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, State = PlanStepState.Waiting }],
+            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, YourTurn = true, MayMark = true, State = PlanStepState.Waiting }],
         });
         var step = WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b");
         var task = new WorldNode { Id = "demo/only", Kind = NodeKind.Task, Label = "only", Parent = step, Repository = FakeFeed.Demo };
@@ -122,6 +124,87 @@ public class PlanColumnTests : PlaneContext
 
         Assert.Equal(task.Id, Session.Selected);
         Assert.Empty(cut.FindAll(".step-of"));
+    }
+
+    private static readonly StepFailure Earlier = new("b", "It did not open.", "Alex", "page", 1, default);
+    private static readonly StepFailure Latest = Earlier with { Note = "It opens blank.", Seq = 2 };
+
+    /// <summary>A landed plan with a step left to the person and step b, which failed where <paramref name="standing"/> is given.</summary>
+    private static PlanView Tried(StepFailure? standing) => new()
+    {
+        Address = First,
+        Title = "T",
+        Landed = true,
+        LeftToYou = ["a", "b"],
+        Steps =
+        [
+            new PlanStepView { Letter = "a", Text = "Read.", Human = true, YourTurn = true, MayMark = true },
+            new PlanStepView
+            {
+                Letter = "b", Text = "Look.", Human = true, YourTurn = standing is null, MayMark = true, Standing = standing, Failures = [Earlier, Latest],
+                State = standing is null ? PlanStepState.Waiting : PlanStepState.Failed,
+            },
+        ],
+        Escalations = standing is null ? [] : [new PlanEscalationView("failed:b:2", "failed-b", "It failed.", Escalations.User) { Step = "b", Open = true }],
+    };
+
+    [Fact]
+    public async Task A_failed_step_reads_failed_is_listed_apart_and_shows_its_standing_note_over_the_folded_earlier_one()
+    {
+        var cut = Column(true, Tried(Latest));
+
+        Assert.Equal(2, cut.FindAll(".plan-left li").Count);
+        Assert.Equal("Failed", cut.Find(".plan-failed h3").TextContent);
+        Assert.StartsWith("b", cut.Find(".plan-failed li").TextContent);
+
+        await SelectStep(cut, "b");
+
+        Assert.Equal("failed", WorldSession.StateName(Session.World.Find(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b"))!));
+        Assert.Equal("It opens blank.", cut.Find(".step-failures > .failure-note").TextContent);
+        Assert.False(cut.Find(".step-failures details").HasAttribute("open"));
+        Assert.Contains("It did not open.", cut.Find(".step-failures details").TextContent);
+        Assert.Equal(["Complete step", "Fail step"], Buttons(cut).Where(label => label != "Message"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_steps_failures_are_read_without_moves_and_once_none_stands_all_are_folded(bool stands)
+    {
+        var cut = Column(false, Tried(stands ? Latest : null));
+        await SelectStep(cut, "b");
+
+        Assert.Equal(stands ? 1 : 0, cut.FindAll(".step-failures > .failure-note").Count);
+        Assert.Equal(stands ? 1 : 2, cut.FindAll(".step-failures details li").Count);
+    }
+
+    [Fact]
+    public async Task Failing_a_step_needs_a_note_of_its_own_keeps_it_where_refused_and_closes_once_recorded()
+    {
+        var cut = Column(true, Tried(null));
+        await SelectStep(cut, "b");
+
+        Press(cut, Bar, "Complete step");
+        cut.Find($"{Bar} input").Change("Looks fine.");
+        Press(cut, Bar, "Cancel");
+        Press(cut, Bar, "Fail step");
+        Press(cut, Bar, "Fail step");
+
+        Assert.Empty(_moves.Asked);
+        Assert.Contains("Give a note first.", Assert.Single(cut.FindAll(".plan-moves [role=alert]")).TextContent);
+
+        _moves.Refuses = true;
+        cut.Find($"{Bar} input").Change("The field is hidden.");
+        Press(cut, Bar, "Fail step");
+
+        Answers(cut, "Answered: fail TST-PL-1b 'The field is hidden.'");
+        Assert.Equal("The field is hidden.", cut.Find($"{Bar} input").GetAttribute("value"));
+
+        _moves.Refuses = false;
+        Press(cut, Bar, "Fail step");
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll($"{Bar} input")));
+        Assert.Equal(2, _moves.Asked.Count);
     }
 
     private sealed class Feed : ITaskFeed

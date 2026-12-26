@@ -411,7 +411,7 @@ public sealed class WorldView
                 Landed = plan.LeftToYou.Count > 0,
                 Tokens = plan.Spent?.Used,
                 StepsOver = stepsOver.Count > 0 ? stepsOver : [],
-                WaitingFor = plan.LeftToYou.Count > 0 ? $"your steps: {string.Join(", ", plan.LeftToYou)}" : null,
+                WaitingFor = LeftLine(plan),
                 Parent = DeskNodeId(repository),
                 Repository = repository,
             });
@@ -441,9 +441,12 @@ public sealed class WorldView
                     Parts = parts.SequenceEqual(step.Parts) ? step.Parts : parts,
                     Stalled = Stalls(step) && !YourTurn(step),
                     OverEstimate = step.OverEstimate,
-                    State = YourTurn(step) ? NodeState.AwaitingHuman : pauses.OfStep(repository, step) ?? StateOf(step.State),
+                    State = YourTurn(step) ? NodeState.AwaitingHuman
+                        : step.State == PlanStepState.Failed ? NodeState.Failed
+                        : pauses.OfStep(repository, step) ?? StateOf(step.State),
                     WaitsOnHuman = WaitRule.Step(plan, step),
-                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate || YourTurn(step),
+                    // A failed step is still to be done, so it is not drawn as finished.
+                    Live = step.State is PlanStepState.Running or PlanStepState.AtGate or PlanStepState.Failed || YourTurn(step),
                     Parent = planId,
                     Repository = repository,
                 });
@@ -647,7 +650,7 @@ public sealed class WorldView
     /// <summary>
     /// Puts each escalation on the node it is about, or on its plan's where that is not in the world. One that waits
     /// on the user marks its node as waiting on the user, unless that is a task the user has ended; no mark is taken
-    /// away.
+    /// away. A failed step's is on its plan's node too, which it does not mark: the matter is counted once, on its step.
     /// </summary>
     private static void Place(List<(string About, string Plan, PlanEscalationView Escalation)> escalations, List<WorldNode> nodes)
     {
@@ -658,14 +661,17 @@ public sealed class WorldView
 
         var there = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
         var placed = escalations.ToLookup(e => there.Contains(e.About) ? e.About : e.Plan, e => e.Escalation, StringComparer.Ordinal);
+        var alsoOnPlan = escalations.Where(e => there.Contains(e.About) && e.About != e.Plan && Core.Escalations.FailureKeyed(e.Escalation.Key))
+            .ToLookup(e => e.Plan, e => e.Escalation, StringComparer.Ordinal);
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
-            if (placed[node.Id].ToList() is { Count: > 0 } held)
+            var held = placed[node.Id].ToList();
+            if (held.Count > 0 || alsoOnPlan.Contains(node.Id))
             {
                 nodes[i] = node with
                 {
-                    Escalations = held,
+                    Escalations = [.. held, .. alsoOnPlan[node.Id]],
                     WaitsOnHuman = node.WaitsOnHuman || (!node.GivenUp && held.Any(e => e.WaitsOnYou)),
                 };
             }
@@ -679,6 +685,25 @@ public sealed class WorldView
 
     private static bool YourTurn(PlanStepView step) => step.YourTurn || step.Parts.Any(part => part.YourTurn);
 
+    /// <summary>What a landed plan leaves to be done, a failed step named apart; null where it leaves nothing.</summary>
+    private static string? LeftLine(PlanView plan)
+    {
+        var failed = plan.LeftFailed;
+        var yours = plan.LeftToYou.Except(failed).ToList();
+        List<string> said = [];
+        if (yours.Count > 0)
+        {
+            said.Add($"your steps: {string.Join(", ", yours)}");
+        }
+
+        if (failed.Count > 0)
+        {
+            said.Add($"failed steps: {string.Join(", ", failed)}");
+        }
+
+        return said.Count > 0 ? string.Join(" · ", said) : null;
+    }
+
     /// <summary>A plan step's state as a node's.</summary>
     public static NodeState StateOf(PlanStepState state) => state switch
     {
@@ -686,6 +711,7 @@ public sealed class WorldView
         PlanStepState.Running => NodeState.Running,
         PlanStepState.AtGate => NodeState.AwaitingHuman,
         PlanStepState.Dropped => NodeState.Dropped,
+        PlanStepState.Failed => NodeState.Failed,
         _ => NodeState.Waiting,
     };
 

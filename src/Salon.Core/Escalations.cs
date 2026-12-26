@@ -76,10 +76,42 @@ public static class Escalations
         ["longestReason"] = $"{AgentReports.LongestReason}",
     }).TrimEnd('\n');
 
-    /// <summary>Who has an escalation now.</summary>
+    /// <summary>What the key of a failed step's escalation begins with.</summary>
+    private const string FailureKeys = "failed:";
+
+    /// <summary>The key of a failed step's escalation: another for each time the step is failed.</summary>
+    public static string FailureKey(StepFailure failure) => $"{FailureKeys}{failure.Letter}:{failure.Seq}";
+
+    public static bool FailureKeyed(string key) => key.StartsWith(FailureKeys, StringComparison.Ordinal);
+
+    /// <summary>The letter of the step or part that a failure's key is of.</summary>
+    public static string FailedLetter(string key) => key.Split(':')[1];
+
+    /// <summary>What an agent names the failure of a step or part by.</summary>
+    public static string FailureAbout(string letter) => $"failed-{letter}";
+
+    /// <summary>What a failure's escalation says.</summary>
+    /// <param name="step">The step's address.</param>
+    /// <param name="words">The step as its line has it.</param>
+    /// <param name="earlier">The failures of the step before the one that stands.</param>
+    public static string FailureText(string step, string words, StepFailure standing, IReadOnlyList<StepFailure> earlier)
+    {
+        static string Quoted(string text) => $"\"{OneLine(text).Replace('"', '\'')}\"";
+        return $"The user marked step {step} failed. Its line: {Quoted(words)}. The user's note: {Quoted(standing.Note)}."
+            + (earlier.Count == 0 ? "" : $" Earlier notes of its failing: {string.Join(", ", earlier.Select(failure => Quoted(failure.Note)))}.");
+    }
+
+    /// <summary>What a Desk is told of a failed step.</summary>
+    public static string FailureDeskText(Address plan, PlanEscalation failure) =>
+        $"A step of plan {plan} failed. {failure.Text} "
+        + "Propose a task that mends the fault: it is a task of no plan, and its work goes into the repository's branch. "
+        + "You cannot pass or fail the step. Say what you make of it, "
+        + $"and call `{Tool}` with `about` `{DeskAbout(plan, failure.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without.";
+
+    /// <summary>Who has an escalation now. A failed step has no owner to settle it, and begins with the Desk.</summary>
     public static string With(IReadOnlyList<EscalationPass> passes, string key) =>
         passes.Any(pass => pass.Key == key && pass.From == Desk) ? User
-        : passes.Any(pass => pass.Key == key && pass.From == Specialist) ? Desk
+        : FailureKeyed(key) || passes.Any(pass => pass.Key == key && pass.From == Specialist) ? Desk
         : passes.FirstOrDefault(pass => pass.Key == key && pass.From == Owner) is { } owners ? (owners.To == Specialist ? Specialist : Desk)
         : Owner;
 

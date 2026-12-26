@@ -688,8 +688,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     var read = ReadPlan(plan, text);
-                    var escalations = ReadEscalations(logger, name, plan, state, read, before?.Escalations);
-                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: PlanMarksDone.OnInto(repository, plan, state)), escalations);
+                    var onInto = PlanMarksDone.OnInto(repository, plan, state);
+                    // Which failed steps stand is told from the document as ticked.
+                    var ticked = HumanSteps.Ticked(read, state, onInto);
+                    var escalations = ReadEscalations(logger, name, plan, state, ticked, before?.Escalations);
+                    var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: onInto), escalations);
                     if (view.Landing is { } landing)
                     {
                         view = view with { Landing = landing with { Checkout = GateSources.CheckoutOf(path), Log = identity } };
@@ -713,7 +716,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var differs = before is null || !Same(before.Plan.Plan, view);
                     changed |= differs;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
-                    _read[name] = new Read(stamp, tip, shown, read, escalations) { State = state, Identity = identity, Unmet = unmet, At = now };
+                    _read[name] = new Read(stamp, tip, shown, ticked, escalations) { State = state, Identity = identity, Unmet = unmet, At = now };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -843,6 +846,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// Where only the weights in <c>salon.json</c> cannot be read, what was used is unknown and the budget raises
         /// nothing, and the rest is read as ever.
         /// </summary>
+        /// <param name="document">The plan as <see cref="HumanSteps.Ticked"/> gives it.</param>
         private EscalationRead ReadEscalations(ILogger logger, string name, Address plan, PlanState state, PlanDocument document, EscalationRead? last)
         {
             var warning = $"{name} escalations";
@@ -868,7 +872,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var waiting = Waiting(name, _tasks, state, out var unread);
-                var standing = Owner.Escalations(state, waiting, spent);
+                var standing = Owner.Escalations(state, document, waiting, spent);
                 // A budget that could not be counted raises nothing, which is not to say it is within bounds.
                 var partial = unread || spent is null;
                 return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, Partial = partial, At = Environment.TickCount64 };

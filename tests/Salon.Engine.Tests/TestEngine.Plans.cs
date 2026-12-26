@@ -117,6 +117,9 @@ internal static class TestPlanCalls
     {
         public static StepMarkedDone Mark(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time) =>
             Of<PlanMarksDone>(sourceControl, time).Mark(repository, plan, letter, how, note, out _);
+
+        public static StepFailed Fail(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time) =>
+            Of<PlanMarksDone>(sourceControl, time).Fail(repository, plan, letter, how, note);
     }
 
     extension(PlanNoteFile)

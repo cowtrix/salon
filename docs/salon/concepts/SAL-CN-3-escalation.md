@@ -126,6 +126,15 @@ call `no_action_needed` with a line of why, in place of offering a way to act. E
 with the Desk or waits on the user, with what each agent said. Nothing a task or a plan
 does waits on an agent's turn that was not waiting before.
 
+A `human` step the person failed ([SAL-CN-7](SAL-CN-7-plan.md)) is the one matter of a plan
+that does not begin with its owner. While the failure stands it is with the Desk from the
+start. The server tells the Desk of it, with the person's note and the earlier ones, and
+gives it a turn, for an approved plan that is not declined, one that has landed and so has no
+owner too. The Desk may propose a task of no plan that mends the fault. It cannot pass or fail
+the step. The failure goes to the person by its `pass_up` or by its turn ending, as other
+matters do. The owner, where the plan has one, is told once and asked for nothing. A step
+failed again is a new matter, and the matter ends once the failure no longer stands.
+
 The owner acts on a task only so often before someone else has: `salon.json`'s
 `"escalation": { "acts": 1 }`, counted for each task over `retry_task` and `add_budget`.
 At that number its tools for the task are refused, it is told so when the task waits

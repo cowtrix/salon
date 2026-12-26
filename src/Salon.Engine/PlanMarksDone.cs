@@ -3,7 +3,10 @@ using Salon.SourceControl;
 
 namespace Salon.Engine;
 
-/// <summary>The person's mark that a human step or part of a plan is done: <c>salon plan done</c> and the page.</summary>
+/// <summary>
+/// What the person says of a human step or part of a plan: that it is done, by <c>salon plan done</c> and the page, or
+/// that it failed, by <c>salon plan fail</c>.
+/// </summary>
 public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedWork landedWork)
 {
     public const string ByCommand = "command";
@@ -41,29 +44,8 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
         StepMarkedDone? marked = null;
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
         {
-            if (state is not { Approved: true, Branch: { } branch, Into: { } into, Document: { } path })
-            {
-                throw Refused($"{plan} is not approved.");
-            }
-
-            var tip = repository.ResolveBranch(branch);
-            if (repository.ReadFileAt(tip, path) is not { } onBranch)
-            {
-                throw Refused($"The plan's document, {path}, is not on {branch}.");
-            }
-
-            var read = Plans.Read(plan, onBranch);
-            var landed = HumanSteps.HasLanded(read, state);
+            var (branch, into, path, landed, from) = AtItsTurn(repository, plan, state, letter);
             var target = landed ? into : branch;
-            var from = landed ? repository.ResolveBranch(into) : tip;
-            var document = HumanSteps.Ticked(read, state, landed ? OnInto(repository, plan, state) : null);
-            var unmet = false;
-            var main = repository.ResolveBranch(into);
-            if (HumanSteps.Refusal(document, state, letter, after => outside.Holds(repository, from, after, ref unmet) || outside.Holds(repository, main, after, ref unmet)) is { } why)
-            {
-                throw Refused(why);
-            }
-
             if (repository.ReadFileAt(from, path) is not { } text)
             {
                 throw Refused($"The plan's document, {path}, is not on {target}, so {plan}{letter} cannot be ticked there. Put it back, or tick the step in it by hand.");
@@ -125,6 +107,61 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
 
         notFinished = PlanFinishing.OfItself(repository, plan, landedWork);
         return marked;
+    }
+
+    /// <summary>
+    /// Records that what the person tried did not work, with no commit and no branch moved. Throws
+    /// <see cref="SalonSetupException"/>, with nothing recorded, where the note is empty or <see cref="Mark"/> would
+    /// refuse the step before ticking it.
+    /// </summary>
+    public StepFailed Fail(IRepository repository, Address plan, string letter, string how, string note)
+    {
+        if (note.Trim() is not { Length: > 0 } said)
+        {
+            throw Refused("A failed step needs a note that says what did not work.");
+        }
+
+        StepFailed? failed = null;
+        new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
+        {
+            AtItsTurn(repository, plan, state, letter);
+            failed = new StepFailed { Step = letter, Note = said, By = repository.UserName() ?? "", How = how };
+            return failed;
+        });
+
+        return failed ?? throw Refused($"{plan}{letter} was not recorded as failed.");
+    }
+
+    /// <summary>
+    /// Refuses a step or part whose turn has not come, judged from the plan's document as its branch has it, ticked
+    /// as the log and, once the last gate has landed, the repository's branch have it. <c>From</c> is the commit a
+    /// tick would be made on.
+    /// </summary>
+    private (string Branch, string Into, string Path, bool Landed, string From) AtItsTurn(IRepository repository, Address plan, PlanState state, string letter)
+    {
+        if (state is not { Approved: true, Branch: { } branch, Into: { } into, Document: { } path })
+        {
+            throw Refused($"{plan} is not approved.");
+        }
+
+        var tip = repository.ResolveBranch(branch);
+        if (repository.ReadFileAt(tip, path) is not { } onBranch)
+        {
+            throw Refused($"The plan's document, {path}, is not on {branch}.");
+        }
+
+        var read = Plans.Read(plan, onBranch);
+        var landed = HumanSteps.HasLanded(read, state);
+        var from = landed ? repository.ResolveBranch(into) : tip;
+        var document = HumanSteps.Ticked(read, state, landed ? OnInto(repository, plan, state) : null);
+        var unmet = false;
+        var main = repository.ResolveBranch(into);
+        if (HumanSteps.Refusal(document, state, letter, after => outside.Holds(repository, from, after, ref unmet) || outside.Holds(repository, main, after, ref unmet)) is { } why)
+        {
+            throw Refused(why);
+        }
+
+        return (branch, into, path, landed, from);
     }
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);

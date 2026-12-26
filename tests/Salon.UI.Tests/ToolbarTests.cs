@@ -42,9 +42,9 @@ public class ActsTests
     [InlineData("none failed", "Message*|Add budget|Check all again|Decline")]
     [InlineData("failed checks and none", "Check again*|Message|Add budget|Check all again|Decline")]
     [InlineData("out of budget and none failed", "Add 500*|Other amount|Message|Check all again|Decline")]
-    [InlineData("the person's step and none failed", "Complete step*|Check all again")]
+    [InlineData("the person's step and none failed", "Complete step*|Fail step|Check all again")]
     [InlineData("approved and not merged", "Approve again*|Message|Add budget|Decline")]
-    [InlineData("the person's step", "Complete step*")]
+    [InlineData("the person's step", "Complete step*|Fail step")]
     [InlineData("ended with tasks under way", "Decline*")]
     public void Each_state_of_a_plan_offers_its_acts(string stands, string expected)
     {

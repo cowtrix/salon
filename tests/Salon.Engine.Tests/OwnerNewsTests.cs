@@ -259,7 +259,7 @@ public sealed class OwnerNewsTests : IDisposable
             Stranded = [new StrandedStep("d", "TST-PL-2")],
         };
 
-        var events = Owner.Events(state, [], _ => []);
+        var events = Owner.Events(state, null, [], _ => []);
 
         Assert.Equal(
             ["branch:task:1111111111111111", "branch:took-in:2222", "branch:landing:3333", "conflict:5555", "landed:c", "stranded:d:TST-PL-2"],
@@ -282,7 +282,7 @@ public sealed class OwnerNewsTests : IDisposable
         var stranded = new StepsStranded { Steps = ["d"], After = "TST-PL-2", Reason = reason };
         var state = (PlanState.Initial with { Plan = "TST-PL-1" }).Apply(stranded);
 
-        var events = Owner.Events(state, [], _ => []);
+        var events = Owner.Events(state, null, [], _ => []);
 
         Assert.Contains($"Step TST-PL-1d comes after TST-PL-2, {sentence}.", Assert.Single(events).Text);
     }

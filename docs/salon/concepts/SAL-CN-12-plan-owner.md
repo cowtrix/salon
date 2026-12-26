@@ -45,7 +45,9 @@ resumed or compressed session is not given the part, and neither is a Specialist
 The server tells the owner, once each, of what happens to its plan: a step ready to start,
 a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict
 of the plan's branch, a merged task sent back, a landing merged, sent back or reverted, a
-step that can no longer be met. A landing merged or sent back is told with the user's answers
+step that can no longer be met. A `human` step the user failed is told too, as what asks
+nothing of the owner: it is the Desk's, and the owner has no tool for it
+([SAL-CN-3](SAL-CN-3-escalation.md)). A landing merged or sent back is told with the user's answers
 to its gate's choices. Each answer to a
 choice not at a gate is told too. The owner's questions, choices and escalations that wait on
 the user are pending items in its conversation in the command bar, where the user answers;

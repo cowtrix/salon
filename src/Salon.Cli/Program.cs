@@ -77,6 +77,7 @@ public sealed class Program
         salon plan show <address>
         salon plan recheck <address> [--all]
         salon plan done <step> [--note <text>]
+        salon plan fail <step> --note <text>
         salon plan answer <choice address> <letter or words>
         salon plan answer <choice address> <letters or none>
         salon plan decide <address> approve
@@ -164,6 +165,7 @@ public sealed class Program
         plan finish moves the documents of plans with no step left to docs/salon/plans/done/, and commits the move.
         plan decline ends an approved plan and its tasks, or declines one not approved: its document moves to docs/salon/plans/declined/ in one commit and its tasks end.
         plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
+        plan fail records that a human step or part you tried did not work, with what did not. It ticks nothing.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at; --all runs every check at the tip, failed or not.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         reach lets paired devices use salon from away, and is off until reach on, which takes effect when the server next
@@ -435,6 +437,8 @@ public sealed class Program
                 ["plan", "show", var plan] => PlanHere().Show(plan, SpendingHere(), _data),
                 ["plan", "done", var step] => PlanHere().Done(step, ""),
                 ["plan", "done", var step, "--note", var note] => PlanHere().Done(step, note),
+                ["plan", "fail", var step] => PlanHere().Fail(step, ""),
+                ["plan", "fail", var step, "--note", var note] => PlanHere().Fail(step, note),
                 ["plan", "answer", var choice, .. var said] when said.Length > 0 => PlanHere().Answer(choice, said),
                 ["plan", "recheck", var plan] => await RecheckAsync(plan, all: false),
                 ["plan", "recheck", var plan, "--all"] => await RecheckAsync(plan, all: true),

@@ -11,6 +11,7 @@ public static class EscalationWidgets
         Escalations.Budget => "Budget used up",
         Escalations.Branch => "Branch",
         Escalations.Conflict => "Conflict",
+        _ when Escalations.FailureKeyed(escalation.Key) => $"Step {escalation.Step} failed",
         _ => $"{(escalation.TaskId is null ? "Step" : "Task")} {escalation.About}",
     };
 

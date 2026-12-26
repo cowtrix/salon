@@ -556,6 +556,22 @@ public class WorldViewTests
         Assert.All(world.Nodes.Except([plan, task, b]), n => Assert.Empty(n.Escalations));
     }
 
+    [Fact]
+    public void A_failed_step_is_shown_on_its_step_and_its_plan_and_marks_only_the_step_as_waiting()
+    {
+        var failed = Up("failed-b", step: "b") with { Key = "failed:b:3" };
+        var world = WithPlan(
+            APlan(steps: [PStep("a", PlanStepState.Running, "r"), PStep("b", PlanStepState.Waiting)]) with { Escalations = [failed] },
+            In("demo", "mid-step"));
+
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        var b = world.Find(WorldView.PlanStepNodeId("demo", PlanAddress, "b"))!;
+        Assert.Equal([failed], plan.Escalations);
+        Assert.Equal([failed], b.Escalations);
+        Assert.False(plan.WaitsOnHuman);
+        Assert.True(b.WaitsOnHuman);
+    }
+
     [Theory]
     [InlineData(Escalations.Owner, true)]
     [InlineData(Escalations.User, false)]

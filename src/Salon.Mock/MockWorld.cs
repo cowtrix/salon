@@ -923,7 +923,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }));
     }
 
-    /// <summary>The last plan added has landed, and the human steps of those letters wait on the person, their turn come.</summary>
+    /// <summary>
+    /// The last plan added has landed, and the human steps of those letters wait on the person, their turn come; one
+    /// given with a failure that stands has failed.
+    /// </summary>
     internal void LeftToYou(params string[] letters)
     {
         var plan = _plans[^1];
@@ -936,7 +939,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 Finished = false,
                 LeftToYou = letters,
                 TasksUnderWay = 0,
-                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = true } : s)],
+                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = s.Standing is null, MayMark = true } : s)],
             },
         };
     }
@@ -1129,10 +1132,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     }
 
     /// <summary>An escalation of the last plan added stands with its owner, not yet passed up.</summary>
-    internal void Escalate(string key, string about, string text, string with = Escalations.Owner, string title = "", SuggestedAct? suggestion = null)
+    internal void Escalate(string key, string about, string text, string with = Escalations.Owner, string title = "", SuggestedAct? suggestion = null, string? step = null)
     {
         var plan = _plans[^1];
-        var escalation = new PlanEscalationView(key, about, text, with) { Open = true, Title = title, Suggestion = suggestion };
+        var escalation = new PlanEscalationView(key, about, text, with) { Open = true, Title = title, Suggestion = suggestion, Step = step };
         _plans[^1] = plan with { Plan = plan.Plan with { Escalations = [.. plan.Plan.Escalations, escalation] } };
     }
 

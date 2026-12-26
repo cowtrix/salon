@@ -203,7 +203,7 @@ public sealed class OwnerNews(
                     : Costed(waiting, task);
                 // A request that an open ask names is being answered, so one opened again is not told over it.
                 var answering = state.Requests.Where(request => conversation.Asks.Any(ask => ask.Requests.Contains(request.Number))).Select(Core.PlanRequests.Key).ToHashSet();
-                foreach (var (key, text) in Owner.Events(state, waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key) && !answering.Contains(e.Key)))
+                foreach (var (key, text) in Owner.Events(state, PlanEscalations.Judged(_repository!, state), waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key) && !answering.Contains(e.Key)))
                 {
                     // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
                     if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
@@ -623,9 +623,10 @@ public sealed class OwnerNews(
         }
 
         var state = new PlanLog(repositoryRoot, plan).State();
-        // Only the keys are recorded. A request is asked of the owner, whenever it was made, so it is left to be told.
+        // Only the keys are recorded. A request is asked of the owner, whenever it was made, so it is left to be told,
+        // and so is a failed step, which the plan as the owner reads it does not show.
         var waiting = Waiting(state);
-        foreach (var (key, _) in Owner.Events(state, waiting, _ => [], Spending.TryPlan(plan, state), task => Costed(waiting, task)).Where(e => !Core.PlanRequests.IsKey(e.Key)))
+        foreach (var (key, _) in Owner.Events(state, document: null, waiting, _ => [], Spending.TryPlan(plan, state), task => Costed(waiting, task)).Where(e => !Core.PlanRequests.IsKey(e.Key)))
         {
             _host.Record(settings, new OwnerTold { Key = key });
         }
@@ -666,9 +667,10 @@ public sealed class OwnerNews(
     /// <summary>
     /// Passes each escalation of the repository's plans to the agent above the one that has it, once that one has
     /// passed it up or its turn on it has ended with nothing done about it: from a plan's owner to the Desk,
-    /// which is told of it here, and from the Desk to the user. Gives what tells one state of the Desk's
-    /// conversation from the next when the Desk is due a turn on what it was told here, and null when it is not.
-    /// Tells each Specialist too what became of what it asked plans' owners for.
+    /// which is told of it here, and from the Desk to the user. A failed step begins with the Desk, and goes this
+    /// way on a plan that has landed too. Gives what tells one state of the Desk's conversation from the next when
+    /// the Desk is due a turn on what it was told here, and null when it is not. Tells each Specialist too what
+    /// became of what it asked plans' owners for.
     /// </summary>
     public (long UpTo, int? OpenTurn, long Limited)? Pass()
     {
@@ -682,15 +684,19 @@ public sealed class OwnerNews(
         {
             try
             {
-                if (Live(plan) is not { } state)
+                var live = Live(plan);
+                var log = new PlanLog(repositoryRoot, plan);
+                // A failed step stands on a plan that has no owner too, until the plan is declined.
+                if ((live ?? (log.State() is { Approved: true, Declined: null, Failures.Count: > 0 } ended ? ended : null)) is not { } state)
                 {
                     continue;
                 }
 
-                var log = new PlanLog(repositoryRoot, plan);
                 var settings = Settings(plan);
                 var conversation = ConversationHost.Read(settings.Directory);
-                var escalations = PlanEscalations.Current(Archive, state, Spending.TryPlan(plan, state));
+                var escalations = PlanEscalations.Current(Archive, state, Spending.TryPlan(plan, state))
+                    .Where(e => live is not null || Escalations.FailureKeyed(e.Key))
+                    .ToList();
                 var ownerAlone = _pauses.On(PauseSubject.Owner(plan.ToString())) is { Alone: true };
                 var deskAlone = _pauses.On(PauseSubject.Desk) is { Alone: true };
                 foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Owner))
@@ -732,12 +738,7 @@ public sealed class OwnerNews(
                     var key = Escalations.DeskKey(plan, escalation.Key);
                     if (!told.Told.TryGetValue(key, out var line))
                     {
-                        long? mayAdd = escalation.About == Escalations.Budget && state.DeskAdded == 0
-                            ? Escalations.TopUp(state.Budget, Config()?.EscalationTopUp ?? EscalationConfig.DefaultTopUp)
-                            : null;
-                        var owners = state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner);
-                        var specialists = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.From == Escalations.Specialist);
-                        Tell(desk, key, Escalations.DeskText(plan, escalation, specialists ?? owners, mayAdd, specialists is null ? null : owners, state.Change));
+                        Tell(desk, key, Escalations.FailureKeyed(escalation.Key) ? Escalations.FailureDeskText(plan, escalation) : PassedToDesk(plan, state, escalation));
                     }
                     else if (told.Asks.Any(ask => ask.About == key))
                     {
@@ -770,6 +771,17 @@ public sealed class OwnerNews(
         return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
             ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent)
             : null;
+    }
+
+    /// <summary>What the Desk is told of an escalation that was passed up to it.</summary>
+    private string PassedToDesk(Address plan, PlanState state, PlanEscalation escalation)
+    {
+        long? mayAdd = escalation.About == Escalations.Budget && state.DeskAdded == 0
+            ? Escalations.TopUp(state.Budget, Config()?.EscalationTopUp ?? EscalationConfig.DefaultTopUp)
+            : null;
+        var owners = state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner);
+        var specialists = state.Passes.LastOrDefault(pass => pass.Key == escalation.Key && pass.From == Escalations.Specialist);
+        return Escalations.DeskText(plan, escalation, specialists ?? owners, mayAdd, specialists is null ? null : owners, state.Change);
     }
 
     /// <summary>
