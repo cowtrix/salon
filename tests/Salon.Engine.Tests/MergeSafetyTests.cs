@@ -153,8 +153,8 @@ public class MergeSafetyTests
         var merged = await driver.MergeAsync(task.TaskId);
 
         Assert.True(merged.Merge!.Done);
-        Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
-        Assert.Single(repo.Events(task.TaskId).OfType<Merged>());
+        Assert.Equal(Head(repo), Assert.Single(repo.Events(task.TaskId).OfType<Merged>()).Commit);
+        Assert.Equal("pass", repo.Show("main", "src/ok.txt"));
     }
 
     [Fact]
@@ -171,7 +171,6 @@ public class MergeSafetyTests
         Assert.True(result.Merge!.Done);
         Assert.True(TaskState.Fold(repo.Events(task.TaskId)).OutcomeRecorded);
         Assert.Single(repo.Events(task.TaskId).OfType<OutcomeRecorded>());
-        Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
         Assert.True(repo.BranchHas("main", outcome));
     }
 
@@ -224,10 +223,22 @@ public class MergeSafetyGitTests
 
     private static string Head(TestRepo repo) => repo.Git("rev-parse", "HEAD");
 
-    [Fact]
-    public async Task With_autostash_configured_a_dirty_file_the_task_did_not_change_is_kept_and_nothing_is_stashed()
+    private static void LandingAs(TestRepo repo, string? landAs)
+    {
+        if (landAs is not null)
+        {
+            repo.WriteConfig(TestRepo.DefaultConfig with { LandAs = landAs });
+            repo.Commit("land by " + landAs);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task With_autostash_configured_a_dirty_file_the_task_did_not_change_is_kept_and_nothing_is_stashed(string? landAs)
     {
         using var repo = RepoWithIgnoreRules();
+        LandingAs(repo, landAs);
         repo.Git("config", "merge.autostash", "true");
         var (driver, task) = await AtGate(repo);
         repo.Write("README.md", "my notes\n");
@@ -235,16 +246,19 @@ public class MergeSafetyGitTests
         var result = await driver.DecideAsync(task.TaskId, approve: true);
 
         Assert.True(result.Merge!.Done);
-        Assert.Equal(repo.Git("rev-parse", task.TaskBranch), Head(repo));
+        Assert.True(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
         Assert.Equal("my notes", File.ReadAllText(Path.Combine(repo.Root, "README.md")).Trim());
         Assert.Equal("README.md", repo.Git("diff", "--name-only"));
         Assert.Empty(repo.Git("stash", "list"));
     }
 
-    [Fact]
-    public async Task With_autostash_configured_a_dirty_file_the_task_changed_holds_the_merge_keeps_the_file_and_stashes_nothing()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task With_autostash_configured_a_dirty_file_the_task_changed_holds_the_merge_keeps_the_file_and_stashes_nothing(string? landAs)
     {
         using var repo = RepoWithIgnoreRules();
+        LandingAs(repo, landAs);
         repo.Git("config", "merge.autostash", "true");
         CommitFile(repo, "src/ok.txt", "old\n", "add ok.txt");
         var (driver, task) = await AtGate(repo);

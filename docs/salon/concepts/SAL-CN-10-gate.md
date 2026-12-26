@@ -147,31 +147,34 @@ the advisory checks not run on that commit, until `salon plan recheck SAL-PL-1 -
 
 `salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
 where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's
-document, the repository's branch is moved up to the plan's branch, and the plan's steps
+document, the stretch is put on the repository's branch as one commit, and the plan's steps
 after the gate start. Where the repository's branch has moved since the gate was shown,
 the approval stands while the server takes that in and runs the checks again, leaving out the
 advisory ones, and the plan lands without a second asking if they pass; a failure or a conflict withdraws the gate and
-the approval, and so does a commit made by hand on the plan's branch. A merge that the checkout would not take is not made.
+the approval, and so does a commit made by hand on the plan's branch. A landing that the checkout would not take is not made.
 
-With `"landAs": "squash"` in `salon.json`, read when the landing is made, a gate lands as one
-commit with one parent, the repository's branch's tip. Its line holds the gate's title and its
-body names the tasks it carries. The repository's branch gets no merge commit: it is only moved
+The commit a gate lands as has one parent, the repository's branch's tip. Its line holds the
+gate's title and its body names the tasks it carries. The repository's branch gets no merge commit: it is only moved
 up to that commit. The plan's branch moves to the join (SAL-CN-9), and the stretch is tagged
 `salon/landed/sal/pl-1`. The plan's log records the stretch, the squash and the join before any
 branch moves. A landing cut off after the repository's branch moved is finished from that record
 before salon does anything else with the plan, declining it included, and it can no longer be
 withdrawn or reverted. A stretch already tagged is not tagged again.
-`salon plan done` and `salon plan finish` likewise only move a checked-out branch up. With `merge`
-or no `landAs`, a landing is as said above.
+`salon plan done` and `salon plan finish` likewise only move a checked-out branch up.
+
+With `"landAs": "merge"` in `salon.json`, the repository's branch is instead moved up to the
+plan's branch, by a merge commit where a fast-forward will not do, and the plan's branch stands
+there too. `salon plan done` and `salon plan finish` then merge into a checked-out branch. The
+setting is read when the landing is made.
 
 Where the repository's branch is checked out and its folder holds uncommitted changes to files the
-landing also changes, git refuses the merge. Salon records that in the plan's log as
+landing also changes, git refuses the landing. Salon records that in the plan's log as
 `landingRefused`: the gate, git's reason in one line, and the files in the way (the folder's
 uncommitted paths that the landing changes). It is recorded once, and again only where those files
 change. The approved landing is then a stop for the person, not a wait: the page and
 `salon plan show` say "Commit, stash or discard" those files in the folder, "and salon merges by
 itself". The scheduler looks again at its usual tick, and not while any of the named files still
-has changes. Once they are gone it makes the merge, and the stop clears with it, as it does where
+has changes. Once they are gone it makes the landing, and the stop clears with it, as it does where
 the approval ends some other way. A log with no such record reads as before.
 
 `salon plan decide SAL-PL-1 revise --reason <text>` sends the landing back. The plan's branch

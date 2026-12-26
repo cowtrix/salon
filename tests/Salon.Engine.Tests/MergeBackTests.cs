@@ -40,10 +40,13 @@ public class MergeBackTests
     private static string[] Modified(SimulatedTestRepo repo) =>
         [.. repo.Status().Where(l => l.StartsWith(" M ", StringComparison.Ordinal)).Select(l => l[3..])];
 
-    [Fact]
-    public async Task Uncommitted_changes_to_a_file_the_task_changed_hold_the_merge_and_are_kept()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task Uncommitted_changes_to_a_file_the_task_changed_hold_the_merge_and_are_kept(string? landAs)
     {
         using var repo = RepoWithIgnoreRules();
+        LandingAs(repo, landAs);
         CommitFile(repo, "src/ok.txt", "old\n", "add ok.txt");
         var (driver, task) = await AtGate(repo);
         repo.Write("src/ok.txt", "my work in progress\n");
@@ -74,7 +77,7 @@ public class MergeBackTests
 
         Assert.True(result.Merge!.Done);
         Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
+        Assert.Equal(Head(repo), repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
         Assert.Equal("my notes", File.ReadAllText(Path.Combine(repo.Root, "README.md")).Trim());
         Assert.Equal(["README.md"], Modified(repo));
@@ -159,11 +162,16 @@ public class MergeBackTests
         Assert.Single(repo.Events(task.TaskId).OfType<Merged>());
     }
 
-    private static void Squashing(SimulatedTestRepo repo)
+    private static void LandingAs(SimulatedTestRepo repo, string? landAs)
     {
-        repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { LandAs = SalonConfig.Squash });
-        repo.Commit("land as one commit");
+        if (landAs is not null)
+        {
+            repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { LandAs = landAs });
+            repo.Commit($"land by {landAs}");
+        }
     }
+
+    private static void Squashing(SimulatedTestRepo repo) => LandingAs(repo, SalonConfig.Squash);
 
     private static async Task<(Driver Driver, TaskResult Task)> SquashingAtGate(SimulatedTestRepo repo)
     {
@@ -287,15 +295,30 @@ public class MergeBackTests
     }
 
     [Fact]
-    public async Task Without_landAs_a_branch_that_has_not_moved_is_fast_forwarded_to_the_tasks_own_commits()
+    public async Task With_landAs_merge_a_branch_that_has_not_moved_is_fast_forwarded_to_the_tasks_own_commits()
     {
         using var repo = RepoWithIgnoreRules();
+        LandingAs(repo, SalonConfig.Merge);
         var (driver, task) = await AtGate(repo);
 
         await driver.DecideAsync(task.TaskId, approve: true);
 
         Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
         Assert.False(repo.Events(task.TaskId).OfType<Merged>().Single().Squashed);
+    }
+
+    [Fact]
+    public async Task With_no_landAs_a_task_lands_as_one_commit_also_where_the_branch_could_fast_forward()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await AtGate(repo);
+        var before = Head(repo);
+
+        await driver.DecideAsync(task.TaskId, approve: true);
+
+        Assert.Equal([before], Describe(repo, Head(repo)).Parents);
+        Assert.NotEqual(repo.Rev(task.TaskBranch), Head(repo));
+        Assert.True(repo.Events(task.TaskId).OfType<Merged>().Single().Squashed);
     }
 
     private static Workflow Reviewed => Templates.Load("reviewed");
@@ -412,6 +435,7 @@ public class MergeBackTests
         var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).ResumeAsync(task.TaskId);
 
         Assert.True(result.Merge!.Done);
-        Assert.Equal(repo.Rev(task.TaskBranch), Head(repo));
+        Assert.Equal(Head(repo), repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
+        Assert.Equal("pass", repo.Show("main", "src/ok.txt"));
     }
 }

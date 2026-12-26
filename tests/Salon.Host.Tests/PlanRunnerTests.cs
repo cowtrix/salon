@@ -147,7 +147,7 @@ public class PlanRunnerTests
         Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {landed[..12]}.", said.ToString());
         Assert.NotEqual(was, landed);
         Assert.Equal(main, launch.Repo.CheckedOutBranch());
-        Assert.Equal(landed, launch.Repo.Rev("tst/pl-1"));
+        Assert.True(launch.Repo.IsAncestor(landed, "tst/pl-1"));
         // Gate c is the last, so the plan is finished and its move to done/ is committed on top of the landing.
         var finished = File.ReadAllText(Path.Combine(launch.Repo.Root, PlanFiles.Finished(Document)));
         Assert.Contains("- [x] [[c]] {gate} Land.", finished);

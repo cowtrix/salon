@@ -39,6 +39,14 @@ public class PlanSquashLandingTests
         Assert.NotNull(Log(repo).State().Landing);
     }
 
+    /// <summary>Shows the gate where the repository's branch has moved: what was taken in is checked first.</summary>
+    private static async Task ShowAfterTakingIn(SimulatedTestRepo repo, PlanScheduler scheduler)
+    {
+        scheduler.Next(Noon);
+        await scheduler.CheckAsync(One);
+        await Show(repo, scheduler);
+    }
+
     /// <summary>A plan whose first gate is shown.</summary>
     /// <param name="another">The document of a second plan, approved before the first.</param>
     private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> Shown(SalonConfig config, string? another = null)
@@ -327,7 +335,7 @@ public class PlanSquashLandingTests
     /// <summary>A plan landed whole, with a step of the person's left, where every merge would make a commit.</summary>
     private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler)> MarkAfterLanding()
     {
-        var repo = new SimulatedTestRepo(Squashing);
+        var repo = new SimulatedTestRepo(DefaultConfig);
         repo.ConfigureUserName("test");
         repo.Write(Document, "# A plan\n\n- [ ] [[f]] Work.\n- [ ] [[a]] {after f; gate} Land.\n- [ ] [[b]] {after a; human} Look.\n");
         repo.CommitPath(Document, "A plan");
@@ -345,7 +353,7 @@ public class PlanSquashLandingTests
     [InlineData(true)]
     public void Finishing_a_plan_moves_the_branch_up_and_never_merges(bool inTheWay)
     {
-        using var repo = new SimulatedTestRepo(Squashing);
+        using var repo = new SimulatedTestRepo(DefaultConfig);
         repo.Write(Document, "# A plan\n\n## Steps\n\n- [x] [[a]] Build it.\n");
         repo.CommitPath(Document, "A plan");
         repo.NeverFastForwardOnMerge();
@@ -373,9 +381,96 @@ public class PlanSquashLandingTests
     }
 
     [Fact]
-    public async Task With_no_landAs_a_landing_is_merged_and_both_branches_stand_at_it()
+    public async Task With_no_landAs_a_landing_is_one_commit_of_one_parent_and_the_plans_branch_stands_at_a_join()
     {
         var (repo, _) = await Shown(DefaultConfig);
+        using var _1 = repo;
+        var before = repo.Head();
+
+        Approve(repo);
+
+        var landed = Assert.Single(Log(repo).Read().OfType<LandingMerged>());
+        Assert.Equal([before], Source(repo).Describe(repo.Head()).Parents);
+        Assert.Equal((repo.Head(), Tip(repo)), (landed.Commit, landed.Join));
+    }
+
+    [Theory]
+    [InlineData(SalonConfig.Squash, false, false)]
+    [InlineData(SalonConfig.Squash, true, true)]
+    [InlineData(null, false, false)]
+    [InlineData(null, true, true)]
+    public async Task A_plan_that_landed_a_gate_by_a_merge_lands_the_next_by_a_squash_without_conflict(string? landAs, bool mergeCommit, bool begunBefore)
+    {
+        var (repo, scheduler) = await Shown(DefaultConfig with { LandAs = SalonConfig.Merge });
+        using var _ = repo;
+        var git = Source(repo);
+        // The second stretch's task changes the file the first stretch changed.
+        var options = new TaskOptions { TaskId = "u", Steps = ["TST-PL-1c"] };
+        if (begunBefore)
+        {
+            var begun = Driver(repo, "src/ok.txt", "pass, again");
+            begun.Probe = (point, _, _) => point == DriverPoint.AfterStepStarted;
+            await Assert.ThrowsAsync<DriverInterruptedException>(() => begun.StartAsync(Direct, options));
+        }
+
+        if (mergeCommit)
+        {
+            // The repository's branch is ahead by the tasks' addresses, so the two have to be merged.
+            repo.NeverFastForwardOnMerge();
+            Approve(repo);
+        }
+        else
+        {
+            // Approved after the repository's branch moved, the plan's branch takes it in and the landing fast-forwards.
+            repo.Write("notes.txt", "moved\n");
+            repo.CommitPath("notes.txt", "Change notes");
+            Assert.True(Approve(repo).Waits);
+            for (var look = 0; look < 3; look++)
+            {
+                scheduler.Next(Noon);
+                await scheduler.CheckAsync(One);
+            }
+        }
+
+        var first = Log(repo).Read().OfType<LandingMerged>().Single().Commit;
+        Assert.Equal(mergeCommit ? 2 : 1, git.Describe(first).Parents.Count);
+
+        repo.WriteConfig(DefaultConfig with { LandAs = landAs });
+        repo.CommitPath(SalonConfig.RelativePath, "Change how work lands");
+        if (begunBefore)
+        {
+            await Driver(repo, "src/ok.txt", "pass, again").ResumeAsync("u");
+        }
+        else
+        {
+            await Driver(repo, "src/ok.txt", "pass, again").StartAsync(Direct, options);
+        }
+
+        await ShowAfterTakingIn(repo, scheduler);
+
+        Assert.NotNull(Approve(repo).Commit);
+
+        Assert.Equal(2, Log(repo).Read().OfType<LandingMerged>().Count());
+        Assert.Empty(Log(repo).Read().OfType<BranchConflicted>());
+        for (var commit = repo.Head(); commit != first; commit = git.Describe(commit).Parents[0])
+        {
+            Assert.Single(git.Describe(commit).Parents);
+        }
+
+        var landed = Log(repo).Read().OfType<LandingMerged>().Last();
+        Assert.Empty(git.PathsChanged(landed.Stretch!, landed.Commit));
+        Assert.DoesNotContain(git.PathsChanged(repo.Head(), Tip(repo)), path => path.StartsWith("src/", StringComparison.Ordinal));
+        Assert.Equal("pass, again", git.ReadFileAt(landed.Commit, "src/ok.txt"));
+        string Address(string id) => Log(repo).State().Tasks.Single(task => task.TaskId == id).Address;
+        var body = repo.MessageOf(landed.Commit).ReplaceLineEndings("\n").Split('\n');
+        Assert.Contains(Address("u"), body);
+        Assert.DoesNotContain(Address("t"), body);
+    }
+
+    [Fact]
+    public async Task With_landAs_merge_a_landing_is_merged_and_both_branches_stand_at_it()
+    {
+        var (repo, _) = await Shown(DefaultConfig with { LandAs = SalonConfig.Merge });
         using var _1 = repo;
 
         Approve(repo);

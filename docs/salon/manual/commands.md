@@ -216,15 +216,17 @@ salon answer <task-id> <question> --withdraw                  withdraws an open 
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
 
-With `"landAs": "squash"` in `salon.json`, `salon merge` lands a task of no plan as one commit
-(SAL-CN-2). Where an earlier squash reached the branch but was not recorded as merged, it records
-it and makes no other. Where the branch was squashed by hand and holds the task's work, it records
-the task as merged and makes no commit.
+`salon merge` lands a task of no plan as one commit (SAL-CN-2). Where an earlier squash reached
+the branch but was not recorded as merged, it records it and makes no other. Where the branch was
+merged or squashed by hand and holds the task's work, it records the task as merged and makes no
+commit. With `"landAs": "merge"` in `salon.json`, it merges the task's branch instead; where that
+was merged by hand already, it records the task as merged and makes no commit.
 
-It also makes `salon plan decide <address> approve` land a gate as one commit on the repository's
-branch, with no merge commit. The plan's branch keeps its history through a join commit, and the
-stretch landed is tagged `salon/landed/<plan branch>` (SAL-CN-10). `salon plan done` and `salon
-plan finish` then move a checked-out branch up and never merge into it.
+`salon plan decide <address> approve` lands a gate as one commit on the repository's branch, with
+no merge commit. The plan's branch keeps its history through a join commit, and the stretch landed
+is tagged `salon/landed/<plan branch>` (SAL-CN-10). `salon plan done` and `salon plan finish` move
+a checked-out branch up and never merge into it. With `"landAs": "merge"`, a gate's landing is
+merged instead, and so is what those two commands write.
 
 `salon friction` lists what got in the way of this repository's tasks, newest first, as their
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in

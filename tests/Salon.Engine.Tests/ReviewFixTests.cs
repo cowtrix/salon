@@ -237,20 +237,28 @@ public class ReviewFixGitTests
     private static string GitFile(TestRepo repo, string name) => Path.GetFullPath(repo.Git("rev-parse", "--git-path", name), repo.Root);
 
     [Theory]
-    [InlineData("--no-commit")]
-    [InlineData("--squash")]
-    public async Task Merge_options_set_for_the_branch_do_not_leave_the_merge_unmade(string option)
+    [InlineData("--no-commit", null)]
+    [InlineData("--squash", null)]
+    [InlineData("--no-commit", SalonConfig.Merge)]
+    [InlineData("--squash", SalonConfig.Merge)]
+    public async Task Merge_options_set_for_the_branch_do_not_leave_the_merge_unmade(string option, string? landAs)
     {
         using var repo = RepoWithIgnoreRules();
+        if (landAs is not null)
+        {
+            repo.WriteConfig(TestRepo.DefaultConfig with { LandAs = landAs });
+            repo.Commit("land by " + landAs);
+        }
+
         repo.Git("config", "branch.main.mergeOptions", option);
         var (driver, task) = await AtGate(repo);
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
 
         Assert.True(result.Merge!.Done);
-        Assert.Single(repo.Events(task.TaskId).OfType<Merged>());
+        Assert.Equal(repo.Git("rev-parse", "HEAD"), Assert.Single(repo.Events(task.TaskId).OfType<Merged>()).Commit);
         Assert.Empty(repo.Events(task.TaskId).OfType<MergeHeld>());
-        Assert.Equal(0, repo.TryGit("merge-base", "--is-ancestor", repo.Git("rev-parse", task.TaskBranch), "HEAD").ExitCode);
+        Assert.True(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
         Assert.False(File.Exists(GitFile(repo, "MERGE_HEAD")));
         Assert.False(File.Exists(GitFile(repo, "SQUASH_MSG")));
         Assert.Empty(repo.StatusBesidesCatalogue());

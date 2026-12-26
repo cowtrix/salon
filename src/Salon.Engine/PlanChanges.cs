@@ -359,7 +359,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
                 return $"{into.Name} moved while the plan's document was being written.";
             }
             // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
-            else if ((ConfigLoader.Load(repository.MainRootFolder).LandAs == SalonConfig.Squash
+            else if ((ConfigLoader.Load(repository.MainRootFolder).SquashesLandings
                 ? repository.FastForward(commit)
                 : repository.Merge(commit, message)) is { } said)
             {

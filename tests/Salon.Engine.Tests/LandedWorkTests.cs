@@ -94,12 +94,8 @@ public sealed class LandedWorkTests : IDisposable
     [InlineData(true, true)]
     public async Task A_task_of_no_plan_is_carried_by_its_squash_and_not_by_a_merge(bool squashed, bool cutOffBeforeMerged)
     {
-        if (squashed)
-        {
-            _repo.WriteConfig(DefaultConfig with { LandAs = SalonConfig.Squash });
-            _repo.Commit("land as one commit");
-        }
-
+        _repo.WriteConfig(DefaultConfig with { LandAs = squashed ? SalonConfig.Squash : SalonConfig.Merge });
+        _repo.Commit("say how work lands");
         var before = _repo.Head();
         await Run([]);
         if (cutOffBeforeMerged)

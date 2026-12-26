@@ -54,7 +54,7 @@ public static class PlanDocumentMoves
             repository.RemoveWorkingCopy(copy.Folder);
         }
 
-        var moved = ConfigLoader.Load(main).LandAs == SalonConfig.Squash ? repository.FastForward(commit) : repository.Merge(commit, message);
+        var moved = ConfigLoader.Load(main).SquashesLandings ? repository.FastForward(commit) : repository.Merge(commit, message);
         return moved is { } said
             ? (null, $"Nothing is moved: the move could not be merged into {branch}: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}")
             : (repository.Head(), null);

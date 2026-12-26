@@ -151,7 +151,7 @@ public class RecordsTests
         var outcome = repo.Show(task.TaskBranch, Outcome("r1")).ReplaceLineEndings("\n");
         Assert.StartsWith($"---\ntask: r1\ndecision: accepted\nby: test\nat: 2026-11-25T10:00:00Z\nran: worktree, branch {task.TaskBranch}\nchange: {change}\n---\n\n# Outcome of task r1\n\n", outcome);
         Assert.Contains("`approve`", outcome);
-        Assert.Equal(repo.Rev(task.TaskBranch), repo.Rev("main"));
+        Assert.Equal(repo.Show(task.TaskBranch, Outcome("r1")), repo.Show("main", Outcome("r1")));
         Assert.Empty(repo.StatusBesidesCatalogue());
         Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "summary.md")));
         Assert.True(File.Exists(Path.Combine(task.TaskDirectory, "outcome.md")));

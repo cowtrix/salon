@@ -26,9 +26,12 @@ public sealed class LandedWork
     public Func<string, string, bool> In(IRepository repository)
     {
         var squashes = new Lazy<IReadOnlyList<Squash>>(() => Read(repository));
+        bool Carries(Squash squash, string commit) => commit == squash.Join || repository.IsAncestor(commit, squash.Carried);
         return (commit, tip) => repository.IsAncestor(commit, tip)
-            || squashes.Value.Any(squash => (commit == squash.Join || repository.IsAncestor(commit, squash.Carried))
-                && repository.IsAncestor(squash.Commit, tip));
+            || squashes.Value.Any(squash => Carries(squash, commit)
+                && (repository.IsAncestor(squash.Commit, tip)
+                    // A task of no plan squashed onto a plan's branch is then carried by the plan's own squash.
+                    || squashes.Value.Any(later => later.Join is not null && Carries(later, squash.Commit) && repository.IsAncestor(later.Commit, tip))));
     }
 
     private IReadOnlyList<Squash> Read(IRepository repository)

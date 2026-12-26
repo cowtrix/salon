@@ -180,8 +180,8 @@ public class PlanSummaryTests
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
 
         Assert.Contains($"That was its last gate. Its summary: {Summary}", said.ToString());
-        Assert.Equal(Log(repo).State().Landed[^1].Commit, Source(repo).ResolveBranch("tst/pl-1"));
         Assert.Equal(["b", "d"], Log(repo).State().Landed.Select(landed => landed.Gate));
+        Assert.Equal([false, true], Log(repo).State().Landed.Select(landed => Source(repo).FileExistsAt(landed.Commit, Summary)));
         var summary = repo.Show(Main, Summary);
         Assert.Contains("plan: TST-PL-1\noutcome: finished\n", summary);
         Assert.Contains($"Finished: its last gate, d, landed in {Main}.", summary);

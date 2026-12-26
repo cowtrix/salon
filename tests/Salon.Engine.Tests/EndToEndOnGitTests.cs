@@ -62,6 +62,12 @@ public class EndToEndOnGitTests
         return repo;
     }
 
+    private static void LandingByMerge(TestRepo repo)
+    {
+        repo.WriteConfig(TestRepo.DefaultConfig with { LandAs = SalonConfig.Merge });
+        repo.Commit("land by merge");
+    }
+
     private static async Task<(Driver Driver, TaskResult Task)> AtGate(TestRepo repo)
     {
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
@@ -134,18 +140,19 @@ public class EndToEndOnGitTests
     }
 
     [Fact]
-    public async Task Approving_the_gate_ends_the_task_and_merges_its_branch_into_the_checked_out_one()
+    public async Task Approving_the_gate_ends_the_task_and_lands_one_commit_on_the_checked_out_branch()
     {
         using var repo = new TestRepo();
         var driver = repo.Driver(new FakeProvider(Script(Passing)));
         var task = await driver.StartAsync(Direct, new TaskOptions());
         Assert.False(File.Exists(Path.Combine(repo.Root, "src", "ok.txt")));
+        var started = repo.Head();
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
 
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
         Assert.Equal(TaskOutcome.Approved, repo.Events(task.TaskId).OfType<TaskFinished>().Single().Outcome);
-        Assert.Equal(repo.Rev(task.TaskBranch), repo.Rev("main"));
+        Assert.Equal([started], repo.Parents("main"));
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
         await Assert.ThrowsAsync<SalonSetupException>(() => driver.DecideAsync(task.TaskId, approve: true));
     }
@@ -168,9 +175,10 @@ public class EndToEndOnGitTests
     }
 
     [Fact]
-    public async Task Approving_fast_forwards_the_checked_out_branch_to_the_task_branch()
+    public async Task With_landAs_merge_approving_fast_forwards_the_checked_out_branch_to_the_task_branch()
     {
         using var repo = RepoWithIgnoreRules();
+        LandingByMerge(repo);
         var (driver, task) = await AtGate(repo);
 
         var result = await driver.DecideAsync(task.TaskId, approve: true);
@@ -188,9 +196,10 @@ public class EndToEndOnGitTests
     }
 
     [Fact]
-    public async Task A_checked_out_branch_that_moved_on_gets_a_merge_commit_with_both_changes()
+    public async Task With_landAs_merge_a_checked_out_branch_that_moved_on_gets_a_merge_commit_with_both_changes()
     {
         using var repo = RepoWithIgnoreRules();
+        LandingByMerge(repo);
         var (driver, task) = await AtGate(repo);
         CommitFile(repo, "README.md", "readme, changed on main\n", "change the readme");
         var before = repo.Head();
@@ -243,10 +252,8 @@ public class EndToEndOnGitTests
         var result = await driver.MergeAsync(task.TaskId);
 
         Assert.True(result.Merge!.Done);
-        var tip = repo.Rev(task.TaskBranch);
-        Assert.Equal(tip, repo.Head());
         Assert.Equal("main", repo.Events(task.TaskId).OfType<Merged>().Single().Into);
-        Assert.Equal(tip, repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
+        Assert.Equal(repo.Head(), repo.Events(task.TaskId).OfType<Merged>().Single().Commit);
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")));
         Assert.Equal(TaskOutcome.Approved, result.Outcome);
     }

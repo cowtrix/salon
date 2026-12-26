@@ -23,6 +23,8 @@ public class PlanLandingTests
         Landing = ["build", "process"],
     };
 
+    private static readonly SalonConfig Merging = DefaultConfig with { LandAs = SalonConfig.Merge };
+
     private static SimulatedTestRepo Approved(SalonConfig? config = null, string text = Text)
     {
         var repo = new SimulatedTestRepo(config);
@@ -414,7 +416,7 @@ public class PlanLandingTests
     [Fact]
     public async Task Approving_a_landing_ticks_the_gate_and_merges_the_plans_branch_into_the_repositorys()
     {
-        var (repo, scheduler, shown) = await Shown();
+        var (repo, scheduler, shown) = await Shown(Merging);
         using var _ = repo;
         var main = repo.CheckedOutBranch()!;
         Assert.Contains("src/ok.txt", File.ReadAllText(PlanLandings.DiffOf(Log(repo), "b")));
@@ -496,8 +498,11 @@ public class PlanLandingTests
         var state = Log(repo).State();
         Assert.Equal([new PlanLanding("b", repo.Head())], state.Landed);
         Assert.Null(state.Approving);
-        Assert.Equal([took.Commit], Source(repo).Describe(repo.Head()).Parents);
-        Assert.Equal(repo.Head(), Tip(repo));
+        // One commit on the repository's branch, of the ticked gate on what was taken in and checked.
+        var landing = Assert.Single(Log(repo).Read().OfType<LandingMerged>());
+        Assert.Equal([moved], Source(repo).Describe(repo.Head()).Parents);
+        Assert.Equal([took.Commit], Source(repo).Describe(landing.Stretch!).Parents);
+        Assert.Equal(landing.Join, Tip(repo));
         Assert.Equal("moved", File.ReadAllText(Path.Combine(repo.Root, "notes.txt")).Trim());
         Assert.Equal("pass", File.ReadAllText(Path.Combine(repo.Root, "src", "ok.txt")).Trim());
         Assert.Contains("- [x] [[b]]", repo.Show(repo.CheckedOutBranch()!, Document));
@@ -552,10 +557,12 @@ public class PlanLandingTests
         Assert.Empty(state.Landed);
     }
 
-    [Fact]
-    public async Task A_landing_that_would_overwrite_changes_in_the_checkout_is_approved_and_held_until_approved_again()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task A_landing_that_would_overwrite_changes_in_the_checkout_is_approved_and_held_until_approved_again(string? landAs)
     {
-        var (repo, scheduler, shown) = await Shown();
+        var (repo, scheduler, shown) = await Shown(DefaultConfig with { LandAs = landAs });
         using var _1 = repo;
         var was = repo.Head();
         repo.Write("src/ok.txt", "mine\n");
@@ -581,10 +588,12 @@ public class PlanLandingTests
         Assert.Equal([new PlanLanding("b", repo.Head())], Log(repo).State().Landed);
     }
 
-    [Fact]
-    public async Task A_landing_is_merged_into_the_repositorys_branch_though_the_checkout_is_on_another()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task A_landing_is_merged_into_the_repositorys_branch_though_the_checkout_is_on_another(string? landAs)
     {
-        var (repo, _, _) = await Shown();
+        var (repo, _, _) = await Shown(DefaultConfig with { LandAs = landAs });
         using var _1 = repo;
         var main = repo.CheckedOutBranch()!;
         repo.CreateBranch("elsewhere");
@@ -594,7 +603,7 @@ public class PlanLandingTests
         var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
 
         Assert.Equal(Source(repo).ResolveBranch(main), landed.Commit);
-        Assert.Equal(Tip(repo), landed.Commit);
+        Assert.Equal(landAs == SalonConfig.Merge, Tip(repo) == landed.Commit);
         Assert.Equal(here, repo.Head());
         Assert.Contains("- [x] [[b]]", repo.Show(main, Document));
     }

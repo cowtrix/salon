@@ -483,7 +483,7 @@ public sealed class PlanLandings(
                 return new LandingWithdrawn { Gate = gate, Reason = barred, Shown = true };
             }
 
-            var squash = ConfigLoader.Load(repository.MainRootFolder).LandAs == SalonConfig.Squash;
+            var squash = ConfigLoader.Load(repository.MainRootFolder).SquashesLandings;
             if (squash && checkedOut == into && repository.Head() != from)
             {
                 return null;

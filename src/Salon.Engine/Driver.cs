@@ -2009,7 +2009,7 @@ public sealed class Driver
                 {
                     Append(new MergeHeld { Into = into, Reason = $"Conflicts with {into} in {string.Join(", ", conflicts)}." });
                 }
-                else if (ConfigLoader.Load(Repo.RootFolder).LandAs == SalonConfig.Squash)
+                else if (ConfigLoader.Load(Repo.RootFolder).SquashesLandings)
                 {
                     Squash(into, tip);
                 }

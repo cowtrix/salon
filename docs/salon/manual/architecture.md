@@ -180,11 +180,13 @@ task's log reads it itself.
 
 ## How a task lands
 
-`landAs` in `salon.json` says how an approved task of no plan reaches the repository's branch:
-`merge`, which is what it is where not given, or `squash`, as one commit (SAL-CN-2). Any other
-value makes the settings invalid. It is read when the task lands, not when it starts. The log
-records a squash commit before the branch moves to it, so a landing that was cut off is recorded
-as merged when it is tried again, and is not made twice.
+`landAs` in `salon.json` says how work reaches the repository's branch, an approved task of no
+plan and a plan's gate alike: `squash`, which is what it is where not given, as one commit
+(SAL-CN-2, SAL-CN-10), or `merge`. Any other value makes the settings invalid. It is read when
+work lands, not when it starts, so a plan under way may land one gate by a merge and the next by
+a squash. A task of a plan merges into the plan's branch with either setting. The log records a
+squash commit before the branch moves to it, so a landing that was cut off is recorded as merged
+when it is tried again, and is not made twice.
 
 ## Project state
 

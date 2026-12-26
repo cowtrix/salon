@@ -93,7 +93,7 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
                 throw Refused($"{into} moved while {plan}{letter} was being ticked. Mark it again.");
             }
             // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
-            else if ((ConfigLoader.Load(repository.MainRootFolder).LandAs == SalonConfig.Squash
+            else if ((ConfigLoader.Load(repository.MainRootFolder).SquashesLandings
                 ? repository.FastForward(commit)
                 : repository.Merge(commit, message)) is { } said)
             {
