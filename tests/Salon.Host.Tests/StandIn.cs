@@ -13,7 +13,7 @@ internal sealed class SimulatedLaunch : IDisposable
 {
     private readonly string _outside = Path.Combine(Path.GetTempPath(), "salon-tests", "launch-sim-" + Guid.NewGuid().ToString("N")[..12]);
 
-    public SimulatedLaunch(Providers.Fake.FakeScript? fake = null, string provider = "fake", SimulatedLaunch? beside = null)
+    public SimulatedLaunch(Providers.Fake.FakeScript? fake = null, string provider = "fake", SimulatedLaunch? beside = null, int? takeInIntervalMinutes = null)
     {
         Directory.CreateDirectory(_outside);
         Script = Path.Combine(_outside, "fake-script.json");
@@ -22,6 +22,7 @@ internal sealed class SimulatedLaunch : IDisposable
         {
             Provider = provider,
             ProviderOptions = new Dictionary<string, string> { ["script"] = Script },
+            TakeInIntervalMinutes = takeInIntervalMinutes,
         }, beside?.Repo);
         Launcher = StandIn.Launcher(Repo.Root);
     }

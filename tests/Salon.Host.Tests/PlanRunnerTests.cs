@@ -207,10 +207,11 @@ public class PlanRunnerTests
     }
 
     [Fact]
-    public async Task The_server_starts_a_mend_for_a_branch_in_conflict_and_the_steps_once_its_merge_is_checked()
+    public async Task The_server_starts_a_mend_for_a_branch_in_conflict_and_the_steps_once_its_merge_is_taken_in()
     {
         var resolving = new FakeAttempt { Files = { ["src/existing.txt"] = "both\n", ["src/ok.txt"] = "pass" } };
-        using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(resolving));
+        // No interval, so that a plan just approved takes main in as soon as main moves.
+        using var launch = new SimulatedLaunch(SimulatedTestRepo.Script(resolving), takeInIntervalMinutes: 0);
         Approve(launch);
         var branch = launch.Repo.CheckedOutBranch()!;
         launch.Repo.CheckOutBranch("tst/pl-1");
@@ -234,7 +235,12 @@ public class PlanRunnerTests
         Assert.Equal([TaskLauncher.Detached, "task", "reviewed"], asked.Arguments[..3]);
         Assert.Equal("TST-PL-1", asked.After("--mend"));
         await DoAsync(launch, outcome.TaskId!);
+        // The look after the mend takes in the repository's branch, which the mend's own address moved, and starts
+        // nothing.
         Assert.Equal(0, await runner.RunOnceAsync());
+        var log = new PlanLog(launch.Repo.Root, One);
+        Assert.Null(log.State().Conflict);
+        Assert.Equal(launch.Repo.Rev("tst/pl-1"), Assert.Single(log.Read().OfType<BranchTookIn>()).Commit);
         var started = Assert.IsType<TaskStarted>(launch.Repo.Events(outcome.TaskId!)[0]);
         Assert.Equal(("TST-PL-1", main, "reviewed"), (started.Plan, started.Mend, started.WorkflowId));
         Assert.Equal([was, main], launch.Repo.Parents(started.BaseCommit!));
@@ -249,16 +255,12 @@ public class PlanRunnerTests
         Assert.Equal(main, launch.Repo.Before(launch.Repo.Head()));
         Assert.Equal([Catalogue.RelativePath], launch.Repo.ChangedIn(launch.Repo.Head()));
 
-        // Taking the mend in starts nothing: the step waits until the checks that run from here have passed.
-        Assert.Equal(0, await runner.RunOnceAsync());
-        var log = new PlanLog(launch.Repo.Root, One);
-        Assert.Null(log.State().Conflict);
-        Assert.Equal(launch.Repo.Rev("tst/pl-1"), Assert.Single(log.Read().OfType<BranchTookIn>()).Commit);
+        // The next look starts the step, which does not wait for the checks of that taking in.
+        Assert.Equal(1, await runner.RunOnceAsync());
+        Assert.Equal("TST-PL-1b", commands.Asked[^1].Step.Step);
         await runner.Checks;
         Assert.Null(log.State().Owed);
         Assert.Null(log.State().Escalation);
-        Assert.Equal(1, await runner.RunOnceAsync());
-        Assert.Equal("TST-PL-1b", commands.Asked[^1].Step.Step);
     }
 }
 
@@ -271,7 +273,8 @@ public class PlanRunnerSimulatedTests
 
     private static SimulatedTestRepo Approved()
     {
-        var repo = new SimulatedTestRepo();
+        // No interval, so that a plan just approved takes main in as soon as main moves.
+        var repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with { TakeInIntervalMinutes = 0 });
         repo.Write(Document, Text);
         repo.Commit("A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
@@ -414,7 +417,7 @@ public class PlanRunnerSimulatedTests
     }
 
     [Fact]
-    public async Task The_server_takes_the_repositorys_branch_into_the_plans_and_starts_the_step_once_the_checks_have_passed()
+    public async Task The_server_takes_the_repositorys_branch_into_the_plans_runs_the_checks_and_starts_the_step()
     {
         using var repo = Approved();
         repo.Write("src/ok.txt", "pass\n");

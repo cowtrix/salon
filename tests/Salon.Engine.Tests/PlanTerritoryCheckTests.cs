@@ -54,7 +54,7 @@ public class PlanTerritoryCheckTests
     [Fact]
     public async Task A_mend_of_a_plan_whose_territory_reaches_code_is_refused_docs_too()
     {
-        using var repo = Approved(["src/**"]);
+        using var repo = Approved(["src/**"], DefaultConfig with { TakeInIntervalMinutes = 0 });
         var main = repo.CheckedOutBranch()!;
         repo.CheckOutBranch("tst/pl-1");
         repo.Write("src/existing.txt", "the plan's\n");

@@ -29,7 +29,7 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
     {
         var held = new PlanHeldBy { SpentOut = view.Spent is { Out: true } };
         var onBranch = HumanSteps.Ticked(document, state);
-        var ready = PlanSchedule.Ready(state with { Owed = null }, onBranch, met);
+        var ready = PlanSchedule.Ready(state, onBranch, met);
         try
         {
             var plan = Addresses.Parse(state.Plan!).GetValueOrDefault();
@@ -70,7 +70,7 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
             // A step that starts on the branch as it is waits on no taking in.
             var unmet = false;
             if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from)
-                && !PlanSchedule.StartsAsItIs(state with { Owed = null }, onBranch, ready, after => outside.Holds(repository, tip, after, ref unmet), config.TakeInInterval, time.GetUtcNow()))
+                && !PlanSchedule.StartsAsItIs(state, onBranch, ready, after => outside.Holds(repository, tip, after, ref unmet), config.TakeInInterval, time.GetUtcNow()))
             {
                 held = held with { CheckedOut = true };
             }

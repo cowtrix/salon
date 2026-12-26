@@ -1308,6 +1308,9 @@ public sealed record PlanState
     /// <summary>The commit of the repository's branch that the plan's branch last took in, or was cut at or landed in.</summary>
     public string? Holds { get; init; }
 
+    /// <summary>When that last came about: at the plan's approval, a landing or a taking in.</summary>
+    public DateTimeOffset? HeldSince { get; init; }
+
     /// <summary>What each gate quotes at each commit it was quoted for, the last recorded of each.</summary>
     public IReadOnlyList<GateQuoted> Quoted { get; init; } = [];
 
@@ -1481,6 +1484,7 @@ public sealed record PlanState
                 Document = x.Document,
                 Base = x.Base,
                 Holds = x.Base,
+                HeldSince = x.At,
                 Into = x.Into,
                 Steps = x.Steps,
                 Budget = x.Budget,
@@ -1535,7 +1539,7 @@ public sealed record PlanState
             GateQuoted x => this with { Quoted = [.. Quoted.Where(q => q.Gate != x.Gate || q.Commit != x.Commit), x] },
             ChoiceAnswered x => this with { Answers = [.. Answers.Where(a => a.Choice.Step != x.Choice.Step), x] },
             CheckPassedUnchanged x => this with { PassedUnchanged = [.. PassedUnchanged, x] },
-            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, HeldGate = null, Holds = x.From, Refusal = null, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
+            BranchTookIn x => this with { Owed = x.Commit, Conflict = null, Landing = null, HeldGate = null, Holds = x.From, HeldSince = x.At, Refusal = null, Approving = Approving is null ? null : Approving with { Commit = x.Commit } },
             GateAdded x => this with { Added = [.. Added, x] },
             GateShown x when HeldGate == new PlanLanding(x.Gate, x.Commit) => this with { Landing = HeldGate, HeldGate = null },
             LandingChecked { Failed: null } x => this with
@@ -1562,7 +1566,7 @@ public sealed record PlanState
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
             LandingSquashed x => this with { Squashing = x },
-            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
+            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, HeldSince = x.At, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepMarkedDone x when x.Branch == Branch => this with
             {
@@ -1761,15 +1765,15 @@ public static class PlanSchedule
     /// again, however that task ended, and a part is not ready while a task of its step is under way.
     /// <paramref name="onBranch"/> is the plan's document as it stands on the plan's branch, where a step of the
     /// plan is met once ticked, and a choice as <see cref="Done"/> says. <paramref name="met"/> says of anything else a step comes after whether the plan's
-    /// branch holds it. None while the branch has an escalation of a task's merge or of taking in, a conflict with the repository's branch, or
-    /// checks owed since it took that in, none while a gate is reached, since what a landing shows does not grow,
+    /// branch holds it. None while the branch has an escalation of a task's merge or of taking in, or a conflict with
+    /// the repository's branch, none while a gate is reached, since what a landing shows does not grow,
     /// and none of a plan that was declined or whose landing was rejected. A step that a change which waits on
-    /// the person would alter is not ready.
+    /// the person would alter is not ready. Checks owed since the branch took that in hold no step.
     /// </summary>
     public static IReadOnlyList<PlanStep> Ready(PlanState state, PlanDocument onBranch, Func<After, bool> met)
     {
         // A landing's failed checks hold only the plan at its gate, which starts nothing anyway.
-        if (!state.Approved || state.Declined is not null || state.Rejected is not null || state.TookInEscalation is not null || state.TaskEscalation is not null || state.Conflict is not null || state.Owed is not null
+        if (!state.Approved || state.Declined is not null || state.Rejected is not null || state.TookInEscalation is not null || state.TaskEscalation is not null || state.Conflict is not null
             || Reached(state, onBranch, met) is not null)
         {
             return [];
@@ -1780,15 +1784,17 @@ public static class PlanSchedule
 
     /// <summary>
     /// Whether the <paramref name="ready"/> steps start on the plan's branch as it is, though the repository's branch
-    /// has moved: it was taken in less than <paramref name="interval"/> ago, neither a conflict nor a failed check
-    /// waits on the next taking in, and no step comes after what only the repository's branch holds.
+    /// has moved: the branch held that less than <paramref name="interval"/> ago (<see cref="PlanState.HeldSince"/>) or
+    /// its checks are still owed, neither a conflict nor a failed check waits on the next taking in, and no step comes
+    /// after what only the repository's branch holds.
     /// <paramref name="onTip"/> says whether the plan's branch holds what a step comes after.
     /// </summary>
     public static bool StartsAsItIs(PlanState state, PlanDocument onBranch, IReadOnlyList<PlanStep> ready, Func<After, bool> onTip, TimeSpan interval, DateTimeOffset now)
     {
+        // While checks are owed the interval takes nothing in: a moved branch stops their run, and it begins again.
         // A time ahead of the clock by the interval or more is no recent one: a clock set back holds nothing off.
         if (ready.Count == 0 || state.Conflict is not null || state.TookInEscalation is not null
-            || state.TookInAt is not { } at || (now - at).Duration() >= interval)
+            || state.Owed is null && (state.HeldSince is not { } since || (now - since).Duration() >= interval))
         {
             return false;
         }
@@ -1831,9 +1837,8 @@ public static class PlanSchedule
 
     /// <summary>
     /// What a reached gate holds: the gate <see cref="Reached"/> finds, and each step or part, as written, that
-    /// <see cref="Ready"/> would give were no gate reached and the plan's branch waited on nothing. The branch's
-    /// holds are left out because checks are owed while a landing takes the repository's branch in. Null where no
-    /// gate is reached.
+    /// <see cref="Ready"/> would give were no gate reached and the plan's branch had no failed check and no conflict.
+    /// Null where no gate is reached.
     /// </summary>
     public static (PlanStep Gate, IReadOnlyList<PlanStep> Steps)? Held(PlanState state, PlanDocument onBranch, Func<After, bool> met) =>
         Reached(state, onBranch, met) is { } gate

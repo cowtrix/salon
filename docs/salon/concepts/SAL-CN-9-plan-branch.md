@@ -18,15 +18,20 @@ landing is merged, both branches stand at one commit, and no join or tag is made
 ## Taking in
 
 Before the server starts a step, the plan's branch takes in the repository's branch if that
-has moved: a merge with nothing checked out, recorded in the plan's log. A step may start
-without it where the last was less than `takeInIntervalMinutes` ago (SAL-CN-8). Every check a task
-runs is then run on the commit that left, and no step of the plan starts until they
-are recorded; a failure is an escalation about the branch, which only the plan's log shows,
-and which ends only when the repository's branch has moved again, is taken in for a step that
-would otherwise start or for a landing, and the checks pass, or when a mend of it is merged and
-they pass: no other task's checks end it. A
-commit on the repository's branch brings nothing about while no step would start and the plan
-is at no gate. A plan's branch that is checked out is not moved, and the plan's steps wait.
+has moved and the taking in is due (SAL-CN-8): a merge with nothing checked out, recorded in
+the plan's log. Every check a task runs is then run on the commit that left. Those checks hold
+no step: steps start while they run. They do hold a gate, whose landing's checks wait for
+them.
+
+A failure is an escalation about the branch, which only the plan's log shows, and no step
+starts while it stands. It ends only when the repository's branch has moved again, is taken in
+for a step that would otherwise start or for a landing, and the checks pass, or when a mend of
+it is merged and they pass: no other task's checks end it. While checks of a later commit are
+owed, it has the repository's branch taken in again only for a landing.
+
+A commit on the repository's branch brings nothing about while no step would start and the plan
+is at no gate. A plan's branch that is checked out is not moved, and a step or landing that
+needs the taking in waits.
 
 ## Conflicts and mends
 

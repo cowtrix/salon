@@ -18,7 +18,8 @@ public sealed class PauseHoldTests : IDisposable
     private static readonly Address One = new("TST", "PL", 1);
 
     private readonly DataFolder _data = new();
-    private readonly SimulatedTestRepo _repo = new();
+    // No interval, so that a plan just approved takes main in as soon as main moves.
+    private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with { TakeInIntervalMinutes = 0 });
     private readonly ListedRepository _listed;
     private readonly Asked _commands = new();
 

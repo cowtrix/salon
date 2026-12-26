@@ -34,7 +34,8 @@ public class PlanTakeInIntervalTests
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         MoveMain(repo, "notes.txt");
         var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
-        scheduler.Next(DateTimeOffset.UtcNow);
+        // A day on, past any interval since the approval, so that this look takes main in.
+        scheduler.Next(DateTimeOffset.UtcNow.AddDays(1));
         Assert.Null(await scheduler.CheckAsync(One));
         var at = Log(repo).State().TookInAt!.Value;
         MoveMain(repo, "more.txt");
@@ -42,8 +43,8 @@ public class PlanTakeInIntervalTests
     }
 
     [Theory]
-    [InlineData(null, 5, false)]
-    [InlineData(null, 30, true)]
+    [InlineData(null, 239, false)]
+    [InlineData(null, 240, true)]
     [InlineData(10, 10, true)]
     [InlineData(0, 0, true)]
     public async Task A_ready_step_takes_main_in_first_only_once_the_interval_has_passed(int? minutes, int later, bool takes)
@@ -64,9 +65,57 @@ public class PlanTakeInIntervalTests
         using var disposed = repo;
         Assert.Single(scheduler.Next(at.AddMinutes(5)));
 
-        Assert.Empty(scheduler.Next(at.AddMinutes(31)));
+        Assert.Empty(scheduler.Next(at.AddMinutes(241)));
 
         Assert.Equal(2, TakenIn(repo));
+    }
+
+    [Fact]
+    public void A_plan_just_approved_starts_its_step_without_taking_main_in_until_the_interval_has_passed()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        MoveMain(repo, "notes.txt");
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
+
+        Assert.Equal(["TST-PL-1a"], scheduler.Next(DateTimeOffset.UtcNow).Select(step => step.Step));
+        Assert.Equal(0, TakenIn(repo));
+
+        Assert.Empty(scheduler.Next(DateTimeOffset.UtcNow.AddMinutes(241)));
+        Assert.Equal(1, TakenIn(repo));
+    }
+
+    [Fact]
+    public async Task While_checks_are_owed_the_interval_passing_takes_nothing_in_and_their_run_goes_on()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Text);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        repo.Write("src/ok.txt", "pass\n");
+        repo.CommitPath("src/ok.txt", "Change src/ok.txt");
+        var checks = new SimulatedChecks();
+        var held = checks.Table.Holds("echo ok");
+        var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, checks);
+        scheduler.Next(DateTimeOffset.UtcNow.AddDays(1));
+        var owed = Log(repo).State().Owed;
+        var run = scheduler.CheckAsync(One);
+        await checks.Table.ArrivedAsync(TimeSpan.FromSeconds(30));
+        MoveMain(repo, "more.txt");
+
+        var started = scheduler.Next(DateTimeOffset.UtcNow.AddDays(2));
+
+        Assert.Equal(["TST-PL-1a"], started.Select(step => step.Step));
+        Assert.Equal(1, TakenIn(repo));
+        Assert.Equal(owed, Log(repo).State().Owed);
+        held.Release();
+        Assert.Null(await run);
+        var check = Assert.Single(Log(repo).Read().OfType<BranchChecked>());
+        Assert.Equal((owed, null), (check.Commit, check.Failed));
     }
 
     [Fact]
@@ -129,8 +178,11 @@ public class PlanTakeInIntervalTests
         Assert.Equal("a", Assert.Single(new PlanLog(repo.Root, Two).State().Marked).Letter);
     }
 
-    [Fact]
-    public async Task A_step_after_a_marked_human_step_takes_main_in_first_where_only_main_holds_what_that_waited_on()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task A_step_after_a_marked_human_step_takes_main_in_first_where_only_main_holds_what_that_waited_on(bool tookIn, bool passed)
     {
         using var repo = TwoPlans();
         var scheduler = TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks());
@@ -138,9 +190,18 @@ public class PlanTakeInIntervalTests
         MarkTwo(repo);
         var log = new PlanLog(repo.Root, Two);
         var source = PlanLandings.Open(repo.Root, repo.Source);
-        // The log says main was taken in a moment ago, though the plan's branch does not hold the landing.
-        log.Append(TimeProvider.System, _ => new BranchTookIn { At = DateTimeOffset.UtcNow, From = repo.Head(), Commit = source.ResolveBranch(Two.Branch) });
-        log.Append(TimeProvider.System, _ => new BranchChecked { Commit = source.ResolveBranch(Two.Branch) });
+        // Just approved, or the log says main was taken in a moment ago and its checks have or have not been
+        // recorded, though the plan's branch does not hold the landing.
+        if (tookIn)
+        {
+            log.Append(TimeProvider.System, _ => new BranchTookIn { At = DateTimeOffset.UtcNow, From = repo.Head(), Commit = source.ResolveBranch(Two.Branch) });
+        }
+
+        if (passed)
+        {
+            log.Append(TimeProvider.System, _ => new BranchChecked { Commit = source.ResolveBranch(Two.Branch) });
+        }
+
         var before = log.Read().OfType<BranchTookIn>().Count();
 
         var started = scheduler.Next(DateTimeOffset.UtcNow);

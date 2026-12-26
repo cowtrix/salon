@@ -14,7 +14,7 @@ public class PlanChecksBegunTests
 
     private static SimulatedTestRepo Approved()
     {
-        var repo = new SimulatedTestRepo(DefaultConfig with { CheckReaders = new Dictionary<string, string?> { ["build"] = DotnetBuildReader.ReaderName } });
+        var repo = new SimulatedTestRepo(DefaultConfig with { CheckReaders = new Dictionary<string, string?> { ["build"] = DotnetBuildReader.ReaderName }, TakeInIntervalMinutes = 0 });
         repo.ConfigureUserName("test");
         repo.Write(Document, Text);
         repo.CommitPath(Document, "A plan");

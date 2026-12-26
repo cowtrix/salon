@@ -149,12 +149,14 @@ public class PlanActivityTests
             (new() { SpentOut = true }, PlanDoingKind.Stopped, "Budget used up", "Budget used up"),
         ];
 
-        Assert.All(rows, row =>
+        // Checks that are due hold no step, so what does hold the next ones is said while they are owed too.
+        PlanState[] states = [Approved, Approved with { Owed = Tip }];
+        Assert.All(rows, row => Assert.All(states, state =>
         {
-            var view = Told(Approved, row.Held);
+            var view = Told(state, row.Held);
             Assert.Equal((row.Kind, row.What, "a, b"), Said(view));
             Assert.Equal([row.Label, row.Label, "", ""], Marked(view));
-        });
+        }));
     }
 
     [Fact]

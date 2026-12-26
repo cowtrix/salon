@@ -14,9 +14,10 @@ public class PlanSchedulerTests
     private const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
     private const string Text = "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after b} Three.\n- [ ] [[d]] Four.\n- [ ] [[e]] {gate} Land.\n";
 
+    // No interval, so that a plan just approved takes main in before its next step as soon as main has moved.
     private static SimulatedTestRepo Approved(string text = Text, SalonConfig? config = null)
     {
-        var repo = new SimulatedTestRepo(config);
+        var repo = new SimulatedTestRepo((config ?? DefaultConfig) with { TakeInIntervalMinutes = 0 });
         repo.ConfigureUserName("test");
         Approve(repo, One, Document, text);
         return repo;
@@ -302,7 +303,7 @@ public class PlanSchedulerTests
     }
 
     [Fact]
-    public async Task Before_a_step_starts_the_plans_branch_takes_in_the_repositorys_branch_and_the_step_waits_for_the_checks()
+    public async Task Before_a_step_starts_the_plans_branch_takes_in_the_repositorys_branch_and_the_step_starts_while_the_checks_are_owed()
     {
         using var repo = Approved();
         var scheduler = Scheduler(repo);
@@ -327,8 +328,11 @@ public class PlanSchedulerTests
         Assert.Equal(tip, Plan(repo).Owed);
         Assert.Equal([One], scheduler.Owed(Noon));
 
-        Assert.Empty(Next(scheduler));
+        // The next look starts the steps, with the checks still owed and still to be run.
+        Assert.Equal(["TST-PL-1c", "TST-PL-1d"], Next(scheduler));
         Assert.Single(new PlanLog(repo.Root, One).Read().OfType<BranchTookIn>());
+        Assert.Equal(tip, Plan(repo).Owed);
+        Assert.Equal([One], scheduler.Owed(Noon));
 
         Assert.Null(await scheduler.CheckAsync(One));
 
@@ -359,7 +363,7 @@ public class PlanSchedulerTests
 
         // Another server finds the checks owed and runs them.
         var later = Scheduler(repo);
-        Assert.Empty(Next(later));
+        Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(later));
         Assert.Equal([One], later.Owed(Noon));
         Assert.Null(await later.CheckAsync(One));
         Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(later));
@@ -491,7 +495,6 @@ public class PlanSchedulerTests
         Assert.Equal((main, tip), (took.From, took.Commit));
         Assert.Null(Plan(repo).Conflict);
         Assert.Equal(tip, Plan(repo).Owed);
-        Assert.Empty(Next(scheduler));
         Assert.Equal([One], scheduler.Owed(Noon));
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Null(Plan(repo).Escalation);
@@ -766,9 +769,37 @@ public class PlanSchedulerTests
 
         Assert.Empty(Next(scheduler));
         Assert.Equal(mended, Plan(repo).Owed);
+
+        // The failure holds the steps until a pass is recorded, and main moving again takes nothing from that run.
+        Assert.Empty(Next(scheduler));
+        CommitOnMain(repo, "later.txt", "moved\n");
+        Assert.Empty(Next(scheduler));
+        Assert.Equal(mended, Plan(repo).Owed);
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Null(Plan(repo).Escalation);
+        Assert.Empty(Next(scheduler));
         Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler));
+    }
+
+    [Fact]
+    public async Task A_gate_is_not_shown_while_the_checks_of_a_taking_in_are_owed()
+    {
+        using var repo = Approved("# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] {after a; gate} Land.\n");
+        var scheduler = Scheduler(repo);
+        CommitOnMain(repo, "src/ok.txt", "pass\n");
+
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(Next(scheduler));
+
+        Assert.NotNull(Plan(repo).Owed);
+        Assert.Null(Plan(repo).Landing);
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Null(Plan(repo).Landing);
+
+        // With the checks recorded the landing is due, and its own checks show it.
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal("b", Plan(repo).Landing?.Gate);
     }
 
     [Fact]

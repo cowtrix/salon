@@ -23,7 +23,7 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// Says which steps of a repository's approved plans are to be started now. It keeps nothing but what it can read
 /// again: the plans' logs and branches say what is done, so another server finds the same steps waiting.
 /// Before it gives a step of a plan, it has the plan's branch take in the repository's branch if that has moved,
-/// and the step waits until the checks of that are recorded, unless <see cref="PlanSchedule.StartsAsItIs"/>.
+/// unless <see cref="PlanSchedule.StartsAsItIs"/>. The step does not wait on the checks of that, which run alongside.
 /// A plan at a gate starts nothing: once its tasks
 /// have ended its branch takes the repository's in, and the landing's checks are run on what that leaves.
 /// A plan whose landing was sent back waits for a mend's merge, and one whose landing was rejected starts nothing.
@@ -237,8 +237,10 @@ public sealed class PlanScheduler(
 
     /// <summary>
     /// The steps of a plan to start, and whether that holds until the plan's log or a branch moves. Where a step
-    /// would start and the repository's branch has moved, the plan's branch takes it in first and nothing starts.
-    /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved.
+    /// would start, the repository's branch has moved and <see cref="PlanSchedule.StartsAsItIs"/> does not hold, the
+    /// plan's branch takes it in first and nothing starts until the next look.
+    /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved,
+    /// though not while checks are owed: their run is what can end the failure.
     /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
     /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>.
     /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
@@ -289,7 +291,7 @@ public sealed class PlanScheduler(
             return ([], true, null);
         }
 
-        var asked = behind ? state with { TookInEscalation = null, Conflict = null } : state;
+        var asked = !behind ? state : state with { TookInEscalation = state.Owed is null ? null : state.TookInEscalation, Conflict = null };
 
         // A landing's merge cut off before it was recorded left the gate ticked; a branch moved by hand ends the approval.
         if (state.Approving is { } approved && (approved.Commit != tip || document.Find(approved.Gate) is { Ticked: true }))

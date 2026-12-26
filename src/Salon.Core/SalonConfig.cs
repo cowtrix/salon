@@ -165,13 +165,14 @@ public sealed record SalonConfig
     public int CheckTimeoutOrDefault => CheckTimeoutMinutes ?? DefaultCheckTimeoutMinutes;
 
     /// <summary>
-    /// The least time between two takings in of the repository's branch by a plan's branch before a step; 0 takes it
-    /// in before every step. Null when not given, which is <see cref="DefaultTakeInIntervalMinutes"/>.
+    /// How long after a plan's approval, landing or taking in its steps start without its branch taking the
+    /// repository's branch in; 0 takes it in before every step, save while checks of the last one are owed.
+    /// Null when not given, which is <see cref="DefaultTakeInIntervalMinutes"/>.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? TakeInIntervalMinutes { get; init; }
 
-    public const int DefaultTakeInIntervalMinutes = 30;
+    public const int DefaultTakeInIntervalMinutes = 240;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public TimeSpan TakeInInterval => TimeSpan.FromMinutes(TakeInIntervalMinutes ?? DefaultTakeInIntervalMinutes);

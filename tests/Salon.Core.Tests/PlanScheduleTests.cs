@@ -91,7 +91,7 @@ public class PlanScheduleTests
     }
 
     [Fact]
-    public void Nothing_is_ready_while_the_checks_of_taking_the_repositorys_branch_in_are_owed()
+    public void The_checks_of_taking_the_repositorys_branch_in_hold_no_step_until_they_fail()
     {
         var took = Approved(Text, new BranchTookIn { Seq = 2, From = "m1", Commit = "c1" });
         var other = took.Apply(new BranchChecked { Seq = 3, Commit = "c0", TaskId = "t" });
@@ -99,9 +99,9 @@ public class PlanScheduleTests
         var failed = other.Apply(new BranchChecked { Seq = 4, Commit = "c1", Failed = "test", Output = "no" });
 
         Assert.Equal("c1", took.Owed);
-        Assert.Empty(Ready(took, Text));
+        Assert.Equal(["b", "d"], Ready(took, Text));
         Assert.Equal("c1", other.Owed);
-        Assert.Empty(Ready(other, Text));
+        Assert.Equal(["b", "d"], Ready(other, Text));
         Assert.Null(passed.Owed);
         Assert.Equal(["b", "d"], Ready(passed, Text));
         Assert.Null(failed.Owed);
@@ -110,7 +110,24 @@ public class PlanScheduleTests
 
         var byTask = took.Apply(new BranchChecked { Seq = 3, Commit = "c1", TaskId = "t" });
         Assert.Equal("c1", byTask.Owed);
-        Assert.Empty(Ready(byTask, Text));
+        Assert.Equal(["b", "d"], Ready(byTask, Text));
+    }
+
+    [Fact]
+    public void The_interval_counts_from_the_latest_of_the_plans_approval_its_landing_and_its_taking_in()
+    {
+        var approved = Approved(Text);
+        var landed = approved.Apply(new LandingMerged { Seq = 2, At = Noon.AddHours(1), Gate = "h", Commit = "c1", From = "m1" });
+        var took = landed.Apply(new BranchTookIn { Seq = 3, At = Noon.AddHours(2), From = "m2", Commit = "c2" })
+            .Apply(new BranchChecked { Seq = 4, Commit = "c2" });
+        bool AsItIs(PlanState state, double hours) => PlanSchedule.StartsAsItIs(
+            state, Read(Text), PlanSchedule.Ready(state, Read(Text), _ => false), _ => true, TimeSpan.FromMinutes(30), Noon.AddHours(hours));
+
+        Assert.True(AsItIs(approved, 0.25));
+        Assert.False(AsItIs(approved, 1.25));
+        Assert.True(AsItIs(landed, 1.25));
+        Assert.False(AsItIs(landed, 2.25));
+        Assert.True(AsItIs(took, 2.25));
     }
 
     [Fact]

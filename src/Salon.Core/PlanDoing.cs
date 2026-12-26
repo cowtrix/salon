@@ -157,8 +157,7 @@ public static class PlanActivity
 
         document = HumanSteps.Ticked(document, state);
 
-        // Checks owed since a taking in hold what starts only until they pass.
-        var next = PlanSchedule.Ready(state with { Owed = null }, document, met)
+        var next = PlanSchedule.Ready(state, document, met)
             .Where(step => state.Stranded.All(stranded => stranded.Letter != step.Letter))
             .ToList();
         var doing = Of(view, document, state, met, held, next, tip);
@@ -268,10 +267,11 @@ public static class PlanActivity
             return Mended($"{failed.Check} failed on the plan's branch");
         }
 
-        // What ran them is gone, or they have not begun.
-        if (state.Owed is not null)
+        // What ran them is gone, or they have not begun. They hold no step, so where something does hold what is next,
+        // that is said instead.
+        if (state.Owed is { } owed && !(next.Count > 0 && (held.SpentOut || held.CheckedOut || held.Full is not null || next.All(step => held.Unbriefed.Contains(step.Letter)))))
         {
-            return Starting(Waits($"Checks due after {into} moved") with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(state.Owed)}" });
+            return Starting(Waits($"Checks due after {into} moved") with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(owed)}" });
         }
 
         if (view.Landing is { } landing)

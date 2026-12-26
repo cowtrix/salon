@@ -135,4 +135,17 @@ public class PlanActivityReadingTests : IDisposable
 
         Assert.Equal("Plan's branch is checked out, main not taken in", Said(text));
     }
+
+    [Fact]
+    public void A_checked_out_plan_branch_holds_no_step_that_starts_without_taking_main_in()
+    {
+        CheckOutThePlanBehind();
+        var now = TimeProvider.System.GetUtcNow();
+        var took = new BranchTookIn { Seq = 2, At = now, From = "m", Commit = "c" };
+        var owedLongAgo = took with { At = DateTimeOffset.UnixEpoch };
+
+        // Taken in less than the interval ago, and with checks still owed however long ago it was.
+        Assert.DoesNotContain("main not taken in", Told(Text, took, new BranchChecked { Seq = 3, At = now, Commit = "c" }).Doing?.What ?? "");
+        Assert.DoesNotContain("main not taken in", Told(Text, owedLongAgo).Doing?.What ?? "");
+    }
 }
