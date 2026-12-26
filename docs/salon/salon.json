@@ -43,5 +43,6 @@
   "running": 6,
   "compressAt": 200000,
   "checkTimeoutMinutes": 120,
+  "landAs": "squash",
   "prefix": "SAL"
 }
