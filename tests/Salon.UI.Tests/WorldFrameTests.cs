@@ -30,6 +30,21 @@ public class WorldFrameWidthTests
         Assert.True(wideMax > narrowMax && wideShare > narrowShare, $"{wideShare}vw to {wideMax}rem against {narrowShare}vw to {narrowMax}rem");
     }
 
+    // Opposite acts such as Approve and Decline share these rows, and markup that stands edge to edge is pressed by mistake.
+    // AllowMore's span is the one row that lies within a line of text.
+    [Fact]
+    public void A_row_of_commands_is_spaced_and_wraps_wherever_it_stands()
+    {
+        var row = Rule(".commands");
+
+        Assert.Matches(@"(?<![\w-])display: flex;", row);
+        Assert.Matches(@"(?<![\w-])flex-wrap: wrap;", row);
+        Assert.Matches(@"(?<![\w-])gap: [\d.]*[1-9][\d.]*rem", row);
+        var unflexed = System.Text.RegularExpressions.Regex.Matches(Css, @"(?<selector>[^{}]*\.commands(?![\w-])[^{}]*)\{[^}]*(?<![\w-])display: (?!(inline-)?flex\b|none\b)")
+            .Select(m => m.Groups["selector"].Value.Trim());
+        Assert.Empty(unflexed);
+    }
+
     // A phone's 100vh is the window with its bars hidden, so a page sized in it runs under those bars: the last height is in dvh.
     [Theory]
     [InlineData("body:has(> .frame)", "min-height")]
