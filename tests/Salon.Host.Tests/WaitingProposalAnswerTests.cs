@@ -72,7 +72,7 @@ public sealed class WaitingProposalAnswerTests : IDisposable
     public async Task A_claimed_proposal_is_refused_both_options()
     {
         var commands = await HeldWaitingProposalAsync();
-        Assert.True(ProposalAnswers.Claim(new ConversationHost(provider: null, TimeProvider.System), Desk, "TST-PR-1"));
+        Assert.True(ProposalAnswers.ClaimWaiting(new ConversationHost(provider: null, TimeProvider.System), Desk, "TST-PR-1"));
         var written = File.ReadAllBytes(Path.Combine(_world.Folder, ConversationHost.LogFile));
 
         Assert.False((await AnswerAsync(commands, Widgets.StartNow)).Done);

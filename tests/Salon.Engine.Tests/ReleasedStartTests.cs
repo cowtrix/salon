@@ -37,7 +37,7 @@ public class ReleasedStartTests
         Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
 
         Assert.True(Proposal(repo).Claimed);
-        Assert.False(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.False(ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class ReleasedStartTests
         repo.ConfigureUserName("test");
         await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "started", Proposal = Id });
         Propose(repo, null);
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Desk(repo), Id));
         Assert.True(ProposalAnswers.Child(TestEngine.Conversations(), Desk(repo), Id, Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
 
         Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
@@ -62,7 +62,7 @@ public class ReleasedStartTests
     {
         using var repo = new SimulatedTestRepo();
         Propose(repo, null);
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Desk(repo), Id));
         Assert.True(ProposalAnswers.Child(TestEngine.Conversations(), Desk(repo), Id, Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId)));
         Assert.True(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
         Assert.True(Proposal(repo).Claimed);
@@ -81,7 +81,7 @@ public class ReleasedStartTests
         using var repo = new SimulatedTestRepo();
         Propose(repo, null);
         var host = TestEngine.Conversations();
-        Assert.True(ProposalAnswers.Claim(host, Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimOpen(host, Desk(repo), Id));
         var info = OperatingSystem.IsWindows()
             ? new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c ping -n 60 127.0.0.1 > nul")
             : new System.Diagnostics.ProcessStartInfo("sh", ["-c", "sleep 60; true"]);
@@ -131,7 +131,7 @@ public class ReleasedStartTests
         Assert.False(ProposalAnswers.Release(TestEngine.Conversations(), Desk(repo), Id));
 
         Assert.False(Proposal(repo).Claimed);
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Theory]

@@ -55,7 +55,7 @@ public class StuckProposalTests
 
         Assert.False(Proposal(repo).Claimed);
         Assert.True(Proposal(repo).Waiting);
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimWaiting(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class StuckProposalTests
         ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), Archive(repo), Id);
 
         Assert.True(Proposal(repo).Claimed);
-        Assert.False(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.False(ProposalAnswers.ClaimWaiting(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     private static ProposalClaimed Live => new() { Id = Id, Process = int.MaxValue, ChildProcess = Environment.ProcessId, ChildStarted = ProcessIdentity.StartOf(Environment.ProcessId) };
@@ -81,7 +81,7 @@ public class StuckProposalTests
         ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), Archive(repo), Id);
 
         Assert.True(Proposal(repo).Claimed);
-        Assert.False(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.False(ProposalAnswers.ClaimWaiting(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Theory]
@@ -109,7 +109,7 @@ public class StuckProposalTests
         ProposalAnswers.Settle(TestEngine.Conversations(), Desk(repo), Archive(repo), Id);
 
         Assert.False(Proposal(repo).Claimed);
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimWaiting(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class StuckProposalTests
     {
         using var repo = new SimulatedTestRepo();
         Say(repo, new TaskProposed { Id = Id, Name = "n", Description = "d", Workflow = "reviewed" });
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.True(ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Desk(repo), Id));
 
         Assert.True(ProposalAnswers.Child(TestEngine.Conversations(), Desk(repo), Id, 4242, null));
 
@@ -168,7 +168,9 @@ public class StuckProposalTests
 
         var proposal = Proposal(repo);
         Assert.Equal(("started", false, false), (proposal.Decided!.TaskId, proposal.Waiting, proposal.Claimed));
-        Assert.False(ProposalAnswers.Claim(TestEngine.Conversations(), Desk(repo), Id));
+        Assert.False(waiting
+            ? ProposalAnswers.ClaimWaiting(TestEngine.Conversations(), Desk(repo), Id)
+            : ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Desk(repo), Id));
     }
 
     [Fact]

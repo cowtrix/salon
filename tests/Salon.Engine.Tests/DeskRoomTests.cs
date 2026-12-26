@@ -337,7 +337,7 @@ public class DeskWithdrawalTests
     {
         using var desk = new DeskFixture();
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
-        Assert.True(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+        Assert.True(ProposalAnswers.ClaimOpen(desk.Host, desk.Room.Settings, "TST-PR-1"));
 
         var refused = await desk.Result(Desk.WithdrawProposal, "TST-PR-1");
 
@@ -360,7 +360,7 @@ public class DeskWithdrawalTests
         await desk.Call(Desk.ProposeTask, DeskFixture.Propose());
         await desk.Call(Desk.WithdrawProposal, "TST-PR-1");
 
-        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+        Assert.False(ProposalAnswers.ClaimOpen(desk.Host, desk.Room.Settings, "TST-PR-1"));
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public class DeskWithdrawalTests
         desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = true, Waiting = true });
         desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-2", Approved = true, Waiting = true });
 
-        Assert.True(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
+        Assert.True(ProposalAnswers.ClaimWaiting(desk.Host, desk.Room.Settings, "TST-PR-1"));
         Assert.True(desk.State.Proposals[0].Claimed);
         ProposalAnswers.Release(desk.Host, desk.Room.Settings, "TST-PR-1");
         Assert.False(desk.State.Proposals[0].Claimed);
@@ -380,8 +380,8 @@ public class DeskWithdrawalTests
         desk.Host.Record(desk.Room.Settings, new WaitingProposalStarted { Id = "TST-PR-1", TaskId = "TST-TK-1" });
         desk.Host.Record(desk.Room.Settings, new ProposalDropped { Id = "TST-PR-2" });
 
-        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-1"));
-        Assert.False(ProposalAnswers.Claim(desk.Host, desk.Room.Settings, "TST-PR-2"));
+        Assert.False(ProposalAnswers.ClaimWaiting(desk.Host, desk.Room.Settings, "TST-PR-1"));
+        Assert.False(ProposalAnswers.ClaimWaiting(desk.Host, desk.Room.Settings, "TST-PR-2"));
     }
 
     [Fact]

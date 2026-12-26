@@ -17,24 +17,24 @@ public static class ProposalAnswers
     public static SemaphoreSlim Gate(string directory) => Gates.GetOrAdd(directory, _ => new SemaphoreSlim(1, 1));
 
     /// <summary>
-    /// Marks an open or waiting proposal as being started, so that it is not withdrawn while its task starts. The Desk's turn runs in a
+    /// Claims an open proposal for its approval, so that it is not withdrawn while its task starts. The Desk's turn runs in a
     /// process of its own, so the mark is in the log, where the check and the write are one act under the log's lock, and it names this
-    /// process, and later the task's process (<see cref="Child"/>). False where the proposal is no longer open or waiting, or is claimed
-    /// already, as by another process that follows the Desk. A claim whose process has ended is first settled by <see cref="Settle"/>.
+    /// process, and later the task's process (<see cref="Child"/>). False where the proposal is no longer open, since another process
+    /// may have approved it to wait after this one read it, or is claimed already. A claim whose process has ended is first settled by
+    /// <see cref="Settle"/>.
     /// </summary>
-    public static bool Claim(ConversationHost host, ConversationSettings settings, string id) => Claim(host, settings, id, CanClaim);
+    public static bool ClaimOpen(ConversationHost host, ConversationSettings settings, string id) => Claim(host, settings, id, p => p.Open);
 
     /// <summary>
-    /// As <see cref="Claim(ConversationHost, ConversationSettings, string)"/>, for an approval: false as well where the proposal is
-    /// no longer open, since another process may have approved it to wait after this one read it.
+    /// As <see cref="ClaimOpen"/>, for the start of a waiting proposal: false where the proposal does not wait, or is claimed already,
+    /// as by another process that follows the Desk.
     /// </summary>
-    public static bool ClaimOpen(ConversationHost host, ConversationSettings settings, string id) =>
-        Claim(host, settings, id, (s, i) => s.Proposals.Any(p => p.Asked.Id == i && p.Open));
+    public static bool ClaimWaiting(ConversationHost host, ConversationSettings settings, string id) => Claim(host, settings, id, p => p.Waiting);
 
-    private static bool Claim(ConversationHost host, ConversationSettings settings, string id, Func<ConversationState, string, bool> may)
+    private static bool Claim(ConversationHost host, ConversationSettings settings, string id, Func<Proposal, bool> stands)
     {
         var process = Environment.ProcessId;
-        return host.RecordIf(settings, s => may(s, id) && !s.Proposals.Any(p => p.Asked.Id == id && p.Claimed),
+        return host.RecordIf(settings, s => s.Proposals.FirstOrDefault(p => p.Asked.Id == id) is { Claimed: false } proposal && stands(proposal),
             new ProposalClaimed { Id = id, Process = process, ProcessStarted = ProcessIdentity.StartOf(process) });
     }
 
@@ -113,7 +113,7 @@ public static class ProposalAnswers
     }
 
     /// <summary>
-    /// Gives up the mark of <see cref="Claim"/>, because the task did not start, unless the child process recorded on the claim still
+    /// Gives up the mark of <see cref="ClaimOpen"/> or <see cref="ClaimWaiting"/>, because the task did not start, unless the child process recorded on the claim still
     /// runs: it may yet start the task, so the claim stays for <see cref="Settle"/>, and this process gives up its own share of it, since
     /// it may be a server that runs on and <see cref="Settle"/> leaves a claim whose process runs. True where the claim stays for that
     /// child; false where it was released, or was not there to release.
@@ -254,7 +254,7 @@ public static class ProposalAnswers
 
         var changed = note.Length > 0 && note != asked.Description;
         var description = SpecialistAgent.WithLine(changed ? note : asked.Description, specialist);
-        if (!Claim(host, settings, asked.Id))
+        if (!ClaimOpen(host, settings, asked.Id))
         {
             return (false, "That is not a proposal that waits on you.");
         }

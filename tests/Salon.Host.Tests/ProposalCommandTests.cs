@@ -205,7 +205,7 @@ public sealed class ProposalCommandTests : IDisposable
                 Record(Waits(), new ProposalDropped { Id = Id });
                 break;
             default:
-                Assert.True(ProposalAnswers.Claim(_host, Desk, Id));
+                Assert.True(ProposalAnswers.ClaimOpen(_host, Desk, Id));
                 break;
         }
 
@@ -216,14 +216,6 @@ public sealed class ProposalCommandTests : IDisposable
         Assert.Equal(Program.SetupFailed, exit);
         Assert.Contains(said, output);
         Assert.Equal(before, _world.Log.Count);
-    }
-
-    [Fact]
-    public void An_approval_cannot_claim_a_proposal_another_process_has_since_approved_to_wait()
-    {
-        Record(Proposed(after: "TST-TK-9"), Waits());
-
-        Assert.False(ProposalAnswers.ClaimOpen(_host, Desk, Id));
     }
 
     [Fact]

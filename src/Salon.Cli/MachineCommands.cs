@@ -95,7 +95,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             assembled = now;
         }
 
-        if (!ProposalAnswers.Claim(host, desk, asked.Id))
+        if (!ProposalAnswers.ClaimWaiting(host, desk, asked.Id))
         {
             return unclaimed("That is not a proposal that waits and is free to start.");
         }
@@ -577,8 +577,10 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ProposalAnswers.Settle(new ConversationHost(provider: null, time), desk, new TaskArchive(launcher.Root, sourceControl), itemId);
 
             // Asked now, not taken from the page: what another checkout may not see it may not answer.
+            // The conversation first: ProposalAnswerRaceTests writes to it when the list is next read, between this read and the answer's write.
+            var read = ConversationHost.Read(desk.Directory);
             var checkout = new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root);
-            var state = ConversationHost.Read(desk.Directory).ToldTo(checkout);
+            var state = read.ToldTo(checkout);
             if (state.Forks.FirstOrDefault(f => f.Put.Id == itemId) is { } fork)
             {
                 return await AnswerForkAsync(desk, launcher, Key(nodeId), fork, option, text);

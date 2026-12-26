@@ -184,7 +184,7 @@ public sealed class SpecialistProposalTests : IDisposable
     {
         await Propose();
         var id = State.Proposals[0].Asked.Id;
-        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Room().Settings, id));
+        Assert.True(ProposalAnswers.ClaimOpen(TestEngine.Conversations(), Room().Settings, id));
         var log = Path.Combine(Room().Settings.Directory, ConversationHost.LogFile);
         var written = File.ReadAllBytes(log);
 

@@ -7,7 +7,7 @@ using Salon.UI;
 namespace Salon.Host.Tests;
 
 /// <summary>
-/// The person's refusals and the follower's hold beside another process that claims or withdraws the same proposal. A claim made
+/// The person's answers and the follower's hold beside another process that claims, withdraws or approves the same proposal. A claim made
 /// directly passes by the gate, which holds within one process only, and names this process, so it stands as a live one.
 /// </summary>
 public sealed class ProposalAnswerRaceTests : IDisposable
@@ -41,7 +41,9 @@ public sealed class ProposalAnswerRaceTests : IDisposable
         }
     }
 
-    private void Claim() => Assert.True(ProposalAnswers.Claim(Host, Desk, Id));
+    private void ClaimOpen() => Assert.True(ProposalAnswers.ClaimOpen(Host, Desk, Id));
+
+    private void ClaimWaiting() => Assert.True(ProposalAnswers.ClaimWaiting(Host, Desk, Id));
 
     /// <summary>
     /// An answer reads the Desk's conversation and only then asks the list who holds the repository's key, so that
@@ -68,7 +70,7 @@ public sealed class ProposalAnswerRaceTests : IDisposable
     public async Task A_claimed_proposal_is_not_turned_down_and_the_approval_recorded_afterwards_stands()
     {
         Propose(waiting: false);
-        Claim();
+        ClaimOpen();
         var written = Written;
 
         var outcome = await AnswerAsync(NeverStarting(), Widgets.Decline);
@@ -105,7 +107,7 @@ public sealed class ProposalAnswerRaceTests : IDisposable
         byte[] written = [];
         var machine = Interrupted(() =>
         {
-            Claim();
+            ClaimWaiting();
             written = Written;
         });
 
@@ -116,13 +118,45 @@ public sealed class ProposalAnswerRaceTests : IDisposable
         Assert.Equal(written, Written);
     }
 
+    [Fact]
+    public async Task A_proposal_approved_to_wait_while_it_is_being_approved_is_not_claimed_and_can_still_be_held_started_and_dropped()
+    {
+        Propose(waiting: false);
+        byte[] written = [];
+        var machine = Interrupted(() =>
+        {
+            Host.Record(Desk, new ProposalDecided { Id = Id, Approved = true, Waiting = true });
+            written = Written;
+        });
+
+        var outcome = await AnswerAsync(machine, Widgets.Approve);
+
+        Assert.Equal((false, "That proposal is approved and waits; start it now or drop its wait."), (outcome.Done, outcome.Message));
+        Assert.Equal(written, Written);
+        Assert.True((await HoldAsync()).Done);
+        ClaimWaiting();
+        ProposalAnswers.Release(Host, Desk, Id);
+        Assert.True((await AnswerAsync(NeverStarting(), Widgets.DropWait)).Done);
+    }
+
+    [Fact]
+    public void A_start_of_a_waiting_proposal_does_not_claim_one_that_is_only_open()
+    {
+        Propose(waiting: false);
+        var written = Written;
+
+        Assert.False(ProposalAnswers.ClaimWaiting(Host, Desk, Id));
+
+        Assert.Equal(written, Written);
+    }
+
     private Task<CommandOutcome> HoldAsync() => NeverStarting().HoldWaitingProposalAsync(_world.Key, Id, "TST-TK-1", "It was declined.");
 
     [Fact]
     public async Task A_claimed_proposal_is_not_held_and_is_held_when_asked_again_after_the_claim_is_released()
     {
         Propose(waiting: true);
-        Claim();
+        ClaimWaiting();
         var written = Written;
 
         var refused = await HoldAsync();
