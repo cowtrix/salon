@@ -889,7 +889,9 @@ public sealed class Driver
     /// Brings a task that waits after escalating up to the commit the repository is on, or for a task of a plan
     /// the commit the plan's branch is at, which is its base from then on. A task that has changed nothing has its branch moved there; one with work of its own has that
     /// commit merged into its branch, unless that would conflict. A branch already moved to a merge of such a commit
-    /// into the task's work, made by hand or by salon, is recorded as it is. The task goes on waiting either way.
+    /// into the task's work, made by hand or by salon, is recorded as it is. So is a commit made by hand that takes
+    /// out the marks the task waits over (<c>TakesOut</c>), after which the commit above is taken in as into any work.
+    /// The task goes on waiting either way.
     /// </summary>
     public async Task<TaskResult> BringUpToDateAsync(string taskId, CancellationToken cancellationToken = default)
     {
@@ -2328,11 +2330,6 @@ public sealed class Driver
             && TaskPlanChanges.NumberedTwice(plan, before, after, theirs);
 
         /// <summary>
-        /// The retry of an escalated task. A finish that escalated found nothing wrong with the work, so with no note
-        /// the finish alone is tried again; or, the task brought up to date since, the steps that have not seen what
-        /// it was brought up to, short of any author.
-        /// </summary>
-        /// <summary>
         /// Refuses a send from a draft where the log already holds the draft's id, or where the gate or escalation that waits is not
         /// the one the draft was written for. Run inside the move that appends, which holds the task, so no record comes between.
         /// </summary>
@@ -2378,6 +2375,11 @@ public sealed class Driver
             }
         }
 
+        /// <summary>
+        /// The retry of an escalated task. A finish that escalated found nothing wrong with the work, so with no note
+        /// the finish alone is tried again; or, the task brought up to date since, the steps that have not seen what
+        /// it was brought up to, short of any author.
+        /// </summary>
         public Retried Retry(string failed, string note, string by)
         {
             if (State.StoppedBeforeRun)
@@ -2392,7 +2394,15 @@ public sealed class Driver
             // the log's head would pass over on the way to an approved end.
             if (passed)
             {
-                RequireBranchAtHead();
+                try
+                {
+                    RequireBranchAtHead();
+                }
+                catch (GitException e)
+                {
+                    var records = WaitsOverMarks().Count > 0 ? "a fix or a merge" : "a merge";
+                    throw new GitException($"{e.Message} 'salon update {State.Address ?? taskId}' records {records} made by hand.");
+                }
             }
 
             // What was taken into passed work since, a merge by hand too, no check has seen. It is retried as a finish
@@ -2496,8 +2506,7 @@ public sealed class Driver
 
             try
             {
-                var mend = State.Mend is null ? [] : Plan?.State().Tasks.LastOrDefault(t => t.TaskId == taskId)?.Marked ?? [];
-                var left = Marked(State.Head!, mend.Union(State.ConflictMarked, StringComparer.Ordinal));
+                var left = Marked(State.Head!, MergedByMark());
                 return left.Count > 0 ? $"The marks of the merge are still in {string.Join(", ", left)}." : null;
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or JsonException)
@@ -2505,6 +2514,18 @@ public sealed class Driver
                 return $"The files of the merge could not be read for its marks: {e.Message}";
             }
         }
+
+        /// <summary>The files of the merges salon began for the task with marks left.</summary>
+        private IEnumerable<string> MergedByMark() =>
+            (State.Mend is null ? [] : Plan?.State().Tasks.LastOrDefault(t => t.TaskId == taskId)?.Marked ?? [])
+                .Union(State.ConflictMarked, StringComparer.Ordinal);
+
+        /// <summary>
+        /// The files that still hold marks, where the escalated task waits because of them: its work had passed, and the
+        /// finish was refused for the marks. Empty where it waits for anything else.
+        /// </summary>
+        private List<string> WaitsOverMarks() =>
+            State is { Phase: StepPhase.Succeeded, FinishEscalated: false } ? Marked(State.Head!, MergedByMark()) : [];
 
         /// <summary>Which of the files hold a mark of a merge in the commit; one that is not there holds none.</summary>
         private List<string> Marked(string commit, IEnumerable<string> paths) =>
@@ -2865,12 +2886,26 @@ public sealed class Driver
             var with = plan ?? Repo.CheckedOutBranch()
                 ?? throw new SalonSetupException(SetupError.NothingToActOn, "The repository is on no branch, so there is nothing to bring a task up to.");
             var by = Repo.UserName();
+            var recorded = "";
+            void Held(string why) => Append(new UpToDateHeld { With = with, Reason = recorded + why });
             try
             {
                 var branch = State.TaskBranch!;
                 var (head, target, tip) = (State.Head!, plan is null ? Repo.Head() : Repo.ResolveBranch(plan), Repo.ResolveBranch(branch));
                 var unchanged = head == State.BaseCommit;
-                if (tip != head)
+                var left = tip == head ? [] : WaitsOverMarks();
+                if (left.Count > 0 && TakesOut(tip, head, left))
+                {
+                    // Recorded first, with the base where it was; what the branch is at is then taken in as into any work.
+                    Append(new BroughtUpToDate { With = with, Base = State.BaseCommit!, Head = tip, By = by, MarksTakenOut = true });
+                    recorded = $"The commit {Short(tip)}, which takes the marks out, is recorded, but what {with} is at was not taken in. ";
+                    (head, unchanged) = (tip, false);
+                    if (Repo.IsAncestor(target, head))
+                    {
+                        return null;
+                    }
+                }
+                else if (tip != head)
                 {
                     // Moved by hand, or by salon when it was cut off before saying so.
                     if (unchanged && Repo.IsAncestor(tip, target))
@@ -2884,11 +2919,7 @@ public sealed class Driver
                     }
                     else
                     {
-                        Append(new UpToDateHeld
-                        {
-                            With = with,
-                            Reason = $"Branch {branch} was moved outside salon: it is at {Short(tip)}, and the task expects {Short(head)}. A merge by hand is recorded where {branch} is at one merge commit whose first parent is {Short(head)} and whose second is a commit that {with} holds and the task did not.",
-                        });
+                        Held(Unrecorded(with, head, tip, left));
                     }
 
                     return null;
@@ -2901,7 +2932,14 @@ public sealed class Driver
 
                 if (!unchanged && Repo.IsAncestor(head, target))
                 {
-                    return ($"The work of task '{taskId}' is in {with} already.", false);
+                    var there = $"The work of task '{taskId}' is in {with} already.";
+                    if (recorded.Length == 0)
+                    {
+                        return (there, false);
+                    }
+
+                    Held(there);
+                    return null;
                 }
 
                 if (unchanged)
@@ -2911,15 +2949,15 @@ public sealed class Driver
                 }
                 else if (Repo.Conflicts(head, target) is not { } conflicts)
                 {
-                    Append(new UpToDateHeld { With = with, Reason = "git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch." });
+                    Held("git could not say whether the merge would be clean. It needs git 2.38 or later, and a history shared with the branch.");
                 }
                 else if (conflicts.Count > 0)
                 {
-                    Append(new UpToDateHeld { With = with, Reason = $"Conflicts with {with} in {string.Join(", ", conflicts)}." });
+                    Held($"Conflicts with {with} in {string.Join(", ", conflicts)}.");
                 }
                 else if (Repo.MergeCommits(head, target, UpToDateMessage(with)) is not { } merged)
                 {
-                    Append(new UpToDateHeld { With = with, Reason = $"What {with} is at could not be merged into the task's work." });
+                    Held($"What {with} is at could not be merged into the task's work.");
                 }
                 else
                 {
@@ -2928,7 +2966,7 @@ public sealed class Driver
                         var (text, why) = DocumentAgain(document, head, target);
                         if (text is null)
                         {
-                            Append(new UpToDateHeld { With = with, Reason = $"Merged with {with}, {document} would give one number to two parts, and salon cannot write it again: {why}" });
+                            Held($"Merged with {with}, {document} would give one number to two parts, and salon cannot write it again: {why}");
                             return null;
                         }
 
@@ -2944,10 +2982,51 @@ public sealed class Driver
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
-                Append(new UpToDateHeld { With = with, Reason = e.Message });
+                Held(e.Message);
             }
 
             return null;
+        }
+
+        /// <summary>Whether <paramref name="tip"/> is one commit on <paramref name="head"/> that changes only the marked files and leaves no mark in them.</summary>
+        private bool TakesOut(string tip, string head, IReadOnlyList<string> marked) =>
+            Repo.Describe(tip).Parents is [var only] && only == head
+            && !Repo.PathsChanged(head, tip).Except(marked, StringComparer.Ordinal).Any()
+            && Marked(tip, marked).Count == 0;
+
+        /// <summary>
+        /// Why a branch moved by hand is not recorded, and what would be. <paramref name="marked"/> are the files whose
+        /// marks the task waits over; empty where it waits for anything else.
+        /// </summary>
+        private string Unrecorded(string with, string head, string tip, IReadOnlyList<string> marked)
+        {
+            var branch = State.TaskBranch!;
+            var moved = $"Branch {branch} was moved outside salon: it is at {Short(tip)}, and the task expects {Short(head)}.";
+            var merge = $"A merge by hand is recorded where {branch} is at one merge commit whose first parent is {Short(head)} and whose second is a commit that {with} holds and the task did not.";
+            if (marked.Count == 0)
+            {
+                return $"{moved} {merge}";
+            }
+
+            var parents = Repo.Describe(tip).Parents;
+            var elsewhere = $"The branch was moved elsewhere: {Short(tip)} does not come after {Short(head)}.";
+            string why;
+            if (parents is [var only] && only == head)
+            {
+                why = Repo.PathsChanged(head, tip).Except(marked, StringComparer.Ordinal).ToList() is { Count: > 0 } others
+                    ? $"Its commit changes {string.Join(", ", others)}, which had no marks left."
+                    : $"Its commit leaves the marks of the merge in {string.Join(", ", Marked(tip, marked))}.";
+            }
+            else if (!Repo.IsAncestor(head, tip))
+            {
+                why = elsewhere;
+            }
+            else
+            {
+                why = parents.Count > 1 ? merge : "It holds several commits since, and salon records only one.";
+            }
+
+            return $"{moved} {why} Move {branch} back to {Short(head)}. Then either commit there, in one commit, changes to {string.Join(", ", marked)} alone that leave no mark, and run 'salon update {State.Address ?? taskId}'; or retry the task, and an author takes the marks out.";
         }
 
         private CommitMessage UpToDateMessage(string with) => TaskMessage(CommitKind.UpToDate, $"with {with}");

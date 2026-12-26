@@ -103,6 +103,7 @@ public static class SummaryWriter
             : $"- stopped at {b.Used} of {b.Budget} weighted tokens");
         Section(sb, "Brought up to date", events.Where(e => e is BroughtUpToDate or UpToDateHeld), e => e switch
         {
+            BroughtUpToDate { MarksTakenOut: true } x => $"- {Short(x.Head)}, made by hand, takes the marks of the merge out; its base stays {Short(x.Base)}",
             BroughtUpToDate x when x.Head == x.Base => $"- to {Short(x.Base)}{On(x.With)}, which is its base from there",
             BroughtUpToDate x => $"- {Short(x.Base)}{On(x.With)} merged into its work as {Short(x.Head)}, and its base from there",
             UpToDateHeld x => $"- not done: {OneLine(x.Reason)}",

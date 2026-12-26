@@ -53,7 +53,11 @@ goes back to that step's author, though it passed. Work that passed and was refu
 marks of a merge, or because a Specialist's grant did not allow it, is retried this same way only
 where the task has been brought up to date since and no mark is left; otherwise the list above
 decides. A retry of work that had passed is refused where the task's branch was moved with nothing
-recording it: `salon update` records a merge made by hand. The author
+recording it: `salon update` records a merge made by hand. It records marks taken out by hand
+too, where the task waits because marks of a merge were left in its files, the branch is at one
+commit whose only parent is the head the task expects, that commit changes only files that had
+marks left, and no mark is left in them. The task's base stays, and the branch's news is then
+taken in as for any task, where that would not conflict. The author
 is told that the work passed but the task could not be finished, and is given the escalation's
 reason, as salon's words to the person and not as instructions. So is an author that runs again
 because marks of a merge were left in files.

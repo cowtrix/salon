@@ -319,9 +319,125 @@ public class PlanConflictTests
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Reviewed with { Loops = [] }, new TaskOptions { TaskId = "t", Mend = "TST-PL-1" });
         Assert.Equal("The marks of the merge are still in src/existing.txt.", Reason(repo));
-        // Something to merge, so that a merge by hand is one salon can record.
-        Meanwhile(repo, "docs/notes/later.md", "later\n");
         return repo;
+    }
+
+    /// <summary>A commit a person makes on the task's branch, on top of what the task expects.</summary>
+    private static void CommitByHand(SimulatedTestRepo repo, params (string Path, string? Text)[] files) => repo.MoveBranch(
+        repo.Branch("t"),
+        repo.MakeCommit(State(repo).Head!, files.ToDictionary(file => file.Path, file => file.Text), "Take the marks out"));
+
+    [Fact]
+    public async Task Marks_taken_out_in_a_commit_by_hand_are_recorded_and_checked_and_reviewed_with_no_author()
+    {
+        using var repo = await MarkedMend();
+        var before = State(repo);
+        CommitByHand(repo, ("src/existing.txt", "both\n"));
+        var fix = repo.Rev(repo.Branch("t"));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+
+        await driver.BringUpToDateAsync("t");
+
+        Assert.Equal((before.BaseCommit, fix), (State(repo).BaseCommit, State(repo).Head));
+        var result = await driver.RetryAsync("t");
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal("both", repo.Show("tst/pl-1", "src/existing.txt"));
+        Assert.Equal((1, 2, 2), Attempts(repo));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Marks_taken_out_in_a_commit_by_hand_after_an_approved_gate_are_checked_before_it_opens_again(bool breaks)
+    {
+        using var repo = Approved();
+        var main = repo.CheckedOutBranch()!;
+        // With no loop from the check, a failed one escalates.
+        var workflow = Reviewed with { Loops = [.. Reviewed.Loops.Where(l => l.From != "check")] };
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing, Writes("src/other.txt", "other"))));
+        await driver.StartAsync(workflow, new TaskOptions { TaskId = "t" });
+        repo.Write("src/ok.txt", "pass, their way\n");
+        repo.CommitPath("src/ok.txt", "Meanwhile");
+        await driver.DecideAsync("t", approve: true);
+        Assert.Equal("The marks of the merge are still in src/ok.txt.", Reason(repo));
+        var theirs = repo.Rev(main);
+        CommitByHand(repo, ("src/ok.txt", breaks ? "nope\n" : "pass, both ways\n"));
+        var again = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        await again.BringUpToDateAsync("t");
+
+        var result = await again.RetryAsync("t");
+
+        Assert.Equal(breaks ? TaskOutcome.Escalated : TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal((2, 3, breaks ? 2 : 3), Attempts(repo));
+        Assert.Equal(theirs, repo.Rev(main));
+        if (!breaks)
+        {
+            await again.DecideAsync("t", approve: true);
+            Assert.Equal("pass, both ways", repo.Show(main, "src/ok.txt"));
+        }
+    }
+
+    [Theory]
+    [InlineData("docs/notes/later.md", null)]
+    [InlineData("src/existing.txt", "Conflicts with tst/pl-1 in src/existing.txt.")]
+    public async Task A_fix_by_hand_is_recorded_where_the_branch_has_moved_and_says_whether_its_news_was_taken_in(string moved, string? held)
+    {
+        using var repo = await MarkedMend();
+        var before = State(repo);
+        Meanwhile(repo, moved, "since\n");
+        CommitByHand(repo, ("src/existing.txt", "both\n"));
+        var fix = repo.Rev(repo.Branch("t"));
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).BringUpToDateAsync("t");
+
+        var recorded = repo.Events("t").OfType<BroughtUpToDate>().ToList();
+        Assert.Equal((true, before.BaseCommit, fix), (recorded[0].MarksTakenOut, recorded[0].Base, recorded[0].Head));
+        if (held is null)
+        {
+            Assert.Null(State(repo).NotUpToDate);
+            Assert.Equal((repo.Rev("tst/pl-1"), repo.Rev(repo.Branch("t"))), (State(repo).BaseCommit, State(repo).Head));
+        }
+        else
+        {
+            Assert.Equal(
+                $"The commit {fix[..12]}, which takes the marks out, is recorded, but what tst/pl-1 is at was not taken in. {held}",
+                State(repo).NotUpToDate);
+            Assert.Equal((before.BaseCommit, fix), (State(repo).BaseCommit, State(repo).Head));
+        }
+    }
+
+    [Theory]
+    [InlineData("another file", "Its commit changes src/other.txt, which had no marks left.")]
+    [InlineData("a mark left", "Its commit leaves the marks of the merge in src/existing.txt.")]
+    [InlineData("several commits", "It holds several commits since, and salon records only one.")]
+    [InlineData("moved elsewhere", "The branch was moved elsewhere")]
+    public async Task Any_other_commit_by_hand_over_marks_is_refused_and_the_reason_says_which(string kind, string why)
+    {
+        using var repo = await MarkedMend();
+        var head = State(repo).Head!;
+        switch (kind)
+        {
+            case "another file":
+                CommitByHand(repo, ("src/existing.txt", "both\n"), ("src/other.txt", "also\n"));
+                break;
+            case "a mark left":
+                CommitByHand(repo, ("src/existing.txt", "<<<<<<< ours\nboth\n"));
+                break;
+            case "several commits":
+                var first = repo.MakeCommit(head, new Dictionary<string, string?> { ["src/existing.txt"] = "half\n" }, "Half");
+                repo.MoveBranch(repo.Branch("t"), repo.MakeCommit(first, new Dictionary<string, string?> { ["src/existing.txt"] = "both\n" }, "Rest"));
+                break;
+            default:
+                repo.MoveBranch(repo.Branch("t"), repo.Rev("tst/pl-1"));
+                break;
+        }
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).BringUpToDateAsync("t");
+
+        Assert.Empty(repo.Events("t").OfType<BroughtUpToDate>());
+        Assert.Equal(head, State(repo).Head);
+        Assert.Contains(why, State(repo).NotUpToDate);
+        Assert.Contains($"Move {repo.Branch("t")} back to {head[..12]}.", State(repo).NotUpToDate);
     }
 
     [Theory]
@@ -330,6 +446,8 @@ public class PlanConflictTests
     public async Task Marks_taken_out_by_hand_and_recorded_are_checked_and_reviewed_with_no_author(bool breaks)
     {
         using var repo = await MarkedMend();
+        // Something to merge, without which the merge by hand has no commit the task did not hold.
+        Meanwhile(repo, "docs/notes/later.md", "later\n");
         var before = repo.Rev("tst/pl-1");
         var files = new Dictionary<string, string?> { ["src/existing.txt"] = "both\n" };
         if (breaks)
@@ -355,6 +473,7 @@ public class PlanConflictTests
     public async Task Marks_recorded_by_hand_are_retried_by_the_author_with_a_note_or_while_still_left(string note, string? resolved)
     {
         using var repo = await MarkedMend();
+        Meanwhile(repo, "docs/notes/later.md", "later\n");
         var files = new Dictionary<string, string?>();
         if (resolved is not null)
         {
@@ -377,8 +496,9 @@ public class PlanConflictTests
         using var repo = await MarkedMend();
         MergeByHand(repo, "src/existing.txt");
 
-        await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t"));
+        var refused = await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t"));
 
+        Assert.Contains("records a fix or a merge made by hand.", refused.Message);
         Assert.Empty(repo.Events("t").OfType<Retried>());
         Assert.Equal((1, 1, 1), Attempts(repo));
     }
@@ -433,8 +553,10 @@ public class PlanConflictTests
         var theirs = repo.Rev("tst/pl-1");
         MergeByHand(repo);
 
-        await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t"));
+        var refused = await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t"));
 
+        // No marks are left in the task's files, so only a merge is one salon would record.
+        Assert.Contains("records a merge made by hand.", refused.Message);
         Assert.Empty(repo.Events("t").OfType<Retried>());
         Assert.Equal(TaskOutcome.Escalated, State(repo).Outcome);
         Assert.Equal(theirs, repo.Rev("tst/pl-1"));

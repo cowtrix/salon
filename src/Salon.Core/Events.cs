@@ -1012,9 +1012,16 @@ public sealed record BroughtUpToDate : TaskEvent
     public string? With { get; init; }
     public required string Base { get; init; }
 
-    /// <summary>Where the task's branch is now: <see cref="Base"/>, or a commit that merges it into the task's own work.</summary>
+    /// <summary>Where the task's branch is now: <see cref="Base"/>, or a commit that merges it into the task's own work,
+    /// or the commit <see cref="MarksTakenOut"/> speaks of.</summary>
     public required string Head { get; init; }
     public string By { get; init; } = "";
+
+    /// <summary>
+    /// Nothing was taken in: <see cref="Head"/> is a commit made by hand that takes marks of a merge out of the task's
+    /// files, and <see cref="Base"/> is the base the task had.
+    /// </summary>
+    public bool MarksTakenOut { get; init; }
 }
 
 /// <summary>

@@ -1373,14 +1373,21 @@ public sealed class Program
     private async Task<int> UpdateAsync(string taskId)
     {
         var driver = await DriverFor(taskId);
+        var before = ArchiveHere().Events(taskId).ReadFrom(0).Events.Count;
         await driver.BringUpToDateAsync(taskId);
-        var state = TaskState.Fold(ArchiveHere().Events(taskId).ReadFrom(0).Events);
+        var events = ArchiveHere().Events(taskId).ReadFrom(0).Events;
+        var state = TaskState.Fold(events);
         if (state.NotUpToDate is { } held)
         {
             return Fail(SetupFailed, held);
         }
 
-        Out.WriteLine($"task {taskId}: brought up to date");
+        Out.WriteLine(events.Skip(before).OfType<BroughtUpToDate>().ToList() switch
+        {
+            [{ MarksTakenOut: true } fix] => $"task {taskId}: recorded the commit that takes the marks out. {fix.With} had nothing new to take in",
+            [{ MarksTakenOut: true } fix, ..] => $"task {taskId}: recorded the commit that takes the marks out, and took in what {fix.With} is at",
+            _ => $"task {taskId}: brought up to date",
+        });
         return Ok;
     }
 
