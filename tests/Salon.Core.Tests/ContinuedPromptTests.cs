@@ -103,7 +103,7 @@ public class ContinuedPromptTests
         [
             "Project context", "Task", "The plan's address", conceptSection, "Your account last time", "Naming the task",
             "If the work cannot be done", "Deleting files", "Copying and moving files", "Saying what you changed",
-            "Your report", "The plan's steps", "Running things",
+            "Your report", "The plan's steps", "Running things", "A proof you cannot give",
         ];
         Assert.Equal(held.Order(), Headings(whole).Except(Headings(prompt)).Order());
         Assert.DoesNotContain("I fixed one of the two.", prompt, StringComparison.Ordinal);

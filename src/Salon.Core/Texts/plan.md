@@ -50,6 +50,10 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
   - what is refused
   - what fault a test is to catch, where someone who uses the product would meet the fault
 - Name no test for wording, constants or shape.
+- A proof that a step asks for is something that the step's tools, or a check of the step's workflow, can run. No agent has a shell.
+  - The checks are in the repository's `docs/salon/salon.json`. The check step of a workflow names which checks run.
+  - Put a proof that only a person can give at a gate or in a `human` step.
+  - A script that is to run every time belongs in a check that the workflow runs. No task may write `salon.json`, so a `human` step adds a new check.
 - Size each step that a task does against the plan's other steps. Where a step is small, mark the step `small` in its braces, as `{after b; small}`. Where a step is large, mark the step `large` in its braces. Leave a step of the size between unmarked.
 - A gate, a `human` step, a `plan` step, a `dropped` step and a part take no size. No step takes both `small` and `large`. Salon calculates the plan's budget from the sizes. Write no budget.
 - Where two steps share a thing, say in the line of one step that the step defines the thing. Say in the line of the other step that the step uses the thing.

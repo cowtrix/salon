@@ -557,6 +557,14 @@ is not given where the reviewer sent findings. A log written by an earlier salon
 `note` finding, which is still read and drawn. A passed review with none has the result `pass`. A reviewer is not failed for sending no
 report: a failed review then has for its result what the reviewer wrote as text, at most the
 last 8,000 characters.
+Where the task asks for a proof that neither the reviewer's tools, the author's tools nor the
+workflow's checks can give, the missing proof is an `unverified` finding and never a `to fix`,
+and is no reason to fail the work. The finding names what the person is to run and what result
+to expect. A fault the reviewer finds by reading is still `to fix`, and so is a proof the author
+could have given with its tools and did not. A reviewer without `send_report` is told the same
+and writes the finding as text. An author asked for a proof that none of its tools can give does
+the rest of the work, does not claim the proof and reports it as `unverified` with what the
+person is to run. The missing proof alone is no reason to call `cannot_do`.
 
 Where requirements conflict or an author cannot meet them with the information or write
 access available, the author calls `cannot_do` immediately and stops (SAL-CN-3).

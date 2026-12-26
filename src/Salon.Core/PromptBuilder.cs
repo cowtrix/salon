@@ -281,6 +281,8 @@ public static class PromptBuilder
             {
                 sb.Append("Write your findings as plain text, then give a verdict of `pass` or `fail`. Each finding says what is wrong and where. A verdict of `fail` needs at least one.\n");
             }
+
+            sb.Append('\n').Append(Texts.Template("review-proof")).Append('\n');
         }
 
         if (step.Kind == StepKind.Author)
@@ -332,6 +334,15 @@ public static class PromptBuilder
                 sb.Append("In `reason`, say what prevents the work and what would have to change. ");
                 sb.Append($"Stop after `{CannotDo.Tool}`. Skip the change description and the report. ");
                 sb.Append("Salon discards the attempt's changes and returns the task to whoever asked for the work.\n");
+            }
+
+            if (step.Kind == StepKind.Author)
+            {
+                sb.Append("\n## A proof you cannot give\n\n").Append(Texts.Template("author-proof")).Append('\n');
+                if (tools.Contains(CannotDo.Tool))
+                {
+                    sb.Append($"- The missing proof alone is no reason to call `{CannotDo.Tool}`.\n");
+                }
             }
 
             if (tools.Contains(DeleteFiles.Tool))
