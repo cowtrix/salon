@@ -196,6 +196,8 @@ public static class PromptBuilder
                 }
             }
 
+            Unborne(sb, step, state);
+
             PutBack(sb, state.PutBack.Where(p => step.Verifies.Count == 0 || step.Verifies.Contains(p.StepId)),
                 "The author wrote these files outside where it may write, and salon put them back, so the change does not hold what was written there. Judge the change as it is. Where it rests on what was put back, report that as a finding.",
                 "A command the author ran, such as a build or a test, wrote these files, and salon put them back, so the change does not hold what the command wrote there. Judge the change as it is. Where it rests on what was put back, report that as a finding.");
@@ -594,6 +596,56 @@ public static class PromptBuilder
                 ? $"\n{given}: the note above, on why this step runs again.\n"
                 : $"\n{given}:\n\n{Fenced(note.Text)}\n");
         }
+    }
+
+    /// <summary>
+    /// Shows a Verify step the renames and deletions its authors' latest accounts claim that the paths changed for
+    /// them do not bear out. A later account may tell again of what an earlier one did, its own or another author's,
+    /// so a claim also stands where an earlier account made it and its paths bore it out. Paths alone never do that:
+    /// a file an earlier attempt only wrote would otherwise pass as deleted.
+    /// </summary>
+    private static void Unborne(StringBuilder sb, Step step, TaskState state)
+    {
+        var accounts = new List<(string Step, string Text, IReadOnlyCollection<string> Changed)>();
+        var latest = new List<(string Step, string Text, IReadOnlyCollection<string> Changed)>();
+        foreach (var id in step.Verifies)
+        {
+            // An attempt that gave no account, or only a question, leaves its work to the account that follows.
+            var changed = new HashSet<string>(StringComparer.Ordinal);
+            var attempts = state.AttemptHistory.GetValueOrDefault(id) ?? [];
+            foreach (var attempt in attempts)
+            {
+                if (attempt.Files is not { } files)
+                {
+                    return;
+                }
+
+                changed.UnionWith(files);
+                if (attempt.NoAccount is null && !attempt.Asking)
+                {
+                    accounts.Add((id, attempt.Result, changed));
+                    if (attempt == attempts[^1])
+                    {
+                        latest.Add((id, attempt.Result, changed));
+                    }
+
+                    changed = new HashSet<string>(StringComparer.Ordinal);
+                }
+            }
+        }
+
+        var borne = accounts.SelectMany(a => ClaimedFiles.Borne(a.Text, a.Changed)).ToHashSet();
+        var lines = latest.SelectMany(a => ClaimedFiles.Unborne(a.Text, a.Changed, borne).Select(claim => $"{a.Step}: {claim}")).ToList();
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("\n## Claims the changed paths do not bear out\n\n");
+        sb.Append("Each line is a rename or a deletion that an author's account claims, where salon records no change of the path by the attempt that gave the account, and no earlier account bears the claim out. ");
+        sb.Append("Check each against the change, and report one that did not happen as a finding. Salon reads the claims from the account's words, so it can read one where none was made.\n\n");
+        // A path is an agent's words, so it is fenced like any other.
+        sb.Append(Fenced(string.Join('\n', lines))).Append('\n');
     }
 
     /// <summary>Tells a Verify step of a task with a territory where the authors it verifies could write, as they were told.</summary>

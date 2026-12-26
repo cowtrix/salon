@@ -830,9 +830,12 @@ plans of `docs/salon/plans/` that are in neither `done/` nor `declined/`.
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
 of those plans, its listeners in effect, its notes and its standing instructions: to survey a
 source's claims before dispatching work on them and not dispatch on titles alone, to size a task so
-that one gate can judge it, to keep next steps, open questions and
-evidence in the plans, to propose a plan for work that spans several tasks and not run a chain of
-its own, to have that plan settle the shape of the work, to stop dispatching and change the plan
+that one gate can judge it, to give a cited question's words in a brief and have no committed
+document cite an unanswered question, to compare what landed with its objective before sending out
+more work, to propose nothing new while it asks why its last proposal was refused, to bring
+decisions that depend on one another one at a time, to keep next steps, open questions and
+evidence in the plans, or in the record its definition names, with no plan proposed to hold that
+record, to propose a plan for work that spans several tasks and not run a chain of its own, to have that plan settle the shape of the work, to stop dispatching and change the plan
 when its tasks stop moving its objective forward, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told. These are guidance;
 salon enforces none of them.

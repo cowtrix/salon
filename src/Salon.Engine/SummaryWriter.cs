@@ -71,6 +71,7 @@ public static class SummaryWriter
             sb.Append($"| {finished.StepId} | {finished.Attempt} | {model ?? "driver"}{(started?.Effort is null ? "" : $" ({Cell(started.Effort)})")}{ran} | {(finished.Asking ? "asked" : finished.Succeeded ? "passed" : "failed")}: {Cell(finished.Result)} | {tokens} | {Short(finished.Commit)} |\n");
         }
 
+        Section(sb, "Stopped attempts", StoppedAttempts(events), line => line);
         Section(sb, "Texts that judged", LastReviews(events, workflow),
             s => $"- {s.StepId} attempt {s.Attempt}: role `{s.RoleMark}`, templates `{s.TextsMark}`");
         Section(sb, "Rights granted", events.OfType<RightsGranted>(),
@@ -182,6 +183,29 @@ public static class SummaryWriter
         }
 
         return byModel;
+    }
+
+    /// <summary>
+    /// A line for each run of an attempt that was stopped while it ran: one the log holds no end of, or one a decline
+    /// ended. A later start of the same step and number is the attempt run again, from the commit it began at.
+    /// </summary>
+    private static IEnumerable<string> StoppedAttempts(IReadOnlyList<TaskEvent> events)
+    {
+        for (var i = 0; i < events.Count; i++)
+        {
+            if (events[i] is not StepStarted started)
+            {
+                continue;
+            }
+
+            var next = events.Skip(i + 1).FirstOrDefault(e =>
+                e is StepStarted again && again.StepId == started.StepId && again.Attempt == started.Attempt
+                || e is StepFinished end && end.StepId == started.StepId && end.Attempt == started.Attempt);
+            if (next is null or StepStarted or StepFinished { Declined: true })
+            {
+                yield return $"- {started.StepId} attempt {started.Attempt}: {(next is StepStarted ? "began anew" : "no later attempt came")}";
+            }
+        }
     }
 
     /// <summary>The start of each reviewing step's last attempt, in the workflow's order, where the log holds its marks.</summary>

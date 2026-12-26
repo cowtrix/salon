@@ -21,6 +21,9 @@ public sealed partial class StepFiles
             }
             return best;
         }
+
+        public bool Includes(string path) =>
+            Include.Length == 0 || FileSystemName.MatchesSimpleExpression(Include, Path.GetFileName(path), ignoreCase: false);
     }
 
     private ToolCallResult Search(IReadOnlyList<string> given, CancellationToken token)
@@ -48,10 +51,8 @@ public sealed partial class StepFiles
     private ToolCallResult Matches(string prefix, Filter? filter, CancellationToken token)
     {
         var answer = new StringBuilder();
-        if (_partial)
-        {
-            answer.AppendLine("Some files were too large or could not be read.");
-        }
+        TellLeftOut(answer, prefix, filter);
+        var told = answer.Length;
 
         const string more = "More may match. Narrow the prefix or query.";
         var remaining = filter?.Limit ?? int.MaxValue;
@@ -73,7 +74,7 @@ public sealed partial class StepFiles
                 }
                 continue;
             }
-            if (filter.Include.Length > 0 && !FileSystemName.MatchesSimpleExpression(filter.Include, Path.GetFileName(path), ignoreCase: false))
+            if (!filter.Includes(path))
             {
                 continue;
             }
@@ -145,6 +146,44 @@ public sealed partial class StepFiles
             }
         }
 
-        return new(answer.Length == 0 ? "No matches." : answer.ToString(), 0);
+        if (answer.Length == told)
+        {
+            answer.Append("No matches.");
+        }
+
+        return new(answer.ToString(), 0);
+    }
+
+    /// <summary>
+    /// Names what was left out of what was asked. A folder falls under the prefix where either path begins with the
+    /// other, a file as a listed one does.
+    /// </summary>
+    private void TellLeftOut(StringBuilder answer, string prefix, Filter? filter)
+    {
+        const int named = 10;
+
+        bool Asked(string path) => path.Length == 0 || path[^1] == '/'
+            ? path.StartsWith(prefix, StringComparison.Ordinal) || prefix.StartsWith(path, StringComparison.Ordinal)
+            : path.StartsWith(prefix, StringComparison.Ordinal) && (filter?.Includes(path) ?? true);
+
+        static string Name(string path) => path.Length == 0 ? "./" : path;
+
+        void Tell(string why, IEnumerable<string> paths)
+        {
+            var all = paths.Where(Asked).ToList();
+            if (all.Count > 0)
+            {
+                var rest = all.Count > named ? $" and {all.Count - named} more" : "";
+                answer.AppendLine($"Left out, {why}: {string.Join(", ", all.Take(named).Select(Name))}{rest}.");
+            }
+        }
+
+        Tell("over the 2 MiB size limit", _large);
+        if (_cut.FirstOrDefault(Asked) is { } cut)
+        {
+            answer.AppendLine($"Left out, the total limit cut short: {Name(cut[..(cut.LastIndexOf('/') + 1)])}.");
+        }
+
+        Tell("could not be read", _unread);
     }
 }

@@ -69,8 +69,10 @@ The [example model catalogue and role defaults](model-roles.json) covers
 every built-in workflow. Copy its members into `salon.json` alongside the
 repository's checks and scopes. Keep the aliases that existing workflows
 name in the provider's own map. Set `desk`, `owner` and `specialist` to models of any
-configured provider that supports conversations. A provider without them is refused, and the
-refusal names the registered providers that have them. A conversation whose role moves to
+configured provider that supports conversations. Give each of the three a strong model: each
+holds a long conversation, weighs what other agents did and writes the briefs that tasks run
+on. A provider without conversations is refused, and the refusal names the registered
+providers that have them. A conversation whose role moves to
 another provider begins a new session there, as after a lost session: the old session is never
 given to the new provider. A log whose turns name no provider keeps its session. Salon has no
 default provider: where `salon.json` names none, a page start, the Desk, owners and
@@ -172,10 +174,15 @@ no right to write. Salon takes a copy of the text before the step starts. It inc
 diffs named in the prompt. It skips links, the
 source control's private entry, files with a zero byte and files outside UTF-8.
 It takes up to 2 MiB per file, 64 MiB and 50,000 files in all, with the diffs
-first. A list or search says when a limit or read error left files out.
+first.
 
 `list_files` gives paths and `search_files` finds lines containing the exact
 text of `query`. Both take an optional path `prefix` to narrow a long answer.
+Both say that something was left out only where it falls under that `prefix`.
+They name the files over 2 MiB, the first folder that the total limit cut short
+and what could not be read. A file over 2 MiB with a zero byte is binary and is
+not named. A search with `include` names no file that `include` rules out. A list
+of names gives ten and counts the rest.
 Search accepts up to 16 alternatives across `query` and the list `queries`,
 each 1 to 500 characters. Set `ignoreCase=true` for text only. Use `include`
 to match file names with * and ? (up to 200 characters). Paths and names
@@ -504,6 +511,25 @@ where there is one.
 
 A reviewer is given the result of each step it verifies that has one, which is that step's own
 account of what it did. It need not list the step in `inputs`. A result is given once.
+
+Salon compares the latest such account of each step the reviewer verifies with the changed paths
+it records for the attempt that gave it, and lists for the reviewer each rename or deletion the
+account claims that those paths do not bear out. A deletion is borne out where the file is a
+changed path, and a rename where both its names are. What an attempt changed without giving an
+account, being stopped at its time or ending with a question, counts to the account that follows.
+A later account may tell again of an earlier rename or deletion, its own or another author's, so
+a claim is also borne out where an earlier account made it and that account's paths bore it out.
+An earlier attempt's paths alone bear out nothing. A claim that was true once therefore passes
+when it is made again, even where the file has since been brought back.
+
+A file is named in an account by its path or by its bare name with a known extension, usually in
+backticks, so what is said of a test or a member is not read as a claim. Nor is a deletion of
+what the account calls temporary or scratch, since a file made and deleted in one attempt leaves
+no path. An account that claims none adds nothing to the reviewer's prompt, and nor does a task
+whose log has no record of an attempt's changed paths. Salon reads only the words "renamed",
+"moved" and "deleted", and reads free prose, so it can miss a claim or read one where none was
+made. Changed paths do not tell a deleted file from an edited one, or a renamed file from a
+copy, so such a claim passes.
 
 A reviewer run again is also shown every earlier review its step gave in the task, oldest
 first, each marked as passed or failed. That holds for reviews that passed, and for those

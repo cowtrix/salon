@@ -423,6 +423,22 @@ public class PromptTests
         Assert.DoesNotContain("not a review", prompt.Split("\n## Result of step")[0], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("stopped at its time")]
+    [InlineData("asking")]
+    public void A_deletion_by_an_attempt_that_gave_no_account_is_borne_out_for_the_account_that_follows(string ending)
+    {
+        var first = Finished("implement", false, "not yet") with { Files = ["a.cs"] };
+        var state = State(
+            "Do it.",
+            ending == "asking" ? first with { Asking = true } : first with { StoppedAtTime = true },
+            Finished("implement", true, "I deleted `a.cs`.") with { Attempt = 2, Files = [] });
+
+        var prompt = PromptBuilder.Build(Review, 1, state, [], "d");
+
+        Assert.DoesNotContain("## Claims the changed paths do not bear out", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void State_keeps_every_finished_attempt_of_a_step_with_the_commit_it_began_at()
     {
@@ -434,7 +450,7 @@ public class PromptTests
             Finished("review", true, "fine") with { Attempt = 2 });
 
         Assert.Equal(
-            [new FinishedAttempt(1, "findings", false, null, false, "one"), new FinishedAttempt(2, "fine", true, null, false, "two")],
+            [new FinishedAttempt(1, "findings", false, null, false, "one") { Files = [] }, new FinishedAttempt(2, "fine", true, null, false, "two") { Files = [] }],
             state.AttemptHistory["review"]);
     }
 

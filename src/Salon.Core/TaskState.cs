@@ -573,7 +573,10 @@ public sealed record TaskState
             : x.StoppedAtTime || x.TimedOut ? NoAccount.StoppedAtTime
             : x.NoAnswer ? NoAccount.NoAnswer
             : null;
-        return new FinishedAttempt(x.Attempt, x.Result, x.Succeeded, none, x.Asking, x.StepId == CurrentStep ? CurrentBaseCommit : null);
+        return new FinishedAttempt(x.Attempt, x.Result, x.Succeeded, none, x.Asking, x.StepId == CurrentStep ? CurrentBaseCommit : null)
+        {
+            Files = x.Files ?? (x.Commit is null ? [] : null),
+        };
     }
 
     private ImmutableDictionary<string, StepNote> Noted(string stepId, string note, DateTimeOffset at) =>
@@ -599,7 +602,11 @@ public enum NoAccount
 /// <param name="NoAccount">Null where the result is what the attempt's agent, or its checks, had to say.</param>
 /// <param name="Asking">It ended with a question that blocks it. Its work is committed.</param>
 /// <param name="BaseCommit">The task branch head when it began; null where the log holds no start of it.</param>
-public sealed record FinishedAttempt(int Number, string Result, bool Passed, NoAccount? NoAccount, bool Asking, string? BaseCommit);
+public sealed record FinishedAttempt(int Number, string Result, bool Passed, NoAccount? NoAccount, bool Asking, string? BaseCommit)
+{
+    /// <summary>The paths its commit changed. Null where it made a commit and the log has no record of them.</summary>
+    public IReadOnlyList<string>? Files { get; init; }
+}
 
 /// <summary>One carried-out call to <c>look</c>.</summary>
 /// <param name="Call">The sequence number of its <see cref="ToolCallStarted"/>.</param>

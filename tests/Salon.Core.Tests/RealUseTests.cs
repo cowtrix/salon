@@ -21,6 +21,7 @@ public class RealUseTests
         "Salon.Host.Tests/EvalTasksOnGitCommandTests",
 
         // What only git does.
+        "Salon.Engine.Tests/CaseRenameTests",
         "Salon.Engine.Tests/CatalogueMarkTests",
         "Salon.Engine.Tests/CliTests",
         "Salon.Engine.Tests/HardeningGitTests",

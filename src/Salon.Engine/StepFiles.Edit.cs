@@ -7,6 +7,9 @@ public sealed partial class StepFiles
 {
     internal void Deleted(string path)
     {
+        _large.Remove(path);
+        _unread.Remove(path);
+        _cut.Remove(path);
         if (_texts.Remove(path, out var text))
         {
             _left += Utf8.GetByteCount(text);

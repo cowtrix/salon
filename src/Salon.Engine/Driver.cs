@@ -1034,7 +1034,7 @@ public sealed class Driver
                     if (task.State is { Phase: StepPhase.InProgress, CurrentStep: { } under })
                     {
                         var unanswered = task.Workflow.Steps.Any(s => s.Id == under && s.RunsOnProvider);
-                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, NoAnswer = unanswered, Result = $"{how}, by {given.By}." });
+                        task.Append(new StepFinished { StepId = under, Attempt = task.State.CurrentAttempt, Succeeded = false, NoAnswer = unanswered, Declined = true, Result = $"{how}, by {given.By}." });
                     }
 
                     task.Append(new Escalated { StepId = task.State.CurrentStep ?? task.Workflow.Steps[0].Id, Reason = $"{how}, by {given.By}." });

@@ -70,7 +70,9 @@ and every provider is given the same text:
 3. the files that `contextFiles` in `salon.json` names
 4. the task's description, quoted
 5. a new plan's or concept's address, and any note on why the step runs again
-6. where the step may write; for a reviewer, the change, the check results and earlier reviews
+6. where the step may write; for a reviewer, the change, each rename or deletion an author's
+   account claims that the recorded changed paths do not bear out, the check results and earlier
+   reviews
 7. what else the step needs: what sent the work back, its own last account, answers, commits
 
 Salon's standing texts are the files under `src/Salon.Core/Texts/`.
@@ -208,10 +210,15 @@ Salon writes both from the log. No agent writes them, and the same log gives the
 `summary.md` records the process and not the outcome. It begins with front matter: the task, its
 address, workflow, plan steps, how it stopped, its times, branch, base, tokens and budget. Then
 come the task's description and a table of attempts: model, result, tokens and commit. Then, where
-there is something to say: the texts that judged (the role and templates of each review), rights
-granted, checks, tool calls, session compressions, scope violations, files put back, loops,
-escalations, budget stops, updates, waits, gate decisions, what the person did, friction and the
-files changed.
+there is something to say: stopped attempts, the texts that judged (the role and templates of each
+review), rights granted, checks, tool calls, session compressions, scope violations, files put back,
+loops, escalations, budget stops, updates, waits, gate decisions, what the person did, friction and
+the files changed.
+
+A stopped attempt is one that was stopped while it ran: by an abort, by the end of the driving
+process, by the provider's usage limit or by a decline of the task. Each stop has a line that says
+what became of it: a later run began the attempt anew, from the commit it began at, or no later
+attempt came. An attempt that ran to its end and failed, as at its time, was not stopped.
 
 `outcome.md` records the decision: accepted or declined, by whom, when, at which gate, where the
 task ran, the commit and the reason. A task of a plan, which no person decided, has the outcome

@@ -14,7 +14,11 @@ public sealed partial class StepFiles
     private readonly SortedDictionary<string, string> _texts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _pictures = new(StringComparer.Ordinal);
     private int _left = TotalLimit;
-    private bool _partial;
+
+    // What was left out, so a list or search can tell of it. A folder ends with a slash; the root is empty.
+    private readonly SortedSet<string> _large = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> _unread = new(StringComparer.Ordinal);
+    private readonly List<string> _cut = []; // By the total limit, in the order of the walk.
 
     private readonly string _working;
     private readonly string? _privateEntry;
@@ -65,30 +69,29 @@ public sealed partial class StepFiles
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos().OrderBy(e => e.Name, StringComparer.Ordinal))
             {
                 token.ThrowIfCancellationRequested();
-                if (_texts.Count >= 50_000 || _left == 0)
-                {
-                    _partial = true;
-                    return;
-                }
-
                 if (entry.Name.Equals(privateEntry, StringComparison.OrdinalIgnoreCase) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
                 {
                     continue;
                 }
 
-                if (entry is DirectoryInfo directory)
+                var name = prefix + entry.Name + (entry is DirectoryInfo ? "/" : "");
+                if (_texts.Count >= 50_000 || _left == 0)
                 {
-                    Collect(directory.FullName, prefix + entry.Name + "/", privateEntry, token);
+                    _cut.Add(name);
+                }
+                else if (entry is DirectoryInfo directory)
+                {
+                    Collect(directory.FullName, name, privateEntry, token);
                 }
                 else
                 {
-                    Add(entry.FullName, prefix + entry.Name);
+                    Add(entry.FullName, name);
                 }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _partial = true;
+            _unread.Add(prefix);
         }
     }
 
@@ -102,9 +105,13 @@ public sealed partial class StepFiles
             }
 
             using var file = File.OpenRead(path);
-            if (file.Length > Math.Min(_left, FileLimit))
+            if (file.Length > FileLimit)
             {
-                _partial = true;
+                if (!Binary(file))
+                {
+                    _large.Add(name);
+                }
+
                 return;
             }
 
@@ -112,7 +119,14 @@ public sealed partial class StepFiles
             file.ReadExactly(bytes);
             if (!bytes.Contains((byte)0))
             {
-                _texts.Add(name, Utf8.GetString(bytes).TrimStart('\uFEFF'));
+                var text = Utf8.GetString(bytes).TrimStart('\uFEFF');
+                if (bytes.Length > _left)
+                {
+                    _cut.Add(name);
+                    return;
+                }
+
+                _texts.Add(name, text);
                 _left -= bytes.Length;
             }
         }
@@ -122,8 +136,22 @@ public sealed partial class StepFiles
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _partial = true;
+            _unread.Add(name);
         }
+    }
+
+    private static bool Binary(Stream file)
+    {
+        var part = new byte[64 * 1024];
+        for (int read; (read = file.Read(part)) > 0;)
+        {
+            if (part.AsSpan(0, read).Contains((byte)0))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal void RememberPictures(IEnumerable<string> paths) => _pictures.UnionWith(paths);

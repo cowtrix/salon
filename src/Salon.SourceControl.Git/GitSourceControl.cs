@@ -765,6 +765,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         var text = Text(message);
         var environment = InCopy(copy);
         Must(copy.Folder, environment, "add", "--all");
+        StageCaseRenames(copy.Folder, environment);
         if (git.Run(["diff", "--cached", "--quiet"], copy.Folder, environment).ExitCode == 0)
         {
             return null;
@@ -772,6 +773,91 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
         Must(copy.Folder, environment, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--cleanup=verbatim", "--message", text);
         return Must(copy.Folder, environment, "rev-parse", "HEAD").Trim();
+    }
+
+    /// <summary>
+    /// Where the file system takes two cases of a name for one, <c>add</c> keeps the name the index has. Each such entry
+    /// is entered again under the name on disk, with the mode and content already staged: added afresh from disk, a file
+    /// would lose its executable mode on Windows, and be left out where an ignore rule covers it.
+    /// </summary>
+    private void StageCaseRenames(string folder, IReadOnlyDictionary<string, string> environment)
+    {
+        // Each entry is "<mode> <id> <stage>\t<path>".
+        var staged = Must(folder, environment, "ls-files", "--stage", "-z")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split('\t', 2))
+            .Select(entry => (Held: entry[0].Split(' '), Path: entry[1]))
+            .ToList();
+        var listed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var renamed = staged
+            .Select(entry => (entry.Held, entry.Path, Now: OnDisk(folder, entry.Path, listed)))
+            .Where(entry => entry.Now is not null && entry.Now != entry.Path)
+            .ToList();
+        if (renamed.Count == 0)
+        {
+            return;
+        }
+
+        // A file or folder the index itself holds in two cases is two, of which such a file system shows only one.
+        static IEnumerable<string> Beginnings(string path)
+        {
+            for (var at = path.IndexOf('/'); at >= 0; at = path.IndexOf('/', at + 1))
+            {
+                yield return path[..at];
+            }
+
+            yield return path;
+        }
+
+        var twice = staged
+            .SelectMany(entry => Beginnings(entry.Path))
+            .Distinct(StringComparer.Ordinal)
+            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .Where(spellings => spellings.Count() > 1)
+            .Select(spellings => spellings.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        renamed.RemoveAll(entry => Beginnings(entry.Path).Any(twice.Contains));
+
+        // All old names go before a new one is entered. In batches, as a command line holds only so much.
+        foreach (var batch in renamed.Chunk(50))
+        {
+            Must(folder, environment, ["update-index", "--force-remove", "--", .. batch.Select(entry => entry.Path)]);
+        }
+
+        foreach (var batch in renamed.Chunk(50))
+        {
+            Must(folder, environment, ["update-index", "--add", .. batch.SelectMany(entry => new[] { "--cacheinfo", $"{entry.Held[0]},{entry.Held[1]},{entry.Now}" })]);
+        }
+    }
+
+    /// <summary>
+    /// The path as the file system under <paramref name="folder"/> spells it, or null where it holds nothing of that name
+    /// in any case. <paramref name="listed"/> keeps the names of the folders already read.
+    /// </summary>
+    private static string? OnDisk(string folder, string path, Dictionary<string, HashSet<string>> listed)
+    {
+        var spelled = new List<string>();
+        foreach (var part in path.Split('/'))
+        {
+            var within = Path.Combine([folder, .. spelled]);
+            if (!listed.TryGetValue(within, out var names))
+            {
+                names = Directory.Exists(within)
+                    ? Directory.EnumerateFileSystemEntries(within).Select(entry => Path.GetFileName(entry)).ToHashSet(StringComparer.Ordinal)
+                    : [];
+                listed[within] = names;
+            }
+
+            var name = names.Contains(part) ? part : names.FirstOrDefault(other => other.Equals(part, StringComparison.OrdinalIgnoreCase));
+            if (name is null)
+            {
+                return null;
+            }
+
+            spelled.Add(name);
+        }
+
+        return string.Join('/', spelled);
     }
 
     public string CommitFile(WorkingCopy copy, string relativePath, CommitMessage message)

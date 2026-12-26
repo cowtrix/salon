@@ -715,6 +715,13 @@ public sealed record StepFinished : TaskEvent
     public bool StoppedAtTime { get; init; }
 
     /// <summary>
+    /// The person declined the task while the attempt ran or lay cut off: salon wrote this end of it, and no agent or
+    /// check of the attempt did. A log from before this was recorded reads as unset.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Declined { get; init; }
+
+    /// <summary>
     /// The paths of the attempt's commit, relative to the worktree with forward slashes, sorted; empty when it made none.
     /// Null in a log written before this was recorded.
     /// </summary>

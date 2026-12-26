@@ -20,8 +20,9 @@
     }
   },
   "roleModels": {
-    "desk": "claude-code/sonnet",
-    "owner": "claude-code/sonnet",
+    "desk": "claude-code/opus",
+    "owner": "claude-code/opus",
+    "specialist": "claude-code/opus",
     "plan": "codex/sol",
     "review-plan": "claude-code/opus",
     "implement": "claude-code/sonnet",
