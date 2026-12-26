@@ -54,7 +54,72 @@ public sealed class ReviewFilesTests
         Assert.Equal(["docs/b.md:1- title", "docs/b.md:2: Pear", "docs/b.md:3- notes",
             "docs/b.md:4: PLUM", "docs/b.md:5- tail", "More may match. Narrow the prefix or query."],
             found.Text.Trim().ReplaceLineEndings("\n").Split('\n'));
-        Assert.True(files.Read("search_files", ["pear", "", "21", "0", "1", "false", ""], default).Refused);
+        Assert.False(files.Read("search_files", ["pear", "", "101", "0", "1", "false", ""], default).Refused);
+    }
+
+    [Fact]
+    public void A_search_shows_every_line_up_to_60_after_a_hit()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "hit\n" + string.Concat(Enumerable.Range(1, 150).Select(i => $"line {i}\n")));
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        var found = files.Read("search_files", ["hit", "", "0", "60", "1", "false", ""], default).Text;
+
+        Assert.Contains("a.md:61- line 60", found);
+        Assert.DoesNotContain("a.md:62-", found);
+    }
+
+    [Fact]
+    public void A_search_asking_for_more_than_100_lines_is_answered_cut_to_100_and_says_so()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "hit\n" + string.Concat(Enumerable.Range(1, 150).Select(i => $"line {i}\n")));
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        var found = files.Read("search_files", ["hit", "", "0", "150", "1", "false", ""], default);
+
+        Assert.False(found.Refused);
+        Assert.StartsWith("Nearby lines were cut to 100.", found.Text);
+        Assert.Contains("a.md:101- line 100", found.Text);
+        Assert.DoesNotContain("a.md:102-", found.Text);
+    }
+
+    [Fact]
+    public void A_cut_search_that_finds_nothing_still_says_no_matches()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "hit\n");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+
+        Assert.Contains("No matches.", files.Read("search_files", ["absent", "", "150", "0", "1", "false", ""], default).Text);
+    }
+
+    [Fact]
+    public void A_refused_search_names_the_argument_that_is_wrong()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.Write("a.md", "hit\n");
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        ToolCallResult Search(string[] args) => files.Read("search_files", ["hit", "", .. args], default);
+
+        Assert.Contains("before", Search(["-1", "0", "1", "false", ""]).Text);
+        Assert.Contains("after", Search(["0", "x", "1", "false", ""]).Text);
+        Assert.Contains("limit", Search(["0", "0", "0", "false", ""]).Text);
+        Assert.Contains("ignoreCase", Search(["0", "0", "1", "maybe", ""]).Text);
+        Assert.Contains("include", Search(["0", "0", "1", "false", new string('*', 201)]).Text);
+        Assert.Contains("queries", Search(["0", "0", "1", "false", "", .. Enumerable.Repeat("x", 16)]).Text);
+    }
+
+    [Fact]
+    public void A_search_of_many_hits_with_100_lines_after_each_stays_within_a_part()
+    {
+        using var repo = new SimulatedTestRepo();
+        var block = "hit\n" + string.Concat(Enumerable.Repeat(new string('x', 150) + "\n", 100));
+        repo.Write("a.md", string.Concat(Enumerable.Repeat(block, 50)));
+        var files = StepFiles.For(ProviderCapabilities.NeedsFileTools, StepKind.Verify, repo.Root, null, null)!;
+        var found = files.Read("search_files", ["hit", "", "0", "100", "1000", "false", ""], default).Text;
+
+        Assert.True(found.Length <= 16000);
+        Assert.Contains("More may match. Narrow the prefix or query.", found);
     }
 
     [Fact]

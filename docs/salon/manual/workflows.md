@@ -187,7 +187,8 @@ Search accepts up to 16 alternatives across `query` and the list `queries`,
 each 1 to 500 characters. Set `ignoreCase=true` for text only. Use `include`
 to match file names with * and ? (up to 200 characters). Paths and names
 always count case. Set `limit` to cap matching lines and `before` and `after`
-to show up to 20 lines either side. Overlapping passages share lines.
+to show up to 100 lines either side, and a larger number is cut to 100 with a line
+saying so. Overlapping passages share lines.
 A colon after the line number marks a hit, a dash marks context. Long lines
 show up to 100 characters either side of the first hit or the first 200
 characters of context. Use the line number to read the passage in full.

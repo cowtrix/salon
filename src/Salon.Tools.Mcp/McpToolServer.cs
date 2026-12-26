@@ -200,7 +200,7 @@ internal sealed class StepToolCalls
     }
 
     [McpServerTool(Name = ToolCommands.SearchFiles)]
-    [Description("Find lines matching query or any literal in queries, a list of strings (16 terms total, 1 to 500 characters each). Use ignoreCase for text only. Narrow paths by prefix or file names by include (e.g. *.cs). Limit matching lines with limit. Give before and after for nearby lines (0 to 20 each). A colon after the line number marks a hit. A dash marks context.")]
+    [Description("Find lines matching query or any literal in queries, a list of strings (16 terms total, 1 to 500 characters each). Use ignoreCase for text only. Narrow paths by prefix or file names by include (e.g. *.cs). Limit matching lines with limit. Give before and after for nearby lines (0 to 100 each; more is cut to 100). A colon after the line number marks a hit. A dash marks context.")]
     public static Task<string> SearchFiles(IHttpContextAccessor accessor, string? query = null, string? prefix = null,
         JsonElement? queries = null, int before = 0, int after = 0, int? limit = null, bool ignoreCase = false,
         string? include = null, CancellationToken cancellationToken = default)

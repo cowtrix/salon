@@ -6,7 +6,9 @@ namespace Salon.Engine;
 
 public sealed partial class StepFiles
 {
-    private sealed record Filter(string[] Terms, int Before, int After, int Limit, StringComparison Comparison, string Include)
+    private const int MaxContext = 100;
+
+    private sealed record Filter(string[] Terms, int Before, int After, int Limit, StringComparison Comparison, string Include, bool Cut)
     {
         public (int At, int Length) Find(ReadOnlySpan<char> line)
         {
@@ -32,11 +34,36 @@ public sealed partial class StepFiles
         var after = 0;
         var limit = int.MaxValue;
         var ignoreCase = false;
-        if (given.Count != 2 && (given.Count is < 7 or > 22 ||
-            !Number(given[2], out before) || before > 20 || !Number(given[3], out after) || after > 20 ||
-            !Number(given[4], out limit) || limit == 0 || !bool.TryParse(given[5], out ignoreCase) || given[6].Length > 200))
+        var cut = false;
+        if (given.Count != 2)
         {
-            return CannotRead("Give up to 16 terms, before and after from 0 to 20, a positive limit and up to 200 characters for include.");
+            if (given.Count is < 7 or > 22)
+            {
+                return CannotRead("Give 1 to 16 queries.");
+            }
+            if (!Number(given[2], out before))
+            {
+                return CannotRead("Give before as a whole number from 0 to 100.");
+            }
+            if (!Number(given[3], out after))
+            {
+                return CannotRead("Give after as a whole number from 0 to 100.");
+            }
+            if (!Number(given[4], out limit) || limit == 0)
+            {
+                return CannotRead("Give limit as a whole number of 1 or more.");
+            }
+            if (!bool.TryParse(given[5], out ignoreCase))
+            {
+                return CannotRead("Give ignoreCase as true or false.");
+            }
+            if (given[6].Length > 200)
+            {
+                return CannotRead("Give include as up to 200 characters.");
+            }
+            cut = before > MaxContext || after > MaxContext;
+            before = Math.Min(before, MaxContext);
+            after = Math.Min(after, MaxContext);
         }
 
         string[] terms = [given[0], .. given.Skip(7)];
@@ -45,12 +72,16 @@ public sealed partial class StepFiles
             return CannotRead("Give each query as 1 to 500 characters.");
         }
         var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return Matches(given[1], new(terms, before, after, limit, comparison, given.Count == 2 ? "" : given[6]), token);
+        return Matches(given[1], new(terms, before, after, limit, comparison, given.Count == 2 ? "" : given[6], cut), token);
     }
 
     private ToolCallResult Matches(string prefix, Filter? filter, CancellationToken token)
     {
         var answer = new StringBuilder();
+        if (filter?.Cut == true)
+        {
+            answer.AppendLine($"Nearby lines were cut to {MaxContext}.");
+        }
         TellLeftOut(answer, prefix, filter);
         var told = answer.Length;
 
