@@ -48,7 +48,7 @@ public sealed class SpecialistGrantsTests
             Steps = [new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"], Rights = Reading(asked) }],
         };
 
-        var refusals = new DelegatedAuthority(grant, Territory: null, Protected: []).Refusals(workflow);
+        var refusals = new DelegatedAuthority(grant, Territory: null, Protected: []).Refusals(workflow, grantName: "read");
 
         Assert.Equal(runs, refusals.Count == 0);
     }

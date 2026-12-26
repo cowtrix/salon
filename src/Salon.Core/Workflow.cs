@@ -120,6 +120,14 @@ public sealed record Workflow
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Assembled { get; init; }
 
+    /// <summary>
+    /// The name a Specialist's grant names the workflow by: a built-in's name, or the file name of one of the repository's
+    /// own. Set by what loaded it and never read from the document, so a file cannot claim another's. Null for a workflow
+    /// from anywhere else, and for a saved copy: a started task keeps it in <see cref="TaskStarted.WorkflowGrantName"/>.
+    /// </summary>
+    [JsonIgnore]
+    public string? GrantName { get; init; }
+
     public Step? FindStep(string id) => Steps.FirstOrDefault(s => s.Id == id);
 
     /// <summary>The workflow as a task of a plan runs it: without the user's gate at its end, where it has one.</summary>

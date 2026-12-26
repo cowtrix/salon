@@ -282,7 +282,7 @@ present and unreadable is refused.
 |---|---|
 | `workflow.json` | the workflow's id and whether it was assembled; the step's kind, place, inputs, judged steps, checks and gate; its library step, role text, models, write scope, named territories and extra rights |
 | `task.json` | the task's address, and the provider to ask about today |
-| `TaskStarted` | the task's plan, the plan's territory and the Specialist that delegated it |
+| `TaskStarted` | the task's plan, the plan's territory, the Specialist that delegated it and, for today's rules, the name a grant names its workflow by |
 | `TerritoryTaken` | the plan's territory that a continue ran under, and the one before; an attempt ran under the last one taken before its start, else the start's |
 | `StepStarted` | an attempt's start: the commit it began from, the model and effort requested (no effort in older logs), the provider where the step is assigned one, the role and texts marks and the build |
 | `RightsGranted` | the rights the start was granted beyond the baseline |

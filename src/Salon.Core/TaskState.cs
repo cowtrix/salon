@@ -21,6 +21,13 @@ public sealed record TaskState
 
     public string? TaskId { get; init; }
     public string? WorkflowId { get; init; }
+
+    /// <summary>
+    /// The name a Specialist's grant is held to for the task's workflow: the one recorded as it started, or its id in a
+    /// log that records none.
+    /// </summary>
+    public string? WorkflowGrantName { get; init; }
+
     public string? TaskBranch { get; init; }
     public string? BaseCommit { get; init; }
     public string Description { get; init; } = "";
@@ -356,6 +363,7 @@ public sealed record TaskState
             {
                 TaskId = x.TaskId,
                 WorkflowId = x.WorkflowId,
+                WorkflowGrantName = x.WorkflowGrantName ?? x.WorkflowId,
                 TaskBranch = x.TaskBranch,
                 BaseCommit = x.BaseCommit,
                 StartCommit = x.BaseCommit,

@@ -39,7 +39,8 @@ public sealed class WritingToday
     private readonly bool _delegated;
     private readonly DelegatedAuthority? _authority;
 
-    internal WritingToday(Workflow workflow, Step step, IReadOnlyList<string>? territory, string? specialist, TodaysBounds bounds)
+    internal WritingToday(
+        Workflow workflow, string? grantName, Step step, IReadOnlyList<string>? territory, string? specialist, TodaysBounds bounds)
     {
         _step = step;
         _territory = territory;
@@ -49,7 +50,7 @@ public sealed class WritingToday
         _authority = specialist is not null && bounds.Grant is { } grant ? new(grant, territory, Protected) : null;
         Scope = _delegated ? step.WriteScope : step.WithinTerritory(territory).WriteScope;
         Baseline = Rights.Held(step, checks: false, naming: false);
-        TaskWithinDelegation = _delegated ? _authority is not null && _authority.Refusals(workflow).Count == 0 : null;
+        TaskWithinDelegation = _delegated ? _authority is not null && _authority.Refusals(workflow, grantName).Count == 0 : null;
     }
 
     /// <summary>The rights the step's kind and scope give by this build. Those that hang on configuration or the task are not among them.</summary>
