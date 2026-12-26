@@ -51,7 +51,9 @@ the user are pending items in its conversation in the command bar, where the use
 `salon plan answer` is the terminal's way. It then gives the
 owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
 Nothing else does, and no timer. What had happened before the owner was first told
-anything is not said to it.
+anything is not said to it. A Specialist's [request for a change](SAL-CN-11-plan-change.md) is the
+exception: the owner is told of each open request once, whenever it was made. It answers each one:
+it proposes a change that names the request, or declines it with a reason.
 
 A task whose weighted tokens pass its expected cost is told once, with its steps, what it has
 used, the expected cost and how much it is over: at the server's next look while it runs or

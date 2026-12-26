@@ -9,6 +9,14 @@ and the user approves or declines it.
 
 ## Rules
 
+A Specialist may ask the plan's owner for a change, with `ask_change`. The request is kept in the
+plan's log and is not the user's instruction. The owner answers it with a change that names the
+request, or declines it with `decline_change` and a reason. Salon tells the Specialist what became
+of it: declined, put to the user, approved or declined by the user, taken over by a later change
+that names it, closed as replaced by one that does not, or left with no answer coming because the
+plan ended or the owner's turns on it did. A request closed as replaced or unanswered is answered
+by nothing more, and the Specialist may ask again.
+
 A change to an approved plan is proposed by its owner, with `propose_change`: step lines as
 the plan's document writes them, a line for the user, and where they are to change the
 territory and tokens to add to the budget. A line with a step's letter takes that step's

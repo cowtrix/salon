@@ -202,7 +202,11 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
     /// Records a change as waiting on the person, in the place of one that waited. Null, with why, where the
     /// plan's check refuses what it would leave.
     /// </summary>
-    public (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why)
+    /// <param name="requests">
+    /// The Specialists' requests it answers, recorded with it. One that the plan, as it now stands, no longer lets
+    /// a change answer is left out.
+    /// </param>
+    public (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why, IReadOnlyList<int>? requests = null)
     {
         IReadOnlyList<string> refusals = [];
         var log = new PlanLog(repository.MainRootFolder, plan);
@@ -220,6 +224,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
                 Touches = read.Touched,
                 For = read.For,
                 Difference = read.Difference,
+                Requests = [.. (requests ?? []).Where(number => PlanRequests.MayAnswer(state, number))],
             };
         });
         return (made is ChangeProposed ? log.State().Change : null, refusals);

@@ -55,7 +55,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, PlanRequests.Decline, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -375,6 +375,11 @@ public static class Owner
             }}. The step can no longer be met as written.", Step(stranded.Letter)));
         }
 
+        foreach (var request in state.Requests.Where(request => request.Open))
+        {
+            events.Add((PlanRequests.Key(request.Number), PlanRequests.Said(state.Plan!, request), null));
+        }
+
         return events;
     }
 
@@ -431,6 +436,10 @@ public static class Owner
                 break;
             case ProposeChange:
                 template = "owner-tool-propose-change";
+                break;
+            case PlanRequests.Decline:
+                template = "owner-tool-decline-change";
+                values["lineLimit"] = $"{Core.Escalations.LineLimit}";
                 break;
             case ShowAtGate:
                 template = "owner-tool-show-at-gate";
@@ -535,7 +544,7 @@ public static class Owner
         return text.Length <= limit ? text : $"{text[..limit]}\n[cut: {text.Length - limit} more characters not shown]";
     }
 
-    private static string Fenced(string text)
+    internal static string Fenced(string text)
     {
         var longest = 0;
         var streak = 0;

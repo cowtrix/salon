@@ -16,7 +16,7 @@ public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
 
-    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "brief", "build", "cannot_do", "choose", "copy", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "listeners", "look", "mend", "move", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "withdraw_draft"];
+    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "listeners", "look", "mend", "move", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "withdraw_draft"];
 
     private McpToolServer _server = null!;
     private readonly Recording _tools = new();
@@ -84,6 +84,17 @@ public sealed class ServerTests : IAsyncLifetime
 
         Assert.Contains("list of strings", Text(tested));
         Assert.DoesNotContain("test", _tools.Calls);
+    }
+
+    // Only a started server shows how an argument binds.
+    [Fact]
+    public async Task A_change_that_names_one_request_by_its_number_alone_reaches_the_tool()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var proposed = await client.CallToolAsync("propose_change", new Dictionary<string, object?> { ["lines"] = "l", ["why"] = "w", ["request"] = 3 });
+
+        Assert.Equal("ran propose_change l,w,,,3", Text(proposed));
     }
 
     [Fact]

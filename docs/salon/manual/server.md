@@ -872,8 +872,9 @@ The notes work as the [Desk's](#the-server) do, with the `note` tool and the sam
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
 [`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
-`pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap), and
-`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan);
+`pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
+`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), and `ask_change` for
+[a change to a plan that is running](#a-specialist-asks-for-a-change);
 it reads the main checkout with the provider's file tools, and the branch of a plan or task with
 [the branch tools](#reading-another-branch).
 
@@ -1027,6 +1028,39 @@ address, and shown in the chat bar, where the person approves, changes or turns 
 - **Any other workflow is refused**, with the reason, and nothing is recorded.
 - **The outcome** (approved, changed or turned down, with the person's note) is told to the
   Specialist as a word of the person's, so it gives the Specialist a turn.
+
+## A Specialist asks for a change
+
+To change a plan that is approved and running, a Specialist does not propose a new one. It calls
+`ask_change` with the plan's address and its words, of at most 8,000 characters. The plan's log
+keeps the request with a number and the Specialist's name. No planning task is made and no address
+is taken. It is refused for a plan that is not approved (the person can send its document back), for
+a plan that has ended (use `propose_plan` for new work), and while the same Specialist has a request
+on that plan that its owner has not answered.
+
+The server tells the plan's owner of each open request once, also one made before the owner's
+conversation began, which gives the owner a turn. The words are quoted, named as the Specialist's,
+and said not to be the person's instruction. The owner answers with `propose_change`, naming the
+request's number in `request`, or with `decline_change` and a reason. A change that answers a request
+is approved or declined by the person as any change is.
+
+The server tells the Specialist each thing that became of its request, once, in the order it
+happened, also to one that is paused or not active. It gives the Specialist a turn, as a matter
+does, and goes no further. It tells the Specialist that:
+
+- the owner declined it, with the owner's reason;
+- it was put to the user as change N;
+- the user approved change N, or declined it, with the reason;
+- change M was put to the user in place of change N, where M names the request;
+- it is closed as replaced, where a later change takes the place of change N before the user has
+  decided it and does not name the request;
+- no answer is coming: the plan ended while the request was open or its change waited, or the owner
+  was told of it and its turns on it ended, failed or were refused with no change that names it and
+  no `decline_change`. A turn still to come, as after salon refused a change, is not an end, and
+  nor is a pause or the provider's limit while it holds the owner.
+
+The plan's log records a request that gets no answer. After it is closed as replaced or unanswered,
+the Specialist may ask again, and no later change brings the closed request back.
 
 ## A Specialist's tasks
 

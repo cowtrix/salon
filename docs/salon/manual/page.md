@@ -425,7 +425,8 @@
   `salon plan recheck <address> --all` does. A step that is yours offers Complete step. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
-  to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change. The
+  to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change, also one that the plan's owner
+  proposed because a Specialist [asked for it](server.md#a-specialist-asks-for-a-change). The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
   A landing's Approve, Send back and Revert… are for the landing the page showed: where another
   waits by then, salon refuses, records nothing and says that the work has changed.

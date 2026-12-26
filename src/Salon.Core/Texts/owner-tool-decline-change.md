@@ -1,0 +1,1 @@
+- `{{tool}}` declines a Specialist's request for a change to the plan. In `request`, give the request's number. In `why`, say why in one line of at most {{lineLimit}} characters. You decline no request that a change you proposed answers, while salon has still to put that change to the person.

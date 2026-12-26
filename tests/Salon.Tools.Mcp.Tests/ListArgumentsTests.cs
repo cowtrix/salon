@@ -45,6 +45,18 @@ public sealed class ListArgumentsTests
         Assert.Contains("list of strings", refusal);
     }
 
+    [Theory]
+    [InlineData("3", new[] { "3" })]
+    [InlineData("[3,4]", new[] { "3", "4" })]
+    [InlineData("\"[3, 4]\"", new[] { "3", "4" })]
+    public void One_number_a_list_of_numbers_or_one_written_as_text_gives_the_numbers(string given, string[] expected)
+    {
+        var numbers = ListArguments.ReadNumbers(out var refusal, Json(given), "request");
+
+        Assert.Null(refusal);
+        Assert.Equal(expected, numbers);
+    }
+
     [Fact]
     public void The_first_wrong_argument_of_several_is_the_one_refused()
     {

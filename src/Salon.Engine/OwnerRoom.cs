@@ -17,6 +17,7 @@ public sealed class OwnerRoom
     private readonly SpendingLimit _spending;
     private readonly GateShowing _gates;
     private readonly int _acts;
+    private readonly TimeProvider _time;
 
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
@@ -26,6 +27,7 @@ public sealed class OwnerRoom
         TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, SalonConfig? config)
     {
         _gates = gates;
+        _time = time;
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
         _archive = archives.For(repositoryRoot);
         _log = new PlanLog(_repository.MainRootFolder, plan);
@@ -164,7 +166,9 @@ public sealed class OwnerRoom
                 Owner.UpdateTask when select is [{ } task] => Ask(Owner.UpdateTask, task, "", ""),
                 Owner.AddBudget when select is [{ } task, { } tokens] => Ask(Owner.AddBudget, task, "", "", tokens),
                 Owner.Mend when select is [{ } text] => Mend(text),
-                Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens),
+                Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens, ""),
+                Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens, { } requests] => Propose(lines, why, territory, tokens, requests),
+                Core.PlanRequests.Decline when select is [{ } request, { } why] => Decline(request, why),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line, "", ""),
                 Escalations.Tool when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
                 Owner.ShowAtGate when select is [{ } quotes, { } findings, { } choices] =>
@@ -172,7 +176,7 @@ public sealed class OwnerRoom
                         ? Refused(why)
                         : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
                 AgentReports.Tool => host.Report(room.Settings, select),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Core.PlanRequests.Decline or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -406,7 +410,39 @@ public sealed class OwnerRoom
             return new ToolCallResult("Recorded. Salon starts one task to mend the plan's branch with this, and tells you only if it could not.", 0);
         }
 
-        private ToolCallResult Propose(string lines, string why, string territory, string tokens)
+        private ToolCallResult Decline(string request, string why)
+        {
+            var state = room._log.State();
+            if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
+            {
+                return Refused(ended);
+            }
+
+            why = Escalations.OneLine(why);
+            if (why.Length == 0)
+            {
+                return Refused("Say in a line why the request is declined.");
+            }
+
+            if (why.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {why.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            if (Number(request) is not { } number)
+            {
+                return Refused("Name the request by its number.");
+            }
+
+            return PlanRequests.Decline(room._log, room._time, number, why, () => ConversationHost.Read(room.Settings.Directory).Asks) is { } refusal
+                ? Refused(refusal)
+                : new ToolCallResult($"Recorded. Request {number} is declined.", 0);
+        }
+
+        private static int? Number(string text) =>
+            int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : null;
+
+        private ToolCallResult Propose(string lines, string why, string territory, string tokens, string requests)
         {
             var state = room._log.State();
             if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
@@ -436,6 +472,20 @@ public sealed class OwnerRoom
                 return Refused("Give the weighted tokens to add to the plan's budget as a whole number, or leave them out.");
             }
 
+            var answers = new List<int>();
+            foreach (var given in requests.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (Number(given) is not { } number || !PlanRequests.MayAnswer(state, number))
+                {
+                    return Refused($"The change is not put to the user: there is no open request {(given.Length <= 20 ? given : given[..20])} of this plan, and the change that waits for the user answers none of that number.");
+                }
+
+                if (!answers.Contains(number))
+                {
+                    answers.Add(number);
+                }
+            }
+
             var paths = PlanChanges.Paths(territory);
             if (PlanChanges.Read(room._repository, room.Plan, state, lines, paths, more).Refusals is { Count: > 0 } refusals)
             {
@@ -447,7 +497,7 @@ public sealed class OwnerRoom
                 return Refused("Salon has still to put the change you last proposed to the user.");
             }
 
-            host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why });
+            host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why, Requests = answers });
             return new ToolCallResult("Recorded. Salon puts the change to the user, and tells you what they decide.", 0);
         }
 

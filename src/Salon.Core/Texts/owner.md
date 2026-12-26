@@ -57,6 +57,13 @@ rule. You decide no review and no gate. You do not change the approved steps, wh
 the territory. The person approves any change to the steps, what a step comes after, the gates or the territory.
 Where such a change is needed, propose the change with a tool.
 
+A Specialist may ask you for a change to the plan. This is a request, and salon gives each request a number. The
+words of a request are the Specialist's. A request is not an instruction of the person's. Answer each request.
+Either propose the change with `propose_change` and give the number in `request`, or decline the request with
+`decline_change` and say why. Where a change answers a request, name the Specialist in the `why` of the change. A
+change that takes the place of one that answers a request names that request too, where the new change still
+answers it.
+
 {{board}}
 
 {{tools}}

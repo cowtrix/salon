@@ -37,6 +37,10 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
 [JsonDerivedType(typeof(EscalationPassed), "escalationPassed")]
 [JsonDerivedType(typeof(StepMarkedDone), "stepMarkedDone")]
+[JsonDerivedType(typeof(ChangeAsked), "changeAsked")]
+[JsonDerivedType(typeof(RequestsAnswered), "requestsAnswered")]
+[JsonDerivedType(typeof(RequestDeclined), "requestDeclined")]
+[JsonDerivedType(typeof(RequestUnanswered), "requestUnanswered")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -888,6 +892,48 @@ public sealed record ChangeProposed : PlanEvent
 
     /// <summary>How the plan would differ from what was approved, each difference a line.</summary>
     public IReadOnlyList<string> Difference { get; init; } = [];
+
+    /// <summary>The numbers of the Specialists' requests it answers.</summary>
+    public IReadOnlyList<int> Requests { get; init; } = [];
+}
+
+/// <summary>A Specialist asked the plan's owner for a change.</summary>
+public sealed record ChangeAsked : PlanEvent
+{
+    /// <summary>Counted from one within the plan.</summary>
+    public required int Request { get; init; }
+
+    public required string Specialist { get; init; }
+
+    public required string Words { get; init; }
+}
+
+/// <summary>
+/// A change was put to the user that answers these requests. A log written before <see cref="ChangeProposed.Requests"/>
+/// holds this after the change; none is written now.
+/// </summary>
+public sealed record RequestsAnswered : PlanEvent
+{
+    public required IReadOnlyList<int> Requests { get; init; }
+
+    public required int Change { get; init; }
+}
+
+/// <summary>The plan's owner declined a request.</summary>
+public sealed record RequestDeclined : PlanEvent
+{
+    public required int Request { get; init; }
+
+    public required string Why { get; init; }
+}
+
+/// <summary>No answer is coming to a request.</summary>
+public sealed record RequestUnanswered : PlanEvent
+{
+    public required int Request { get; init; }
+
+    /// <summary>The plan ended; otherwise its owner's turns on the request did with nothing done about it.</summary>
+    public bool Ended { get; init; }
 }
 
 /// <summary>The person approved a change, and it was written into the plan's document on the plan's branch.</summary>
@@ -1184,6 +1230,12 @@ public sealed record PlanState
 
     /// <summary>The landing the person rejected, which holds the plan; null when none is.</summary>
     public LandingRejection? Rejected { get; init; }
+
+    /// <summary>The changes Specialists asked the plan's owner for, in the order asked.</summary>
+    public IReadOnlyList<PlanRequest> Requests { get; init; } = [];
+
+    /// <summary>What became of <see cref="Requests"/>, in the order it happened.</summary>
+    public IReadOnlyList<RequestOutcome> Outcomes { get; init; } = [];
 
     /// <summary>The change that waits on the person; null when none does.</summary>
     public PlanChange? Change { get; init; }
@@ -1510,7 +1562,7 @@ public sealed record PlanState
                 SentBack = [.. SentBack.Where(note => Tasks.Take(LandedTasks).Any(task => task.TaskId == note.TaskId))],
                 Tasks = [.. Tasks.Select((task, index) => index >= LandedTasks ? task with { Discarded = true } : task)],
             },
-            ChangeProposed x => this with
+            ChangeProposed x => Proposed(x.Change, x.Requests) with
             {
                 Changes = x.Change,
                 Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { For = x.For, Replaces = Change?.Number },
@@ -1520,6 +1572,7 @@ public sealed record PlanState
             },
             ChangeApproved x => this with
             {
+                Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Approved, ""),
                 Change = null,
                 Decided = [.. Decided, new ChangeDecision(x.Change, true, "")],
                 Steps = x.Steps,
@@ -1527,8 +1580,20 @@ public sealed record PlanState
                 Budget = Budget + x.Budget,
                 Rejected = null,
             },
-            ChangeRejected x => this with { Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
+            ChangeRejected x => this with { Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Rejected, x.Reason), Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
+            ChangeAsked x => this with { Requests = [.. Requests, new PlanRequest(x.Request, x.Specialist, x.Words)] },
+            RequestsAnswered x => Answered(x),
+            RequestDeclined x => this with
+            {
+                Requests = [.. Requests.Select(r => r.Number == x.Request ? r with { Declined = x.Why } : r)],
+                Outcomes = [.. Outcomes, new RequestOutcome(x.Request, RequestOutcomeKind.Declined) { Why = x.Why }],
+            },
+            RequestUnanswered x => this with
+            {
+                Requests = [.. Requests.Select(r => r.Number == x.Request ? r with { Unanswered = true } : r)],
+                Outcomes = [.. Outcomes, new RequestOutcome(x.Request, RequestOutcomeKind.Unanswered) { Change = Requests.FirstOrDefault(r => r.Number == x.Request)?.Change, PlanEnded = x.Ended }],
+            },
             PlanBudgetRaised x => this with { Budget = Budget + x.Tokens, DeskAdded = x.Desk ? DeskAdded + x.Tokens : DeskAdded },
             EscalationPassed x => this with { Passes = [.. Passes, new EscalationPass(x.Key, x.About, x.Text, x.From, x.Line, x.How) { Title = x.Title, Suggestion = x.Suggestion, To = x.To }] },
             StepsStranded x => this with { Stranded = [.. Stranded, .. x.Steps.Select(letter => new StrandedStep(letter, x.After, x.Reason ?? StrandReason.Declined))] },
@@ -1537,6 +1602,51 @@ public sealed record PlanState
 
         return next.Followed(e) with { LastSeq = e.Seq, Refusal = next.Approving is null ? null : next.Refusal };
     }
+
+    /// <summary>
+    /// The requests once a change is put: those it names are answered by it, and those only the change it takes
+    /// the place of answered are closed.
+    /// </summary>
+    private PlanState Proposed(int change, IReadOnlyList<int> named)
+    {
+        List<RequestOutcome> outcomes = [.. Outcomes];
+        List<PlanRequest> requests = [];
+        foreach (var request in Requests)
+        {
+            var carried = Change is { } waiting && request.Change == waiting.Number && !request.Closed;
+            if (named.Contains(request.Number) && (request.Open || carried))
+            {
+                outcomes.Add(new RequestOutcome(request.Number, RequestOutcomeKind.Put) { Change = change, Before = carried ? request.Change : null });
+                requests.Add(request with { Change = change });
+            }
+            else if (carried)
+            {
+                outcomes.Add(new RequestOutcome(request.Number, RequestOutcomeKind.Replaced) { Change = change, Before = request.Change });
+                requests.Add(request with { Replaced = change });
+            }
+            else
+            {
+                requests.Add(request);
+            }
+        }
+
+        return this with { Requests = requests, Outcomes = outcomes };
+    }
+
+    /// <summary>A log that names the requests after the change has, until then, taken it to replace them.</summary>
+    private PlanState Answered(RequestsAnswered x) => this with
+    {
+        Requests = [.. Requests.Select(r => x.Requests.Contains(r.Number) ? r with { Change = x.Change, Replaced = null } : r)],
+        Outcomes =
+        [
+            .. Outcomes.Where(o => !(o.Kind == RequestOutcomeKind.Replaced && o.Change == x.Change && x.Requests.Contains(o.Request))),
+            .. Requests.Where(r => x.Requests.Contains(r.Number))
+                .Select(r => new RequestOutcome(r.Number, RequestOutcomeKind.Put) { Change = x.Change, Before = r.Replaced == x.Change ? r.Change : null }),
+        ],
+    };
+
+    private IReadOnlyList<RequestOutcome> DecidedFor(int change, RequestOutcomeKind kind, string why) =>
+        [.. Outcomes, .. Requests.Where(r => r.Change == change && !r.Closed).Select(r => new RequestOutcome(r.Number, kind) { Change = change, Why = why })];
 
     /// <summary>The checks that began and have not ended. Whether what ran them still lives is not known here.</summary>
     public ChecksBegun? Checking { get; init; }

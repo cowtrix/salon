@@ -14,6 +14,7 @@ using ModelContextProtocol.Server;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
+using PlanRequests = Salon.Core.PlanRequests;
 
 namespace Salon.Tools.Mcp;
 
@@ -508,6 +509,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, SpecialistAgent.ProposePlan, [name, description, why, workflow ?? "", budget?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
+    [McpServerTool(Name = PlanRequests.Ask)]
+    [Description("For a Specialist: asks the owner of an approved, running plan for a change to it. The owner proposes the change or declines. Refused from anything else.")]
+    public static Task<string> AskChange(
+        IHttpContextAccessor accessor,
+        [Description("The plan's address, such as SAL-PL-3.")] string plan,
+        [Description("What should change and why. The owner knows nothing of your conversation.")] string words,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, PlanRequests.Ask, [plan, words], cancellationToken);
+
     [McpServerTool(Name = Owner.Brief)]
     [Description("For a plan's owner: gives a step salon has said is ready its brief, which salon starts the step's task with. Refused from anything else, and for a step salon has not said is ready or a task has begun on.")]
     public static Task<string> Brief(
@@ -635,8 +645,20 @@ internal sealed class StepToolCalls
         [Description("One line for the user, saying why.")] string why,
         [Description("The paths the plan's tasks may write, separated by commas. Leave out to keep them.")] string? territory = null,
         [Description("Weighted tokens to add to the plan's budget, a whole number. Leave out to add none.")] long? tokens = null,
+        [Description("The numbers of the Specialists' requests this change answers. A list of numbers. Leave out where it answers none.")] JsonElement? request = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
+        ListArguments.ReadNumbers(out var refusal, request, "request") is { } requests
+            ? Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", string.Join(",", requests)], cancellationToken)
+            : Task.FromResult(refusal!);
+
+    [McpServerTool(Name = PlanRequests.Decline)]
+    [Description("For a plan's owner: declines a Specialist's request for a change, with the reason. Refused from anything else.")]
+    public static Task<string> DeclineChange(
+        IHttpContextAccessor accessor,
+        [Description("The request's number, as salon gave it.")] int request,
+        [Description("One line saying why.")] string why,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, PlanRequests.Decline, [request.ToString(System.Globalization.CultureInfo.InvariantCulture), why], cancellationToken);
 
     [McpServerTool(Name = Escalations.Tool)]
     [Description("For a plan's owner, a Specialist or a repository's Desk: passes something salon told it of, and that it cannot settle, to the one above it. Refused from anything else.")]

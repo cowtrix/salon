@@ -347,6 +347,11 @@ public sealed class SpecialistRoom
                 return ProposePlan(select[0], select[1], select[2], select[3], select[4]);
             }
 
+            if (tool == Core.PlanRequests.Ask && select.Count == 2)
+            {
+                return AskChange(select[0].Trim(), select[1]);
+            }
+
             if (tool == SpecialistAgent.Withdraw && select.Count == 1)
             {
                 var (done, why) = ForkAnswers.Withdraw(host, room.Settings, select[0]);
@@ -360,13 +365,28 @@ public sealed class SpecialistRoom
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
                 Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask
-                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan =>
+                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
             };
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+        private ToolCallResult AskChange(string plan, string words)
+        {
+            try
+            {
+                var (number, refusal) = PlanRequests.Ask(room._repository, room._time, room.Name, plan, words);
+                return refusal is not null
+                    ? Refused(refusal)
+                    : new ToolCallResult($"Recorded as request {number} of plan {plan}. Its owner is told of it and answers it.", 0);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or Salon.SourceControl.SourceControlException)
+            {
+                return Refused($"The request could not be recorded: {e.Message}");
+            }
+        }
 
         private const int MostSources = 20;
 

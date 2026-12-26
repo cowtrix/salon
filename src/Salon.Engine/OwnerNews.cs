@@ -366,8 +366,13 @@ public sealed class OwnerNews(
         try
         {
             _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            var (change, refusals) = changes.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why);
-            return change is null ? (false, string.Join(" ", refusals)) : (true, $"It is change {change.Number}.");
+            var (change, refusals) = changes.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, ask.Requests);
+            if (change is null)
+            {
+                return (false, string.Join(" ", refusals));
+            }
+
+            return (true, $"It is change {change.Number}.");
         }
         catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
         {
@@ -614,9 +619,9 @@ public sealed class OwnerNews(
         }
 
         var state = new PlanLog(repositoryRoot, plan).State();
-        // Only the keys are recorded.
+        // Only the keys are recorded. A request is asked of the owner, whenever it was made, so it is left to be told.
         var waiting = Waiting(state);
-        foreach (var (key, _) in Owner.Events(state, waiting, _ => [], Spending.TryPlan(plan, state), task => Costed(waiting, task)))
+        foreach (var (key, _) in Owner.Events(state, waiting, _ => [], Spending.TryPlan(plan, state), task => Costed(waiting, task)).Where(e => !Core.PlanRequests.IsKey(e.Key)))
         {
             _host.Record(settings, new OwnerTold { Key = key });
         }
@@ -659,6 +664,7 @@ public sealed class OwnerNews(
     /// passed it up or its turn on it has ended with nothing done about it: from a plan's owner to the Desk,
     /// which is told of it here, and from the Desk to the user. Gives what tells one state of the Desk's
     /// conversation from the next when the Desk is due a turn on what it was told here, and null when it is not.
+    /// Tells each Specialist too what became of what it asked plans' owners for.
     /// </summary>
     public (long UpTo, int? OpenTurn, long Limited)? Pass()
     {
@@ -667,6 +673,7 @@ public sealed class OwnerNews(
         TellDesk();
         PassSpecialistTasks(desk, due);
         PassSpecialistGaps(desk);
+        TellRequests();
         foreach (var plan in Approved())
         {
             try
@@ -759,6 +766,91 @@ public sealed class OwnerNews(
         return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
             ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent)
             : null;
+    }
+
+    /// <summary>
+    /// Says in each Specialist's conversation, once each, what became of its requests to plans' owners, those of
+    /// plans that have ended too, and records each request that no answer is coming to.
+    /// </summary>
+    private void TellRequests()
+    {
+        foreach (var plan in Approved())
+        {
+            try
+            {
+                var log = new PlanLog(repositoryRoot, plan);
+                var state = log.State();
+                if (state.Requests.Any(request => Core.PlanRequests.Unsettled(state, request)))
+                {
+                    GiveUpRequests(plan, log, state);
+                    state = log.State();
+                }
+
+                foreach (var theirs in state.Outcomes.GroupBy(outcome => state.Requests.First(request => request.Number == outcome.Request).Specialist))
+                {
+                    var settings = SpecialistSettings(theirs.Key);
+                    var told = ConversationHost.Read(settings.Directory).Told;
+                    foreach (var outcome in theirs)
+                    {
+                        var key = Core.PlanRequests.OutcomeKey(plan, outcome);
+                        if (!told.ContainsKey(key))
+                        {
+                            Tell(settings, key, Core.PlanRequests.OutcomeText(plan, outcome));
+                        }
+                    }
+                }
+            }
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Records as unanswered what an ended plan leaves unsettled, and otherwise each open request whose owner was
+    /// told of it and has had its turns on it.
+    /// </summary>
+    private void GiveUpRequests(Address plan, PlanLog log, PlanState state)
+    {
+        _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+        var ended = PlanRequests.Ended(_repository, plan, state);
+        bool Waited(PlanState now, PlanRequest request) => ended ? Core.PlanRequests.Unsettled(now, request) : request.Open;
+        foreach (var number in ended ? state.Requests.Where(request => Waited(state, request)).Select(request => request.Number) : Silent(plan, state))
+        {
+            log.Append(_time, now => now.Requests.Any(request => request.Number == number && Waited(now, request))
+                ? new RequestUnanswered { Request = number, Ended = ended }
+                : null);
+        }
+    }
+
+    /// <summary>
+    /// The open requests the owner was told of, has no turn to come on and has asked nothing about. None while a
+    /// pause or the provider's limit holds the owner.
+    /// </summary>
+    private IReadOnlyList<int> Silent(Address plan, PlanState state)
+    {
+        if (_pauses.On(PauseSubject.Owner(plan.ToString())) is not null)
+        {
+            return [];
+        }
+
+        var settings = Settings(plan);
+        var conversation = ConversationHost.Read(settings.Directory);
+        if (conversation.HeldAtLimit(_time.GetUtcNow()))
+        {
+            return [];
+        }
+
+        var held = TaskLock.Driver(settings.Directory) is not null;
+        return
+        [
+            .. state.Requests
+                .Where(request => request.Open
+                    && conversation.Told.TryGetValue(Core.PlanRequests.Key(request.Number), out var line) && line > 0
+                    && !conversation.Asks.Any(ask => ask.Requests.Contains(request.Number))
+                    && Escalations.Ended(conversation, line, held) is not null)
+                .Select(request => request.Number),
+        ];
     }
 
     /// <summary>Records that the Desk could not be given a turn, so that what waits on that turn goes up without it.</summary>

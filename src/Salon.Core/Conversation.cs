@@ -269,6 +269,9 @@ public sealed record OwnerAsked : TaskEvent
 
     /// <summary>The territory a change to the plan proposes, its paths separated by commas. Empty where it proposes none.</summary>
     public string Territory { get; init; } = "";
+
+    /// <summary>The numbers of the Specialists' requests that a proposed change answers.</summary>
+    public IReadOnlyList<int> Requests { get; init; } = [];
 }
 
 /// <summary>An agent passed an escalation it was told of to the one above it. The server records it in the plan's log.</summary>
@@ -310,6 +313,8 @@ public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, s
     public string Why { get; init; } = "";
 
     public string Territory { get; init; } = "";
+
+    public IReadOnlyList<int> Requests { get; init; } = [];
 }
 
 /// <summary>A turn the provider's usage limit ended.</summary>
@@ -771,7 +776,7 @@ public sealed record ConversationState
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
             OwnerAsked x => this with
             {
-                Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens, x.About) { Why = x.Why, Territory = x.Territory }),
+                Asks = Asks.Add(new OwnerAsk(x.Seq, x.Kind, x.Task, x.Note, x.After, x.Tokens, x.About) { Why = x.Why, Territory = x.Territory, Requests = x.Requests }),
                 ActedOn = x.About.Length > 0 ? ActedOn.Add(x.About) : ActedOn,
                 Acts = Owner.Counts(x.Kind) ? Acts.SetItem(x.Task, Acts.GetValueOrDefault(x.Task) + 1) : Acts,
             },
