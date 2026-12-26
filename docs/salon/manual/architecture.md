@@ -279,7 +279,11 @@ that on Windows. A slow run is recorded with the check's result.
 it could do. `TaskArchive.Saved` reads the task's folder, `StepSelection` picks the step and
 attempt, and `StepExplanation` builds the account. `salon measure`
 ([commands.md](commands.md#measuring-compression)) reads the same folders and picks attempts
-the same way, and `CompressionMeasure` counts them. Nothing is written or started.
+the same way, and `CompressionMeasure` counts them. Neither command starts anything, and
+`salon measure` writes nothing. Nor does `salon explain`, except for a task that a Specialist
+delegated, where the configuration can be read: `TodaysWriting.Bounds` calls `SpendingLimit.Grant`,
+whose `SpecialistActivations.Look` takes the lock on `specialists.json` and writes the file where a
+record there has fallen behind what is committed ([commands.md](commands.md#explaining-a-step)).
 
 It needs a readable `workflow.json` and an `events.jsonl` that records the task's start. A
 `task.json` that is absent is left unknown, and the task is then found by its id only. One that is
