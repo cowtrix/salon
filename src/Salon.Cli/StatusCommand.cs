@@ -86,6 +86,12 @@ internal sealed class StatusCommand(
         string Root, string Key, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans,
         IReadOnlyDictionary<string, WorldNode> Nodes, string? Problem, string? PauseProblem)
     {
+        /// <summary>The Desk's conversation as this checkout may be told of it; null where the repository is not listed or it could not be read.</summary>
+        public ConversationState? Desk { get; init; }
+
+        /// <summary>Why a listed repository's Desk conversation could not be read.</summary>
+        public string? DeskProblem { get; init; }
+
         public WorldNode? Node(string id) => Nodes.GetValueOrDefault(id);
 
         public WorldNode? Node(TaskView task) => Node(WorldView.TaskNodeId(Key, task.TaskId));
@@ -96,9 +102,26 @@ internal sealed class StatusCommand(
         var opened = PlanLandings.Open(folder, sourceControl);
         var root = opened.MainRootFolder;
         // A plan's owner keeps its conversation, which its spending counts, under the repository's key on the list.
-        var listed = new RepositoryList(dataFolder, sourceControl).Read()
-            .FirstOrDefault(repository => string.Equals(Path.GetFullPath(repository.Path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
-            ?? new ListedRepository(Path.GetFileName(Path.TrimEndingDirectorySeparator(root)), root);
+        var repositories = new RepositoryList(dataFolder, sourceControl);
+        var entry = repositories.Read()
+            .FirstOrDefault(repository => string.Equals(Path.GetFullPath(repository.Path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase));
+        var listed = entry ?? new ListedRepository(Path.GetFileName(Path.TrimEndingDirectorySeparator(root)), root);
+        ConversationState? desk = null;
+        string? deskProblem = null;
+        if (entry is not null)
+        {
+            try
+            {
+                desk = ConversationHost.Read(DeskRoom.Folder(dataFolder, entry.Key))
+                    .ToldTo(new DeskQuestions(repositories, sourceControl, time, dataFolder).Holder(entry.Key, entry.Path));
+            }
+            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                deskProblem = $"The Desk's conversation could not be read: {e.Message}";
+                terminal.Error.WriteLine(deskProblem);
+            }
+        }
+
         using var logs = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Warning).AddProvider(new TerminalLog(terminal)));
         using var feed = new FolderTaskFeed(
             new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses,
@@ -127,7 +150,11 @@ internal sealed class StatusCommand(
 
         return new(
             root, listed.Key, feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)],
-            nodes.ToDictionary(node => node.Id, StringComparer.Ordinal), feed.Problem, pauseProblem);
+            nodes.ToDictionary(node => node.Id, StringComparer.Ordinal), feed.Problem, pauseProblem)
+        {
+            Desk = desk,
+            DeskProblem = deskProblem,
+        };
     }
 
     /// <summary>What a pause makes of a node, as the page calls it and with what holds it; null where none does.</summary>
@@ -152,6 +179,12 @@ internal sealed class StatusCommand(
         var listed = open.Select(task => task.TaskId).ToHashSet(StringComparer.Ordinal);
         var waiting = new List<string>();
         var others = new List<string>();
+        // An approved proposal that waits and is not held asks nothing of the person.
+        foreach (var proposal in read.Desk?.Proposals.Where(p => p.Open || p.Waiting) ?? [])
+        {
+            (ProposalText.WaitsOnPerson(proposal) ? waiting : others).Add(ProposalText.Line(proposal));
+        }
+
         foreach (var plan in read.Plans.Where(plan => !plan.Finished && !plan.Declined).OrderBy(plan => plan.Address.ToString().Length).ThenBy(plan => plan.Address.ToString(), StringComparer.Ordinal))
         {
             var (state, waits) = StateOf(plan, listed, read.Node(WorldView.PlanNodeId(read.Key, plan.Address)));
@@ -185,7 +218,7 @@ internal sealed class StatusCommand(
             Out.WriteLine($"Nothing has ended since {Format.Day(since)}.");
         }
 
-        return read.Problem is null && read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
+        return read.Problem is null && read.PauseProblem is null && read.DeskProblem is null ? Program.Ok : Program.SetupFailed;
     }
 
     private void Section(string heading, IReadOnlyList<string> lines)
@@ -322,6 +355,12 @@ internal sealed class StatusCommand(
             return read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
         }
 
+        // In a repository that is not listed there is no Desk to read, and the address is looked for as any other.
+        if (address is { Kind: Addresses.Proposal } named && (read.Desk is not null || read.DeskProblem is not null))
+        {
+            return OneProposal(read, named.ToString());
+        }
+
         if (read.Tasks.Concat(read.Archived).FirstOrDefault(found => found.Is(given)) is not { } task)
         {
             return Fail(Program.SetupFailed, $"No task or plan of this repository has the address or id {given}.");
@@ -339,6 +378,35 @@ internal sealed class StatusCommand(
         }
 
         return read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
+    }
+
+    private int OneProposal(Read read, string id)
+    {
+        if (read.Desk is not { } desk)
+        {
+            return Program.SetupFailed;
+        }
+
+        if (desk.Forks.Any(fork => fork.Put.Id == id))
+        {
+            Out.WriteLine($"{id} is a question, which is answered on the page.");
+            return Program.Ok;
+        }
+
+        if (desk.Proposals.FirstOrDefault(found => found.Asked.Id == id) is not { } proposal)
+        {
+            return Fail(Program.SetupFailed, $"No proposal of this repository's Desk has the address {id}. A Specialist's proposal is answered on the page.");
+        }
+
+        var task = proposal.Decided?.TaskId is { } started
+            ? read.Tasks.Concat(read.Archived).FirstOrDefault(found => found.TaskId == started)?.Reference ?? started
+            : null;
+        foreach (var line in ProposalText.Whole(proposal, task))
+        {
+            Out.WriteLine(line);
+        }
+
+        return Program.Ok;
     }
 
     /// <summary>An event by the name its log gives it, with the step it is of where it is of one.</summary>

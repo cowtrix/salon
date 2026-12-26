@@ -68,7 +68,7 @@
                         <span class="step-id">@step.Id</span>
                         @foreach (var right in step.Rights!)
                         {
-                            <span class="tag right" @attributes="Tip.On(RightNote(right))">@RightText(right)</span>
+                            <span class="tag right" @attributes="Tip.On(RightNote(right))">@Format.Right(right)</span>
                         }
                     </li>
                 }
@@ -208,9 +208,9 @@
             {
                 <li>
                     <span class="step-id">@step.Id</span>
-                    @if (Called(step) != step.Id)
+                    @if (Format.Called(step) != step.Id)
                     {
-                        <span class="muted">@Called(step)</span>
+                        <span class="muted">@Format.Called(step)</span>
                     }
 
                     @if (step.Assignment is { } choice)
@@ -241,7 +241,7 @@
 
                     @foreach (var right in step.Rights ?? [])
                     {
-                        <span class="tag right" @attributes="Tip.On(RightNote(right))">@RightText(right)</span>
+                        <span class="tag right" @attributes="Tip.On(RightNote(right))">@Format.Right(right)</span>
                     }
 
                     @if (authors > 1 && step.Verifies.Count > 0)
@@ -272,17 +272,8 @@
         }
     };
 
-    /// <summary>The library's name for a step that is the library's as it stands, and otherwise the step's kind.</summary>
-    private static string Called(Step step) =>
-        step.Library is { } name && StepLibrary.Find(name) is { } library && library.Kind == step.Kind && library.Role == step.Role
-            ? name
-            : step.Kind.ToString();
-
     private static IEnumerable<StepRight> RightsOf(ProposalWidget proposal) =>
         (proposal.Assembled ?? proposal.Named)?.Steps.SelectMany(s => s.Rights ?? []) ?? [];
-
-    private static string RightText(StepRight right) =>
-        right.Any ? $"{right.Name}: any host" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name}: {string.Join(", ", hosts)}" : right.Name;
 
     private static string RightNote(StepRight right) =>
         right.Any ? "Unrestricted web access, granted on approval"

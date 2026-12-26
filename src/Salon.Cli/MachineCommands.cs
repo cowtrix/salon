@@ -61,7 +61,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 return new CommandOutcome(false, "That is not a proposal that waits and is free to start.");
             }
 
-            return await StartHeldAsync(desk, launcher, host, proposal.Asked, proposal.Decided?.Description, anyway: false);
+            return await StartHeldAsync(desk, launcher, host, proposal.Asked, proposal.Decided?.Description, anyway: false, why => new CommandOutcome(false, why));
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -75,9 +75,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     /// <summary>
     /// Starts the task of a waiting proposal that is free. The caller holds <see cref="ProposalAnswers.Gate"/>, which is not reentrant.
-    /// Exceptions of reading or writing the Desk's conversation are the caller's.
+    /// Exceptions of reading or writing the Desk's conversation are the caller's. <paramref name="unclaimed"/> makes the refusal where
+    /// the proposal can no longer be claimed, from the words to say where no better reason is found.
     /// </summary>
-    private async Task<CommandOutcome> StartHeldAsync(ConversationSettings desk, TaskLauncher launcher, ConversationHost host, TaskProposed asked, string? decidedDescription, bool anyway)
+    private async Task<CommandOutcome> StartHeldAsync(ConversationSettings desk, TaskLauncher launcher, ConversationHost host, TaskProposed asked, string? decidedDescription, bool anyway,
+        Func<string, CommandOutcome> unclaimed)
     {
         var description = decidedDescription ?? asked.Description;
         var assembled = asked.Assembled;
@@ -95,7 +97,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         if (!ProposalAnswers.Claim(host, desk, asked.Id))
         {
-            return new CommandOutcome(false, "That is not a proposal that waits and is free to start.");
+            return unclaimed("That is not a proposal that waits and is free to start.");
         }
 
         CommandOutcome started;
@@ -575,16 +577,20 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             ProposalAnswers.Settle(new ConversationHost(provider: null, time), desk, new TaskArchive(launcher.Root, sourceControl), itemId);
 
             // Asked now, not taken from the page: what another checkout may not see it may not answer.
-            var state = ConversationHost.Read(desk.Directory)
-                .ToldTo(new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root));
+            var checkout = new DeskQuestions(source, sourceControl, time, dataFolder!).Holder(Key(nodeId), launcher.Root);
+            var state = ConversationHost.Read(desk.Directory).ToldTo(checkout);
             if (state.Forks.FirstOrDefault(f => f.Put.Id == itemId) is { } fork)
             {
                 return await AnswerForkAsync(desk, launcher, Key(nodeId), fork, option, text);
             }
 
-            if (state.Proposals.FirstOrDefault(p => p.Asked.Id == itemId && (p.Open || p.Waiting)) is not { } answered)
+            // Why the log no longer takes an answer to it, read afresh: another process may have answered it meanwhile.
+            CommandOutcome Refused(string otherwise) => new(false,
+                WhyRefused(ConversationHost.Read(desk.Directory).ToldTo(checkout).Proposals.FirstOrDefault(p => p.Asked.Id == itemId), launcher.Root) ?? otherwise);
+
+            if (state.Proposals.FirstOrDefault(p => p.Asked.Id == itemId) is not { } answered || !(answered.Open || answered.Waiting))
             {
-                return new CommandOutcome(false, "That is not a proposal that waits on you.");
+                return Refused("That is not a proposal that waits on you.");
             }
 
             var asked = answered.Asked;
@@ -610,12 +616,12 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                         return new CommandOutcome(false, "That proposal is already starting.");
                     }
 
-                    return await StartHeldAsync(desk, launcher, host, asked, answered.Decided?.Description, anyway: true);
+                    return await StartHeldAsync(desk, launcher, host, asked, answered.Decided?.Description, anyway: true, Refused);
                 case Widgets.DropWait:
                     var (dropped, undropped) = ProposalAnswers.Drop(host, desk, asked.Id);
                     if (!dropped)
                     {
-                        return new CommandOutcome(false, undropped);
+                        return Refused(undropped);
                     }
 
                     host.Say(desk, ConversationState.Salon, $"The user dropped the wait of proposal {asked.Id}. No task was made; you may propose again.", tells: asked.Id);
@@ -641,9 +647,9 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     var notDone = (asked.After ?? []).Distinct(StringComparer.Ordinal).Where(a => waits.StateOf(a).Standing != AwaitedStanding.Done).ToList();
 
                     // Marked in the log, which the Desk's turn in its own process reads: it may not withdraw the proposal while the task starts.
-                    if (!ProposalAnswers.Claim(host, desk, asked.Id))
+                    if (!ProposalAnswers.ClaimOpen(host, desk, asked.Id))
                     {
-                        return new CommandOutcome(false, "That is not a proposal that waits on you.");
+                        return Refused("That is not a proposal that waits on you.");
                     }
 
                     if (notDone.Count > 0)
@@ -714,7 +720,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     var (declined, undeclined) = ProposalAnswers.Decline(host, desk, asked.Id, note);
                     if (!declined)
                     {
-                        return new CommandOutcome(false, undeclined);
+                        return Refused(undeclined);
                     }
 
                     host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.", tells: asked.Id);
@@ -875,8 +881,21 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
     private void PostApproved(string root, TaskProposed asked, string taskId) =>
         new BoardPosts(dataFolder, sourceControl, time).Approved(root, asked, taskId, Reference(root, taskId));
 
+    /// <summary>Why a proposal takes no answer, or null where there is none to name: it is open, or is not one that may be told of.</summary>
+    private string? WhyRefused(Proposal? proposal, string root) => proposal switch
+    {
+        null => null,
+        { Withdrawn: true } => $"Proposal {proposal.Asked.Id} was withdrawn by the Desk.",
+        { Dropped: true } => $"The wait of proposal {proposal.Asked.Id} was dropped, and no task was made.",
+        { Decided.TaskId: { } task } => $"Proposal {proposal.Asked.Id} was approved already. It is task {Reference(root, task)}.",
+        { Decided.Approved: false } => $"Proposal {proposal.Asked.Id} was turned down already.",
+        { Claimed: true } => "That proposal's task is starting.",
+        { Waiting: true } => "That proposal is approved and waits; start it now or drop its wait.",
+        _ => null,
+    };
+
     /// <summary>How a task that has just started is referred to: its address, or its id where it has none or it cannot be read.</summary>
-    private string Reference(string root, string taskId)
+    internal string Reference(string root, string taskId)
     {
         try
         {

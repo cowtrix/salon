@@ -106,10 +106,8 @@ public class DeskAnswerRaceTests
         return world;
     }
 
-    private const string NotWaiting = "That is not a proposal that waits on you.";
-
     [Fact]
-    public async Task Two_approvals_at_once_start_one_task_and_the_second_is_refused_as_not_waiting()
+    public async Task Two_approvals_at_once_start_one_task_and_the_second_is_refused_as_approved_already()
     {
         using var world = await WithOpenProposal();
 
@@ -120,7 +118,7 @@ public class DeskAnswerRaceTests
 
         var done = Assert.Single(outcomes, o => o.Done);
         var refused = Assert.Single(outcomes, o => !o.Done);
-        Assert.Equal(NotWaiting, refused.Message);
+        Assert.StartsWith($"Proposal {id} was approved already. It is task ", refused.Message);
         Assert.Equal("asked", done.TaskId);
         Assert.Single(world.StandIn.Launches);
         Assert.Single(world.Log.OfType<ProposalDecided>());
@@ -138,7 +136,7 @@ public class DeskAnswerRaceTests
             Task.Run(() => world.Machine.AnswerAsync(world.NodeId, id, "decline", "no")));
 
         Assert.Single(outcomes, o => o.Done);
-        Assert.Equal(NotWaiting, Assert.Single(outcomes, o => !o.Done).Message);
+        Assert.EndsWith(" already.", Assert.Single(outcomes, o => !o.Done).Message.Split(" It is task ")[0]);
         Assert.Single(world.Log.OfType<ProposalDecided>());
         Assert.Equal(outcomes.Count(o => o.TaskId is not null), world.StandIn.Launches.Count);
     }

@@ -894,7 +894,7 @@ public class DeskMachineCommandsTests
         var after = world.Log.Count;
         var again = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
 
-        Assert.Equal((false, "That is not a proposal that waits on you."), (again.Done, again.Message));
+        Assert.Equal((false, $"Proposal {id} was turned down already."), (again.Done, again.Message));
         Assert.Equal(after, world.Log.Count);
         Assert.Single(world.StandIn.Launches);
     }
@@ -910,7 +910,7 @@ public class DeskMachineCommandsTests
         var approved = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
         var declined = await world.Machine.AnswerAsync(world.NodeId, id, "decline", null);
 
-        Assert.Equal((false, "That is not a proposal that waits on you."), (approved.Done, approved.Message));
+        Assert.Equal((false, $"Proposal {id} was withdrawn by the Desk."), (approved.Done, approved.Message));
         Assert.False(declined.Done);
         Assert.Equal(before, world.Log.Count);
         Assert.Null(Assert.Single(world.State.Proposals).Decided);

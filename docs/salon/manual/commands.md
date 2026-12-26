@@ -179,10 +179,29 @@ only while a process gives it: one whose process has ended leaves what is held P
 `pauses.json`, `specialists.json`, or whether an agent under a held node is taking a turn, cannot be
 read, `salon status` prints what it can, writes the reason to the error output and fails.
 
+In a listed repository `salon status` also shows the Desk's proposals. One that is open, or held,
+is under `Waiting on you` with its address and name, and a held one says what holds it. One that is
+approved, waits on other work and is not held is under `Under way` with what it waits on.
+`salon status <proposal>` gives the whole proposal, as the page previews it and with what it
+reshapes: its state, workflow or assembled steps, rights, budget, what it waits on, the Desk's
+reason and the description.
+
+`salon decide <proposal> approve|decline|start-now|drop-wait` answers it, as the page does, and
+needs no server. It is the person's: it is refused inside a task's step. It runs in the shell you
+type it in, so `--wait` changes nothing, and it takes the repository from the list
+(`salon repos add`). An approval or a start prints the proposal's name, the task started, its
+workflow and budget, and what it builds, rewrites or reshapes. An approval that must wait prints
+the same without a task, says what it waits on, and, where no server runs, that it starts only
+once one does. A Desk's question and a Specialist's proposal are answered on the page. A refusal
+goes to the error output and exits with a setup failure.
+
 ```
 salon decide <task-id> approve|decline [--reason <text>]      at a gate
 salon decide <task-id> revise --reason <text> [--to <step>]   at a gate: send the work back with a note
 salon decide <task-id> revise --reason <text>                 a task merged into its plan's branch: gives the plan's owner the note
+salon decide <proposal> approve [--description-file <file>]   a Desk's proposal: start its task, with a changed text if given
+salon decide <proposal> decline [--reason <text>]             a Desk's proposal: turn it down
+salon decide <proposal> start-now|drop-wait                   a proposal that waits: start it now, or end the wait
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's

@@ -274,7 +274,7 @@ public class DeskCommandTests
 
         Assert.Equal(Program.Ok, exit);
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Contains("proposed TST-PR-1: Fix it (direct); approve or turn it down on the page", lines);
+        Assert.Contains("proposed TST-PR-1: Fix it (direct); approve or turn it down on the page, or with salon decide TST-PR-1 approve|decline", lines);
         Assert.Contains(lines, l => l.StartsWith("fake: propose_task said: Put to the user as proposal TST-PR-1. Nothing has started."));
         var proposal = Assert.Single(world.State.Proposals);
         Assert.True(proposal.Open);

@@ -26,6 +26,15 @@ internal static class Format
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>What an assembled step is called: the library step it is of, or else its kind.</summary>
+    public static string Called(Step step) =>
+        step.Library is { } name && StepLibrary.Find(name) is { } library && library.Kind == step.Kind && library.Role == step.Role
+            ? name
+            : step.Kind.ToString();
+
+    public static string Right(StepRight right) =>
+        right.Any ? $"{right.Name}: any host" : right.Hosts is { Count: > 0 } hosts ? $"{right.Name}: {string.Join(", ", hosts)}" : right.Name;
+
     public static string Time(DateTimeOffset? at) =>
         at is { } value ? value.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) : NoValue;
 

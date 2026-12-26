@@ -94,7 +94,7 @@ public sealed class ProposalAnswerRaceTests : IDisposable
 
         var outcome = await AnswerAsync(machine, Widgets.Decline);
 
-        Assert.Equal((false, "That is not a proposal that waits on you."), (outcome.Done, outcome.Message));
+        Assert.Equal((false, "Proposal TST-PR-1 was withdrawn by the Desk."), (outcome.Done, outcome.Message));
         Assert.Equal(written, Written);
     }
 

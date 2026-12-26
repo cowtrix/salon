@@ -343,8 +343,16 @@ what is happening and what to do next.
   The call is refused for an address that is unknown or not in this Desk's conversation (a
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as
-  declined, and approving or declining it, from the page, the command bar or the CLI, is refused
-  with "That is not a proposal that waits on you." and starts nothing.
+  declined.
+- The person answers a proposal on the page, or in a terminal with `salon decide`
+  ([commands](commands.md)); `salon status` shows it. Both answer by the same path, with the same
+  checks. `salon decide` needs no server running; an approval that must wait then starts only once
+  a server runs. An answer to a proposal that is withdrawn, decided or whose wait was dropped
+  starts nothing and records nothing, and says which: that it was withdrawn by the Desk, turned
+  down already, approved already (with its task), or that its wait was dropped. One whose task is
+  starting is refused as that. For an address that is unknown, or another checkout's, the words
+  are "That is not a proposal that waits on you." A task started from a terminal takes
+  `SALON_SEARCH_KEY` from that terminal; one started from the page takes the server's.
 
 ### What was checked or tried
 

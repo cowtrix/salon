@@ -22,10 +22,19 @@ public static class ProposalAnswers
     /// process, and later the task's process (<see cref="Child"/>). False where the proposal is no longer open or waiting, or is claimed
     /// already, as by another process that follows the Desk. A claim whose process has ended is first settled by <see cref="Settle"/>.
     /// </summary>
-    public static bool Claim(ConversationHost host, ConversationSettings settings, string id)
+    public static bool Claim(ConversationHost host, ConversationSettings settings, string id) => Claim(host, settings, id, CanClaim);
+
+    /// <summary>
+    /// As <see cref="Claim(ConversationHost, ConversationSettings, string)"/>, for an approval: false as well where the proposal is
+    /// no longer open, since another process may have approved it to wait after this one read it.
+    /// </summary>
+    public static bool ClaimOpen(ConversationHost host, ConversationSettings settings, string id) =>
+        Claim(host, settings, id, (s, i) => s.Proposals.Any(p => p.Asked.Id == i && p.Open));
+
+    private static bool Claim(ConversationHost host, ConversationSettings settings, string id, Func<ConversationState, string, bool> may)
     {
         var process = Environment.ProcessId;
-        return host.RecordIf(settings, s => CanClaim(s, id) && !s.Proposals.Any(p => p.Asked.Id == id && p.Claimed),
+        return host.RecordIf(settings, s => may(s, id) && !s.Proposals.Any(p => p.Asked.Id == id && p.Claimed),
             new ProposalClaimed { Id = id, Process = process, ProcessStarted = ProcessIdentity.StartOf(process) });
     }
 

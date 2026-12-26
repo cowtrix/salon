@@ -40,6 +40,9 @@ public sealed class Program
         A task is named by its id or by its address, such as SAL-TK-7.
         salon decide <task-id> approve|decline [--reason <text>]
         salon decide <task-id> revise --reason <text> [--to <step>]
+        salon decide <proposal> approve [--description-file <path>]
+        salon decide <proposal> decline [--reason <text>]
+        salon decide <proposal> start-now|drop-wait
         salon retry <task-id> [--note <text>]
         salon retry <task-id> --after <task address> [--note <text>]
         salon budget <task-id> <weighted tokens>
@@ -108,6 +111,8 @@ public sealed class Program
 
         status says where this repository's work stands: what waits on you, what is under way, and what ended in the last
         12 hours, or since --since, such as 2d or 2026-01-31. Given a task's address, it gives its line and last events.
+        Given a Desk's proposal's address, such as SAL-PR-7, it gives the whole proposal. decide of a proposal is the
+        person's: it runs in this shell, so --wait changes nothing, and it is refused inside a task's step.
         <workflow> is a built-in name (direct, light, reviewed, docs) or a path to a workflow file.
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
@@ -316,6 +321,12 @@ public sealed class Program
             if (args is ["resume", .. var resumed] && resumed is [_] or ["owner", _] && await ResumeNodeAsync(resumed) is { } went)
             {
                 return went;
+            }
+
+            // A Desk's proposal is answered in this shell, which holds its claim and prints the outcome, so it is caught before the hand-off.
+            if (args is ["decide", var proposed, .. var words] && Addresses.Parse(proposed) is { Kind: Addresses.Proposal })
+            {
+                return await DecideProposalAsync(proposed, words);
             }
 
             if (waits is null && _detachedAs is null && Drives(args))
@@ -632,6 +643,103 @@ public sealed class Program
         }
 
         return move.Failed ? SetupFailed : Ok;
+    }
+
+    /// <summary>
+    /// The person's answer to a Desk's proposal of this repository. It goes through the path the page's answer takes, which checks
+    /// it and records it, and which needs no server: a task it starts gets a process of its own.
+    /// </summary>
+    private async Task<int> DecideProposalAsync(string given, string[] said)
+    {
+        (string? Option, string? Text, string? File) answer = said switch
+        {
+            [Widgets.Approve] => (Widgets.Approve, null, null),
+            [Widgets.Approve, "--description-file", var path] => (Widgets.Approve, null, path),
+            [Widgets.Decline] => (Widgets.Decline, null, null),
+            [Widgets.Decline, "--reason", var reason] => (Widgets.Decline, reason, null),
+            [Widgets.StartNow] => (Widgets.StartNow, null, null),
+            [Widgets.DropWait] => (Widgets.DropWait, null, null),
+            _ => (null, null, null),
+        };
+        if (answer.Option is not { } option)
+        {
+            return Fail(Invalid, Usage);
+        }
+
+        if (StepMark.Marked(name => _variables(name)))
+        {
+            return Fail(SetupFailed, $"salon decide of a proposal is the person's to run, and this is inside a task's step: {StepMark.Variable} is set.");
+        }
+
+        var text = answer.Text;
+        if (answer.File is { } file)
+        {
+            text = File.ReadAllText(Full(file));
+            // The answer path takes an empty text for the description as it was proposed.
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return Fail(SetupFailed, $"{file} is empty, so nothing was approved. Leave --description-file out to approve the text as proposed.");
+            }
+        }
+
+        // The list holds main checkouts, and this shell may be in a linked one.
+        var root = PlanLandings.Open(_working, _sourceControl).MainRootFolder;
+        if (Repositories.Read().FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase)) is not { } listed)
+        {
+            return Fail(SetupFailed, "This repository is not on the machine's list, and its Desk's conversation is kept there. salon repos add lists it.");
+        }
+
+        var id = Addresses.Parse(given)!.Value.ToString();
+        var desk = DeskRoom.Folder(_data, listed.Key);
+        var state = ConversationHost.Read(desk).ToldTo(new DeskQuestions(Repositories, _sourceControl, _clock, _data).Holder(listed.Key, listed.Path));
+        if (state.Forks.Any(f => f.Put.Id == id))
+        {
+            return Fail(SetupFailed, $"{id} is a question, which is answered on the page.");
+        }
+
+        if (state.Proposals.FirstOrDefault(p => p.Asked.Id == id) is not { } proposal)
+        {
+            return Fail(SetupFailed, "That is not a proposal that waits on you. A Specialist's proposal is answered on the page.");
+        }
+
+        var machine = new MachineCommands(Repositories, Repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, null, _data, _pauses(_data), _clock);
+        var outcome = await machine.AnswerAsync(WorldView.DeskNodeId(listed.Key), id, option, text);
+        if (!outcome.Done)
+        {
+            return Fail(SetupFailed, outcome.Message);
+        }
+
+        if (option is Widgets.Approve or Widgets.StartNow)
+        {
+            foreach (var line in ProposalText.Account(proposal.Asked, outcome.TaskId is { } task ? machine.Reference(root, task) : null))
+            {
+                Out.WriteLine(line);
+            }
+        }
+
+        // What the answer path says of one that waits, or of a record that could not be written.
+        if (outcome.Message.Length > 0)
+        {
+            Out.WriteLine(outcome.Message);
+        }
+
+        if (outcome.TaskId is null)
+        {
+            if (option == Widgets.Approve && ServerLock.Running(_data) is null)
+            {
+                Out.WriteLine("No server runs: it starts only once a server runs.");
+            }
+            else if (option == Widgets.Decline)
+            {
+                Out.WriteLine($"Proposal {id} was turned down.");
+            }
+            else if (option == Widgets.DropWait)
+            {
+                Out.WriteLine($"The wait of proposal {id} was dropped. No task was made.");
+            }
+        }
+
+        return Ok;
     }
 
     /// <summary>The commands that may drive a task, and so are handed to a process of their own unless told to wait.</summary>
@@ -1459,7 +1567,7 @@ public sealed class Program
 
         foreach (var proposal in shown.Proposals.Where(p => p.Asked.Seq > from && p.Open))
         {
-            Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page");
+            Out.WriteLine($"proposed {proposal.Asked.Id}: {proposal.Asked.Name} ({proposal.Asked.Workflow}); approve or turn it down on the page, or with salon decide {proposal.Asked.Id} approve|decline");
         }
 
         return state.LastProblem is { } problem ? Fail(SetupFailed, problem) : Ok;
