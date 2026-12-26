@@ -170,7 +170,7 @@ public sealed class FailedStepNewsTests : IDisposable
         var feed = new FolderTaskFeed(
             new FixedRepositories(new ListedRepository(Key, repo.Root)), NullLogger<FolderTaskFeed>.Instance, repo.Source,
             TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source), TimeProvider.System, _data.Path,
-            TestEngine.Of<SpendingLimitFactory>(repo.Source), data => new PauseFile(data), isRepository: Directory.Exists);
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), isRepository: Directory.Exists);
         void Shows(Func<IReadOnlyList<PlanEscalationView>, bool> seen) => Assert.True(SpinWait.SpinUntil(
             () => { feed.Refresh(); return feed.Plans.Any(p => p.Plan.EscalationsRead && seen(p.Plan.Escalations)); }, TimeSpan.FromSeconds(30)));
 

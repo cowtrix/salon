@@ -1189,11 +1189,72 @@ what a model does or what Nova holds.
 - **The branch list.** Each refresh asks the repository once for every branch and the commit it
   is at, and once for the commit checked out. Each plan's branch tip and whether the branch it
   lands into exists are answered from that list, so a refresh asks git a few times, not once
-  for each plan. The answers are dropped at the start of the next refresh.
+  for each plan. The answers belong to the one reader that asked, here one for each repository's
+  plans, and are dropped when that reader forgets them: the feed's at the start of its next
+  refresh. A call to git that was under way when the reader forgot is answered to who asked and
+  not kept.
 - A branch that moves is seen in the next refresh, however soon.
-- **A document at a commit.** What a commit holds never changes, so the feed reads a plan's
-  document at a commit once and keeps it across refreshes, up to 512 reads, the oldest dropped
-  first. A refresh with nothing moved reads no document again.
+- **The task folders.** A look is one round of the plan runner, or one refresh of the task feed
+  or of the Desk's. In it each repository's tasks folder is listed once, and every reader
+  shares that listing. It is dropped when the look ends, after each command a round runs, after
+  each landing or taking in that the scheduler makes, and once a lock that decides an act is
+  held (whether a task may run, and a line of a plan's log). It is taken again when the folder's
+  time has moved, and a folder not yet holding both `workflow.json` and `events.jsonl` is asked
+  about at each use. A listing taken within two seconds of the folder's last change is not kept,
+  as a second change could leave the same time. A file removed from a listed folder, or made a
+  link there, is seen by the next look.
+- **A plan round's reads.** The plan runner reads plans, waiting proposals and what it judges
+  for plans' owners and Specialists through a reader of its own, which asks each repository once
+  for its branches and tips, so what a quiet round asks git for its plans does not grow with
+  those that have ended. What commits answer is shared with the feed (see "A document at a
+  commit"). The tips and the commit checked out are kept no
+  longer than the round, and are forgotten sooner, after each command the round runs and after
+  each landing or taking in that the scheduler makes, so the rest of the round, the next plan
+  too, is judged from what that left. The merge of a landing, a taking in and the checks of a
+  plan's branch ask git itself. A branch moved by git or by hand is seen by the next round.
+  A plan's log is folded again only when its length or last write time has moved, and the
+  scheduler and what tells the repository's owners share what was folded. What tells them also
+  keeps each Specialist's conversation, to say once what became of its requests, until that
+  conversation's log moves in the same way, whoever wrote to it. So in a quiet round its logs
+  folded, conversations read and calls to git do not grow with the plans that have ended. Whether
+  an owner has fallen silent on a request is judged in every round, since a pause, the provider's
+  limit or the time can change it while no plan's log moves. Showing a gate, putting a proposed
+  change, giving up requests and finding which Specialists are due a turn ask git itself, and
+  whoever writes to a plan's log reads it again under its lock.
+  The scheduler reads a plan again (its document and which steps are ready) when its log, its
+  branch's tip or the repository's branch has moved, or a wait on another plan is answered
+  differently. A reading that could change with none of these moving is not kept. A step that waits on another
+  plan is asked about in every round; one that waits only on a task, when the plan is read again.
+  A plan that has landed, is owed no checks and has no open step still waiting is not read again
+  while its log and its branch stand, even when the repository's branch moves. A start that was
+  cut off is dropped by the next round, whichever plan it is in.
+  What a plan has used is counted only where a step could start, and a task's log is read for it
+  again only when its length or last write time has moved; one that cannot be read counts as it
+  did when last read.
+- **`task.json`.** What it said is kept across looks while the file's length and time stand,
+  and is not kept where the file was written within the last two seconds. Whether it is a link
+  is asked at each use.
+- **A document at a commit.** A commit's id stands for what it holds, so the feed reads a plan's
+  document at a commit once and keeps it across refreshes. A refresh with nothing moved reads no
+  document again. What is kept is held by the program for all who read one repository, from
+  whichever of its folders: the reads of a commit's files, up to 512, and whether one commit lies
+  behind another and which paths differ between two, up to 100,000, the oldest dropped first.
+  Only questions that name commits by their full ids are kept, and nothing is written to disk.
+  A "no", a missing file or an empty list is kept only where the commits were known to be there
+  before the question, so a commit that arrives later is read as it is. A git that fails to
+  answer is an error and nothing of it is kept. What a commit holds, and what lies behind it, can
+  change while its id stands, as after `git replace`. So all these kept answers are dropped when
+  git's records of that change: a shallow clone's, grafts, replaced commits and packed refs. The
+  records are looked at in git's folder, without a git process, before what is kept under them
+  is asked.
+- **The Desk's list.** `list_tasks` and `task_status` say of each merged task whether its work is
+  in the last commit, and ask git no more for more tasks, plans or squashes. They ask for head at
+  each call, which of the merged commits and the commits squashes carried are there, in one
+  question, and for the whole history behind head and behind what was squashed into it. Such a
+  history is kept by the ids it was asked of, eight at most, only where all of them exist, and is
+  used again only while they do. A new process has nothing kept and asks only these few
+  questions. A missing commit is not known for its own task. A git that fails leaves what it was
+  still to judge not known, never "not in". Each task's log is read at each call.
 - **A plan's escalations.** What waits in a plan is read again task by task. The feed keeps a
   view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
   again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
@@ -1205,10 +1266,17 @@ what a model does or what Nova holds.
   The repository is asked once for the branches and their tips, and once for each plan document
   at its tip.
 - **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
-  stamp. A reading takes the activations' lock, loads the committed definitions, lists and reads
-  the unfinished plans at head, and counts the period's logs again for each active or paused
-  Specialist's spend. A reading that differs from the last is the only one the page is told of.
-  A quiet refresh between two readings asks git nothing. Each Specialist's conversation is read
-  at every refresh, as a Desk's is, and held for the page.
+  stamp. A reading that differs from the last is the only one the page is told of. A quiet
+  refresh between two readings asks git nothing. A reading keeps no head or branch tip from the
+  one before, and asks for them again under each lock it takes on the activations, so no older
+  answer is judged there. The committed definitions, with the workflows and the committed
+  `salon.json` they are checked against, are kept and loaded again only when head or git's records
+  of what commits hold differ. The unfinished plans at head are read through the kept answers. So
+  while head and those records stand, a reading asks git for no file or list. The `salon.json`
+  of the main checkout, which gives the weights, limit and period of spending, the
+  activations, notes, conversations and logs are read from their files at each reading. The
+  period's logs are counted once for the repository's total and once for each active or paused
+  Specialist. Each Specialist's conversation is read at every refresh, as a Desk's is, and held
+  for the page.
 - What a plan has used is still counted from each plan task's log, so a plan task's log is
   opened a second time by that count. Sharing it needs `Salon.Engine` changed.

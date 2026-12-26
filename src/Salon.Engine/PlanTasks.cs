@@ -22,12 +22,12 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 }
 
 /// <summary>
-/// The tasks of a repository that have not finished, read again cheaply: a finished task is never read again, and a
-/// log is folded again only when its length has changed.
+/// The tasks of a repository that have not finished, read again cheaply: a log is folded again only when its length
+/// or last write time has changed. A finished task's log is asked about too, since a reopened merge unfinishes it.
 /// </summary>
 public sealed class UnfinishedTasks
 {
-    private readonly Dictionary<string, (long Length, TaskState? State)> _read = [];
+    private readonly Dictionary<string, (long Length, DateTime Written, TaskState? State)> _read = [];
 
     /// <summary>The tasks that have not finished, each by its address or else its id.</summary>
     public IReadOnlyList<(string Name, TaskState State)> Read(TaskArchive archive)
@@ -35,17 +35,13 @@ public sealed class UnfinishedTasks
         var unfinished = new List<(string Name, TaskState State)>();
         foreach (var id in archive.TaskIds())
         {
-            var seen = _read.TryGetValue(id, out var known);
-            if (seen && known.State is { Finished: true })
-            {
-                continue;
-            }
-
+            // Both are taken before folding, so that a line written meanwhile is seen at the next read.
             var file = new FileInfo(archive.Events(id).Path);
             var length = file.Exists ? file.Length : -1;
-            if (!seen || known.Length != length)
+            var written = file.Exists ? file.LastWriteTimeUtc : default;
+            if (!_read.TryGetValue(id, out var known) || known.Length != length || known.Written != written)
             {
-                known = (length, PlanTasks.Fold(archive, id));
+                known = (length, written, PlanTasks.Fold(archive, id));
                 _read[id] = known;
             }
 
@@ -606,9 +602,14 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
     /// Gives back the steps of every task whose start was cut off after the plan's log had it: one with no log
     /// of its own that no process is starting.
     /// </summary>
-    public void DropCutOff(PlanLog log, string tasksDirectory)
+    public void DropCutOff(PlanLog log, string tasksDirectory) => DropCutOff(log, log.State(), tasksDirectory);
+
+    /// <summary>
+    /// The same, for one who has the plan's state folded: the log is read again only before a write, under its lock.
+    /// </summary>
+    public void DropCutOff(PlanLog log, PlanState state, string tasksDirectory)
     {
-        foreach (var task in log.State().Tasks.Where(t => t is { Dropped: false, Merged: null }))
+        foreach (var task in state.Tasks.Where(t => t is { Dropped: false, Merged: null }))
         {
             var folder = Path.Combine(tasksDirectory, task.TaskId);
             if (!File.Exists(Path.Combine(folder, "events.jsonl")) && TaskLock.Driver(folder) is null)

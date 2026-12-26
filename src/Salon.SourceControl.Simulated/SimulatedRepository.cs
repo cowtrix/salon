@@ -144,6 +144,17 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         return starting.Count == 1 ? starting[0] : null;
     });
 
+    public bool HasCommit(string commit) => Locked(() => store.Commits.ContainsKey(commit));
+
+    public IReadOnlySet<string> Present(IReadOnlyCollection<string> commits) => Locked<IReadOnlySet<string>>(() =>
+        commits.Where(store.Commits.ContainsKey).ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+    public IReadOnlySet<string> Behind(IReadOnlyCollection<string> commits) => Locked<IReadOnlySet<string>>(() =>
+        store.Ancestry(commits.Where(store.Commits.ContainsKey)));
+
+    // Nothing here changes what lies behind a commit.
+    public string AncestryRecords() => Locked(() => "");
+
     public bool IsAncestor(string commit, string of) => Locked(() =>
         store.Commits.ContainsKey(commit) && store.Commits.ContainsKey(of) && store.Ancestry(of).Contains(commit));
 
@@ -418,8 +429,15 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             return false;
         }
 
-        var clean = path.Trim('/');
-        return found.Tree.ContainsKey(clean) || found.Tree.Keys.Any(p => p.StartsWith(clean + "/", StringComparison.Ordinal));
+        var named = path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+        var clean = named.Trim('/');
+        if (named.Length == 0)
+        {
+            return true;
+        }
+
+        return (!named.EndsWith('/') && found.Tree.ContainsKey(clean))
+            || found.Tree.Keys.Any(p => p.StartsWith(clean + "/", StringComparison.Ordinal));
     });
 
     public string? ReadFileAt(string commit, string path) => Locked<string?>(() =>

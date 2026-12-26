@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Salon.Core;
 using Salon.Providers;
 using Salon.SourceControl;
@@ -12,6 +13,18 @@ public sealed class TaskArchiveFactory(ISourceControl sourceControl)
     public TaskArchive For(string repositoryRoot) => new(repositoryRoot, sourceControl);
 }
 
+/// <summary>
+/// Makes readers of repositories (<see cref="RepositoryReader"/>). All readers of one repository, known by its main
+/// checkout whichever folder of it was opened, share what its commits answer, so one factory serves the whole program.
+/// </summary>
+public sealed class ReadingRepositoryFactory(ISourceControl sourceControl)
+{
+    private readonly ConcurrentDictionary<string, CommitAnswers> _commits =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    public RepositoryReader Reader() => new(sourceControl, main => _commits.GetOrAdd(main, _ => new CommitAnswers()));
+}
+
 public sealed class CatalogueFactory(ISourceControl sourceControl)
 {
     public Catalogue For(string mainCheckout, string prefix) => new(mainCheckout, prefix, sourceControl);
@@ -22,6 +35,10 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
     /// <summary>Counts the repository's tasks alone.</summary>
     public SpendingLimit For(string repositoryRoot, string? mainRoot = null) =>
         new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: null, specialists: null) { MainRoot = mainRoot ?? repositoryRoot };
+
+    /// <summary><see cref="For"/>, remembering what each log came to: for one who counts a plan over and over.</summary>
+    public SpendingLimit Remembering(string repositoryRoot) =>
+        new(repositoryRoot, sourceControl, time, deskFolder: null, allowedFile: null, plansFolder: null, specialists: null) { Remembers = true };
 
     /// <summary>The limit of the repository a folder is in, on this machine: its Desk is counted when it is on the machine's list.</summary>
     public SpendingLimit OfFolder(string folder, string? dataFolder)
@@ -62,7 +79,14 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
 
     /// <summary>The limit of a repository on the machine's list, by its key there.</summary>
     public SpendingLimit Listed(string dataFolder, string repository, string repositoryRoot) =>
-        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, repository), Path.Combine(dataFolder, SpendingLimit.AllowedFileName), PlanNoteFile.Folder(dataFolder, repository), new SpecialistFolders(dataFolder, repository));
+        Listed(dataFolder, repository, repositoryRoot, remembers: false);
+
+    /// <summary><see cref="Listed(string, string, string)"/>, remembering what each log came to.</summary>
+    public SpendingLimit ListedRemembering(string dataFolder, string repository, string repositoryRoot) =>
+        Listed(dataFolder, repository, repositoryRoot, remembers: true);
+
+    private SpendingLimit Listed(string dataFolder, string repository, string repositoryRoot, bool remembers) =>
+        new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, repository), Path.Combine(dataFolder, SpendingLimit.AllowedFileName), PlanNoteFile.Folder(dataFolder, repository), new SpecialistFolders(dataFolder, repository)) { Remembers = remembers };
 }
 
 public sealed class PlanBranchesFactory
@@ -117,7 +141,11 @@ public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceCon
         return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, new LandedWork()));
     }
 
-    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => new(dataFolder, repository, repositoryRoot, archives, sourceControl, outside);
+    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => For(dataFolder, repository, repositoryRoot, sourceControl);
+
+    /// <summary>The waits as the server's rounds follow them, which ask their reading questions of <paramref name="reading"/>.</summary>
+    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot, ISourceControl reading) =>
+        new(dataFolder, repository, repositoryRoot, archives, reading, outside);
 }
 
 public sealed class LimitResetsFactory(TaskArchiveFactory archives)
@@ -132,25 +160,38 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
-    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork)
+    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork, ReadingRepositoryFactory readers)
 {
+    /// <summary>News used alone, which forgets what it read at each call, until a server's rounds take it on.</summary>
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, time, archives, hosts, spending, changes, budgets, pauses, landedWork);
+        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork);
 }
 
 public sealed class PlanSchedulerFactory(
     ISourceControl sourceControl, TimeProvider time, RunningTasksFactory running, PlanBranchesFactory branches,
-    PlanTasks planTasks, PlanLandings landings, OutsideMet outside)
+    PlanTasks planTasks, PlanLandings landings, OutsideMet outside, ReadingRepositoryFactory readers)
 {
+    /// <summary>A reader for the rounds of one server, which makes it forget as each round begins and after each act.</summary>
+    public RepositoryReader Reader() => readers.Reader();
+
+    /// <summary>A scheduler used alone, which forgets what it read at each look.</summary>
     /// <param name="counting">What counts what a plan has used of its budget, given the main checkout's folder.</param>
     public PlanScheduler For(string folder, Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting) =>
-        new(folder, sourceControl, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
+        new(folder, sourceControl, readers.Reader(), forgets: true, new PlanStates(), time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
+
+    /// <summary>
+    /// A scheduler of a server's rounds, which reads through their reader and leaves it to the server to begin each
+    /// round. The <paramref name="states"/> are those the repository's owners' news is given.
+    /// </summary>
+    public PlanScheduler For(
+        string folder, Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting, RepositoryReader rounds, PlanStates states) =>
+        new(folder, sourceControl, rounds, forgets: false, states, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaitsFactory waits)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaitsFactory waits, ReadingRepositoryFactory readers)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, waits.For(dataFolder, repository, repositoryRoot), config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, waits.For(dataFolder, repository, repositoryRoot), readers.Reader(), config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)

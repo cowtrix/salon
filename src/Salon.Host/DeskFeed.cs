@@ -771,12 +771,18 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _desks = desks;
         }
 
-        var ownersChanged = RefreshOwners() | RefreshAbandoned();
-        var headsMoved = RefreshHistories();
-        var specialistsMoved = RefreshSpecialists();
-        specialistsMoved |= RefreshSpecialistConversations();
-        var modelsMoved = RefreshModels();
-        var boardsMoved = RefreshBoards();
+        bool ownersChanged, headsMoved, specialistsMoved, modelsMoved, boardsMoved;
+        // Closed before the listeners are told.
+        using (TaskListing.Open())
+        {
+            ownersChanged = RefreshOwners() | RefreshAbandoned();
+            headsMoved = RefreshHistories();
+            specialistsMoved = RefreshSpecialists();
+            specialistsMoved |= RefreshSpecialistConversations();
+            modelsMoved = RefreshModels();
+            boardsMoved = RefreshBoards();
+        }
+
         if (changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved)
         {
             Raise();
@@ -900,7 +906,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             return;
         }
 
-        _ = Task.Run(async () =>
+        _ = TaskListing.Apart(() => Task.Run(async () =>
         {
             try
             {
@@ -910,7 +916,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             {
                 _logger.LogWarning(e, "The Desk of {Repository} could not be given a turn on an escalation.", repository);
             }
-        });
+        }));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

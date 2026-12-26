@@ -123,6 +123,11 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
 
     private static readonly IReadOnlyDictionary<string, long> Nothing = new Dictionary<string, long>();
 
+    private int _logsRead;
+
+    /// <summary>How many times this limit has read a log, for the tests.</summary>
+    internal int LogsRead => _logsRead;
+
     private static IEnumerable<string> TaskIds(PlanState state) => state.Tasks.Select(task => task.TaskId).Distinct();
 
     private string TaskLog(string id) => Path.Combine(Driver.TasksDirectory(_root), id, "events.jsonl");
@@ -185,6 +190,9 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         var (standing, _) = Standing(specialist);
         return Cap(config, standing?.Name ?? specialist, standing);
     }
+
+    /// <summary>The same, for one who has just read how the Specialist stands: no repository is opened and no definition read.</summary>
+    public CapState Cap(SalonConfig config, SpecialistStanding standing) => Cap(config, standing.Name, standing);
 
     private CapState Cap(SalonConfig config, string name, SpecialistStanding? standing)
     {
@@ -405,16 +413,17 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         return logs.Where(log => File.Exists(log) && File.GetLastWriteTimeUtc(log) >= period.From.UtcDateTime);
     }
 
-    private static IReadOnlyList<Spent> Spent(string log) => TrySpent(log) ?? [];
+    private IReadOnlyList<Spent> Spent(string log) => TrySpent(log) ?? [];
 
     /// <param name="whole">Whether a log with a line that cannot be read gives nothing, rather than what comes before it.</param>
-    private static IReadOnlyList<Spent>? TrySpent(string log, bool whole = false)
+    private IReadOnlyList<Spent>? TrySpent(string log, bool whole = false)
     {
         return TryEvents(log, whole) is { } events ? Spending.Of(events) : null;
     }
 
-    private static IReadOnlyList<TaskEvent>? TryEvents(string log, bool whole = false)
+    private IReadOnlyList<TaskEvent>? TryEvents(string log, bool whole = false)
     {
+        Interlocked.Increment(ref _logsRead);
         try
         {
             var read = new EventStore(log).ReadFrom(0);

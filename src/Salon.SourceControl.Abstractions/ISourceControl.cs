@@ -130,8 +130,34 @@ public interface IRepository
     string? ResolveCommit(string name);
 
     /// <summary>
+    /// Whether there is a commit of this id. False for a full id that names none, as one that has not arrived here yet,
+    /// and for anything that is not a full id, as a branch name or HEAD. It never throws for that, only where the
+    /// repository fails to say.
+    /// </summary>
+    bool HasCommit(string commit);
+
+    /// <summary>
+    /// Which of these there are commits of, as <see cref="HasCommit"/> says of one, asked at once however many there are.
+    /// </summary>
+    IReadOnlySet<string> Present(IReadOnlyCollection<string> commits);
+
+    /// <summary>
+    /// Every commit that is one of these or lies behind one, through all parents, asked at once however many there are.
+    /// One of them that is not there, or is no full id, is passed over. A repository that fails to answer throws.
+    /// </summary>
+    IReadOnlySet<string> Behind(IReadOnlyCollection<string> commits);
+
+    /// <summary>
+    /// Stands for the records that change what lies behind a commit while its id stands, as those of a shallow clone or of
+    /// a replaced commit. Where it differs from what was given before, what was answered of ancestry then may no longer
+    /// hold. It starts no process.
+    /// </summary>
+    string AncestryRecords();
+
+    /// <summary>
     /// Whether <paramref name="commit"/> is <paramref name="of"/> or lies behind it. False when either is not there;
-    /// it never throws for that.
+    /// it never throws for that. A repository that fails to answer throws rather than say no, here and of a commit's
+    /// files, since a "no" may be kept.
     /// </summary>
     bool IsAncestor(string commit, string of);
 
@@ -173,6 +199,7 @@ public interface IRepository
     /// commit is already in what is checked out. Otherwise returns the reason it was not done, in words, and leaves the
     /// checkout and the branch exactly as they were: a merge begun here and not finished is undone, and one that was
     /// under way before is refused and left alone (<see cref="UnderWay"/>). Never throws for a merge that cannot be made.
+    /// Throws where the merge was made and the repository then fails to confirm it, and the merge stands.
     /// Every member that commits with a <see cref="CommitMessage"/>, but <see cref="CommitStaged"/>, checks it as
     /// salon's before anything is staged, written or merged, throws <see cref="CommitMessageException"/> where it does
     /// not hold together, and marks the first line as salon's.
@@ -231,11 +258,15 @@ public interface IRepository
     /// repository's settings say of merging. Returns null when it is done, or when the commit is already in what is
     /// checked out. Otherwise returns the reason it was not done, in words, and leaves the checkout and the branch
     /// exactly as they were: the move is no fast-forward, it would overwrite a change that is not committed, or
-    /// something is under way (<see cref="UnderWay"/>). Never throws for a move that cannot be made.
+    /// something is under way (<see cref="UnderWay"/>). Never throws for a move that cannot be made. Throws where the
+    /// move was made and the repository then fails to confirm it, and the move stands.
     /// </summary>
     string? FastForward(string commit);
 
-    /// <summary>Whether a file or folder is at that path (forward slashes, from the top) in a commit. False when the commit is not there.</summary>
+    /// <summary>
+    /// Whether a file or folder is at that path (forward slashes, from the top) in a commit. A leading <c>./</c> is from
+    /// the top too, a trailing slash names a folder only, and an empty path is the top. False when the commit is not there.
+    /// </summary>
     bool FileExistsAt(string commit, string path);
 
     /// <summary>

@@ -34,6 +34,58 @@ public sealed class LandedWork
                     || squashes.Value.Any(later => later.Join is not null && Carries(later, squash.Commit) && repository.IsAncestor(later.Commit, tip))));
     }
 
+    /// <summary>
+    /// For each of the commits, what <see cref="In"/> says of it and the tip, from whole histories: the repository is asked
+    /// the same few questions however many commits, tasks and plans there are. Null is not known: the commit is not there,
+    /// or a question that failed was still to settle it.
+    /// </summary>
+    public IReadOnlyDictionary<string, bool?> Judge(IRepository repository, IReadOnlyCollection<string> commits, string tip)
+    {
+        var judged = commits.Distinct().ToDictionary(commit => commit, _ => (bool?)null);
+        void Settle(Func<string, bool> which, bool answer)
+        {
+            foreach (var commit in judged.Keys.Where(commit => judged[commit] is null && which(commit)).ToList())
+            {
+                judged[commit] = answer;
+            }
+        }
+
+        try
+        {
+            var behind = repository.Behind([tip]);
+            Settle(behind.Contains, true);
+            if (judged.Values.All(found => found is true))
+            {
+                return judged;
+            }
+
+            var squashes = Read(repository);
+            var present = repository.Present([.. judged.Keys.Concat(squashes.Select(squash => squash.Carried)).Distinct()]);
+            HashSet<string> CarriedBy(IEnumerable<Squash> among)
+            {
+                var these = among.ToList();
+                string[] carried = [.. these.Select(squash => squash.Carried).Where(present.Contains).Distinct()];
+                var found = new HashSet<string>(carried.Length == 0 ? [] : repository.Behind(carried), StringComparer.Ordinal);
+                found.UnionWith(these.Select(squash => squash.Join).OfType<string>());
+                return found;
+            }
+
+            // Only a squash with a join carries another squash, and only one deep, as in In.
+            var within = CarriedBy(squashes.Where(squash => squash.Join is not null && behind.Contains(squash.Commit)));
+            Settle(commit => present.Contains(commit) && within.Contains(commit), true);
+
+            var all = CarriedBy(squashes.Where(squash => behind.Contains(squash.Commit) || within.Contains(squash.Commit)));
+            Settle(commit => present.Contains(commit) && all.Contains(commit), true);
+            Settle(present.Contains, false);
+        }
+        catch (SourceControlException)
+        {
+            // What was settled before the failure stands.
+        }
+
+        return judged;
+    }
+
     private IReadOnlyList<Squash> Read(IRepository repository)
     {
         var found = new List<Squash>();

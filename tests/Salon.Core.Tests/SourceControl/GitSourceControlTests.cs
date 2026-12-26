@@ -12,6 +12,21 @@ public sealed class GitSourceControlTests : SourceControlContractTests
 {
     protected override ISourceControlFixture CreateFixture() => new GitSourceControlFixture();
 
+    // Beside git alone: the simulation has no run to fail. An answer of "no" may be kept, so a failure must not be one.
+    [Fact]
+    public void A_run_of_git_that_fails_is_not_answered_as_no()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        var head = fixture.SourceControl.Open(folder, Author).Head();
+        var broken = new GitSourceControl(arguments =>
+            arguments.Contains("merge-base") || arguments.Contains("ls-tree") ? new GitResult(128, "", "") : null).Open(folder, Author);
+
+        Assert.Throws<SourceControlException>(() => broken.IsAncestor(head, head));
+        Assert.Throws<SourceControlException>(() => broken.ReadFileAt(head, "a.txt"));
+        Assert.Throws<SourceControlException>(() => broken.FileExistsAt(head, "a.txt"));
+    }
+
     [Fact]
     public void ReadFileAt_gives_null_for_a_link_in_the_file_tree()
     {

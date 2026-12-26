@@ -28,6 +28,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly string? _dataFolder;
     private readonly SpendingLimitFactory _limits;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
+    private readonly ReadingRepositoryFactory _readers;
     private readonly OutsideMet _outside;
     private readonly PlanActivityReading _activity;
     private readonly Func<string, bool> _isRepository;
@@ -47,11 +48,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="dataFolder">Salon's data folder, where plans' owners keep their conversations. Without it a plan's spending counts its tasks alone.</param>
     /// <param name="sourceControl">The source control the plans are read through.</param>
     /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
+    /// <param name="readers">The program's one factory of readers, through which plans are read.</param>
     public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null)
+        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, ReadingRepositoryFactory readers, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null)
     {
         _pauses = dataFolder is null ? null : pauses(dataFolder);
         _sourceControl = sourceControl;
+        _readers = readers;
         _outside = outside;
         _activity = activity;
         _isRepository = isRepository ?? (folder => System.IO.Path.Exists(System.IO.Path.Combine(folder, ".git")));
@@ -232,7 +235,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             _answering = true;
         }
 
-        _ = Task.Run(AnswerRequests);
+        _ = TaskListing.Apart(() => Task.Run(AnswerRequests));
     }
 
     private void AnswerRequests()
@@ -330,7 +333,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
             foreach (var repository in _watched.Values.Where(w => w.Tasks is null && w.Seeking is null && (!w.Sought || _time.GetElapsedTime(w.SoughtAt) >= MissingInterval)))
             {
-                repository.Seeking = Task.Run(() => Seek(repository));
+                repository.Seeking = TaskListing.Apart(() => Task.Run(() => Seek(repository)));
             }
 
             if (requested)
@@ -353,6 +356,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         lock (_gate)
         {
+            // Closed with this block, before the listeners are told.
+            using var look = TaskListing.Open();
             foreach (var repository in _watched.Values)
             {
                 if (repository.Tasks is null)
@@ -467,7 +472,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
-            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _outside, _activity, Reads, repository.Tasks, _limits);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -537,7 +542,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// also move with the logs of the plan's tasks and of its owner, which is what its spending is counted from: when
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
-    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
+    private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, RepositoryReader reader, OutsideMet outside, PlanActivityReading activity,
         FeedReads reads, RepositoryTasks tasks, SpendingLimitFactory limits)
     {
         private readonly Dictionary<string, Read> _read = [];
@@ -560,10 +565,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public bool Refresh(ILogger logger, Clock clock)
         {
             _clock = clock;
-            if (_repository is not null)
-            {
-                ReadingRepository.Forget(_repository);
-            }
+            reader.Forget();
 
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
@@ -632,7 +634,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     _notShown.Remove(name);
 
                     var openAt = Stopwatch.GetTimestamp();
-                    _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
+                    _repository ??= PlanLandings.Open(path, reader);
                     var resolveAt = Stopwatch.GetTimestamp();
                     var opened = _repository;
                     // A finished plan has landed, so where its branch has been deleted the repository's branch holds all it did.
@@ -757,7 +759,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             try
             {
                 var logged = runs.Select(Addresses.Parse).OfType<Address>().Where(p => p.Kind == Addresses.Plan && new PlanLog(path, p).Stamp() is not null).ToHashSet();
-                _repository ??= ReadingRepository.Over(PlanLandings.Open(path, sourceControl));
+                _repository ??= PlanLandings.Open(path, reader);
                 var files = PlanFiles.Stamp(path);
                 var headAt = Stopwatch.GetTimestamp();
                 var repository = _repository;

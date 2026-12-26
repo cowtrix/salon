@@ -21,14 +21,18 @@ public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWor
     /// Whether <paramref name="tip"/> holds <paramref name="after"/>. <paramref name="unmetPlan"/> is set when the
     /// thing is a plan's and is not held, or could not be read.
     /// </summary>
-    public bool Holds(IRepository repository, string tip, After after, ref bool unmetPlan)
+    public bool Holds(IRepository repository, string tip, After after, ref bool unmetPlan) =>
+        Holds(repository, tip, after, ref unmetPlan, log => log.State());
+
+    /// <summary>The same, for one who keeps the plans' states: <paramref name="stateOf"/> gives that of an awaited plan.</summary>
+    public bool Holds(IRepository repository, string tip, After after, ref bool unmetPlan, Func<PlanLog, PlanState> stateOf)
     {
         try
         {
             var isIn = landedWork.In(repository);
             if (after.Thing.Kind == Addresses.Plan)
             {
-                var other = new PlanLog(repository.MainRootFolder, after.Thing).State();
+                var other = stateOf(new PlanLog(repository.MainRootFolder, after.Thing));
                 if (other is not { Approved: true, Document: { } path } || PlanFiles.ReadAt(repository, tip, path) is not { } text)
                 {
                     unmetPlan = true;

@@ -106,6 +106,12 @@ public sealed class SpecialistActivations(string dataFolder)
 
     private readonly string _path = Path.Combine(dataFolder, FileName);
 
+    /// <summary>
+    /// What gives the committed definitions. It is asked with the lock held, so one that reads through kept answers
+    /// must have the head and the branch tips asked of git again then.
+    /// </summary>
+    internal Func<IRepository, SpecialistSet> Committed { private get; init; } = SpecialistLoader.Load;
+
     /// <summary>Every Specialist that is committed or has been activated here.</summary>
     public IReadOnlyList<SpecialistStanding> Look(IRepository repository) =>
         Under(repository, (committed, records) => committed.Loaded.Select(s => s.Definition.Name)
@@ -233,7 +239,7 @@ public sealed class SpecialistActivations(string dataFolder)
             var all = Read();
             var others = all.Where(k => !string.Equals(k.Repository, root, PathComparison)).ToList();
             var before = all.Except(others).Select(k => k.Activation).ToList();
-            var committed = SpecialistLoader.Load(repository);
+            var committed = Committed(repository);
             var records = before
                 .Select(r => SpecialistEvents.Changed(
                     repository, SpecialistGrants.Reduced(r, committed.Loaded.FirstOrDefault(s => Named(s.Definition.Name, r.Name))), r.Accepted))

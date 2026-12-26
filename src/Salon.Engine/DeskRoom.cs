@@ -20,6 +20,7 @@ public sealed class DeskRoom
     private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
     private readonly LandedWork _landedWork;
+    private readonly RepositoryReader _lastCommit;
     private readonly ProposalWaits _waits;
     private readonly SalonConfig? _config;
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
@@ -31,8 +32,9 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, RepositoryReader lastCommit, SalonConfig? config)
     {
+        _lastCommit = lastCommit;
         _waits = waits;
         _pauses = pauses(dataFolder);
         _landedWork = landedWork;
@@ -828,47 +830,40 @@ public sealed class DeskRoom
         }
 
         /// <summary>
-        /// Asks source control, only for a task that is merged, whether its merged commit is in the last commit.
-        /// The repository is opened once, and only when a merged task is asked of.
+        /// Says of each task, only of one that is merged, whether its merged commit is in the last commit. All are asked
+        /// of source control at once, and nothing is asked where none is merged.
         /// </summary>
-        private sealed class LastCommitChecker(DeskRoom room)
+        private static class LastCommitChecker
         {
-            private Salon.SourceControl.IRepository? _repository;
-            private string? _head;
-            private Func<string, string, bool>? _isIn;
-            private bool _failed;
-
-            public Desk.LastCommitCheck Check(TaskView task)
+            public static Func<TaskView, Desk.LastCommitCheck> Check(DeskRoom room, IEnumerable<TaskView> tasks)
             {
-                if (task is not { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Merge: { Done: true, Commit: { } commit } })
+                string[] commits = [.. tasks.Select(Merged).OfType<string>()];
+                IReadOnlyDictionary<string, bool?> judged = new Dictionary<string, bool?>();
+                if (commits.Length > 0)
                 {
-                    return Desk.LastCommitCheck.NotAsked;
-                }
-
-                if (_failed)
-                {
-                    return Desk.LastCommitCheck.Unknown;
-                }
-
-                try
-                {
-                    _repository ??= SourceRepositories.Open(room._sourceControl, room._archive.Root);
-                    _head ??= _repository.Head();
-                    _repository.Describe(commit); // throws when the commit is not there: then it is unknown, not "not in"
-                    _isIn ??= room._landedWork.In(_repository);
-                    return _isIn(commit, _head) ? Desk.LastCommitCheck.In : Desk.LastCommitCheck.NotIn;
-                }
-                catch (Salon.SourceControl.SourceControlException)
-                {
-                    // A failure opening or reading the head is the same for every task; a missing commit is only this one's.
-                    if (_repository is null || _head is null)
+                    try
                     {
-                        _failed = true;
+                        // So that the head is asked at each call.
+                        room._lastCommit.Forget();
+                        var repository = SourceRepositories.Open(room._lastCommit, room._archive.Root);
+                        judged = room._landedWork.Judge(repository, commits, repository.Head());
                     }
-
-                    return Desk.LastCommitCheck.Unknown;
+                    catch (Salon.SourceControl.SourceControlException)
+                    {
+                        // Opening or reading the head failed: none is known.
+                    }
                 }
+
+                return task => Merged(task) is not { } commit ? Desk.LastCommitCheck.NotAsked : judged.GetValueOrDefault(commit) switch
+                {
+                    true => Desk.LastCommitCheck.In,
+                    false => Desk.LastCommitCheck.NotIn,
+                    null => Desk.LastCommitCheck.Unknown,
+                };
             }
+
+            private static string? Merged(TaskView task) =>
+                task is { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, Merge: { Done: true, Commit: { } commit } } ? commit : null;
         }
 
         /// <summary>The state of source control, read and not changed.</summary>
@@ -892,8 +887,8 @@ public sealed class DeskRoom
         private ToolCallResult List()
         {
             var apart = room.Apart();
-            var checker = new LastCommitChecker(room);
-            var lines = apart[false].Select(t => Desk.Line(t, checker.Check(t))).ToList();
+            var check = LastCommitChecker.Check(room, apart[false]);
+            var lines = apart[false].Select(t => Desk.Line(t, check(t))).ToList();
             if (lines.Count == 0)
             {
                 lines.Add("This repository has no tasks.");
@@ -935,7 +930,7 @@ public sealed class DeskRoom
                 if (step.Trim().Length == 0)
                 {
                     var unchanged = new UnchangedPassStore(room._dataFolder).Of(room._archive.Root)?.Where(pass => pass.TaskId == task.TaskId).ToList();
-                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, new LastCommitChecker(room).Check(task), unchanged, room.FrictionOf(task.TaskId)), 0);
+                    return new ToolCallResult(Desk.Status(task, room.Workflow(task.TaskId), archived, LastCommitChecker.Check(room, [task])(task), unchanged, room.FrictionOf(task.TaskId)), 0);
                 }
 
                 return Desk.StepStatus(task, step.Trim()) is { } told

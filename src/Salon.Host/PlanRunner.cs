@@ -97,6 +97,12 @@ public sealed class PlanRunner(
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
     private readonly Dictionary<string, PlanScheduler> _schedulers = new(StringComparer.OrdinalIgnoreCase);
+
+    // What a round only reads, its schedulers, owners' news and proposal waits ask of this.
+    private readonly RepositoryReader _reader = schedulers.Reader();
+
+    // Each repository's plan states, which its scheduler and its owners' news share: a plan's address may repeat in another.
+    private readonly Dictionary<string, PlanStates> _states = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), Task> _checking = [];
     private readonly Dictionary<string, RetryWaits> _waits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
@@ -124,6 +130,16 @@ public sealed class PlanRunner(
         return checks;
     }
 
+    private PlanStates States(ListedRepository repository)
+    {
+        if (!_states.TryGetValue(repository.Path, out var states))
+        {
+            _states[repository.Path] = states = new PlanStates();
+        }
+
+        return states;
+    }
+
     private bool Paused(ListedRepository repository, Core.PauseSubject subject) => Pauses(repository)?.On(subject) is not null;
 
     private bool PausedTask(ListedRepository repository, string taskId) => Pauses(repository)?.OnTask(taskId) is not null;
@@ -141,6 +157,8 @@ public sealed class PlanRunner(
     public async Task<int> RunOnceAsync()
     {
         var started = 0;
+        using var look = TaskListing.Open();
+        _reader.Forget();
         foreach (var repository in repositories.Read())
         {
             await FollowAsync(repository);
@@ -153,13 +171,15 @@ public sealed class PlanRunner(
                 if (news is not null)
                 {
                     news.GivesSpecialistTurns = true;
+                    news.ReadsInRounds(_reader, States(repository));
                 }
             }
 
             if (!_schedulers.TryGetValue(repository.Path, out var scheduler))
             {
                 var owned = news;
-                _schedulers[repository.Path] = scheduler = schedulers.For(repository.Path, resources, dataFolder, root => owned?.Spending ?? spending.For(root));
+                _schedulers[repository.Path] = scheduler = schedulers.For(
+                    repository.Path, resources, dataFolder, root => owned?.Spending ?? spending.Remembering(root), _reader, States(repository));
                 scheduler.HoldsGates = news is not null;
                 var listed = repository;
                 scheduler.Paused = plan => Paused(listed, Core.PauseSubject.Plan(plan.ToString()));
@@ -192,7 +212,8 @@ public sealed class PlanRunner(
                 if (!Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
                     && (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted))
                 {
-                    _checking[(repository.Path, plan)] = CheckAsync(scheduler, repository.Key, plan);
+                    // The checks outlive the round, and its look.
+                    _checking[(repository.Path, plan)] = TaskListing.Apart(() => CheckAsync(scheduler, repository.Key, plan));
                 }
             }
 
@@ -217,7 +238,7 @@ public sealed class PlanRunner(
                 CommandOutcome outcome;
                 try
                 {
-                    outcome = await commands.StartStepAsync(repository.Key, briefed);
+                    outcome = await ActAsync(() => commands.StartStepAsync(repository.Key, briefed));
                 }
                 catch (Exception e)
                 {
@@ -273,7 +294,7 @@ public sealed class PlanRunner(
                 CommandOutcome outcome;
                 try
                 {
-                    outcome = await commands.SpecialistTurnAsync(repository.Key, due.Name);
+                    outcome = await ActAsync(() => commands.SpecialistTurnAsync(repository.Key, due.Name));
                 }
                 catch (Exception e)
                 {
@@ -324,7 +345,7 @@ public sealed class PlanRunner(
             CommandOutcome outcome;
             try
             {
-                outcome = await commands.FollowWaitAsync(repository.Key, wait.TaskId, wait.After);
+                outcome = await ActAsync(() => commands.FollowWaitAsync(repository.Key, wait.TaskId, wait.After));
             }
             catch (Exception e)
             {
@@ -362,7 +383,7 @@ public sealed class PlanRunner(
         {
             if (!_proposalWaits.TryGetValue(repository.Path, out var waits))
             {
-                _proposalWaits[repository.Path] = waits = retryWaits.Proposals.For(dataFolder, repository.Key, repository.Path);
+                _proposalWaits[repository.Path] = waits = retryWaits.Proposals.For(dataFolder, repository.Key, repository.Path, _reader);
             }
 
             due = waits.Due();
@@ -386,7 +407,7 @@ public sealed class PlanRunner(
             CommandOutcome outcome;
             try
             {
-                outcome = await commands.StartWaitingProposalAsync(repository.Key, proposal.Asked.Id);
+                outcome = await ActAsync(() => commands.StartWaitingProposalAsync(repository.Key, proposal.Asked.Id));
             }
             catch (Exception e)
             {
@@ -414,7 +435,7 @@ public sealed class PlanRunner(
             CommandOutcome outcome;
             try
             {
-                outcome = await commands.HoldWaitingProposalAsync(repository.Key, hold.Id, hold.Awaited, hold.Why);
+                outcome = await ActAsync(() => commands.HoldWaitingProposalAsync(repository.Key, hold.Id, hold.Awaited, hold.Why));
             }
             catch (Exception e)
             {
@@ -462,7 +483,7 @@ public sealed class PlanRunner(
             CommandOutcome outcome;
             try
             {
-                outcome = await commands.ResumeTaskAsync(repository.Key, stop.TaskId);
+                outcome = await ActAsync(() => commands.ResumeTaskAsync(repository.Key, stop.TaskId));
             }
             catch (Exception e)
             {
@@ -514,7 +535,7 @@ public sealed class PlanRunner(
             CommandOutcome outcome;
             try
             {
-                outcome = await commands.ResumeTaskAsync(repository.Key, task);
+                outcome = await ActAsync(() => commands.ResumeTaskAsync(repository.Key, task));
             }
             catch (Exception e)
             {
@@ -557,13 +578,13 @@ public sealed class PlanRunner(
                     outcome = ask.Kind == Core.Owner.ProposeChange
                         ? news.Propose(plan, ask) is var put ? new CommandOutcome(put.Done, put.Message) : null!
                         : ask.Kind == Core.Owner.Mend
-                        ? news.MendStep(plan, ask) is { } mend ? await commands.StartStepAsync(repository.Key, mend) : new CommandOutcome(false, "nothing of the plan's branch is left for a task to mend.")
-                        : ask.Kind == Core.Owner.AddBudget ? await commands.AddBudgetAsync(repository.Key, ask.Task, ask.Tokens)
-                        : ask.Kind == Core.Owner.UpdateTask || ask.After.Length > 0 ? await commands.UpdateTaskAsync(repository.Key, ask.Task)
+                        ? news.MendStep(plan, ask) is { } mend ? await ActAsync(() => commands.StartStepAsync(repository.Key, mend)) : new CommandOutcome(false, "nothing of the plan's branch is left for a task to mend.")
+                        : ask.Kind == Core.Owner.AddBudget ? await ActAsync(() => commands.AddBudgetAsync(repository.Key, ask.Task, ask.Tokens))
+                        : ask.Kind == Core.Owner.UpdateTask || ask.After.Length > 0 ? await ActAsync(() => commands.UpdateTaskAsync(repository.Key, ask.Task))
                         : new CommandOutcome(true, "");
                     if (outcome.Done && ask.Kind == Core.Owner.RetryTask)
                     {
-                        outcome = await commands.RetryTaskAsync(repository.Key, ask.Task, ask.Note);
+                        outcome = await ActAsync(() => commands.RetryTaskAsync(repository.Key, ask.Task, ask.Note));
                     }
                 }
                 catch (Exception e)
@@ -634,7 +655,7 @@ public sealed class PlanRunner(
         CommandOutcome outcome;
         try
         {
-            outcome = await commands.ResumeTaskAsync(repository.Key, task);
+            outcome = await ActAsync(() => commands.ResumeTaskAsync(repository.Key, task));
         }
         catch (Exception e)
         {
@@ -680,7 +701,7 @@ public sealed class PlanRunner(
             CommandOutcome outcome;
             try
             {
-                outcome = await commands.OwnerTurnAsync(repository.Key, owner.Plan);
+                outcome = await ActAsync(() => commands.OwnerTurnAsync(repository.Key, owner.Plan));
             }
             catch (Exception e)
             {
@@ -733,7 +754,7 @@ public sealed class PlanRunner(
         CommandOutcome outcome;
         try
         {
-            outcome = await commands.DeskTurnAsync(repository.Key);
+            outcome = await ActAsync(() => commands.DeskTurnAsync(repository.Key));
         }
         catch (Exception e)
         {
@@ -751,6 +772,24 @@ public sealed class PlanRunner(
             {
                 logger?.LogWarning(e, "That could not be recorded for the Desk of {Repository}.", repository.Key);
             }
+        }
+    }
+
+    /// <summary>
+    /// Every command goes through here. It is begun apart from the round's look, as one run in this process must see
+    /// the tasks as they are, and what the look holds and the reader keeps of branches and head is dropped after it,
+    /// whether or not it did what was asked.
+    /// </summary>
+    private async Task<CommandOutcome> ActAsync(Func<Task<CommandOutcome>> command)
+    {
+        try
+        {
+            return await TaskListing.Apart(command);
+        }
+        finally
+        {
+            TaskListing.Drop();
+            _reader.Forget();
         }
     }
 

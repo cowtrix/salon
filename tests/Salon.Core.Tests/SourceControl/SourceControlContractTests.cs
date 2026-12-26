@@ -279,6 +279,39 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void A_repository_says_whether_a_commit_is_there()
+    {
+        var repo = Make();
+        const string missing = "0123456789abcdef0123456789abcdef01234567";
+
+        Assert.True(repo.R.HasCommit(repo.Base));
+        Assert.False(repo.R.HasCommit(missing));
+        Assert.False(repo.R.HasCommit(Fixture.FirstBranch));
+        Assert.False(repo.R.IsAncestor(missing, repo.Base));
+        Assert.Null(repo.R.ReadFileAt(missing, "a.txt"));
+    }
+
+    [Fact]
+    public void A_repository_says_of_many_commits_at_once_which_are_there_and_what_lies_behind_them()
+    {
+        var repo = Make();
+        const string missing = "0123456789abcdef0123456789abcdef01234567";
+        var left = NewCommit(repo, repo.Base, ("left.txt", "left\n"));
+        var right = NewCommit(repo, repo.Base, ("right.txt", "right\n"));
+        var both = repo.R.CommitAs(left, [left, right], Said("Both"));
+        var apart = NewCommit(repo, repo.Base, ("apart.txt", "apart\n"));
+
+        Assert.Equal(Sorted([both, left, right, repo.Base]), Sorted(repo.R.Behind([both, missing])));
+        Assert.Equal(Sorted([left, right, apart, repo.Base]), Sorted(repo.R.Behind([left, right, apart])));
+        Assert.Empty(repo.R.Behind([]));
+        Assert.Empty(repo.R.Behind([missing]));
+
+        Assert.Equal(Sorted([both, apart]), Sorted(repo.R.Present([both, missing, apart, Fixture.FirstBranch])));
+        Assert.Empty(repo.R.Present([]));
+        Assert.Empty(repo.R.Present([missing]));
+    }
+
+    [Fact]
     public void A_commit_that_is_not_there_is_still_not_found_after_other_full_ids_were_given_out()
     {
         var repo = Make();
@@ -719,6 +752,12 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.True(repo.R.FileExistsAt(repo.Base, "a.txt"));
         Assert.True(repo.R.FileExistsAt(repo.Base, "dir/c.txt"));
         Assert.True(repo.R.FileExistsAt(repo.Base, "dir"));
+        // A Specialist's source is asked as it was written.
+        Assert.True(repo.R.FileExistsAt(repo.Base, "dir/"));
+        Assert.True(repo.R.FileExistsAt(repo.Base, "./dir"));
+        Assert.True(repo.R.FileExistsAt(repo.Base, "./"));
+        Assert.False(repo.R.FileExistsAt(repo.Base, "a.txt/"));
+        Assert.Null(repo.R.ReadFileAt(repo.Base, "dir/"));
         Assert.False(repo.R.FileExistsAt(repo.Base, "missing.txt"));
         Assert.False(repo.R.FileExistsAt(repo.Base, "dir/missing.txt"));
         Assert.False(repo.R.FileExistsAt("no-such-commit", "a.txt"));

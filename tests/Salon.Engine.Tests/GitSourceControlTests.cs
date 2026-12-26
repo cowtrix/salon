@@ -15,6 +15,7 @@ public sealed class GitSourceControlTests : IDisposable
 
     private readonly TestRepo _repo = new();
     private readonly List<string> _folders = [];
+
     private readonly IRepository _source;
 
     public GitSourceControlTests() => _source = new GitSourceControl().Open(_repo.Root, Author);
@@ -53,6 +54,78 @@ public sealed class GitSourceControlTests : IDisposable
     }
 
     private string GitDirectory => Path.Combine(_repo.Root, ".git");
+
+    // Real git: the simulated repository has no records of ancestry, and its AncestryRecords is always empty.
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("replace, packed")]
+    [InlineData("shallow")]
+    [InlineData("grafts")]
+    public void A_reader_asks_ancestry_again_once_gits_records_change_what_lies_behind_a_commit(string record)
+    {
+        var older = _repo.Git("rev-parse", "HEAD").Trim();
+        _repo.Write("a.txt", "a\n");
+        _repo.Commit("a");
+        var newer = _repo.Git("rev-parse", "HEAD").Trim();
+        var reader = new ReadingRepositoryFactory(new GitSourceControl()).Reader();
+        (bool, bool) Ask()
+        {
+            reader.Forget();
+            var repository = reader.Open(_repo.Root, Author);
+            return (repository.IsAncestor(older, newer), repository.Behind([newer]).Contains(older));
+        }
+
+        Assert.Equal((true, true), Ask());
+
+        if (record.StartsWith("replace", StringComparison.Ordinal))
+        {
+            // The newer commit is replaced with one that has no parents.
+            _repo.Git("replace", "--graft", newer);
+            if (record.EndsWith("packed", StringComparison.Ordinal))
+            {
+                _repo.Git("pack-refs", "--all");
+            }
+        }
+        else
+        {
+            File.WriteAllText(Path.Combine(_repo.Root, ".git", record == "grafts" ? "info/grafts" : record), newer + "\n");
+        }
+
+        Assert.Equal((false, false), Ask());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_reader_reads_a_commits_files_again_once_git_replaces_the_commit(bool packed)
+    {
+        _repo.Write("src/gone.txt", "gone\n");
+        _repo.Commit("kept");
+        var kept = _repo.Git("rev-parse", "HEAD").Trim();
+        File.Delete(Path.Combine(_repo.Root, "src", "gone.txt"));
+        _repo.Write("src/came.txt", "came\n");
+        _repo.Commit("other");
+        var other = _repo.Git("rev-parse", "HEAD").Trim();
+        var reader = new ReadingRepositoryFactory(new GitSourceControl()).Reader();
+        (string?, string?, bool, bool) Ask()
+        {
+            reader.Forget();
+            var repository = reader.Open(_repo.Root, Author);
+            var files = repository.ListFilesAt(kept, "src");
+            return (repository.ReadFileAt(kept, "src/gone.txt"), repository.ReadFileAt(kept, "src/came.txt"),
+                files.Contains("src/gone.txt"), files.Contains("src/came.txt"));
+        }
+
+        Assert.Equal(("gone\n", null, true, false), Ask());
+
+        _repo.Git("replace", kept, other);
+        if (packed)
+        {
+            _repo.Git("pack-refs", "--all");
+        }
+
+        Assert.Equal((null, "came\n", false, true), Ask());
+    }
 
     [Fact]
     public void Open_throws_for_a_folder_in_no_repository_or_not_there()

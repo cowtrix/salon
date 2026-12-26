@@ -14,6 +14,11 @@ internal sealed class CountingSource(ISourceControl inner, Dictionary<string, in
 
     public IRepository Open(string folder, Signature author)
     {
+        lock (calls)
+        {
+            calls[nameof(Open)] = calls.GetValueOrDefault(nameof(Open)) + 1;
+        }
+
         var proxy = DispatchProxy.Create<IRepository, CountingRepository>();
         ((CountingRepository)(object)proxy).Set(inner.Open(folder, author), calls);
         return proxy;
@@ -36,7 +41,7 @@ public class CountingRepository : DispatchProxy
         lock (_calls)
         {
             _calls[method!.Name] = _calls.GetValueOrDefault(method.Name) + 1;
-            if (method.Name == nameof(IRepository.ReadFileAt))
+            if (method.Name is nameof(IRepository.ReadFileAt) or nameof(IRepository.IsAncestor))
             {
                 var each = $"{method.Name} {args![0]} {args[1]}";
                 _calls[each] = _calls.GetValueOrDefault(each) + 1;
@@ -74,6 +79,7 @@ internal static class SimulatedFeeds
         dataFolder: null,
         TestEngine.Of<SpendingLimitFactory>(source, time),
         pauses: data => new PauseFile(data),
+        readers: TestEngine.Of<ReadingRepositoryFactory>(source),
         open: source.ArchiveAt,
         isRepository: Directory.Exists);
 

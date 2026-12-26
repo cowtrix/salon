@@ -259,9 +259,68 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public string? ResolveCommit(string name) => TryResolve(name);
 
-    public bool IsAncestor(string commit, string of) =>
-        TryResolve(commit) is { } a && TryResolve(of) is { } b
-        && git.Run(["merge-base", "--is-ancestor", a, b], _main).ExitCode == 0;
+    public bool HasCommit(string commit) =>
+        IsFullId(commit) && string.Equals(Find(commit), commit, StringComparison.OrdinalIgnoreCase);
+
+    // Only a commit's own line ends so: a tree, a blob and a tag say their type, and what is not there says "missing".
+    public IReadOnlySet<string> Present(IReadOnlyCollection<string> commits) =>
+        Told(commits, "cat-file", "--batch-check=%(objectname) %(objecttype)")
+            .Where(line => line.EndsWith(" commit", StringComparison.Ordinal))
+            .Select(line => line[..line.IndexOf(' ')])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // --ignore-missing is read before --stdin, so that it stands for the ids given there.
+    public IReadOnlySet<string> Behind(IReadOnlyCollection<string> commits) =>
+        Told(commits, "rev-list", "--ignore-missing", "--stdin").ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What git says of the full ids among these, given on its standard input: a thousand do not fit a command line.</summary>
+    private string[] Told(IReadOnlyCollection<string> commits, params string[] arguments)
+    {
+        var ids = string.Concat(commits.Where(IsFullId).Select(id => id + "\n"));
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var result = git.Run(arguments, _main, input: ids);
+        return result.ExitCode == 0
+            ? result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : throw Failed(arguments, result);
+    }
+
+    public string AncestryRecords()
+    {
+        try
+        {
+            // Replaced commits are refs: each a file, packed into packed-refs, or in the tables of the reftable format.
+            var replaced = new DirectoryInfo(Path.Combine(commonDirectory, "refs", "replace"));
+            var records = new[] { "shallow", "info/grafts", "packed-refs", "reftable/tables.list" }
+                .Select(name => new FileInfo(Path.Combine(commonDirectory, name)))
+                .Concat(replaced.Exists ? replaced.GetFiles().OrderBy(file => file.Name, StringComparer.Ordinal) : Enumerable.Empty<FileInfo>());
+            return string.Join('\n', records.Where(file => file.Exists).Select(file => $"{file.FullName} {file.Length} {file.LastWriteTimeUtc.Ticks}"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SourceControlException($"The records of ancestry of the repository at {root} could not be read: {e.Message}");
+        }
+    }
+
+    public bool IsAncestor(string commit, string of)
+    {
+        if (Find(commit) is not { } a || Find(of) is not { } b)
+        {
+            return false;
+        }
+
+        string[] arguments = ["merge-base", "--is-ancestor", a, b];
+        var result = git.Run(arguments, _main);
+        return result.ExitCode switch
+        {
+            0 => true,
+            1 => false,
+            _ => throw Failed(arguments, result),
+        };
+    }
 
     public IReadOnlyList<string>? Conflicts(string ours, string theirs)
     {
@@ -456,24 +515,62 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return result.ExitCode == 0 ? "git said it moved, and the commit is not in what is checked out." : result.Output.Trim();
     }
 
-    public bool FileExistsAt(string commit, string path) =>
-        TryResolve(commit, trustGiven: true) is { } id && git.Run(["cat-file", "-e", $"{id}:{path}"], _main).ExitCode == 0;
+    // A submodule's entry names a commit this repository need not hold, so it is nothing that is there. No path at all
+    // is the top of the commit. A leading "./" is from the top too, and a trailing slash names a folder only.
+    public bool FileExistsAt(string commit, string path)
+    {
+        if (Find(commit, trustGiven: true) is not { } id)
+        {
+            return false;
+        }
+
+        var named = path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+        if (named.Length == 0)
+        {
+            return Find(id) is not null;
+        }
+
+        // ls-tree lists what is in a folder named with a slash, not the folder.
+        var folder = named.Length > 1 && named.EndsWith('/');
+        return Entry(id, folder ? named[..^1] : named) is { } entry
+            && !entry.StartsWith("160000", StringComparison.Ordinal)
+            && (!folder || entry.StartsWith("040000", StringComparison.Ordinal));
+    }
 
     public string? ReadFileAt(string commit, string path)
     {
-        if (TryResolve(commit, trustGiven: true) is not { } id || path.Length == 0)
+        if (Find(commit, trustGiven: true) is not { } id || path.Length == 0
+            || Entry(id, path) is not { } entry || !entry.StartsWith("100", StringComparison.Ordinal))
         {
             return null;
         }
 
-        var entry = git.Run(["ls-tree", "-z", id, "--", path], _main);
-        if (entry.ExitCode != 0 || !entry.Stdout.StartsWith("100", StringComparison.Ordinal) || !entry.Stdout.TrimEnd('\0').EndsWith($"\t{path}", StringComparison.Ordinal))
+        string[] arguments = ["cat-file", "blob", $"{id}:{path}"];
+        var content = git.Run(arguments, _main);
+        return content.ExitCode == 0 ? content.Stdout : Find(id) is null ? null : throw Failed(arguments, content);
+    }
+
+    /// <summary>
+    /// The entry of a commit's tree at exactly this path, "&lt;mode&gt; &lt;type&gt; &lt;id&gt;\t&lt;path&gt;", and null
+    /// where there is none. ls-tree succeeds for a path that is not there, so a failure of git is told apart from that.
+    /// </summary>
+    private string? Entry(string id, string path)
+    {
+        // No commit holds such a path, and git fails for one that leads out of the repository.
+        if (Path.IsPathRooted(path) || path.Split('/', Path.DirectorySeparatorChar).Contains(".."))
         {
             return null;
         }
 
-        var content = git.Run(["cat-file", "blob", $"{id}:{path}"], _main);
-        return content.ExitCode == 0 ? content.Stdout : null;
+        string[] arguments = ["--literal-pathspecs", "ls-tree", "-z", id, "--", path];
+        var result = git.Run(arguments, _main);
+        if (result.ExitCode != 0)
+        {
+            return Find(id) is null ? null : throw Failed(arguments, result);
+        }
+
+        var entry = result.Stdout.TrimEnd('\0');
+        return entry.EndsWith($"\t{path}", StringComparison.Ordinal) ? entry : null;
     }
 
     public CommittedFile? ReadFileWithin(string commit, string path, int limit)
@@ -504,7 +601,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public IReadOnlyList<string> ListFilesAt(string commit, string folder)
     {
-        if (TryResolve(commit) is not { } id || folder.Trim('/') is not { Length: > 0 } clean)
+        if (Find(commit) is not { } id || folder.Trim('/') is not { Length: > 0 } clean)
         {
             return [];
         }
@@ -520,7 +617,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
     public IReadOnlyList<string> ListFilesUnder(string commit, string folder)
     {
-        if (TryResolve(commit) is not { } id)
+        if (Find(commit) is not { } id)
         {
             return [];
         }
@@ -905,7 +1002,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     }
 
     /// <summary>Resolves a commit. With <paramref name="trustGiven"/> an id this instance gave out is returned unchecked: only for a caller whose next command answers the same for a pruned commit as a failed resolve does.</summary>
-    private string? TryResolve(string name, bool trustGiven = false)
+    private string? TryResolve(string name, bool trustGiven = false, bool throwUnlessNo = false)
     {
         if (name.Length == 0 || name[0] == '-')
         {
@@ -917,9 +1014,26 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return name;
         }
 
-        var result = git.Run(["rev-parse", "--verify", "--quiet", $"{name}^{{commit}}"], _main);
-        return result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id ? Given(id) : null;
+        string[] arguments = ["rev-parse", "--verify", "--quiet", $"{name}^{{commit}}"];
+        var result = git.Run(arguments, _main);
+        if (result.ExitCode == 0 && result.Stdout.Trim() is { Length: > 0 } id)
+        {
+            return Given(id);
+        }
+
+        return throwUnlessNo && result.ExitCode != 1 ? throw Failed(arguments, result) : null;
     }
+
+    /// <summary>
+    /// As <see cref="TryResolve"/>, for a question whose answer may be kept as long as the process runs: of a full id only
+    /// git's own "no" is a "no", and any other failure throws.
+    /// </summary>
+    private string? Find(string name, bool trustGiven = false) => TryResolve(name, trustGiven, throwUnlessNo: IsFullId(name));
+
+    private static bool IsFullId(string name) => name.Length == 40 && name.All(char.IsAsciiHexDigit);
+
+    private static SourceControlException Failed(IEnumerable<string> arguments, GitResult result) =>
+        new($"git {string.Join(' ', arguments)} failed ({result.ExitCode}): {result.Output.Trim()}");
 
     private string Resolve(string commit) =>
         TryResolve(commit) ?? throw new SourceControlException($"There is no commit '{commit}'.");
@@ -937,7 +1051,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         var result = git.Run(arguments, directory, environment);
         if (result.ExitCode != 0)
         {
-            throw new SourceControlException($"git {string.Join(' ', arguments)} failed ({result.ExitCode}): {result.Output.Trim()}");
+            throw Failed(arguments, result);
         }
 
         return result.Stdout;

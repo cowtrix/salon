@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -8,13 +9,28 @@ namespace Salon.Engine;
 /// what waits for its turn, its spending and what it passed up. It reads the committed definitions, the activations,
 /// the Specialist's own conversation and notes, and the repository's logs, and writes nothing.
 /// </summary>
-public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending)
+public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimeProvider time, SpendingLimitFactory spending)
 {
+    /// <summary>
+    /// The definitions last loaded from each repository's folder, the head commit they are of, and git's records of what
+    /// that commit is, which <c>git replace</c> changes while its id stands.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, (string Head, string Records, SpecialistSet Set)> _loaded = new(StringComparer.Ordinal);
+
     /// <summary>Every Specialist committed to the repository or activated on this machine, by name. One that cannot be read is left out.</summary>
     public IReadOnlyList<SpecialistPicture> Read(string dataFolder, string repositoryKey, string repositoryRoot)
     {
-        var repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
-        var activations = new SpecialistActivations(dataFolder);
+        var reader = readers.Reader();
+        var repository = SourceRepositories.OpenOrThrow(reader, repositoryRoot);
+        var activations = new SpecialistActivations(dataFolder)
+        {
+            // Forgotten under the lock: what was asked before it may be older than what another has since judged.
+            Committed = held =>
+            {
+                reader.Forget();
+                return Loaded(repositoryRoot, held);
+            },
+        };
         var standings = activations.Look(repository);
         if (standings.Count == 0)
         {
@@ -32,13 +48,30 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
         }
 
         var limit = spending.Listed(dataFolder, repositoryKey, repositoryRoot);
+        // The same for every Specialist, so counted once, and only where one needs it. A failure is kept too.
+        var total = new Lazy<LimitState?>(() => config is null ? null : limit.Read(config));
         var plans = HeldPlans(repository);
-        return [.. standings.Select(standing => Picture(dataFolder, repositoryKey, repository, activations, standing, config, limit, plans))];
+        return [.. standings.Select(standing => Picture(dataFolder, repositoryKey, repository, activations, standing, config, limit, total, plans))];
+    }
+
+    private SpecialistSet Loaded(string repositoryRoot, IRepository repository)
+    {
+        var head = repository.Head();
+        // Read before the definitions: records newer than what was loaded would keep it for good.
+        var records = repository.AncestryRecords();
+        if (_loaded.TryGetValue(repositoryRoot, out var kept) && (kept.Head, kept.Records) == (head, records))
+        {
+            return kept.Set;
+        }
+
+        var set = SpecialistLoader.Load(repository);
+        _loaded[repositoryRoot] = (head, records, set);
+        return set;
     }
 
     private SpecialistPicture Picture(
         string dataFolder, string repositoryKey, IRepository repository, SpecialistActivations activations, SpecialistStanding standing,
-        SalonConfig? config, SpendingLimit limit, IReadOnlyList<(string Name, string Text)> plans)
+        SalonConfig? config, SpendingLimit limit, Lazy<LimitState?> total, IReadOnlyList<(string Name, string Text)> plans)
     {
         var name = standing.Name;
         var phase = standing.Archived ? SpecialistPhase.Archived
@@ -73,7 +106,7 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
             picture = picture with
             {
                 Reasons = Reasons(repository, activations, name),
-                Spend = config is null ? null : Spend(limit, config, name),
+                Spend = config is null ? null : Spend(limit, config, standing, total),
             };
         }
 
@@ -132,12 +165,12 @@ public sealed class SpecialistPictures(ISourceControl sourceControl, TimeProvide
             m.Assignment is { } assignment ? $"{assignment}{(m.Task is { } task ? $" ({task})" : "")}" : $"{m.Rule.Listener.Name}: {string.Join(", ", m.Paths)}")))];
     }
 
-    private SpecialistSpend? Spend(SpendingLimit limit, SalonConfig config, string name)
+    private static SpecialistSpend? Spend(SpendingLimit limit, SalonConfig config, SpecialistStanding standing, Lazy<LimitState?> total)
     {
         try
         {
-            var cap = limit.Cap(config, name);
-            var repository = limit.Read(config);
+            var cap = limit.Cap(config, standing);
+            var repository = total.Value;
             return new((long)Math.Round(cap.Spent), cap.Cap, repository is null ? null : (long)Math.Round(repository.Spent), repository is null ? null : repository.Limit + repository.Allowed);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SalonSetupException)

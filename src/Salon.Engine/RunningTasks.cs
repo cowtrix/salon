@@ -111,6 +111,7 @@ public sealed class RunningTasks(string repositoryRoot, ISourceControl sourceCon
 
             using (held)
             {
+                TaskListing.Drop();
                 return act();
             }
         }

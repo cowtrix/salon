@@ -99,10 +99,12 @@ internal sealed class Store(string mainRoot, string sharedFolder, Func<DateTimeO
         Commits.TryGetValue(id, out var commit) ? commit : throw new SourceControlException($"There is no commit '{id}'.");
 
     /// <summary>The commit and every one behind it.</summary>
-    public HashSet<string> Ancestry(string id)
+    public HashSet<string> Ancestry(string id) => Ancestry([id]);
+
+    public HashSet<string> Ancestry(IEnumerable<string> ids)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var todo = new Stack<string>([id]);
+        var todo = new Stack<string>(ids);
         while (todo.Count > 0)
         {
             var next = todo.Pop();

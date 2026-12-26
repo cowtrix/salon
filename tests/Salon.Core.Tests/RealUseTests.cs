@@ -45,6 +45,12 @@ public class RealUseTests
         "Salon.Host.Tests/StopTaskHostTests",
         "Salon.Host.Tests/TaskLockTests",
         "Salon.Host.Tests/TwoDriverQueueTests",
+
+        // The cost of a round, measured on real git and on the built command.
+        "Salon.Host.Tests/RoundCost",
+
+        // The cost of a Desk's first list, measured on real git.
+        "Salon.Host.Tests/DeskListCost",
     ];
 
     private static readonly string[] StartingSalon =
@@ -63,6 +69,9 @@ public class RealUseTests
         "Salon.Host.Tests/StopTaskHostTests",
         "Salon.Host.Tests/TaskLockTests",
         "Salon.Host.Tests/TwoDriverQueueTests",
+
+        // The cost of a round, measured on real git and on the built command.
+        "Salon.Host.Tests/RoundCost",
 
         // Installing.
         "Salon.Host.Tests/InstallSourceInstalledTests",

@@ -13,6 +13,7 @@ public static class EngineServices
         .AddSingleton<ICommandRunner>(s => new ShellCommandRunner(s.GetRequiredService<ISourceControl>()))
         .AddSingleton<IPageLooker>(s => new PageLooker(s.GetRequiredService<ISourceControl>()))
         .AddSingleton<IProcessEnder, ProcessEnder>()
+        .AddSingleton<ReadingRepositoryFactory>()
         .AddSingleton<TaskArchiveFactory>()
         .AddSingleton<CatalogueFactory>()
         .AddSingleton<SpendingLimitFactory>()

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Salon.Core;
 
@@ -9,6 +10,11 @@ public sealed class TaskArchive
     public const int ChangeLimit = 200_000;
 
     private static readonly string[] Records = ["summary.md", "outcome.md"];
+
+    // What each task.json said, for the whole process, while its length and time stand: archives are made anew all over.
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, TaskInfo Info)> Infos = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, int> InfosRead =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private readonly Salon.SourceControl.IRepository _source;
     private readonly string? _root;
@@ -37,17 +43,7 @@ public sealed class TaskArchive
     public IReadOnlyList<string> TaskIds()
     {
         var tasks = Driver.TasksDirectory(Root);
-        if (!Directory.Exists(tasks) || TasksAreLinked())
-        {
-            return [];
-        }
-
-        return Directory.GetDirectories(tasks)
-            .Where(d => !IsLink(d) && IsPlainFile(Path.Combine(d, "workflow.json")) && IsPlainFile(Path.Combine(d, "events.jsonl")))
-            .Select(d => Path.GetFileName(d)!)
-            .Where(Validator.IsValidTaskId)
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        return !Directory.Exists(tasks) || TasksAreLinked() ? [] : TaskListing.Of(tasks);
     }
 
     /// <summary>The id of the task that has an address, however the address's number was written. Null when none has.</summary>
@@ -72,19 +68,39 @@ public sealed class TaskArchive
         try
         {
             // Read from the root already found: Driver.ReadTaskInfo would ask git for the root again.
-            var path = Path.Combine(Driver.TasksDirectory(Root), taskId, "task.json");
-            if (!IsPlainFile(path))
+            var tasks = Path.GetFullPath(Driver.TasksDirectory(Root));
+            var file = new FileInfo(Path.Combine(tasks, taskId, "task.json"));
+            // Asked at each use: a link may have taken the file's place since it was read.
+            if (!IsPlainFile(file))
             {
-                throw new SalonSetupException(SetupError.TaskNotFound, $"Task '{taskId}' was not found.");
+                return null;
             }
 
-            return TaskInfoJson.Read(File.ReadAllText(path));
+            // Taken before the read, so that a write made during it is read by the next call.
+            var (length, written) = (file.Length, file.LastWriteTimeUtc);
+            if (Infos.TryGetValue(file.FullName, out var kept) && kept.Length == length && kept.Written == written)
+            {
+                return kept.Info;
+            }
+
+            var settled = DateTime.UtcNow - written > TaskListing.Settled;
+            InfosRead.AddOrUpdate(tasks, 1, (_, count) => count + 1);
+            var info = TaskInfoJson.Read(File.ReadAllText(file.FullName));
+            if (settled)
+            {
+                Infos[file.FullName] = (length, written, info);
+            }
+
+            return info;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException)
         {
             return null;
         }
     }
+
+    /// <summary>How often a <c>task.json</c> under a tasks folder has been read.</summary>
+    internal static int InfoReads(string tasks) => InfosRead.GetValueOrDefault(Path.GetFullPath(tasks));
 
     /// <summary>
     /// The saved records of a task named by its id or its address, read without writing anything or loading the
@@ -245,12 +261,14 @@ public sealed class TaskArchive
     private static bool IsCommit(string? text) => text is { Length: >= 7 and <= 64 } && text.All(char.IsAsciiHexDigit);
 
     /// <summary>A link could point anywhere on the machine, so nothing is read through one.</summary>
-    private static bool IsLink(string path)
+    private static bool IsLink(string path) => IsLink(Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path));
+
+    internal static bool IsLink(FileSystemInfo entry)
     {
         try
         {
-            FileSystemInfo entry = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
-            return entry.LinkTarget is not null;
+            // Every link is a reparse point, and the attributes come with a listing or the ask whether it is there.
+            return (entry.Attributes & FileAttributes.ReparsePoint) != 0 && entry.LinkTarget is not null;
         }
         catch (IOException)
         {
@@ -259,14 +277,17 @@ public sealed class TaskArchive
         }
     }
 
-    private static bool IsPlainFile(string path) => File.Exists(path) && !IsLink(path);
+    private static bool IsPlainFile(string path) => IsPlainFile(new FileInfo(path));
+
+    internal static bool IsPlainFile(FileInfo file) => file.Exists && !IsLink(file);
 
     /// <summary>True when the tasks folder, or a folder between it and the repository root, is a link.</summary>
     private bool TasksAreLinked()
     {
         for (var folder = Driver.TasksDirectory(Root); folder.Length > Root.Length; folder = Path.GetDirectoryName(folder)!)
         {
-            if (Directory.Exists(folder) && IsLink(folder))
+            var entry = new DirectoryInfo(folder);
+            if (entry.Exists && IsLink(entry))
             {
                 return true;
             }

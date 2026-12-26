@@ -11,10 +11,10 @@ namespace Salon.Cli;
 /// <summary>Makes <c>salon status</c> over what the program registered.</summary>
 internal sealed class StatusCommandFactory(
     ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity, TimeProvider time, SpendingLimitFactory spending,
-    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses)
+    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses, ReadingRepositoryFactory readers)
 {
     public StatusCommand For(string folder, Terminal terminal) =>
-        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses);
+        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses, readers);
 }
 
 /// <summary>
@@ -24,7 +24,7 @@ internal sealed class StatusCommandFactory(
 internal sealed class StatusCommand(
     string folder, Terminal terminal, ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
     TimeProvider time, SpendingLimitFactory spending, RepositoryMark marked, string dataFolder,
-    PausesMaker pauses)
+    PausesMaker pauses, ReadingRepositoryFactory readers)
 {
     private const int LastEvents = 5;
 
@@ -125,7 +125,7 @@ internal sealed class StatusCommand(
         using var logs = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Warning).AddProvider(new TerminalLog(terminal)));
         using var feed = new FolderTaskFeed(
             new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses,
-            archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
+            readers, archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
         var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans);
         var nodes = world.Nodes;

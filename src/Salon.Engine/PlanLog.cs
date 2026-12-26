@@ -89,6 +89,7 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
 
             try
             {
+                TaskListing.Drop();
                 var state = PlanState.Fold(Read());
                 if (decide(state) is not { } decided)
                 {

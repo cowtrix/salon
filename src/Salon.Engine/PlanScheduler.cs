@@ -28,9 +28,12 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// have ended its branch takes the repository's in, and the landing's checks are run on what that leaves.
 /// A plan whose landing was sent back waits for a mend's merge, and one whose landing was rejected starts nothing.
 /// A landing the person approved is merged here where the approval could not merge it at once.
+/// What it only reads it asks of <c>reader</c>, which it makes forget after each landing and taking in, and at each
+/// <see cref="Next"/> where <c>forgets</c>. What lands, takes in or checks asks git.
+/// Its looks judge by the plans' <c>states</c>, which the repository's <see cref="OwnerNews"/> may share.
 /// </summary>
 public sealed class PlanScheduler(
-    string folder, ISourceControl sourceControl, TimeProvider time,
+    string folder, ISourceControl sourceControl, RepositoryReader reader, bool forgets, PlanStates states, TimeProvider time,
     RunningTasksFactory running, PlanBranchesFactory planBranches,
     PlanTasks planTasks, PlanLandings landings, OutsideMet outside,
     Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting)
@@ -41,17 +44,33 @@ public sealed class PlanScheduler(
     /// <summary>How long a step whose start failed is left before it is tried again.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    private readonly Dictionary<Address, (long Seq, string Tip, string From, IReadOnlyList<StepToStart> Ready, string? Gate)> _read = [];
+    private readonly Dictionary<Address, Reading> _read = [];
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = [];
     private IReadOnlyList<Address> _owed = [];
     private IReadOnlyDictionary<Address, (string Gate, string Commit)> _landings = new Dictionary<Address, (string, string)>();
+    // Asks git, for what writes and for CheckAsync, which runs after the round and so must never touch the reader.
     private IRepository? _repository;
+    private IRepository? _reading;
     private PlanBranches? _branches;
     private RunningTasks? _running;
 
     // What a step comes after in another plan is met by that plan's log, which moves with no branch or log of
-    // this plan moving, so what was read while one was unmet is read again at the next look.
+    // this plan moving, so the waits of a reading made while one was unmet are judged again at each look.
     private bool _unmetPlan;
+
+    // Of the reading under way: what it asked of what steps come after outside the plan, whether it asked git to
+    // move something, and whether it found the plan ended.
+    private readonly List<Wait> _asked = [];
+    private bool _acted;
+    private bool _ended;
+
+    /// <summary>
+    /// What a plan was found to have to start, and what that stands on. <c>From</c> is the commit of the
+    /// repository's branch, or null where nothing that branch comes to hold can change it.
+    /// </summary>
+    private sealed record Reading(long Seq, string Tip, string? From, IReadOnlyList<Wait> Waits, IReadOnlyList<StepToStart> Ready, string? Gate);
+
+    private sealed record Wait(string Commit, After After, bool Held);
 
     /// <summary>Gives the machine's queue for memory and processors, which a check with a claim waits in.</summary>
     public Func<IResourceQueue?>? Resources { get; set; } = resources;
@@ -60,6 +79,12 @@ public sealed class PlanScheduler(
 
     /// <summary><see cref="PlanBranches.Kept"/>: how many merges this scheduler's looks have asked git for and kept.</summary>
     internal int Kept => _branches?.Kept ?? 0;
+
+    /// <summary><see cref="PlanStates.Folds"/>: those the owners' news asked for count too, where it shares them.</summary>
+    internal int Folds => states.Folds;
+
+    /// <summary>How many times its looks have read a plan anew, not answered from a kept reading, for the tests.</summary>
+    internal int Readings { get; private set; }
 
     /// <summary><see cref="PlanBranches.DataFolder"/>.</summary>
     public string? DataFolder { get; set; } = dataFolder;
@@ -81,6 +106,11 @@ public sealed class PlanScheduler(
     {
         try
         {
+            if (forgets)
+            {
+                reader.Forget();
+            }
+
             var room = new Lazy<int>(() =>
             {
                 var root = _repository!.MainRootFolder;
@@ -161,6 +191,8 @@ public sealed class PlanScheduler(
         }
 
         _repository ??= SourceRepositories.Open(sourceControl, folder);
+        // Opened at each look, so that it is the repository the rest of the round reads.
+        _reading = SourceRepositories.Open(reader, folder);
         var root = _repository.MainRootFolder;
 
         // A task of a plan is started only in the main checkout, where the plans' logs are.
@@ -182,28 +214,36 @@ public sealed class PlanScheduler(
             try
             {
                 var log = new PlanLog(root, plan);
-                if (log.State() is not { Approved: true, Declined: null })
+                var state = states.Of(log);
+                if (state is not { Approved: true, Declined: null })
                 {
                     continue;
                 }
 
                 // A start cut off after the plan's log had it would hold its steps for good.
-                planTasks.DropCutOff(log, Path.Combine(root, "docs", "salon", "tasks"));
-                var state = log.State();
-                var tip = _repository.ResolveBranch(state.Branch!);
+                planTasks.DropCutOff(log, state, Path.Combine(root, "docs", "salon", "tasks"));
+                state = states.Of(log);
+                var tip = _reading.ResolveBranch(state.Branch!);
 
                 // A plan whose repository's branch is gone has nothing to take in, and its steps go on.
-                var from = _repository.BranchExists(state.Into!) ? _repository.ResolveBranch(state.Into!) : tip;
+                var from = _reading.BranchExists(state.Into!) ? _reading.ResolveBranch(state.Into!) : tip;
 
                 // A plan that has used its budget starts nothing; what it has used moves with no branch or log moving.
-                // Where the weights it is counted with cannot be read, a budget stops nothing.
-                var spentOut = (Spending ??= counting(root)).TryPlan(plan, state) is { Out: true };
-                if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip || read.From != from)
+                // Where the weights it is counted with cannot be read, a budget stops nothing. It is counted only
+                // where a step could start.
+                var spentOut = new Lazy<bool>(() => (Spending ??= counting(root)).TryPlan(plan, state) is { Out: true });
+                if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip
+                    || read.From is not null && (read.From != from || read.Waits.Any(Changed)))
                 {
-                    _unmetPlan = false;
+                    (_unmetPlan, _acted, _ended) = (false, false, false);
+                    _asked.Clear();
+                    Readings++;
                     var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut);
-                    read = (state.LastSeq, tip, from, ready, gate);
-                    if (settled && !_unmetPlan)
+                    read = new(state.LastSeq, tip, _ended ? null : from, _unmetPlan ? [.. _asked] : [], ready, gate);
+
+                    // What git was asked to move may be refused for what no log or branch shows, so where the plan
+                    // also waits on another it is tried again at the next look.
+                    if (settled && !(_unmetPlan && _acted))
                     {
                         _read[plan] = read;
                     }
@@ -211,6 +251,9 @@ public sealed class PlanScheduler(
                     {
                         _read.Remove(plan);
                     }
+
+                    // The read may have moved the log.
+                    state = states.Of(log);
                 }
 
                 if (read.Gate is not null)
@@ -218,12 +261,12 @@ public sealed class PlanScheduler(
                     landings[plan] = (read.Gate, tip);
                 }
 
-                if (read.Gate is not null || log.State().Owed is not null)
+                if (read.Gate is not null || state.Owed is not null)
                 {
                     owed.Add(plan);
                 }
 
-                plans.Add((state.ApprovedAt!.Value, plan, spentOut ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
+                plans.Add((state.ApprovedAt!.Value, plan, read.Ready.Count == 0 || spentOut.Value ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -245,23 +288,23 @@ public sealed class PlanScheduler(
     /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>.
     /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
     /// </summary>
-    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, bool spentOut = false)
+    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut)
     {
         var plan = log.Plan;
         // A squashed landing cut off before it was recorded leaves the branch behind the approved commit or at the
         // join, neither of which is a move by hand: it is finished before anything is read of the plan.
-        if (PlanSquashes.CutOff(_repository!, state))
+        if (PlanSquashes.CutOff(_reading!, state))
         {
             return ([], !Land(log, state), null);
         }
 
-        if (state.Rejected is not null || _repository!.ReadFileAt(tip, state.Document!) is not { } text)
+        if (state.Rejected is not null || _reading!.ReadFileAt(tip, state.Document!) is not { } text)
         {
             return ([], true, null);
         }
 
         // A branch that has left the landing shown was set back by a rejection cut off before it was recorded.
-        if (state.Landing is { } left && !_repository.IsAncestor(left.Commit, tip))
+        if (state.Landing is { } left && !_reading.IsAncestor(left.Commit, tip))
         {
             return ([], true, null);
         }
@@ -275,6 +318,9 @@ public sealed class PlanScheduler(
             && state.Conflict is null && state.Mending is null && state.TookInEscalation is null
             && PlanSchedule.Ready(state, HumanSteps.Ticked(document, state), Met).Count == 0)
         {
+            // The repository's branch is asked only of what the plan's does not hold. Where all that was asked is
+            // held and nothing is owed, nothing that branch comes to hold starts a step here.
+            _ended = state.Owed is null && _asked.All(wait => wait.Held);
             return ([], true, null);
         }
 
@@ -282,7 +328,7 @@ public sealed class PlanScheduler(
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
-            planBranches.For(_repository, resources: null, dataFolder: null).TakeIn(log);
+            Act(() => planBranches.For(_repository!, resources: null, dataFolder: null).TakeIn(log));
             return ([], false, null);
         }
 
@@ -302,8 +348,8 @@ public sealed class PlanScheduler(
         // Only whether the plan's branch is checked out can change with no branch or log moving.
         (IReadOnlyList<StepToStart>, bool, string?) TakeIn()
         {
-            var settled = Branches().TakeIn(log, true) is { Held: not null } && _repository.CheckedOutBranch() != state.Branch;
-            return (Mend(log.State()), settled, null);
+            var settled = Act(() => Branches().TakeIn(log, true)) is { Held: not null } && _repository!.CheckedOutBranch() != state.Branch;
+            return (Mend(states.Of(log)), settled, null);
         }
 
         if (PlanSchedule.Reached(asked, document, Met) is { } gate)
@@ -342,12 +388,12 @@ public sealed class PlanScheduler(
         if (ready.Count > 0 && behind)
         {
             // Nothing is taken in for a step that would not start now.
-            if (spentOut || ready.All(step => Waits(new StepAddress(plan, step.Letter).ToString(), now)) || room.Value == 0)
+            if (spentOut.Value || ready.All(step => Waits(new StepAddress(plan, step.Letter).ToString(), now)) || room.Value == 0)
             {
                 return ([], false, null);
             }
 
-            var interval = ConfigLoader.Load(_repository.MainRootFolder).TakeInInterval;
+            var interval = ConfigLoader.Load(_repository!.MainRootFolder).TakeInInterval;
             asItIs = PlanSchedule.StartsAsItIs(state, document, ready, after => Holds(tip, after), interval, now);
             if (!asItIs)
             {
@@ -378,7 +424,7 @@ public sealed class PlanScheduler(
         var texts = new Dictionary<Address, string> { [document.Address] = text };
         var before = document.ChoicesBefore(step, plan =>
         {
-            if (OutsideMet.TextAt(_repository!, tip, plan) is not { } other)
+            if (OutsideMet.TextAt(_reading!, tip, plan) is not { } other)
             {
                 return null;
             }
@@ -415,7 +461,7 @@ public sealed class PlanScheduler(
     private bool Landed(PlanLog log, PlanState state)
     {
         bool Standing(PlanState s) => s.Refusal is { Paths.Count: > 0 } refusal && _repository!.UncommittedPaths().Intersect(refusal.Paths).Any();
-        return !Standing(state) && !Land(log, state) && !Standing(log.State());
+        return !Standing(state) && !Land(log, state) && !Standing(states.Of(log));
     }
 
     /// <summary>
@@ -426,13 +472,31 @@ public sealed class PlanScheduler(
     {
         try
         {
-            landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder));
+            Act(() => landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder)));
         }
         catch (SourceControlException)
         {
         }
 
-        return log.State().LastSeq != state.LastSeq;
+        return states.Of(log).LastSeq != state.LastSeq;
+    }
+
+    /// <summary>
+    /// Does what may move a branch or a tasks folder, and forgets after it, also where it fails: the look goes on to
+    /// what is left, the next plan too, and judges that from what the act left.
+    /// </summary>
+    private T Act<T>(Func<T> act)
+    {
+        _acted = true;
+        try
+        {
+            return act();
+        }
+        finally
+        {
+            reader.Forget();
+            TaskListing.Drop();
+        }
     }
 
     /// <summary>
@@ -497,5 +561,17 @@ public sealed class PlanScheduler(
     /// Whether a commit holds what a step comes after outside its plan: a task once its merge is in it, a step
     /// of another plan once the landing that carries it is, and a whole plan once its last landing is.
     /// </summary>
-    private bool Holds(string tip, After after) => outside.Holds(_repository!, tip, after, ref _unmetPlan);
+    private bool Holds(string tip, After after)
+    {
+        var held = outside.Holds(_reading!, tip, after, ref _unmetPlan, states.Of);
+        _asked.Add(new(tip, after, held));
+        return held;
+    }
+
+    // Records nothing: a kept reading is judged at each look, with no reading under way.
+    private bool Changed(Wait wait)
+    {
+        var unmet = false;
+        return outside.Holds(_reading!, wait.Commit, wait.After, ref unmet, states.Of) != wait.Held;
+    }
 }

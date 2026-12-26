@@ -15,11 +15,15 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 /// <summary>
 /// What the server tells the owners of one repository's plans, each thing once: salon says it in the owner's
 /// conversation and records that it did. It gives no turn; it says which owners are due one.
+/// What it only judges by it keeps and reads again where it may have moved: a plan's state by its log
+/// (<see cref="PlanStates"/>), branches and documents through a <see cref="RepositoryReader"/>, and what a Specialist
+/// was told of outcomes by its conversation's log. What merges, proposes or gives up asks git, and what appends judges
+/// the log as read under its lock.
 /// </summary>
 /// <param name="dataFolder">Salon's data folder on this machine.</param>
 /// <param name="repository">The repository's key on the machine's list.</param>
 public sealed class OwnerNews(
-    string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider time,
+    string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, RepositoryReader reader, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
     PauseChecksFactory pauses, LandedWork landedWork)
 {
@@ -29,13 +33,78 @@ public sealed class OwnerNews(
     private readonly TimeProvider _time = time;
     private IRepository? _repository;
     private TaskArchive? _archive;
+    private RepositoryReader _reader = reader;
+    private PlanStates _states = new();
+    private bool _forgets = true;
+    private IRepository? _reading;
+    private long _readingSince;
+
+    // Each conversation as last folded to say outcomes in, with its log's length and last write time before that read.
+    private readonly Dictionary<string, ((long, DateTime) Stamp, ConversationState State)> _heard = [];
 
     private TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
+
+    private IRepository Git => _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
+
+    /// <summary>How many conversations it has folded, for the tests.</summary>
+    internal int ConversationReads { get; private set; }
+
+    /// <summary>
+    /// Has it read as part of a server's rounds: through their <paramref name="rounds"/>, which the server makes forget
+    /// as each round begins and after each act, and by the <paramref name="states"/> the repository's scheduler is given.
+    /// </summary>
+    public void ReadsInRounds(RepositoryReader rounds, PlanStates states) => (_reader, _states, _forgets, _reading) = (rounds, states, false, null);
+
+    // Used alone it is called with changes in between, and each call must see them.
+    private void Begin()
+    {
+        if (_forgets)
+        {
+            _reader.Forget();
+        }
+    }
+
+    // The repository for what only judges. It is asked for again only once the reader forgot: each asking has git say
+    // whether the folder is still in a repository, and there is one for every plan.
+    private IRepository Reading()
+    {
+        if (_reading is null || _readingSince != _reader.Forgotten)
+        {
+            (_readingSince, _reading) = (_reader.Forgotten, SourceRepositories.Open(_reader, repositoryRoot));
+        }
+
+        return _reading;
+    }
+
+    private ConversationState ReadConversation(string directory)
+    {
+        ConversationReads++;
+        return ConversationHost.Read(directory);
+    }
+
+    /// <summary>A conversation, folded again only where its log's length or last write time has moved.</summary>
+    private ConversationState Heard(string directory)
+    {
+        var log = new FileInfo(Path.Combine(directory, ConversationHost.LogFile));
+        if (!log.Exists)
+        {
+            return ReadConversation(directory);
+        }
+
+        // Taken before the read, so that a line written meanwhile is seen at the next ask.
+        var stamp = (log.Length, log.LastWriteTimeUtc);
+        if (!_heard.TryGetValue(directory, out var kept) || kept.Stamp != stamp)
+        {
+            _heard[directory] = kept = (stamp, ReadConversation(directory));
+        }
+
+        return kept.State;
+    }
 
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
     /// <summary>What the repository and its plans have spent, the owners' turns counted.</summary>
-    public SpendingLimit Spending { get; } = spending.Listed(dataFolder, repository, repositoryRoot);
+    public SpendingLimit Spending { get; } = spending.ListedRemembering(dataFolder, repository, repositoryRoot);
 
     private ConversationSettings Settings(Address plan) => new(OwnerRoom.Folder(dataFolder, repository, plan), repositoryRoot, "", "");
 
@@ -47,6 +116,7 @@ public sealed class OwnerNews(
     /// </summary>
     public bool Holds(StepToStart step)
     {
+        Begin();
         if (step.Mend || Live(step.Plan) is not { } state)
         {
             return false;
@@ -83,9 +153,10 @@ public sealed class OwnerNews(
 
         try
         {
-            var tip = _repository!.ResolveBranch(branch);
-            return _repository.ReadFileAt(tip, path) is { } text
-                ? Core.Owner.ChangedFiles(Plans.Read(step.Plan, state.WithAdded(text)), address.Letter, _repository.PathsChanged(from, tip))
+            var repository = Reading();
+            var tip = repository.ResolveBranch(branch);
+            return repository.ReadFileAt(tip, path) is { } text
+                ? Core.Owner.ChangedFiles(Plans.Read(step.Plan, state.WithAdded(text)), address.Letter, repository.PathsChanged(from, tip))
                 : null;
         }
         catch (SourceControlException)
@@ -100,12 +171,13 @@ public sealed class OwnerNews(
     /// </summary>
     public void ShowGates()
     {
+        Begin();
         foreach (var plan in Approved())
         {
             try
             {
                 var log = new PlanLog(repositoryRoot, plan);
-                if (log.State() is not { HeldGate: { } held } state)
+                if (_states.Of(log) is not { HeldGate: { } held } state)
                 {
                     continue;
                 }
@@ -116,8 +188,7 @@ public sealed class OwnerNews(
                 }
 
                 log.Append(_time, now => now.HeldGate == held ? new GateShown { Gate = held.Gate, Commit = held.Commit } : null);
-                _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-                PlanLandings.WriteDiff(_repository, log);
+                PlanLandings.WriteDiff(Git, log);
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
             {
@@ -171,10 +242,13 @@ public sealed class OwnerNews(
     }
 
     /// <summary>The step as it is to be started:with the owner's brief before its line where the owner gave one.</summary>
-    public StepToStart Briefed(StepToStart step) =>
-        !step.Mend && Live(step.Plan) is not null && ConversationHost.Read(Settings(step.Plan).Directory).Briefs.TryGetValue(step.Step, out var brief)
+    public StepToStart Briefed(StepToStart step)
+    {
+        Begin();
+        return !step.Mend && Live(step.Plan) is not null && ReadConversation(Settings(step.Plan).Directory).Briefs.TryGetValue(step.Step, out var brief)
             ? step with { Description = Owner.Briefed(brief, step.Text, step.Description, step.Of is not null) }
             : step;
+    }
 
     /// <summary>
     /// Tells the owner of each of the repository's plans what has happened to the plan and it was not told, and
@@ -182,6 +256,7 @@ public sealed class OwnerNews(
     /// </summary>
     public IReadOnlyList<OwnerDue> Due()
     {
+        Begin();
         var due = new List<OwnerDue>();
         foreach (var plan in Approved())
         {
@@ -203,7 +278,7 @@ public sealed class OwnerNews(
                     : Costed(waiting, task);
                 // A request that an open ask names is being answered, so one opened again is not told over it.
                 var answering = state.Requests.Where(request => conversation.Asks.Any(ask => ask.Requests.Contains(request.Number))).Select(Core.PlanRequests.Key).ToHashSet();
-                foreach (var (key, text) in Owner.Events(state, PlanEscalations.Judged(_repository!, state), waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key) && !answering.Contains(e.Key)))
+                foreach (var (key, text) in Owner.Events(state, PlanEscalations.Judged(Reading(), state), waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key) && !answering.Contains(e.Key)))
                 {
                     // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
                     if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
@@ -214,7 +289,7 @@ public sealed class OwnerNews(
                     Tell(settings, key, text + Owner.Printed(state, key) + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
                 }
 
-                conversation = ConversationHost.Read(settings.Directory);
+                conversation = ReadConversation(settings.Directory);
                 if (conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0 && state is { Conflict: null, Failing: null, Fixing: null, Owed: null, Revising: null, SentBack.Count: 0 }
                     && !conversation.Asks.Any(ask => ask.Kind == Owner.Mend))
                 {
@@ -248,9 +323,8 @@ public sealed class OwnerNews(
             return due;
         }
 
-        _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
         var events = new SpecialistEvents(dataFolder, landedWork);
-        foreach (var standing in new SpecialistActivations(dataFolder).Look(_repository))
+        foreach (var standing in new SpecialistActivations(dataFolder).Look(Git))
         {
             try
             {
@@ -259,14 +333,14 @@ public sealed class OwnerNews(
                     continue;
                 }
 
-                var reasons = events.Rescan(_repository, standing.Name).Reasons;
+                var reasons = events.Rescan(Git, standing.Name).Reasons;
                 var settings = SpecialistSettings(standing.Name);
                 if (TaskLock.Driver(settings.Directory) is not null)
                 {
                     continue;
                 }
 
-                var conversation = ConversationHost.Read(settings.Directory);
+                var conversation = ReadConversation(settings.Directory);
                 if (SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
                     || !SpecialistTurns.Waiting(conversation, reasons)
                     || Config() is not { } config || Spending.NewWorkRefusal(config, standing.Name) is not null
@@ -293,6 +367,7 @@ public sealed class OwnerNews(
     /// </summary>
     public IReadOnlyList<(Address Plan, OwnerAsk Ask)> Asks()
     {
+        Begin();
         var asks = new List<(Address, OwnerAsk)>();
         foreach (var plan in Approved())
         {
@@ -303,7 +378,7 @@ public sealed class OwnerNews(
                     continue;
                 }
 
-                foreach (var ask in ConversationHost.Read(Settings(plan).Directory).Asks)
+                foreach (var ask in ReadConversation(Settings(plan).Directory).Asks)
                 {
                     var after = ask.After.Length == 0 ? null : state.Tasks.FirstOrDefault(task => task.TaskId == ask.After);
                     if (ask.After.Length > 0 && after is null or { Dropped: true })
@@ -356,7 +431,7 @@ public sealed class OwnerNews(
     /// </summary>
     public StepToStart? MendStep(Address plan, OwnerAsk ask)
     {
-        var state = new PlanLog(repositoryRoot, plan).State();
+        var state = _states.Of(new PlanLog(repositoryRoot, plan));
         var told = state.Conflict is { } conflict ? PlanScheduler.Mendable(state, plan, conflict) ? PlanScheduler.MendText(state, plan, conflict) : null
             : Told(state, plan);
         return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };
@@ -367,8 +442,7 @@ public sealed class OwnerNews(
     {
         try
         {
-            _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            var (change, refusals) = changes.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, ask.Requests,
+            var (change, refusals) = changes.Propose(Git, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, ask.Requests,
                 ask.Seq, () => Open(plan, ask));
             if (change is null)
             {
@@ -384,14 +458,14 @@ public sealed class OwnerNews(
     }
 
     /// <summary>Whether an ask is still open: its owner settles one itself where it takes it back.</summary>
-    private bool Open(Address plan, OwnerAsk ask) => ConversationHost.Read(Settings(plan).Directory).Asks.Any(open => open.Seq == ask.Seq);
+    private bool Open(Address plan, OwnerAsk ask) => ReadConversation(Settings(plan).Directory).Asks.Any(open => open.Seq == ask.Seq);
 
     /// <summary>Records that what an owner asked for was done or could not be, and tells the owner where it is to know.</summary>
     public void Settled(Address plan, OwnerAsk ask, bool done, string message)
     {
         message = string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         message = message.Length <= Owner.SettledLimit ? message : $"{message[..Owner.SettledLimit]}…";
-        var task = new PlanLog(repositoryRoot, plan).State().Tasks.FirstOrDefault(task => task.TaskId == ask.Task);
+        var task = _states.Of(new PlanLog(repositoryRoot, plan)).Tasks.FirstOrDefault(task => task.TaskId == ask.Task);
         var text = Owner.Settled(ask, task is { Address.Length: > 0 } ? task.Address : ask.Task, done, message);
         // The owner is not told of what it took back itself, so a change's ask is looked for in the act that settles it.
         _host.RecordIf(Settings(plan), conversation => ask.Kind != Owner.ProposeChange || conversation.Asks.Any(open => open.Seq == ask.Seq),
@@ -440,7 +514,7 @@ public sealed class OwnerNews(
     public IReadOnlyList<OwnerAsk> DeskAsks()
     {
         var desk = Desk;
-        return Directory.Exists(desk.Directory) ? [.. ConversationHost.Read(desk.Directory).Asks.Where(ask => ask.Kind == Core.Desk.AddPlanBudget)] : [];
+        return Directory.Exists(desk.Directory) ? [.. ReadConversation(desk.Directory).Asks.Where(ask => ask.Kind == Core.Desk.AddPlanBudget)] : [];
     }
 
     /// <summary>
@@ -450,6 +524,7 @@ public sealed class OwnerNews(
     /// </summary>
     public IReadOnlyList<string> DeskRaise(OwnerAsk ask)
     {
+        Begin();
         var desk = Desk;
         string? why = null;
         IReadOnlyList<string> stopped = [];
@@ -494,13 +569,14 @@ public sealed class OwnerNews(
     /// <summary>The tasks still stopped for the budget of a plan the Desk added to, where it is no longer used up.</summary>
     public IReadOnlyList<string> StoppedThoughRaised()
     {
+        Begin();
         var stopped = new List<string>();
         foreach (var plan in Approved())
         {
             try
             {
                 var log = new PlanLog(repositoryRoot, plan);
-                if (log.State() is { Approved: true, Declined: null, DeskAdded: > 0 })
+                if (_states.Of(log) is { Approved: true, Declined: null, DeskAdded: > 0 })
                 {
                     stopped.AddRange(Stopped(plan, log));
                 }
@@ -518,9 +594,8 @@ public sealed class OwnerNews(
     {
         try
         {
-            var state = log.State();
-            _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            return Spending.TryPlan(plan, state) is { Out: true } ? [] : budgets.Stopped(_repository, state);
+            var state = _states.Of(log);
+            return Spending.TryPlan(plan, state) is { Out: true } ? [] : budgets.Stopped(Reading(), state);
         }
         catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
         {
@@ -540,7 +615,7 @@ public sealed class OwnerNews(
         {
             try
             {
-                var state = new PlanLog(repositoryRoot, plan).State();
+                var state = _states.Of(new PlanLog(repositoryRoot, plan));
                 any |= state.Approved;
                 news.AddRange(state.Approved ? Escalations.DeskNews(plan, state) : []);
             }
@@ -555,7 +630,7 @@ public sealed class OwnerNews(
         }
 
         var desk = Desk;
-        var told = ConversationHost.Read(desk.Directory);
+        var told = ReadConversation(desk.Directory);
         if (!told.Told.ContainsKey(Escalations.NewsBegun))
         {
             foreach (var (key, _) in news)
@@ -591,8 +666,8 @@ public sealed class OwnerNews(
     /// <summary>The plan's state while it has an owner; null once it has ended or before it is approved.</summary>
     private PlanState? Live(Address plan)
     {
-        _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-        var state = new PlanLog(repositoryRoot, plan).State();
+        var repository = Reading();
+        var state = _states.Of(new PlanLog(repositoryRoot, plan));
         if (state is not { Approved: true, Branch: { } branch, Document: { } path })
         {
             return null;
@@ -601,7 +676,7 @@ public sealed class OwnerNews(
         PlanDocument? document = null;
         try
         {
-            document = _repository.ReadFileAt(_repository.ResolveBranch(branch), path) is { } text ? Plans.Read(plan, text) : null;
+            document = repository.ReadFileAt(repository.ResolveBranch(branch), path) is { } text ? Plans.Read(plan, text) : null;
         }
         catch (SourceControlException)
         {
@@ -616,13 +691,13 @@ public sealed class OwnerNews(
     /// </summary>
     private ConversationState Begun(Address plan, ConversationSettings settings)
     {
-        var conversation = ConversationHost.Read(settings.Directory);
+        var conversation = ReadConversation(settings.Directory);
         if (conversation.Told.ContainsKey(Owner.BegunKey))
         {
             return conversation;
         }
 
-        var state = new PlanLog(repositoryRoot, plan).State();
+        var state = _states.Of(new PlanLog(repositoryRoot, plan));
         // Only the keys are recorded. A request is asked of the owner, whenever it was made, so it is left to be told,
         // and so is a failed step, which the plan as the owner reads it does not show.
         var waiting = Waiting(state);
@@ -632,7 +707,7 @@ public sealed class OwnerNews(
         }
 
         _host.Record(settings, new OwnerTold { Key = Owner.BegunKey });
-        return ConversationHost.Read(settings.Directory);
+        return ReadConversation(settings.Directory);
     }
 
     private void Tell(ConversationSettings settings, string key, string text) =>
@@ -674,6 +749,7 @@ public sealed class OwnerNews(
     /// </summary>
     public (long UpTo, int? OpenTurn, long Limited)? Pass()
     {
+        Begin();
         var desk = Desk;
         var due = new List<SpecialistDue>();
         TellDesk();
@@ -687,14 +763,14 @@ public sealed class OwnerNews(
                 var live = Live(plan);
                 var log = new PlanLog(repositoryRoot, plan);
                 // A failed step stands on a plan that has no owner too, until the plan is declined.
-                if ((live ?? (log.State() is { Approved: true, Declined: null, Failures.Count: > 0 } ended ? ended : null)) is not { } state)
+                if ((live ?? (_states.Of(log) is { Approved: true, Declined: null, Failures.Count: > 0 } ended ? ended : null)) is not { } state)
                 {
                     continue;
                 }
 
                 var settings = Settings(plan);
-                var conversation = ConversationHost.Read(settings.Directory);
-                var escalations = PlanEscalations.Current(Archive, state, Spending.TryPlan(plan, state))
+                var conversation = ReadConversation(settings.Directory);
+                var escalations = Owner.Escalations(state, PlanEscalations.Judged(Reading(), state), Waiting(state), Spending.TryPlan(plan, state))
                     .Where(e => live is not null || Escalations.FailureKeyed(e.Key))
                     .ToList();
                 var ownerAlone = _pauses.On(PauseSubject.Owner(plan.ToString())) is { Alone: true };
@@ -720,7 +796,7 @@ public sealed class OwnerNews(
                     }
                 }
 
-                state = log.State();
+                state = _states.Of(log);
                 foreach (var escalation in escalations.Where(e => e.Specialist is not null && Escalations.With(state.Passes, e.Key) == Escalations.Specialist))
                 {
                     var owners = state.Passes.Last(pass => pass.Key == escalation.Key && pass.From == Escalations.Owner);
@@ -731,10 +807,10 @@ public sealed class OwnerNews(
                     }
                 }
 
-                state = log.State();
+                state = _states.Of(log);
                 foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk))
                 {
-                    var told = ConversationHost.Read(desk.Directory);
+                    var told = ReadConversation(desk.Directory);
                     var key = Escalations.DeskKey(plan, escalation.Key);
                     if (!told.Told.TryGetValue(key, out var line))
                     {
@@ -767,7 +843,7 @@ public sealed class OwnerNews(
             return null;
         }
 
-        var after = ConversationHost.Read(desk.Directory);
+        var after = ReadConversation(desk.Directory);
         return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
             ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent)
             : null;
@@ -795,17 +871,17 @@ public sealed class OwnerNews(
             try
             {
                 var log = new PlanLog(repositoryRoot, plan);
-                var state = log.State();
+                var state = _states.Of(log);
                 if (state.Requests.Any(request => Core.PlanRequests.Unsettled(state, request)))
                 {
                     GiveUpRequests(plan, log, state);
-                    state = log.State();
+                    state = _states.Of(log);
                 }
 
                 foreach (var theirs in state.Outcomes.GroupBy(outcome => state.Requests.First(request => request.Number == outcome.Request).Specialist))
                 {
                     var settings = SpecialistSettings(theirs.Key);
-                    var told = ConversationHost.Read(settings.Directory).Told;
+                    var told = Heard(settings.Directory).Told;
                     foreach (var outcome in theirs)
                     {
                         var key = Core.PlanRequests.OutcomeKey(plan, outcome);
@@ -828,8 +904,7 @@ public sealed class OwnerNews(
     /// </summary>
     private void GiveUpRequests(Address plan, PlanLog log, PlanState state)
     {
-        _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-        var ended = PlanRequests.Ended(_repository, plan, state);
+        var ended = PlanRequests.Ended(Git, plan, state);
         bool Waited(PlanState now, PlanRequest request) => ended ? Core.PlanRequests.Unsettled(now, request) : request.Open;
         foreach (var number in ended ? state.Requests.Where(request => Waited(state, request)).Select(request => request.Number) : Silent(plan, state))
         {
@@ -851,7 +926,7 @@ public sealed class OwnerNews(
         }
 
         var settings = Settings(plan);
-        var conversation = ConversationHost.Read(settings.Directory);
+        var conversation = ReadConversation(settings.Directory);
         if (conversation.HeldAtLimit(_time.GetUtcNow()))
         {
             return [];
@@ -901,7 +976,7 @@ public sealed class OwnerNews(
     private (string Line, string How, PassedNote? Note)? AtSpecialist(string name, string key, string text, List<SpecialistDue> due)
     {
         var settings = SpecialistSettings(name);
-        var conversation = ConversationHost.Read(settings.Directory);
+        var conversation = ReadConversation(settings.Directory);
         if (conversation.Passed.TryGetValue(key, out var said))
         {
             return (said, Escalations.Said, conversation.PassedWith.GetValueOrDefault(key));
@@ -933,7 +1008,7 @@ public sealed class OwnerNews(
         if (!conversation.Told.TryGetValue(key, out var line))
         {
             Tell(settings, key, text);
-            conversation = ConversationHost.Read(settings.Directory);
+            conversation = ReadConversation(settings.Directory);
         }
         else if (Escalations.Ended(conversation, line, held) is { } how)
         {
@@ -961,11 +1036,11 @@ public sealed class OwnerNews(
             try
             {
                 var name = Path.GetFileName(directory);
-                var conversation = ConversationHost.Read(directory);
+                var conversation = ReadConversation(directory);
                 foreach (var (key, line) in conversation.Passed.Where(p => p.Key.StartsWith(Escalations.GapKeys, StringComparison.Ordinal)).OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
                     var told = Escalations.GapDeskKey(name, key);
-                    if (!ConversationHost.Read(desk.Directory).Told.ContainsKey(told))
+                    if (!ReadConversation(desk.Directory).Told.ContainsKey(told))
                     {
                         Tell(desk, told, Escalations.GapDeskText(name, line, conversation.PassedWith.GetValueOrDefault(key)?.Title ?? ""));
                     }
@@ -998,7 +1073,7 @@ public sealed class OwnerNews(
                 }
 
                 var key = Escalations.SpecialistKeys + Owner.TaskKey(matter.Task);
-                if (ConversationHost.Read(desk.Directory).Told.ContainsKey(key))
+                if (ReadConversation(desk.Directory).Told.ContainsKey(key))
                 {
                     continue;
                 }
