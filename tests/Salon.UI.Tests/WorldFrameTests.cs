@@ -29,6 +29,18 @@ public class WorldFrameWidthTests
         var (wideMax, wideShare) = (Number(wide, @"min\(([\d.]+)rem"), Number(wide, @"min\([\d.]+rem, ([\d.]+)vw"));
         Assert.True(wideMax > narrowMax && wideShare > narrowShare, $"{wideShare}vw to {wideMax}rem against {narrowShare}vw to {narrowMax}rem");
     }
+
+    // A phone's 100vh is the window with its bars hidden, so a page sized in it runs under those bars: the last height is in dvh.
+    [Theory]
+    [InlineData("body:has(> .frame)", "min-height")]
+    [InlineData("body:has(.world)", "height")]
+    public void A_page_sized_by_the_window_is_last_sized_in_dvh_with_vh_before_it(string selector, string property)
+    {
+        var heights = System.Text.RegularExpressions.Regex.Matches(Rule(selector), @"(?<![\w-])" + property + @": ([^;]+);").Select(m => m.Groups[1].Value).ToList();
+
+        Assert.Equal("100dvh", heights[^1]);
+        Assert.Contains("100vh", heights.SkipLast(1));
+    }
 }
 
 public class WorldFrameTests : PlaneContext

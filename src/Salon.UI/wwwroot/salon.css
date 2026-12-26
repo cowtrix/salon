@@ -159,7 +159,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 16rem; }
 @media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } .bar-wrap:has(.bar-question) .bar-fake { padding-right: 6rem; } .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 9rem; } }
 /* The panel opens over the stand-in, its box where the stand-in was. */
-.bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
+.bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); max-height: min(85dvh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
 .bar-panel-head { align-items: center; border-bottom: 1px solid var(--line); display: flex; flex: none; font-size: 0.85rem; gap: 0.5rem; margin: 0 -0.7rem; padding: 0 0.7rem 0.5rem; }
 .bar-target { flex: 1 1 auto; min-width: 0; overflow: hidden; }
@@ -221,7 +221,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .repository-list code { color: var(--muted); }
 
 /* The header takes what it needs and the frame the rest of the window, or more where the page is longer. */
-body:has(> .frame) { display: flex; flex-direction: column; min-height: 100vh; }
+body:has(> .frame) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 body > .frame { align-items: stretch; display: flex; flex: 1 0 auto; }
 
 main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem 1.5rem 4rem; }
@@ -296,7 +296,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-meter { align-items: center; display: grid; font-size: 0.68rem; gap: 0.4rem; grid-template-columns: 3.9rem 4rem; line-height: 1.2; }
 /* Above the command bar's panel, so that a press there closes this one too; below the tooltip. */
 .machine-backdrop { inset: 0; position: fixed; z-index: 21; }
-.machine-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); max-height: min(70vh, 40rem); outline: none; overflow-y: auto; padding: 0.6rem 0.7rem; position: absolute; right: 0; top: calc(100% + 0.4rem); width: 22rem; z-index: 22; }
+.machine-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); max-height: min(70vh, 40rem); max-height: min(70dvh, 40rem); outline: none; overflow-y: auto; padding: 0.6rem 0.7rem; position: absolute; right: 0; top: calc(100% + 0.4rem); width: 22rem; z-index: 22; }
 .machine-panel .problem { display: block; margin: 0 0 0.5rem; overflow-wrap: anywhere; white-space: normal; }
 /* Where the command bar leaves too little room beside it, the machine goes under the name, and the bar stays as it is. */
 @media (min-width: 641px) and (max-width: 1359px) {
@@ -344,6 +344,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
     flex-direction: column;
     gap: 0.8rem;
     max-height: 86vh;
+    max-height: 86dvh;
     padding: 1.2rem;
     width: min(38rem, 94vw);
 }
@@ -897,7 +898,7 @@ button.link:hover { text-decoration: underline; }
     .top:has(> .machine) > .bar-wrap { grid-column: 1 / -1; grid-row: 2; }
     .machine { grid-column: 2; grid-row: 1; }
     .build { overflow: hidden; text-overflow: ellipsis; }
-    .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; position: fixed; right: 0; top: auto; width: auto; }
+    .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; max-height: 75dvh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }
     /* An amount's field takes what its row leaves, so its button and Cancel stay beside it. */
     .toolbar input[type="number"] { flex: 1 1 6rem; min-width: 0; width: auto; }
@@ -911,7 +912,7 @@ button.link:hover { text-decoration: underline; }
 /* The frame every skin's page shares */
 
 /* A page with a skin is no taller than the window: the sidebar and the column scroll within themselves. */
-body:has(.world) { height: 100vh; }
+body:has(.world) { height: 100vh; height: 100dvh; }
 body:has(.world) > .frame { flex: 1 1 0; min-height: 0; }
 body:has(.world) .side { overflow-y: auto; }
 main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width: none; min-height: 0; padding: 0; }
