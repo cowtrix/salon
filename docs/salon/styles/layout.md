@@ -95,7 +95,7 @@ has none of the places.
 - The hold ends by "Back to", by any change of selection, by going to another repository, or
   by "Ask Desk" on a new quotation, which opens a question in its place. Closing the panel or
   pressing Escape does not end it; the bar names the Desk until it ends. A page that only
-  reads sends nothing, so holds nothing.
+  reads sends nothing, so holds nothing. A chat opened on a phone ends the hold too.
 - Held, the ordinary draft written before is not in the box. It is there again, unchanged,
   when the hold ends. Words typed while held and not sent are kept in the session apart from
   it, and are in the box the next time the bar is held.
@@ -139,6 +139,14 @@ has none of the places.
 - Pressing the mark of a plan's owner, a Desk or a Specialist selects it, so the column
   shows its detail. Where it may be talked to, the press also points the bar at it and opens
   the panel. A "Message" button does the same, and a board's mark does too.
+- At 640 pixels and below, a press on the mark of an agent that may be talked to, or on the
+  bar's name of one that has something waiting, selects nothing. It points the bar at the agent
+  and opens the panel, and the selection and the column stay as they were. The panel has "Back
+  to" the selection's own listener. The pointing ends by "Back to", by any change of selection
+  or repository, by a new hold, and by a "Message" or waiting button, which opens the chat it
+  names. Closing the panel does not end it. A reload points the bar at nothing.
+- At 640 pixels and below the panel has "Details" for the listener. It closes the panel and
+  opens the listener's column, on the plane where the page has no column.
 
 ## The right-hand column
 
@@ -362,7 +370,10 @@ At 640 pixels and below:
 - The column opens at once for a row of the list, for an address with `?at=` and no
   `column=closed`, for a button or link of the column or the bar that takes the person to a
   thing, and for a press on what waits on the person and has no inside to show, such as a
-  waiting gate. A press on an agent that may be talked to opens its column and its chat.
+  waiting gate. A press on an agent that may be talked to opens its chat alone.
+- On a page with a column, a chat has a place of its own in the history: the browser's Back
+  closes it and keeps the screen beneath, and so does the strip's Back and the column's. A
+  chat closed any other way leaves no press of Back that does nothing.
 - While something is selected and the column is closed, a strip under the skin holds Back,
   the name of what is selected, its state, what waits ("waiting on you", "waiting inside" or
   what is waited for) and "Details". A link is named by its kind, with its state. The strip

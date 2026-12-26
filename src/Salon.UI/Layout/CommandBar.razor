@@ -187,9 +187,14 @@
                     }
                     <li aria-current="true"><b>@name</b></li>
                 </ol>
-                @if (question is null && Session.Held is not null)
+                @if (question is null && (Session.Held ?? Session.Pointed) is not null)
                 {
-                    <button type="button" class="bar-back" @attributes='Tip.On("Turn the bar back to the selection")' @onclick="Session.ReleaseHold">@(Session.Own is { } own ? $"Back to {WorldSession.SpeakerName(own)}" : "Back")</button>
+                    <button type="button" class="bar-back" @attributes='Tip.On("Turn the bar back to the selection")' @onclick="Session.TurnBack">@(Session.Own is { } own ? $"Back to {WorldSession.SpeakerName(own)}" : "Back")</button>
+                }
+                @* Not data-bar-close, which Back presses to close the chat. *@
+                @if (Session.Narrow && listener is not null)
+                {
+                    <button type="button" class="bar-details" data-bar-details @onclick="() => Details(listener)">Details</button>
                 }
             }
         </nav>
@@ -264,6 +269,7 @@
     private ElementReference _wrap;
     private ElementReference _box;
     private IJSObjectReference? _module;
+    private DotNetObjectReference<CommandBar>? _self;
     private BarStore? _store;
     // A command on its way: the box still shows it, and storage no longer holds it.
     private string? _onItsWay;
@@ -460,7 +466,11 @@
         try
         {
             _module = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/bar.js");
-            await _module.InvokeVoidAsync("start", _wrap);
+            if (!_disposed)
+            {
+                _self = DotNetObjectReference.Create(this);
+                await _module.InvokeVoidAsync("start", _wrap, _self);
+            }
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException)
         {
@@ -472,6 +482,7 @@
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _self?.Dispose();
         Session.Questions.Changed -= OnChanged;
         Session.Questions.Asked -= OnQuestionAsked;
         Session.Changed -= OnChanged;
@@ -498,9 +509,38 @@
 
     private void TalkTo(WorldNode node)
     {
+        if (Session.Narrow && node.MayBeTalkedTo)
+        {
+            Session.Point(node.Id);
+            return;
+        }
+
         Session.Select(node.Id);
         Session.Talk();
     }
+
+    /// <summary>Told by bar.js, which is on every page.</summary>
+    [JSInvokable]
+    public void Narrowed(bool narrow) => Session.SetNarrow(narrow);
+
+    private void Details(WorldNode listener)
+    {
+        _pinned = false;
+        var path = PagePath;
+        // The pages with a column: each skin and a repository's own, but not a task at full width.
+        if (Skins.All.Any(s => s.Address == path) || path.Split('/') is ["r", _])
+        {
+            // The focus leaves the closed bar for the column.
+            _goTo = [".column > .back", "aside.column h2"];
+            Session.Select(listener.Id);
+        }
+        else
+        {
+            Navigation.NavigateTo($"{Skins.Default.Address}?at={Uri.EscapeDataString(listener.Id)}");
+        }
+    }
+
+    private string PagePath => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
 
     // Asking to write to someone puts a question aside: the box is for the listener again.
     private void OnTalkAsked() => _ = InvokeAsync(() =>
@@ -839,7 +879,8 @@
                     return new CommandOutcome(false, $"There is no view '{line.Argument}'. There are: {string.Join(", ", Skins.All.Select(s => s.Label.ToLowerInvariant()))}.");
                 }
 
-                Navigation.NavigateTo(Session.Selected is { } selected ? $"{skin.Address}?at={Uri.EscapeDataString(selected)}" : skin.Address);
+                var closed = Session.Narrow && !Session.ColumnOpen ? "&column=closed" : "";
+                Navigation.NavigateTo(Session.Selected is { } selected ? $"{skin.Address}?at={Uri.EscapeDataString(selected)}{closed}" : skin.Address);
                 return new CommandOutcome(true, "");
             case Bar.Names.Archive:
                 return await ArchiveSelectedAsync();
@@ -902,7 +943,7 @@
         }
         else
         {
-            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0];
+            var path = PagePath;
             var skin = Skins.All.FirstOrDefault(s => s.Address == path) ?? Skins.Default;
             Navigation.NavigateTo($"{skin.Address}?at={Uri.EscapeDataString(one.NodeId!)}");
             outcome = new CommandOutcome(true, "");

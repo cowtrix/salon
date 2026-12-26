@@ -144,7 +144,8 @@
   plan's owner in the plan's scene, or a Desk's or a Specialist's mark, selects it, so the column shows its
   detail as for any selection. Where it may be talked to, the press also points the command
   bar at that agent and opens the bar's panel with the box focused (`WorldSession.SelectToTalk`).
-  Where it may not be talked to, the press only selects.
+  Where it may not be talked to, the press only selects. At 640 pixels and below, a press on an
+  agent that may be talked to only opens its chat: the selection and the column stay.
 - **The column never holds a chat.** Conversations with agents take place in the command bar
   at the top of the screen. The column shows the detail of what is selected.
 - **A link shows its direction by small arrowheads.** Each link of the plane carries open
@@ -304,7 +305,13 @@
   `Layout/CommandBar.razor`. It is the only place a message is written, except that a Desk's draft is
   edited in its own item (see "Send a Desk's draft"): focus in it drops
   a panel with the listener's conversation and the commands that apply. `bar.js` opens
-  and closes the panel; the server knows only whether it is pinned. The empty box reads
+  and closes the panel and says whether the window is narrow; the server knows only whether the
+  panel is pinned. At 640 pixels and below, opening an agent's chat from its mark, or from
+  "+N" and its name in the header, points the bar at it and selects nothing
+  (`WorldSession.Point`). "Back to" turns the bar back, as do another selection or repository,
+  a question sent to a Desk, and a "Message" or waiting button, which opens the chat it names.
+  The panel there has "Details", which closes it and opens the listener's column, on the plane
+  from a page that has no column. The empty box reads
   "Message…" beside a `/` key mark, the shortcut that opens the bar on a command from
   anywhere on the page where nothing is being written; a screen reader is told of commands in
   words. With no one to talk to the box reads "/ for commands". The recipient is named before
@@ -312,7 +319,7 @@
 - **The bar's commands** are `/find <words>` (by name or address, archived tasks too),
   `/archive` (the selected task), `/unarchive <words>`, `/view <name>` (another skin),
   `/close` (selects nothing) and `/help`. Any other text is a message. A running task cannot
-  be archived.
+  be archived. At 640 pixels and below, `/view` leaves a closed column closed.
 - **Who can be talked to.** A Desk whose repository is there, a plan's owner while the plan
   is live, and a Specialist that is active or paused. A task with a question open can only be
   answered. The agents of a task's steps, reviewers and testers among them, take no message;
@@ -352,16 +359,18 @@
   waits and "Details". The column opens at once, at full width with Back above it, for a row
   of the list, for `?at=` with no `column=closed`, for a button or link of the column or the
   bar that takes you to a thing, and for what waits on you and has no inside to show, such as
-  a waiting gate. A press on an agent that may be talked to opens its column and its chat.
-  "Details" opens the column with the selection kept. The skin stays beneath, where it was.
+  a waiting gate. A press on an agent that may be talked to opens its chat alone and selects
+  nothing. The strip's "Details" opens the column with the selection kept. The skin stays beneath, where it was.
   The column's Back returns to the screen before, with the same focus and scroll, and so does
   the browser's Back. The strip's Back returns to the screen before too: while the column is
   closed, a change of selection adds to the history only where it goes into or out of a
   scene, or selects from nothing or back, so one press leaves a graph. A link opened straight
   on a selection has no history of its own, so the column's Back closes the column and keeps
   the selection, and the strip's Back clears the selection. With a chat or a dialog open, the
-  browser's Back closes that first. `detail.js` keeps the places; the Desk, chats, drafts and
-  pending actions are not touched. The `plans` and `three-repositories` scenes show it.
+  browser's Back closes that first, and so do the column's Back and the strip's Back a chat.
+  On a page with a column, `detail.js` gives an open chat a history entry of its own, so this
+  holds with nothing selected and on a page opened straight at its address. `detail.js` keeps
+  the places; the Desk, chats, drafts and pending actions are not touched. The `plans` and `three-repositories` scenes show it.
 - **The plane follows its size.** A change of size (the window, Widen, the left bar) fits the
   view again to what it was last fitted to, until you pan or zoom. After that the zoom and the
   point in the middle stay. A reload keeps which of the two it was. A kept view is given back
@@ -684,7 +693,7 @@ evidence buttons, so the reply is read beside the landing; at 640 pixels and bel
 panel shows the landing as it was. A line you type now goes to the Desk. Your ordinary draft is
 not in the box; "Back to" the selection's own listener, or selecting anything else, turns the bar
 back and the draft is there again. So does "Ask Desk" on another passage, or going to another
-repository. Closing the panel does not turn it back. Words typed to the Desk and not sent are kept,
+repository, and on a phone opening another agent's chat. Closing the panel does not turn it back. Words typed to the Desk and not sent are kept,
 and are in the box the next time the bar is held on the Desk. A question saved while the Desk is
 paused holds the bar too, and the panel shows it waiting.
 

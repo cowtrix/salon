@@ -9,8 +9,8 @@
     var own = World.World.Children(node).FirstOrDefault(n => n.MayBeTalkedTo);
     var commands = Parts.Commands;
     // Who the bar would write to from here: the task's own agent, or the owner of the plan it sits beneath.
-    var speaker = own ?? (Session.Listener is { Kind: NodeKind.Plan } owner ? owner : null);
-    var message = commands is null || speaker is null || Session.Listener?.Id != speaker.Id ? null : $"Message {WorldSession.SpeakerName(speaker)}";
+    var speaker = own ?? (Session.Unpointed is { Kind: NodeKind.Plan } owner ? owner : null);
+    var message = commands is null || speaker is null || Session.Unpointed?.Id != speaker.Id ? null : $"Message {WorldSession.SpeakerName(speaker)}";
 }
 @* What the agent asks is pointed to above the tabs; the conversation itself is part of the step's view. *@
 <CascadingValue Value="Session.Views" IsFixed="true">
@@ -27,11 +27,18 @@
             <div class="talk">
                 @foreach (var item in open)
                 {
-                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="() => Session.Select(own!.Id)">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
+                    <button type="button" class="waits" @attributes='Tip.On("Waiting on you")' @onclick="() => AnswerAt(own!)">@item.Widget!.Label · @Format.Cut(item.Widget.Summary, 40)</button>
                 }
             </div>
         }
     };
+
+    // Selecting what is selected already would leave a pointing at another agent.
+    private void AnswerAt(WorldNode own)
+    {
+        Session.Unpoint();
+        Session.Select(own.Id);
+    }
 
     private static RenderFragment Talk(WorldNode? own, ITaskCommands? commands) => __builder =>
     {

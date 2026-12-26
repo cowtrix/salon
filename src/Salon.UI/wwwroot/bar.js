@@ -2,11 +2,17 @@
 // leaving or on being dismissed, Enter sends, and a key from anywhere leads to it.
 
 const started = new WeakMap();
+const narrow = window.matchMedia('(max-width: 640px)');
 
-export function start(wrap) {
+/** `bar`, where given, is told whether the window is narrow. */
+export function start(wrap, bar) {
     if (!wrap || started.has(wrap)) {
         return;
     }
+
+    const tell = () => bar?.invokeMethodAsync('Narrowed', narrow.matches).catch(() => { });
+    narrow.addEventListener('change', tell);
+    tell();
 
     const box = () => wrap.querySelector('textarea.bar-input');
     const fake = () => wrap.querySelector('[data-bar-open]');
@@ -114,7 +120,7 @@ export function start(wrap) {
             return;
         }
 
-        if (e.target.closest('[data-bar-close]')) {
+        if (e.target.closest('[data-bar-close], [data-bar-details]')) {
             dismiss();
         } else if (e.target.closest('[data-bar-open]')) {
             open();
@@ -151,7 +157,7 @@ export function start(wrap) {
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     document.addEventListener('keydown', key);
-    started.set(wrap, { outside, key, open });
+    started.set(wrap, { outside, key, open, tell });
 }
 
 export function open(wrap) {
@@ -186,5 +192,6 @@ export function stop(wrap) {
     document.removeEventListener('pointerdown', held.outside, true);
     document.removeEventListener('focusin', held.outside, true);
     document.removeEventListener('keydown', held.key);
+    narrow.removeEventListener('change', held.tell);
     started.delete(wrap);
 }

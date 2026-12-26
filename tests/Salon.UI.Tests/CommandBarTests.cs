@@ -628,16 +628,21 @@ public class CommandBarTests : BunitContext
         Assert.Equal("", Value(cut));
     }
 
-    [Fact]
-    public void View_keeps_the_selection_in_the_address()
+    // A wide window shows the column whatever is closed, so only a narrow one's address says it.
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "&column=closed")]
+    public void View_keeps_the_selection_in_the_address_and_on_a_phone_a_closed_column(bool narrow, string closed)
     {
+        _session.SetNarrow(narrow);
         _session.Select("r/t1");
+        _session.CloseColumn();
         var cut = Bar();
 
         Type(cut, "/view list");
         Enter(cut);
 
-        cut.WaitForAssertion(() => Assert.Equal("http://localhost/list?at=r%2Ft1", Navigation.Uri));
+        cut.WaitForAssertion(() => Assert.Equal($"http://localhost/list?at=r%2Ft1{closed}", Navigation.Uri));
     }
 
     [Fact]

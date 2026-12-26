@@ -124,8 +124,72 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
     public Task The_page_with_the_plane_is_no_taller_than_the_window() => RunAsync(async tab =>
         Assert.Equal("0", await ValueAsync(tab, "document.documentElement.scrollHeight - innerHeight")));
 
+    // Only the real router shows this: it counts the history's entries, and loads the page again on a step it miscounts.
+    [Fact]
+    public Task A_phones_chat_is_left_by_one_step_back_and_leaves_none_behind() => RunAsync(
+        async tab =>
+        {
+            const string Chat = "history.state?.salonChat";
+            const string At = "new URLSearchParams(location.search).get('at')";
+            var task = Js(OnlyTask.Id);
+            var close = PageTarget.Selected(".bar-wrap [data-bar-close]");
+            await tab.EvaluateAsync("window.stays = true");
+
+            // Nothing is selected, on a page opened straight at its address.
+            await tab.ClickAsync(StandIn);
+            await UntilAsync(tab, Chat, "the chat's entry");
+            await tab.EvaluateAsync("history.back()");
+            await UntilAsync(tab, $"!{Shown} && !{Chat} && location.pathname === '/plane'", "the chat closed by Back");
+            await tab.EvaluateAsync("history.forward()");
+            await UntilAsync(tab, $"{Shown} && {Chat}", "the chat open again by Forward");
+            await tab.ClickAsync(close);
+            await UntilAsync(tab, $"!{Chat}", "its entry taken away");
+
+            // A selection adds one entry, and a chat closed over it leaves none.
+            await tab.ClickAsync(PageTarget.Named(Spoken(OnlyTask), "button"));
+            await UntilAsync(tab, $"{At} === {task} && document.querySelector('.strip-back')", "the task selected");
+            await tab.ClickAsync(StandIn);
+            await UntilAsync(tab, Chat, "the chat's entry over the task");
+            await tab.EvaluateAsync("history.back()");
+            await UntilAsync(tab, $"!{Shown} && !{Chat} && {At} === {task}", "the chat closed over the selection");
+            // The server draws the bar again for the closed chat, which a press must not race.
+            await Task.Delay(500);
+            await tab.ClickAsync(StandIn);
+            await UntilAsync(tab, Chat, "the chat's entry again");
+            await tab.ClickAsync(close);
+            await UntilAsync(tab, $"!{Chat}", "its entry taken away");
+            await tab.ClickAsync(PageTarget.Selected(".strip-back"));
+            // A step back changes the address before the server draws the screen it names.
+            await UntilAsync(tab, $"{At} === null && !document.querySelector('.strip')", "one step back left the selection");
+
+            // "Details" closes the chat as it opens the column, whose Back returns to the screen before.
+            await tab.ClickAsync(PageTarget.Named(Spoken(OnlyTask), "button"));
+            await UntilAsync(tab, $"{At} === {task} && document.querySelector('.strip-back')", "the task selected again");
+            await tab.ClickAsync(StandIn);
+            await UntilAsync(tab, Chat, "the chat's entry");
+            await tab.ClickAsync(PageTarget.Named("Details", "button"));
+            await UntilAsync(tab, $"document.querySelector('.world.detail') && !{Shown}", "the listener's column");
+            await Task.Delay(500);
+            Assert.False(await IsAsync(tab, $"!!{Chat}"));
+            await tab.ClickAsync(PageTarget.Selected(".column > .back"));
+            await UntilAsync(tab, $"!document.querySelector('.world.detail') && {At} === {task}", "one step back left the column");
+
+            // A page loaded again with a chat open has it closed, and no entry of it left to step over.
+            await tab.ClickAsync(PageTarget.Selected(".strip-back"));
+            await UntilAsync(tab, $"{At} === null && !document.querySelector('.strip')", "nothing selected");
+            await tab.ClickAsync(PageTarget.Named(Spoken(OnlyTask), "button"));
+            await UntilAsync(tab, $"{At} === {task} && document.querySelector('.strip-back')", "the task selected");
+            await tab.ClickAsync(StandIn);
+            await UntilAsync(tab, Chat, "the chat's entry");
+            await tab.EvaluateAsync("window.stays = false; setTimeout(() => location.reload())");
+            await UntilAsync(tab, $"window.stays === undefined && document.querySelector('.strip-back') && !{Chat}", "the page loaded again, off the chat's entry");
+            await tab.EvaluateAsync("history.back()");
+            await UntilAsync(tab, $"{At} === null", "one step back left the selection");
+        },
+        width: 390, height: 844);
+
     /// <summary>Opens the plane and waits for the server to have made it live and both scripts to have started.</summary>
-    private Task RunAsync(Func<BrowserTab, Task> test) => scripts.VisitAsync(
+    private Task RunAsync(Func<BrowserTab, Task> test, int width = 1200, int height = 800) => scripts.VisitAsync(
         server.Origin + "/plane",
         async tab =>
         {
@@ -137,7 +201,7 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
                 "the bar started");
             await test(tab);
         },
-        width: 1200, height: 800, reducedMotion: false);
+        width: width, height: height, reducedMotion: false);
 
     private string Spoken(WorldNode node) => WorldSession.SpokenName(node, server.World);
 

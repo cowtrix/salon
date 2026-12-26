@@ -61,6 +61,16 @@ public sealed class BarScriptTests(ScriptFixture scripts)
         </body></html>
         """;
 
+    [Fact]
+    public Task The_bar_is_told_whether_the_window_is_narrow_at_first_and_as_it_changes() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("bar.stop(wrap); bar.start(wrap, { invokeMethodAsync: (_, narrow) => { window.told = narrow; return Promise.resolve(); } })");
+        await tab.WaitUntilAsync("window.told === false", "a wide window said");
+
+        await tab.EmulateAsync(640, 844, dark: false, reducedMotion: false);
+        await tab.WaitUntilAsync("window.told === true", "a narrow window said");
+    });
+
     private static readonly PageTarget StandIn = PageTarget.Selected(".bar-fake");
     private static readonly PageTarget Close = PageTarget.Named("Close", "button");
     private static readonly PageTarget Elsewhere = PageTarget.Selected("#elsewhere");

@@ -125,9 +125,62 @@ public sealed class WorldSession
     /// sits inside, and for a repository its Desk. So a plan's owner is who is talked to from its plan and from
     /// whatever sits beneath the plan with no agent of its own. A selected link counts as the node it starts from.
     /// </summary>
-    public WorldNode? Listener => Held ?? Own;
+    public WorldNode? Listener => Pointed ?? Unpointed;
 
-    /// <summary>Who is talked to as <see cref="Listener"/> says, with no hold on the Desk.</summary>
+    /// <summary>As <see cref="Listener"/> with no pointing: who <see cref="Talk"/> opens the chat of, so who a button that calls it names.</summary>
+    public WorldNode? Unpointed => Held ?? Own;
+
+    /// <summary>Whether the window is narrow, where opening an agent's chat selects nothing. False until the page has said.</summary>
+    public bool Narrow { get; private set; }
+
+    public void SetNarrow(bool narrow)
+    {
+        if (narrow != Narrow)
+        {
+            Narrow = narrow;
+            Changed?.Invoke();
+        }
+    }
+
+    private (string Node, string? Selected, string? Repository)? _pointed;
+
+    /// <summary>
+    /// The agent the bar is pointed at apart from the selection. It ends where the selection or the repository changes,
+    /// by <see cref="TurnBack"/>, <see cref="Unpoint"/>, <see cref="Talk"/> or a new hold. It never stands with a hold.
+    /// </summary>
+    public WorldNode? Pointed => _pointed is { } pointed && World.Find(pointed.Node) is { MayBeTalkedTo: true } node ? node : null;
+
+    /// <summary>Points the bar at an agent, ends a hold and asks the bar to open. The selection and the column stay.</summary>
+    public void Point(string id)
+    {
+        if (World.Find(id) is not { MayBeTalkedTo: true })
+        {
+            return;
+        }
+
+        _held = null;
+        _pointed = (id, Selected, Repository);
+        Changed?.Invoke();
+        TalkAsked?.Invoke();
+    }
+
+    public void Unpoint()
+    {
+        if (_pointed is not null)
+        {
+            _pointed = null;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Turns the bar back to the selection's own listener, from a hold or a pointing.</summary>
+    public void TurnBack()
+    {
+        ReleaseHold();
+        Unpoint();
+    }
+
+    /// <summary>Who is talked to as <see cref="Listener"/> says, with no hold on the Desk and no pointing.</summary>
     public WorldNode? Own
     {
         get
@@ -207,6 +260,7 @@ public sealed class WorldSession
         }
 
         _held = (desk, Selected, Repository);
+        _pointed = null;
         Changed?.Invoke();
     }
 
@@ -220,12 +274,17 @@ public sealed class WorldSession
         }
     }
 
-    // Any change of selection or of repository ends the hold.
+    // Any change of selection or of repository ends the hold and the pointing.
     private void EndHoldIfMoved()
     {
         if (_held is { } held && (held.Selected != Selected || held.Repository != Repository))
         {
             _held = null;
+        }
+
+        if (_pointed is { } pointed && (pointed.Selected != Selected || pointed.Repository != Repository))
+        {
+            _pointed = null;
         }
     }
 
@@ -463,22 +522,31 @@ public sealed class WorldSession
     /// <summary>Raised when the user asks to write to the listener: the bar takes the focus.</summary>
     public event Action? TalkAsked;
 
-    public void Talk() => TalkAsked?.Invoke();
+    public void Talk()
+    {
+        Unpoint();
+        TalkAsked?.Invoke();
+    }
 
     /// <summary>
     /// Selects the node of an agent, a plan's owner or a Desk, and where it may be talked to, opens its column, points
-    /// the bar at it and asks the bar to open. Where it may not, this only selects, as <see cref="SelectInPlace"/> does.
+    /// the bar at it and asks the bar to open. On a narrow window it does as <see cref="Point"/> instead. Where it may
+    /// not be talked to, this only selects, as <see cref="SelectInPlace"/> does.
     /// </summary>
     public void SelectToTalk(string id)
     {
-        if (World.Find(id) is { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist or NodeKind.Board })
+        if (World.Find(id) is not { MayBeTalkedTo: true, Kind: NodeKind.Plan or NodeKind.Desk or NodeKind.Specialist or NodeKind.Board })
         {
-            Select(id);
-            Talk();
+            SelectInPlace(id);
+        }
+        else if (Narrow)
+        {
+            Point(id);
         }
         else
         {
-            SelectInPlace(id);
+            Select(id);
+            Talk();
         }
     }
 

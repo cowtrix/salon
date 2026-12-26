@@ -682,6 +682,20 @@ public class OneChatBarTests : BunitContext
     }
 
     [Fact]
+    public async Task On_a_phone_the_button_for_the_others_points_the_bar_and_leaves_the_selection_and_the_column()
+    {
+        _feed.Conversations["r/t1/a"] = new Conversation([new ConversationItem("A1", Widget: OneChat.Ask("One?"))]);
+        var cut = Open();
+        await cut.InvokeAsync(() => cut.Instance.Narrowed(true));
+        var before = (_session.Selected, _session.ColumnOpen);
+
+        cut.Find("button.bar-others").Click();
+
+        Assert.Equal("r/t1/a", _session.Listener!.Id);
+        Assert.Equal(before, (_session.Selected, _session.ColumnOpen));
+    }
+
+    [Fact]
     public void Without_open_items_with_other_agents_the_bar_has_no_button_for_them()
     {
         _feed.Conversations["r/@desk"] = new Conversation([new ConversationItem("P1", Widget: OneChat.Proposal())]);
@@ -776,7 +790,7 @@ public class OneChatBarTests : BunitContext
         var cut = Open();
 
         cut.WaitForAssertion(() => Assert.Single(module.Invocations["start"]));
-        Assert.IsType<ElementReference>(Assert.Single(module.Invocations["start"][0].Arguments));
+        Assert.IsType<ElementReference>(module.Invocations["start"][0].Arguments[0]);
 
         await DisposeComponentsAsync();
 

@@ -13,7 +13,7 @@
 
     // Who the bar would write to from here, where that is the thing itself, for a task its own agent, or the owner
     // of the plan it is or sits beneath.
-    var owner = Session.Listener is { Kind: NodeKind.Plan } planListener ? planListener : null;
+    var owner = Session.Unpointed is { Kind: NodeKind.Plan } planListener ? planListener : null;
     var speaker = Session.SelectedLink is not null ? null : node switch
     {
         { Kind: NodeKind.Desk, MayBeTalkedTo: true } => node,
@@ -22,7 +22,7 @@
         { Kind: NodeKind.Agent, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task, MayBeTalkedTo: true } => node,
         { Kind: NodeKind.Task } => Session.Children(node.Id).FirstOrDefault(n => n.MayBeTalkedTo && n.Kind != NodeKind.Board) ?? owner,
-        { Kind: NodeKind.Repository } => Session.Listener is { Kind: NodeKind.Desk or NodeKind.Plan } listener ? listener : null,
+        { Kind: NodeKind.Repository } => Session.Unpointed is { Kind: NodeKind.Desk or NodeKind.Plan } listener ? listener : null,
         _ => owner,
     };
 

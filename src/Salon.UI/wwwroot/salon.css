@@ -171,6 +171,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-target .as-link:hover { color: var(--text); }
 .bar-target .full { display: none; }
 .bar-panel-head button:not(.as-link) { align-items: center; display: inline-flex; font-size: 0.8rem; height: 1.9rem; padding-block: 0; }
+.bar-panel-head .bar-details { flex: none; }
 .bar-panel-head .icon-button { color: var(--muted); flex: none; }
 .bar-panel-head .icon-button:hover { color: var(--text); }
 .bar-panel-head .pin[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }

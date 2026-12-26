@@ -1,3 +1,7 @@
+// The router hears a step through history before any listener of the page's that is added after its own. This one is
+// added as the page is parsed, so detail.js hears of a step here first and can keep it from the router.
+window.addEventListener('popstate', event => window.salonStep?.(event), true);
+
 // The notice of a lost connection, which the server cannot draw. The framework finds it by its id, stops drawing its
 // own, tries to reconnect and says here how that goes.
 (() => {

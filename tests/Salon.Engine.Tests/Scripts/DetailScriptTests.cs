@@ -14,6 +14,7 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
               <aside class="column"><button type="button" class="back">Back</button><div class="column-detail"><button type="button" id="act">Act</button><div style="height:2000px"></div></div></aside>
             </div>
           </div>
+          <script src="/lost.js"></script>
           <script type="module">
             import * as detail from '/detail.js';
             const world = document.querySelector('.world');
@@ -21,9 +22,22 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
               world.classList.toggle('detail', !!at && open);
               if (at) world.dataset.at = at; else delete world.dataset.at;
             };
-            addEventListener('popstate', () => { const at = history.state; setTimeout(() => show(at)); });
+            addEventListener('popstate', () => { const at = history.state?.at; setTimeout(() => show(at)); });
             window.closeOver = detail.closeOver;
-            window.open_ = at => { history.pushState(at, ''); show(at); };
+            window.open_ = at => { history.pushState({ at }, ''); show(at); };
+            // A chat as bar.js opens and closes it.
+            window.talk = () => {
+              let bar = document.querySelector('.bar-wrap');
+              if (!bar) {
+                document.body.insertAdjacentHTML('beforeend', '<div class="bar-wrap"><button type="button" data-bar-open></button><button type="button" data-bar-close>x</button></div>');
+                bar = document.querySelector('.bar-wrap');
+                bar.querySelector('[data-bar-open]').onclick = () => bar.setAttribute('data-open', '');
+                bar.querySelector('[data-bar-close]').onclick = () => bar.removeAttribute('data-open');
+              }
+              bar.setAttribute('data-open', '');
+            };
+            window.shut = () => document.querySelector('[data-bar-close]').click();
+            window.talking = () => !!document.querySelector('.bar-wrap[data-open]');
             document.querySelector('.back').onclick = () => detail.back();
             detail.watch({ invokeMethodAsync: (_, narrow) => { window.narrow = narrow; return Promise.resolve(); } });
             window.seen = () => `${world.dataset.at ?? '-'} ${document.activeElement.id || document.activeElement.classList[0] || document.activeElement.localName}`;
@@ -38,6 +52,10 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
     }, width: 390, height: 844);
 
     private static Task BecomesAsync(BrowserTab tab, string seen) => tab.WaitUntilAsync($"seen() === '{seen}'", $"\"{seen}\"");
+
+    private static Task BecomesSelectedAsync(BrowserTab tab, string at) => tab.WaitUntilAsync($"seen().startsWith('{at} ')", $"\"{at}\" selected");
+
+    private static Task ChatEntryAsync(BrowserTab tab) => tab.WaitUntilAsync("history.state?.salonChat", "the chat has its entry");
 
     [Fact]
     public Task Back_returns_the_focus_and_the_scroll_of_each_selection_left() => RunAsync(async tab =>
@@ -70,7 +88,7 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
             new Promise(done => {
               open_('two');
               requestAnimationFrame(() => {
-                history.replaceState('one', '');
+                history.replaceState({ at: 'one' }, '');
                 dispatchEvent(new PopStateEvent('popstate'));
                 show('one');
                 done();
@@ -82,16 +100,12 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
         await tab.WaitUntilAsync("document.querySelector('.column-detail').scrollTop === 300", "the scroll returned");
     });
 
-    [Theory]
-    [InlineData("chat")]
-    [InlineData("dialog")]
-    public Task A_step_through_history_closes_what_lies_over_the_selection_and_says_so(string over) => RunAsync(async tab =>
+    [Fact]
+    public Task A_step_through_history_closes_a_dialog_over_the_selection_and_says_so() => RunAsync(async tab =>
     {
         await tab.EvaluateAsync("open_('one')");
         await BecomesAsync(tab, "one back");
-        await tab.EvaluateAsync(over == "chat"
-            ? "document.body.insertAdjacentHTML('beforeend', '<div class=\"bar-wrap\" data-open><button data-bar-close onclick=\"this.parentElement.remove()\">x</button></div>')"
-            : "document.body.insertAdjacentHTML('beforeend', '<div class=\"modal-backdrop\" onclick=\"this.remove()\"></div>')");
+        await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', '<div class=\"modal-backdrop\" onclick=\"this.remove()\"></div>')");
 
         // A navigation that no step through history asked for closes nothing.
         Assert.Equal("false", (await tab.EvaluateAsync("String(closeOver())"))!.ToString());
@@ -99,7 +113,141 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
         await tab.EvaluateAsync("dispatchEvent(new PopStateEvent('popstate'))");
 
         Assert.Equal("true", (await tab.EvaluateAsync("String(closeOver())"))!.ToString());
-        await tab.WaitUntilAsync("!document.querySelector('.bar-wrap, .modal-backdrop')", "what lay over the page closed");
+        await tab.WaitUntilAsync("!document.querySelector('.modal-backdrop')", "what lay over the page closed");
+    });
+
+    // With nothing selected the entry beneath is the one the page was opened at, straight at its address.
+    [Theory]
+    [InlineData("one")]
+    [InlineData(null)]
+    public Task A_step_back_closes_the_chat_and_keeps_the_screen_beneath(string? selected) => RunAsync(async tab =>
+    {
+        if (selected is not null)
+        {
+            await tab.EvaluateAsync($"open_('{selected}')");
+        }
+
+        await tab.EvaluateAsync("window.stays = true; talk()");
+        await ChatEntryAsync(tab);
+
+        await tab.EvaluateAsync("history.back()");
+
+        await tab.WaitUntilAsync($"!talking() && window.stays && seen().startsWith('{selected ?? "-"} ')", "the chat closed over the same screen");
+    });
+
+    // At once is before the script has taken the closed chat's entry away.
+    [Theory]
+    [InlineData("shut()", "!history.state.salonChat")]
+    [InlineData("shut(); history.back()", "true")]
+    public Task A_chat_closed_by_its_control_leaves_no_step_back_that_does_nothing(string close, string then) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("open_('one'); talk()");
+        await ChatEntryAsync(tab);
+        await tab.EvaluateAsync(close);
+        await tab.WaitUntilAsync(then, "the chat's entry was taken away, where that is waited for");
+
+        if (then != "true")
+        {
+            await tab.EvaluateAsync("history.back()");
+        }
+
+        await BecomesSelectedAsync(tab, "-");
+    });
+
+    // The press that closes a chat may select too, as on a mark or "Details": nothing may step back over what it selects.
+    // The last is a selection the server answers with while the script's own step back is under way.
+    [Theory]
+    [InlineData("shut(); open_('two')")]
+    [InlineData("open_('two'); shut()")]
+    [InlineData("const back = history.back.bind(history); history.back = () => { history.back = back; back(); open_('two'); }; shut()")]
+    public Task What_is_selected_as_a_chat_closes_stays_selected_and_is_one_step_from_the_screen_before(string press) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("open_('one'); talk()");
+        await ChatEntryAsync(tab);
+        await tab.EvaluateAsync(press);
+        await tab.EvaluateAsync("new Promise(done => setTimeout(done, 500))");
+        await BecomesSelectedAsync(tab, "two");
+        await tab.WaitUntilAsync("!history.state.salonChat", "no chat's entry is left");
+        await tab.EvaluateAsync("talk()");
+        await ChatEntryAsync(tab);
+        await tab.EvaluateAsync("shut()");
+        await tab.WaitUntilAsync("!history.state.salonChat", "the next chat's entry was taken away");
+
+        await tab.EvaluateAsync("history.back()");
+
+        await BecomesSelectedAsync(tab, "one");
+    });
+
+    // The entry a page was opened at has no state, and the router's replacement of it counts it as the first.
+    [Theory]
+    [InlineData("shut()")]
+    [InlineData("history.back()")]
+    public Task What_is_selected_over_a_chat_stays_as_it_closes_on_a_page_opened_at_its_address(string close) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("show('one'); talk()");
+        await ChatEntryAsync(tab);
+        await tab.EvaluateAsync("history.replaceState({ at: 'two', _index: 0 }, ''); show('two')");
+
+        await tab.EvaluateAsync(close);
+
+        await tab.WaitUntilAsync("!talking() && !history.state?.salonChat", "the chat closed and its entry is left");
+        await tab.EvaluateAsync("new Promise(done => setTimeout(done, 500))");
+        await BecomesSelectedAsync(tab, "two");
+    });
+
+    [Fact]
+    public Task A_step_forward_opens_again_the_chat_a_step_back_closed() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("open_('one'); talk()");
+        await ChatEntryAsync(tab);
+        await tab.EvaluateAsync("history.back()");
+        await tab.WaitUntilAsync("!talking() && !history.state.salonChat", "the chat closed");
+
+        await tab.EvaluateAsync("history.forward()");
+
+        await tab.WaitUntilAsync("talking() && history.state.salonChat && seen().startsWith('one ')", "the chat is open again");
+    });
+
+    [Fact]
+    public Task A_page_loaded_again_with_a_chat_open_has_no_step_back_that_does_nothing() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("open_('one'); talk()");
+        await ChatEntryAsync(tab);
+        await tab.EvaluateAsync("window.stays = true; setTimeout(() => location.reload())");
+        await tab.WaitUntilAsync("!window.stays && window.seen && history.state && !history.state.salonChat", "the page is loaded and off the chat's entry");
+
+        await tab.EvaluateAsync("history.back()");
+
+        await tab.WaitUntilAsync("history.state?.at === undefined", "one step left the selection");
+    });
+
+    [Fact]
+    public Task A_press_on_the_strips_back_with_a_chat_open_only_closes_the_chat() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            open_('one'); show('one', false);
+            document.querySelector('.world-skin').insertAdjacentHTML('beforeend', '<section class="strip"><button type="button" class="strip-back" onclick="window.left = true">Back</button></section>');
+            talk()
+            """);
+        await ChatEntryAsync(tab);
+
+        await tab.EvaluateAsync("document.querySelector('.strip-back').click()");
+
+        await tab.WaitUntilAsync("!talking() && !window.left", "the chat closed and the press went no further");
+    });
+
+    [Fact]
+    public Task A_strip_that_goes_while_it_holds_the_focus_leaves_the_focus_on_the_skin() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            show('one', false);
+            document.querySelector('.world-skin').insertAdjacentHTML('beforeend', '<section class="strip"><button type="button" class="strip-back">Back</button></section>');
+            document.querySelector('.strip-back').focus();
+            """);
+
+        await tab.EvaluateAsync("document.querySelector('.strip').remove(); show(null)");
+
+        await BecomesAsync(tab, "- outline");
     });
 
     [Fact]
