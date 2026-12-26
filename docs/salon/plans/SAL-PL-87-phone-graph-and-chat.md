@@ -131,7 +131,7 @@ Read from the code at `ef01e167`. Nothing was run.
   - Files: `src/Salon.UI/Plane/Plane.razor`, `src/Salon.UI/World/WorldFrame.razor`, `src/Salon.UI/WorldSession.cs`, `src/Salon.UI/wwwroot/salon.css`, `tests/Salon.UI.Tests/**`, `tests/Salon.Engine.Tests/Scripts/DetailScriptTests.cs`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
   - Same file: `SAL-PL-79g`, `SAL-PL-79j` and `SAL-PL-79m` change the page, `layout.md` and `page.md` for a lost connection, the web app and the notices, not what a press on the plane does or the narrow window's selection.
   - Same file: `SAL-PL-86a`, `SAL-PL-86c`, `SAL-PL-86g`, `SAL-PL-86p` and `SAL-PL-86s` change a plan's move, the notice of an old server, a plan change's section, the Desk's forks and a Specialist's wait, not what a press on the plane does or the narrow window's selection.
-- [ ] [[c]] {after b; gate} **Plan graphs on a phone.** A press on the plane of a phone shows the graph, the column opens when asked, and a wide window is as before.
+- [x] [[c]] {after b; gate} **Plan graphs on a phone.** A press on the plane of a phone shows the graph, the column opens when asked, and a wide window is as before.
   - Read: `docs/salon/styles/layout.md`, "Width"
   - Read: account of SAL-PL-87a
   - Read: account of SAL-PL-87b
