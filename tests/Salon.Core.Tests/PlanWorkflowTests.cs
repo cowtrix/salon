@@ -25,6 +25,71 @@ public class PlanWorkflowTests
         Assert.Equal("TST-PL-1: The last step of the plan that is not the person's must be a gate, so that everything in it lands.\n2 plans read, 1 refused.", output);
     }
 
+    private const string Head = "Territory: src/**\n\n";
+
+    private const string Gate = "- [ ] [[b]] {after a; gate} Land.\n";
+
+    private const string Plain = Head + "- [ ] [[a]] Do.\n" + Gate;
+
+    private const string Choice = "- [ ] [[c]] {at b; choice, unawaited} Which way?\n  - a) Files | Each is a file | A day\n  - b) Rows | Each is a row | A week\n";
+
+    /// <summary>In each, the task writes the plan the refusal does not open with.</summary>
+    [Theory]
+    // A circle, written by the plan with the higher number.
+    [InlineData(Head + "- [ ] [[a]] {after TST-PL-2} One.\n" + Gate, Head + "- [ ] [[a]] {after TST-PL-1} Two.\n" + Gate, 2,
+        "TST-PL-1: These steps come after one another in a circle through more than one plan")]
+    // A wait on a step no gate of its plan lands.
+    [InlineData(Head + "- [ ] [[a]] Do.\n", Head + "- [ ] [[a]] {after TST-PL-1a} Two.\n" + Gate, 2,
+        "TST-PL-1: TST-PL-2a comes after TST-PL-1a, and TST-PL-1 has no gate")]
+    [InlineData(Plain, Head + "- [ ] [[a]] {after TST-PL-1c} Two.\n" + Gate, 1, "TST-PL-2: Step a on line 3 comes after TST-PL-1c, which is not a step")]
+    [InlineData(Plain + "- [ ] [[c]] {dropped} No.\n", Head + "- [ ] [[a]] {after TST-PL-1c} Two.\n" + Gate, 1,
+        "TST-PL-2: Step a on line 3 comes after TST-PL-1c, which is dropped")]
+    [InlineData(Plain + Choice, Head + "- [ ] [[a]] Do as TST-PL-1c says.\n" + Gate, 1, "TST-PL-2: Step a on line 3 names choice TST-PL-1c")]
+    [InlineData(Plain, Head + "- [ ] [[a]] This waits for TST-PL-1a.\n" + Gate, 1, "TST-PL-2: Step a on line 3 names TST-PL-1a beside the words")]
+    // The earlier of two steps that list one file.
+    [InlineData(Head + "- [ ] [[a]] Do.\n  - Files: src/x.cs\n" + Gate, Head + "- [ ] [[a]] Two.\n  - Files: src/x.cs\n" + Gate, 1,
+        "TST-PL-2: Step TST-PL-2a on line 3 and step TST-PL-1a both list")]
+    // A choice marked unawaited, waited on from another plan.
+    [InlineData(Plain + Choice, Head + "- [ ] [[a]] {after TST-PL-1c} Two.\n" + Gate, 2, "TST-PL-1: Choice c on line 5 is marked `unawaited`")]
+    // A `Does:` line that names no step of the plan it names.
+    [InlineData(Plain, Head + "- [ ] [[a]] Do.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {at b; choice, unawaited} Which?\n  - Does: TST-PL-1c\n", 1,
+        "TST-PL-2: Choice c on line 5 names TST-PL-1c in a `Does:` line, which does not exist.")]
+    // A step that waits on what a choice's `Does:` line names.
+    [InlineData(Plain, Head + "- [ ] [[a]] {after TST-PL-1a} Two.\n- [ ] [[b]] {gate} Land.\n- [ ] [[c]] {at b; choice, unawaited} Which?\n  - Does: TST-PL-1a\n", 1,
+        "TST-PL-2: Step a on line 3 waits on TST-PL-1a")]
+    public void A_task_is_refused_for_what_is_between_its_plan_and_another(string one, string two, int writes, string said)
+    {
+        var (passed, output) = Plans.Report([Plans.Read(One, one), Plans.Read(Two, two)], [writes == 1 ? One : Two]);
+
+        Assert.False(passed);
+        Assert.StartsWith(said, output, StringComparison.Ordinal);
+        Assert.EndsWith("2 plans read, 1 refused.", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[a]] This waits for TST-PL-1a.\n" + Gate)]
+    [InlineData("- [ ] [[a]] Do.\n" + Gate + "- [ ] [[c]] {at b; choice, unawaited} Which?\n  - Does: TST-PL-1a\n")]
+    public void A_task_is_not_refused_for_another_plans_wording_about_a_ticked_step(string two)
+    {
+        var ticked = Head + "- [x] [[a]] Done.\n" + Gate;
+
+        Assert.Equal((true, "2 plans read, nothing refused."), Plans.Report([Plans.Read(One, ticked), Plans.Read(Two, Head + two)], [One]));
+    }
+
+    [Fact]
+    public void A_task_is_not_refused_for_a_circle_between_two_other_plans()
+    {
+        var three = Addresses.Parse("TST-PL-3")!.Value;
+        PlanDocument[] plans =
+        [
+            Plans.Read(One, Head + "- [ ] [[a]] {after TST-PL-2a} One.\n" + Gate),
+            Plans.Read(Two, Head + "- [ ] [[a]] {after TST-PL-1a} Two.\n" + Gate),
+            Plans.Read(three, Plain),
+        ];
+
+        Assert.Equal((true, "3 plans read, nothing refused."), Plans.Report(plans, [three]));
+    }
+
     [Fact]
     public void The_plan_a_task_writes_is_refused_where_it_has_no_document_or_names_no_territory()
     {

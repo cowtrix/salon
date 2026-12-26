@@ -101,7 +101,13 @@ public enum PlanProblemCode
 }
 
 /// <summary>Something a plan is refused for. The letter is null where no one step is at fault; the line is nought likewise.</summary>
-public sealed record PlanProblem(PlanProblemCode Code, Address Plan, string? Letter, int Line, string Message);
+public sealed record PlanProblem(PlanProblemCode Code, Address Plan, string? Letter, int Line, string Message)
+{
+    /// <summary>The other plans a problem between plans involves. Whoever writes one of them is refused for it too.</summary>
+    public IReadOnlyList<Address> Others { get; init; } = [];
+
+    public bool Involves(Address plan) => Plan == plan || Others.Contains(plan);
+}
 
 /// <summary>A plan as salon reads it: its steps in the order written, and what could not be read.</summary>
 public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps, IReadOnlyList<PlanProblem> Problems)
@@ -912,17 +918,18 @@ public static partial class Plans
     }
 
     /// <summary>
-    /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plans a task writes, only those
-    /// plans' refusals count, and each is refused too where it has no document or names no territory; given none, every plan's count.
+    /// What <see cref="CheckName"/> says of a worktree's plans, and whether it passes. Given the plans a task writes, only the
+    /// refusals that involve one of them count, and each is refused too where it has no document or names no territory; given none, every refusal counts.
     /// By itself a plan is refused only for what <see cref="Binding"/> holds against it. Each plan the task writes is also refused where it is
     /// <see cref="Oversize"/> or its letters are out of order. Given as well how a plan stood before the task rewrote it, it is refused where what was ticked is not kept;
     /// and given what the task asked, the first plan, which leads, is refused where its document does not list the questions as they stand.
+    /// What is in <paramref name="further"/>, which takes more than the documents to find, is counted with the rest as it is written.
     /// </summary>
-    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Address>? writes, IReadOnlyList<RewrittenPlan>? rewritten = null, AskedOfPlan? asked = null, IReadOnlySet<Address>? drafted = null)
+    public static (bool Passed, string Output) Report(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Address>? writes, IReadOnlyList<RewrittenPlan>? rewritten = null, AskedOfPlan? asked = null, IReadOnlySet<Address>? drafted = null, IReadOnlyList<string>? further = null)
     {
         var counted = writes is { Count: > 0 } ? writes : null;
         var refused = plans.SelectMany(Binding).Concat(CheckTogether(plans, drafted: drafted).Problems)
-            .Where(p => counted is null || counted.Contains(p.Plan))
+            .Where(p => counted is null || counted.Any(p.Involves))
             .Select(p => $"{p.Plan}: {p.Message}")
             .ToList();
         foreach (var own in counted ?? [])
@@ -960,6 +967,7 @@ public static partial class Plans
             }
         }
 
+        refused.AddRange(further ?? []);
         var read = $"{plans.Count} {(plans.Count == 1 ? "plan" : "plans")} read";
         return (refused.Count == 0, string.Join('\n', [.. refused, refused.Count == 0 ? $"{read}, nothing refused." : $"{read}, {refused.Count} refused."]));
     }
@@ -1190,19 +1198,19 @@ public static partial class Plans
 
                     if (after.Letter is { } letter && other.Find(letter) is null)
                     {
-                        problems.Add(new(PlanProblemCode.UnknownStep, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which is not a step of {other.Address}."));
+                        problems.Add(new(PlanProblemCode.UnknownStep, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which is not a step of {other.Address}.") { Others = [other.Address] });
                     }
                     else if (after.Letter is not null && other.Find(after.Letter) is { Dropped: true } gone)
                     {
                         problems.Add(new(PlanProblemCode.DroppedStep, plan.Address, step.Letter, step.Line, gone.Choice
                             ? $"{Called(step)} comes after {after}, a choice on line {gone.Line} of {other.Address}, which is dropped."
-                            : $"{Called(step)} comes after {after}, which is dropped."));
+                            : $"{Called(step)} comes after {after}, which is dropped.") { Others = [other.Address] });
                     }
                     else if ((after.Letter is null ? other.LastGate : other.GateCarrying(after.Letter)) is not { } gate)
                     {
                         var wanted = after.Letter is null ? null : other.Find(after.Letter);
                         problems.Add(new(PlanProblemCode.NoGateAfter, other.Address, wanted?.Letter, wanted?.Line ?? 0,
-                            $"{plan.Address}{step.Letter} comes after {after}, and {other.Address} has no gate that waits on it to land it."));
+                            $"{plan.Address}{step.Letter} comes after {after}, and {other.Address} has no gate that waits on it to land it.") { Others = [plan.Address] });
                     }
                     else
                     {
@@ -1233,7 +1241,10 @@ public static partial class Plans
             var first = circle[0];
             var round = circle.Select(s => byAddress[s.Plan].Find(s.Letter) is { Choice: true } choice ? $"{s} (a choice on line {choice.Line})" : s.ToString());
             problems.Add(new(PlanProblemCode.Circle, first.Plan, first.Letter, byAddress[first.Plan].Find(first.Letter)!.Line,
-                $"These steps come after one another in a circle through more than one plan: {string.Join(", ", round)}."));
+                $"These steps come after one another in a circle through more than one plan: {string.Join(", ", round)}.")
+            {
+                Others = [.. circle.Select(s => s.Plan).Distinct().Where(plan => plan != first.Plan)],
+            });
         }
 
         CheckChoicesTogether(byAddress, problems);

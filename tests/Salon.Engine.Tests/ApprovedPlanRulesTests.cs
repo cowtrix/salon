@@ -44,11 +44,74 @@ public class ApprovedPlanRulesTests
     private static void Approve(SimulatedTestRepo repo, Address plan) =>
         PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
 
-    private static async Task<(int ExitCode, string Output)> PlansCheck(string worktree, string root)
+    /// <param name="repo">Where the running plans' branches are; null for a check that reads none.</param>
+    /// <param name="writes">The plans the task writes.</param>
+    private static async Task<(int ExitCode, string Output)> PlansCheck(string worktree, string root, SimulatedTestRepo? repo = null, params Address[] writes)
     {
         var (exit, output, _) = await CheckRuns.RunAsync(
-            new SalonConfig(), Plans.CheckName, worktree, root, () => null, new SimulatedChecks(), null, null, null, "t", "check", null, null, CancellationToken.None);
+            new SalonConfig(), Plans.CheckName, worktree, root, () => repo is null ? null : Source(repo), new SimulatedChecks(), null, null, null, "t", "check", null, null, CancellationToken.None,
+            writes: writes);
         return (exit, output);
+    }
+
+    /// <summary>A task's worktree, which has the plans' documents as given and none of their logs.</summary>
+    private static TempFolder Worktree(string first, string second)
+    {
+        var worktree = new TempFolder();
+        Directory.CreateDirectory(Path.Combine(worktree.Path, Plans.Folder));
+        File.WriteAllText(Path.Combine(worktree.Path, Old), first);
+        File.WriteAllText(Path.Combine(worktree.Path, Later), second);
+        return worktree;
+    }
+
+    private const string Running = "Territory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    private const string WaitsOnTwo = "Territory: src/**\n\n- [ ] [[a]] {after TST-PL-2b} One.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    /// <summary>Moves the running plan's branch to a commit with this document, which no worktree here has.</summary>
+    private static void ChangeOnBranch(SimulatedTestRepo repo, string text)
+    {
+        repo.DeleteBranch(One.Branch);
+        repo.Write(Old, text);
+        repo.Commit("A change to the running plan");
+        repo.CreateBranch(One.Branch);
+    }
+
+    [Fact]
+    public async Task A_task_is_refused_for_a_circle_that_only_the_running_plans_branch_shows()
+    {
+        using var repo = ApprovedBeforeTheRule(Running);
+        ChangeOnBranch(repo, WaitsOnTwo);
+        using var worktree = Worktree(Running, LaterText);
+
+        var (exit, output) = await PlansCheck(worktree.Path, repo.Root, repo, Two);
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith("TST-PL-1: These steps come after one another in a circle through more than one plan", output);
+    }
+
+    [Fact]
+    public async Task A_task_reads_the_plan_it_writes_from_its_worktree_though_the_plan_is_running()
+    {
+        using var repo = ApprovedBeforeTheRule(Running);
+        ChangeOnBranch(repo, WaitsOnTwo);
+        using var worktree = Worktree(Running, LaterText);
+
+        Assert.Equal((0, "2 plans read, nothing refused."), await PlansCheck(worktree.Path, repo.Root, repo, One));
+    }
+
+    [Fact]
+    public async Task A_running_plan_whose_branch_cannot_be_read_is_read_from_the_worktree_and_named()
+    {
+        using var repo = ApprovedBeforeTheRule(Running);
+        repo.DeleteBranch(One.Branch);
+        using var worktree = Worktree(Running, LaterText);
+
+        var (exit, output) = await PlansCheck(worktree.Path, repo.Root, repo, Two);
+
+        Assert.Equal(0, exit);
+        Assert.StartsWith("TST-PL-1 cannot be read as its branch has it, and is read as the worktree has it: ", output);
+        Assert.EndsWith("2 plans read, nothing refused.", output);
     }
 
     [Fact]

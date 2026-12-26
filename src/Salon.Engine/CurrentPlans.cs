@@ -39,13 +39,19 @@ public static class CurrentPlans
 {
     /// <param name="checkout">The folder whose plans' documents and logs are read.</param>
     /// <param name="repository">Asked for only where a log there is of an approved plan that has not ended.</param>
-    public static CurrentPlansRead Read(string checkout, Func<IRepository> repository)
+    public static CurrentPlansRead Read(string checkout, Func<IRepository> repository) => Read(checkout, checkout, repository, []);
+
+    /// <summary>The same for a task's worktree, which has no logs and whose documents of the plans it writes are the current ones.</summary>
+    /// <param name="checkout">The folder whose plans' documents are read.</param>
+    /// <param name="records">The folder whose plans' logs are read.</param>
+    /// <param name="own">The plans read from <paramref name="checkout"/> whatever their logs say, and never counted as unread.</param>
+    public static CurrentPlansRead Read(string checkout, string records, Func<IRepository> repository, IReadOnlyList<Address> own)
     {
         var plans = PlanFiles.Texts(checkout)
             .Select(file => Of(file.Path, Plans.AddressOf(System.IO.Path.GetFileName(file.Path))!.Value, file.Text, null))
             .ToList();
         var unread = new List<UnreadPlan>();
-        var runs = Path.Combine(checkout, PlanRuns.Folder);
+        var runs = Path.Combine(records, PlanRuns.Folder);
         foreach (var name in Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(Path.GetFileName).Order(StringComparer.Ordinal) : Enumerable.Empty<string?>())
         {
             if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
@@ -55,7 +61,7 @@ public static class CurrentPlans
 
             try
             {
-                var state = new PlanLog(checkout, plan).State();
+                var state = new PlanLog(records, plan).State();
                 if (!state.Approved)
                 {
                     continue;
@@ -63,7 +69,7 @@ public static class CurrentPlans
 
                 // Said of the checkout's copy too, which stands where the plan has ended or its branch cannot be read.
                 plans = [.. plans.Select(p => p.Document.Address == plan ? p with { Document = p.Document with { Approved = true } } : p)];
-                if (state is not { Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
+                if (own.Contains(plan) || state is not { Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
                 {
                     continue;
                 }
@@ -80,7 +86,10 @@ public static class CurrentPlans
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or SourceControlException or GitException)
             {
-                unread.Add(new(plan, e.Message));
+                if (!own.Contains(plan))
+                {
+                    unread.Add(new(plan, e.Message));
+                }
             }
         }
 

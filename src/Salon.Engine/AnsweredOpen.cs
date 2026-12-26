@@ -12,10 +12,11 @@ public static class AnsweredOpen
 {
     /// <param name="document">The plan's text.</param>
     /// <param name="archive">The tasks of the repository's main checkout, asked for only where there is an entry to look up.</param>
-    public static IReadOnlyList<string> Refusals(Address plan, string document, Func<TaskArchive> archive)
+    /// <param name="heldElsewhere">A task whose entries are left out: <see cref="PlanQuestions.Refusals"/> holds the document to what it asked.</param>
+    public static IReadOnlyList<string> Refusals(Address plan, string document, Func<TaskArchive> archive, Address? heldElsewhere = null)
     {
         var refusals = new List<string>();
-        foreach (var entries in PlanQuestions.Read(document).Where(e => e.Section == QuestionSection.Open).GroupBy(e => e.Task))
+        foreach (var entries in PlanQuestions.Read(document).Where(e => e.Section == QuestionSection.Open && e.Task != heldElsewhere).GroupBy(e => e.Task))
         {
             var threads = ThreadsOf(entries.Key, archive);
             refusals.AddRange(entries.Select(e => e.Number).Distinct()

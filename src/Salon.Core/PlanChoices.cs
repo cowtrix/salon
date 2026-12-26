@@ -325,27 +325,29 @@ public static partial class Plans
                         var waits = WaitedOn(at, plans, ref cross);
 
                         // Check has said this of its own choices where the step's waits stay in its plan.
-                        problems.AddRange(named.Where(n => !waits.Contains(n) && (cross || n.Plan != plan.Address)).Select(n => NotWaitedOn(plan, step, n)));
+                        problems.AddRange(named.Where(n => !waits.Contains(n) && (cross || n.Plan != plan.Address))
+                            .Select(n => NotWaitedOn(plan, step, n) with { Others = CanMend(n, plans) }));
                     }
 
                     continue;
                 }
 
                 var others = plans.Values.Where(p => p.Address != plan.Address).ToList();
-                var elsewhere = others.Select(p => (p.Address, Step: Waiter(p, step, plan))).FirstOrDefault(w => w.Step is not null);
-                if (step.Unawaited && elsewhere.Step is not null)
+                var elsewhere = others.Select(p => (p.Address, Step: Waiter(p, step, plan))).Where(w => w.Step is not null).ToList();
+                if (step.Unawaited && elsewhere.Count > 0)
                 {
                     problems.Add(Refused(PlanProblemCode.BadChoice, plan, step,
-                        $"{Called(step)} is marked `unawaited`, and {elsewhere.Address}{elsewhere.Step.Letter} waits on it."));
+                        $"{Called(step)} is marked `unawaited`, and {elsewhere[0].Address}{elsewhere[0].Step!.Letter} waits on it.")
+                        with { Others = [.. elsewhere.Select(w => w.Address)] });
                 }
-                else if (!step.Unawaited && elsewhere.Step is null && Waiter(plan, step, plan) is null)
+                else if (!step.Unawaited && elsewhere.Count == 0 && Waiter(plan, step, plan) is null)
                 {
                     problems.Add(Refused(PlanProblemCode.NothingWaits, plan, step, $"Nothing waits on {Lower(Called(step))}, and it is not marked `unawaited`."));
                 }
 
                 foreach (var does in step.Does.Where(d => d.Step is { } s && s.Plan != plan.Address))
                 {
-                    problems.AddRange(HeldByDoes(plan, step, does.Step!.Value, plans));
+                    problems.AddRange(HeldByDoes(plan, step, does.Step!.Value, plans).Select(p => p with { Others = [does.Step!.Value.Plan] }));
                     if (held)
                     {
                         problems.AddRange(DoesRefusals(plan, step, does, plans));
@@ -396,7 +398,8 @@ public static partial class Plans
                     if (!WaitedOn(name, plans, ref cross).Contains(at))
                     {
                         problems.Add(Refused(PlanProblemCode.UnwrittenWait, plan, step,
-                            $"{Called(step)} names {name} beside the words \"{words}\", and does not wait on it. Add {name} to its braces as `after {name}`, or reword the step so that it does not name {name} beside words of order."));
+                            $"{Called(step)} names {name} beside the words \"{words}\", and does not wait on it. Add {name} to its braces as `after {name}`, or reword the step so that it does not name {name} beside words of order.")
+                            with { Others = CanMend(name, plans) });
                     }
                 }
             }
@@ -458,7 +461,8 @@ public static partial class Plans
 
                 var (on, step) = laterChecked ? (later.Plan, later.Step) : (earlier.Plan, earlier.Step);
                 problems.Add(Refused(PlanProblemCode.SharedFile, on, step,
-                    $"Step {(laterChecked ? at : other)} on line {step.Line} and step {(laterChecked ? other : at)} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {(laterChecked ? other : at)}`, or a `Same file:` item giving the reason they may share it."));
+                    $"Step {(laterChecked ? at : other)} on line {step.Line} and step {(laterChecked ? other : at)} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {(laterChecked ? other : at)}`, or a `Same file:` item giving the reason they may share it.")
+                    with { Others = [laterChecked ? other.Plan : at.Plan] });
             }
         }
     }
@@ -573,13 +577,14 @@ public static partial class Plans
         {
             var other = plans.GetValueOrDefault(named.Plan);
             var found = other?.Find(named.Letter);
+            // The named plan's document can mend what follows, and not a tick or an approval.
             if (other is null || found is null)
             {
-                yield return Refuse($"{named} in a `Does:` line, which does not exist.");
+                yield return Refuse($"{named} in a `Does:` line, which does not exist.") with { Others = [named.Plan] };
             }
             else if (found.Dropped || found.Choice)
             {
-                yield return Refuse($"{named} in a `Does:` line, which is {(found.Dropped ? "dropped" : "a choice")}.");
+                yield return Refuse($"{named} in a `Does:` line, which is {(found.Dropped ? "dropped" : "a choice")}.") with { Others = [named.Plan] };
             }
             else if (found.Ticked)
             {
@@ -611,6 +616,10 @@ public static partial class Plans
             }
         }
     }
+
+    /// <summary>The plan of a step that a refusal names, where its document can mend it: a ticked step is kept as it is.</summary>
+    private static IReadOnlyList<Address> CanMend(StepAddress named, Dictionary<Address, PlanDocument> plans) =>
+        plans.GetValueOrDefault(named.Plan)?.Find(named.Letter) is { Ticked: true } ? [] : [named.Plan];
 
     /// <summary>
     /// The gate of another plan that must have landed before what waits on one of its steps starts: the one that

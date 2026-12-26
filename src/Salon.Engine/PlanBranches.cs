@@ -12,7 +12,7 @@ internal static class CheckRuns
     public const string BranchCheckStep = "branch check";
 
     /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
-    /// <param name="sharedFolder">Gives the repository's git directory, where the catalogue's mark is kept, for the plan check; null where none.</param>
+    /// <param name="repository">Gives the repository, for the plan check's running plans and drafted addresses; null where there is none, and every plan is then read from the folder.</param>
     /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
     /// <param name="granted">Called once the claim is held, waited for or not, with the claim and how the wait for it was spent.</param>
     /// <param name="writes">The plans the task writes, which <see cref="Plans.CheckName"/> holds alone; the first leads.</param>
@@ -25,7 +25,7 @@ internal static class CheckRuns
         string name,
         string folder,
         string repositoryRoot,
-        Func<string?> sharedFolder,
+        Func<IRepository?> repository,
         ICommandRunner commands,
         IResourceQueue? resources,
         TimeSpan? checkTimeout,
@@ -39,16 +39,28 @@ internal static class CheckRuns
         IReadOnlyList<RewrittenPlan>? rewritten = null,
         string? selected = null,
         (Address Task, IReadOnlyList<QuestionThread> Threads)? asked = null,
-        CheckTurn? turn = null)
+        CheckTurn? turn = null,
+        Func<TaskArchive>? tasks = null)
     {
         if (name == Plans.CheckName)
         {
             var listed = asked is var (task, threads) && writes is [var plan, ..] && PlanFiles.PathsOf(folder, plan) is [var path, ..]
                 ? new AskedOfPlan(File.ReadAllText(Path.Combine(folder, path)), task, threads)
                 : null;
+            var opened = repository();
+            // A running plan's document is its branch's, which reaches a task's worktree only once a gate lands.
+            var current = writes is { Count: > 0 } && opened is not null ? CurrentPlans.Read(folder, repositoryRoot, () => opened, writes) : null;
+            // What an earlier task asked is in its log alone, which the documents do not show.
+            var answered = tasks is null ? [] : (writes ?? []).SelectMany(plan => PlanFiles.PathsOf(folder, plan).SelectMany(path => AnsweredOpen.Refusals(
+                plan, File.ReadAllText(Path.Combine(folder, path)), tasks, listed is not null && plan == writes![0] ? listed.Task : null))).ToList();
             // Approval is recorded under the repository's root, which a worktree is not.
-            var (passed, output) = Plans.Report(CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed, DraftedPlans.Read(repositoryRoot, sharedFolder, folder));
-            return (passed ? 0 : 1, output, null);
+            var (passed, output) = Plans.Report(
+                current?.Documents ?? CurrentPlans.Marked(repositoryRoot, PlanFiles.Read(folder)), writes, rewritten, listed,
+                DraftedPlans.Read(repositoryRoot, () => opened is null ? null : DraftedPlans.SharedFolderOf(opened), folder), answered);
+            var unread = current?.Unread.Select(one => current.Plans.Any(plan => plan.Document.Address == one.Plan)
+                ? $"{one.Plan} cannot be read as its branch has it, and is read as the worktree has it: {one.Why}"
+                : $"{one.Plan} cannot be read as its branch has it, and is not read: {one.Why}") ?? [];
+            return (passed ? 0 : 1, string.Join('\n', [.. unread, output]), null);
         }
 
         // Before the claim is estimated and asked for: a run that waits its turn has no place in the resource queue.
@@ -574,7 +586,7 @@ public sealed partial class PlanBranches(
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => DraftedPlans.SharedFolderOf(repository), Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
+                        selected => CheckRuns.RunAsync(config, name, worktree.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 

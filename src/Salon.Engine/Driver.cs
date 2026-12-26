@@ -3116,7 +3116,7 @@ public sealed class Driver
             try
             {
                 return await CheckRuns.RunAsync(
-                    config, name, worktree, Repo.MainRootFolder, () => DraftedPlans.SharedFolderOf(Repo), driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? CheckRuns.BranchCheckStep,
+                    config, name, worktree, Repo.MainRootFolder, () => Repo, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? CheckRuns.BranchCheckStep,
                     (place, claim) =>
                     {
                         waitingSince = Stopwatch.GetTimestamp();
@@ -3156,7 +3156,8 @@ public sealed class Driver
                         : null,
                     selected,
                     Addresses.Parse(State.Address) is { } own ? (own, State.ThreadsSeen) : null,
-                    turn);
+                    turn,
+                    () => driver._archives.For(Repo.MainRootFolder));
             }
             finally
             {

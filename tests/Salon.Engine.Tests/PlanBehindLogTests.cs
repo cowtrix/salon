@@ -94,6 +94,26 @@ public class PlanBehindLogTests
     }
 
     [Fact]
+    public async Task A_task_that_rewrites_a_plan_is_refused_for_an_earlier_tasks_answered_question_still_listed_as_open()
+    {
+        using var asking = await AskedAsync(meanwhile: true);
+        await asking.TakeAsync("b");
+        // The asking task is ended, as a plan that another task is writing is not rewritten. Its log stays.
+        await asking.Repo.DriverWithChecks(asking.Provider).GiveUpAsync(asking.TaskId);
+        CommitPlan(asking.Repo, asking.Open);
+        var rewriter = new FakeProvider(new FakeScript
+        {
+            Steps = { ["plan"] = [new FakeAttempt { Files = { [Document] = asking.Open + "\n" } }, new FakeAttempt { Files = { [Document] = asking.Decided } }] },
+        });
+
+        await asking.Repo.DriverWithChecks(rewriter).StartAsync(Templates.Load(Plans.Workflow), new TaskOptions { TaskId = "rewriting", Rewrites = "TST-PL-1" });
+
+        var checks = asking.Repo.Events("rewriting").OfType<CheckResult>().ToList();
+        Assert.Equal([1, 0], checks.Select(c => c.ExitCode));
+        Assert.Contains($"TST-PL-1 lists question {asking.Number} of {asking.Task} under \"Open\"", checks[0].Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_plan_that_lists_an_unanswered_choice_as_open_is_approved()
     {
         using var asking = await AskedAsync(meanwhile: true);
