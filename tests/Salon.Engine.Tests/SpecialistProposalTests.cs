@@ -180,6 +180,24 @@ public sealed class SpecialistProposalTests : IDisposable
     }
 
     [Fact]
+    public async Task A_claimed_proposal_is_not_turned_down_and_the_approval_recorded_afterwards_stands()
+    {
+        await Propose();
+        var id = State.Proposals[0].Asked.Id;
+        Assert.True(ProposalAnswers.Claim(TestEngine.Conversations(), Room().Settings, id));
+        var log = Path.Combine(Room().Settings.Directory, ConversationHost.LogFile);
+        var written = File.ReadAllBytes(log);
+
+        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, id, approve: false, "Not now.", (d, a) => Started(d, a, []), Posts);
+
+        Assert.False(done);
+        Assert.Contains("task is starting", message, StringComparison.Ordinal);
+        Assert.Equal(written, File.ReadAllBytes(log));
+        TestEngine.Conversations().Record(Room().Settings, new ProposalDecided { Id = id, Approved = true, TaskId = "started" });
+        Assert.Equal((true, "started"), (State.Proposals[0].Decided!.Approved, State.Proposals[0].Decided!.TaskId));
+    }
+
+    [Fact]
     public async Task A_plan_that_carries_the_line_is_told_to_the_specialist_as_its_own()
     {
         _repo.Write("docs/salon/plans/SAL-PL-3-moving-concepts.md", $"# Moving concepts\n\n{SpecialistAgent.PlanLine} Migration\n");

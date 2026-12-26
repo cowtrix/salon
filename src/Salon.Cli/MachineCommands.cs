@@ -154,13 +154,16 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         try
         {
             var host = new ConversationHost(provider: null, time);
-            if (ConversationHost.Read(desk.Directory).Proposals.FirstOrDefault(p => p.Asked.Id == proposalId) is not { Waiting: true, Held: false } proposal)
+
+            // No start is tried for what is to be held, so a claim whose process has ended is settled here or would refuse the hold for good.
+            ProposalAnswers.Settle(host, desk, new TaskArchive(launcher.Root, sourceControl), proposalId);
+            var (held, refusal) = ProposalAnswers.Hold(host, desk, proposalId, awaited, why);
+            if (!held)
             {
-                return new CommandOutcome(false, "That is not a proposal that waits and is not held.");
+                return new CommandOutcome(false, refusal);
             }
 
-            host.Record(desk, new ProposalHeld { Id = proposal.Asked.Id, Awaited = awaited, Why = why });
-            host.Say(desk, ConversationState.Salon, $"Proposal {proposal.Asked.Id} is held: {why} It waits on the user to start it anyway or drop the wait.", tells: proposal.Asked.Id);
+            host.Say(desk, ConversationState.Salon, $"Proposal {proposalId} is held: {why} It waits on the user to start it anyway or drop the wait.", tells: proposalId);
             return new CommandOutcome(true, "");
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -564,7 +567,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             return new CommandOutcome(false, "That cannot be answered here.");
         }
 
-        // One answer at a time to a Desk's proposals, so that two approvals of one cannot both start it, and the Desk's withdrawal waits for it.
+        // One answer at a time to a Desk's proposals, so that two approvals of one cannot both start it. Other processes are held off by the log alone.
         var turn = ProposalAnswers.Gate(desk.Directory);
         await turn.WaitAsync();
         try
@@ -602,18 +605,19 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             switch (option)
             {
                 case Widgets.StartNow:
-                case Widgets.DropWait:
                     if (answered.Claimed)
                     {
                         return new CommandOutcome(false, "That proposal is already starting.");
                     }
 
-                    if (option == Widgets.StartNow)
+                    return await StartHeldAsync(desk, launcher, host, asked, answered.Decided?.Description, anyway: true);
+                case Widgets.DropWait:
+                    var (dropped, undropped) = ProposalAnswers.Drop(host, desk, asked.Id);
+                    if (!dropped)
                     {
-                        return await StartHeldAsync(desk, launcher, host, asked, answered.Decided?.Description, anyway: true);
+                        return new CommandOutcome(false, undropped);
                     }
 
-                    host.Record(desk, new ProposalDropped { Id = asked.Id });
                     host.Say(desk, ConversationState.Salon, $"The user dropped the wait of proposal {asked.Id}. No task was made; you may propose again.", tells: asked.Id);
                     return new CommandOutcome(true, "");
                 case Widgets.Approve:
@@ -707,7 +711,12 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
                     return new CommandOutcome(true, "", started.TaskId);
                 case Widgets.Decline:
-                    host.Record(desk, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
+                    var (declined, undeclined) = ProposalAnswers.Decline(host, desk, asked.Id, note);
+                    if (!declined)
+                    {
+                        return new CommandOutcome(false, undeclined);
+                    }
+
                     host.Say(desk, ConversationState.Salon, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.", tells: asked.Id);
                     return new CommandOutcome(true, "");
                 default:

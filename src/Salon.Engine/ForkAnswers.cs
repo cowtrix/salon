@@ -6,7 +6,7 @@ namespace Salon.Engine;
 /// <param name="Reference">How the task is referred to: its address, or its id.</param>
 public sealed record ProposalStarted(bool Done, string Message, string? TaskId, string? Reference);
 
-/// <summary>The person's decision on a task a Specialist proposed.</summary>
+/// <summary>The answers to a proposed task, a Desk's or a Specialist's, and the claim that holds them off while its task starts.</summary>
 public static class ProposalAnswers
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
@@ -184,6 +184,37 @@ public static class ProposalAnswers
         }
     }
 
+    /// <summary>Turns down an open proposal. Refused, with nothing written, as <see cref="RecordUnclaimed"/> says.</summary>
+    public static (bool Done, string Message) Decline(ConversationHost host, ConversationSettings settings, string id, string note) =>
+        RecordUnclaimed(host, settings, id, p => p.Open, new ProposalDecided { Id = id, Approved = false, Note = note }, "That is not a proposal that waits on you.");
+
+    /// <summary>Drops the wait of a waiting proposal. Refused, with nothing written, as <see cref="RecordUnclaimed"/> says.</summary>
+    public static (bool Done, string Message) Drop(ConversationHost host, ConversationSettings settings, string id) =>
+        RecordUnclaimed(host, settings, id, p => p.Waiting, new ProposalDropped { Id = id }, "That proposal does not wait.");
+
+    /// <summary>Holds a waiting proposal that is not held. Refused, with nothing written, as <see cref="RecordUnclaimed"/> says.</summary>
+    public static (bool Done, string Message) Hold(ConversationHost host, ConversationSettings settings, string id, string awaited, string why) =>
+        RecordUnclaimed(host, settings, id, p => p is { Waiting: true, Held: false }, new ProposalHeld { Id = id, Awaited = awaited, Why = why },
+            "That is not a proposal that waits and is not held.");
+
+    /// <summary>
+    /// Records <paramref name="e"/> only where the proposal is not claimed and <paramref name="stands"/> is true of it. The check and
+    /// the write are one act under the log's lock, so that no claim, answer or withdrawal of another process comes between them.
+    /// Where refused, the caller tells the agent nothing.
+    /// </summary>
+    private static (bool Done, string Message) RecordUnclaimed(
+        ConversationHost host, ConversationSettings settings, string id, Func<Proposal, bool> stands, TaskEvent e, string refusal)
+    {
+        var claimed = false;
+        var recorded = host.RecordIf(settings, s =>
+        {
+            var proposal = s.Proposals.FirstOrDefault(p => p.Asked.Id == id);
+            claimed = proposal is { Claimed: true };
+            return proposal is { Claimed: false } && stands(proposal);
+        }, e);
+        return recorded ? (true, "") : (false, claimed ? "That proposal's task is starting." : refusal);
+    }
+
     /// <summary>
     /// Approves the proposal, as it was or with the brief the person gives, which starts its task through <paramref name="start"/>; or turns it
     /// down. The Specialist is told as the person's word, which gives it a turn. The caller lets one decision of a conversation run at a time,
@@ -203,9 +234,13 @@ public static class ProposalAnswers
         var note = (text ?? "").Trim();
         if (!approve)
         {
-            host.Record(settings, new ProposalDecided { Id = asked.Id, Approved = false, Note = note });
-            host.Say(settings, ConversationState.Human, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
-            return (true, "");
+            var declined = Decline(host, settings, asked.Id, note);
+            if (declined.Done)
+            {
+                host.Say(settings, ConversationState.Human, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+            }
+
+            return declined;
         }
 
         var changed = note.Length > 0 && note != asked.Description;
