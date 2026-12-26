@@ -184,17 +184,24 @@ public static class Scenes
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
-        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person and one that failed, beside a plan that runs", false), world =>
+        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, one that failed and one mended, beside a plan that runs", false), world =>
         {
             Plans(world, awaitsTurn: false);
             const string Phone = "**Try it on a phone.** The person opens the page on a paired phone and presses through it.";
             var first = new StepFailure("c", "The buttons run off the side of the screen.", "Alex", "page", 41, MockWorld.Start.AddHours(1));
             var second = new StepFailure("c", "The page opens now, but the note's field is hidden behind the keyboard, so nothing typed can be seen.", "Alex", "page", 57, MockWorld.Start.AddHours(26));
+            var once = new StepFailure("d", "The second page is blank.", "Alex", "page", 43, MockWorld.Start.AddHours(2));
+            var again = new StepFailure("d", "Both pages print, but the headings are cut off at the top of each.", "Alex", "page", 61, MockWorld.Start.AddHours(27));
             world.AddPlan("demo", "The page is looked over", finished: true, budget: null,
                 new PlanStepView { Letter = "a", Text = "**The new page.** The page lands.", State = PlanStepState.Done, Gate = true },
                 new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"] },
-                new PlanStepView { Letter = "c", Text = Phone, State = PlanStepState.Failed, Standing = second, Failures = [first, second], After = ["a"] });
-            world.LeftToYou("b", "c");
+                new PlanStepView { Letter = "c", Text = Phone, State = PlanStepState.Failed, Standing = second, Failures = [first, second], After = ["a"] },
+                new PlanStepView
+                {
+                    Letter = "d", Text = "**Print the page.** The person prints the page and reads it on paper.", State = PlanStepState.Waiting, After = ["a"],
+                    Standing = again, Failures = [once, again], Mend = new StepMended { Step = "d", Failure = again.Seq, Task = "20261227-0900-reviewed", Commit = "3b9c41d0e7a2f5b8c6d1" },
+                });
+            world.LeftToYou("b", "c", "d");
             world.Escalate(Escalations.FailureKey(second), "failed-c", Escalations.FailureText("DEM-PL-3c", Phone, second, [first]),
                 Escalations.User, "The note's field is hidden on a phone", step: "c");
         }),

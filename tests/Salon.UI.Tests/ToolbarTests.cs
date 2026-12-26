@@ -45,6 +45,8 @@ public class ActsTests
     [InlineData("the person's step and none failed", "Complete step*|Fail step|Check all again")]
     [InlineData("approved and not merged", "Approve again*|Message|Add budget|Decline")]
     [InlineData("the person's step", "Complete step*|Fail step")]
+    [InlineData("a failed step", "Complete step*|Fail step|Message|Decline|Drop step")]
+    [InlineData("two failed parts", "Complete c.1*|Fail c.1|Complete c.2|Fail c.2|Drop c.1|Drop c.2")]
     [InlineData("ended with tasks under way", "Decline*")]
     public void Each_state_of_a_plan_offers_its_acts(string stands, string expected)
     {
@@ -65,6 +67,8 @@ public class ActsTests
             "the person's step and none failed" => new PlanActState { Step = "b", Yours = ["b"], MayCheckAll = true },
             "approved and not merged" => running with { ApproveAgain = true },
             "the person's step" => new PlanActState { Step = "b", Yours = ["b"] },
+            "a failed step" => new PlanActState { Step = "b", Yours = ["b"], Droppable = ["b"], Message = "Message", Decline = true },
+            "two failed parts" => new PlanActState { Step = "c", Yours = ["c.1", "c.2"], Droppable = ["c.1", "c.2"] },
             _ => new PlanActState { Decline = true },
         };
 

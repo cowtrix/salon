@@ -525,6 +525,7 @@ span.commands { display: inline-flex; }
 .toolbar input[type="number"] { width: 10rem; }
 /* The act that ends the thing stands apart from the rest. */
 .toolbar button.ends { margin-left: auto; }
+.toolbar button.ends ~ button.ends { margin-left: 0; }
 .toolbar .withheld { color: var(--muted); }
 .toolbar a.full-width { border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
 .toolbar a.full-width:hover { color: var(--text); }
@@ -1020,6 +1021,8 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-moves .plan-over + .plan-budget { margin-top: 0.8rem; }
 .column .plan-moves .plan-out { margin: 0.4rem 0 1rem; }
 .column .step-failures h3 { color: var(--failed); }
+.column .step-failures h3.mended { color: var(--awaiting); }
+.column .step-failures .step-mend { overflow-wrap: anywhere; }
 .column .step-failures .failure-note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .column .step-failures li .failure-note, .column .step-failures li .muted { display: block; }
 .column .step-marks { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 1rem 0; padding: 0; }

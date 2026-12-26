@@ -310,6 +310,36 @@ public sealed class PlanCheck
         }
     }
 
+    /// <summary><c>salon plan drop</c>: the person gives up on a human step or part that failed.</summary>
+    public int Drop(string address, string note)
+    {
+        if (Addresses.ParseStep(address) is not { } step)
+        {
+            output.WriteLine("A step is dropped by its address: salon plan drop SAL-PL-1c --note <text>");
+            return Program.Invalid;
+        }
+
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            output.WriteLine($"A dropped step needs a note that says why it is given up: salon plan drop {step.Plan}{step.Letter} --note <text>");
+            return Program.Invalid;
+        }
+
+        try
+        {
+            var repository = PlanLandings.Open(folder, sourceControl);
+            var dropped = marks.Drop(repository, step.Plan, step.Letter, PlanMarksDone.ByCommand, note, out var notFinished);
+            output.WriteLine($"{step.Plan}{step.Letter} is dropped, and marked so on {dropped.Branch} at {Short(dropped.Commit)}.");
+            Say(notFinished);
+            return Program.Ok;
+        }
+        catch (SalonSetupException e)
+        {
+            output.WriteLine(e.Message);
+            return Program.Invalid;
+        }
+    }
+
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget.</param>
     public int Show(string address, SpendingLimit spending, string? dataFolder)
@@ -336,7 +366,7 @@ public sealed class PlanCheck
         var steps = document?.Steps.Where(s => !s.Dropped && !s.Choice).ToList() ?? [];
         output.WriteLine(document is null
             ? $"{plan} on {branch}, landing in {into}: {state.Document} is not on {branch}."
-            : $"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked)} of {steps.Count} steps done.");
+            : $"{plan} on {branch}, landing in {into}: {steps.Count(s => s.Ticked || HumanSteps.GivenUp(document, s))} of {steps.Count} steps done.");
         if (document is { Problems.Count: > 0 })
         {
             output.WriteLine($"Errors in {plan} on {branch}:");
@@ -358,17 +388,36 @@ public sealed class PlanCheck
             output.WriteLine($"  {why}");
         }
 
-        var failing = document is not null && state.Declined is null
-            ? HumanSteps.Standing(document, state).Select(failure => failure.Letter).ToHashSet()
-            : [];
+        var standing = document is not null && state.Declined is null ? HumanSteps.Standing(document, state) : [];
+        var failing = standing.Where(failure => HumanSteps.MendOf(state, failure) is null).Select(failure => failure.Letter).ToHashSet();
+        var mended = standing
+            .Select(failure => (failure.Letter, Mend: HumanSteps.MendOf(state, failure)))
+            .Where(one => one.Mend is not null)
+            .ToDictionary(one => one.Letter, one => one.Mend!);
         var hasLanded = document is not null && state.Declined is null && HumanSteps.HasLanded(document, state);
-        var left = hasLanded ? HumanSteps.Unticked(document!, state).Where(step => !failing.Contains(step.Letter)).ToList() : [];
+        // A mended step waits on the person before the plan has landed too.
+        var left = hasLanded ? HumanSteps.Unticked(document!, state).Where(step => !failing.Contains(step.Letter)).ToList()
+            : document?.Steps.Where(step => mended.ContainsKey(step.Letter)).ToList() ?? [];
+        void SayFailures(string letter)
+        {
+            foreach (var failure in state.Failures.Where(failure => failure.Letter == letter))
+            {
+                output.WriteLine($"    {failure.Said()}");
+            }
+        }
+
         if (left.Count > 0)
         {
-            output.WriteLine("The plan has landed, and is not finished: these wait on you.");
+            output.WriteLine(hasLanded ? "The plan has landed, and is not finished: these wait on you." : "These are mended, and wait on you.");
             foreach (var step in left)
             {
                 output.WriteLine($"  {plan}{step.Letter} {step.Title}");
+                if (mended.TryGetValue(step.Letter, out var mend))
+                {
+                    SayFailures(step.Letter);
+                    output.WriteLine($"    Mended by task {mend.Task}, commit {Short(mend.Commit)}. Try it again.");
+                }
+
                 output.WriteLine($"  salon plan done {plan}{step.Letter}");
             }
         }
@@ -379,17 +428,13 @@ public sealed class PlanCheck
             foreach (var step in document!.Steps.Where(step => failing.Contains(step.Letter)))
             {
                 output.WriteLine($"  {plan}{step.Letter} {step.Title}");
-                foreach (var failure in state.Failures.Where(failure => failure.Letter == step.Letter))
-                {
-                    output.WriteLine($"    {failure.Said()}");
-                }
-
+                SayFailures(step.Letter);
                 output.WriteLine($"  salon plan done {plan}{step.Letter}");
             }
         }
 
         // A step since marked done, dropped or taken back keeps what was said of it.
-        if (state.Failures.Where(failure => !failing.Contains(failure.Letter)).ToList() is { Count: > 0 } past)
+        if (state.Failures.Where(failure => !failing.Contains(failure.Letter) && !mended.ContainsKey(failure.Letter)).ToList() is { Count: > 0 } past)
         {
             output.WriteLine("Failed before.");
             foreach (var failure in past)
@@ -498,7 +543,12 @@ public sealed class PlanCheck
             output.WriteLine($"  salon plan budget {plan} <weighted tokens to add>");
         }
 
-        foreach (var waits in Owner.Escalations(state, document, waiting, spent))
+        // A failed step is held back while the Desk's proposal to mend it, or its task, is under way.
+        var repositoryKey = dataFolder is null ? null : new RepositoryList(dataFolder, sourceControl).Read()
+            .FirstOrDefault(listed => string.Equals(Path.GetFullPath(listed.Path), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))?.Key;
+        var held = dataFolder is null || repositoryKey is null || state.Failures.Count == 0 ? []
+            : new ProposalWaits(dataFolder, repositoryKey, repository.MainRootFolder, archives, sourceControl, outside).Mends(plan, state.Into);
+        foreach (var waits in Owner.Escalations(state, document, waiting, spent).Where(escalation => !Mend.Holds(held, escalation.Key)))
         {
             var passes = state.Passes.Where(pass => pass.Key == waits.Key).ToList();
             if (passes.Count == 0)
@@ -537,9 +587,7 @@ public sealed class PlanCheck
             var unread = false;
             bool Met(After after) => outside.Holds(repository, tip, after, ref unread) || outside.Holds(repository, from, after, ref unread);
             var view = PlanView.Of(document, live, "", Met, tip) with { Spent = spent };
-            var key = dataFolder is null ? null : new RepositoryList(dataFolder, sourceControl).Read()
-                .FirstOrDefault(listed => string.Equals(Path.GetFullPath(listed.Path), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))?.Key;
-            view = activity.Tell(repository, view, document,live, Met, tip, from, dataFolder, key);
+            view = activity.Tell(repository, view, document,live, Met, tip, from, dataFolder, repositoryKey);
             if (view.Doing is { } doing)
             {
                 static string Clock(DateTimeOffset time) => time.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);

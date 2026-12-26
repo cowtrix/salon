@@ -349,6 +349,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var runs = plan.Runs;
         var landing = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
         var spent = whole && runs && plan.Spent is { Budget: > 0 } counted && counted.Used >= counted.Budget ? counted : null;
+        PlanStepView[] yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.MayMark)];
         return new PlanActState
         {
             Message = Message,
@@ -362,7 +363,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             FailedChecks = whole && runs && plan.FailedChecks.Count > 0,
             MayCheckAll = whole && runs && plan.Checks?.UnderWay is null,
             Step = Step,
-            Yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.MayMark).Select(one => one.Letter)],
+            Yours = [.. yours.Select(one => one.Letter)],
+            Droppable = [.. yours.Where(one => one.Standing is not null).Select(one => one.Letter)],
             Amount = spent is null ? null : Format.Tokens(Raised(spent)),
             MayAddBudget = whole && runs,
             // A declined plan, or a landed one, may be declined again while that still ends something.
@@ -399,6 +401,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         ActKind.AddBudget or ActKind.OtherAmount => "budget",
         ActKind.CompleteStep => $"done {act.Part}",
         ActKind.FailStep => $"fail {act.Part}",
+        ActKind.DropStep => $"drop {act.Part}",
         ActKind.Decline => "end",
         _ => "",
     };
@@ -418,13 +421,26 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var busy = state.Busy;
         var pressed = state.Pressed;
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
-        var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true || pressed?.StartsWith("fail ", StringComparison.Ordinal) == true;
+        var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true || pressed?.StartsWith("fail ", StringComparison.Ordinal) == true || pressed?.StartsWith("drop ", StringComparison.Ordinal) == true;
 
         @if (_asking is ActKind.Abort or ActKind.AbortOwner && acts.Any(a => a.Kind == _asking))
         {
             @AbortQuestion()
         }
-        else if (_asking is { } asking && acts.Any(a => a.Kind == asking))
+        else if (_asking == ActKind.DropStep && acts.FirstOrDefault(a => a.Kind == ActKind.DropStep && a.Part == _part) is { Part: { } dropped } drop)
+        {
+            <div class="toolbar" role="alertdialog" aria-label="Confirm dropping the step">
+                <span><b>@drop.Label?</b> Nothing waits on it after.</span>
+                <input type="text" aria-label="Why it is dropped" placeholder="Why you give it up" disabled="@busy" @bind="_note" />
+                <button type="button" class="danger" disabled="@busy" @onclick="() => DropAsync(moves, state, dropped)">@drop.Label</button>
+                @if (pressed == MoveOf(drop))
+                {
+                    <SentMark />
+                }
+                <button type="button" disabled="@busy" @ref="_keep" @onclick="Close">Cancel</button>
+            </div>
+        }
+        else if (_asking is { } asking && asking != ActKind.DropStep && acts.Any(a => a.Kind == asking))
         {
             var reverts = asking == ActKind.Revert;
             var steps = plan.Landing?.Unticks ?? 0;
@@ -580,8 +596,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 return state.SendAsync(() => moves.RecheckAllAsync(repository, address), "check");
             case ActKind.AddBudget:
                 return RaiseAsync(moves, state, Raised(Plan.Plan.Spent!));
-            case ActKind.Revert or ActKind.Decline:
-                (_asking, _open, _focus, _note) = (act.Kind, null, true, "");
+            case ActKind.Revert or ActKind.Decline or ActKind.DropStep:
+                (_asking, _part, _open, _focus, _note) = (act.Kind, act.Part, null, true, "");
                 return System.Threading.Tasks.Task.CompletedTask;
             default:
                 (_open, _part, _focus) = (act.Kind, act.Part, true);
@@ -626,7 +642,14 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         return state.SendAsync(() => moves.MarkStepDoneAsync(repository, address, letter, note), $"done {letter}", step: Step);
     }
 
-    private async System.Threading.Tasks.Task FailAsync(IPlanMoves moves, PlanMoveState state, string letter)
+    private System.Threading.Tasks.Task FailAsync(IPlanMoves moves, PlanMoveState state, string letter) =>
+        SendNotedAsync(state, moves.FailStepAsync, letter, $"fail {letter}");
+
+    private System.Threading.Tasks.Task DropAsync(IPlanMoves moves, PlanMoveState state, string letter) =>
+        SendNotedAsync(state, moves.DropStepAsync, letter, $"drop {letter}");
+
+    /// <summary>Sends a move on a step that needs a note. Its form stays open, with what was typed, until the move is made.</summary>
+    private async System.Threading.Tasks.Task SendNotedAsync(PlanMoveState state, Func<string, Address, string, string, System.Threading.Tasks.Task<CommandOutcome>> send, string letter, string move)
     {
         if (string.IsNullOrWhiteSpace(_note))
         {
@@ -635,13 +658,13 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         }
 
         _message = null;
-        var (repository, address, note, of) = (Plan!.Repository, Plan.Plan.Address, _note, _ofPlan);
-        await state.SendAsync(() => moves.FailStepAsync(repository, address, letter, note), $"fail {letter}", step: Step);
+        var (repository, address, note, of, form) = (Plan!.Repository, Plan.Plan.Address, _note, _ofPlan, (_open, _asking, _part));
+        await state.SendAsync(() => send(repository, address, letter, note), move, step: Step);
 
-        // The step may still be failed again, so the act stays offered and only this closes its form.
-        if (_ofPlan == of && (_open, _part) == (ActKind.FailStep, letter) && state.Answer is { Done: true })
+        // The step may still be failed again, so that act stays offered and only this closes its form.
+        if (_ofPlan == of && (_open, _asking, _part) == form && state.Answer is { Done: true })
         {
-            (_open, _part, _note) = (null, null, "");
+            (_open, _asking, _part, _note) = (null, null, null, "");
         }
     }
 

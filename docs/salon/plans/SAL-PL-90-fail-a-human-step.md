@@ -187,7 +187,7 @@ Nothing is open.
   - Read: account of SAL-PL-90a
   - Read: account of SAL-PL-90b
   - Read: account of SAL-PL-90c
-- [ ] [[e]] {after d; large} **A mend is tied to its failed step.** The Desk's `propose_task` takes
+- [x] [[e]] {after d; by SAL-TK-976; large} **A mend is tied to its failed step.** The Desk's `propose_task` takes
   `mends`, the address of a step with a standing failure. `TaskProposed` in `src/Salon.Core/Desk.cs`
   defines the field. `mends` is refused for a step with no standing failure, together with `builds`,
   `rewrites` or `reshapes`, for a workflow that writes nothing, and while another proposal or task that
@@ -210,7 +210,7 @@ Nothing is open.
   - Same file: `SAL-PL-88e` and `SAL-PL-88f` change `PlanRun.cs`, `OwnerNews.cs`, `McpToolServer.cs`, `server.md` and `page.md` for a Specialist's request.
   - Same file: `SAL-PL-89m` and `SAL-PL-89q` change how files under `src/Salon.Host/` read, not what a proposal holds.
   - Same file: `SAL-PL-86s` and `SAL-PL-79m` change the server, the page, `page.md` and `server.md` for a Specialist's wait and for notices, not for a proposal's mend.
-- [ ] [[f]] {after e} **A mended step is yours again.** A step whose standing failure has the
+- [x] [[f]] {after e; by SAL-TK-982} **A mended step is yours again.** A step whose standing failure has the
   `stepMended` event of `SAL-PL-90e` is `YourTurn` again, so `WaitRule` counts it as waiting on the
   person. `salon plan show` and the page say that the step is mended, with the task and the commit, and
   keep every earlier note readable. In the column the step's view says so below the toolbar, where the
@@ -224,7 +224,7 @@ Nothing is open.
   - Files: `src/Salon.Core/PlanView.cs`, `src/Salon.Core/WorldView.cs`, `src/Salon.Core/Owner.cs`, `src/Salon.Engine/OwnerNews.cs`, `src/Salon.Cli/PlanCheck.cs`, `src/Salon.UI/Components/PlanCommands.razor`, `src/Salon.UI/Plane/**`, `src/Salon.Mock/Scenes.cs`, `tests/Salon.Engine.Tests/StepRetryTests.cs`, `docs/salon/concepts/SAL-CN-7-plan.md`, `docs/salon/concepts/SAL-CN-8-plan-step.md`, `docs/salon/manual/page.md`
   - Same file: `SAL-PL-88e` and `SAL-PL-88f` change `Owner.cs`, `OwnerNews.cs` and `page.md` for a Specialist's request.
   - Same file: `SAL-PL-86p`, `SAL-PL-86s`, `SAL-PL-79j` and `SAL-PL-79m` change the page and `page.md` for forks, a Specialist's wait, the phone web app and notices, not for a mended step.
-- [ ] [[g]] {after f; large} **Drop a failed step.** Drop step is offered only on a step with a
+- [x] [[g]] {after f; by SAL-TK-986; large} **Drop a failed step.** Drop step is offered only on a step with a
   standing failure, on the page and as `salon plan drop <step> --note <text>`, and a paired device may use
   Drop step. Drop step writes the `dropped` mark on the step in a commit, on the branch that a mark of done
   would be written on, and records a new event with the note. `src/Salon.Core/Plans.cs` defines how the mark is
@@ -244,7 +244,7 @@ Nothing is open.
   - Same file: `SAL-PL-89q` may change files under `src/Salon.Host/` to make `salon status` faster, not a plan's moves.
   - Same file: `SAL-PL-85m` and `SAL-PL-86w` change what `commands.md` says of `salon measure` and `abort`, not of a plan's steps.
   - Same file: `SAL-PL-86p`, `SAL-PL-86s`, `SAL-PL-79j` and `SAL-PL-79m` change the server, the page and its documents for forks, a Specialist's wait, the phone web app and notices. In `layout.md` they change other parts than the toolbar's acts.
-- [ ] [[h]] {after g; gate} **Mend, retry and drop.** The person merges the tie from a mend to its
+- [x] [[h]] {after g; gate} **Mend, retry and drop.** The person merges the tie from a mend to its
   step, the step's return to be tried again, and Drop step.
   - Read: account of SAL-PL-90e
   - Read: account of SAL-PL-90f

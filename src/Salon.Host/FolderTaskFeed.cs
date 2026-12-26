@@ -555,6 +555,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private readonly UnfinishedTasks _underWay = new();
         private SpendingLimit? _spending;
+        private ProposalWaits? _waits;
 
         /// <summary>That of the reading under way, which the methods it calls add to.</summary>
         private Clock? _clock;
@@ -858,7 +859,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var root = _repository!.MainRootFolder;
                 _tasks ??= new TaskArchive(root, sourceControl);
                 _spending ??= limits.ForPlans(root, dataFolder, key);
-                IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile];
+                // A failed step is held back while the Desk's proposal to mend it, or its task, is under way.
+                var waits = dataFolder is null || state.Failures.Count == 0 ? null
+                    : _waits ??= new ProposalWaits(dataFolder, key, root, new TaskArchiveFactory(sourceControl), sourceControl, outside);
+                IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile, .. waits?.MendLogs(plan, state.Into) ?? []];
 
                 // Looked at before the files are read, so that what is written meanwhile is seen next time.
                 var stamps = SpendingLimit.Stamps(paths);
@@ -874,7 +878,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var waiting = Waiting(name, _tasks, state, out var unread);
-                var standing = Owner.Escalations(state, document, waiting, spent);
+                var mends = waits?.Mends(plan, state.Into) ?? [];
+                IReadOnlyList<PlanEscalation> standing = [.. Owner.Escalations(state, document, waiting, spent).Where(escalation => !Mend.Holds(mends, escalation.Key))];
                 // A budget that could not be counted raises nothing, which is not to say it is within bounds.
                 var partial = unread || spent is null;
                 return new EscalationRead(PlanView.EscalationsOf(document, state, standing), paths, stamps) { Spent = spent, Partial = partial, At = Environment.TickCount64 };

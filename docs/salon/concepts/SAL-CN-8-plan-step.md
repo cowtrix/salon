@@ -39,7 +39,9 @@ the next continue. A path already written that is now outside is not rolled back
 the refusal at the next write check and at review. A plan's task whose territory reaches
 past `docs/` and whose workflow has no check between an author and its review is refused
 when it starts (SAL013, [workflows](../manual/workflows.md#workflows)). A `human` step is marked
-done with `salon plan done`, or recorded as failed with `salon plan fail` (SAL-CN-7).
+done with `salon plan done`, or recorded as failed with `salon plan fail`; one that failed
+may be given up with `salon plan drop`, and once a failure is mended it is the person's to
+mark either way again (SAL-CN-7).
 
 A task of a plan that a Specialist delegated is the exception: the plan's territory does not
 replace its steps' scopes and only narrows them, with the Specialist's grant (SAL-CN-2). It

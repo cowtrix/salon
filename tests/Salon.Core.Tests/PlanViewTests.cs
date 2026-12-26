@@ -427,6 +427,32 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_mended_step_of_a_landed_plan_is_among_your_steps_and_waits_on_the_person()
+    {
+        const string text = "- [x] [[a]] {gate} Land.\n- [ ] [[b]] {after a; human} Look.\n- [ ] [[c]] {after a; human} Try.";
+        var mended = Approved(text, new LandingMerged { Seq = 2, Gate = "a", Commit = "c2", From = "m1" }, new StepFailed { Seq = 3, Step = "c", Note = "Blank." },
+            new StepMended { Seq = 4, Step = "c", Failure = 3, Task = "m", Commit = "c3" });
+        var view = PlanView.Of(Read(text), mended, "");
+
+        Assert.True(Step(view, "c") is { YourTurn: true, State: PlanStepState.Waiting, Standing.Note: "Blank." });
+        var world = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", view)]);
+        Assert.True(world.Find(WorldView.PlanStepNodeId("demo", One, "c")) is { State: NodeState.AwaitingHuman, WaitsOnHuman: true });
+        Assert.Equal("your steps: b, c", world.Find(WorldView.PlanNodeId("demo", One))!.WaitingFor);
+    }
+
+    [Fact]
+    public void A_mended_part_makes_its_step_the_persons_turn()
+    {
+        const string text = "- [ ] [[c]] Try.\n  - [ ] [[c.1]] {human} First.\n  - [ ] [[c.2]] {after c.1; human} Second.";
+        var state = Approved(text, new StepFailed { Seq = 2, Step = "c.1", Note = "Blank." }, new StepMended { Seq = 3, Step = "c.1", Failure = 2, Task = "m", Commit = "c3" });
+        var view = PlanView.Of(Read(text), state, "");
+
+        Assert.Equal(PlanStepState.Waiting, Step(view, "c").State);
+        Assert.True(WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", view)]).Find(WorldView.PlanStepNodeId("demo", One, "c"))
+            is { State: NodeState.AwaitingHuman, WaitsOnHuman: true });
+    }
+
+    [Fact]
     public void A_landed_plan_waits_on_an_unticked_human_step_and_is_finished_once_it_is_marked()
     {
         const string text = "- [x] [[a]] {gate} Land.\n- [ ] [[b]] {after a; human} Look.";

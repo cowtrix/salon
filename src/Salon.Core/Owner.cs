@@ -114,10 +114,13 @@ public static class Owner
     /// <summary>The key the owner is told under that a task of its plan is past its expected cost: once for each task.</summary>
     public static string OverEstimateKey(string taskId) => $"over-estimate:{taskId}";
 
-    /// <summary>Whether a key is of news that asks for nothing: a task merged, one past its expected cost, a check that passed unchanged, a failed step.</summary>
+    /// <summary>The key the owner is told under that a failure of a step was mended: once for each failure.</summary>
+    public static string MendedKey(long failure) => $"mended:{failure}";
+
+    /// <summary>Whether a key is of news that asks for nothing: a task merged, one past its expected cost, a check that passed unchanged, a failed step or its mend.</summary>
     public static bool AsksNothingKey(string key) =>
         key.StartsWith("merged:", StringComparison.Ordinal) || key.StartsWith("over-estimate:", StringComparison.Ordinal) || key.StartsWith("unchanged:", StringComparison.Ordinal)
-        || Core.Escalations.FailureKeyed(key);
+        || key.StartsWith("mended:", StringComparison.Ordinal) || Core.Escalations.FailureKeyed(key);
 
     /// <summary>What is added to what the owner is told of a task stopped at twice its step's estimate.</summary>
     public const string StepStopWaits = $" That stop waits on the user. You have no tool to extend it, `{AddBudget}` included.";
@@ -190,9 +193,9 @@ public static class Owner
     /// What has happened to a plan that its owner is told of, each with the key it is told once under: a task
     /// merged or ended, a task past its expected cost, a task that waits escalated or stopped, an escalation or a
     /// conflict of the plan's branch, a merged task sent back, a landing merged, sent back or reverted, a change decided, a step that can no longer be met, the plan's
-    /// budget used up, a step the user marked failed.
+    /// budget used up, a step the user marked failed, such a step mended.
     /// </summary>
-    /// <param name="document">The plan as <see cref="HumanSteps.Ticked"/> gives it; null where it could not be read, and no failed step is then told.</param>
+    /// <param name="document">The plan as <see cref="HumanSteps.Ticked"/> gives it; null where it could not be read, and no failed or mended step is then told.</param>
     /// <param name="waiting">The plan's tasks that are neither merged nor ended, as their own logs have them.</param>
     /// <param name="findings">
     /// What the reviews of a merged or ended task left, as <see cref="Desk.ReviewFindings"/> gives it; null where its
@@ -209,7 +212,25 @@ public static class Owner
         .. All(state, waiting, findings, spent, costs).Select(e => (e.Key, e.About is null ? e.Text : e.Text + Core.Escalations.OwnerEnding(e.About))),
         // A failed step is the Desk's, so the owner only hears of it.
         .. Failures(state, document).Select(e => (e.Key, $"{e.Text} Nothing is asked of you: the repository's Desk takes it.")),
+        .. Mended(state, document),
     ];
+
+    /// <summary>
+    /// The mends of the failures that stand. Each says the note in full, since the mend may be recorded before the
+    /// owner was told of the failure.
+    /// </summary>
+    private static IEnumerable<(string Key, string Text)> Mended(PlanState state, PlanDocument? document)
+    {
+        foreach (var standing in document is null ? [] : HumanSteps.Standing(document, state))
+        {
+            if (HumanSteps.MendOf(state, standing) is { } mend)
+            {
+                yield return (MendedKey(standing.Seq),
+                    $"Step {state.Plan}{standing.Letter}, which the user marked failed with the note \"{Quoted(standing.Note)}\", is mended: "
+                    + $"task `{mend.Task}` was merged in commit {mend.Commit}. The user is to try the step again. Nothing is asked of you.");
+            }
+        }
+    }
 
     /// <summary>What a check that failed on the plan's branch said, for the owner told of it under this key; empty for anything else.</summary>
     public static string Printed(PlanState state, string key)
@@ -252,9 +273,9 @@ public static class Owner
         .. Failures(state, document),
     ];
 
-    /// <summary>The failed steps that stand, as <see cref="HumanSteps.Standing"/> has them.</summary>
+    /// <summary>The failed steps that stand, as <see cref="HumanSteps.Standing"/> has them, without the ones a merged task mended.</summary>
     private static IEnumerable<PlanEscalation> Failures(PlanState state, PlanDocument? document) =>
-        document is null ? [] : HumanSteps.Standing(document, state).Select(standing => new PlanEscalation(
+        document is null ? [] : HumanSteps.Standing(document, state).Where(standing => HumanSteps.MendOf(state, standing) is null).Select(standing => new PlanEscalation(
             Core.Escalations.FailureKey(standing),
             Core.Escalations.FailureAbout(standing.Letter),
             Core.Escalations.FailureText(

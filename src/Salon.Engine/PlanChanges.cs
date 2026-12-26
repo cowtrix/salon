@@ -333,7 +333,13 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             return new ChangeApproved
             {
                 Change = number,
-                Steps = [.. Plans.Read(plan, text).Steps.Select(step => ApprovedStep.Of(step) with { Ticked = state.Steps.Any(was => was.Letter == step.Letter && was.Ticked) })],
+                // A tick or a drop the person made is the log's to hold, so that a reverted landing can take it back.
+                Steps = [.. Plans.Read(plan, text).Steps.Select(step => ApprovedStep.Of(step) with
+                {
+                    Ticked = state.Steps.Any(was => was.Letter == step.Letter && was.Ticked),
+                    Dropped = step.Dropped && (state.Steps.Any(was => was.Letter == step.Letter && was.Dropped)
+                        || !state.Marked.Any(mark => mark.Letter == step.Letter && mark.Dropped)),
+                })],
                 Territory = change.Territory,
                 Budget = change.Budget,
                 Commit = commit,

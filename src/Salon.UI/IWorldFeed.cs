@@ -188,7 +188,8 @@ public sealed record ProposalWidget(
     string? Rewrites = null,
     string? Address = null,
     IReadOnlyList<string>? Waits = null,
-    string? HeldWhy = null) : Widget(Widgets.Propose, From, At)
+    string? HeldWhy = null,
+    string? Mends = null) : Widget(Widgets.Propose, From, At)
 {
     public override PendingState Pending => State switch
     {

@@ -4,8 +4,8 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>
-/// What the person says of a human step or part of a plan: that it is done, by <c>salon plan done</c> and the page, or
-/// that it failed, by <c>salon plan fail</c>.
+/// What the person says of a human step or part of a plan: that it is done, by <c>salon plan done</c> and the page,
+/// that it failed, by <c>salon plan fail</c>, or that they give it up, by <c>salon plan drop</c>.
 /// </summary>
 public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedWork landedWork)
 {
@@ -39,40 +39,65 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
     /// recorded, where it cannot be marked. A plan the mark leaves finished is moved to <c>done/</c>.
     /// </summary>
     /// <param name="notFinished">Why the plan is finished and was not moved; empty otherwise. The mark stands.</param>
-    public StepMarkedDone Mark(IRepository repository, Address plan, string letter, string how, string note, out IReadOnlyList<string> notFinished)
+    public StepMarkedDone Mark(IRepository repository, Address plan, string letter, string how, string note, out IReadOnlyList<string> notFinished) =>
+        (StepMarkedDone)Written(repository, plan, letter, how, note, drop: false, out notFinished);
+
+    /// <summary>
+    /// Marks a step that failed <c>dropped</c>, on the branch <see cref="Mark"/> would tick it on, and records why.
+    /// Throws <see cref="SalonSetupException"/>, with nothing recorded, where the note is empty, <see cref="Mark"/>
+    /// would refuse the step, or no failure of it stands. A plan the drop leaves finished is moved to <c>done/</c>.
+    /// </summary>
+    /// <param name="notFinished">Why the plan is finished and was not moved; empty otherwise. The drop stands.</param>
+    public StepDropped Drop(IRepository repository, Address plan, string letter, string how, string note, out IReadOnlyList<string> notFinished)
     {
-        StepMarkedDone? marked = null;
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            throw Refused("A dropped step needs a note that says why it is given up.");
+        }
+
+        return (StepDropped)Written(repository, plan, letter, how, note, drop: true, out notFinished);
+    }
+
+    private StepWritten Written(IRepository repository, Address plan, string letter, string how, string note, bool drop, out IReadOnlyList<string> notFinished)
+    {
+        var (written, byHand, again) = drop ? ("dropped", "mark the step dropped", "Drop it again") : ("ticked", "tick the step", "Mark it again");
+        StepWritten? recorded = null;
         new PlanLog(repository.MainRootFolder, plan).Append(time, state =>
         {
-            var (branch, into, path, landed, from) = AtItsTurn(repository, plan, state, letter);
+            var (branch, into, path, landed, from, document) = AtItsTurn(repository, plan, state, letter);
+            if (drop && !HumanSteps.Standing(document, state).Any(failure => failure.Letter == letter))
+            {
+                throw Refused($"{plan}{letter} has no failure that stands, and only a failed step is dropped. `salon plan fail {plan}{letter} --note <text>` records one.");
+            }
+
             var target = landed ? into : branch;
             if (repository.ReadFileAt(from, path) is not { } text)
             {
-                throw Refused($"The plan's document, {path}, is not on {target}, so {plan}{letter} cannot be ticked there. Put it back, or tick the step in it by hand.");
+                throw Refused($"The plan's document, {path}, is not on {target}, so {plan}{letter} cannot be {written} there. Put it back, or {byHand} in it by hand.");
             }
 
             var there = Plans.Read(plan, text);
-            if (there.Find(letter) is not { Ticked: false } step || !HumanSteps.IsHuman(there, step) || there.PartsOf(letter).Count > 0)
+            if (there.Find(letter) is not { Ticked: false, Dropped: false } step || !HumanSteps.IsHuman(there, step) || there.PartsOf(letter).Count > 0)
             {
-                throw Refused($"{path} on {target} does not have {plan}{letter} as an unticked human step, so it cannot be ticked there.");
+                throw Refused($"{path} on {target} does not have {plan}{letter} as an unticked human step, so it cannot be {written} there.");
             }
 
-            var ticked = Plans.Tick(plan, text, [letter]);
-            var message = CommitLines.Message(CommitKind.Tick, $"{letter} done") with { Plan = plan };
+            var changed = drop ? Plans.Drop(plan, text, letter) : Plans.Tick(plan, text, [letter]);
+            var message = CommitLines.Message(CommitKind.Tick, $"{letter} {(drop ? "dropped" : "done")}") with { Plan = plan };
             var checkedOut = repository.CheckedOutBranch();
             if (checkedOut == target && !landed)
             {
                 throw Refused($"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to {into}.");
             }
 
-            var commit = PlanLandings.Written(repository, plan, from, path, ticked, message);
+            var commit = PlanLandings.Written(repository, plan, from, path, changed, message);
             if (checkedOut != target)
             {
                 repository.AdvanceBranch(target, commit, from);
             }
             else if (repository.Head() != from)
             {
-                throw Refused($"{into} moved while {plan}{letter} was being ticked. Mark it again.");
+                throw Refused($"{into} moved while {plan}{letter} was being {written}. {again}.");
             }
             // Where landings are squashed the branch is kept linear, so it is moved up to the commit and never merged.
             else if ((ConfigLoader.Load(repository.MainRootFolder).SquashesLandings
@@ -80,33 +105,27 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
                 : repository.Merge(commit, message)) is { } said)
             {
                 // A merge that would write over a change not committed is refused by source control, which says why.
-                throw Refused($"{path} could not be ticked on {into} without touching other work: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}");
+                throw Refused($"{path} could not be {written} on {into} without touching other work: {(said.Length > 400 ? $"{said[..400]}…" : said).ReplaceLineEndings(" ")}");
             }
             else
             {
                 commit = repository.ResolveBranch(into);
             }
 
-            marked = new StepMarkedDone
-            {
-                Step = letter,
-                Branch = target,
-                From = from,
-                Commit = commit,
-                By = repository.UserName() ?? "",
-                How = how,
-                Note = note.Trim(),
-            };
-            return marked;
+            var by = repository.UserName() ?? "";
+            recorded = drop
+                ? new StepDropped { Step = letter, Branch = target, From = from, Commit = commit, By = by, How = how, Note = note.Trim() }
+                : new StepMarkedDone { Step = letter, Branch = target, From = from, Commit = commit, By = by, How = how, Note = note.Trim() };
+            return recorded;
         });
 
-        if (marked is null)
+        if (recorded is null)
         {
-            throw Refused($"{plan}{letter} was not marked.");
+            throw Refused($"{plan}{letter} was not {(drop ? "dropped" : "marked")}.");
         }
 
         notFinished = PlanFinishing.OfItself(repository, plan, landedWork);
-        return marked;
+        return recorded;
     }
 
     /// <summary>
@@ -135,9 +154,9 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
     /// <summary>
     /// Refuses a step or part whose turn has not come, judged from the plan's document as its branch has it, ticked
     /// as the log and, once the last gate has landed, the repository's branch have it. <c>From</c> is the commit a
-    /// tick would be made on.
+    /// tick would be made on, and <c>Document</c> the document so judged.
     /// </summary>
-    private (string Branch, string Into, string Path, bool Landed, string From) AtItsTurn(IRepository repository, Address plan, PlanState state, string letter)
+    private (string Branch, string Into, string Path, bool Landed, string From, PlanDocument Document) AtItsTurn(IRepository repository, Address plan, PlanState state, string letter)
     {
         if (state is not { Approved: true, Branch: { } branch, Into: { } into, Document: { } path })
         {
@@ -161,7 +180,7 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
             throw Refused(why);
         }
 
-        return (branch, into, path, landed, from);
+        return (branch, into, path, landed, from, document);
     }
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);

@@ -99,6 +99,13 @@ public sealed class PlanMoves(
             [new("Step", $"{plan}{letter}"), new("Branch", marked.Branch)], notFinished);
     });
 
+    public Task<CommandOutcome> DropStepAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
+    {
+        var dropped = marks.Drop(opened, plan, letter, PlanMarksDone.ByPage, note, out var notFinished);
+        return Moved($"{plan}{letter} is dropped, and marked so on {dropped.Branch}.", "Dropped",
+            [new("Step", $"{plan}{letter}"), new("Branch", dropped.Branch)], notFinished);
+    });
+
     public Task<CommandOutcome> FailStepAsync(string repository, Address plan, string letter, string note) => MakeAsync(repository, plan, (opened, _) =>
     {
         marks.Fail(opened, plan, letter, PlanMarksDone.ByPage, note);

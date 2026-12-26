@@ -101,6 +101,11 @@ internal static class ProposalText
 
     private static IEnumerable<string> Changes(TaskProposed asked)
     {
+        if (asked.Mends is { } mends)
+        {
+            yield return $"Mends: {mends.Step}";
+        }
+
         if (asked.Builds is { Count: > 0 } builds)
         {
             yield return $"Builds: {string.Join(", ", builds)}";

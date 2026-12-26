@@ -565,20 +565,23 @@ public sealed class DeskRoom
 
                 var mine = PlanEscalations.Named(room._archive, state, spent, parts[1])
                     .Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk)
-                    .Select(e => Escalations.DeskKey(plan, e.Key))
-                    .Where(key => conversation.Told.ContainsKey(key) && !conversation.Passed.ContainsKey(key))
+                    .Select(e => (e.Key, Desk: Escalations.DeskKey(plan, e.Key)))
+                    .Where(e => conversation.Told.ContainsKey(e.Desk) && !conversation.Passed.ContainsKey(e.Desk))
                     .ToList();
                 if (mine.Count == 0)
                 {
                     return Refused($"'{(about.Trim().Length <= 60 ? about.Trim() : about.Trim()[..60])}' names nothing salon has told you of that still waits on you.");
                 }
 
-                foreach (var key in mine)
+                foreach (var (_, key) in mine)
                 {
                     host.Record(room.Settings, new PassedUp { Key = key, Line = line, Title = note!.Title, Suggestion = note.Suggestion });
                 }
 
-                return new ToolCallResult("Recorded. It goes to the user with your line.", 0);
+                var mends = state.Failures.Count > 0 ? room._waits.Mends(plan, state.Into) : [];
+                return new ToolCallResult(mine.All(e => Mend.Holds(mends, e.Key))
+                    ? "Recorded. A mend of the failed step is open, so the user reads your line only if the mend comes to nothing."
+                    : "Recorded. It goes to the user with your line.", 0);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
@@ -720,6 +723,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights),
+                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights, { } mends] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights, mends),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
@@ -979,7 +983,8 @@ public sealed class DeskRoom
         /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
         /// <param name="after">The tasks, proposals and plan steps or gates that the proposal waits on once approved, separated by commas; empty for none. Any refused refuses the proposal.</param>
         /// <param name="rights">The rights to add to the named workflow's steps for this task, as JSON from a step's id to its rights; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string writes, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "", string rights = "")
+        /// <param name="mends">The address of a plan's step with a standing failure that the task mends; empty for none.</param>
+        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string writes, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "", string rights = "", string mends = "")
         {
             (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
             if (description.Length == 0)
@@ -1120,6 +1125,21 @@ public sealed class DeskRoom
             var given = builds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             IReadOnlyList<string>? reshaping = null;
             var reshaped = reshapes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            MendedFailure? mending = null;
+            if (!string.IsNullOrWhiteSpace(mends))
+            {
+                if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites) || reshaped.Length > 0)
+                {
+                    return Refused("A task that mends a failed step is a task of no plan. Give `mends` without `builds`, `rewrites` or `reshapes`.");
+                }
+
+                (mending, var unmendable) = Mending(mends.Trim(), assembled ?? asRead);
+                if (unmendable is not null)
+                {
+                    return Refused(unmendable);
+                }
+            }
+
             if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites) || reshaped.Length > 0)
             {
                 try
@@ -1228,11 +1248,50 @@ public sealed class DeskRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, AddedRights = added, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting, Writes = check.Entries };
+            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, AddedRights = added, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting, Writes = check.Entries, Mends = mending };
             host.Record(room.Settings, proposed);
             var waits = awaiting.Count == 0 ? "" : $" Once approved, it waits on {string.Join(", ", awaiting)} and is made when all have merged.";
             var notes = check.Notes.Count == 0 ? "" : $"\n{string.Join('\n', check.Notes.Select(n => $"- {n}"))}";
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}{notes}", 0);
+        }
+
+        /// <summary>The failure that a proposal to mend this step would mend, or why it may mend none.</summary>
+        private (MendedFailure? Failure, string? Refusal) Mending(string mends, Salon.Core.Workflow? workflow)
+        {
+            if (Addresses.ParseStep(mends) is not { } step)
+            {
+                return (null, $"'{Desk.Brief(mends)}' is no step of a plan. Give `mends` the full address of a step or part, such as SAL-PL-5c.");
+            }
+
+            if (workflow is null || AuthorScopes(workflow).Count == 0)
+            {
+                return (null, "The workflow writes nothing, so its task can mend nothing. Choose one that changes files.");
+            }
+
+            try
+            {
+                var state = new PlanLog(room._archive.Root, step.Plan).State();
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var standing = state is { Approved: true, Declined: null } && PlanEscalations.Judged(repository, state) is { } document
+                    ? HumanSteps.Standing(document, state).FirstOrDefault(failure => failure.Letter == step.Letter)
+                    : null;
+                if (standing is null || HumanSteps.MendOf(state, standing) is not null)
+                {
+                    return (null, $"{step} has no standing failure, so there is nothing to mend.");
+                }
+
+                // A merged mend of an earlier failure is done with; any other holds the step.
+                if (room._waits.Mends(step.Plan, state.Into).FirstOrDefault(mend => mend.Of.Step == step.ToString() && (mend.Commit is null || mend.Of.Failure == standing.Seq)) is { } other)
+                {
+                    return (null, $"Proposal {other.Proposal} mends {step} and is still open. A step has one mend at a time.");
+                }
+
+                return (new MendedFailure(step.ToString(), standing.Seq), null);
+            }
+            catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                return (null, $"{step} could not be read: {e.Message}");
+            }
         }
 
         /// <summary>Reads what a proposal is checked against. What cannot be read is given to the check as such.</summary>

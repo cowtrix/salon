@@ -162,12 +162,13 @@ up to that commit. The plan's branch moves to the join (SAL-CN-9), and the stret
 branch moves. A landing cut off after the repository's branch moved is finished from that record
 before salon does anything else with the plan, declining it included, and it can no longer be
 withdrawn or reverted. A stretch already tagged is not tagged again.
-`salon plan done` and `salon plan finish` likewise only move a checked-out branch up.
+`salon plan done`, `salon plan drop` and `salon plan finish` likewise only move a checked-out
+branch up.
 
 With `"landAs": "merge"` in `salon.json`, the repository's branch is instead moved up to the
 plan's branch, by a merge commit where a fast-forward will not do, and the plan's branch stands
-there too. `salon plan done` and `salon plan finish` then merge into a checked-out branch. The
-setting is read when the landing is made.
+there too. `salon plan done`, `salon plan drop` and `salon plan finish` then merge into a
+checked-out branch. The setting is read when the landing is made.
 
 Where the repository's branch is checked out and its folder holds uncommitted changes to files the
 landing also changes, git refuses the landing. Salon records that in the plan's log as

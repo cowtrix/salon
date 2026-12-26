@@ -190,7 +190,7 @@ reason and the description.
 needs no server. It is the person's: it is refused inside a task's step. It runs in the shell you
 type it in, so `--wait` changes nothing, and it takes the repository from the list
 (`salon repos add`). An approval or a start prints the proposal's name, the task started, its
-workflow and budget, and what it builds, rewrites or reshapes. An approval that must wait prints
+workflow and budget, and what it mends, builds, rewrites or reshapes. An approval that must wait prints
 the same without a task, says what it waits on, and, where no server runs, that it starts only
 once one does. A Desk's question and a Specialist's proposal are answered on the page. A refusal
 goes to the error output and exits with a setup failure.
@@ -224,9 +224,10 @@ was merged by hand already, it records the task as merged and makes no commit.
 
 `salon plan decide <address> approve` lands a gate as one commit on the repository's branch, with
 no merge commit. The plan's branch keeps its history through a join commit, and the stretch landed
-is tagged `salon/landed/<plan branch>` (SAL-CN-10). `salon plan done` and `salon plan finish` move
-a checked-out branch up and never merge into it. With `"landAs": "merge"`, a gate's landing is
-merged instead, and so is what those two commands write.
+is tagged `salon/landed/<plan branch>` (SAL-CN-10). `salon plan done`, `salon plan drop` and
+`salon plan finish` move a checked-out branch up and never merge into it. With
+`"landAs": "merge"`, a gate's landing is merged instead, and so is what those three commands
+write.
 
 `salon friction` lists what got in the way of this repository's tasks, newest first, as their
 logs on this machine show it ([friction](architecture.md#friction)). `salon eval` is in
@@ -668,6 +669,7 @@ salon plan approve <address> [--budget <tokens>]              approves a plan as
 salon plan show <address>                                     where an approved plan stands, the checks of its latest run, one a line with their state and time, the landing that waits, and each choice that is asked with its answer
 salon plan done <step> [--note <text>]                        marks a human step or part done (SAL-CN-7)
 salon plan fail <step> --note <text>                          records that a human step or part you tried did not work, and what did not; it ticks nothing (SAL-CN-7)
+salon plan drop <step> --note <text>                          gives up a failed human step or part: marks it dropped, and nothing waits on it any more (SAL-CN-7)
 salon plan budget <address> <tokens>                          adds to an approved plan's budget
 salon plan recheck <address> [--all]                         runs the failed checks again on the commit they failed at, and refuses where none failed. `--all` runs every check at the tip instead, ignoring what was carried, and records it as a full run: a landing's checks where a landing is shown, held or approved at the tip, the ordinary ones otherwise. Refused for a plan not approved, one declined, and one whose checks are running
 salon plan answer <choice address> <letter or words>          answers a choice that is asked; the answer may be changed until its gate is approved, or, away from a gate, until a task begins on a step that waits on it
@@ -683,7 +685,7 @@ salon plan owner <address> [<text>]                           says something to 
 
 `salon plan check` refuses a document in `docs/salon/plans/` (its top level) that has no address in its file name, holds a step line and is not on the main branch, the branch checked out in the main checkout, and tells the author to run `salon plan address <file>`. A document already on the main branch is not refused, and one with no step line is not read. The refusal runs where `salon plan check` runs: the `check` step of the `plan` workflow, and by hand. A hand commit is not checked until `salon plan check` is run.
 
-`salon plan show` lists each human step with a standing failure, with every note given of it and the command that marks it done. In a landed plan such a step is not listed among those that wait on you. Failures that no longer stand follow under "Failed before".
+`salon plan show` lists each human step with a standing failure, with every note given of it and the command that marks it done. In a landed plan such a step is not listed among those that wait on you, unless it is mended. A mended step is listed among them, with the task that mended it and the commit. Failures that no longer stand follow under "Failed before".
 
 `salon plan show` heads the checks with why the run was made, as a landing's, after a task was merged or after the repository's branch was taken in, and its short commit. Each check follows, in order: passed, failed with its exit code, carried, running, waiting its turn or still to run, with its time where the log recorded it. A carried check says the commit it passed at and how many paths changed since, and the task whose own check step passed it where a task did. A check that passed in a run the server's end cut short, and did not run again, says "kept from before the restart" after its time. Where every check of a run was carried, the heading says that no check was run, and the checks follow as carried. A failed check says that its output is on the plan's page; the command does not print it. An advisory check's line stands where the check ran, among the others; one that failed or timed out says which, and that it does not hold the gate, with no exit code where it timed out. A landing that waits names the advisory checks not run on its commit. A plan with no run prints no section.
 

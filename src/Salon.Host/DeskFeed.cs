@@ -1026,7 +1026,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Asked.Rewrites,
         Addresses.Parse(proposal.Asked.Id) is { Kind: Addresses.Proposal } ? proposal.Asked.Id : null,
         proposal.Waiting || proposal.Dropped ? proposal.Asked.After : null,
-        proposal.Waiting ? proposal.HeldFor?.Why : null);
+        proposal.Waiting ? proposal.HeldFor?.Why : null,
+        proposal.Asked.Mends?.Step);
 
     private static string Who(string from, string agent) => from switch
     {

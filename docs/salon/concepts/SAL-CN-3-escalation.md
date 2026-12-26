@@ -136,10 +136,15 @@ A `human` step the person failed ([SAL-CN-7](SAL-CN-7-plan.md)) is the one matte
 that does not begin with its owner. While the failure stands it is with the Desk from the
 start. The server tells the Desk of it, with the person's note and the earlier ones, and
 gives it a turn, for an approved plan that is not declined, one that has landed and so has no
-owner too. The Desk may propose a task of no plan that mends the fault. It cannot pass or fail
-the step. The failure goes to the person by its `pass_up` or by its turn ending, as other
-matters do. The owner, where the plan has one, is told once and asked for nothing. A step
-failed again is a new matter, and the matter ends once the failure no longer stands.
+owner too. The Desk may propose a task of no plan that mends the fault, naming the step as
+`mends`. It cannot pass or fail the step. The failure goes to the person by its `pass_up` or by
+its turn ending, as other matters do. It is held back while that proposal is open or its task is
+neither merged nor ended, so the person is asked about one thing at a time: the proposal, then
+its task. It reaches the person only where that comes to nothing (declined, withdrawn, dropped,
+ended unmerged, merged elsewhere, or unreadable). The owner, where the plan has one, is told once
+and asked for nothing. A step failed again is a new matter, which an earlier mend neither holds
+nor ends. The matter ends once the failure no longer stands, or once a task that mends it is
+merged into the branch the plan lands into, which salon records as `stepMended`.
 
 The owner acts on a task only so often before someone else has: `salon.json`'s
 `"escalation": { "acts": 1 }`, counted for each task over `retry_task` and `add_budget`.

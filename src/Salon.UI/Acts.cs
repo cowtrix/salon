@@ -22,6 +22,7 @@ public enum ActKind
     CheckAllAgain,
     CompleteStep,
     FailStep,
+    DropStep,
     Revert,
     Pause,
     Abort,
@@ -81,6 +82,9 @@ public sealed record PlanActState
 
     /// <summary>The letters of that step and its parts that the person may mark done or failed now, a failed one among them.</summary>
     public IReadOnlyList<string> Yours { get; init; } = [];
+
+    /// <summary>Those of <see cref="Yours"/> with a failure that stands, which may be dropped.</summary>
+    public IReadOnlyList<string> Droppable { get; init; } = [];
 
     /// <summary>The budget offered to a plan that has used its own up, as shown; null where it has not.</summary>
     public string? Amount { get; init; }
@@ -406,6 +410,12 @@ public static class Acts
         if (state.Decline)
         {
             Add(ActKind.Decline, "Decline", state.DeclineTip);
+        }
+
+        // It ends the step, so it is last and apart, and is never the main act.
+        foreach (var letter in state.Droppable)
+        {
+            acts.Add(new Act(ActKind.DropStep, letter == state.Step ? "Drop step" : $"Drop {letter}", "Gives it up, so that nothing waits on it", Part: letter) { Ends = true });
         }
 
         return acts;

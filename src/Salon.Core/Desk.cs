@@ -4,6 +4,12 @@ using System.Text;
 namespace Salon.Core;
 
 /// <summary>
+/// One failure of a human step that a task mends: the step's full address, such as <c>SAL-PL-5c.1</c>, and the number of the
+/// event that recorded the failure. A later failure of the step is another one.
+/// </summary>
+public sealed record MendedFailure(string Step, long Failure);
+
+/// <summary>
 /// The Desk put a task to the human as a preview. Nothing starts until they approve it.
 /// <see cref="Why"/> names the tasks the Desk weighed and the files they share.
 /// </summary>
@@ -47,6 +53,10 @@ public sealed record TaskProposed : TaskEvent
     /// <summary>The plans the task splits or rewrites, which may be approved, as <c>SAL-PL-4</c>; null for none named. <see cref="Reshaped"/> has all of them.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Reshapes { get; init; }
+
+    /// <summary>The failure of a human step that the task mends; null for none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MendedFailure? Mends { get; init; }
 
     /// <summary>The addresses of tasks (<c>SAL-TK-n</c>), proposals (<c>SAL-PR-n</c>) or plan steps or gates (<c>SAL-PL-na</c>) that the proposal waits on; null for none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

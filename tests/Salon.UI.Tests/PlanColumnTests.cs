@@ -19,6 +19,7 @@ public class PlanColumnTests : PlaneContext
         public List<string> Asked { get; } = [];
 
         public Task<CommandOutcome> FailStepAsync(string repository, Address plan, string letter, string note) => Take($"fail {plan}{letter} '{note}'");
+        public Task<CommandOutcome> DropStepAsync(string repository, Address plan, string letter, string note) => Take($"drop {plan}{letter} '{note}'");
 
         /// <summary>What the next move answers; where null, done with the move's name.</summary>
         public TaskCompletionSource<CommandOutcome>? Held { get; set; }
@@ -130,7 +131,7 @@ public class PlanColumnTests : PlaneContext
     private static readonly StepFailure Latest = Earlier with { Note = "It opens blank.", Seq = 2 };
 
     /// <summary>A landed plan with a step left to the person and step b, which failed where <paramref name="standing"/> is given.</summary>
-    private static PlanView Tried(StepFailure? standing) => new()
+    private static PlanView Tried(StepFailure? standing, StepMended? mend = null) => new()
     {
         Address = First,
         Title = "T",
@@ -141,11 +142,11 @@ public class PlanColumnTests : PlaneContext
             new PlanStepView { Letter = "a", Text = "Read.", Human = true, YourTurn = true, MayMark = true },
             new PlanStepView
             {
-                Letter = "b", Text = "Look.", Human = true, YourTurn = standing is null, MayMark = true, Standing = standing, Failures = [Earlier, Latest],
-                State = standing is null ? PlanStepState.Waiting : PlanStepState.Failed,
+                Letter = "b", Text = "Look.", Human = true, YourTurn = standing is null || mend is not null, MayMark = true, Standing = standing, Mend = mend, Failures = [Earlier, Latest],
+                State = standing is null || mend is not null ? PlanStepState.Waiting : PlanStepState.Failed,
             },
         ],
-        Escalations = standing is null ? [] : [new PlanEscalationView("failed:b:2", "failed-b", "It failed.", Escalations.User) { Step = "b", Open = true }],
+        Escalations = standing is null || mend is not null ? [] : [new PlanEscalationView("failed:b:2", "failed-b", "It failed.", Escalations.User) { Step = "b", Open = true }],
     };
 
     [Fact]
@@ -163,7 +164,51 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal("It opens blank.", cut.Find(".step-failures > .failure-note").TextContent);
         Assert.False(cut.Find(".step-failures details").HasAttribute("open"));
         Assert.Contains("It did not open.", cut.Find(".step-failures details").TextContent);
-        Assert.Equal(["Complete step", "Fail step"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Complete step", "Fail step", "Drop step"], Buttons(cut).Where(label => label != "Message"));
+    }
+
+    [Fact]
+    public async Task Dropping_a_failed_step_asks_again_needs_a_note_keeps_it_where_refused_and_closes_once_dropped()
+    {
+        var cut = Column(true, Tried(Latest));
+        await SelectStep(cut, "b");
+
+        Press(cut, Bar, "Drop step");
+        Assert.Single(cut.FindAll(".plan-moves [role=alertdialog]"));
+        Press(cut, Bar, "Drop step");
+
+        Assert.Empty(_moves.Asked);
+        Assert.Contains("Give a note first.", Assert.Single(cut.FindAll(".plan-moves [role=alert]")).TextContent);
+
+        _moves.Refuses = true;
+        cut.Find($"{Bar} input").Change("Not needed now.");
+        Press(cut, Bar, "Drop step");
+
+        Answers(cut, "Answered: drop TST-PL-1b 'Not needed now.'");
+        Assert.Equal("Not needed now.", cut.Find($"{Bar} input").GetAttribute("value"));
+
+        _moves.Refuses = false;
+        Press(cut, Bar, "Drop step");
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll($"{Bar} input")));
+        Assert.Equal(2, _moves.Asked.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_mended_step_waits_on_you_and_shows_what_mended_it_with_its_standing_note_unfolded(bool moving)
+    {
+        var cut = Column(moving, Tried(Latest, new StepMended { Step = "b", Failure = Latest.Seq, Task = "20261227-0900-reviewed", Commit = "3b9c41d0e7a2f5b8c6d1" }));
+
+        await SelectStep(cut, "b");
+
+        Assert.Equal("waiting on you", WorldSession.StateName(Session.World.Find(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b"))!));
+        var mend = cut.Find(".step-failures > .step-mend").TextContent;
+        Assert.Contains("20261227-0900-reviewed", mend);
+        Assert.Contains("3b9c41d0e7a2", mend);
+        Assert.Equal("It opens blank.", cut.Find(".step-failures > .failure-note").TextContent);
+        Assert.Contains("It did not open.", cut.Find(".step-failures details").TextContent);
     }
 
     [Theory]

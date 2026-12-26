@@ -87,6 +87,9 @@ public static class Escalations
     /// <summary>The letter of the step or part that a failure's key is of.</summary>
     public static string FailedLetter(string key) => key.Split(':')[1];
 
+    /// <summary>The number of the event that recorded the failure a key is of.</summary>
+    public static long FailedSeq(string key) => long.Parse(key.Split(':')[2], System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>What an agent names the failure of a step or part by.</summary>
     public static string FailureAbout(string letter) => $"failed-{letter}";
 
@@ -104,9 +107,10 @@ public static class Escalations
     /// <summary>What a Desk is told of a failed step.</summary>
     public static string FailureDeskText(Address plan, PlanEscalation failure) =>
         $"A step of plan {plan} failed. {failure.Text} "
-        + "Propose a task that mends the fault: it is a task of no plan, and its work goes into the repository's branch. "
+        + $"Propose a task that mends the fault, and give `mends` `{plan}{FailedLetter(failure.Key)}`: it is a task of no plan, and its work goes into the repository's branch. "
         + "You cannot pass or fail the step. Say what you make of it, "
-        + $"and call `{Tool}` with `about` `{DeskAbout(plan, failure.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without.";
+        + $"and call `{Tool}` with `about` `{DeskAbout(plan, failure.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without. "
+        + "While a mend of the failure is open, the user is not asked: it goes to them only where the proposal is declined or its task ends without merging.";
 
     /// <summary>Who has an escalation now. A failed step has no owner to settle it, and begins with the Desk.</summary>
     public static string With(IReadOnlyList<EscalationPass> passes, string key) =>

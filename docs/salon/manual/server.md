@@ -118,8 +118,8 @@ What the reach port does:
 - A paired device may decide, send back and decline gates, landings, plan changes, plans and
   proposals; answer questions and choices; message agents, post to a board and use the Desk's
   drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
-  earlier try left unmerged; mark a `human` step done or failed; run failed checks again; and
-  archive tasks.
+  earlier try left unmerged; mark a `human` step done or failed, or drop a failed one; run
+  failed checks again; and archive tasks.
 - It may not add or remove a repository, browse folders, raise a budget or a spending limit,
   change a Specialist, or start a task from the form. So a plan is approved there only with the
   budget it has written, and a change that adds to a plan's budget can be declined there but is
@@ -276,8 +276,24 @@ what is happening and what to do next.
   person's notes, and gives it a turn, on a plan that has landed too. The plan's owner, where
   there is one, is told once and asked for nothing. The Desk cannot pass or fail the step. When
   its turn ends the failure waits on the person, as an item in the Desk's conversation in the
-  command bar, until the step is marked done or dropped. A Desk that cannot take the turn is
-  treated as for any other matter passed up to it.
+  command bar, until the step is marked done or dropped, or mended. A Desk that cannot take the
+  turn is treated as for any other matter passed up to it.
+- The Desk ties a task to a failure by giving `propose_task` the step's full address, a part's
+  too, as `mends`. It is refused for a step with no standing failure, together with `builds`,
+  `rewrites` or `reshapes`, for a workflow that writes nothing, and while another proposal or
+  task that mends the step is open. The preview names the step. The tie is to the failure that
+  stood when the proposal was made: a step failed again is not held or mended by it.
+- While the proposal is open (unanswered, waiting, held or being started), or its task is
+  neither merged nor ended, the failure is not the person's to answer: the server does not pass
+  it up, and the page and `salon plan show` leave it out, also where it had already reached the
+  person. A declined, withdrawn or dropped proposal, a task that ends unmerged or merges into
+  another branch than the plan lands into, or a record salon cannot read, puts the failure with
+  the person again, with the Desk's line.
+- At its next look the server records `stepMended` in the plan's log, once, with the step, the
+  failure, the task and the commit, for a task merged into the branch the plan lands into. It does
+  so for a landed plan and one with no owner too. The failure is then no longer an escalation,
+  the step is the person's to try again, and the plan's owner, where there is one, is told once
+  and asked for nothing.
 - Each turn is told of the running plans as their branches have them, since a plan's ticks are
   made on its branch and the checkout's copy of its document may lag. For each approved plan that
   has not ended, salon gives its address and branch, the ticked steps, and the steps whose task is

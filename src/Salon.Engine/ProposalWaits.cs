@@ -20,6 +20,16 @@ public sealed record AwaitedState(AwaitedStanding Standing, string Reason);
 /// <summary>A waiting proposal that is to be held: the first address it awaits that ended unmerged, and why.</summary>
 public sealed record ProposalToHold(string Id, string Awaited, string Why);
 
+/// <summary>A proposal that mends a failed step, while it can still mend it.</summary>
+/// <param name="Task">The proposal's task, by id, once one was started.</param>
+/// <param name="Commit">The commit that merged the task; null while it is not merged.</param>
+public sealed record Mend(MendedFailure Of, string Proposal, string? Task, string? Commit)
+{
+    /// <summary>Whether one of the mends is of the failure whose escalation has this key, which is then not the person's to answer.</summary>
+    public static bool Holds(IReadOnlyList<Mend> mends, string key) =>
+        Escalations.FailureKeyed(key) && mends.Any(mend => mend.Of.Failure == Escalations.FailedSeq(key));
+}
+
 /// <summary>
 /// The waits of one repository's approved Desk proposals, read from the Desk's log and the tasks' logs alone.
 /// It writes nothing and starts nothing.
@@ -58,6 +68,57 @@ public sealed class ProposalWaits(
     }
 
     public AwaitedState StateOf(string address) => StateOf(address, Read());
+
+    /// <summary>
+    /// The mends of a plan's failed steps that can still mend them: this checkout's Desk proposals that are open, or
+    /// whose task is neither merged nor ended, or merged into <paramref name="into"/>, the branch the plan lands into.
+    /// None where the Desk's log cannot be read, and none of a task whose log cannot be: a failure is never held for
+    /// what cannot be seen.
+    /// </summary>
+    public IReadOnlyList<Mend> Mends(Address plan, string? into)
+    {
+        try
+        {
+            var desk = ConversationHost.Read(DeskRoom.Folder(dataFolder, repository)).ToldTo(GateSources.CheckoutOf(repositoryRoot));
+            return [.. desk.Proposals.Select(proposal => MendOf(proposal, plan, into)).OfType<Mend>()];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The logs that <see cref="Mends"/> reads for a plan, for a reader that reads again only when one changed.</summary>
+    public IReadOnlyList<string> MendLogs(Address plan, string? into) =>
+    [
+        Path.Combine(DeskRoom.Folder(dataFolder, repository), ConversationHost.LogFile),
+        .. Mends(plan, into).Where(mend => mend.Task is not null).Select(mend => _tasks.Archive.Events(mend.Task!).Path),
+    ];
+
+    private Mend? MendOf(Proposal proposal, Address plan, string? into)
+    {
+        if (proposal.Asked.Mends is not { } of || Addresses.ParseStep(of.Step)?.Plan != plan
+            || proposal.Dropped || proposal.Withdrawn || proposal.Decided is { Approved: false })
+        {
+            return null;
+        }
+
+        var mend = new Mend(of, proposal.Asked.Id, Task: null, Commit: null);
+        if (proposal.Decided?.TaskId is not { } taskId)
+        {
+            return mend;
+        }
+
+        // A log with no event is a task whose record is gone.
+        if (_tasks.Read(taskId) is not { LastSeq: > 0 } task || task.EndedUnmerged)
+        {
+            return null;
+        }
+
+        return !task.IsMerged ? mend with { Task = taskId }
+            : task.Merge!.Into == into ? mend with { Task = taskId, Commit = task.Merge.Commit }
+            : null;
+    }
 
     private IReadOnlyList<Proposal> Read() =>
         ConversationHost.Read(DeskRoom.Folder(dataFolder, repository)).Proposals;
@@ -133,7 +194,8 @@ public sealed class ProposalWaits(
                 return new AwaitedState(AwaitedStanding.NotDone, $"{after.Thing} is not approved yet.");
             }
 
-            if (!tickedAtApproval && document.GateCarrying(letter) is null && !(step.Ticked && HumanSteps.IsHuman(document, step)))
+            if (!tickedAtApproval && document.GateCarrying(letter) is null
+                && !((step.Ticked && HumanSteps.IsHuman(document, step)) || HumanSteps.GivenUp(document, step)))
             {
                 return Unknown($"{after} is carried by no gate of its plan, so nothing marks it done.");
             }

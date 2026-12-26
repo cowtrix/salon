@@ -925,7 +925,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
     /// <summary>
     /// The last plan added has landed, and the human steps of those letters wait on the person, their turn come; one
-    /// given with a failure that stands has failed.
+    /// given with a failure that stands and no mend has failed.
     /// </summary>
     internal void LeftToYou(params string[] letters)
     {
@@ -939,7 +939,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 Finished = false,
                 LeftToYou = letters,
                 TasksUnderWay = 0,
-                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = s.Standing is null, MayMark = true } : s)],
+                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = !s.Failed, MayMark = true } : s)],
             },
         };
     }

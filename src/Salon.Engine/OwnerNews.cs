@@ -25,9 +25,10 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, RepositoryReader reader, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
-    PauseChecksFactory pauses, LandedWork landedWork)
+    PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
+    private readonly ProposalWaits _waits = waits.For(dataFolder, repository, repositoryRoot);
     private readonly PauseChecks _pauses = pauses.For(dataFolder, repositoryRoot);
     private readonly ISourceControl _sourceControl = sourceControl;
     private readonly TimeProvider _time = time;
@@ -699,7 +700,7 @@ public sealed class OwnerNews(
 
         var state = _states.Of(new PlanLog(repositoryRoot, plan));
         // Only the keys are recorded. A request is asked of the owner, whenever it was made, so it is left to be told,
-        // and so is a failed step, which the plan as the owner reads it does not show.
+        // and so is a failed step or its mend, which the plan as the owner reads it does not show.
         var waiting = Waiting(state);
         foreach (var (key, _) in Owner.Events(state, document: null, waiting, _ => [], Spending.TryPlan(plan, state), task => Costed(waiting, task)).Where(e => !Core.PlanRequests.IsKey(e.Key)))
         {
@@ -743,7 +744,8 @@ public sealed class OwnerNews(
     /// Passes each escalation of the repository's plans to the agent above the one that has it, once that one has
     /// passed it up or its turn on it has ended with nothing done about it: from a plan's owner to the Desk,
     /// which is told of it here, and from the Desk to the user. A failed step begins with the Desk, and goes this
-    /// way on a plan that has landed too. Gives what tells one state of the Desk's conversation from the next when
+    /// way on a plan that has landed too, but is held back while a proposal that mends it, or its task, is under way;
+    /// a task that merged is recorded here as the step's mend, which ends the escalation. Gives what tells one state of the Desk's conversation from the next when
     /// the Desk is due a turn on what it was told here, and null when it is not. Tells each Specialist too what
     /// became of what it asked plans' owners for.
     /// </summary>
@@ -766,6 +768,13 @@ public sealed class OwnerNews(
                 if ((live ?? (_states.Of(log) is { Approved: true, Declined: null, Failures.Count: > 0 } ended ? ended : null)) is not { } state)
                 {
                     continue;
+                }
+
+                var mends = state.Failures.Count > 0 ? _waits.Mends(plan, state.Into) : [];
+                if (mends.Any(mend => mend.Commit is not null))
+                {
+                    RecordMends(log, mends);
+                    state = _states.Of(log);
                 }
 
                 var settings = Settings(plan);
@@ -816,7 +825,7 @@ public sealed class OwnerNews(
                     {
                         Tell(desk, key, Escalations.FailureKeyed(escalation.Key) ? Escalations.FailureDeskText(plan, escalation) : PassedToDesk(plan, state, escalation));
                     }
-                    else if (told.Asks.Any(ask => ask.About == key))
+                    else if (told.Asks.Any(ask => ask.About == key) || Mend.Holds(mends, escalation.Key))
                     {
                         continue;
                     }
@@ -847,6 +856,17 @@ public sealed class OwnerNews(
         return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
             ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent)
             : null;
+    }
+
+    /// <summary>One record for each mended failure, however many passes or processes see the merge.</summary>
+    private void RecordMends(PlanLog log, IReadOnlyList<Mend> mends)
+    {
+        foreach (var mend in mends.Where(mend => mend.Commit is not null))
+        {
+            log.Append(_time, now => now.Failures.Any(failure => failure.Seq == mend.Of.Failure) && now.StepMends.All(made => made.Failure != mend.Of.Failure)
+                ? new StepMended { Step = Addresses.ParseStep(mend.Of.Step)!.Value.Letter, Failure = mend.Of.Failure, Task = mend.Task!, Commit = mend.Commit! }
+                : null);
+        }
     }
 
     /// <summary>What the Desk is told of an escalation that was passed up to it.</summary>

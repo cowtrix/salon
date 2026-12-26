@@ -50,8 +50,9 @@ public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWor
                 var document = Plans.Read(after.Thing, text);
                 var gate = after.Letter is null ? document.LastGate : document.GateCarrying(after.Letter);
 
-                // A human step no gate waits on is no landing's to carry: its tick, in a plan that has landed, is what holds it.
-                if (gate is null && after.Letter is { } own && document.Find(own) is { Ticked: true } ticked && HumanSteps.IsHuman(document, ticked)
+                // A human step no gate waits on is no landing's to carry: its tick or its drop, in a plan that has landed, is what holds it.
+                if (gate is null && after.Letter is { } own && document.Find(own) is { } step
+                    && ((step.Ticked && HumanSteps.IsHuman(document, step)) || HumanSteps.GivenUp(document, step))
                     && other.Landed.Any(landed => isIn(landed.Commit, tip)))
                 {
                     return true;

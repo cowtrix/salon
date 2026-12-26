@@ -120,6 +120,9 @@ internal static class TestPlanCalls
 
         public static StepFailed Fail(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time) =>
             Of<PlanMarksDone>(sourceControl, time).Fail(repository, plan, letter, how, note);
+
+        public static StepDropped Drop(IRepository repository, ISourceControl sourceControl, Address plan, string letter, string how, string note, TimeProvider time) =>
+            Of<PlanMarksDone>(sourceControl, time).Drop(repository, plan, letter, how, note, out _);
     }
 
     extension(PlanNoteFile)

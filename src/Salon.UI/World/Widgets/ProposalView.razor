@@ -42,6 +42,10 @@
                     }
                 }
             }
+            @if (proposal.Mends is { } mends)
+            {
+                <div><dt>Mends</dt><dd>@mends</dd></div>
+            }
             @if (proposal.Builds is { Count: > 0 } builds)
             {
                 <div><dt>Builds</dt><dd>@string.Join(", ", builds)</dd></div>

@@ -22,7 +22,7 @@ A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of i
 neither is the size between. The plan's check refuses a size on a gate, a `human`, `plan` or
 `dropped` step or a part, and both sizes on one step. A step may be split into parts, written beneath it one level only:
 `  - [x] [[c.1]] {by SAL-TK-7} text`, a part being `SAL-PL-1c.1`. Together the parts say what
-the step said; the step's own line stays as approved, and it is ticked with its last part. `by` names the task that ticked a box, and only
+the step said; the step's own line stays as approved, and it is ticked with its last part. A part is not marked `gate`, `plan` or `dropped`, except that a `human` one may be `dropped`. `by` names the task that ticked a box, and only
 salon writes it. The document names what the plan asks for in lines of their own, outside any
 step: `Territory: src/**, tests/**`, the paths its tasks may write, and `Budget: 2,000,000`, in
 tokens. A plan that names no territory is not approved, and `salon plan check` says so;
@@ -149,10 +149,10 @@ met where the plan's branch or the repository's branch holds what it names. The 
 take the repository's branch in; the server does, before it starts a step that comes after the
 one marked (SAL-CN-8). Until the plan's last gate has landed, the mark is
 a commit on the plan's branch, so a landing shown or approved is withdrawn and its checks run
-again; after that it is a commit on the repository's branch. A reverted landing drops the
-marks made since the last landing. A plan is **landed** once its last gate has landed, which
-ends its owner and its changes and meets others' waits on it. It is finished once no `human`
-step is left neither ticked nor dropped.
+again; after that it is a commit on the repository's branch. A reverted landing takes back the
+marks and drops made since the last landing. A plan is **landed** once its last gate has
+landed, which ends its owner and its changes and meets others' waits on it. It is finished once
+no `human` step is left neither ticked nor dropped.
 
 `salon plan fail <step> --note <text>`, or the page's Fail step, records that a `human` step
 the person tried did not work, and what did not. It is refused wherever the mark is refused, and without a note. No
@@ -163,11 +163,32 @@ any other. A reverted landing ends the standing of the failures recorded since t
 landing, which stay readable. `salon plan show` gives each failure. The plan's summary gives
 those recorded before it was written. The repository's Desk is told of a standing failure, and
 the failure then waits on the person, on a landed plan too ([SAL-CN-3](SAL-CN-3-escalation.md)).
+The Desk may propose a task that mends it. The failure is mended once that task is merged into
+the branch the plan lands into, which the plan's log records as `stepMended`, and it is then no
+longer an escalation. The step stays neither ticked nor dropped, and is the person's to try
+again: it waits on the person, and `salon plan show` and the page say that it is mended, by
+which task and in which commit, and keep every note. Merged is not installed: nothing says
+that the build the person runs holds the mend. A plan's owner, where there is one, is told of
+the mend once and asked nothing. The person marks the step done, or records a new failure,
+which the mend does not cover: the step is failed again, and the Desk is told of it with the
+earlier notes.
 
-The page draws a step with a standing failure as failed, not as the person's turn, and still
-offers to mark it done or failed. A step in parts is drawn as failed where a part of it is,
-unless another part is under way or is the person's turn. A landed plan names its failed steps
-apart from those left to the person.
+`salon plan drop <step> --note <text>`, or the page's Drop step, gives up a `human` step or
+part that failed. It is offered only where a failure of it stands, mended or not. It is refused
+wherever the mark is refused, and without a note that says why. A step in parts is dropped by
+its parts. No agent has a tool for it. It writes `dropped` among the step's marks and leaves
+the box unticked, in a commit on the branch that the mark of done would be written on, and
+records `stepDropped` in the plan's log with the note. A landed plan is read from the log, as
+for a mark. A dropped `human` step or part holds nothing: what waits on it goes on, gates and
+other plans included, and the plan check lets such a wait stand. A wait on any other dropped
+step is still refused. A split step whose every part is ticked, or is a dropped `human` one,
+is met as if it were ticked. A wait on another plan's step that no gate carries is refused as
+before, dropped or not.
+
+The page draws a step as failed, not as the person's turn, where its standing failure has no
+mend, and still offers to mark it done or failed, or to drop it. A step in parts is drawn as failed where a
+part of it is, unless another part is under way or is the person's turn. A landed plan names
+its failed steps apart from those left to the person, and a mended step is among the latter.
 
 ## Finished
 
@@ -176,8 +197,8 @@ neither until it is marked done or dropped. Salon moves the
 document of a finished plan with an address to `docs/salon/plans/done/`, with its name kept,
 in a commit on the repository's branch, and still reads it there. It does so as soon as the
 plan has no step left and its work has landed: after the last gate's landing, after a
-`human` step is marked done, and after an approved change drops the last open step
-(SAL-CN-11). Where it cannot, the landing, the mark or the change stands, and the command or
+`human` step is marked done or dropped, and after an approved change drops the last open step
+(SAL-CN-11). Where it cannot, the landing, the mark, the drop or the change stands, and the command or
 the page says why. Nobody is told where the server lands an approved landing and cannot move
 the plan. `salon plan finish <address>...` makes the move then, and it is the only way for a
 plan with an address that was never approved and is followed by hand, as no landing, mark or

@@ -423,7 +423,8 @@
   and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
   again. An approved plan that is not declined and has no checks running offers Check all
   again, after Check again where both show; it runs every check at the tip, as
-  `salon plan recheck <address> --all` does. A step that is yours offers Complete step and Fail step. Revert… asks with the number of
+  `salon plan recheck <address> --all` does. A step that is yours offers Complete step and Fail step, and one that
+  failed Drop step too, last and apart. Revert… asks with the number of
   steps that lose their ticks, and Decline with the number of tasks that end; the landing's
   work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves
   to plans/declined." with the number of tasks that end and a Reason field. A plan change is approved or declined beside the change, also one that the plan's owner
@@ -435,11 +436,24 @@
   waits by then, salon refuses, records nothing and says that the work has changed.
 - **A step of yours can fail.** Fail step opens a field for what did not work, and records
   what `salon plan fail` records. An empty note is refused, and a note that is refused stays
-  in the field. A step with a failure that stands is drawn as failed, not as waiting on you,
-  and still offers Complete step and Fail step. Its column shows the note below the toolbar,
-  with the earlier notes folded beneath it. Once no failure stands, all of them are folded. A
-  landed plan names the failed steps apart from your steps, in its line ("failed steps: c")
-  and in its column under Failed.
+  in the field. A step with a failure that stands and is not mended is drawn as failed, not as
+  waiting on you, and still offers Complete step and Fail step. Its column shows the note
+  below the toolbar, with the earlier notes folded beneath it. Once no failure stands, all of
+  them are folded. A landed plan names the failed steps apart from your steps, in its line
+  ("failed steps: c") and in its column under Failed.
+- **A Desk's proposal to mend a failed step** names the step under Mends. While the proposal is
+  open or its task is under way, the failure is not listed as waiting on you: you see the
+  proposal, then its task. The failure comes back only where that comes to nothing
+  ([server](server.md)).
+- **A mended step is yours to try again.** Once the task that mends it is merged, the step
+  waits on you again, and a landed plan names it among your steps. Its column says "Mended,
+  try again" below the toolbar, with the task, the commit and the note you wrote. Merged is
+  not installed: you may need a new build before you see the mend. Complete step passes the
+  step; Fail step records a new failure, which the Desk is told of with the earlier notes.
+- **A failed step can be given up.** A step with a failure that stands, mended or not, offers
+  Drop step, "Drop c.1" for a part. It is last and apart, and asks again with a field for why.
+  An empty note is refused, and a note that is refused stays in the field. It does what
+  `salon plan drop` does: the step is marked dropped, and nothing waits on it any more.
 - **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
   A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
   offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume

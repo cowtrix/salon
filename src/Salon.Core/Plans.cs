@@ -622,10 +622,11 @@ public static partial class Plans
             }
 
             step = ReadMarks(step, written.Groups[2].Value, address, problems);
-            if (of is not null && (step.Gate || step.Planning || step.Dropped))
+            var givenUp = step.Dropped && (step.Human || steps.LastOrDefault(s => s.Letter == of) is { Human: true });
+            if (of is not null && (step.Gate || step.Planning || (step.Dropped && !givenUp)))
             {
                 problems.Add(new(PlanProblemCode.BadPart, address, letter, read.Line,
-                    $"Part {letter} is marked gate, plan or dropped. A part is a section of its step's work, and is none of those."));
+                    $"Part {letter} is marked gate, plan or dropped. A part is a section of its step's work, and is none of those; only a `human` one may be dropped."));
             }
 
             steps.Add(step);
@@ -711,20 +712,7 @@ public static partial class Plans
         // From the last, since a step written again whole may take fewer lines.
         foreach (var step in plan.Steps.Where(s => letters.Contains(s.Letter) && !s.Ticked && plan.PartsOf(s.Letter).Count == 0).OrderByDescending(s => s.Line))
         {
-            var ticked = step with { Ticked = true, By = by };
-            var eol = lines[step.Line - 1].EndsWith('\r') ? "\r" : "";
-            var line = FirstLine().Match(lines[step.Line - 1].TrimEnd('\r'));
-            if (line.Groups[4].Success || MarksOf(address, step).Length == 0)
-            {
-                var rest = line.Groups[5].Value;
-                lines[step.Line - 1] = $"{line.Groups[1].Value}[x]{line.Groups[2].Value}[[{step.Letter}]] {{{MarksOf(address, ticked)}}}{(rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest : $" {rest}")}{eol}";
-            }
-            else
-            {
-                // Its marks are on a line beneath its label, so the step is written again whole.
-                lines.RemoveRange(step.Line - 1, step.Last - step.Line + 1);
-                lines.InsertRange(step.Line - 1, Render(address, ticked).Split('\n').Select(written => written + eol));
-            }
+            Remark(address, lines, step, step with { Ticked = true, By = by });
         }
 
         return Tick(address, string.Join('\n', lines), []);
@@ -743,23 +731,44 @@ public static partial class Plans
         }
 
         var lines = text.Split('\n').ToList();
-        var unticked = step with { Ticked = false, By = null };
-        var eol = lines[step.Line - 1].EndsWith('\r') ? "\r" : "";
-        var line = FirstLine().Match(lines[step.Line - 1].TrimEnd('\r'));
-        if (line.Groups[4].Success || MarksOf(address, step).Length == 0)
+        Remark(address, lines, step, step with { Ticked = false, By = null });
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// The document with one step or part marked <c>dropped</c>, its box left unticked. The rest of its lines is left
+    /// as written. A step with parts, one ticked or dropped already and a letter that is no step of it change nothing.
+    /// </summary>
+    public static string Drop(Address address, string text, string letter)
+    {
+        var plan = Read(address, text);
+        if (plan.Find(letter) is not { Ticked: false, Dropped: false } step || plan.PartsOf(letter).Count > 0)
+        {
+            return text;
+        }
+
+        var lines = text.Split('\n').ToList();
+        Remark(address, lines, step, step with { Dropped = true });
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>Writes a step's box and marks as <paramref name="now"/> has them over those <paramref name="was"/> was read from.</summary>
+    private static void Remark(Address address, List<string> lines, PlanStep was, PlanStep now)
+    {
+        var eol = lines[was.Line - 1].EndsWith('\r') ? "\r" : "";
+        var line = FirstLine().Match(lines[was.Line - 1].TrimEnd('\r'));
+        if (line.Groups[4].Success || MarksOf(address, was).Length == 0)
         {
             var rest = line.Groups[5].Value;
-            var marks = MarksOf(address, unticked);
-            lines[step.Line - 1] = $"{line.Groups[1].Value}[ ]{line.Groups[2].Value}[[{step.Letter}]] {(marks.Length == 0 ? rest.TrimStart() : $"{{{marks}}}{(rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest : $" {rest}")}")}{eol}";
+            var marks = MarksOf(address, now);
+            lines[was.Line - 1] = $"{line.Groups[1].Value}[{(now.Ticked ? 'x' : ' ')}]{line.Groups[2].Value}[[{was.Letter}]] {(marks.Length == 0 ? rest.TrimStart() : $"{{{marks}}}{(rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest : $" {rest}")}")}{eol}";
         }
         else
         {
             // Its marks are on a line beneath its label, so the step is written again whole.
-            lines.RemoveRange(step.Line - 1, step.Last - step.Line + 1);
-            lines.InsertRange(step.Line - 1, Render(address, unticked).Split('\n').Select(written => written + eol));
+            lines.RemoveRange(was.Line - 1, was.Last - was.Line + 1);
+            lines.InsertRange(was.Line - 1, Render(address, now).Split('\n').Select(written => written + eol));
         }
-
-        return string.Join('\n', lines);
     }
 
     /// <summary>The box, the label and the marks of a step's first line, and what follows them.</summary>
@@ -1053,7 +1062,8 @@ public static partial class Plans
                 {
                     problems.Add(new(PlanProblemCode.UnknownStep, at, step.Letter, step.Line, $"{Called(step)} comes after {letter}, which is not a step of this plan."));
                 }
-                else if (named.Dropped && !step.Dropped)
+                // A dropped human step holds nothing, so what waits on it may go on.
+                else if (named.Dropped && !step.Dropped && !HumanSteps.IsHuman(plan, named))
                 {
                     problems.Add(new(PlanProblemCode.DroppedStep, at, step.Letter, step.Line, named.Choice
                         ? $"{Called(step)} comes after {letter}, a choice on line {named.Line}, which is dropped."
@@ -1210,7 +1220,7 @@ public static partial class Plans
                     {
                         problems.Add(new(PlanProblemCode.UnknownStep, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which is not a step of {other.Address}.") { Others = [other.Address] });
                     }
-                    else if (after.Letter is not null && other.Find(after.Letter) is { Dropped: true } gone)
+                    else if (after.Letter is not null && other.Find(after.Letter) is { Dropped: true } gone && !HumanSteps.IsHuman(other, gone))
                     {
                         problems.Add(new(PlanProblemCode.DroppedStep, plan.Address, step.Letter, step.Line, gone.Choice
                             ? $"{Called(step)} comes after {after}, a choice on line {gone.Line} of {other.Address}, which is dropped."

@@ -49,7 +49,15 @@
         <section @key="@($"failures {one.Letter}")" class="step-failures" aria-label="@($"{named}Failures")">
             @if (one.Standing is { } standing)
             {
-                <h3>@(named)Failed</h3>
+                @if (one.Mend is { } mend)
+                {
+                    <h3 class="mended">@(named)Mended, try again</h3>
+                    <p class="step-mend">Task @TaskName(mend.Task) · commit @mend.Commit[..Math.Min(12, mend.Commit.Length)]</p>
+                }
+                else
+                {
+                    <h3>@(named)Failed</h3>
+                }
                 <p class="failure-note">@standing.Note</p>
                 <p class="muted">@WhoWhen(standing)</p>
             }
@@ -340,6 +348,10 @@
 
     [Parameter, EditorRequired]
     public PlanMoveState State { get; set; } = default!;
+
+    /// <summary>What a task of a mend is shown as, from its id: its address where the page holds the task.</summary>
+    [Parameter]
+    public Func<string, string> TaskName { get; set; } = id => id;
 
     /// <summary>The label of the act that speaks to the plan's owner; null where there is none to speak to.</summary>
     [Parameter]

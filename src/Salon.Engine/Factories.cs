@@ -160,11 +160,12 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
-    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork, ReadingRepositoryFactory readers)
+    PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits,
+    ReadingRepositoryFactory readers)
 {
     /// <summary>News used alone, which forgets what it read at each call, until a server's rounds take it on.</summary>
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork);
+        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork, waits);
 }
 
 public sealed class PlanSchedulerFactory(

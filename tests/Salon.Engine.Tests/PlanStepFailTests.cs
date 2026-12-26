@@ -83,7 +83,7 @@ public class PlanStepFailTests
     }
 
     [Fact]
-    public async Task A_failed_step_is_recorded_and_nothing_after_it_starts()
+    public void A_failed_step_is_recorded_and_nothing_after_it_starts()
     {
         using var repo = Approved();
         var (head, tip) = (repo.Head(), Tip(repo));
@@ -234,6 +234,16 @@ public class PlanStepFailTests
         var dropped = state with { Steps = [approved with { Dropped = true }] };
 
         Assert.Equal((1, 0), (HumanSteps.Standing(document, state).Count, HumanSteps.Standing(document, dropped).Count));
+    }
+
+    [Theory]
+    [InlineData("- [ ] [[a]] {human} Try.\n", "- [ ] [[a]] {dropped; human} Try.\n", "a")]
+    [InlineData("- [ ] [[a]] {human} Try.\n  - [ ] [[a.1]] One.\n  - [ ] [[a.2]] Two.\n", "- [ ] [[a]] {human} Try.\n  - [ ] [[a.1]] {dropped} One.\n  - [ ] [[a.2]] Two.\n", "a.1")]
+    public void A_failed_step_dropped_in_the_document_alone_no_longer_stands(string written, string since, string letter)
+    {
+        var state = PlanState.Fold([new StepFailed { Seq = 1, Step = letter, Note = "It broke." }]) with { Steps = [new ApprovedStep { Letter = "a" }] };
+
+        Assert.Equal((1, 0), (HumanSteps.Standing(Plans.Read(One, written), state).Count, HumanSteps.Standing(Plans.Read(One, since), state).Count));
     }
 
     [Fact]

@@ -260,11 +260,12 @@ A report of a step's attempt is drawn in this order:
   plan's: a plan may hold several things to decide, and a Specialist has at most one
   difference, so a button there cannot mean another.
 - The main act is first. The act that ends the thing is last and apart: Decline for a task or
-  a plan, and Archive for a Specialist, whose Decline refuses one difference and acts at
-  once. Revert is behind a menu, and so are a plan's Pause owner and Abort owner.
+  a plan, Drop step for a failed step, after the plan's Decline where both show, and Archive
+  for a Specialist, whose Decline refuses one difference and acts at once. Revert is behind a
+  menu, and so are a plan's Pause owner and Abort owner.
 - Opening a task at full width is an icon in the column's toolbar.
 - A note's field appears after its act is pressed. Approve carries none. The Decline of a
-  task or a plan asks again, as do Abort and a Specialist's Archive.
+  task or a plan asks again, as do Abort, Drop step and a Specialist's Archive.
 - What each state offers is in `src/Salon.UI/Acts.cs`, apart from the drawing.
 - A plan change is decided beside the change: Approve, then Decline.
 - A plan's choice is not answered from the toolbar. Approve is off while a choice of the

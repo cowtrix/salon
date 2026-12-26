@@ -729,7 +729,8 @@
         @if (Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, node.Letter ?? "") == node.Id) is { } stepPlan)
         {
             var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
-            <PlanCommands @key="@($"step {node.Id}")" Moves="Parts.Moves" Plan="stepPlan" Held="Session.World.Find(planNode)?.PausedBy is not null" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" Questions="Parts.Commands is null ? null : Session.Questions" From="@node.Id" />
+            <PlanCommands @key="@($"step {node.Id}")" Moves="Parts.Moves" Plan="stepPlan" Held="Session.World.Find(planNode)?.PausedBy is not null" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" Questions="Parts.Commands is null ? null : Session.Questions" From="@node.Id"
+                          TaskName="id => Session.World.Find(WorldView.TaskNodeId(stepPlan.Repository, id))?.Address is { Length: > 0 } address ? address : id" />
         }
 
         @if (node.Parts.Count > 0)

@@ -332,6 +332,7 @@ public sealed class ServerTests : IAsyncLifetime
         var reshaping = await client.CallToolAsync("propose_task", Asked(("workflow", "direct"), ("reshapes", "SAL-PL-4, SAL-PL-7")));
         var rights = JsonDocument.Parse("""{"plan":[{"name":"search"}]}""").RootElement;
         var granting = await client.CallToolAsync("propose_task", Asked(("workflow", "plan"), ("rights", rights)));
+        var mending = await client.CallToolAsync("propose_task", Asked(("workflow", "direct"), ("mends", "SAL-PL-5c")));
 
         // A call that leaves `writes` out still reaches the engine, which says how to give it.
         var without = await client.CallToolAsync("propose_task", new Dictionary<string, object?> { ["name"] = "n", ["description"] = "d", ["budget"] = 0, ["why"] = "w", ["workflow"] = "direct" });
@@ -339,6 +340,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal("ran propose_task n,d,direct,0,w,", Text(without));
         Assert.Equal("ran propose_task n,d,direct,0,w,x,,,,,SAL-PL-4, SAL-PL-7", Text(reshaping));
         Assert.Equal("""ran propose_task n,d,plan,0,w,x,,,,,,,{"plan":[{"name":"search"}]}""", Text(granting));
+        Assert.Equal("ran propose_task n,d,direct,0,w,x,,,,,,,,SAL-PL-5c", Text(mending));
         Assert.Equal("ran propose_task n,d,,0,w,x,{\"steps\":[],\"id\":\"reviewed\",\"loops\":[]}", Text(closing));
         Assert.Equal("ran propose_task n,d,direct,0,w,x", Text(named));
         Assert.Equal("""ran propose_task n,d,plan,0,w,x,,,,{"plan":"two/deep"}""", Text(choices));
@@ -367,7 +369,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["file", "task"], Parameters("task_changes").Order());
         Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
-        Assert.Equal(["after", "budget", "builds", "description", "loops", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow", "writes"], Parameters("propose_task").Order());
+        Assert.Equal(["after", "budget", "builds", "description", "loops", "mends", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow", "writes"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why", "writes"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.Empty(Parameters("list_friction"));
