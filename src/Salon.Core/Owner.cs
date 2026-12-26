@@ -39,6 +39,9 @@ public static class Owner
     /// <summary>The tool that proposes a change to the plan, which the user approves or declines.</summary>
     public const string ProposeChange = "propose_change";
 
+    /// <summary>The tool with which the owner takes back the change it proposed that is not yet decided.</summary>
+    public const string WithdrawChange = "withdraw_change";
+
     /// <summary>What a proposed change is asked under, as an act on a task is under the task.</summary>
     public const string ChangeSubject = "plan:";
 
@@ -55,7 +58,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, PlanRequests.Decline, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, WithdrawChange, PlanRequests.Decline, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -377,7 +380,7 @@ public static class Owner
 
         foreach (var request in state.Requests.Where(request => request.Open))
         {
-            events.Add((PlanRequests.Key(request.Number), PlanRequests.Said(state.Plan!, request), null));
+            events.Add((PlanRequests.Key(request), PlanRequests.Said(state.Plan!, request), null));
         }
 
         return events;
@@ -436,6 +439,10 @@ public static class Owner
                 break;
             case ProposeChange:
                 template = "owner-tool-propose-change";
+                break;
+            case WithdrawChange:
+                template = "owner-tool-withdraw-change";
+                values["lineLimit"] = $"{Core.Escalations.LineLimit}";
                 break;
             case PlanRequests.Decline:
                 template = "owner-tool-decline-change";

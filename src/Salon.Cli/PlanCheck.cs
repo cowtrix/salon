@@ -388,6 +388,11 @@ public sealed class PlanCheck
             output.WriteLine($"  salon plan decline {plan}");
         }
 
+        if (state is { Change: null, TakenBack: { } taken })
+        {
+            output.WriteLine($"Change {taken.Number} was taken back by the plan's owner: {taken.Why}");
+        }
+
         if (state.Change is { } change)
         {
             output.WriteLine($"Change {change.Number} waits on you: {change.Why}");

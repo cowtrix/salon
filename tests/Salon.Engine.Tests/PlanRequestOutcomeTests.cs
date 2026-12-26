@@ -287,6 +287,42 @@ public sealed class PlanRequestOutcomeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_request_whose_change_is_taken_back_is_open_again_and_the_owner_has_a_turn_on_it_anew()
+    {
+        var takesBack = new FakeToolCall { Tool = Owner.WithdrawChange, Select = ["A mistake."] };
+        await Asked();
+        await OwnerTurn(Proposes("1"));
+        Put();
+        News().Pass();
+
+        await OwnerTurn(takesBack);
+        News().Pass();
+        News().Pass();
+
+        Assert.True(State.Requests[0].Open);
+        Assert.Equal(2, Heard.Length);
+        Assert.Contains("took change 1 back, and the request is open again", Heard[1]);
+        Assert.Contains("~~~\nA mistake.\n~~~", Heard[1]);
+
+        News().Due();
+        News().Pass();
+        Assert.True(State.Requests[0].Open);
+        await OwnerTurn(Proposes("1"));
+        Put();
+        News().Pass();
+        Assert.Equal(2, State.Requests[0].Change);
+        Assert.Contains("put to the user as change 2", Heard[^1]);
+
+        await OwnerTurn(takesBack);
+        News().Due();
+        await OwnerTurn();
+        News().Pass();
+        News().Pass();
+
+        Assert.True(State.Requests[0].Unanswered);
+    }
+
+    [Fact]
     public async Task An_owner_not_yet_told_or_with_its_turn_to_come_is_not_silent()
     {
         await Ask("Add the index.");

@@ -168,6 +168,7 @@ public sealed class OwnerRoom
                 Owner.Mend when select is [{ } text] => Mend(text),
                 Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens] => Propose(lines, why, territory, tokens, ""),
                 Owner.ProposeChange when select is [{ } lines, { } why, { } territory, { } tokens, { } requests] => Propose(lines, why, territory, tokens, requests),
+                Owner.WithdrawChange when select is [{ } why] => Withdraw(why),
                 Core.PlanRequests.Decline when select is [{ } request, { } why] => Decline(request, why),
                 Escalations.Tool when select is [{ } about, { } line] => PassUp(about, line, "", ""),
                 Escalations.Tool when select is [{ } about, { } line, { } title, { } act] => PassUp(about, line, title, act),
@@ -176,7 +177,7 @@ public sealed class OwnerRoom
                         ? Refused(why)
                         : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
                 AgentReports.Tool => host.Report(room.Settings, select),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Core.PlanRequests.Decline or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.WithdrawChange or Core.PlanRequests.Decline or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }
@@ -492,13 +493,53 @@ public sealed class OwnerRoom
                 return Refused($"The change is not put to the user:\n{string.Join("\n", refusals.Select(r => $"- {r}"))}");
             }
 
-            if (ConversationHost.Read(room.Settings.Directory).Asks.Any(ask => ask.Kind == Owner.ProposeChange))
+            // One decision under the plan log's lock: what puts the change looks under it for the ask it read.
+            var replaced = false;
+            room._log.Append(room._time, now =>
             {
-                return Refused("Salon has still to put the change you last proposed to the user.");
+                if (ConversationHost.Read(room.Settings.Directory).Asks.LastOrDefault(ask => ask.Kind == Owner.ProposeChange) is { } open && open.Seq > now.LastAsk)
+                {
+                    Settle(open, "The plan's owner proposed another in its place.");
+                    replaced = true;
+                }
+
+                host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why, Requests = answers });
+                return null;
+            });
+            var instead = replaced ? " It takes the place of the one salon had not yet put." : "";
+            return new ToolCallResult($"Recorded.{instead} Salon puts the change to the user, and tells you what they decide.", 0);
+        }
+
+        private void Settle(OwnerAsk ask, string message) => host.Record(room.Settings, new OwnerAskSettled { Ask = ask.Seq, Done = false, Message = message });
+
+        private ToolCallResult Withdraw(string why)
+        {
+            var state = room._log.State();
+            if (Owner.Ended(room.Plan, state, room.Document(state)) is { } ended)
+            {
+                return Refused(ended);
             }
 
-            host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why, Requests = answers });
-            return new ToolCallResult("Recorded. Salon puts the change to the user, and tells you what they decide.", 0);
+            why = Escalations.OneLine(why);
+            if (why.Length == 0)
+            {
+                return Refused("Say in a line why the change is taken back.");
+            }
+
+            if (why.Length > Escalations.LineLimit)
+            {
+                return Refused($"The line is {why.Length} characters, and may be at most {Escalations.LineLimit}.");
+            }
+
+            try
+            {
+                return new ToolCallResult($"Recorded. {PlanChanges.Withdraw(room._log, room._time, room.Plan, why,
+                    () => ConversationHost.Read(room.Settings.Directory).Asks, ask => Settle(ask, $"The plan's owner took it back: {why}"))}", 0);
+            }
+            catch (SalonSetupException e)
+            {
+                return Refused(e.Message);
+            }
         }
 
         private ToolCallResult PassUp(string about, string line, string title, string act)

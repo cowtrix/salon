@@ -96,6 +96,18 @@ public class PlanViewTests
         Assert.Equal(0, PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
     }
 
+    [Fact]
+    public void A_change_its_owner_took_back_is_shown_until_another_change_is_put()
+    {
+        PlanEvent[] taken = [new ChangeProposed { Seq = 2, Change = 1, Lines = "" }, new ChangeWithdrawn { Seq = 3, Change = 1, Why = "A mistake." }];
+
+        var view = PlanView.Of(Read(Text), Approved(Text, taken), "");
+
+        Assert.Equal((1, "A mistake."), (view.TakenBack!.Number, view.TakenBack.Why));
+        Assert.Null(view.Change);
+        Assert.Null(PlanView.Of(Read(Text), Approved(Text, [.. taken, new ChangeProposed { Seq = 4, Change = 2, Lines = "" }]), "").TakenBack);
+    }
+
     private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>
         new() { Seq = seq, At = Noon, Key = key, About = "about", Text = "text", From = from, Line = line, How = how };
 

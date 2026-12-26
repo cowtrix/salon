@@ -32,6 +32,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(ChangeProposed), "changeProposed")]
 [JsonDerivedType(typeof(ChangeApproved), "changeApproved")]
 [JsonDerivedType(typeof(ChangeRejected), "changeRejected")]
+[JsonDerivedType(typeof(ChangeWithdrawn), "changeWithdrawn")]
 [JsonDerivedType(typeof(PlanDeclined), "planDeclined")]
 [JsonDerivedType(typeof(StepsStranded), "stepsStranded")]
 [JsonDerivedType(typeof(PlanBudgetRaised), "planBudgetRaised")]
@@ -890,6 +891,10 @@ public sealed record ChangeProposed : PlanEvent
     /// <summary>The weighted tokens to add to the plan's budget.</summary>
     public long Budget { get; init; }
 
+    /// <summary>The number, in the owner's conversation, of the ask it came from; zero where it came from none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Ask { get; init; }
+
     public string Why { get; init; } = "";
 
     /// <summary>The letters of the approved steps it changes.</summary>
@@ -961,6 +966,16 @@ public sealed record ChangeApproved : PlanEvent
     public required string Commit { get; init; }
     public string By { get; init; } = "";
 }
+
+/// <summary>The plan's owner took back a change that waited on the person. The plan stays as approved.</summary>
+public sealed record ChangeWithdrawn : PlanEvent
+{
+    public required int Change { get; init; }
+    public string Why { get; init; } = "";
+}
+
+/// <summary>A change its owner took back, and why.</summary>
+public sealed record ChangeWithdrawal(int Number, string Why);
 
 /// <summary>The person rejected a change. The plan stays as approved.</summary>
 public sealed record ChangeRejected : PlanEvent
@@ -1087,6 +1102,9 @@ public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>?
 
     /// <summary><see cref="ChangeProposed.For"/>.</summary>
     public IReadOnlyList<string> For { get; init; } = [];
+
+    /// <summary><see cref="ChangeProposed.Ask"/>.</summary>
+    public long Ask { get; init; }
 
     /// <summary>Whether a step, by its letter and not a part's, may not start while the change waits.</summary>
     public bool Holds(string letter) => Touches.Contains(letter) || For.Any(named => (StepLetters.StepOf(named) ?? named) == letter);
@@ -1250,6 +1268,15 @@ public sealed record PlanState
 
     /// <summary>The number of the last change proposed. Zero while none was.</summary>
     public int Changes { get; init; }
+
+    /// <summary>The <see cref="ChangeProposed.Ask"/> of the last change that came from an ask; zero where none did.</summary>
+    public long LastAsk { get; init; }
+
+    /// <summary>Every change its owner took back, in the order taken back.</summary>
+    public IReadOnlyList<ChangeWithdrawal> Withdrawn { get; init; } = [];
+
+    /// <summary>The last change proposed, where its owner took it back; null otherwise.</summary>
+    public ChangeWithdrawal? TakenBack => Withdrawn.LastOrDefault(taken => taken.Number == Changes);
 
     /// <summary>Every change the person decided, in the order decided.</summary>
     public IReadOnlyList<ChangeDecision> Decided { get; init; } = [];
@@ -1573,7 +1600,8 @@ public sealed record PlanState
             ChangeProposed x => Proposed(x.Change, x.Requests) with
             {
                 Changes = x.Change,
-                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { For = x.For, Replaces = Change?.Number },
+                LastAsk = x.Ask > 0 ? x.Ask : LastAsk,
+                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { Ask = x.Ask, For = x.For, Replaces = Change?.Number },
                 Landing = Landing is { } shown && x.Touches.Contains(shown.Gate) ? null : Landing,
                 HeldGate = HeldGate is { } kept && x.Touches.Contains(kept.Gate) ? null : HeldGate,
                 Approving = Approving is { } approving && x.Touches.Contains(approving.Gate) ? null : Approving,
@@ -1589,6 +1617,7 @@ public sealed record PlanState
                 Rejected = null,
             },
             ChangeRejected x => this with { Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Rejected, x.Reason), Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
+            ChangeWithdrawn x => TookBack(x),
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             ChangeAsked x => this with { Requests = [.. Requests, new PlanRequest(x.Request, x.Specialist, x.Words)] },
             RequestsAnswered x => Answered(x),
@@ -1639,6 +1668,19 @@ public sealed record PlanState
         }
 
         return this with { Requests = requests, Outcomes = outcomes };
+    }
+
+    /// <summary>The change is gone, undecided, and what it answered is open again.</summary>
+    private PlanState TookBack(ChangeWithdrawn x)
+    {
+        bool Answered(PlanRequest request) => request.Change == x.Change && !request.Closed;
+        return this with
+        {
+            Change = null,
+            Withdrawn = [.. Withdrawn, new ChangeWithdrawal(x.Change, x.Why)],
+            Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Withdrawn, x.Why),
+            Requests = [.. Requests.Select(r => Answered(r) ? r with { Change = null, Reopened = x.Change } : r)],
+        };
     }
 
     /// <summary>A log that names the requests after the change has, until then, taken it to replace them.</summary>

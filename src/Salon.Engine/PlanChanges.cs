@@ -206,17 +206,29 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
     /// The Specialists' requests it answers, recorded with it. One that the plan, as it now stands, no longer lets
     /// a change answer is left out.
     /// </param>
-    public (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why, IReadOnlyList<int>? requests = null)
+    /// <param name="ask">The number of the owner's ask it came from; zero where it came from none.</param>
+    /// <param name="asked">
+    /// Whether that ask is still open, looked at under the log's lock: its owner may have taken it back since it was
+    /// read. Where it is not, nothing is recorded.
+    /// </param>
+    public (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(IRepository repository, Address plan, string lines, IReadOnlyList<string>? territory, long budget, string why, IReadOnlyList<int>? requests = null,
+        long ask = 0, Func<bool>? asked = null)
     {
         IReadOnlyList<string> refusals = [];
         var log = new PlanLog(repository.MainRootFolder, plan);
         var made = log.Append(time, state =>
         {
+            if (asked?.Invoke() == false)
+            {
+                return null;
+            }
+
             var read = Read(repository, plan, state, lines, territory, budget);
             refusals = read.Refusals;
             return read.Text is null ? null : new ChangeProposed
             {
                 Change = state.Changes + 1,
+                Ask = ask,
                 Lines = lines.ReplaceLineEndings("\n").Trim(),
                 Territory = territory is null || territory.SequenceEqual(state.Territory) ? null : territory,
                 Budget = budget,
@@ -228,6 +240,47 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             };
         });
         return (made is ChangeProposed ? log.State().Change : null, refusals);
+    }
+
+    /// <summary>
+    /// The plan's owner takes back its newest change that is not decided: the one asked for and not yet put, where
+    /// there is one, and otherwise the one that waits on the person. All of it is decided under the log's lock, so an
+    /// approval or a put at the same moment is settled one way. Says which it took back; throws
+    /// <see cref="SalonSetupException"/> where nothing waits.
+    /// </summary>
+    /// <param name="asks">The owner's open asks.</param>
+    /// <param name="settle">Records an ask as not done.</param>
+    public static string Withdraw(PlanLog log, TimeProvider time, Address plan, string why, Func<IReadOnlyList<OwnerAsk>> asks, Action<OwnerAsk> settle)
+    {
+        var said = "";
+        log.Append(time, state =>
+        {
+            var open = asks().LastOrDefault(ask => ask.Kind == Owner.ProposeChange);
+            if (open is not null && open.Seq > state.LastAsk)
+            {
+                settle(open);
+                said = "Taken back: the change you last proposed, which salon had not yet put to the user. It is never put.";
+                return null;
+            }
+
+            if (state.Change is not { } change)
+            {
+                throw Refused(state.Changes == 0 ? $"No change to {plan} waits."
+                    : state.TakenBack is not null ? $"No change to {plan} waits: you took change {state.Changes} back."
+                    : $"Change {state.Changes} of {plan} was decided: the user {(state.Decided.Any(d => d.Number == state.Changes && d.Approved) ? "approved" : "declined")} it.");
+            }
+
+            Waiting(plan, state, change.Number);
+            // Put, and its ask not yet settled.
+            if (open is not null && open.Seq == change.Ask)
+            {
+                settle(open);
+            }
+
+            said = $"Taken back: change {change.Number}, which waited on the user.";
+            return new ChangeWithdrawn { Change = change.Number, Why = why };
+        });
+        return said;
     }
 
     /// <summary>
@@ -401,6 +454,11 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
         if (!state.Approved)
         {
             throw Refused($"Plan {plan} is not approved.");
+        }
+
+        if (state.Withdrawn.FirstOrDefault(taken => taken.Number == number) is { } withdrawn)
+        {
+            throw Refused($"The plan's owner took change {number} of {plan} back: {withdrawn.Why}");
         }
 
         if (state.Change is not { } change)

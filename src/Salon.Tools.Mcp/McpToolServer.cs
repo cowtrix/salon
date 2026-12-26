@@ -651,6 +651,11 @@ internal sealed class StepToolCalls
             ? Call(accessor, Owner.ProposeChange, [lines, why, territory ?? "", tokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", string.Join(",", requests)], cancellationToken)
             : Task.FromResult(refusal!);
 
+    [McpServerTool(Name = Owner.WithdrawChange)]
+    [Description("For a plan's owner: takes back its newest change that the user has not decided, with the reason. Refused from anything else.")]
+    public static Task<string> WithdrawChange(IHttpContextAccessor accessor, [Description("One line saying why.")] string why, CancellationToken cancellationToken = default) =>
+        Call(accessor, Owner.WithdrawChange, [why], cancellationToken);
+
     [McpServerTool(Name = PlanRequests.Decline)]
     [Description("For a plan's owner: declines a Specialist's request for a change, with the reason. Refused from anything else.")]
     public static Task<string> DeclineChange(

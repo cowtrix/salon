@@ -84,6 +84,7 @@ public enum PlanProblemCode
     BadSize,
     TwoSizes,
     BadTitle,
+    NoText,
     BadChoice,
     NothingWaits,
     NoGateLands,
@@ -1026,6 +1027,15 @@ public static partial class Plans
             {
                 problems.Add(new(PlanProblemCode.BadTitle, at, step.Letter, step.Line,
                     $"{(step.Of is null ? "Step" : "Part")} {step.Letter}'s title is {title.Length} characters long, and the most is {StepTitles.Longest}. {StepTitles.Form}"));
+            }
+
+            // A gate and a choice are only read by the person, so a title alone says enough of one.
+            var titleAlone = !step.Gate && !step.Choice && StepTitles.RunOf(step.Text) is { } run && step.Text[run.Length..].Trim().Length == 0;
+            if (!step.Dropped && (step.Text.Length == 0 || titleAlone))
+            {
+                var called = step.Choice ? "Choice" : step.Gate ? "Gate" : step.Of is null ? "Step" : "Part";
+                problems.Add(new(PlanProblemCode.NoText, at, step.Letter, step.Line,
+                    $"{called} {step.Letter} has {(titleAlone ? "no text beneath its title" : "no title and no text")}. {(step.Of is null ? "A step that is to be dropped is marked `dropped`." : "A part says what it is to do.")}"));
             }
 
             if (step.By is { } by && !step.Ticked)

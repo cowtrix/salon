@@ -294,19 +294,22 @@ public sealed class PlanChangeTests : IDisposable
             Proposes("- [ ] [[e]] Five.", why: " "),
             Proposes("- [ ] [[e]] Five.", tokens: "many"),
             Proposes("- [ ] [[d]] {human} Land."),
-            Proposes("- [ ] [[e]] Five.\n- [ ] [[d]] {after c, e; gate} Land.\nFor: e", "The guide needs a step.", "src/**, docs/guide/**", "500"),
             Proposes("- [ ] [[f]] Six."),
+            Proposes("- [ ] [[e]] Five.\n- [ ] [[d]] {after c, e; gate} Land.\nFor: e", "The guide needs a step.", "src/**, docs/guide/**", "500"),
+            Proposes("- [ ] [[d]] {human} Land."),
             new FakeToolCall { Tool = Owner.ProposeChange, Select = ["- [ ] [[f]] Six."] });
 
         var answers = Said(Owner.ProposeChange);
-        Assert.Equal(6, answers.Length);
+        Assert.Equal(7, answers.Length);
         // One answer for each way in. The fragments tell them apart.
         Assert.Contains("Say in a line", answers[0]);
         Assert.Contains("as a whole number", answers[1]);
         Assert.Contains("must be a gate", answers[2]);
         Assert.Contains("Recorded.", answers[3]);
-        Assert.Contains("still to put", answers[4]);
-        Assert.Contains("how this tool is called", answers[5]);
+        // The second takes the first's place, and the refused one after it leaves the second.
+        Assert.Contains("takes the place of the one salon had not yet put", answers[4]);
+        Assert.Contains("must be a gate", answers[5]);
+        Assert.Contains("how this tool is called", answers[6]);
         Assert.Null(State(repo).Change);
 
         var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), new Starting(), repo.Source, owners: _ => news);
@@ -331,6 +334,98 @@ public sealed class PlanChangeTests : IDisposable
         PlanChanges.Reject(Source(repo), One, 2, "Too \"much\".", TimeProvider.System);
         news.Due();
         Assert.Equal("The user declined change 2 to the plan: \"Too 'much'.\" The plan stays as it was approved.", SaidBySalon[^1]);
+    }
+
+    private static FakeToolCall TakesBack(string why = "A mistake.") => new() { Tool = Owner.WithdrawChange, Select = [why] };
+
+    /// <summary>A turn that the person's words give the owner.</summary>
+    private Task<bool> ToldTurn(SimulatedTestRepo repo, FakeToolCall call)
+    {
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "Go on.");
+        return OwnerTurn(repo, "", call);
+    }
+
+    [Fact]
+    public async Task A_change_its_owner_takes_back_frees_what_it_held_and_is_not_approved_after()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        Propose(repo, "- [ ] [[c]] Three, and more.");
+        Assert.Equal(["TST-PL-1a"], Next(scheduler));
+
+        await ToldTurn(repo, TakesBack());
+
+        Assert.Contains("change 1, which waited", Assert.Single(Said(Owner.WithdrawChange)));
+        Assert.Null(State(repo).Change);
+        Assert.Empty(State(repo).Decided);
+        Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
+        Assert.Contains("took change 1 of TST-PL-1 back: A mistake.", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System)).Message);
+        Assert.Contains("took change 1 of TST-PL-1 back: A mistake.", Assert.Throws<SalonSetupException>(() => PlanChanges.Reject(Source(repo), One, 1, null, TimeProvider.System)).Message);
+
+        var output = new StringWriter();
+        TestEngine.PlanCheck(repo.Root, output, repo.Source).Show("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null);
+        Assert.Contains("Change 1 was taken back by the plan's owner: A mistake.", output.ToString());
+
+        Propose(repo, "- [ ] [[c]] Three, and more.");
+        Assert.Null(State(repo).TakenBack);
+        PlanChanges.Approve(Source(repo), One, 2, TimeProvider.System);
+        await ToldTurn(repo, TakesBack());
+        Assert.Contains("Change 2 of TST-PL-1 was decided: the user approved it.", Said(Owner.WithdrawChange)[^1]);
+    }
+
+    [Fact]
+    public async Task A_gate_that_a_change_held_is_shown_again_once_its_owner_takes_the_change_back()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        Assert.Equal(TaskOutcome.Approved, (await Start(repo, "t", "TST-PL-1a")).Outcome);
+        Assert.Null(await scheduler.CheckAsync(One));
+        var shown = State(repo).Landing!;
+        Propose(repo, "- [ ] [[b]] {after a; gate} Land it.");
+        Assert.Null(State(repo).Landing);
+
+        await ToldTurn(repo, TakesBack());
+
+        Assert.Null(await scheduler.CheckAsync(One));
+        Assert.Equal(shown, State(repo).Landing);
+    }
+
+    [Fact]
+    public async Task A_change_taken_back_before_it_is_put_is_never_put_though_the_ask_was_read_already()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.Empty(news.Due());
+        await ToldTurn(repo, Proposes("- [ ] [[c]] Three, and more."));
+        var (plan, ask) = Assert.Single(news.Asks());
+        await ToldTurn(repo, TakesBack());
+
+        var put = news.Propose(plan, ask);
+        news.Settled(plan, ask, put.Done, put.Message);
+
+        Assert.Contains("not yet put", Assert.Single(Said(Owner.WithdrawChange)));
+        Assert.Empty(Log(repo).Read().OfType<ChangeProposed>());
+        Assert.Empty(Conversation.Asks);
+        Assert.DoesNotContain(SaidBySalon, line => line.Contains("was not put", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_change_taken_back_between_the_put_and_the_settling_is_taken_back_from_the_plans_log()
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.Empty(news.Due());
+        await ToldTurn(repo, Proposes("- [ ] [[c]] Three, and more."));
+        var (plan, ask) = Assert.Single(news.Asks());
+        var put = news.Propose(plan, ask);
+
+        await ToldTurn(repo, TakesBack());
+        news.Settled(plan, ask, put.Done, put.Message);
+
+        Assert.Null(State(repo).Change);
+        Assert.Equal(1, State(repo).TakenBack?.Number);
+        Assert.Empty(Conversation.Asks);
+        Assert.DoesNotContain(SaidBySalon, line => line.Contains("is put to the user", StringComparison.Ordinal));
     }
 
     private sealed class Starting : Salon.Host.IPlanCommands

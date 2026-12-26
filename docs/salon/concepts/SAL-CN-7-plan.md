@@ -43,6 +43,9 @@ A step's text may run over indented lines, which are joined. A `Why:`, `Does:` o
 is read apart, and so are a step's `Files:` and `Same file:` items. A step's title is the bold run its text begins with, ending in a full stop, at
 most 40 characters: `**Retry after a merge.**`. A step with none is called by its first words.
 The plan's check refuses a longer title.
+It also refuses a step or part with nothing in it: no words after its label and marks, or only a
+title with no text beneath. A title alone is enough for a gate and for a choice's question. A
+dropped step needs no text, and what stood already in an approved plan is not refused.
 
 A plan's document includes in its territory the documents that describe what it changes, and
 its steps say they update them. The review of a `plan` task holds it to this; the check does

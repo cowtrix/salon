@@ -1054,6 +1054,8 @@ does, and goes no further. It tells the Specialist that:
 - change M was put to the user in place of change N, where M names the request;
 - it is closed as replaced, where a later change takes the place of change N before the user has
   decided it and does not name the request;
+- the owner took change N back, with the owner's reason, and the request is open again. The owner
+  is told of it once more and answers it as before;
 - no answer is coming: the plan ended while the request was open or its change waited, or the owner
   was told of it and its turns on it ended, failed or were refused with no change that names it and
   no `decline_change`. A turn still to come, as after salon refused a change, is not an end, and

@@ -45,6 +45,38 @@ public class StepTitlesTests
         Assert.Equal("Addresses are read.", StepTitles.Beneath("Addresses are read."));
     }
 
+    [Theory]
+    [InlineData("- [ ] [[g]]", "Step g has no title and no text.")]
+    [InlineData("- [ ] [[a]] One.\n- [ ] [[a.1]]", "Part a.1 has no title and no text.")]
+    [InlineData("- [ ] [[g]] {gate}", "Gate g has no title and no text.")]
+    [InlineData("- [ ] [[g]] {choice}", "Choice g has no title and no text.")]
+    [InlineData("- [ ] [[g]] **Retry after a merge.**", "Step g has no text beneath its title.")]
+    [InlineData("- [ ] [[g]] {gate} **Retry after a merge.**", null)]
+    [InlineData("- [ ] [[g]] Retry after a merge.", null)]
+    [InlineData("- [ ] [[g]] {dropped}", null)]
+    public void A_step_with_nothing_in_it_is_refused_saying_what_is_missing(string lines, string? refused)
+    {
+        var said = Plans.Check(Plan(lines)).Where(problem => problem.Code == PlanProblemCode.NoText).Select(problem => problem.Message);
+
+        if (refused is null)
+        {
+            Assert.Empty(said);
+        }
+        else
+        {
+            Assert.StartsWith(refused, Assert.Single(said));
+        }
+    }
+
+    [Fact]
+    public void A_step_that_stood_empty_in_an_approved_plan_does_not_refuse_another_change_to_it()
+    {
+        var was = Plan("- [ ] [[a]]\n- [ ] [[b]] {gate} Land.");
+
+        Assert.DoesNotContain(Plans.Brought(was, Plan("- [ ] [[a]]\n- [ ] [[b]] {gate} Land it.")), problem => problem.Code == PlanProblemCode.NoText);
+        Assert.Contains(Plans.Brought(was, Plan("- [ ] [[a]]\n- [ ] [[b]] {gate}")), problem => problem.Code == PlanProblemCode.NoText);
+    }
+
     [Fact]
     public void A_title_of_forty_characters_passes_and_a_longer_one_is_refused_with_the_reason_and_the_form()
     {

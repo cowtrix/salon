@@ -193,6 +193,11 @@
         </section>
     }
 
+    @if (full && runs && plan.TakenBack is { } taken)
+    {
+        <p class="muted">Change @taken.Number was taken back by the plan's owner: @taken.Why</p>
+    }
+
     @* Figures and findings come after what waits on the person. *@
     @if (doing is not null || checks?.Restarted is not null || checks?.Dropped is not null)
     {

@@ -17,6 +17,19 @@ that names it, closed as replaced by one that does not, or left with no answer c
 plan ended or the owner's turns on it did. A request closed as replaced or unanswered is answered
 by nothing more, and the Specialist may ask again.
 
+The owner takes back its own change with `withdraw_change` and a reason. It takes back the newest
+change that is not decided: the one asked for and not yet put, where there is one, and otherwise
+the one that waits on the user. One not yet put is never put, and the user never sees it. One that
+waits is recorded in the plan's log as taken back, so the steps and gates it held go on as after a
+declined change. It can then be neither approved nor declined, and after an approval or a
+declining nothing is taken back. A change taken back is not counted as declined by the user. The
+plan's page and `salon plan show` say that change N was taken back, and why, until another change
+is put. A request that the change answered is open again: its Specialist is told, the owner is
+told of it once more, and the owner's turns on it are counted from that telling. A request that an
+earlier change had closed as replaced stays closed. The owner may also propose again before salon
+has put its change, and the new one takes the place of the old. A proposal that is refused leaves
+the old one as it was.
+
 A change to an approved plan is proposed by its owner, with `propose_change`: step lines as
 the plan's document writes them, a line for the user, and where they are to change the
 territory and tokens to add to the budget. A line with a step's letter takes that step's

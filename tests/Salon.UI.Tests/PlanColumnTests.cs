@@ -776,6 +776,14 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_change_its_owner_took_back_is_named_with_the_reason()
+    {
+        var cut = Column(true, Running() with { TakenBack = new ChangeWithdrawal(3, "A mistake.") });
+
+        Assert.Contains(cut.FindAll("p"), p => p.TextContent.Contains("Change 3", StringComparison.Ordinal) && p.TextContent.Contains("A mistake.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_waiting_change_that_can_no_longer_be_approved_says_so_in_its_section()
     {
         var cut = Column(true, Running() with { Change = Change with { Refusals = ["Step c is done."] } });

@@ -201,7 +201,9 @@ public sealed class OwnerNews(
                 TaskView? Uncosted(PlanTask task) => conversation.Told.ContainsKey(Owner.OverEstimateKey(task.TaskId)) || conversation.Told.ContainsKey(Owner.EndKey(task))
                     ? null
                     : Costed(waiting, task);
-                foreach (var (key, text) in Owner.Events(state, waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key)))
+                // A request that an open ask names is being answered, so one opened again is not told over it.
+                var answering = state.Requests.Where(request => conversation.Asks.Any(ask => ask.Requests.Contains(request.Number))).Select(Core.PlanRequests.Key).ToHashSet();
+                foreach (var (key, text) in Owner.Events(state, waiting, Untold, Spending.TryPlan(plan, state), Uncosted).Where(e => !conversation.Told.ContainsKey(e.Key) && !answering.Contains(e.Key)))
                 {
                     // The user sending a landing back is the user acting: the owner's mends are counted from nothing.
                     if (Owner.RevisedKey(key) && conversation.Acts.GetValueOrDefault(Owner.MendSubject) > 0)
@@ -366,7 +368,8 @@ public sealed class OwnerNews(
         try
         {
             _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
-            var (change, refusals) = changes.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, ask.Requests);
+            var (change, refusals) = changes.Propose(_repository, plan, ask.Note, PlanChanges.Paths(ask.Territory), ask.Tokens, ask.Why, ask.Requests,
+                ask.Seq, () => Open(plan, ask));
             if (change is null)
             {
                 return (false, string.Join(" ", refusals));
@@ -380,18 +383,19 @@ public sealed class OwnerNews(
         }
     }
 
+    /// <summary>Whether an ask is still open: its owner settles one itself where it takes it back.</summary>
+    private bool Open(Address plan, OwnerAsk ask) => ConversationHost.Read(Settings(plan).Directory).Asks.Any(open => open.Seq == ask.Seq);
+
     /// <summary>Records that what an owner asked for was done or could not be, and tells the owner where it is to know.</summary>
     public void Settled(Address plan, OwnerAsk ask, bool done, string message)
     {
         message = string.Join(' ', message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         message = message.Length <= Owner.SettledLimit ? message : $"{message[..Owner.SettledLimit]}…";
-        var settings = Settings(plan);
-        _host.Record(settings, new OwnerAskSettled { Ask = ask.Seq, Done = done, Message = message });
         var task = new PlanLog(repositoryRoot, plan).State().Tasks.FirstOrDefault(task => task.TaskId == ask.Task);
-        if (Owner.Settled(ask, task is { Address.Length: > 0 } ? task.Address : ask.Task, done, message) is { } text)
-        {
-            _host.Say(settings, ConversationState.Salon, text);
-        }
+        var text = Owner.Settled(ask, task is { Address.Length: > 0 } ? task.Address : ask.Task, done, message);
+        // The owner is not told of what it took back itself, so a change's ask is looked for in the act that settles it.
+        _host.RecordIf(Settings(plan), conversation => ask.Kind != Owner.ProposeChange || conversation.Asks.Any(open => open.Seq == ask.Seq),
+            new OwnerAskSettled { Ask = ask.Seq, Done = done, Message = message }, text is null ? null : (ConversationState.Salon, text));
     }
 
     /// <summary>
@@ -846,7 +850,7 @@ public sealed class OwnerNews(
         [
             .. state.Requests
                 .Where(request => request.Open
-                    && conversation.Told.TryGetValue(Core.PlanRequests.Key(request.Number), out var line) && line > 0
+                    && conversation.Told.TryGetValue(Core.PlanRequests.Key(request), out var line) && line > 0
                     && !conversation.Asks.Any(ask => ask.Requests.Contains(request.Number))
                     && Escalations.Ended(conversation, line, held) is not null)
                 .Select(request => request.Number),
