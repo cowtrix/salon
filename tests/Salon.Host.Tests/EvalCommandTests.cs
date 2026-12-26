@@ -15,7 +15,6 @@ public sealed class EvalCommandTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("salon-eval-command-").FullName;
     private readonly StringWriter _out = new();
     private readonly StringWriter _error = new();
-    private readonly Dictionary<string, string> _environment = [];
     private int _providers;
     private FakeProvider? _made;
 
@@ -45,7 +44,6 @@ public sealed class EvalCommandTests : IDisposable
         Root = () => _root,
         Out = _out,
         Error = _error,
-        Variable = _environment.GetValueOrDefault,
         Providers = ProviderRegistrations.Shipped,
         Provider = (_, _) =>
         {
@@ -283,24 +281,6 @@ public sealed class EvalCommandTests : IDisposable
         Assert.NotEqual("", _error.ToString());
         Assert.Equal(0, _providers);
         Assert.False(Wrote);
-    }
-
-    [Fact]
-    public async Task Every_command_is_refused_inside_a_tasks_step()
-    {
-        await Eval(Probe("--budget", "1000"));
-        var providers = _providers;
-        _environment[StepMark.Variable] = StepMark.Value;
-
-        Assert.Equal(Program.SetupFailed, await Eval(Probe("--budget", "1000")));
-        Assert.Equal(Program.SetupFailed, await Eval(Review("--budget", "1000")));
-        Assert.Equal(Program.SetupFailed, await Eval("pin", Run));
-        Assert.Equal(Program.SetupFailed, await Eval("reviews"));
-
-        Assert.Contains(StepMark.Variable, _error.ToString());
-        Assert.Equal(providers, _providers);
-        Assert.Single(Directory.GetFiles(Path.Combine(_root, "evals", "results")));
-        Assert.Null(Baseline.Read(_root));
     }
 
     [Fact]

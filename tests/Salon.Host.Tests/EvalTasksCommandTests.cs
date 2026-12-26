@@ -15,7 +15,6 @@ public abstract class EvalTasksCase : IDisposable
     protected readonly string Root = Directory.CreateTempSubdirectory("salon-eval-tasks-").FullName;
     protected readonly StringWriter Out = new();
     protected readonly StringWriter Error = new();
-    protected readonly Dictionary<string, string> Environment = [];
     protected FakeProvider? Fake;
     protected FakeAttempt Implement = new() { Files = { ["src/answer.txt"] = "fixed\n" }, InputTokens = 60 };
 
@@ -53,7 +52,6 @@ public abstract class EvalTasksCase : IDisposable
         Root = () => Root,
         Out = Out,
         Error = Error,
-        Variable = Environment.GetValueOrDefault,
         Providers = ProviderRegistrations.Shipped,
         Provider = (_, _) => Fake = new FakeProvider(new FakeScript { Steps = { ["implement"] = [Implement] } }),
         Serving = () => throw new InvalidOperationException("The fake needs nothing served."),
@@ -154,15 +152,6 @@ public sealed class EvalTasksCommandTests : EvalTasksCase
     {
         Assert.Equal(Program.Invalid, await Eval("tasks", "--provider", "fake"));
         Assert.Contains("--budget", Error.ToString());
-    }
-
-    [Fact]
-    public async Task Tasks_are_refused_inside_a_tasks_step()
-    {
-        Environment[StepMark.Variable] = StepMark.Value;
-
-        Assert.Equal(Program.SetupFailed, await Eval("tasks", "--provider", "fake", "--budget", "1000"));
-        Assert.False(Directory.Exists(Path.Combine(Root, "evals")));
     }
 
     private sealed class Simulated(SimulatedSourceControl simulation) : IFixtureRepositories

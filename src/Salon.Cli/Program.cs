@@ -109,10 +109,12 @@ public sealed class Program
         salon status <address>
         salon version
 
+        Inside a task's step, where SALON_STEP is set, only validate, status, friction, measure, profile preview, version,
+        plan check, plan show, repos, reach devices and serve --mock run: all else is the person's, and refused.
         status says where this repository's work stands: what waits on you, what is under way, and what ended in the last
         12 hours, or since --since, such as 2d or 2026-01-31. Given a task's address, it gives its line and last events.
-        Given a Desk's proposal's address, such as SAL-PR-7, it gives the whole proposal. decide of a proposal is the
-        person's: it runs in this shell, so --wait changes nothing, and it is refused inside a task's step.
+        Given a Desk's proposal's address, such as SAL-PR-7, it gives the whole proposal. decide of a proposal runs in
+        this shell, so --wait changes nothing.
         <workflow> is a built-in name (direct, light, reviewed, docs) or a path to a workflow file.
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
@@ -153,8 +155,7 @@ public sealed class Program
         eval probes runs the probes of salon's agents and spends: it prints an estimate, starts no probe once it has used what
         --budget says, saves each result in evals/results and compares them with the pinned baseline. --repeats is 3 unless told
         otherwise. Given no names it leaves out the cases that calibrate the reviewer: eval review runs those in the same way
-        and counts where the reviewer missed. eval pin pins a saved run as the baseline. All are the person's, and refuse to
-        run inside a task's step.
+        and counts where the reviewer missed. eval pin pins a saved run as the baseline.
         plan check reads every plan of this repository that has an address (docs/salon/plans/SAL-PL-1-<name>.md) and says what
         its steps are refused for, and the budget worked out from the steps of each that is not approved.
         plan approve takes the budget --budget gives, else the one the plan's document names, else the worked-out one.
@@ -295,6 +296,12 @@ public sealed class Program
 
     internal async Task<int> CommandAsync(string[] args)
     {
+        // Before anything else, so that nothing is read, recorded, started or written for an agent.
+        if (InsideStep.Refusal(args, _variables) is { } refused)
+        {
+            return Fail(SetupFailed, refused);
+        }
+
         if (args is [TaskLauncher.Detached, var command, ..] && TakesDetached(command))
         {
             _detachedAs = args;
@@ -536,7 +543,6 @@ public sealed class Program
         Root = () => ArchiveHere().Root,
         Out = Out,
         Error = Error,
-        Variable = name => _variables(name),
         Providers = _providerList,
         Provider = (name, options) =>
         {
@@ -554,7 +560,7 @@ public sealed class Program
         Now = _clock.GetLocalNow,
     };
 
-    private const string Wait = "--wait";
+    internal const string Wait = "--wait";
 
     /// <summary>On <c>resume</c> of a task: what salon gives it where no person asked for that task, so that its own pause stays.</summary>
     internal const string KeepPause = "--keep-pause";
@@ -664,11 +670,6 @@ public sealed class Program
         if (answer.Option is not { } option)
         {
             return Fail(Invalid, Usage);
-        }
-
-        if (StepMark.Marked(name => _variables(name)))
-        {
-            return Fail(SetupFailed, $"salon decide of a proposal is the person's to run, and this is inside a task's step: {StepMark.Variable} is set.");
         }
 
         var text = answer.Text;

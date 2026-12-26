@@ -6,7 +6,8 @@ namespace Salon.Cli;
 
 /// <summary>
 /// `salon explain`: why a task's step was there and what it could do, from the task's records, with what follows today
-/// and what is unknown kept apart. It reads and writes nothing else.
+/// and what is unknown kept apart. For a task that a Specialist delegated, reading the grant can bring the
+/// Specialist's record up to date; it writes nothing else.
 /// </summary>
 /// <remarks>Task text, prompts, call arguments, refusals' reasons, results and provider options are never written.</remarks>
 internal sealed class ExplainCommand(

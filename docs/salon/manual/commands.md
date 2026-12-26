@@ -284,8 +284,10 @@ salon explain <task-id> <step-id> [--attempt <number>] [--role]
 ```
 
 It says why a task's step was there and what it could do. It takes the task's id or its address.
-Without `--attempt` it shows the attempt the log started last. It only reads: it starts no
-provider, check, server or working copy, takes no lock and writes nothing.
+Without `--attempt` it shows the attempt the log started last. It starts no provider, check,
+server or working copy. It writes nothing, with one exception: for a task that a Specialist
+delegated it looks at the Specialist, which takes the lock on the machine's record of Specialists
+and brings that record up to date.
 
 The output begins with the step's purpose: what kind of step it is, its place in the workflow,
 what it judges or checks, and for a gate who decides. Then come three parts:
@@ -616,6 +618,27 @@ It refuses, and names the side and the sources:
 | 0 | a valid comparison, whether the sides agree or a plugin changes a step |
 | 1 | the command is not valid, or the workflow or trial file is missing or cannot be read as one |
 | 4 | the profile or a side of the comparison is refused, or salon could not be set up: no repository, or no readable `salon.json` |
+
+## Inside a task's step
+
+Salon sets `SALON_STEP` for every check and tool command it runs for a task, and for every process
+its agents start. Where it is set, only these commands run:
+
+- what only reads: `validate`, `status`, `friction`, `measure`, `profile preview`, `version`,
+  `plan check`, `plan show`, `repos` with no more words, and `reach devices`;
+- `serve --mock`, which the `look` tool starts.
+
+All others are the person's and are refused, and so is any command not in this list. Among them are
+`specialist show` and `explain`, which can bring a Specialist's record up to date as they look. A
+leading `--detached`, and `--wait` first or last, make no difference. The refusal names the command,
+goes to the error output and exits with 4, and nothing is read, recorded, started or written first:
+
+```
+salon plan approve is the person's to run, and this is inside a task's step: SALON_STEP is set.
+```
+
+A mistyped line may get this in place of the usage. This guards against a mistake. It is not a wall:
+what runs in a step could clear the variable.
 
 ## What a command waits for
 

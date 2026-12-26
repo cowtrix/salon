@@ -22,6 +22,15 @@ internal static class TestDataFolder
         Environment.SetEnvironmentVariable(Variable, home);
     }
 
+    /// <summary>
+    /// A check or a tool that runs the tests marks them as inside a task's step, and a salon they start would then
+    /// refuse the person's commands. No test is a step.
+    /// </summary>
+#pragma warning disable CA2255
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void ClearTheStepMark() => Environment.SetEnvironmentVariable(Salon.Providers.StepMark.Variable, null);
+
     /// <summary>What the program gives the loader of configurations: the providers that ship.</summary>
 #pragma warning disable CA2255
     [ModuleInitializer]

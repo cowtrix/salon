@@ -49,7 +49,8 @@ scored are the tools that only tell the agent something (`list_tasks`, `task_sta
 A Desk's case may also expect words that its reply holds or lacks. It is right only where both the
 call and the words are.
 
-All are the person's to run. Each refuses to run inside a task's step, which `SALON_STEP` marks.
+All are the person's to run, and are refused inside a task's step: see
+[Inside a task's step](commands.md#inside-a-tasks-step).
 
 ## Cost and results
 

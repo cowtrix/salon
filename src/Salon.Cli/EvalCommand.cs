@@ -20,9 +20,6 @@ internal sealed record EvalWorld
 
     public required TextWriter Error { get; init; }
 
-    /// <summary>Reads a variable of the environment.</summary>
-    public required Func<string, string?> Variable { get; init; }
-
     /// <summary>The providers the command line knows, from which its options and usage are built.</summary>
     public required ProviderRegistrations Providers { get; init; }
 
@@ -48,7 +45,7 @@ internal sealed record EvalWorld
 
 /// <summary>
 /// <c>salon eval probes</c>, <c>salon eval review</c>, <c>salon eval tasks</c>, <c>salon eval pin</c> and
-/// <c>salon eval reviews</c>. All are the person's: none runs inside a task's step.
+/// <c>salon eval reviews</c>.
 /// </summary>
 internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRuns, EvalWorld world)
 {
@@ -71,13 +68,6 @@ internal sealed class EvalCommand(ISourceControl sourceControl, TaskEvals taskRu
         if (args is not (["probes" or "review" or "tasks", ..] or ["pin", _] or ["reviews"]))
         {
             return Fail(Program.Invalid, Usage);
-        }
-
-        // First, so that nothing is read, spent or written for an agent.
-        if (StepMark.Marked(world.Variable))
-        {
-            return Fail(Program.SetupFailed,
-                $"salon eval {args[0]} is the person's to run, and this is inside a task's step: {StepMark.Variable} is set.");
         }
 
         try
