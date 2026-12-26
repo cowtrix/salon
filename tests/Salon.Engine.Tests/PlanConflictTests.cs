@@ -274,6 +274,36 @@ public class PlanConflictTests
         Assert.Equal((3, 3, 3), Attempts(repo));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Look again.")]
+    public async Task With_no_loop_marks_a_mend_left_in_files_are_retried_by_the_author(string note)
+    {
+        using var repo = Approved();
+        var main = repo.CheckedOutBranch()!;
+        repo.CheckOutBranch("tst/pl-1");
+        repo.Write("src/existing.txt", "the plan's\n");
+        repo.CommitPath("src/existing.txt", "The plan's change");
+        repo.CheckOutBranch(main);
+        repo.Write("src/existing.txt", "the repository's\n");
+        repo.CommitPath("src/existing.txt", "The repository's change");
+        // The scheduler finds the conflict, which a mend is started for.
+        TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks()).Next(DateTimeOffset.UnixEpoch);
+        var mend = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        await mend.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Mend = "TST-PL-1" });
+        var reason = Reason(repo);
+        Assert.Equal("The marks of the merge are still in src/existing.txt.", reason);
+        var again = new FakeProvider(Script(Writes("src/existing.txt", "both")));
+
+        var result = await repo.DriverWithChecks(again).RetryAsync("t", note);
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal((2, 2, 2), Attempts(repo));
+        var prompt = again.Requests.First(r => r.StepId == "implement").Prompt;
+        Assert.Contains(reason, prompt);
+        Assert.DoesNotContain("did not pass", prompt);
+    }
+
     [Fact]
     public async Task A_workflow_with_no_check_after_its_author_runs_its_reviewer_over_what_was_brought_in()
     {

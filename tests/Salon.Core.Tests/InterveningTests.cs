@@ -231,7 +231,7 @@ public class InterveningStateTests
         };
         var state = After(Done(failed, 1, false), new Escalated { StepId = failed, Reason = "r" });
 
-        Assert.Equal(author, state.RetryStep(workflow, failed, noted: false, ofFinish: false));
+        Assert.Equal(author, state.RetryStep(workflow, failed, noted: false, ofFinish: false, marksLeft: false));
     }
 
     [Fact]

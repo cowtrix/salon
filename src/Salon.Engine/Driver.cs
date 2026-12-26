@@ -827,8 +827,9 @@ public sealed class Driver
 
     /// <summary>
     /// Has an escalated task go on: the step <see cref="TaskState.RetryStep"/> names runs again, with those after it,
-    /// and every loop has its limit once more. Where only the task's finish had failed and no note is given, no
-    /// author runs (<see cref="Work.Retry"/>).
+    /// and every loop has its limit once more. Where the finish escalated (<see cref="Escalated.OfFinish"/>) and no
+    /// note is given, no author runs (<see cref="Work.Retry"/>). Marks of a merge left in files are not such an
+    /// escalation: while they are still there, an author takes them out, with a note or without.
     /// </summary>
     public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
@@ -1682,7 +1683,7 @@ public sealed class Driver
                         Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
-                        // Of the work, not a gate after it: a retry is to go back to the author.
+                        // Not OfFinish: a retry that finds the marks still left, by asking again, is to run an author.
                         Append(new Escalated { StepId = workflow.LastOfTheWork(), Reason = marks });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when Unauthorised() is { } barred:
@@ -2403,7 +2404,8 @@ public sealed class Driver
                 }
             }
 
-            return new() { StepId = State.RetryStep(workflow, failed, note.Length > 0, State.FinishEscalated), From = failed, Note = note, By = by };
+            var back = State.RetryStep(workflow, failed, note.Length > 0, State.FinishEscalated, marksLeft: MarksLeft() is not null);
+            return new() { StepId = back, From = failed, Note = note, By = by };
         }
 
         /// <summary>
@@ -2419,7 +2421,7 @@ public sealed class Driver
         /// <summary>What a retry does of a task whose conflict was merged by hand and recorded, in words.</summary>
         private string AfterHandMerge()
         {
-            var back = State.RetryStep(workflow, workflow.LastOfTheWork(), noted: true, ofFinish: true);
+            var back = State.RetryStep(workflow, workflow.LastOfTheWork(), noted: true, ofFinish: true, marksLeft: false);
             var noted = workflow.FindStep(back) is { Kind: StepKind.Author } ? "goes back to the author" : $"runs {back} again";
             return FirstAfterAuthors() is { } first
                 ? $"A retry with no note then runs {first} and any step after it, and no author; a retry with a note {noted}."

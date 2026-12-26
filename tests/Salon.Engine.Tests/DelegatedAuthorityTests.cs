@@ -160,6 +160,36 @@ public sealed class DelegatedAuthorityTests : IDisposable
     }
 
     [Fact]
+    public async Task A_task_refused_at_its_finish_is_retried_at_its_last_step_and_no_author_runs()
+    {
+        Define(Broad);
+        // A plan's task, which runs without the gate at the end.
+        Plan("src/**", "notes/**");
+        var provider = new FakeProvider(Script(Passing with { Files = new() { ["src/ok.txt"] = "pass\n", ["src/more.txt"] = "more\n" } }));
+        var driver = Driving(provider);
+        driver.Probe = (point, step, _) =>
+        {
+            if (point == DriverPoint.AfterProvider && step == "review")
+            {
+                // The grant narrows with every step run. The task holds its log, so the checkout cannot be committed.
+                var narrowed = SalonJson.Serialize(DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["given"] = new() { Paths = Narrow } } });
+                _repo.MoveBranch("main", _repo.MakeCommit(_repo.Rev("main"), new Dictionary<string, string?> { [SalonConfig.RelativePath] = narrowed }, "Narrow"));
+            }
+
+            return false;
+        };
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name, Steps = ["TST-PL-1a"] });
+        var refused = Assert.Single(_repo.Events("t").OfType<Escalated>());
+        Assert.Equal((false, false), (refused.BeforeRun, refused.OfFinish));
+        Assert.Contains("It has changed src/more.txt", refused.Reason);
+
+        await Driving(provider).RetryAsync("t");
+
+        Assert.Equal("review", Assert.Single(_repo.Events("t").OfType<Retried>()).StepId);
+        Assert.Single(provider.Requests, request => request.StepId == "implement");
+    }
+
+    [Fact]
     public async Task A_retried_task_writes_only_what_the_grant_allows_by_then()
     {
         Define(Broad);

@@ -24,10 +24,16 @@ the process driving it and everything that process started.
 A retry runs the failed work again, from one step on. The first of these that applies says which:
 
 1. A check that faulted, or failed only as the base does, runs again.
-2. Where the workflow has a loop from the failed step, the step the loop goes back to runs.
-3. With no such loop, a review that failed the work goes back to the last author before it that it
+2. After an escalation because marks of a merge were left in files, where the marks are still there,
+   or the files still cannot be read, when the task is retried: the retry counts as of the last step
+   of the work, with a note or without. Where the workflow has a loop from that step, the step the
+   loop goes back to runs, and with no loop the last author that the step verifies. Once no mark is
+   left, the items below decide, and the failed step they speak of is the one the task stood at: the
+   review, or the gate after an approval.
+3. Where the workflow has a loop from the failed step, the step the loop goes back to runs.
+4. With no such loop, a review that failed the work goes back to the last author before it that it
    verifies, and a failed check to the last author before it.
-4. Otherwise the failed step runs again: an author that failed, a reviewer that gave no review (no
+5. Otherwise the failed step runs again: an author that failed, a reviewer that gave no review (no
    answer, stopped at its time, `cannot_do`, a scope violation), or a step with no author before it.
 
 A loop decides what salon does by itself after a failure; a workflow with no loop from a step
@@ -37,14 +43,14 @@ author's new account may give the proof a review wanted.
 
 Every note a task is retried with is kept, and may amend what the task asks. A later note replaces
 what it contradicts in an earlier one, and the latest is marked where a step is shown more than one.
-A retry after an escalation gives every loop its limit once more. An escalation
-from a task's finish that is retried with no note tries only the finish again. Where the
-task has been brought up to date since, the steps after the last author run instead, so
-that they see what was taken in. Retried with a note, it counts as of the last step of the
-work, and with no loop from there the work goes back to that step's author, though it passed.
-That author is told that the work passed but the task could not be finished, and is given the
-escalation's reason, as salon's words to the person and not as instructions. So is an author that
-runs again because marks of a merge were left in files.
+A retry after an escalation gives every loop its limit once more. An escalation from a task's
+finish, other than for marks of a merge, that is retried with no note tries only the finish again.
+Where the task has been brought up to date since, the steps after the last author run instead, so
+that they see what was taken in. Retried with a note, it counts as of the last step of the work,
+and with no loop from there the work goes back to that step's author, though it passed. The author
+is told that the work passed but the task could not be finished, and is given the escalation's
+reason, as salon's words to the person and not as instructions. So is an author that runs again
+because marks of a merge were left in files.
 A step stopped before it ran, as one holding `search` is where no key is set, runs on a retry as it
 was about to: it is still told why it was sent back, and keeps its earlier note unless the retry
 brings a new one.

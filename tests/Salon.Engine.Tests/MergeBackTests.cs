@@ -389,9 +389,16 @@ public class MergeBackTests
         Assert.Contains("src/ok.txt", repo.Events(task.TaskId).OfType<Escalated>().Single().Reason);
         Assert.Equal(head, Head(repo));
 
-        var retried = await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, both ways")))).RetryAsync(task.TaskId);
+        // The retried author leaves the marks again, and the person approves what comes back to them.
+        var again = repo.DriverWithChecks(new FakeProvider(Script(Writes("src/other.txt", "another"))));
+        Assert.Equal(TaskOutcome.AwaitingGate, (await again.RetryAsync(task.TaskId)).Outcome);
+        Assert.Equal(TaskOutcome.Escalated, (await again.DecideAsync(task.TaskId, approve: true)).Outcome);
+        var author = new FakeProvider(Script(Writes("src/ok.txt", "pass, both ways")));
+
+        var retried = await repo.DriverWithChecks(author).RetryAsync(task.TaskId);
 
         Assert.Equal(TaskOutcome.AwaitingGate, retried.Outcome);
+        Assert.Single(author.Requests, request => request.StepId == "implement");
         Assert.Equal(head, Head(repo));
     }
 

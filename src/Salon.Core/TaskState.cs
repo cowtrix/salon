@@ -257,7 +257,7 @@ public sealed record TaskState
     /// <summary>
     /// The step whose failure caused the latest loop back or the human's retry, which may be the step that runs
     /// again itself; or the gate the human sent the work back from. After an escalation of work that had passed, the
-    /// step that escalation named, which did not fail: see <see cref="SentBackUnfinished"/>.
+    /// step the task stood at, which did not fail: see <see cref="SentBackUnfinished"/>.
     /// </summary>
     public string? SentBackBy { get; init; }
 
@@ -584,9 +584,11 @@ public sealed record TaskState
     /// The step a retry of an escalation at <paramref name="failed"/> runs: the one its loop goes back to; with no
     /// loop, the last author before a check that failed or a review that failed the work; or else the step itself. With
     /// <paramref name="ofFinish"/> the finish escalated, which counts as of the last step of the work, and with no loop
-    /// a note sends it back to that step's author though the step passed.
+    /// a note sends it back to that step's author though the step passed. With <paramref name="marksLeft"/> files still
+    /// hold marks of a merge, and an escalation of work that had passed, not of the finish, was for them: it too counts
+    /// as of the last step of the work, and with no loop that step's author runs, with a note or without.
     /// </summary>
-    public string RetryStep(Workflow workflow, string failed, bool noted, bool ofFinish)
+    public string RetryStep(Workflow workflow, string failed, bool noted, bool ofFinish, bool marksLeft)
     {
         // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
         if (Phase == StepPhase.Failed && (Faulted || BaseFailed))
@@ -594,21 +596,23 @@ public sealed record TaskState
             return failed;
         }
 
-        var from = ofFinish && failed == workflow.Steps[^1].Id ? workflow.LastOfTheWork() : failed;
+        // Passed work also escalates where a Specialist's grant no longer allows it, which is asked only once no mark is left.
+        var forMarks = marksLeft && !ofFinish && Phase == StepPhase.Succeeded;
+        var from = forMarks || ofFinish && failed == workflow.Steps[^1].Id ? workflow.LastOfTheWork() : failed;
         if (workflow.Loops.FirstOrDefault(l => l.From == from) is { } loop)
         {
             return loop.BackTo;
         }
 
         var step = workflow.FindStep(from)!;
-        var toAuthor = ofFinish
+        var toAuthor = forMarks || (ofFinish
             ? noted
             : Phase == StepPhase.Failed && step.Kind switch
             {
                 StepKind.Check => true,
                 StepKind.Verify => AttemptHistory.GetValueOrDefault(from) is [.., { Passed: false, NoAccount: null, Asking: false }],
                 _ => false,
-            };
+            });
         // The step itself is in reach, so a last step of the work that is an author is its own.
         var author = workflow.Steps.Take(workflow.IndexOf(from) + 1)
             .LastOrDefault(s => s.Kind == StepKind.Author && (step.Verifies.Count == 0 || step.Verifies.Contains(s.Id)));

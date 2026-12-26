@@ -219,7 +219,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
                 return null;
             case Intervention.Retry when view is { Finished: false, Outcome: TaskOutcome.Escalated, EscalatedStep: { } failed }:
                 var state = TaskState.Fold(_events);
-                var back = state.RetryStep(workflow, failed, note.Length > 0, state.FinishEscalated);
+                var back = state.RetryStep(workflow, failed, note.Length > 0, state.FinishEscalated, marksLeft: false);
                 Add(new Retried { StepId = back, From = failed, Note = note, By = by });
                 Start(workflow.FindStep(back)!);
                 return null;
