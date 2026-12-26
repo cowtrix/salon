@@ -139,6 +139,14 @@ public sealed record TaskStarted : TaskEvent
 {
     public required string TaskId { get; init; }
     public required string WorkflowId { get; init; }
+
+    /// <summary>
+    /// <see cref="Workflow.GrantName"/> of the workflow the task started with. Null where it had none, and in a log from
+    /// before it was recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WorkflowGrantName { get; init; }
+
     public required string BaseCommit { get; init; }
     public required string TaskBranch { get; init; }
     public string Description { get; init; } = "";

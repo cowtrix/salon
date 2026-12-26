@@ -970,7 +970,8 @@ address, and shown in the chat bar, where the person approves, changes or turns 
 
 A Specialist starts a task with `start_task`: a key, a description and a workflow of its grant.
 Nobody approves the start. The task is recorded as the Specialist's, and `own_tasks` lists its
-tasks and how each stands.
+tasks and how each stands. A grant names a built-in workflow by its name and a repository's own
+by its file name in `docs/salon/workflows/`; the id inside the file does not count.
 
 - **Unread posts first.** A call that would start a task starts none while the
   [board](../concepts/SAL-CN-14-board.md) has posts that the Specialist has not been told of:

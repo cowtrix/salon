@@ -311,7 +311,7 @@ public sealed class Driver
 
             var (granted, gone) = Delegation(delegator, plan?.State.Territory, Policy.ProtectedPaths(config));
             authority = granted ?? throw new SalonSetupException(SetupError.NothingToActOn, gone!);
-            if (authority.Refusals(workflow) is { Count: > 0 } barred)
+            if (authority.Refusals(workflow, workflow.GrantName) is { Count: > 0 } barred)
             {
                 throw new SalonSetupException(SetupError.NothingToActOn, string.Join(" ", barred));
             }
@@ -477,6 +477,7 @@ public sealed class Driver
             {
                 TaskId = taskId,
                 WorkflowId = workflow.Id,
+                WorkflowGrantName = workflow.GrantName,
                 BaseCommit = head,
                 TaskBranch = info.TaskBranch,
                 Description = options.Description,

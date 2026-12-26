@@ -174,12 +174,32 @@ public static class Templates
             ?? throw new ArgumentException($"There is no built-in workflow named '{name}'.", nameof(name));
         using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
         var workflow = SalonJson.ParseWorkflow(reader.ReadToEnd());
-        return workflow with { Steps = [.. workflow.Steps.Select(s => s.RunsOnProvider ? s with { ModelFallback = true } : s)] };
+        return workflow with { GrantName = name, Steps = [.. workflow.Steps.Select(s => s.RunsOnProvider ? s with { ModelFallback = true } : s)] };
     }
 
     /// <summary>A built-in name, or a path to a workflow file.</summary>
     public static Workflow Resolve(string nameOrPath) =>
         Names.Contains(nameOrPath) ? Load(nameOrPath) : SalonJson.ParseWorkflow(File.ReadAllText(nameOrPath));
+
+    /// <summary>
+    /// <see cref="Resolve(string)"/> for a task to start: a file lying directly in the repository's workflows folder is
+    /// given its file name as <see cref="Workflow.GrantName"/>. No file is given a built-in's name.
+    /// </summary>
+    public static Workflow Resolve(string nameOrPath, string repositoryRoot)
+    {
+        var workflow = Resolve(nameOrPath);
+        if (Names.Contains(nameOrPath))
+        {
+            return workflow;
+        }
+
+        var file = Path.GetFullPath(nameOrPath);
+        var folder = Path.GetFullPath(Path.Combine(repositoryRoot, "docs", "salon", "workflows"));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(Path.GetDirectoryName(file), folder, comparison) && !Names.Contains(Path.GetFileName(file))
+            ? workflow with { GrantName = Path.GetFileName(file) }
+            : workflow;
+    }
 
     /// <summary>
     /// What a workflow id names now: this build's built-in of that name, and every file of the repository's workflows

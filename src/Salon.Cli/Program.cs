@@ -1055,7 +1055,7 @@ public sealed class Program
 
     private int Validate(string nameOrPath)
     {
-        var violations = Validator.Validate(LoadWorkflow(nameOrPath), Policy.ProtectedPaths(_providerList.ForCore));
+        var violations = Validator.Validate(LoadWorkflow(nameOrPath, repositoryRoot: null), Policy.ProtectedPaths(_providerList.ForCore));
         foreach (var v in violations)
         {
             Error.WriteLine($"{v.Code} {v.Message}");
@@ -1145,7 +1145,7 @@ public sealed class Program
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };
-        var workflow = LoadWorkflow(nameOrPath);
+        var workflow = LoadWorkflow(nameOrPath, ArchiveHere().Root);
         var provider = _providers(providerName, providerOptions);
         List<IAgentProvider> others = [];
         if (!pinned)
@@ -1549,11 +1549,13 @@ public sealed class Program
         return Ok;
     }
 
-    private Workflow LoadWorkflow(string nameOrPath)
+    /// <param name="repositoryRoot">The repository a task is to start in; null where no task is started.</param>
+    private Workflow LoadWorkflow(string nameOrPath, string? repositoryRoot)
     {
         try
         {
-            return Templates.Resolve(Templates.Names.Contains(nameOrPath) ? nameOrPath : Full(nameOrPath));
+            var source = Templates.Names.Contains(nameOrPath) ? nameOrPath : Full(nameOrPath);
+            return repositoryRoot is null ? Templates.Resolve(source) : Templates.Resolve(source, repositoryRoot);
         }
         catch (System.Text.Json.JsonException e)
         {
