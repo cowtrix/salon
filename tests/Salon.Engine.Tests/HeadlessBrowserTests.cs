@@ -25,17 +25,43 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
         var id = browser.Process.Id;
         Tracked.Add((id, ProcessIdentity.StartOf(id)));
         QueueProbes.WaitFor(() => File.Exists(Path.Combine(profile, "DevToolsActivePort")), "the browser to be up");
-
-        // A short-lived one may have ended since it was found.
-        var held = Tree(id).Select(p => Held(p.Id)).OfType<Process>().ToList();
+        var held = HeldTree(id);
         Assert.True(held.Count > 1, "The browser was expected to have started processes of its own.");
 
         await browser.DisposeAsync();
 
-        // At once, and by the handle: a process that has its exit code may not yet have closed its files.
-        var alive = held.Where(p => !p.WaitForExit(0)).Select(p => p.Id).ToList();
-        held.ForEach(p => p.Dispose());
+        var alive = Running(held);
+        held.ForEach(p => p.Process.Dispose());
         Assert.Empty(alive);
+    }
+
+    [Fact]
+    public async Task A_disposed_browser_leaves_nothing_it_started_outside_its_job()
+    {
+        // Elsewhere there is no job.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // A probe stands for the browser: what a real one starts outside the job, and for how long, goes by which it is.
+        await using var browser = BrowserProcess.Start("dotnet", [QueueProbes.ProbePath(), "parent", Probes.Signal("outside")]);
+        Tracked.Add((browser.Process.Id, ProcessIdentity.StartOf(browser.Process.Id)));
+        Assert.NotEqual(0, browser.Job);
+        LetBreakAway(browser.Job);
+
+        Probes.LetGo("outside");
+        Probes.WaitForFile("outside", "granted");
+        var id = int.Parse(File.ReadAllText(Probes.Signal("outside") + ".granted"), CultureInfo.InvariantCulture);
+        Tracked.Add((id, ProcessIdentity.StartOf(id)));
+        using var outside = Process.GetProcessById(id);
+        Assert.True(IsProcessInJob(outside.SafeHandle.DangerousGetHandle(), browser.Job, out var inJob));
+        Assert.False(inJob, "The process was to be outside the browser's job.");
+        Assert.False(outside.HasExited, "The process outside the job ended before the browser was disposed.");
+
+        await browser.DisposeAsync();
+
+        Assert.True(outside.WaitForExit(0), $"The process {id}, outside the browser's job, is left.");
     }
 
     [Fact]
@@ -68,7 +94,7 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
     public async Task A_profile_left_by_a_killed_starter_is_removed_at_the_next_start_and_a_living_browsers_is_not()
     {
         var (starter, browser, left) = StartElsewhere("left");
-        var (_, _, living) = StartElsewhere("living");
+        var (other, _, living) = StartElsewhere("living");
         await using var own = await StartAsync(NewProfile());
 
         Assert.True(Directory.Exists(left));
@@ -76,7 +102,8 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
 
         await using var next = await StartAsync(NewProfile());
 
-        QueueProbes.WaitFor(() => !Directory.Exists(left), $"{left} to be removed");
+        AwaitRemoval(left);
+        Assert.False(other.HasExited, $"The starter of the living browser, of {living}, has ended.");
         Assert.True(File.Exists(Path.Combine(living, BrowserProfile.Mark)), $"{living} was touched.");
         Assert.True(File.Exists(Path.Combine(living, "DevToolsActivePort")), $"{living} was touched.");
         Assert.True(File.Exists(Path.Combine(own.Profile, BrowserProfile.Mark)), $"{own.Profile} was touched.");
@@ -143,11 +170,73 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
     /// </summary>
     private void KillAndAwaitTree(Process starter, int browser)
     {
-        var held = Tree(browser).Select(p => Held(p.Id)).OfType<Process>().ToList();
+        var held = HeldTree(browser);
         QueueProbes.Kill(starter);
-        // With its starter gone, nothing hurries the browser's end, and on busy processors it has taken over a minute.
-        QueueProbes.WaitFor(() => held.TrueForAll(p => p.WaitForExit(0)), "the browser's processes to end", 180);
-        held.ForEach(p => p.Dispose());
+        try
+        {
+            // With its starter gone, nothing hurries the browser's end, and on busy processors it has taken over a minute.
+            QueueProbes.WaitFor(() => Running(held).Count == 0, "the browser's processes to end", 180);
+        }
+        catch (TimeoutException e)
+        {
+            throw new TimeoutException($"{e.Message} Left: {string.Join(", ", Running(held))}.");
+        }
+
+        held.ForEach(p => p.Process.Dispose());
+    }
+
+    /// <summary>The tree's processes, each held by its handle, with its name while it still has one.</summary>
+    private List<(Process Process, string Name)> HeldTree(int root) =>
+        // A short-lived one may have ended since it was found.
+        [.. Tree(root).Select(p => Held(p.Id)).OfType<Process>().Select(p => (p, Name(p)))];
+
+    /// <summary>By the handle: a process that has its exit code may not yet have closed its files.</summary>
+    private static List<string> Running(List<(Process Process, string Name)> held) =>
+        [.. held.Where(p => !p.Process.WaitForExit(0)).Select(p => $"{p.Name} {p.Process.Id}")];
+
+    /// <summary>
+    /// Has what the job's members start from now on stay out of it, as Windows keeps Edge's identity helper out of the
+    /// browser's. The job still ends its members with its last handle.
+    /// </summary>
+    private static void LetBreakAway(nint job)
+    {
+        const int extendedLimitInformation = 9, flagsAt = 16;
+        const uint silentBreakaway = 0x1000, killOnJobClose = 0x2000;
+        // The system's JOBOBJECT_EXTENDED_LIMIT_INFORMATION, of which only the flags are set.
+        var limits = new byte[IntPtr.Size == 8 ? 144 : 112];
+        BitConverter.GetBytes(silentBreakaway | killOnJobClose).CopyTo(limits, flagsAt);
+        Assert.True(SetInformationJobObject(job, extendedLimitInformation, limits, limits.Length), "The job's limits were not set.");
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetInformationJobObject(nint job, int infoClass, byte[] info, int length);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool IsProcessInJob(nint process, nint job, out bool result);
+
+    private static string Name(Process process)
+    {
+        try
+        {
+            return process.ProcessName;
+        }
+        catch (InvalidOperationException)
+        {
+            return "(ended)";
+        }
+    }
+
+    private static void AwaitRemoval(string profile)
+    {
+        try
+        {
+            QueueProbes.WaitFor(() => !Directory.Exists(profile), $"{profile} to be removed");
+        }
+        catch (TimeoutException e) when (Directory.Exists(profile))
+        {
+            var left = Directory.EnumerateFileSystemEntries(profile).Select(Path.GetFileName);
+            throw new TimeoutException($"{e.Message} Left in it: {string.Join(", ", left)}.");
+        }
     }
 }
 
@@ -172,8 +261,9 @@ public sealed class HeadlessBrowserKilledStarterTests : BrowsersStarted
 /// <summary>The browsers a test starts, itself or by a probe, and what is cleared away after it.</summary>
 public abstract class BrowsersStarted : IAsyncLifetime
 {
-    private readonly QueueProbes _probes = new();
     private readonly List<string> _profiles = [];
+
+    private protected QueueProbes Probes { get; } = new();
 
     protected string Executable { get; } = HeadlessBrowser.FindBrowser() ?? "";
 
@@ -188,7 +278,7 @@ public abstract class BrowsersStarted : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        _probes.Dispose();
+        Probes.Dispose();
         // Where the browser outlived its starter, which is what these tests are against.
         foreach (var (id, started) in Tracked.Where(p => ProcessIdentity.IsAlive(p.Id, p.Started)))
         {
@@ -221,14 +311,15 @@ public abstract class BrowsersStarted : IAsyncLifetime
     {
         var profile = NewProfile();
         var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        foreach (var argument in new[] { QueueProbes.ProbePath(), "browser", Executable, profile, _probes.Signal(signal) })
+        var owner = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+        foreach (var argument in new[] { QueueProbes.ProbePath(), "browser", Executable, profile, Probes.Signal(signal), owner })
         {
             info.ArgumentList.Add(argument);
         }
 
-        var starter = _probes.Track(Process.Start(info)!);
-        _probes.WaitForFile(signal, "granted");
-        var browser = int.Parse(File.ReadAllText(_probes.Signal(signal) + ".granted"), CultureInfo.InvariantCulture);
+        var starter = Probes.Track(Process.Start(info)!);
+        Probes.WaitForFile(signal, "granted");
+        var browser = int.Parse(File.ReadAllText(Probes.Signal(signal) + ".granted"), CultureInfo.InvariantCulture);
         Tracked.Add((browser, ProcessIdentity.StartOf(browser)));
         return (starter, browser, profile);
     }

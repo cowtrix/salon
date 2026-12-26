@@ -13,7 +13,9 @@ namespace Salon.Engine;
 /// Elsewhere a shell watches a pipe from this process and, once it closes, kills the browser and its descendants.
 /// A descendant that has left the browser's tree by then is not found.
 /// Disposing waits, at most <see cref="EndWait"/>, until what it ends has gone, so that no file is still held: the
-/// job's members, or, without a job, the browser and the descendants it has when disposing begins.
+/// job's members, where there is one, and the browser and the descendants it has when disposing begins.
+/// Windows keeps some of those out of the job, as it does Edge's identity helper; where this process ends without
+/// disposing, such a one is left to end by itself.
 /// </summary>
 internal sealed class BrowserProcess : IAsyncDisposable
 {
@@ -63,6 +65,9 @@ internal sealed class BrowserProcess : IAsyncDisposable
     private BrowserProcess(Process process, nint job, StreamWriter? watched) => (Process, _job, _watched) = (process, job, watched);
 
     internal Process Process { get; }
+
+    /// <summary>The job the browser was born in; 0 where it was started untied.</summary>
+    internal nint Job => _job;
 
     /// <summary>Whether the browser was born in the job it was to be measured in.</summary>
     internal bool Measured { get; private init; }
@@ -117,7 +122,13 @@ internal sealed class BrowserProcess : IAsyncDisposable
         _disposed = true;
         if (_job != 0)
         {
-            await EndJobAsync(_job);
+            // Found while their parents live.
+            var tree = Tree(Process);
+            // The job's members are held before this first yields, so before any is ended one by one.
+            var job = EndJobAsync(_job);
+            tree.ForEach(Kill);
+            await Task.WhenAll(job, GoneAsync(tree));
+            tree.ForEach(member => member.Dispose());
             Process.Dispose();
         }
         else
@@ -129,6 +140,18 @@ internal sealed class BrowserProcess : IAsyncDisposable
         if (_job != 0)
         {
             CloseHandle(_job);
+        }
+    }
+
+    private static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill();
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            // It has ended, or may not be stopped.
         }
     }
 
@@ -420,7 +443,7 @@ internal sealed class BrowserProcess : IAsyncDisposable
             // The handles are given as none: the browser is handed nothing of this process's.
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Flags = UseStandardHandles, Attributes = attributes };
             var line = new StringBuilder(CommandLine([executable, .. arguments]));
-            // Named in the attributes, the job holds the process from its first instant, so nothing it starts is outside.
+            // Named in the attributes, the job holds the process from its first instant, before it can start any other.
             if (!initialized
                 || !SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimits>())
                 || !UpdateProcThreadAttribute(attributes, 0, JobList, jobs, listed.Length * IntPtr.Size, 0, 0)

@@ -7,7 +7,7 @@ namespace Salon.Engine.Tests;
 
 /// <summary>
 /// A data folder, and the processes the tests start in it. Every process is ended and every file deleted when the
-/// test ends, whether it passed or not; the processes also end by themselves after a minute.
+/// test ends, whether it passed or not; the processes also end by themselves, as the probe's source says.
 /// </summary>
 internal sealed class QueueProbes : IDisposable
 {

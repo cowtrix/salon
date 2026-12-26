@@ -1,5 +1,5 @@
-// A process for the resource queue's tests to start, claim in, and kill. It ends by itself after a minute, so
-// that a test that fails leaves nothing running.
+// A process for the resource queue's tests to start, claim in, and kill. It ends by itself, so that a test that
+// fails leaves nothing running: after a minute, or in `browser` when the test process ends.
 //
 //   hold   <data> <budgetMb> <budgetCpus> <claimMb> <claimCpus> <signal> <holdMs>
 //          claims, writes <signal>.granted, holds for holdMs (or until <signal>.release when it is below zero),
@@ -9,11 +9,13 @@
 //          process id to <signal>.granted and waits to be killed. With `job` on Windows the command ends with this
 //          process, as it does with a salon driver.
 //   sleep  <signal>   a command: waits for <signal>.release.
+//   parent <signal>   stands for a browser: waits for <signal>.release, starts this program in `sleep`, writes that
+//          one's process id to <signal>.granted and waits to be killed.
 //   record <data> <repository> <kind> <count> <go>
 //          waits for <go> to exist, then records <count> runs of <kind>, of 1 to <count> MB, one after another.
-//   browser <executable> <profile> <signal>
+//   browser <executable> <profile> <signal> <owner>
 //          starts a headless browser, opens a tab, writes the browser's process id to <signal>.granted and waits to
-//          be killed.
+//          be killed, or for the process <owner> to end: a test may need its browser for longer than a minute.
 //
 // Times written are UTC ticks.
 using System.Diagnostics;
@@ -33,6 +35,23 @@ if (args is ["sleep", var sleepSignal])
     return 0;
 }
 
+if (args is ["parent", var parentSignal])
+{
+    while (!File.Exists(parentSignal + ".release") && lifetime.Elapsed < TimeSpan.FromSeconds(60))
+    {
+        Thread.Sleep(25);
+    }
+
+    using var child = StartSleeper(parentSignal + ".child");
+    Announce(parentSignal, child.Id.ToString());
+    while (lifetime.Elapsed < TimeSpan.FromSeconds(60))
+    {
+        Thread.Sleep(50);
+    }
+
+    return 3;
+}
+
 if (args is ["record", var runsData, var repository, var kind, var countText, var go])
 {
     while (!File.Exists(go) && lifetime.Elapsed < TimeSpan.FromSeconds(60))
@@ -49,19 +68,16 @@ if (args is ["record", var runsData, var repository, var kind, var countText, va
     return 0;
 }
 
-if (args is ["browser", var executable, var profile, var browserSignal])
+if (args is ["browser", var executable, var profile, var browserSignal, var owner])
 {
+    // Held from the start, so that the id is not another process's by the time it is waited for.
+    using var starter = Process.GetProcessById(int.Parse(owner));
+    _ = starter.SafeHandle;
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
     var browser = await HeadlessBrowser.StartAsync(executable, profile, null, deadline.Token);
     await using var tab = await browser.OpenTabAsync(deadline.Token);
-    // Written whole before it is seen.
-    File.WriteAllText(browserSignal + ".writing", browser.ProcessId.ToString());
-    File.Move(browserSignal + ".writing", browserSignal + ".granted");
-    while (lifetime.Elapsed < TimeSpan.FromSeconds(60))
-    {
-        Thread.Sleep(50);
-    }
-
+    Announce(browserSignal, browser.ProcessId.ToString());
+    starter.WaitForExit();
     return 3;
 }
 
@@ -83,7 +99,7 @@ switch (args[0])
     {
         var holdMs = int.Parse(args[7]);
         using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "hold", claim), stop.Token);
-        File.WriteAllText(signal + ".granted", DateTime.UtcNow.Ticks.ToString());
+        Announce(signal, DateTime.UtcNow.Ticks.ToString());
         var hold = Stopwatch.StartNew();
         while (holdMs < 0 ? !File.Exists(signal + ".release") : hold.ElapsedMilliseconds < holdMs)
         {
@@ -107,13 +123,9 @@ switch (args[0])
         }
 
         using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "driver", claim), stop.Token);
-        var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        info.ArgumentList.Add(typeof(Job).Assembly.Location);
-        info.ArgumentList.Add("sleep");
-        info.ArgumentList.Add(signal);
-        using var command = Process.Start(info)!;
+        using var command = StartSleeper(signal);
         held.Attach(command);
-        File.WriteAllText(signal + ".granted", command.Id.ToString());
+        Announce(signal, command.Id.ToString());
         while (lifetime.Elapsed < TimeSpan.FromSeconds(60))
         {
             Thread.Sleep(50);
@@ -124,6 +136,22 @@ switch (args[0])
 
     default:
         return 2;
+}
+
+static Process StartSleeper(string signal)
+{
+    var info = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+    info.ArgumentList.Add(typeof(Job).Assembly.Location);
+    info.ArgumentList.Add("sleep");
+    info.ArgumentList.Add(signal);
+    return Process.Start(info)!;
+}
+
+// A test reads <signal>.granted as soon as it is there, so it is there only whole.
+static void Announce(string signal, string text)
+{
+    File.WriteAllText(signal + ".writing", text);
+    File.Move(signal + ".writing", signal + ".granted");
 }
 
 /// <summary>What salon's ChildProcesses does on Windows: the processes this one starts end with it.</summary>
