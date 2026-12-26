@@ -576,13 +576,141 @@ public class InterveningPromptTests
 
         var prompt = PromptBuilder.Build(Implement, 2, state, []);
 
-        var why = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
-        var next = why.IndexOf("\n## ", StringComparison.Ordinal);
-        why = next < 0 ? why : why[..next];
+        var why = Why(prompt);
         Assert.Contains("`approve`", why);
         // A gate has no result, so none is fenced there.
         Assert.DoesNotContain("~~~", why);
         Assert.Contains("~~~\nsmaller\n~~~", prompt);
+    }
+
+    private static string Why(string prompt)
+    {
+        var why = prompt[prompt.IndexOf("## Why the last attempt was sent back", StringComparison.Ordinal)..];
+        var next = why.IndexOf("\n## ", StringComparison.Ordinal);
+        return next < 0 ? why : why[..next];
+    }
+
+    private const string Unmerged = "~~~\nIt may be merged by hand.\n~~~";
+
+    /// <summary>Every step passed, the finish escalated, and the person had the author run again.</summary>
+    private static readonly TaskEvent[] Unfinished =
+    [
+        Done("implement"), Done("check"), Done("review", result: "all good"),
+        new Escalated { StepId = "review", Reason = "It may be merged by hand.", OfFinish = true },
+        new Retried { StepId = "implement", From = "review", Note = "look again" },
+    ];
+
+    // Marks of a merge left in files escalate at the last step of the work without OfFinish.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_task_that_could_not_be_finished_tells_the_author_why_and_not_that_the_review_did_not_pass(bool ofFinish)
+    {
+        var state = State(
+            Done("implement"), Done("check"), Done("review", result: "all good"),
+            new Escalated { StepId = "review", Reason = "It may be merged by hand.", OfFinish = ofFinish },
+            new Retried { StepId = "implement", From = "review", Note = "look again" });
+
+        var prompt = PromptBuilder.Build(Implement, 2, state, []);
+
+        Assert.Contains(Unmerged, Why(prompt));
+        Assert.DoesNotContain("did not pass", prompt);
+        Assert.DoesNotContain("all good", prompt);
+        Assert.Equal(1, Times(prompt, "~~~\nlook again\n~~~"));
+    }
+
+    [Fact]
+    public void A_task_that_could_not_be_finished_after_its_gate_does_not_say_the_person_sent_the_work_back()
+    {
+        var state = State(
+            Done("implement"), Done("review"), new GateOpened { StepId = "approve" }, new GateDecided { StepId = "approve", Approved = true },
+            new Escalated { StepId = "approve", Reason = "It may be merged by hand.", OfFinish = true },
+            new Retried { StepId = "implement", From = "approve", Note = "look again" });
+
+        var why = Why(PromptBuilder.Build(Implement, 2, state, []));
+
+        Assert.Contains(Unmerged, why);
+        Assert.DoesNotContain("sent the work back", why);
+    }
+
+    [Fact]
+    public void A_review_that_fails_after_an_unfinished_task_gives_its_result_and_nothing_of_the_finish()
+    {
+        var state = State(
+        [
+            .. Unfinished, Done("implement"), Done("check"), Done("review", false, "not good"),
+            new LoopIteration { From = "review", BackTo = "implement", Count = 1 },
+        ]);
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        Assert.Contains("~~~\nnot good\n~~~", Why(prompt));
+        Assert.DoesNotContain("merged by hand", prompt);
+    }
+
+    [Fact]
+    public void A_gate_that_sends_the_work_back_after_an_unfinished_task_says_nothing_of_the_finish()
+    {
+        var state = State(
+        [
+            .. Unfinished, Done("implement"), Done("check"), Done("review"), new GateOpened { StepId = "approve" },
+            new GateSentBack { StepId = "approve", BackTo = "implement", Note = "smaller" },
+        ]);
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        Assert.Contains("`approve`", Why(prompt));
+        Assert.DoesNotContain("merged by hand", prompt);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("review")]
+    public void A_failed_step_that_escalated_and_was_retried_gives_its_result_and_neither_reason(string failed)
+    {
+        var state = State(
+        [
+            .. Unfinished, Done("implement"), Done(failed, false, "not good"),
+            new Escalated { StepId = failed, Reason = "Loop limit of 2 used up" },
+            new Retried { StepId = "implement", From = failed },
+        ]);
+
+        var prompt = PromptBuilder.Build(Implement, 3, state, []);
+
+        Assert.Contains($"`{failed}`", Why(prompt));
+        Assert.Contains("~~~\nnot good\n~~~", Why(prompt));
+        Assert.DoesNotContain("merged by hand", prompt);
+        Assert.DoesNotContain("Loop limit", prompt);
+    }
+
+    [Fact]
+    public void An_author_stopped_before_it_ran_is_still_told_why_the_task_could_not_be_finished()
+    {
+        var state = State(
+        [
+            .. Unfinished,
+            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "abc" },
+            new Escalated { StepId = "implement", Reason = "no search key is set", BeforeRun = true },
+            new Retried { StepId = "implement", From = "implement", BeforeRun = true },
+        ]);
+
+        var prompt = PromptBuilder.Build(Implement, 2, state, []);
+
+        Assert.Contains(Unmerged, Why(prompt));
+        Assert.DoesNotContain("no search key", prompt);
+    }
+
+    [Fact]
+    public void An_author_that_is_the_last_step_of_the_work_is_given_its_account_whole_when_the_task_could_not_be_finished()
+    {
+        var state = State(
+            Done("implement", result: "I added the page"),
+            new Escalated { StepId = "implement", Reason = "It may be merged by hand.", OfFinish = true },
+            new Retried { StepId = "implement", From = "implement", Note = "look again" });
+
+        var prompt = PromptBuilder.Build(Implement, 2, state, []);
+
+        Assert.Equal(1, Times(prompt, "~~~\nI added the page\n~~~"));
     }
 
     [Fact]

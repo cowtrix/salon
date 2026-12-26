@@ -256,9 +256,19 @@ public sealed record TaskState
 
     /// <summary>
     /// The step whose failure caused the latest loop back or the human's retry, which may be the step that runs
-    /// again itself; or the gate the human sent the work back from.
+    /// again itself; or the gate the human sent the work back from. After an escalation of work that had passed, the
+    /// step that escalation named, which did not fail: see <see cref="SentBackUnfinished"/>.
     /// </summary>
     public string? SentBackBy { get; init; }
+
+    /// <summary>
+    /// The reason of the escalation the human's retry came from, where the work had passed and the task could not be
+    /// finished; null where anything else sent the work back. Lives and ends with <see cref="SentBackBy"/>.
+    /// </summary>
+    public string? SentBackUnfinished { get; init; }
+
+    /// <summary>The reason of the latest escalation, where the step last finished had passed; a stop before a step ran leaves it as it was.</summary>
+    private string? UnfinishedReason { get; init; }
 
     /// <summary>Per step, what was said by whoever had it run again. Dropped once the step finishes an attempt.</summary>
     public ImmutableDictionary<string, StepNote> Notes { get; init; } = ImmutableDictionary<string, StepNote>.Empty;
@@ -450,6 +460,7 @@ public sealed record TaskState
                 Phase = StepPhase.Ready,
                 LoopCounts = LoopCounts.SetItem(x.From, x.Count),
                 SentBackBy = x.From,
+                SentBackUnfinished = null,
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x), SkippedChecks = SkippedChecks.Remove(x.Name) },
             CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
@@ -461,6 +472,7 @@ public sealed record TaskState
                 BroughtUpSinceEscalated = false,
                 ApprovedGate = null,
                 StoppedBeforeRun = x.BeforeRun,
+                UnfinishedReason = x.BeforeRun ? UnfinishedReason : Phase == StepPhase.Succeeded ? x.Reason : null,
                 CurrentStep = x.BeforeRun ? x.StepId : CurrentStep,
                 // An interrupted attempt stays one, so that its rewind still comes.
                 Phase = x.BeforeRun && Phase != StepPhase.InProgress ? StepPhase.Ready : Phase,
@@ -488,6 +500,7 @@ public sealed record TaskState
                 Outcome = TaskOutcome.Running,
                 WaitsOn = null,
                 SentBackBy = x.StepId,
+                SentBackUnfinished = null,
                 Notes = Noted(x.BackTo, x.Note, x.At),
                 RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.BackTo, new StepNote(x.Note, x.At))),
                 SummaryRecorded = false,
@@ -503,6 +516,7 @@ public sealed record TaskState
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.BeforeRun ? SentBackBy : x.From,
+                SentBackUnfinished = x.BeforeRun ? SentBackUnfinished : UnfinishedReason,
                 Notes = x.BeforeRun && x.Note.Length == 0 ? Notes : Noted(x.StepId, x.Note, x.At),
                 RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.StepId, new StepNote(x.Note, x.At))),
                 GivenUp = false,
@@ -524,6 +538,7 @@ public sealed record TaskState
                 LoopCounts = ImmutableDictionary<string, int>.Empty,
                 TimeOuts = ImmutableDictionary<string, int>.Empty,
                 SentBackBy = null,
+                SentBackUnfinished = null,
                 NotUpToDate = null,
                 // One written at the gate says nothing of the resolution.
                 SummaryRecorded = false,

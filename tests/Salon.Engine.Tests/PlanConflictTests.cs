@@ -246,12 +246,17 @@ public class PlanConflictTests
     {
         using var repo = Approved();
         await Start(Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "theirs\n"), Unlooped, "TST-PL-1b");
+        var reason = Reason(repo);
+        var again = new FakeProvider(Script(Writes("src/ok.txt", "pass, as noted")));
 
-        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, as noted")))).RetryAsync("t", "Look again.");
+        await repo.DriverWithChecks(again).RetryAsync("t", "Look again.");
 
         var retried = Assert.Single(repo.Events("t").OfType<Retried>());
         Assert.Equal(("implement", false), (retried.StepId, retried.FinishOnly));
         Assert.Equal((2, 2, 2), Attempts(repo));
+        var prompt = again.Requests.First(r => r.StepId == "implement").Prompt;
+        Assert.Contains(reason, prompt);
+        Assert.DoesNotContain("did not pass", prompt);
     }
 
     [Fact]
