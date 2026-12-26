@@ -789,7 +789,8 @@ public sealed record GateSentBack : TaskEvent
 /// The human had an escalated task go on: <see cref="StepId"/> runs again after <see cref="From"/>, the step
 /// that failed, and every loop of the task has its limit once more. Where only the finish had failed
 /// (<see cref="Escalated.OfFinish"/>), nothing failed: either no step runs (<see cref="FinishOnly"/>) or, the task
-/// having been brought up to date since, <see cref="StepId"/> is the first of the steps that run again.
+/// having been brought up to date since, <see cref="StepId"/> is the first of the steps that run again. It is that
+/// step too where passed work escalated for another reason, was brought up to date and holds no mark of a merge.
 /// </summary>
 public sealed record Retried : TaskEvent
 {

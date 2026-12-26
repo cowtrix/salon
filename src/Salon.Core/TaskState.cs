@@ -583,8 +583,9 @@ public sealed record TaskState
     /// <summary>
     /// The step a retry of an escalation at <paramref name="failed"/> runs: the one its loop goes back to; with no
     /// loop, the last author before a check that failed or a review that failed the work; or else the step itself. With
-    /// <paramref name="ofFinish"/> the finish escalated, which counts as of the last step of the work, and with no loop
-    /// a note sends it back to that step's author though the step passed. With <paramref name="marksLeft"/> files still
+    /// <paramref name="ofFinish"/> the retry is one of a finish, as where the finish escalated or passed work was brought
+    /// up to date since it did: it counts as of the last step of the work, and with no loop a note sends it back to that
+    /// step's author though the step passed. With <paramref name="marksLeft"/> files still
     /// hold marks of a merge, and an escalation of work that had passed, not of the finish, was for them: it too counts
     /// as of the last step of the work, and with no loop that step's author runs, with a note or without.
     /// </summary>

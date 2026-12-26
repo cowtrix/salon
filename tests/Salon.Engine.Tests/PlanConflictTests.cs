@@ -189,10 +189,10 @@ public class PlanConflictTests
 
     private static Workflow Unlooped => Reviewed with { Loops = [.. Reviewed.Loops.Where(l => l.From != "review")] };
 
-    /// <summary>The conflict of task "t" with the plan's branch merged by hand into the task's.</summary>
-    private static void MergeByHand(SimulatedTestRepo repo, string path = "src/ok.txt") => repo.MoveBranch(
+    /// <summary>The conflict of task "t" with the plan's branch, or the one named, merged by hand into the task's.</summary>
+    private static void MergeByHand(SimulatedTestRepo repo, string path = "src/ok.txt", string with = "tst/pl-1") => repo.MoveBranch(
         repo.Branch("t"),
-        repo.MakeMerge(State(repo).Head!, repo.Rev("tst/pl-1"), new Dictionary<string, string?> { [path] = "pass, both ways\n" }, "Resolved"));
+        repo.MakeMerge(State(repo).Head!, repo.Rev(with), new Dictionary<string, string?> { [path] = "pass, both ways\n" }, "Resolved"));
 
     [Fact]
     public async Task A_finish_that_escalated_is_retried_without_running_a_step()
@@ -302,6 +302,107 @@ public class PlanConflictTests
         var prompt = again.Requests.First(r => r.StepId == "implement").Prompt;
         Assert.Contains(reason, prompt);
         Assert.DoesNotContain("did not pass", prompt);
+    }
+
+    /// <summary>A mend of the plan's branch, escalated for the marks its author left, in a workflow with no loop and no gate.</summary>
+    private static async Task<SimulatedTestRepo> MarkedMend()
+    {
+        var repo = Approved();
+        var main = repo.CheckedOutBranch()!;
+        repo.CheckOutBranch("tst/pl-1");
+        repo.Write("src/existing.txt", "the plan's\n");
+        repo.CommitPath("src/existing.txt", "The plan's change");
+        repo.CheckOutBranch(main);
+        repo.Write("src/existing.txt", "the repository's\n");
+        repo.CommitPath("src/existing.txt", "The repository's change");
+        TestEngine.PlanScheduler(repo.Root, repo.Source, new SimulatedChecks()).Next(DateTimeOffset.UnixEpoch);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
+            .StartAsync(Reviewed with { Loops = [] }, new TaskOptions { TaskId = "t", Mend = "TST-PL-1" });
+        Assert.Equal("The marks of the merge are still in src/existing.txt.", Reason(repo));
+        // Something to merge, so that a merge by hand is one salon can record.
+        Meanwhile(repo, "docs/notes/later.md", "later\n");
+        return repo;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Marks_taken_out_by_hand_and_recorded_are_checked_and_reviewed_with_no_author(bool breaks)
+    {
+        using var repo = await MarkedMend();
+        var before = repo.Rev("tst/pl-1");
+        var files = new Dictionary<string, string?> { ["src/existing.txt"] = "both\n" };
+        if (breaks)
+        {
+            files["src/ok.txt"] = "nope\n";
+        }
+
+        repo.MoveBranch(repo.Branch("t"), repo.MakeMerge(State(repo).Head!, before, files, "Resolved"));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        await driver.BringUpToDateAsync("t");
+
+        var result = await driver.RetryAsync("t");
+
+        Assert.Equal(breaks ? TaskOutcome.Escalated : TaskOutcome.Approved, result.Outcome);
+        Assert.Equal(!breaks, repo.Rev("tst/pl-1") != before);
+        Assert.Equal((1, 2, breaks ? 1 : 2), Attempts(repo));
+    }
+
+    [Theory]
+    [InlineData("Look again.", "both\n")]
+    // A recorded merge that left the marks where they were.
+    [InlineData("", null)]
+    public async Task Marks_recorded_by_hand_are_retried_by_the_author_with_a_note_or_while_still_left(string note, string? resolved)
+    {
+        using var repo = await MarkedMend();
+        var files = new Dictionary<string, string?>();
+        if (resolved is not null)
+        {
+            files["src/existing.txt"] = resolved;
+        }
+
+        repo.MoveBranch(repo.Branch("t"), repo.MakeMerge(State(repo).Head!, repo.Rev("tst/pl-1"), files, "Resolved"));
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Writes("src/existing.txt", "both, as noted"))));
+        await driver.BringUpToDateAsync("t");
+
+        var result = await driver.RetryAsync("t", note);
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal((2, 2, 2), Attempts(repo));
+    }
+
+    [Fact]
+    public async Task Marks_taken_out_by_hand_with_nothing_recording_it_are_not_retried_over()
+    {
+        using var repo = await MarkedMend();
+        MergeByHand(repo, "src/existing.txt");
+
+        await Assert.ThrowsAsync<GitException>(() => repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t"));
+
+        Assert.Empty(repo.Events("t").OfType<Retried>());
+        Assert.Equal((1, 1, 1), Attempts(repo));
+    }
+
+    [Fact]
+    public async Task Marks_taken_out_by_hand_after_an_approved_gate_are_checked_and_reviewed_before_it_opens_again()
+    {
+        using var repo = Approved();
+        var main = repo.CheckedOutBranch()!;
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Passing, Writes("src/other.txt", "other"))));
+        await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
+        repo.Write("src/ok.txt", "pass, their way\n");
+        repo.CommitPath("src/ok.txt", "Meanwhile");
+        await driver.DecideAsync("t", approve: true);
+        Assert.Equal("The marks of the merge are still in src/ok.txt.", Reason(repo));
+        repo.Write("docs/notes/later.md", "later\n");
+        repo.CommitPath("docs/notes/later.md", "Later");
+        MergeByHand(repo, with: main);
+        await driver.BringUpToDateAsync("t");
+
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal((2, 3, 3), Attempts(repo));
     }
 
     [Fact]

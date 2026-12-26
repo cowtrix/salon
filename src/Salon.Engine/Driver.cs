@@ -829,7 +829,8 @@ public sealed class Driver
     /// Has an escalated task go on: the step <see cref="TaskState.RetryStep"/> names runs again, with those after it,
     /// and every loop has its limit once more. Where the finish escalated (<see cref="Escalated.OfFinish"/>) and no
     /// note is given, no author runs (<see cref="Work.Retry"/>). Marks of a merge left in files are not such an
-    /// escalation: while they are still there, an author takes them out, with a note or without.
+    /// escalation: while they are still there, an author takes them out, with a note or without. Once they are gone,
+    /// passed work that was brought up to date since is retried as a finish is.
     /// </summary>
     public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
@@ -2384,14 +2385,20 @@ public sealed class Driver
                 return new() { StepId = failed, From = failed, Note = note, By = by, BeforeRun = true };
             }
 
+            // The work had passed: the finish escalated, or marks or a Specialist's grant refused it there.
+            var passed = State.Phase == StepPhase.Succeeded;
+
             // A branch moved with nothing recording it holds work no step has seen, which a step run again from
             // the log's head would pass over on the way to an approved end.
-            if (State.FinishEscalated)
+            if (passed)
             {
                 RequireBranchAtHead();
             }
 
-            if (note.Length == 0 && State.FinishEscalated)
+            // What was taken into passed work since, a merge by hand too, no check has seen. It is retried as a finish
+            // is, unless marks are still left.
+            var asFinish = State.FinishEscalated || passed && State.BroughtUpSinceEscalated && MarksLeft() is null;
+            if (note.Length == 0 && asFinish)
             {
                 if (!State.BroughtUpSinceEscalated)
                 {
@@ -2404,7 +2411,7 @@ public sealed class Driver
                 }
             }
 
-            var back = State.RetryStep(workflow, failed, note.Length > 0, State.FinishEscalated, marksLeft: MarksLeft() is not null);
+            var back = State.RetryStep(workflow, failed, note.Length > 0, asFinish, marksLeft: MarksLeft() is not null);
             return new() { StepId = back, From = failed, Note = note, By = by };
         }
 

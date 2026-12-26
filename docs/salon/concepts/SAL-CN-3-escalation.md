@@ -29,7 +29,8 @@ A retry runs the failed work again, from one step on. The first of these that ap
    of the work, with a note or without. Where the workflow has a loop from that step, the step the
    loop goes back to runs, and with no loop the last author that the step verifies. Once no mark is
    left, the items below decide, and the failed step they speak of is the one the task stood at: the
-   review, or the gate after an approval.
+   review, or the gate after an approval. Where the task has then also been brought up to date since
+   the escalation, it is retried as a finish is (below) and not by those items.
 3. Where the workflow has a loop from the failed step, the step the loop goes back to runs.
 4. With no such loop, a review that failed the work goes back to the last author before it that it
    verifies, and a failed check to the last author before it.
@@ -43,11 +44,16 @@ author's new account may give the proof a review wanted.
 
 Every note a task is retried with is kept, and may amend what the task asks. A later note replaces
 what it contradicts in an earlier one, and the latest is marked where a step is shown more than one.
-A retry after an escalation gives every loop its limit once more. An escalation from a task's
-finish, other than for marks of a merge, that is retried with no note tries only the finish again.
-Where the task has been brought up to date since, the steps after the last author run instead, so
-that they see what was taken in. Retried with a note, it counts as of the last step of the work,
-and with no loop from there the work goes back to that step's author, though it passed. The author
+A retry after an escalation gives every loop its limit once more. Where the finish itself could not
+be made, a retry with no note tries only the finish again. Where the task has been brought up to date
+since, the first check after the last author runs instead, or with no check the step next after that
+author, and every step after it, so that they see what was taken in; a gate opens again after them.
+Retried with a note, it counts as of the last step of the work, and with no loop from there the work
+goes back to that step's author, though it passed. Work that passed and was refused at its finish for
+marks of a merge, or because a Specialist's grant did not allow it, is retried this same way only
+where the task has been brought up to date since and no mark is left; otherwise the list above
+decides. A retry of work that had passed is refused where the task's branch was moved with nothing
+recording it: `salon update` records a merge made by hand. The author
 is told that the work passed but the task could not be finished, and is given the escalation's
 reason, as salon's words to the person and not as instructions. So is an author that runs again
 because marks of a merge were left in files.
