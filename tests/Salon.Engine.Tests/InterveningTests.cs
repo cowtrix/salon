@@ -127,23 +127,44 @@ public class InterveningTests
         Assert.Equal([4], withNote.Where(r => r.Prompt.Contains("## A note on why this step runs again", StringComparison.Ordinal)).Select(r => r.Attempt));
     }
 
-    [Fact]
-    public async Task Retry_of_a_failed_check_with_no_loop_runs_that_check_again_and_nothing_before_it()
+    [Theory]
+    [InlineData("check")]
+    [InlineData("review")]
+    public async Task Retry_of_a_check_or_review_that_failed_the_work_with_no_loop_runs_the_author_again(string failing)
     {
         using var repo = new SimulatedTestRepo();
-        var provider = new FakeProvider(Script(Failing));
+        repo.ConfigureUserName("test");
+        var script = Script(failing == "check" ? Failing : Passing, Passing);
+        script.Steps["review"] = failing == "review" ? [new FakeAttempt { Succeeded = false, Result = "- not so" }, new FakeAttempt()] : [new FakeAttempt()];
+        var driver = repo.DriverWithChecks(new FakeProvider(script));
+        var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
+        Assert.Equal(TaskOutcome.Escalated, task.Outcome);
+
+        var again = await driver.RetryAsync("r");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, again.Outcome);
+        var retried = Assert.Single(repo.Events("r").OfType<Retried>());
+        Assert.Equal(("implement", failing), (retried.StepId, retried.From));
+        Assert.Equal(["implement", "check", "review"], repo.Events("r").SkipWhile(e => e is not Retried).OfType<StepStarted>().Select(s => s.StepId));
+    }
+
+    [Fact]
+    public async Task Retry_of_a_reviewer_that_gave_no_review_with_no_loop_runs_the_reviewer_again()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var script = Script(Passing);
+        script.Steps["review"] = [new FakeAttempt { NoAnswer = true }, new FakeAttempt()];
+        var provider = new FakeProvider(script);
         var driver = repo.DriverWithChecks(provider);
         var task = await driver.StartAsync(Direct, new TaskOptions { TaskId = "r" });
         Assert.Equal(TaskOutcome.Escalated, task.Outcome);
 
         var again = await driver.RetryAsync("r");
 
-        Assert.Equal(TaskOutcome.Escalated, again.Outcome);
-        Assert.Single(provider.Requests);
-        var retried = Assert.Single(repo.Events("r").OfType<Retried>());
-        Assert.Equal(("check", "check"), (retried.StepId, retried.From));
-        Assert.Equal([1, 2], repo.Events("r").OfType<StepFinished>().Where(f => f.StepId == "check").Select(f => f.Attempt));
-        Assert.Equal(2, Count<Escalated>(repo, "r"));
+        Assert.Equal(TaskOutcome.AwaitingGate, again.Outcome);
+        Assert.Equal("review", Assert.Single(repo.Events("r").OfType<Retried>()).StepId);
+        Assert.Equal(["implement", "review", "review"], provider.Requests.Select(r => r.StepId));
     }
 
     [Fact]

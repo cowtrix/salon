@@ -150,7 +150,7 @@ public class PlanConflictTests
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);
         Assert.Contains("has no loop to an author", Reason(repo));
-        AssertMayBeMergedByHand(repo, "runs review again");
+        AssertMayBeMergedByHand(repo);
         Assert.Empty(repo.Events("t").OfType<ConflictBegun>());
     }
 
@@ -176,9 +176,9 @@ public class PlanConflictTests
         Assert.Equal((1, 2, 2), Attempts(repo));
     }
 
-    private static void AssertMayBeMergedByHand(SimulatedTestRepo repo, string noted = "goes back to the author") => Assert.EndsWith(
+    private static void AssertMayBeMergedByHand(SimulatedTestRepo repo) => Assert.EndsWith(
         $"It may be merged by hand: merge tst/pl-1 into {repo.Branch("t")} in one merge commit, record that with 'salon update {State(repo).Address}', then retry the task. "
-            + $"A retry with no note then runs check and any step after it, and no author; a retry with a note {noted}.",
+            + "A retry with no note then runs check and any step after it, and no author; a retry with a note goes back to the author.",
         Reason(repo));
 
     private static (int Implement, int Check, int Review) Attempts(SimulatedTestRepo repo)
@@ -242,6 +242,19 @@ public class PlanConflictTests
     }
 
     [Fact]
+    public async Task With_no_loop_a_finish_retried_with_a_note_goes_back_to_the_author()
+    {
+        using var repo = Approved();
+        await Start(Moving(repo, new FakeProvider(Script(Passing)), "src/ok.txt", "theirs\n"), Unlooped, "TST-PL-1b");
+
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, as noted")))).RetryAsync("t", "Look again.");
+
+        var retried = Assert.Single(repo.Events("t").OfType<Retried>());
+        Assert.Equal(("implement", false), (retried.StepId, retried.FinishOnly));
+        Assert.Equal((2, 2, 2), Attempts(repo));
+    }
+
+    [Fact]
     public async Task Marks_of_a_merge_left_in_files_are_retried_by_the_author()
     {
         using var repo = Approved();
@@ -265,7 +278,7 @@ public class PlanConflictTests
         var notes = Writes("docs/notes/a.md", "ours");
         var driver = Moving(repo, new FakeProvider(Script(notes)), "docs/notes/a.md", "theirs\n");
         await Start(driver, uncheckedDocs, "TST-PL-1b");
-        Assert.EndsWith("A retry with no note then runs review and any step after it, and no author; a retry with a note runs review again.", Reason(repo));
+        Assert.EndsWith("A retry with no note then runs review and any step after it, and no author; a retry with a note goes back to the author.", Reason(repo));
         MergeByHand(repo, "docs/notes/a.md");
         await driver.BringUpToDateAsync("t");
 

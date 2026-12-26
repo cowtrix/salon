@@ -603,7 +603,7 @@ internal sealed class StepToolCalls
             : Task.FromResult(refusal!);
 
     [McpServerTool(Name = Owner.RetryTask)]
-    [Description("For a plan's owner, or a Specialist whose task it is: has a task that waits escalated run its failed work again. Salon does it after the call. Refused from anything else.")]
+    [Description("For a plan's owner, or a Specialist whose task it is: has a task that waits escalated run its failed work again, from the author where a review or a check failed the work. Salon does it after the call. Refused from anything else.")]
     public static Task<string> RetryTask(
         IHttpContextAccessor accessor,
         [Description("The task, by its address or its id.")] string task,

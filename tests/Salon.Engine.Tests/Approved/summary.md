@@ -36,12 +36,12 @@ budget: 1000
 
 ## Escalations
 
-- implement: No loop to retry
+- implement: The workflow does not send the work back by itself
 
 ## Friction
 
 - stopped: implement attempt 2: wrote outside the write scope: `notes.txt`
-- stopped: implement attempt 2: escalated: "No loop to retry"
+- stopped: implement attempt 2: escalated: "The workflow does not send the work back by itself"
 - waited: implement attempt 2: the escalation has not been acted on
 
 ## Files reported changed

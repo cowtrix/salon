@@ -565,6 +565,41 @@ public sealed record TaskState
     public IReadOnlyList<FinishedAttempt> ReviewsBy(string stepId) =>
         AttemptHistory.GetValueOrDefault(stepId)?.FindAll(a => a.NoAccount is null && !a.Asking) ?? [];
 
+    /// <summary>
+    /// The step a retry of an escalation at <paramref name="failed"/> runs: the one its loop goes back to; with no
+    /// loop, the last author before a check that failed or a review that failed the work; or else the step itself. With
+    /// <paramref name="ofFinish"/> the finish escalated, which counts as of the last step of the work, and with no loop
+    /// a note sends it back to that step's author though the step passed.
+    /// </summary>
+    public string RetryStep(Workflow workflow, string failed, bool noted, bool ofFinish)
+    {
+        // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
+        if (Phase == StepPhase.Failed && (Faulted || BaseFailed))
+        {
+            return failed;
+        }
+
+        var from = ofFinish && failed == workflow.Steps[^1].Id ? workflow.LastOfTheWork() : failed;
+        if (workflow.Loops.FirstOrDefault(l => l.From == from) is { } loop)
+        {
+            return loop.BackTo;
+        }
+
+        var step = workflow.FindStep(from)!;
+        var toAuthor = ofFinish
+            ? noted
+            : Phase == StepPhase.Failed && step.Kind switch
+            {
+                StepKind.Check => true,
+                StepKind.Verify => AttemptHistory.GetValueOrDefault(from) is [.., { Passed: false, NoAccount: null, Asking: false }],
+                _ => false,
+            };
+        // The step itself is in reach, so a last step of the work that is an author is its own.
+        var author = workflow.Steps.Take(workflow.IndexOf(from) + 1)
+            .LastOrDefault(s => s.Kind == StepKind.Author && (step.Verifies.Count == 0 || step.Verifies.Contains(s.Id)));
+        return toAuthor && author is not null ? author.Id : failed;
+    }
+
     private FinishedAttempt Ended(StepFinished x)
     {
         // Where more than one holds, the first says whose words the result is.

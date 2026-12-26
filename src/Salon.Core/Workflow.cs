@@ -141,6 +141,9 @@ public sealed record Workflow
     public Workflow WithinTerritory(IReadOnlyList<string>? territory) =>
         territory is null ? this : this with { Steps = [.. Steps.Select(s => s.WithinTerritory(territory))] };
 
+    /// <summary>The last step that works on the task: a gate after it only asks about what it left.</summary>
+    public string LastOfTheWork() => (Steps.LastOrDefault(s => s.Kind != StepKind.HumanGate) ?? Steps[^1]).Id;
+
     public int IndexOf(string id)
     {
         for (var i = 0; i < Steps.Count; i++)

@@ -168,6 +168,8 @@ public sealed class Program
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         reach lets paired devices use salon from away, and is off until reach on, which takes effect when the server next
         starts. pair shows a one-time code; a device stays signed in until unused for 30 days or forgotten.
+        retry has an escalated task run its failed work again, and the steps after it. Work that a review or a check failed
+        goes back to the author, also where the workflow does not send it back by itself.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
         of no plan the server retries it once that task is merged. Only a task's address is taken.
         task, resume, retry, decide, budget, answer and merge return once a process of their own has the task in hand, and the

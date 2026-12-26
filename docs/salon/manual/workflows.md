@@ -12,11 +12,13 @@ nothing there.
 
 The built-in workflows end at the user's gate.
 
-- `direct`: implement, check (build and test), review, approve. No loops.
+- `direct`: implement, check (build and test), review, approve. No loops: a failed check or
+  review escalates at once, and a retry goes back to the author (SAL-CN-3).
 - `reviewed`: as `direct`, and a failed check or review sends the work back to the author,
   twice each at most.
 - `light`: a contained implement on a cheaper model, check, a `confirm` step on a stronger
-  one that judges the change, approve. No loops, and no promotion to another workflow.
+  one that judges the change, approve. No loops, and no promotion to another workflow. A failed
+  check or `confirm` escalates at once, and a retry goes back to the author, as in `direct`.
 - `docs`, `plan` and `specialist` are described under Files and tools.
 
 A model is chosen by the configuration or by the proposal the person approves, below. No step

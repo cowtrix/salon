@@ -21,12 +21,27 @@ attempt's changes. The task escalates at once, whatever loop the step is in.
 `decline` on a running task ends
 the process driving it and everything that process started.
 
+A retry runs the failed work again, from one step on. The first of these that applies says which:
+
+1. A check that faulted, or failed only as the base does, runs again.
+2. Where the workflow has a loop from the failed step, the step the loop goes back to runs.
+3. With no such loop, a review that failed the work goes back to the last author before it that it
+   verifies, and a failed check to the last author before it.
+4. Otherwise the failed step runs again: an author that failed, a reviewer that gave no review (no
+   answer, stopped at its time, `cannot_do`, a scope violation), or a step with no author before it.
+
+A loop decides what salon does by itself after a failure; a workflow with no loop from a step
+still escalates at its first failure there. An author run again that changes nothing passes where
+a step of the task has already changed files, and the steps after it run again: the note or the
+author's new account may give the proof a review wanted.
+
 Every note a task is retried with is kept, and may amend what the task asks. A later note replaces
 what it contradicts in an earlier one, and the latest is marked where a step is shown more than one.
 A retry after an escalation gives every loop its limit once more. An escalation
 from a task's finish that is retried with no note tries only the finish again. Where the
 task has been brought up to date since, the steps after the last author run instead, so
-that they see what was taken in.
+that they see what was taken in. Retried with a note, it counts as of the last step of the
+work, and with no loop from there the work goes back to that step's author, though it passed.
 A step stopped before it ran, as one holding `search` is where no key is set, runs on a retry as it
 was about to: it is still told why it was sent back, and keeps its earlier note unless the retry
 brings a new one.
@@ -64,7 +79,7 @@ would meet it, and says what it makes of it for the user, who reads its reply th
 ## In a plan
 
 The owner has two tools for a task of its plan that waits escalated. `retry_task` has it
-run its failed work again, with a note, and, given another task of the plan to come
+run its failed work again as a retry does (above), with a note, and, given another task of the plan to come
 after, once that task is merged and this one is brought up to date with the plan's
 branch. `update_task` brings it up to date and leaves it waiting. Each only records what
 is asked: the server does it at its next look, once, as `salon retry` and `salon update`

@@ -253,6 +253,33 @@ public class PromptAndScratchTests
         Assert.Empty(repo.Events(task.TaskId).OfType<LoopIteration>());
     }
 
+    // An author with nothing to change still passes: the note or its new account may be the proof that was wanted.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_retry_after_a_refused_confirmation_runs_the_author_and_what_follows_it(bool changes)
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        var again = changes ? Writes("src/ok.txt", "pass again") : new FakeAttempt();
+        var script = Script(Passing, again with { Result = "it is meant: the reader asks for it" });
+        script.Steps["confirm"] = [new FakeAttempt { Succeeded = false, Result = "- the change also alters the log format" }, new FakeAttempt()];
+        var provider = new FakeProvider(script);
+        var driver = repo.DriverWithChecks(provider);
+        var task = await driver.StartAsync(Templates.Load("light"), new TaskOptions());
+
+        var retried = await driver.RetryAsync(task.TaskId, "keep the new log format");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, retried.Outcome);
+        Assert.Equal(["implement", "check", "confirm"], repo.Events(task.TaskId).SkipWhile(e => e is not Retried).OfType<StepStarted>().Select(s => s.StepId));
+        var author = provider.Requests.Single(r => r.StepId == "implement" && r.Attempt == 2).Prompt;
+        Assert.Contains("- the change also alters the log format", author);
+        Assert.Contains("keep the new log format", author);
+        var confirm = provider.Requests.Single(r => r.StepId == "confirm" && r.Attempt == 2).Prompt;
+        Assert.Contains("keep the new log format", confirm);
+        Assert.Contains("it is meant: the reader asks for it", confirm);
+    }
+
     // A symlink committed by object id is git's own: stays on real git.
     [Trait("Tier", "process")]
     [Fact]

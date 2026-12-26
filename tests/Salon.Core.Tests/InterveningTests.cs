@@ -212,6 +212,28 @@ public class InterveningStateTests
         Assert.Equal("docs", state.SentBackBy);
     }
 
+    // A review goes back to the author it verifies, which need not be the one just before it; a check names none.
+    [Theory]
+    [InlineData("check", "docs")]
+    [InlineData("review", "implement")]
+    public void With_no_loop_a_retry_goes_back_to_the_last_author_the_failed_step_judges(string failed, string author)
+    {
+        var workflow = new Workflow
+        {
+            Id = "w",
+            Steps =
+            [
+                new Step { Id = "implement", Kind = StepKind.Author },
+                new Step { Id = "docs", Kind = StepKind.Author },
+                new Step { Id = "check", Kind = StepKind.Check },
+                new Step { Id = "review", Kind = StepKind.Verify, Verifies = ["implement"] },
+            ],
+        };
+        var state = After(Done(failed, 1, false), new Escalated { StepId = failed, Reason = "r" });
+
+        Assert.Equal(author, state.RetryStep(workflow, failed, noted: false, ofFinish: false));
+    }
+
     [Fact]
     public void Retried_without_a_note_drops_one_left_for_that_step()
     {

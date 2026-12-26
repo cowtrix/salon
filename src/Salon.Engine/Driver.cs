@@ -826,9 +826,9 @@ public sealed class Driver
         });
 
     /// <summary>
-    /// Has an escalated task go on: the step the failed one's loop goes back to runs again, or the failed step
-    /// itself where it has no loop, and every loop has its limit once more. Where only the task's finish had failed
-    /// and no note is given, no author runs (<see cref="Work.Retry"/>).
+    /// Has an escalated task go on: the step <see cref="TaskState.RetryStep"/> names runs again, with those after it,
+    /// and every loop has its limit once more. Where only the task's finish had failed and no note is given, no
+    /// author runs (<see cref="Work.Retry"/>).
     /// </summary>
     public Task<TaskResult> RetryAsync(string taskId, string? note = null, CancellationToken cancellationToken = default, DraftActs.Send? draft = null) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
@@ -1683,7 +1683,7 @@ public sealed class Driver
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
                         // Of the work, not a gate after it: a retry is to go back to the author.
-                        Append(new Escalated { StepId = LastOfTheWork, Reason = marks });
+                        Append(new Escalated { StepId = workflow.LastOfTheWork(), Reason = marks });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when Unauthorised() is { } barred:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = barred });
@@ -2403,20 +2403,7 @@ public sealed class Driver
                 }
             }
 
-            return new() { StepId = SentBackTo(failed), From = failed, Note = note, By = by };
-        }
-
-        // A check that faulted, or failed only as the base does, said nothing of the work, so it is the check that runs again.
-        private string SentBackTo(string failed)
-        {
-            if (State is { Phase: StepPhase.Failed } and ({ Faulted: true } or { BaseFailed: true }))
-            {
-                return failed;
-            }
-
-            // A finish that escalated at the last gate is sent back as from the work before it.
-            var from = State.FinishEscalated && failed == workflow.Steps[^1].Id ? LastOfTheWork : failed;
-            return workflow.Loops.FirstOrDefault(l => l.From == from)?.BackTo ?? failed;
+            return new() { StepId = State.RetryStep(workflow, failed, note.Length > 0, State.FinishEscalated), From = failed, Note = note, By = by };
         }
 
         /// <summary>
@@ -2432,19 +2419,16 @@ public sealed class Driver
         /// <summary>What a retry does of a task whose conflict was merged by hand and recorded, in words.</summary>
         private string AfterHandMerge()
         {
-            var back = SentBackTo(LastOfTheWork);
-            var noted = AuthorToResolve() is not null ? "goes back to the author" : $"runs {back} again";
+            var back = State.RetryStep(workflow, workflow.LastOfTheWork(), noted: true, ofFinish: true);
+            var noted = workflow.FindStep(back) is { Kind: StepKind.Author } ? "goes back to the author" : $"runs {back} again";
             return FirstAfterAuthors() is { } first
                 ? $"A retry with no note then runs {first} and any step after it, and no author; a retry with a note {noted}."
                 : $"A retry then {noted}.";
         }
 
-        /// <summary>The last step that works on the task: a gate after it only asks about what it left.</summary>
-        private string LastOfTheWork => (workflow.Steps.LastOrDefault(s => s.Kind != StepKind.HumanGate) ?? workflow.Steps[^1]).Id;
-
-        /// <summary>The author the loop from <see cref="LastOfTheWork"/> goes back to; null where there is none.</summary>
+        /// <summary>The author the loop from the last step of the work goes back to; null where there is none.</summary>
         private Step? AuthorToResolve() =>
-            workflow.Loops.FirstOrDefault(l => l.From == LastOfTheWork) is { } loop
+            workflow.Loops.FirstOrDefault(l => l.From == workflow.LastOfTheWork()) is { } loop
                 ? workflow.Steps.FirstOrDefault(s => s.Id == loop.BackTo && s.Kind == StepKind.Author)
                 : null;
 

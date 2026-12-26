@@ -102,7 +102,7 @@ public static class Planner
                 }
 
                 return new Escalate(state.CurrentStep!, loop is null
-                    ? "No loop to retry"
+                    ? "The workflow does not send the work back by itself"
                     : $"Loop limit of {loop.Limit} used up");
         }
     }

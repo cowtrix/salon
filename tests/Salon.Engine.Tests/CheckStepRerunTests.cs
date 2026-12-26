@@ -7,8 +7,6 @@ namespace Salon.Engine.Tests;
 
 public class CheckStepRerunTests
 {
-    // Its check step has a loop back to its author.
-    private static readonly Workflow Reviewed = Templates.Load("reviewed");
     private const string Build = "echo built";
     private const string Whole = "run every test";
     // How the selection is quoted differs by shell.
@@ -26,12 +24,12 @@ public class CheckStepRerunTests
 
     private const string Passed = "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - A.Tests.dll (net10.0)";
 
-    private static async Task<(SimulatedTestRepo Repo, TaskResult Result)> Run(SimulatedChecks checks)
+    private static async Task<(SimulatedTestRepo Repo, TaskResult Result)> Run(SimulatedChecks checks, string workflow = "reviewed")
     {
         var repo = new SimulatedTestRepo(Config);
         repo.ConfigureUserName("test");
         checks.Table.Answers(Build, 0, "built");
-        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).StartAsync(Reviewed, new TaskOptions { TaskId = "t" });
+        var result = await repo.DriverWithChecks(new FakeProvider(Script(Passing)), checks).StartAsync(Templates.Load(workflow), new TaskOptions { TaskId = "t" });
         return (repo, result);
     }
 
@@ -54,13 +52,16 @@ public class CheckStepRerunTests
         Assert.Empty(repo.Events("t").OfType<LoopIteration>());
     }
 
-    [Fact]
-    public async Task A_check_step_that_faults_twice_escalates_without_a_loop_and_a_retry_runs_the_check()
+    // The check step of reviewed has a loop back to its author; that of direct has none.
+    [Theory]
+    [InlineData("reviewed")]
+    [InlineData("direct")]
+    public async Task A_check_step_that_faults_twice_escalates_without_a_loop_and_a_retry_runs_the_check(string workflow)
     {
         var checks = new SimulatedChecks();
         checks.Table.TimesOutOnce(Whole, "slow").TimesOutOnce(Whole, "slower").Answers(Whole, 0, Passed);
 
-        var (repo, result) = await Run(checks);
+        var (repo, result) = await Run(checks, workflow);
         using var _ = repo;
 
         Assert.Equal(TaskOutcome.Escalated, result.Outcome);

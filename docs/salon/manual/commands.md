@@ -202,7 +202,7 @@ salon decide <task-id> revise --reason <text>                 a task merged into
 salon decide <proposal> approve [--description-file <file>]   a Desk's proposal: start its task, with a changed text if given
 salon decide <proposal> decline [--reason <text>]             a Desk's proposal: turn it down
 salon decide <proposal> start-now|drop-wait                   a proposal that waits: start it now, or end the wait
-salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again
+salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again, from its author where a review or check failed it
 salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>] [--yes]             declines a task that waits or runs: ends it; one that runs only with --yes, else it says what it would stop and exits 6

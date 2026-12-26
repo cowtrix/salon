@@ -178,7 +178,7 @@ public static class Acts
                 acts.Add(new Act(ActKind.SendBack, "Send back", "The note goes to the agent"));
                 break;
             case Stands.Escalated:
-                acts.Add(new Act(ActKind.Retry, "Retry", "Run the failed step again", Main: true));
+                acts.Add(new Act(ActKind.Retry, "Retry", "Run the failed work again", Main: true));
                 acts.Add(new Act(ActKind.RetryWithNote, "Retry with a note"));
                 break;
             case Stands.OverBudget when !state.Paired:
