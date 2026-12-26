@@ -631,7 +631,7 @@ internal sealed class StepToolCalls
     [Description("For a plan's owner: proposes a change to the plan's steps, territory or budget, which the user approves or declines. Refused from anything else.")]
     public static Task<string> ProposeChange(
         IHttpContextAccessor accessor,
-        [Description("The step lines to change or add, each as the plan's document writes a step. Empty to change none.")] string lines,
+        [Description("The step lines to change or add, each as the plan's document writes a step. Where the change adds to the territory, also name the steps the new paths are for, in a line of its own, `For: <letters>`, the letters separated by commas. Empty to give neither.")] string lines,
         [Description("One line for the user, saying why.")] string why,
         [Description("The paths the plan's tasks may write, separated by commas. Leave out to keep them.")] string? territory = null,
         [Description("Weighted tokens to add to the plan's budget, a whole number. Leave out to add none.")] long? tokens = null,
@@ -806,7 +806,7 @@ internal sealed class StepToolCalls
         [Description("list, set (add or change one), remove or, for the Desk, promote.")] string action,
         [Description("The Specialist's name. A Specialist leaves it out.")] string? specialist = null,
         [Description("The listener to set or remove. For promote, the names, separated by commas.")] string? name = null,
-        [Description("For set: the assignment events it hears, of activated, message, task-started, task-landed, task-declined and task-needs-help. A list of strings.")] JsonElement? assignment = null,
+        [Description("For set: the assignment events it hears, of activated, definition-changed, message, task-started, task-landed, task-declined and task-needs-help. definition-changed is a change to the accepted definition, which every Specialist hears already. A list of strings.")] JsonElement? assignment = null,
         [Description("For set: the path patterns whose committed changes it hears. A list of strings.")] JsonElement? paths = null,
         [Description("For set: whose changes, any, own or others. Any where left out.")] string? origin = null,
         CancellationToken cancellationToken = default) =>

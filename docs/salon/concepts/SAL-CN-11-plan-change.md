@@ -21,9 +21,14 @@ waited, and `salon plan show` gives its number, the owner's line and its differe
 what was approved. A change that adds a path to the territory names each step the path is
 for, in a line of its own such as `For: b`. A named step that is started or done cannot be
 held, so salon then refuses the change, unless it also adds or alters a step that lists a
-file under the path in its `Files:` item. While a change waits, the steps it alters and the
-steps its `For:` lines name do not start, a gate it alters is not shown, one shown already
-being withdrawn, and the rest go on. Where a waiting change can no longer be approved as the
+file under the path in its `Files:` item. A step is done where it is ticked or a task of it
+is merged. It is started where an unmerged task of it has not escalated (SAL-CN-3): the task
+runs, waits its turn, is at a gate, asks, is at a provider's or the repository's limit, or
+its log cannot be read. A step whose unmerged tasks have all escalated can be named, since a
+continued task takes the plan's territory (SAL-CN-8). The task is retried after the change
+is approved, because a retry before that runs with the old territory. While a change waits,
+the steps it alters and the steps its `For:` lines name do not start, a gate it alters is not
+shown, one shown already being withdrawn, and the rest go on. Where a waiting change can no longer be approved as the
 plan now stands, the page, `salon plan show` and `salon status` say so, and the first two say
 why. No change is made to a plan whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
 the plan's branch as that then stands, writes it into the plan's document in a commit

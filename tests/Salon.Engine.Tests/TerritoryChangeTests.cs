@@ -82,6 +82,46 @@ public sealed class TerritoryChangeTests
     }
 
     [Fact]
+    public async Task A_step_whose_task_runs_is_refused_as_started()
+    {
+        using var repo = Approved();
+        IReadOnlyList<string> refusals = [];
+        var driver = repo.Driver(new TerritoryTakenTests.MidAttempt(() => refusals = Propose(repo, "For: a", Wider).Refusals));
+        driver.Commands = new SimulatedChecks();
+
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1a"] });
+
+        Assert.StartsWith("Step a is already started", Assert.Single(refusals));
+    }
+
+    [Fact]
+    public async Task A_step_is_refused_as_started_where_one_task_of_it_or_of_a_part_has_not_escalated()
+    {
+        using var repo = Approved();
+        var cannot = new FakeAttempt { ToolCalls = [new() { Tool = "cannot_do", Select = ["not yet"] }] };
+        var escalated = await repo.DriverWithChecks(new FakeProvider(Script(cannot))).StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1a"] });
+        Assert.Equal(TaskOutcome.Escalated, escalated.Outcome);
+        // A task of a part of the step, whose log is not there.
+        Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "v", Address = "TST-TK-9", Steps = ["a.1"] });
+
+        Assert.StartsWith("Step a is already started", Assert.Single(Propose(repo, "For: a", Wider).Refusals));
+    }
+
+    [Fact]
+    public void A_step_that_is_ticked_or_merged_is_refused_as_done()
+    {
+        using var repo = Approved();
+        var was = Source(repo).ResolveBranch("tst/pl-1");
+        var ticked = PlanLandings.Written(Source(repo), One, was, Document, Text.Replace("- [ ] [[a]]", "- [x] [[a]]"), TestMessages.Said("a by hand"));
+        Source(repo).AdvanceBranch("tst/pl-1", ticked, was);
+        Log(repo).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "u", Address = "TST-TK-9", Steps = ["c"] });
+        Log(repo).Append(TimeProvider.System, _ => new TaskMerged { TaskId = "u", Commit = ticked });
+
+        Assert.StartsWith("Step a is already done", Assert.Single(Propose(repo, "For: a", Wider).Refusals));
+        Assert.StartsWith("Step c is already done", Assert.Single(Propose(repo, "For: c", Wider).Refusals));
+    }
+
+    [Fact]
     public void A_waiting_change_that_can_no_longer_be_approved_says_so_where_the_command_line_shows_it()
     {
         using var repo = Approved();

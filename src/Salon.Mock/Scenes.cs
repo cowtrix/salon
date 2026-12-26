@@ -231,6 +231,7 @@ public static class Scenes
         (new("write-scope", "a task whose author wrote outside its write scope on one try and had a file put back on the next", false), ScopeAndFiles),
         (new("toolbar", "a task for each set of acts: at its gate, escalated, over budget, with its merge held, finished, under way and stalled", false), Toolbars),
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
+        (new("change-refused", "a plan that runs, whose waiting change can no longer be approved: one step it alters has been done since and a task is doing another", false), ChangeRefused),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
         (new("long-recipient", "long-names, with a missing repository and an agent with a long name that may be sent a message", false), LongRecipient),
@@ -1079,6 +1080,37 @@ public static class Scenes
         world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "test", "867d7771a2b3")] });
         // A task of no plan, under way, so that the scene moves.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
+
+    private static void ChangeRefused(MockWorld world)
+    {
+        const string record = "**Exports record progress.** An export records how far it got.";
+        const string resume = "**Resume an export.** A broken export goes on from its record.";
+        world.AddRepository("demo");
+        // The first task of the repository: DEM-TK-1, which the last reason names.
+        var doing = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+        world.Play(doing);
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", record, PlanStepState.Done),
+            Step("b", resume, PlanStepState.Running, tasks: doing) with { After = ["a"] },
+            Step("c", "**The landing.** The export lands.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
+        world.ShownAs(plan => plan with
+        {
+            Change = new PlanChangeView(1, "The record is to say when it was written.",
+            [
+                $"Changed a, which was: - [ ] [[a]] {record}",
+                $"  and would be: - [ ] [[a]] {record} It also records when.",
+                $"Changed b, which was: - [ ] [[b]] {{after a}} {resume}",
+                $"  and would be: - [ ] [[b]] {{after a}} {resume} It says how old the record is.",
+            ])
+            {
+                Refusals =
+                [
+                    "Step a is done, and a step that is done is not changed.",
+                    "Step b is not changed now: task DEM-TK-1 is doing it.",
+                ],
+            },
+        });
     }
 
     private static readonly string[] Wanted =

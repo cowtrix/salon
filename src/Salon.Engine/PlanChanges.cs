@@ -102,7 +102,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             .. Plans.TogetherAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), DraftedPlans.Read(repository), change: true),
             .. current.Refusals(plan, plans),
-            .. adds && !waiting ? Unreached(plan, state, Plans.Read(plan, changedText), changed, territory!, named) : [],
+            .. adds && !waiting ? Unreached(repository, plan, state, Plans.Read(plan, changedText), changed, territory!, named) : [],
         ];
         if (refusals.Count > 0)
         {
@@ -131,9 +131,10 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
 
     /// <summary>
     /// Why a change cannot be for the steps it names. A step begun or done cannot be held, so it is named only where
-    /// the change also adds or alters a step that lists a file only the new territory holds.
+    /// the change also adds or alters a step that lists a file only the new territory holds. A step whose unmerged
+    /// tasks have all escalated is not begun: a continued task takes the plan's territory.
     /// </summary>
-    private static List<string> Unreached(Address plan, PlanState state, PlanDocument changedPlan, PlanChanged changed,
+    private static List<string> Unreached(IRepository repository, Address plan, PlanState state, PlanDocument changedPlan, PlanChanged changed,
         IReadOnlyList<string> territory, IReadOnlyList<string> named)
     {
         if (named.Count == 0)
@@ -145,6 +146,11 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             .Select(changedPlan.Find)
             .Any(step => step is { Runs: true } && step.Files.Any(file => Globs.MatchesAny(territory, file) && !Globs.MatchesAny(state.Territory, file)));
         var refusals = new List<string>();
+        // A task whose log is missing or cannot be read has no view here, so it counts as started.
+        var escalated = PlanEscalations.Waiting(TaskArchive.OfMain(repository), state)
+            .Where(Owner.Escalated)
+            .Select(view => view.TaskId)
+            .ToHashSet(StringComparer.Ordinal);
         foreach (var letter in named)
         {
             if (changedPlan.Find(letter) is not { } step)
@@ -158,7 +164,9 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             else if (!served)
             {
                 var tasks = state.Tasks.Where(task => !task.Dropped && !task.Discarded && task.Steps.Any(held => PlanTasks.Overlaps(held, letter))).ToList();
-                var begun = step.Ticked || tasks.Any(task => task.Merged is not null) ? "done" : tasks.Count > 0 ? "started" : null;
+                var begun = step.Ticked || tasks.Any(task => task.Merged is not null) ? "done"
+                    : tasks.Any(task => !escalated.Contains(task.TaskId)) ? "started"
+                    : null;
                 if (begun is not null)
                 {
                     refusals.Add($"Step {letter} is already {begun}, so the change cannot hold it. Also add or alter a step that will use the new path, and list a file under that path in the step's `Files:` item.");

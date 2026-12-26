@@ -111,6 +111,7 @@ public class StatusCommandTests : IDisposable
     [Theory]
     [InlineData("gate shown", "Waiting on you", "Gate b waits on you")]
     [InlineData("change proposed", "Waiting on you", "Change 1 waits on you")]
+    [InlineData("change overtaken", "Waiting on you", "Change 1 waits on you and can no longer be approved")]
     [InlineData("running", "Under way", "Running a")]
     [InlineData("no free place", "Under way", "Waiting for a free place")]
     [InlineData("over budget, with the owner", "Under way", "Running a")]
@@ -141,6 +142,13 @@ public class StatusCommandTests : IDisposable
         else if (standing == "change proposed")
         {
             Append(new ChangeProposed { Change = 1, Lines = "- [ ] [[c]] More." });
+        }
+        else if (standing == "change overtaken")
+        {
+            // It alters a step that a task has since taken up.
+            Append(new ChangeProposed { Change = 1, Lines = "- [ ] [[a]] One, again." });
+            Task("one", 1);
+            Append(new TaskDispatched { TaskId = "one", Address = "TST-TK-1", Steps = ["a"] });
         }
         else if (standing == "no free place")
         {

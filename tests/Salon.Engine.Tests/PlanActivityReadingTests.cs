@@ -27,7 +27,9 @@ public class PlanActivityReadingTests : IDisposable
         _data.Dispose();
     }
 
-    private string? Said(string text = Text)
+    private string? Said(string text = Text) => Told(text).Doing?.What;
+
+    private PlanView Told(string text, params PlanEvent[] since)
     {
         var document = Plans.Read(One, text);
         var state = PlanState.Fold(
@@ -45,10 +47,11 @@ public class PlanActivityReadingTests : IDisposable
                 Budget = 1000,
                 Territory = ["src/**"],
             },
+            .. since,
         ]);
         static bool Met(After after) => false;
         return PlanActivityReading.Tell(PlanLandings.Open(_repo.Root, _repo.Source), _repo.Source, PlanView.Of(document, state, "", Met), document, state, Met,
-            _repo.Resolve(One.Branch), _repo.Resolve("main"), _data.Path, "key").Doing?.What;
+            _repo.Resolve(One.Branch), _repo.Resolve("main"), _data.Path, "key");
     }
 
     /// <summary>The repository's branch gets a commit the plan's lacks, and the plan's is checked out.</summary>
@@ -110,6 +113,16 @@ public class PlanActivityReadingTests : IDisposable
         using var driven = TaskLock.Take(folder, "other");
 
         Assert.Equal("Waiting for a free place", Said());
+    }
+
+    [Fact]
+    public void A_waiting_change_that_can_no_longer_be_approved_has_its_reasons_in_the_view()
+    {
+        var view = Told(Text,
+            new ChangeProposed { Seq = 2, At = DateTimeOffset.UnixEpoch, Change = 1, Lines = "- [ ] [[a]] One, again." },
+            new TaskDispatched { Seq = 3, At = DateTimeOffset.UnixEpoch, TaskId = "t", Address = "TST-TK-1", Steps = ["a"] });
+
+        Assert.Contains("TST-TK-1 is doing it", Assert.Single(view.Change!.Refusals));
     }
 
     [Theory]

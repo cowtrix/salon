@@ -33,13 +33,18 @@ public class TerritoryTakenTests
         return repo;
     }
 
-    private static void Approve(SimulatedTestRepo repo, params string[] territory)
+    private static Salon.SourceControl.IRepository Source(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
+
+    // For the step whose task escalated, and no other.
+    private static int Propose(SimulatedTestRepo repo, params string[] territory)
     {
-        var source = repo.Source.Open(repo.Root, new("test", "test@localhost"));
-        var (change, refusals) = PlanChanges.Propose(source, One, "- [ ] [[d]] {after a} Extra.\nFor: d", territory, 0, "It is needed.", TimeProvider.System);
+        var (change, refusals) = PlanChanges.Propose(Source(repo), One, "For: a", territory, 0, "It is needed.", TimeProvider.System);
         Assert.Empty(refusals);
-        PlanChanges.Approve(source, One, change!.Number, TimeProvider.System);
+        return change!.Number;
     }
+
+    private static void Approve(SimulatedTestRepo repo, params string[] territory) =>
+        PlanChanges.Approve(Source(repo), One, Propose(repo, territory), TimeProvider.System);
 
     private static Task<TaskResult> Retry(SimulatedTestRepo repo, string path) =>
         repo.DriverWithChecks(new FakeProvider(Script(Passing with { Files = new() { ["src/ok.txt"] = "pass", [path] = "changed" } }))).RetryAsync("t");
@@ -95,7 +100,9 @@ public class TerritoryTakenTests
     public async Task A_change_approved_while_an_attempt_runs_does_not_alter_that_attempts_write_checks()
     {
         using var repo = await Escalated("src/**");
-        var provider = new MidAttempt(() => Approve(repo, "src/**", Design));
+        // Proposed before the retry: a change whose step's task runs is not put to the person, and one that waits is still approved.
+        var change = Propose(repo, "src/**", Design);
+        var provider = new MidAttempt(() => PlanChanges.Approve(Source(repo), One, change, TimeProvider.System));
 
         var driver = repo.Driver(provider);
         driver.Commands = new SimulatedChecks();
@@ -141,7 +148,7 @@ public class TerritoryTakenTests
         Assert.DoesNotContain(read.Events, e => e is TerritoryTaken);
     }
 
-    private sealed class MidAttempt(Action beforeWriting) : IAgentProvider
+    internal sealed class MidAttempt(Action beforeWriting) : IAgentProvider
     {
         public bool Ran { get; private set; }
 

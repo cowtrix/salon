@@ -33,17 +33,22 @@ public sealed class SpecialistTurnTests : IDisposable
             Scopes = new Dictionary<string, ScopeConfig>(DefaultConfig.Scopes) { ["given"] = new() { Paths = ["src/**"] } },
         });
         _repo.ConfigureUserName("test");
-        _repo.Write($"docs/salon/specialists/{Name}.json", $$"""
-            { "name": "{{Name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
-              "workflows": ["direct"], "cap": 1000000, "listeners": [{ "name": "sources", "paths": ["src/**"] }] }
-            """);
-        _repo.Commit("define");
+        Define();
         _listed = new RepositoryList(_data.Path, _repo.Source).Add(_repo.Root);
         var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
         var activations = new SpecialistActivations(_data.Path);
         Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
         _commands = new TurnCommands(this);
         _runner = NewRunner();
+    }
+
+    private void Define(string goal = "Document.", string workflows = "\"direct\"")
+    {
+        _repo.Write($"docs/salon/specialists/{Name}.json", $$"""
+            { "name": "{{Name}}", "parent": "desk", "goal": "{{goal}}", "progress": "Covered.", "territory": "given",
+              "workflows": [{{workflows}}], "cap": 1000000, "listeners": [{ "name": "sources", "paths": ["src/**"] }] }
+            """);
+        _repo.Commit("define");
     }
 
     private PlanRunner NewRunner() => new(
@@ -123,6 +128,34 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Equal("An answer for you.", Assert.Single(Specialist.Pending).Text);
         Assert.Equal(1, await Tick());
         Assert.Empty(Specialist.Pending);
+    }
+
+    [Fact]
+    public async Task A_confirmed_change_of_the_definition_gives_a_turn_that_names_what_changed()
+    {
+        Assert.Equal(1, await Tick());
+        Define(goal: "Rewrite.");
+        Assert.Equal(0, await Tick());
+        var before = Told.Length;
+
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Confirm(repository, Name, activations.Look(repository, Name).Pending!).Refusal);
+
+        Assert.Equal(1, await Tick());
+        Assert.Matches(@"Goal.*Document\..*Rewrite\.", Told[before..]);
+    }
+
+    [Fact]
+    public async Task A_definition_that_takes_something_away_gives_one_turn_that_names_it()
+    {
+        Assert.Equal(1, await Tick());
+        var before = Told.Length;
+
+        Define(workflows: "");
+
+        Assert.Equal(1, await Tick());
+        Assert.Matches("Workflows.*direct.*None", Told[before..]);
     }
 
     [Fact]
