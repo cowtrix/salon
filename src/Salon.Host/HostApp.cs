@@ -336,7 +336,9 @@ public static class HostApp
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         logging?.Invoke(builder.Logging);
 
-        builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+        // A session the server has let go is not resumed: the framework would do it under the drawn page, with an empty
+        // session and the scripts still holding the old elements. The page is loaded anew instead (lost.js).
+        builder.Services.AddRazorComponents().AddInteractiveServerComponents(o => o.PersistedCircuitInMemoryMaxRetained = 0);
         builder.Services.AddScoped<WorldSession>();
         builder.Services.AddScoped<SentMoves>();
         builder.Services.AddScoped<OptionalParts>();

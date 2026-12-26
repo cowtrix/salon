@@ -4,8 +4,9 @@ Read this before you plan, review or build anything drawn on the page. It says w
 thing goes. `visual.md` says how it looks and `language.md` how it is worded.
 
 The places are the command bar, the right-hand column, the plane, the list (also called the
-outline) and the toolbar. A task also has a page at full width, spending has the Usage
-page, and a phone that is not yet paired has the pairing page, which has none of the places.
+outline), the toolbar and, on a phone only, the strip. A task also has a page at full width,
+spending has the Usage page, and a phone that is not yet paired has the pairing page, which
+has none of the places.
 
 ## The page
 
@@ -97,7 +98,9 @@ page, and a phone that is not yet paired has the pairing page, which has none of
   reads sends nothing, so holds nothing.
 - Held, the ordinary draft written before is not in the box. It is there again, unchanged,
   when the hold ends. Words typed while held and not sent are kept in the session apart from
-  it, and are in the box the next time the bar is held, until the page is reloaded.
+  it, and are in the box the next time the bar is held.
+- Unsent words in the bar (the ordinary line, held words and questions) are kept in the
+  browser over a reload. A reload holds the bar on nothing and opens no question.
 - The bar names the listener before anything is sent, and only one that may be talked to.
 - Focus in the bar drops a panel below it, with the conversation and the commands that apply
   as buttons. The panel is not modal and can be pinned.
@@ -341,19 +344,35 @@ At 640 pixels and below:
 - The sidebar is a drawer, opened by a Menu button in the header. The button carries the
   number waiting on the person. The drawer is always labelled.
 - One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
-  the Add repository dialog or the View switch.
+  the Add repository dialog or the View switch. The notice of a lost connection is the
+  exception: it lies over whatever else does, and nothing beneath it takes pointer or key.
 - With the machine shown, the header has two columns: the name and build, and the machine.
   The bar takes a line of its own.
-- A sent question leaves the bar's panel open on the Desk, over the selection's column, and
-  only that lies over the page. Closing the panel shows the column, with the same selection
-  and scroll. The evidence dialog opens over the panel, and closing it returns to its button.
+- A sent question leaves the bar's panel open on the Desk, and only that lies over the page.
+  Closing the panel shows what lay beneath, with the same selection and scroll: the column
+  where it was open, else the skin. The evidence dialog opens over the panel, and closing it
+  returns to its button.
 - A Desk's draft item takes the panel's width, and its buttons wrap.
 - The closed bar gives the recipient a line of its own. No name in the open panel is cut.
-- The skin has the whole width until something is selected. The Desk's detail is not drawn
+- The skin has the whole width until the column is opened. The Desk's detail is not drawn
   over it unasked.
-- A selection makes the column the whole page, with Back above it. The skin is hidden
-  beneath, not removed, so it keeps its size, scroll and view. So a plan's inside is not
-  seen on the plane, and its steps are reached from the column.
+- A press on the plane only selects, and the plane stays in view, so a plan, step or task
+  shows its graph. That holds for a mark, the scene's outline, a link, shared links, a mark
+  of another scene, Enter, Space and zooming out of a scene.
+- The column opens at once for a row of the list, for an address with `?at=` and no
+  `column=closed`, for a button or link of the column or the bar that takes the person to a
+  thing, and for a press on what waits on the person and has no inside to show, such as a
+  waiting gate. A press on an agent that may be talked to opens its column and its chat.
+- While something is selected and the column is closed, a strip under the skin holds Back,
+  the name of what is selected, its state, what waits ("waiting on you", "waiting inside" or
+  what is waited for) and "Details". A link is named by its kind, with its state. The strip
+  stays in view while the list scrolls, and covers neither the plane's key nor its controls.
+- The open column is the whole page, with Back above it. The skin is hidden beneath, not
+  removed, so it keeps its size, scroll and view. "Details" opens the column with the
+  selection kept, and the column's Back then closes it and keeps the selection.
+- The strip's Back returns to the screen before. From inside a graph that is the screen the
+  graph was entered from, in one press: presses within one graph add nothing to the history.
+  On a page opened straight on a selection it clears the selection.
 - An outline row keeps its twist, kind and title on one line. Only its id and `Open` may
   wrap below.
 - Usage's tables stack their rows. Friction's table does not.

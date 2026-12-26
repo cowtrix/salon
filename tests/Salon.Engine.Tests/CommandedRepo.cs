@@ -16,6 +16,9 @@ internal sealed class CommandedRepo : IDisposable
 
     public SimulatedTestRepo Repo { get; } = new();
 
+    /// <summary>The folder salon keeps its data in, for what a test has to set there before it runs a command.</summary>
+    public string Data => _beside;
+
     /// <summary>Runs a command line, and waits for a command that drives a task until the task stops.</summary>
     public Task<(int ExitCode, string Output)> Salon(params string[] arguments) => Salon(_ => { }, arguments);
 

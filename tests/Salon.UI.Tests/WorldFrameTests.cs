@@ -337,7 +337,7 @@ public class WorldFrameTests : PlaneContext
     private string? LastAt => At(Navigation.Uri);
 
     [Fact]
-    public async Task On_a_narrow_window_each_selection_adds_an_entry_and_a_change_in_the_world_does_not()
+    public async Task On_a_narrow_window_each_selection_made_with_Select_adds_an_entry()
     {
         var frame = Frame(null);
         await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
@@ -451,11 +451,135 @@ public class WorldFrameTests : PlaneContext
 
         frame.Find("aside.column > .back").Click();
 
-        frame.WaitForAssertion(() => Assert.Null(LastAt));
-        Assert.Null(Session.Selected);
+        frame.WaitForAssertion(() => Assert.Equal("closed", ColumnInAddress));
+        Assert.Equal(id, LastAt);
+        Assert.Equal(id, Session.Selected);
         Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
-        Assert.Empty(frame.FindAll("aside.column > .back"));
+        Assert.False(ColumnShown(frame));
         Assert.Empty(Script.Of("back"));
+    }
+
+    private string? ColumnInAddress => HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["column"];
+
+    // On a narrow window the stylesheet shows the column only under this class.
+    private static bool ColumnShown(IRenderedComponent<IComponent> cut) => cut.Find(".world").ClassList.Contains("detail");
+
+    [Fact]
+    public async Task On_a_narrow_window_presses_with_the_column_closed_add_an_entry_only_into_or_out_of_a_scene()
+    {
+        Open("plans");
+        var frame = Render<World.WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        var outside = World.World.Nodes.Where(n => n.Kind is NodeKind.Repository or NodeKind.Desk or NodeKind.Board && !n.WaitsOnHuman).Take(2).ToList();
+        bool Mark(WorldNode n) => n.Kind == NodeKind.PlanStep && !n.WaitsOnHuman && !Session.HoldsScene(n.Id) && Session.OnlyTask(n.Id) is null;
+        var plan = World.World.Nodes.First(n => n.Kind == NodeKind.Plan && World.World.Children(n.Id).Count(Mark) >= 2);
+        var steps = World.World.Children(plan.Id).Where(Mark).Take(2).ToList();
+
+        async Task Does(Action press, string? at, string? column, bool adds)
+        {
+            var before = Navigation.History.Count;
+            await frame.InvokeAsync(press);
+            frame.WaitForAssertion(() => Assert.Equal((at, column), (LastAt, ColumnInAddress)));
+            // The history holds what the browser's would: a replacing entry takes the place of the one before it.
+            Assert.Equal(before + (adds ? 1 : 0), Navigation.History.Count);
+            Assert.Equal(adds, !Navigation.History.First().Options.ReplaceHistoryEntry);
+            Assert.Equal(at is not null && column is null, ColumnShown(frame));
+        }
+
+        // From nothing, within the top, into the plan's graph, and about within it.
+        await Does(() => Session.SelectInPlace(outside[0].Id), outside[0].Id, "closed", adds: true);
+        await Does(() => Session.SelectInPlace(outside[1].Id), outside[1].Id, "closed", adds: false);
+        await Does(() => Session.SelectInPlace(plan.Id), plan.Id, "closed", adds: true);
+        await Does(() => Session.SelectInPlace(steps[0].Id), steps[0].Id, "closed", adds: false);
+        await Does(() => Session.SelectInPlace(steps[1].Id), steps[1].Id, "closed", adds: false);
+        // The column opened over what was already selected, so that Back closes it.
+        await Does(() => Session.Select(steps[1].Id), steps[1].Id, null, adds: true);
+        await Does(() => Session.Clear(), null, null, adds: true);
+    }
+
+    [Fact]
+    public async Task An_address_with_the_column_closed_opens_with_it_closed_and_a_phone_keeps_saying_so()
+    {
+        Open("three-repositories");
+        var id = FirstOf(World.World, NodeKind.Task, n => n.Live).Id;
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(id)}&column=closed");
+        var entries = Navigation.History.Count;
+
+        var list = RenderList();
+
+        Assert.Equal(id, Session.Selected);
+        Assert.False(ColumnShown(list));
+        // The first render comes before the page knows how wide the window is.
+        Assert.Equal("closed", ColumnInAddress);
+        var frame = list.FindComponent<World.WorldFrame>();
+        await list.InvokeAsync(() => frame.Instance.Narrowed(true));
+        Assert.False(ColumnShown(list));
+        Assert.Equal("closed", ColumnInAddress);
+        Assert.Equal(entries, Navigation.History.Count);
+        Assert.Equal(["plane", "list"], SwitchHrefs(list).Select(h => h!.Split('?')[0]));
+        Assert.All(SwitchHrefs(list), h => Assert.EndsWith($"?at={Uri.EscapeDataString(id)}&column=closed", h));
+    }
+
+    [Fact]
+    public async Task On_a_narrow_window_an_address_that_differs_only_in_the_column_is_followed()
+    {
+        Open("three-repositories");
+        var at = $"/list?at={Uri.EscapeDataString(FirstOf(World.World, NodeKind.Task, n => n.Live).Id)}";
+        Navigation.NavigateTo($"{at}&column=closed");
+        var list = RenderList();
+        var frame = list.FindComponent<World.WorldFrame>();
+        await list.InvokeAsync(() => frame.Instance.Narrowed(true));
+
+        // As a link to what is selected does, and then the browser's Back from it.
+        Navigation.NavigateTo(at);
+        list.WaitForAssertion(() => Assert.True(ColumnShown(list)));
+        Assert.Null(ColumnInAddress);
+
+        Navigation.NavigateTo($"{at}&column=closed");
+        list.WaitForAssertion(() => Assert.False(ColumnShown(list)));
+        Assert.Equal("closed", ColumnInAddress);
+    }
+
+    [Fact]
+    public async Task A_wide_window_writes_no_column_in_the_address_and_adds_no_entry()
+    {
+        Open("three-repositories");
+        var tasks = World.World.Nodes.Where(n => n is { Kind: NodeKind.Task, Live: true }).Take(2).ToList();
+        Navigation.NavigateTo($"/list?at={Uri.EscapeDataString(tasks[0].Id)}&column=closed");
+        var list = RenderList();
+        var frame = list.FindComponent<World.WorldFrame>();
+        var entries = Navigation.History.Count;
+
+        await list.InvokeAsync(() => frame.Instance.Narrowed(false));
+
+        list.WaitForAssertion(() => Assert.Null(ColumnInAddress));
+        Assert.Equal(tasks[0].Id, LastAt);
+        await list.InvokeAsync(() => Session.SelectInPlace(tasks[1].Id));
+        list.WaitForAssertion(() => Assert.Equal(tasks[1].Id, LastAt));
+        Assert.Null(ColumnInAddress);
+        Assert.All(SwitchHrefs(list), h => Assert.DoesNotContain("column", h));
+        Assert.Equal(entries, Navigation.History.Count);
+    }
+
+    [Fact]
+    public async Task On_a_narrow_window_a_change_in_the_world_does_not_open_a_closed_column()
+    {
+        ChangingFeed? feed = null;
+        Open("three-repositories", world => feed = new ChangingFeed(world));
+        var frame = Render<World.WorldFrame>(p => p.Add(x => x.Skin, "outline").Add(x => x.ChildContent, (RenderFragment)(_ => { })).Add(x => x.At, null));
+        await frame.InvokeAsync(() => frame.Instance.Narrowed(true));
+        var task = FirstOf(World.World, NodeKind.Task, n => n.Live && n.Parent is not null);
+        await frame.InvokeAsync(() => Session.SelectInPlace(task.Id));
+        await frame.InvokeAsync(() => Session.CloseColumn());
+        var entries = Navigation.History.Count;
+
+        await frame.InvokeAsync(() => feed!.Replace(new WorldView(World.World.Nodes.Where(n => n.Id != task.Id), World.World.Links.Where(l => l.From != task.Id && l.To != task.Id))));
+
+        frame.WaitForAssertion(() => Assert.Equal(task.Parent, LastAt));
+        Assert.Equal("closed", ColumnInAddress);
+        Assert.False(ColumnShown(frame));
+        Assert.Equal(entries, Navigation.History.Count);
+        Assert.True(Navigation.History.First().Options.ReplaceHistoryEntry);
     }
 
     [Fact]

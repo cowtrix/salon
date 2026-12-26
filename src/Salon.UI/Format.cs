@@ -111,6 +111,14 @@ internal static class Format
     /// <summary>A node's colour: a stalled one is never shown as running.</summary>
     public static string Css(WorldNode node) => node.State is NodeState.Paused or NodeState.Pausing ? Css(node.State) : node.Stalled ? "awaiting" : node.Next is not null ? "next" : node.Checking ? "running" : Css(node.State);
 
+    public static string Css(LinkState state) => state switch
+    {
+        LinkState.Live => "running",
+        LinkState.Done => "passed",
+        LinkState.Refused => "failed",
+        _ => "waiting",
+    };
+
     public static string Css(NodeState state) => state switch
     {
         NodeState.Running => "running",

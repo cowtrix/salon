@@ -17,8 +17,8 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
           <script type="module">
             import * as detail from '/detail.js';
             const world = document.querySelector('.world');
-            window.show = at => {
-              world.classList.toggle('detail', !!at);
+            window.show = (at, open = true) => {
+              world.classList.toggle('detail', !!at && open);
               if (at) world.dataset.at = at; else delete world.dataset.at;
             };
             addEventListener('popstate', () => { const at = history.state; setTimeout(() => show(at)); });
@@ -103,7 +103,25 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
     });
 
     [Fact]
-    public Task The_skin_is_covered_only_at_640_pixels_and_below_and_stays_where_it_was() => RunAsync(async tab =>
+    public Task A_column_closed_over_a_selection_leaves_the_focus_on_the_skin() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("row.focus(); open_('one')");
+        await BecomesAsync(tab, "one back");
+
+        await tab.EvaluateAsync("show('one', false)");
+        await BecomesAsync(tab, "one row");
+
+        // A press on the skin that selects something else leaves the column closed.
+        await tab.EvaluateAsync("show('two', false)");
+        await tab.EvaluateAsync("new Promise(done => requestAnimationFrame(() => setTimeout(done, 50)))");
+        await BecomesAsync(tab, "two row");
+
+        await tab.EvaluateAsync("show('two')");
+        await BecomesAsync(tab, "two back");
+    });
+
+    [Fact]
+    public Task The_skin_is_covered_only_by_an_open_column_at_640_pixels_and_below_and_stays_where_it_was() => RunAsync(async tab =>
     {
         const string Covered = "getComputedStyle(document.querySelector('.world-skin')).visibility === 'hidden'";
         await tab.EvaluateAsync("open_('one')");
@@ -115,7 +133,25 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
         await tab.EmulateAsync(640, 844, dark: false, reducedMotion: false);
         await tab.WaitUntilAsync($"narrow && {Covered}", "the detail has the width again");
 
-        await tab.EvaluateAsync("show('')");
+        await tab.EvaluateAsync("show('one', false)");
         await tab.WaitUntilAsync($"!({Covered}) && !document.querySelector('.column').checkVisibility() && document.querySelector('.world-skin').offsetWidth === innerWidth", "the skin has the width");
+    });
+
+    [Fact]
+    public Task The_strip_is_shown_only_at_640_pixels_and_below_and_stays_in_view_while_the_skin_scrolls() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            document.querySelector('.outline').style.minHeight = '2000px';
+            document.querySelector('.world-skin').insertAdjacentHTML('beforeend', '<section class="strip"><button type="button">Back</button></section>');
+            """);
+        const string Strip = "document.querySelector('.strip')";
+        const string Under = $"{Strip}.checkVisibility() && Math.abs({Strip}.getBoundingClientRect().bottom - document.querySelector('.world-skin').getBoundingClientRect().bottom) < 1";
+        await tab.WaitUntilAsync(Under, "the strip is at the foot of the skin");
+
+        await tab.EvaluateAsync("document.querySelector('.world-skin').scrollTop = 500");
+        await tab.WaitUntilAsync($"document.querySelector('.world-skin').scrollTop === 500 && {Under}", "the strip stayed");
+
+        await tab.EmulateAsync(641, 844, dark: false, reducedMotion: false);
+        await tab.WaitUntilAsync($"!{Strip}.checkVisibility()", "a wide window has no strip");
     });
 }

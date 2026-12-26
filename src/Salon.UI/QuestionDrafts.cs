@@ -18,6 +18,9 @@ public sealed class QuestionDraft(QuoteReference about, string source, string? f
     /// <summary>Set while the words are on their way, when no other draft may take them.</summary>
     public bool Sending { get; set; }
 
+    /// <summary>The words last sent, which the browser does not keep while they are on their way.</summary>
+    public string? OnItsWay { get; set; }
+
     /// <summary>What salon answered the last time this was sent; null where it has said nothing.</summary>
     public CommandOutcome? Said { get; set; }
 
@@ -26,8 +29,8 @@ public sealed class QuestionDraft(QuoteReference about, string source, string? f
 }
 
 /// <summary>
-/// One person's unsent questions, held for as long as the page's session. A repository's checkout has at most one, so
-/// that a checkout which takes a freed key neither sees nor replaces another's.
+/// One person's unsent questions, held for the page's session, which the bar also keeps in the browser over a reload. A
+/// repository's checkout has at most one, so that a checkout which takes a freed key neither sees nor replaces another's.
 /// </summary>
 public sealed class QuestionDrafts(WorldSession session)
 {
@@ -76,6 +79,16 @@ public sealed class QuestionDrafts(WorldSession session)
         _drafts.Remove(held!);
         _drafts.Add(asked);
         Open(asked);
+    }
+
+    /// <summary>Takes back a question the browser kept, without opening it. One asked since stands.</summary>
+    public void Restore(QuestionDraft draft)
+    {
+        if (!_drafts.Exists(d => d.About.Repository == draft.About.Repository && d.About.Checkout == draft.About.Checkout))
+        {
+            _drafts.Add(draft);
+            Changed?.Invoke();
+        }
     }
 
     public void Resume(QuestionDraft draft)

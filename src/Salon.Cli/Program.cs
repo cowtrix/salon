@@ -92,6 +92,7 @@ public sealed class Program
         salon start <workflow> --description <text> | --description-file <path> [--budget <weighted tokens>]
         salon serve [--port <number>]
         salon serve --mock <scene> [--port <number>]
+        salon serve --at-logon on|off
         salon repos
         salon repos add [<path>]
         salon repos remove <key or path>
@@ -111,6 +112,8 @@ public sealed class Program
         serve is this machine's one salon server: a local web page of the tasks of every listed repository, where tasks
         are started and gates decided. It starts in any folder, on port 5140 unless told otherwise.
         serve --mock shows a made-up world instead, on port 5141 unless told otherwise; only a build of the source tree does.
+        serve --at-logon on has Windows start the installed salon serve when you log on, with no window; off ends that.
+        Neither starts or stops a server. It is for an installed salon on Windows.
         --steps names the steps of one approved plan a task is for, such as SAL-PL-1a,SAL-PL-1b. The task starts from the
         plan's branch, runs without the gate at the workflow's end, and is merged into the plan's branch when its review passes.
         --builds names the steps of one plan that is not approved which a task builds, such as SAL-PL-3a. The task runs as any
@@ -207,6 +210,8 @@ public sealed class Program
     private readonly ProgramRegistrations _registered;
     private readonly PausesMaker _pauses;
     private readonly PauseMovesFactory _pauseMoves;
+    private readonly ILogonEntries _logon;
+    private readonly ThisBuild _build;
 
     internal Program(
         ISourceControl sourceControl,
@@ -234,8 +239,12 @@ public sealed class Program
         PausesMaker pauses,
         PauseMovesFactory pauseMoves,
         ProgramRegistrations registered,
-        ProviderRegistrations providerList)
+        ProviderRegistrations providerList,
+        ILogonEntries logon,
+        ThisBuild build)
     {
+        _logon = logon;
+        _build = build;
         _providerList = providerList;
         _pauses = pauses;
         _pauseMoves = pauseMoves;
@@ -380,6 +389,7 @@ public sealed class Program
                 ["serve"] => await ServeAsync(HostApp.DefaultPort),
                 ["serve", "--port", var port] when int.TryParse(port, out var number) && number is >= 0 and <= 65535 => await ServeAsync(number),
                 ["serve", "--mock", ..] when MockArguments(args) is var (scene, port) => await ServeMockAsync(scene, port),
+                ["serve", "--at-logon", "on" or "off"] => AtLogon(on: args[2] == "on"),
                 ["install", .. var rest] when Installer.Arguments(rest) is var (commit, source) => await Installer.InstallAsync(new InstalledBuilds(_data), _working, commit, Out, _variables, _process.EndChildrenWithIt, source is null ? null : Full(source)),
                 ["repos"] => ListRepositories(),
                 ["repos", "add"] => AddRepository(_working),
@@ -716,12 +726,73 @@ public sealed class Program
         }
     }
 
+<<<<<<< d9a622dc7be9c60789a21567cdedc9cc2b00e09b
     /// <summary>
     /// What a server of this version holds against the build in use in this data folder. Null for a build of the source
     /// tree, which no install replaces.
     /// </summary>
     internal static ServedBuild? Served(string version, string data) =>
         version == SalonHome.Dev ? null : new(version, new InstalledBuilds(data).Current);
+=======
+    private const string LogonEntry = "salon";
+
+    /// <summary>Makes or removes the entry by which the system starts the installed <c>salon serve</c> at logon.</summary>
+    private int AtLogon(bool on)
+    {
+        if (!_build.OnWindows)
+        {
+            return Fail(SetupFailed, "salon can be started at logon on Windows only. Here, start `salon serve` by the system's own means.");
+        }
+
+        if (_build.Version == SalonHome.Dev)
+        {
+            return Fail(SetupFailed, "A build of the source tree is not started at logon. Use the installed salon.");
+        }
+
+        // The launcher, which starts the version in use: never a version's own folder, which a later install leaves behind.
+        var launcher = Path.Combine(new InstalledBuilds(_data).Bin, SalonHome.ExecutableName);
+        var found = _logon.Read(LogonEntry);
+        // An entry is this salon's when it starts this launcher, whatever else its command says.
+        var other = found is not null && !found.Contains($"\"{launcher}\"", StringComparison.OrdinalIgnoreCase);
+        if (!on)
+        {
+            if (found is null)
+            {
+                Out.WriteLine("salon was not set to start at logon; nothing to remove.");
+            }
+            else if (other)
+            {
+                Out.WriteLine($"Nothing removed: the logon entry named {LogonEntry} is not of this salon. It runs: {found}");
+            }
+            else
+            {
+                _logon.Remove(LogonEntry);
+                Out.WriteLine("Removed the logon entry: from the next logon salon is not started. A server that runs now goes on.");
+            }
+
+            return Ok;
+        }
+
+        if (!File.Exists(launcher))
+        {
+            return Fail(SetupFailed, $"There is no launcher at {launcher}, so the entry would start nothing. Run: salon install");
+        }
+
+        if (other)
+        {
+            return Fail(SetupFailed,
+                $"A logon entry named {LogonEntry} already runs something else: {found}. Turn it off with the salon that made it, or remove it, then try again.");
+        }
+
+        // A console program started at logon keeps a window open; the headless console host gives it a console that has none.
+        _logon.Write(LogonEntry, $"\"{Path.Combine(Environment.SystemDirectory, "conhost.exe")}\" --headless \"{launcher}\" serve");
+        Out.WriteLine($"""
+            Made a logon entry: from the next logon, {launcher} serve is started with no window.
+            No server is started or stopped now.
+            """);
+        return Ok;
+    }
+>>>>>>> 7e2d9dcb6e5ef27b3c6b7d73c5ad6ae40a12dad7
 
     /// <summary>Beside the machine's server, never in its place.</summary>
     public const int MockPort = HostApp.DefaultPort + 1;
@@ -1006,7 +1077,7 @@ public sealed class Program
 
     private int Validate(string nameOrPath)
     {
-        var violations = Validator.Validate(LoadWorkflow(nameOrPath), Policy.ProtectedPaths(_providerList.ForCore));
+        var violations = Validator.Validate(LoadWorkflow(nameOrPath, repositoryRoot: null), Policy.ProtectedPaths(_providerList.ForCore));
         foreach (var v in violations)
         {
             Error.WriteLine($"{v.Code} {v.Message}");
@@ -1096,7 +1167,7 @@ public sealed class Program
             Mend = flags.GetValueOrDefault("mend"),
             Version = Version,
         };
-        var workflow = LoadWorkflow(nameOrPath);
+        var workflow = LoadWorkflow(nameOrPath, ArchiveHere().Root);
         var provider = _providers(providerName, providerOptions);
         List<IAgentProvider> others = [];
         if (!pinned)
@@ -1500,11 +1571,13 @@ public sealed class Program
         return Ok;
     }
 
-    private Workflow LoadWorkflow(string nameOrPath)
+    /// <param name="repositoryRoot">The repository a task is to start in; null where no task is started.</param>
+    private Workflow LoadWorkflow(string nameOrPath, string? repositoryRoot)
     {
         try
         {
-            return Templates.Resolve(Templates.Names.Contains(nameOrPath) ? nameOrPath : Full(nameOrPath));
+            var source = Templates.Names.Contains(nameOrPath) ? nameOrPath : Full(nameOrPath);
+            return repositoryRoot is null ? Templates.Resolve(source) : Templates.Resolve(source, repositoryRoot);
         }
         catch (System.Text.Json.JsonException e)
         {

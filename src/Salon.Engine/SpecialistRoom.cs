@@ -540,7 +540,7 @@ public sealed class SpecialistRoom
 
             var task = matter.Task;
             var standing = new SpecialistActivations(room._dataFolder).Look(room._repository, room.Name);
-            var workflow = TaskArchive.OfMain(room._repository).Workflow(task.TaskId)?.Id;
+            var workflow = TaskState.Fold(TaskArchive.OfMain(room._repository).Events(task.TaskId).ReadFrom(0).Events).WorkflowGrantName;
             if (room._launching is not { } launching)
             {
                 return Refused("Nothing here can start a task.");
@@ -563,7 +563,7 @@ public sealed class SpecialistRoom
 
             if (standing.Effective is not { } grant || workflow is null || !grant.Definition.Workflows.Contains(workflow, StringComparer.Ordinal))
             {
-                return Refused($"Your grant does not now permit the workflow of this task. Pass it up with `{Escalations.Tool}`.");
+                return Refused($"Your grant does not now permit the workflow '{workflow}' of this task. Pass it up with `{Escalations.Tool}`.");
             }
 
             if (task.Outcome != TaskOutcome.Escalated || after.Trim().Length > 0)

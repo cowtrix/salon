@@ -2,6 +2,7 @@
 
 ```
 salon serve [--port <number>]       this machine's one salon server, at http://127.0.0.1:5140 unless told
+salon serve --at-logon on|off       whether Windows starts it when you log on
 salon repos                         the repositories the server shows
 salon repos add [<path>]            lists a repository, the current folder's unless given a path
 salon repos remove <key or path>    takes one off the list; nothing in the repository is touched
@@ -45,6 +46,23 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   the command bar where a gate or a decision waits on you. The file is read while the server runs.
   A missing or unreadable file says nothing, and so does a server run from the source tree.
 
+## Starting at logon
+
+`salon serve --at-logon on` has Windows start the server each time you log on, with no window.
+The command is in [commands.md](commands.md#starting-at-logon).
+
+- It starts the installed salon by way of the launcher, so the version in use after an install
+  is what runs from then on.
+- It serves on port 5140. A `SALON_HOME` set in one terminal alone is not there at logon.
+- It has no window to close. To stop it, end its process in Task Manager; `salon serve`, run
+  while it runs, is refused and names that process.
+- Nothing is shown where it cannot start. Open http://127.0.0.1:5140 to see whether it runs.
+
+A machine that is off or asleep is not reached, and nothing starts before you log on. To stop
+it sleeping, open Windows Settings, then System, then Power (Power & battery on a laptop), and
+set sleep while plugged in to Never. A laptop may also sleep when its lid is closed: Control
+Panel, Power Options, "Choose what closing the lid does".
+
 ## Reach from away
 
 Reach lets you use salon from a phone, over your own [Tailscale](https://tailscale.com)
@@ -62,6 +80,8 @@ To set it up:
    this machine.
 5. Run `salon reach pair` and enter the code on the phone, once.
 
+The phone reaches the machine only while the server runs: see [Starting at logon](#starting-at-logon).
+
 Know these three things before you turn it on:
 
 - **The machine's name is made public.** Turning on HTTPS publishes it in a public ledger, where
@@ -78,9 +98,10 @@ What salon keeps and when it shuts a device out:
   an hour. `salon reach forget <device>` shuts one out at once.
 - `salon reach off` takes effect at once and ends a live code. The paired devices are kept, shut
   out until reach is on again; the 30 days go on counting.
-- All of it is in `reach.json` in salon's data folder, which holds hashes and no code or secret
-  of a device. Where the file cannot be read, reach counts as off and no device as paired, and
-  salon names the file.
+- All of it is in `reach.json` in salon's data folder, which holds hashes and no code or sign-in
+  secret of a device. A device's push subscription is kept there as the browser gave it, with its
+  authentication secret. Where the file cannot be read, reach counts as off and no device as
+  paired, and salon names the file.
 
 What the reach port does:
 
@@ -954,7 +975,8 @@ address, and shown in the chat bar, where the person approves, changes or turns 
 
 A Specialist starts a task with `start_task`: a key, a description and a workflow of its grant.
 Nobody approves the start. The task is recorded as the Specialist's, and `own_tasks` lists its
-tasks and how each stands.
+tasks and how each stands. A grant names a built-in workflow by its name and a repository's own
+by its file name in `docs/salon/workflows/`; the id inside the file does not count.
 
 - **Unread posts first.** A call that would start a task starts none while the
   [board](../concepts/SAL-CN-14-board.md) has posts that the Specialist has not been told of:

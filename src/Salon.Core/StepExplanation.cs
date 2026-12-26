@@ -249,7 +249,8 @@ public sealed record StepExplanation
                 ? [.. selected.Starts.Select(start => Salon.Core.ToolsToday.Of(task, step, start, selected.Attempt, tools))]
                 : step.RunsOnProvider ? [Salon.Core.ToolsToday.Of(task, step, null, null, tools)] : [],
             Writing = writing,
-            WritingToday = new(workflow, step, writing.PlanTerritory, writing.Specialist, bounds),
+            WritingToday = new(
+                workflow, TaskState.Fold(task.Events).WorkflowGrantName, step, writing.PlanTerritory, writing.Specialist, bounds),
             Purpose = new(
                 task.TaskId,
                 workflow.Id,

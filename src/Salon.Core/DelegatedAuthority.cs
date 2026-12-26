@@ -20,12 +20,21 @@ public sealed record DelegatedAuthority(Specialist Grant, IReadOnlyList<string>?
         Globs.MatchesAny(Grant.Writes, path) && (Territory is null || Globs.MatchesAny(Territory, path));
 
     /// <summary>Why the task may not run the workflow under the grant; empty when it may.</summary>
-    public IReadOnlyList<string> Refusals(Workflow workflow)
+    /// <param name="grantName">
+    /// What a grant would name the workflow by, as <see cref="Workflow.GrantName"/> or <see cref="TaskState.WorkflowGrantName"/>
+    /// gives it; null where no grant can name it. The id inside the workflow is never compared with the grant.
+    /// </param>
+    public IReadOnlyList<string> Refusals(Workflow workflow, string? grantName)
     {
         var problems = new List<string>();
-        if (!Grant.Definition.Workflows.Contains(workflow.Id, StringComparer.Ordinal))
+        if (grantName is null)
         {
-            problems.Add($"Specialist {Name} may not run the workflow '{workflow.Id}': its grant permits {Listed(Grant.Definition.Workflows)}.");
+            problems.Add($"Specialist {Name} may not run the workflow '{workflow.Id}': it is neither built in nor a file of "
+                + "docs/salon/workflows/, so no grant names it.");
+        }
+        else if (!Grant.Definition.Workflows.Contains(grantName, StringComparer.Ordinal))
+        {
+            problems.Add($"Specialist {Name} may not run the workflow '{grantName}': its grant permits {Listed(Grant.Definition.Workflows)}.");
         }
 
         foreach (var step in workflow.Steps.Where(step => step.Kind == StepKind.Author))

@@ -19,7 +19,7 @@ internal static class DelegatedWork
         }
 
         var authority = new DelegatedAuthority(grant, state.Territory, protectedPaths);
-        var problems = authority.Refusals(workflow).ToList();
+        var problems = authority.Refusals(workflow, state.WorkflowGrantName).ToList();
         if (state is { BaseCommit: { } from, Head: { } head })
         {
             // Salon's own writing on the branch is not the task's: its record, and the plan it ticks.
