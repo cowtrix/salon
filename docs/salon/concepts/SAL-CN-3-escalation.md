@@ -42,6 +42,9 @@ from a task's finish that is retried with no note tries only the finish again. W
 task has been brought up to date since, the steps after the last author run instead, so
 that they see what was taken in. Retried with a note, it counts as of the last step of the
 work, and with no loop from there the work goes back to that step's author, though it passed.
+That author is told that the work passed but the task could not be finished, and is given the
+escalation's reason, as salon's words to the person and not as instructions. So is an author that
+runs again because marks of a merge were left in files.
 A step stopped before it ran, as one holding `search` is where no key is set, runs on a retry as it
 was about to: it is still told why it was sent back, and keeps its earlier note unless the retry
 brings a new one.
