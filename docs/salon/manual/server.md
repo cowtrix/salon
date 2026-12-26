@@ -235,6 +235,29 @@ What the reach port does:
   most once in 5 minutes, after a failed ask too. Tavily limits that address to 10 asks in 10
   minutes. The key is not sent to the browser.
 
+## Reading another branch
+
+A plan's owner, a [Specialist](#a-specialists-conversation) and the [Desk](#the-desk) each have
+three tools that read the branch of a plan or of a task at its tip. `of` is a plan's address, a
+task's address or a task id. The branch is the one that the plan's log or the task's log names.
+Each answer begins with a line that gives the branch and the commit read. A call made after the
+tip has moved reads the new tip.
+
+- `branch_files(of, prefix)` lists the names in the commit. It opens no file, so it may name a
+  file that `branch_read` refuses.
+- `branch_read(of, path, part)` reads one file from the commit, in parts of at most 16,000
+  characters. A file over 2 MiB, or one that is not UTF-8 text, is refused.
+- `branch_search(of, query, prefix)` finds lines in a copy of the tip. It alone copies anything:
+  at the first search of a tip in a turn, salon exports the tip into `branches/` in the
+  conversation's folder in the data folder. That copy, and the text read from it, serves the later
+  searches of the same tip in the turn, and it is removed when the turn ends. A search reads at
+  most 64 MiB of text and says what it left out.
+
+A plan that is not approved is refused, as it has no branch yet. A plan or task whose branch has
+been removed is refused, and the answer says that the branch is gone. The tools write nothing to
+the repository, and the agent's working directory does not change. The Desk cannot copy into a
+note what `branch_read` or `branch_search` answered, as with what `task_changes` answered.
+
 ## The Desk
 
 Each repository has one Desk, an agent that lasts. The person talks to it about the repository:
@@ -249,6 +272,16 @@ what is happening and what to do next.
   the answer is kept and the person is told why no turn was taken.
 - It is told what became of its proposals and of the tasks, and gets a turn when one needs it.
   SAL-CN-3 says what goes up to it. It decides no gate.
+- Each turn is told of the running plans as their branches have them, since a plan's ticks are
+  made on its branch and the checkout's copy of its document may lag. For each approved plan that
+  has not ended, salon gives its address and branch, the ticked steps, and the steps whose task is
+  neither merged, dropped nor discarded, and says that `branch_read` with the plan's address reads
+  the current document. A plan whose log, branch or document there cannot be read is named with
+  why, as of unknown progress. Past 4,000 characters the notice names the plans it leaves out.
+  Where there is no such plan nothing is told; where the plans cannot be read at all, the turn is
+  told that and goes on. A [Specialist](#a-specialists-conversation) and a plan's owner are told
+  the same, an owner without its own plan, whose branch is its checkout. The plans are read as
+  the turn begins, whether it begins a session or goes on with one.
 - A turn that salon gives on its own word has a cause, written on the turn's `TurnStarted`:
   `escalation` (a task or plan escalated to it), `gate` (a task waits at a gate that goes to
   it) or `specialist` (a Specialist raised a matter). Where several apply, they come in that
@@ -841,7 +874,8 @@ The notes work as the [Desk's](#the-server) do, with the `note` tool and the sam
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap), and
 `propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan);
-it reads the main checkout with the provider's file tools.
+it reads the main checkout with the provider's file tools, and the branch of a plan or task with
+[the branch tools](#reading-another-branch).
 
 A plan holds a Specialist's work where a line of it, starting at the left margin, reads
 `Specialist: <name>`. A plan may have several such lines. Salon looks for them in the committed
@@ -882,7 +916,7 @@ salon enforces none of them.
   was not in the commit at the last turn, is told as changed since the last turn, with its commit
   not known and the earlier one where there is one, until a turn has answered. Where the last
   head is gone from the repository, every such source is told so. A record that cannot be read is taken as none. Only committed
-  changes are read.
+  changes are read. Each turn is also told of the running plans, as [the Desk's](#the-desk) is.
 
 ## A Specialist's turns
 

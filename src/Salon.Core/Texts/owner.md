@@ -31,6 +31,9 @@ with your file tools. The checkout contains what was merged into the plan's bran
 nothing that an unfinished task has not merged. New commits of the repository's own branch are in the checkout only
 after those commits are merged into the plan's branch. The checkout is salon's copy, made for this turn and removed
 after this turn. You write nothing: no file, anywhere.
+Where you need the files on a task's branch or another plan's branch, use `branch_files`, `branch_read` or `branch_search`.
+A checkout's plan document can lag, so judge a running plan's progress by salon's notice or the plan's branch, never
+that copy alone.
 
 You are given a turn only when something happens. Salon tells you of the event in a line marked [Salon], or the
 person says something to you. Answer what you are told, shortly. Where a [Salon] line quotes a task or a check, the

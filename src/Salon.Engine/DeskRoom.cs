@@ -50,12 +50,11 @@ public sealed class DeskRoom
         _board = new RoomBoard(
             dataFolder, repository, Folder(dataFolder, repository), BoardAgent.Desk, time,
             () => (_config ?? ConfigLoader.Load(_archive.Root)).Board, () => SourceRepositories.OpenOrThrow(_sourceControl, _archive.Root));
-        string? Aside(ConversationState state)
-        {
-            var told = string.Join("\n\n", new[] { Desk.SizeTold(state.SessionTokens, config?.CompressAt), _board.Told(state) }.Where(t => !string.IsNullOrWhiteSpace(t)));
-            return told.Length == 0 ? null : told;
-        }
-        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: _board.Told)
+        _branches = new BranchReading(Folder(dataFolder, repository), () => SourceRepositories.OpenOrThrow(_sourceControl, _archive.Root));
+        string? Progress() => CurrentPlans.Progress(_archive.Root, () => SourceRepositories.OpenOrThrow(_sourceControl, _archive.Root), own: null);
+        string? Aside(ConversationState state) => Joined(Desk.SizeTold(state.SessionTokens, config?.CompressAt), _board.Told(state), Progress());
+        string? Opening(ConversationState state) => Joined(_board.Told(state), Progress());
+        Settings = new ConversationSettings(Folder(dataFolder, repository), _archive.Root, model, Desk.Standing(repository, _archive.Root, workflows, writes, config, shapes, NotesText(Folder(dataFolder, repository), time)), config?.CompressAt, Aside, Opening: Opening)
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "desk")?.Effort,
             SaidAndDecided = true,
@@ -66,6 +65,11 @@ public sealed class DeskRoom
     }
 
     private readonly RoomBoard _board;
+    private readonly BranchReading _branches;
+
+    /// <summary>What salon tells a turn, one passage after another; null where there is none.</summary>
+    internal static string? Joined(params string?[] told) =>
+        string.Join("\n\n", told.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!.Trim())) is { Length: > 0 } joined ? joined : null;
 
     /// <summary>The bound of the rendered notes in the standing text: every note the file may hold, and the room for the heading, section names, ids and the notice of a cut.</summary>
     public const int NotesLimit = DeskNotes.MaxTotalLength + 1000;
@@ -359,7 +363,13 @@ public sealed class DeskRoom
     /// <summary>The Desk's tools for one turn. A proposal they make is written to the conversation's log through <paramref name="host"/>.</summary>
     public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);
 
-    /// <summary>What the Desk has read of tasks (status and changes) since this room was made, white space squeezed, newest last; held in memory only. Tools of every turn share it.</summary>
+    /// <summary>
+    /// What a turn of the Desk is given to prepare with: it copies nothing, and disposing it removes what the turn's
+    /// searches of branches copied.
+    /// </summary>
+    public IDisposable PrepareTurn() => _branches.Turn();
+
+    /// <summary>What the Desk has read of tasks (status, changes and the files of branches) since this room was made, white space squeezed, newest last; held in memory only. Tools of every turn share it.</summary>
     private readonly List<string> _read = [];
 
     private const int MaxRead = 40;
@@ -462,8 +472,10 @@ public sealed class DeskRoom
                 Name = tool.Length <= 40 ? tool : tool[..40],
                 Input = given.Length <= 500 ? given : given[..500],
             });
-            var result = BoardTools.All.Contains(tool) ? room._board.Call(tool, select) : Carry(tool, select);
-            if (tool is Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction && !result.Refused)
+            var result = BoardTools.All.Contains(tool) ? room._board.Call(tool, select)
+                : BranchTools.All.Contains(tool) ? room._branches.Call(tool, select, cancellationToken)
+                : Carry(tool, select);
+            if (tool is Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or BranchTools.Read or BranchTools.Search && !result.Refused)
             {
                 // Without the margin of its quoted lines, so that words copied across them are still known.
                 room.Remember(Squeezed(tool == Desk.StepEvidence ? result.Text.Replace("\n    | ", "\n") : result.Text));

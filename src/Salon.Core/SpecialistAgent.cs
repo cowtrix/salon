@@ -21,7 +21,7 @@ public static class SpecialistAgent
     /// <summary>The workflow a Specialist may propose.</summary>
     public const string PlanWorkflow = "plan";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, .. BoardTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>

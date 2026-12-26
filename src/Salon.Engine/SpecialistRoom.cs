@@ -57,6 +57,7 @@ public sealed class SpecialistRoom
     private readonly CatalogueFactory _catalogues;
     private readonly PauseChecks _pauses;
     private readonly RoomBoard _board;
+    private readonly BranchReading _branches;
     private readonly LandedWork _landedWork;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
@@ -98,8 +99,9 @@ public sealed class SpecialistRoom
         _board = new RoomBoard(
             dataFolder, repository, folder, BoardAgent.Specialist(Name), time,
             () => (_config ?? ConfigLoader.Load(checkout)).Board, () => _repository);
+        _branches = new BranchReading(folder, () => _repository);
         string? Told(ConversationState state) =>
-            sources.Told(state) is var told && _board.Told(state) is { } posts ? $"{told}\n\n{posts}".Trim() : told;
+            DeskRoom.Joined(sources.Told(state), _board.Told(state), CurrentPlans.Progress(checkout, () => _repository, own: null));
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
             config?.CompressAt, Aside: Told, Opening: Told)
@@ -184,7 +186,8 @@ public sealed class SpecialistRoom
         host.RunTurnAsync(
             Settings, Tools(host), cancellationToken, first: () => { },
             refusal: Refusal,
-            wakes: () => SpecialistTurns.Waiting(ConversationHost.Read(Settings.Directory), []));
+            wakes: () => SpecialistTurns.Waiting(ConversationHost.Read(Settings.Directory), []),
+            prepare: _branches.Turn);
 
     /// <summary>
     /// Gives the one turn that answers everything now waiting: the reasons its listeners heard, what the person said
@@ -239,7 +242,8 @@ public sealed class SpecialistRoom
                 }
             },
             refusal: Refusal,
-            wakes: () => retry || SpecialistTurns.Waiting(ConversationHost.Read(Settings.Directory), events.Rescan(_repository, Name).Reasons));
+            wakes: () => retry || SpecialistTurns.Waiting(ConversationHost.Read(Settings.Directory), events.Rescan(_repository, Name).Reasons),
+            prepare: _branches.Turn);
         if (taken is { } number)
         {
             Settle(events, ConversationHost.Read(Settings.Directory), [new SpecialistReason(0, false, []) { Batch = number }]);
@@ -305,6 +309,11 @@ public sealed class SpecialistRoom
             if (BoardTools.All.Contains(tool))
             {
                 return room._board.Call(tool, select);
+            }
+
+            if (BranchTools.All.Contains(tool))
+            {
+                return room._branches.Call(tool, select, cancellationToken);
             }
 
             if (tool == SpecialistAgent.StartTask && select.Count == 4)

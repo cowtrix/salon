@@ -70,7 +70,11 @@ public sealed class ProposalWaits(
             _ => new AwaitedState(AwaitedStanding.Unknown, $"{address} is not work salon can read yet."),
         };
 
-    /// <summary>A plan's step or gate, by the plan run's own rule for what a step of another plan waits on, against the last commit of the branch the plan lands into.</summary>
+    /// <summary>
+    /// A plan's step or gate. It is found in the plan's document where that is current, as <see cref="CurrentPlans"/> has
+    /// it, and is done by the plan run's own rule for what a step of another plan waits on, against the last commit of the
+    /// branch the plan lands into.
+    /// </summary>
     private AwaitedState OfPlan(After after)
     {
         if (after.Letter is not { } letter)
@@ -94,7 +98,23 @@ public sealed class ProposalWaits(
                 return new AwaitedState(AwaitedStanding.EndedUnmerged, $"{after.Thing} was declined.");
             }
 
-            if (OutsideMet.TextAt(repo, tip, after.Thing) is not { } text)
+            string? text;
+            // While a plan runs, an approved change to it is on its own branch alone until a gate lands.
+            if (state is { Approved: true, Branch: { } branch, Document: { } path } && !PlanSideBySide.Ended(state))
+            {
+                if (repo.ReadFileAt(repo.ResolveBranch(branch), path) is not { } current)
+                {
+                    return Unknown($"{after} cannot be read: {path} is not on {branch}.");
+                }
+
+                text = current.TrimStart('\uFEFF');
+            }
+            else
+            {
+                text = OutsideMet.TextAt(repo, tip, after.Thing);
+            }
+
+            if (text is null)
             {
                 return state.Plan is null ? Unknown($"No plan {after.Thing} is found.")
                     : state.Approved ? new AwaitedState(AwaitedStanding.NotDone, $"The document of {after.Thing} cannot be read.")

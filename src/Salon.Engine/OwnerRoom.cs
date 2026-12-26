@@ -42,14 +42,16 @@ public sealed class OwnerRoom
         _board = new RoomBoard(
             dataFolder, repository, Folder(dataFolder, repository, plan), BoardAgent.Owner(plan.ToString()), time,
             () => (config ?? ConfigLoader.Load(_repository.MainRootFolder)).Board, () => _repository);
+        _branches = new BranchReading(Folder(dataFolder, repository, plan), () => _repository);
+        string? Progress() => CurrentPlans.Progress(_repository.MainRootFolder, () => _repository, own: plan);
         Settings = new ConversationSettings(
             Folder(dataFolder, repository, plan),
             checkout,
             model,
             Owner.Standing(plan, repository, checkout, branch, document, Owner.Tools),
             config?.CompressAt,
-            Aside: _board.Told,
-            Opening: state => _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening())
+            Aside: state => DeskRoom.Joined(_board.Told(state), Progress()),
+            Opening: state => DeskRoom.Joined(_board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening(), Progress()))
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "owner")?.Effort,
             SaidAndDecided = true,
@@ -60,6 +62,7 @@ public sealed class OwnerRoom
     }
 
     private readonly RoomBoard _board;
+    private readonly BranchReading _branches;
 
     public Address Plan { get; }
 
@@ -112,7 +115,7 @@ public sealed class OwnerRoom
 
             var branch = _log.State().Branch ?? throw new IOException("The plan's log names no branch.");
             _repository.Export(_repository.ResolveBranch(branch), folder);
-            return new Checkout(folder);
+            return new Checkout(folder, _branches.Turn());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException)
         {
@@ -122,9 +125,13 @@ public sealed class OwnerRoom
     }
 
     /// <summary>A checkout made for one turn. One a process still holds a file in is left for the next turn to remove.</summary>
-    private sealed class Checkout(string folder) : IDisposable
+    private sealed class Checkout(string folder, IDisposable branches) : IDisposable
     {
-        public void Dispose() => Folders.Discard(folder);
+        public void Dispose()
+        {
+            Folders.Discard(folder);
+            branches.Dispose();
+        }
     }
 
     private sealed class OwnerTools(OwnerRoom room, ConversationHost host) : IStepTools
@@ -143,6 +150,11 @@ public sealed class OwnerRoom
             if (BoardTools.All.Contains(tool))
             {
                 return Task.FromResult(room._board.Call(tool, select));
+            }
+
+            if (BranchTools.All.Contains(tool))
+            {
+                return Task.FromResult(room._branches.Call(tool, select, cancellationToken));
             }
 
             return Task.FromResult(tool switch

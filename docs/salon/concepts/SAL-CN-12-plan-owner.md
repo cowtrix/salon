@@ -74,6 +74,18 @@ one a task has begun on, ended or not. A step is held for that turn only: where 
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
 step with its line, as it does where the server has no data folder.
 
+## What it reads
+
+For each turn the owner is given a checkout of the plan's branch, as its tip is when the turn
+begins. It also reads the branch of another plan, or of a task, at its tip, with `branch_files`,
+`branch_read` and `branch_search`. So it can read a task's work before the task is merged into
+the plan's branch. The [server's manual](../manual/server.md#reading-another-branch) says what
+the three tools give and what they cost.
+
+A checkout's copy of another plan's document may lag, so each turn is also told how the other
+running plans stand on their branches. The [server's manual](../manual/server.md#the-desk) says
+what that notice holds. The owner is not told of its own plan, whose branch is its checkout.
+
 ## Paused
 
 Under a [pause](SAL-CN-15-pause.md) of its plan or repository the owner gets no turn, and a

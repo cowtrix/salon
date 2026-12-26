@@ -551,6 +551,35 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, BoardTools.Withdraw, [id.ToString(System.Globalization.CultureInfo.InvariantCulture)], cancellationToken);
 
+    [McpServerTool(Name = BranchTools.Files)]
+    [Description("For a repository's Desk, a Specialist and a plan's owner: lists the files of a plan's or a task's branch at its tip. The first line of the answer gives the branch and the commit. No file is opened. Refused from anything else.")]
+    public static Task<string> BranchFiles(
+        IHttpContextAccessor accessor,
+        [Description("The plan's address, such as SAL-PL-86, the task's address, such as SAL-TK-920, or a task id.")] string of,
+        [Description("List only the paths that begin with this. Leave out for every path.")] string? prefix = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, BranchTools.Files, [of, prefix ?? ""], cancellationToken);
+
+    [McpServerTool(Name = BranchTools.Read)]
+    [Description("For a repository's Desk, a Specialist and a plan's owner: reads one file of a plan's or a task's branch at its tip, in parts. The first line of the answer gives the branch and the commit. Refused from anything else.")]
+    public static Task<string> BranchRead(
+        IHttpContextAccessor accessor,
+        [Description("The plan's address, such as SAL-PL-86, the task's address, such as SAL-TK-920, or a task id.")] string of,
+        [Description("A path listed by branch_files.")] string path,
+        [Description("Which part of the file, from 1. Leave out for the first.")] int? part = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, BranchTools.Read, [of, path, Digits(part ?? 1)], cancellationToken);
+
+    [McpServerTool(Name = BranchTools.Search)]
+    [Description("For a repository's Desk, a Specialist and a plan's owner: finds the lines that hold some text in the files of a plan's or a task's branch at its tip. The first line of the answer gives the branch and the commit. Refused from anything else.")]
+    public static Task<string> BranchSearch(
+        IHttpContextAccessor accessor,
+        [Description("The plan's address, such as SAL-PL-86, the task's address, such as SAL-TK-920, or a task id.")] string of,
+        [Description("The exact text to find, 1 to 500 characters.")] string query,
+        [Description("Search only the paths that begin with this. Leave out for every path.")] string? prefix = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, BranchTools.Search, [of, query, prefix ?? ""], cancellationToken);
+
     [McpServerTool(Name = Owner.ShowAtGate)]
     [Description("For a plan's owner: adds what the work found to a gate salon has said passed its checks, before the user sees it. A choice asks only about what the work found or what the user can judge only by seeing the work. Refused from anything else.")]
     public static Task<string> ShowAtGate(

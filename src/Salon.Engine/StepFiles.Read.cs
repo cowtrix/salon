@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text;
 using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Engine;
 
@@ -42,6 +44,37 @@ public sealed partial class StepFiles
                 => Window(text, offset, count),
             _ => CannotRead("Choose part (optionally whole), line with lines, or after or offset with count."),
         };
+    }
+
+    /// <summary>
+    /// One part of a file of a commit, under the rules of a step's read. A file over the size limit is not loaded.
+    /// Null where the commit has no regular file at the path.
+    /// </summary>
+    internal static ToolCallResult? Committed(IRepository repository, string commit, string path, int part)
+    {
+        if (repository.ReadFileWithin(commit, Listed(path), FileLimit) is not { } file)
+        {
+            return null;
+        }
+
+        if (file.Content is not { } bytes)
+        {
+            return CannotRead("This file is over the 2 MiB size limit, so it cannot be read.");
+        }
+
+        if (!bytes.Contains((byte)0))
+        {
+            try
+            {
+                return Page(Utf8.GetString(bytes).TrimStart('\uFEFF'), part, Part);
+            }
+            catch (DecoderFallbackException)
+            {
+                // Refused below, as a file with a zero byte is.
+            }
+        }
+
+        return CannotRead("This file is not UTF-8 text, so it cannot be read.");
     }
 
     private static bool Number(string value, out int number) =>

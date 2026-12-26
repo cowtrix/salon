@@ -25,6 +25,34 @@ internal sealed class GitProcess(
             return answered;
         }
 
+        var (exitCode, stdout, error) = Start(arguments, workingDirectory, environment, output => output.ReadToEnd());
+        return new GitResult(exitCode, error.Length == 0 ? stdout : stdout + error, stdout);
+    }
+
+    /// <summary>As <see cref="Run"/>, with standard output as the bytes git wrote, which decoding it would lose.</summary>
+    public (int ExitCode, byte[] Stdout) RunForBytes(IReadOnlyList<string> arguments, string workingDirectory)
+    {
+        if (intercept?.Invoke(arguments) is { } answered)
+        {
+            return (answered.ExitCode, Encoding.UTF8.GetBytes(answered.Stdout));
+        }
+
+        var (exitCode, stdout, _) = Start(arguments, workingDirectory, null, output =>
+        {
+            // The stream beneath the reader, which has read nothing yet: it would take a byte order mark for its own.
+            var bytes = new MemoryStream();
+            output.BaseStream.CopyTo(bytes);
+            return bytes.ToArray();
+        });
+        return (exitCode, stdout);
+    }
+
+    private (int ExitCode, T Stdout, string Error) Start<T>(
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string>? environment,
+        Func<StreamReader, T> read)
+    {
         var info = (program ?? GitProgram.Installed).StartInfo(inherited);
         info.WorkingDirectory = workingDirectory;
         info.RedirectStandardOutput = true;
@@ -50,10 +78,9 @@ internal sealed class GitProcess(
             using var process = Process.Start(info) ?? throw new SourceControlException("Could not start 'git'.");
             process.StandardInput.Close();
             var stderr = process.StandardError.ReadToEndAsync();
-            var stdout = process.StandardOutput.ReadToEnd();
+            var stdout = read(process.StandardOutput);
             process.WaitForExit();
-            var error = stderr.GetAwaiter().GetResult();
-            return new GitResult(process.ExitCode, error.Length == 0 ? stdout : stdout + error, stdout);
+            return (process.ExitCode, stdout, stderr.GetAwaiter().GetResult());
         }
         catch (Win32Exception e)
         {

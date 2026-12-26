@@ -30,6 +30,9 @@ public interface ISourceControl
     IReadOnlyList<string> RepositoryVariables { get; }
 }
 
+/// <summary>A file of a commit. <see cref="Content"/> is null where <see cref="Size"/> is over the limit asked for.</summary>
+public sealed record CommittedFile(long Size, byte[]? Content);
+
 /// <summary>
 /// A repository, reached from one folder of it. A commit is named by an id the repository gave it: text that is
 /// the same each time it is asked for. Unless a member says otherwise, a commit, branch or path that is not there
@@ -240,6 +243,12 @@ public interface IRepository
     /// or when the commit is not there.
     /// </summary>
     string? ReadFileAt(string commit, string path);
+
+    /// <summary>
+    /// A regular file as committed: its size in bytes, and its bytes where the size is no more than
+    /// <paramref name="limit"/>. A larger file is not read. Null where <see cref="ReadFileAt"/> gives null.
+    /// </summary>
+    CommittedFile? ReadFileWithin(string commit, string path, int limit);
 
     /// <summary>
     /// The paths (forward slashes, from the top) of what is directly in a folder of a commit and is not itself a folder,

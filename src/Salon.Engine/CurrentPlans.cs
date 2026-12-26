@@ -101,6 +101,24 @@ public static class CurrentPlans
     }
 
     /// <summary>
+    /// <see cref="PlanProgress"/> of the plans as they now are, or null. Where they cannot be read, that is told, so
+    /// that the turn goes on.
+    /// </summary>
+    /// <param name="own">The plan not to tell of: an owner's own; null for every other agent.</param>
+    internal static string? Progress(string checkout, Func<IRepository> repository, Address? own)
+    {
+        try
+        {
+            var read = Read(checkout, repository);
+            return PlanProgress.Told(read.OnBranches, [.. read.Unread.Select(unread => (unread.Plan, unread.Why))], own);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or SourceControlException or GitException or SalonSetupException)
+        {
+            return PlanProgress.Unreadable(e.Message);
+        }
+    }
+
+    /// <summary>
     /// Plans read from a folder, each marked approved where the logs under <paramref name="root"/> record its
     /// approval. One whose log cannot be read is left unmarked.
     /// </summary>

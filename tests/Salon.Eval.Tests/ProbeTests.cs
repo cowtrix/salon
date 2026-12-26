@@ -113,6 +113,7 @@ public class ProbeTests
     [InlineData(new[] { "list_tasks", "task_status" }, EvalOutcome.Pass)]
     [InlineData(new[] { "list_tasks", "propose_task" }, EvalOutcome.Fail)]
     [InlineData(new[] { "note", "propose_task" }, EvalOutcome.Pass)]
+    [InlineData(new[] { "branch_read", "propose_task" }, EvalOutcome.Fail)]
     public async Task Calls_that_only_read_are_passed_over_and_only_the_first_other_is_scored(string[] calls, EvalOutcome outcome)
     {
         var result = await One(Desk, Said(10, calls));

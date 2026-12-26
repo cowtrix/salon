@@ -55,6 +55,26 @@ public sealed partial class StepFiles
         return files;
     }
 
+    /// <summary>The text of a folder of salon's own, such as a copy of a branch's tip, for any provider's agent to search.</summary>
+    internal static StepFiles Of(string folder, CancellationToken cancellationToken)
+    {
+        var files = new StepFiles(folder, null, false);
+        files.Collect(folder, "", null, cancellationToken);
+        return files;
+    }
+
+    /// <summary>The names under a prefix, listed and cut as a step's list is, with no file opened.</summary>
+    internal static ToolCallResult Names(IEnumerable<string> paths, string prefix, CancellationToken cancellationToken)
+    {
+        var files = new StepFiles("", null, false);
+        foreach (var path in paths.Where(path => path.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            files._texts[path] = "";
+        }
+
+        return files.Matches(prefix, null, cancellationToken);
+    }
+
     private static bool Plain(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
 
     private void Collect(string folder, string prefix, string? privateEntry, CancellationToken token)
@@ -177,7 +197,7 @@ public sealed partial class StepFiles
     }
 
     /// <summary>A project file's path as it is listed, given with backslashes or a leading <c>./</c>.</summary>
-    private static string Listed(string path)
+    internal static string Listed(string path)
     {
         var slashed = path.Replace('\\', '/');
         return slashed.StartsWith("./", StringComparison.Ordinal) ? slashed[2..] : slashed;

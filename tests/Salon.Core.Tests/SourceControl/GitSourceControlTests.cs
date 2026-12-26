@@ -22,7 +22,32 @@ public sealed class GitSourceControlTests : SourceControlContractTests
 
         Assert.True(repository.FileExistsAt(withLink, "link"));
         Assert.Null(repository.ReadFileAt(withLink, "link"));
+        Assert.Null(repository.ReadFileWithin(withLink, "link", 100));
         Assert.Equal("alpha\n", repository.ReadFileAt(withLink, "a.txt"));
+    }
+
+    // Beside git alone: a file tree of the simulation holds text, and what reads the blob is git's own.
+    [Fact]
+    public void ReadFileWithin_gives_the_bytes_as_committed_and_reads_no_file_over_the_limit()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), repository.Head());
+        byte[] bytes = [0xEF, 0xBB, 0xBF, (byte)'a', 0xE2, 0x82, 0xFF, 0x00, (byte)'\n'];
+        File.WriteAllBytes(Path.Combine(copy.Folder, "bytes.bin"), bytes);
+        var commit = repository.CommitFile(copy, "bytes.bin", new(CommitKind.Merge, "bytes"));
+        var reads = 0;
+        var watched = new GitSourceControl(arguments =>
+        {
+            reads += arguments.Contains("cat-file") && arguments.Contains("blob") ? 1 : 0;
+            return null;
+        }).Open(folder, Author);
+
+        Assert.Null(watched.ReadFileWithin(commit, "bytes.bin", bytes.Length - 1)!.Content);
+        Assert.Equal(0, reads);
+        Assert.Equal(bytes, watched.ReadFileWithin(commit, "bytes.bin", bytes.Length)!.Content);
+        Assert.Equal(1, reads);
     }
 
     [Fact]

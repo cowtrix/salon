@@ -425,6 +425,17 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     public string? ReadFileAt(string commit, string path) => Locked<string?>(() =>
         store.Commits.TryGetValue(commit, out var found) ? found.Tree.GetValueOrDefault(path) : null);
 
+    public CommittedFile? ReadFileWithin(string commit, string path, int limit) => Locked<CommittedFile?>(() =>
+    {
+        if (!store.Commits.TryGetValue(commit, out var found) || !found.Tree.TryGetValue(path, out var text))
+        {
+            return null;
+        }
+
+        var size = Encoding.UTF8.GetByteCount(text);
+        return new(size, size <= limit ? Encoding.UTF8.GetBytes(text) : null);
+    });
+
     public IReadOnlyList<string> ListFilesAt(string commit, string folder) => Locked<IReadOnlyList<string>>(() =>
     {
         var prefix = folder.Trim('/') + "/";

@@ -746,6 +746,30 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void ReadFileWithin_gives_the_size_in_bytes_and_the_content_only_within_the_limit()
+    {
+        var repo = Make();
+        const string text = "héllo € \uFFFD\n";
+        var next = NewCommit(repo, repo.Base, ("dir/wide.txt", text));
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        Assert.Equal(15, bytes.Length);
+
+        var within = repo.R.ReadFileWithin(next, "dir/wide.txt", 15)!;
+        var over = repo.R.ReadFileWithin(next, "dir/wide.txt", 14)!;
+
+        Assert.Equal(15, within.Size);
+        Assert.Equal(bytes, within.Content);
+        Assert.Equal(15, over.Size);
+        Assert.Null(over.Content);
+        Assert.Null(repo.R.ReadFileWithin(next, "dir", 100));
+        Assert.Null(repo.R.ReadFileWithin(next, "dir/", 100));
+        Assert.Null(repo.R.ReadFileWithin(next, "missing.txt", 100));
+        Assert.Null(repo.R.ReadFileWithin(next, "dir/missing.txt", 100));
+        Assert.Null(repo.R.ReadFileWithin(repo.Base, "dir/wide.txt", 100));
+        Assert.Null(repo.R.ReadFileWithin("no-such-commit", "a.txt", 100));
+    }
+
+    [Fact]
     public void ListFilesAt_gives_what_is_committed_directly_in_a_folder_and_nothing_for_a_file_or_a_missing_folder_or_commit()
     {
         var repo = Make(new Dictionary<string, string> { ["a.txt"] = "alpha\n", ["dir/z.txt"] = "z\n", ["dir/b.txt"] = "b\n", ["dir/deep/d.txt"] = "d\n", ["dirt/e.txt"] = "e\n" });
@@ -760,6 +784,8 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal(["dir/b.txt", "dir/deep/d.txt", "dir/z.txt"], repo.R.ListFilesUnder(repo.Base, "dir"));
         Assert.Equal(["a.txt", "dir/b.txt", "dir/deep/d.txt", "dir/z.txt", "dirt/e.txt"], repo.R.ListFilesUnder(repo.Base, ""));
         Assert.Empty(repo.R.ListFilesUnder(repo.Base, "a.txt"));
+        Assert.Empty(repo.R.ListFilesUnder(repo.Base, ".."));
+        Assert.Empty(repo.R.ListFilesUnder(repo.Base, "dir/../.."));
         Assert.Empty(repo.R.ListFilesUnder("no-such-commit", "dir"));
     }
 

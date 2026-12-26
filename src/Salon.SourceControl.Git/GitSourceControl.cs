@@ -476,6 +476,32 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return content.ExitCode == 0 ? content.Stdout : null;
     }
 
+    public CommittedFile? ReadFileWithin(string commit, string path, int limit)
+    {
+        if (TryResolve(commit, trustGiven: true) is not { } id || path.Length == 0)
+        {
+            return null;
+        }
+
+        // "<mode> <type> <id> <size>\t<path>", the size padded with spaces.
+        var entry = git.Run(["ls-tree", "-z", "-l", id, "--", path], _main);
+        if (entry.ExitCode != 0 || entry.Stdout.TrimEnd('\0').Split('\t', 2) is not [var about, var named]
+            || named != path || !about.StartsWith("100", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var fields = about.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var size = long.Parse(fields[3], CultureInfo.InvariantCulture);
+        if (size > limit)
+        {
+            return new(size, null);
+        }
+
+        var content = git.RunForBytes(["cat-file", "blob", fields[2]], _main);
+        return content.ExitCode == 0 ? new(size, content.Stdout) : null;
+    }
+
     public IReadOnlyList<string> ListFilesAt(string commit, string folder)
     {
         if (TryResolve(commit) is not { } id || folder.Trim('/') is not { Length: > 0 } clean)
@@ -500,6 +526,13 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
 
         var clean = folder.Trim('/');
+
+        // No commit holds such a folder, and git fails for one that leads out of the repository.
+        if (Path.IsPathRooted(clean) || clean.Split('/', Path.DirectorySeparatorChar).Contains(".."))
+        {
+            return [];
+        }
+
         var prefix = clean.Length == 0 ? "" : clean + "/";
         string[] within = prefix.Length == 0 ? [] : [prefix];
         return [.. Must(_main, null, ["--literal-pathspecs", "ls-tree", "-r", "-z", id, "--", .. within])
