@@ -76,20 +76,6 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
         Assert.False(Directory.Exists(profile), $"{profile} is left.");
     }
 
-    private static Process? Held(int id)
-    {
-        try
-        {
-            var process = Process.GetProcessById(id);
-            _ = process.SafeHandle;
-            return process;
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
-    }
-
     [Fact]
     public async Task A_profile_left_by_a_killed_starter_is_removed_at_the_next_start_and_a_living_browsers_is_not()
     {
@@ -172,27 +158,8 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
     {
         var held = HeldTree(browser);
         QueueProbes.Kill(starter);
-        try
-        {
-            // With its starter gone, nothing hurries the browser's end, and on busy processors it has taken over a minute.
-            QueueProbes.WaitFor(() => Running(held).Count == 0, "the browser's processes to end", 180);
-        }
-        catch (TimeoutException e)
-        {
-            throw new TimeoutException($"{e.Message} Left: {string.Join(", ", Running(held))}.");
-        }
-
-        held.ForEach(p => p.Process.Dispose());
+        AwaitEnd(held);
     }
-
-    /// <summary>The tree's processes, each held by its handle, with its name while it still has one.</summary>
-    private List<(Process Process, string Name)> HeldTree(int root) =>
-        // A short-lived one may have ended since it was found.
-        [.. Tree(root).Select(p => Held(p.Id)).OfType<Process>().Select(p => (p, Name(p)))];
-
-    /// <summary>By the handle: a process that has its exit code may not yet have closed its files.</summary>
-    private static List<string> Running(List<(Process Process, string Name)> held) =>
-        [.. held.Where(p => !p.Process.WaitForExit(0)).Select(p => $"{p.Name} {p.Process.Id}")];
 
     /// <summary>
     /// Has what the job's members start from now on stay out of it, as Windows keeps Edge's identity helper out of the
@@ -211,21 +178,6 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
     [DllImport("kernel32.dll")]
     private static extern bool SetInformationJobObject(nint job, int infoClass, byte[] info, int length);
 
-    [DllImport("kernel32.dll")]
-    private static extern bool IsProcessInJob(nint process, nint job, out bool result);
-
-    private static string Name(Process process)
-    {
-        try
-        {
-            return process.ProcessName;
-        }
-        catch (InvalidOperationException)
-        {
-            return "(ended)";
-        }
-    }
-
     private static void AwaitRemoval(string profile)
     {
         try
@@ -240,22 +192,62 @@ public sealed class HeadlessBrowserTests : BrowsersStarted
     }
 }
 
-// Flaky: it has failed twice on a busy machine, and reading does not show at which of its ends. In a class of its own,
-// since a method of a class marked process stays in that tier's run whatever else it is marked.
-[Trait("Tier", "flaky")]
+[Trait("Tier", "process")]
 public sealed class HeadlessBrowserKilledStarterTests : BrowsersStarted
 {
     [Fact]
-    public void A_browser_whose_starter_is_killed_leaves_no_process_of_its_tree()
+    public void A_browser_whose_starter_is_killed_leaves_no_process_in_its_job()
     {
         var (starter, browser, _) = StartElsewhere("killed");
-        var tree = Tree(browser);
-        Assert.True(tree.Count > 1, "The browser was expected to have started processes of its own.");
+        // What Windows keeps out of the job, as it does Edge's identity helper, is left to end by itself. Elsewhere
+        // there is no job, and the whole tree is ended.
+        var held = OperatingSystem.IsWindows() ? HeldMembers(starter, "killed") : HeldTree(browser);
+        Assert.True(held.Count > 1, "The browser was expected to have started processes of its own.");
 
         QueueProbes.Kill(starter);
 
-        QueueProbes.WaitFor(() => !tree.Any(p => ProcessIdentity.IsAlive(p.Id, p.Started)), "the browser's processes to end");
+        AwaitEnd(held);
     }
+
+    /// <summary>
+    /// The processes in the browser's job, each held. The job is the starter's: its handle, which the probe writes
+    /// down, is copied here to ask by, and closed again before this returns, since the job ends with its last handle.
+    /// </summary>
+    private List<(Process Process, string Name)> HeldMembers(Process starter, string signal)
+    {
+        const uint sameAccess = 2;
+        var theirs = nint.Parse(File.ReadAllText(Probes.Signal(signal) + ".job"), CultureInfo.InvariantCulture);
+        using var self = Process.GetCurrentProcess();
+        Assert.True(DuplicateHandle(starter.Handle, theirs, self.Handle, out var job, 0, false, sameAccess), "The starter's job was not reached.");
+        try
+        {
+            var members = new List<(Process Process, string Name)>();
+            // Of every process, since one whose parent has ended is in the job and not in the tree.
+            foreach (var process in Process.GetProcesses())
+            {
+                using (process)
+                {
+                    if (Held(process.Id) is { } held && IsProcessInJob(held.SafeHandle.DangerousGetHandle(), job, out var inJob) && inJob)
+                    {
+                        members.Add((held, Name(held)));
+                        Tracked.Add((held.Id, ProcessIdentity.StartOf(held.Id)));
+                    }
+                }
+            }
+
+            return members;
+        }
+        finally
+        {
+            CloseHandle(job);
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool DuplicateHandle(nint fromProcess, nint handle, nint toProcess, out nint copy, uint access, bool inherit, uint options);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(nint handle);
 }
 
 /// <summary>The browsers a test starts, itself or by a probe, and what is cleared away after it.</summary>
@@ -323,6 +315,60 @@ public abstract class BrowsersStarted : IAsyncLifetime
         Tracked.Add((browser, ProcessIdentity.StartOf(browser)));
         return (starter, browser, profile);
     }
+
+    protected static Process? Held(int id)
+    {
+        try
+        {
+            var process = Process.GetProcessById(id);
+            _ = process.SafeHandle;
+            return process;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    protected static string Name(Process process)
+    {
+        try
+        {
+            return process.ProcessName;
+        }
+        catch (InvalidOperationException)
+        {
+            return "(ended)";
+        }
+    }
+
+    /// <summary>The tree's processes, each held by its handle, with its name while it still has one.</summary>
+    protected List<(Process Process, string Name)> HeldTree(int root) =>
+        // A short-lived one may have ended since it was found.
+        [.. Tree(root).Select(p => Held(p.Id)).OfType<Process>().Select(p => (p, Name(p)))];
+
+    /// <summary>Waits for processes whose starter has been killed, and names those left when the wait runs out.</summary>
+    protected static void AwaitEnd(List<(Process Process, string Name)> held)
+    {
+        try
+        {
+            // With its starter gone, nothing hurries the browser's end, and on busy processors it has taken over a minute.
+            QueueProbes.WaitFor(() => Running(held).Count == 0, "the browser's processes to end", 180);
+        }
+        catch (TimeoutException e)
+        {
+            throw new TimeoutException($"{e.Message} Left: {string.Join(", ", Running(held))}.");
+        }
+
+        held.ForEach(p => p.Process.Dispose());
+    }
+
+    /// <summary>By the handle: a process that has its exit code may not yet have closed its files.</summary>
+    protected static List<string> Running(List<(Process Process, string Name)> held) =>
+        [.. held.Where(p => !p.Process.WaitForExit(0)).Select(p => $"{p.Name} {p.Process.Id}")];
+
+    [DllImport("kernel32.dll")]
+    protected static extern bool IsProcessInJob(nint process, nint job, out bool result);
 
     /// <summary>A process and its descendants, each with when it started.</summary>
     protected List<(int Id, DateTimeOffset? Started)> Tree(int root)

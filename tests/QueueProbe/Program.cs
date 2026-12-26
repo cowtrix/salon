@@ -14,11 +14,13 @@
 //   record <data> <repository> <kind> <count> <go>
 //          waits for <go> to exist, then records <count> runs of <kind>, of 1 to <count> MB, one after another.
 //   browser <executable> <profile> <signal> <owner>
-//          starts a headless browser, opens a tab, writes the browser's process id to <signal>.granted and waits to
-//          be killed, or for the process <owner> to end: a test may need its browser for longer than a minute.
+//          starts a headless browser, opens a tab, writes the handle of the browser's job to <signal>.job and its
+//          process id to <signal>.granted, and waits to be killed, or for the process <owner> to end: a test may need
+//          its browser for longer than a minute.
 //
 // Times written are UTC ticks.
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Salon.Core;
 using Salon.Engine;
@@ -76,6 +78,8 @@ if (args is ["browser", var executable, var profile, var browserSignal, var owne
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
     var browser = await HeadlessBrowser.StartAsync(executable, profile, null, deadline.Token);
     await using var tab = await browser.OpenTabAsync(deadline.Token);
+    // The job's handle as it is numbered in this process, by which a test reads the job's members.
+    File.WriteAllText(browserSignal + ".job", Started(browser)!.Job.ToString());
     Announce(browserSignal, browser.ProcessId.ToString());
     starter.WaitForExit();
     return 3;
@@ -146,6 +150,9 @@ static Process StartSleeper(string signal)
     info.ArgumentList.Add(signal);
     return Process.Start(info)!;
 }
+
+[UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_process")]
+static extern ref BrowserProcess? Started(HeadlessBrowser browser);
 
 // A test reads <signal>.granted as soon as it is there, so it is there only whole.
 static void Announce(string signal, string text)
