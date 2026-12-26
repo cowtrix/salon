@@ -132,6 +132,82 @@ public sealed class OwnerNewsCountsTests : IDisposable
         Assert.Contains(Said(OwnerRoom.Folder(_data.Path, Key, First)), line => line.Contains("TST-PL-1d is ready", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false, "mended")]
+    [InlineData(true, "mended")]
+    // Its mend merged after the person gave the step up, so no record of the mend is owed.
+    [InlineData(false, "dropped")]
+    // It waits on the Desk, whose conversation has not moved.
+    [InlineData(false, "standing")]
+    public void A_failed_step_costs_a_quiet_round_no_reading_and_no_append(bool landed, string failure)
+    {
+        if (landed)
+        {
+            AnEndedPlan();
+        }
+        else
+        {
+            Write(Open);
+            _repo.Commit("A plan");
+            Approve();
+        }
+
+        var step = landed ? "c" : "a";
+        var news = News();
+        news.Pass();
+        news.Pass();
+        var without = QuietRound(news);
+
+        Append(new StepFailed { Step = step, Note = "It broke." });
+        if (failure != "standing")
+        {
+            AMergedMend(step);
+        }
+
+        if (failure == "dropped")
+        {
+            Append(new StepDropped { Step = step, Branch = First.Branch, From = _repo.Head(), Commit = _repo.Head() });
+        }
+
+        news.Pass();
+        news.Pass();
+
+        Assert.False(without.Appended);
+        Assert.Equal(without, QuietRound(news));
+        Assert.Equal(failure == "mended" ? 1 : 0, new PlanLog(_repo.Root, First).State().StepMends.Count);
+    }
+
+    /// <summary>The conversations a round of the news reads, and whether it opens the plan's log for append, which makes its lock file.</summary>
+    private (int Reads, bool Appended) QuietRound(OwnerNews news)
+    {
+        var held = Path.Combine(new PlanLog(_repo.Root, First).Directory, PlanLog.LockFile);
+        File.Delete(held);
+        var reads = news.ConversationReads;
+        news.Pass();
+        return (news.ConversationReads - reads, File.Exists(held));
+    }
+
+    /// <summary>A task the Desk proposed to mend the step's failure, merged into the branch the plan lands into.</summary>
+    private void AMergedMend(string step)
+    {
+        var state = new PlanLog(_repo.Root, First).State();
+        var desk = new ConversationSettings(DeskRoom.Folder(_data.Path, Key), _repo.Root, "", "");
+        var host = TestEngine.Conversations();
+        host.Record(desk, new TaskProposed
+        {
+            Id = "TST-PR-1", Name = "Mend", Description = "Mend it.", Workflow = "direct",
+            Mends = new MendedFailure($"{First}{step}", state.Failures[^1].Seq),
+        });
+        host.Record(desk, new ProposalDecided { Id = "TST-PR-1", Approved = true, TaskId = "m" });
+        TaskEvent[] events =
+        [
+            new TaskStarted { TaskId = "m", WorkflowId = "direct", BaseCommit = _repo.Head(), TaskBranch = "salon/m", Description = "Mend it.", Models = SimulatedTestRepo.DefaultConfig.Models },
+            new Merged { Into = state.Into!, Commit = _repo.Head() },
+        ];
+        _repo.Write("docs/salon/tasks/m/events.jsonl",
+            string.Concat(events.Select((e, n) => SalonJson.SerializeEvent(e with { Seq = n + 1, At = DateTimeOffset.UtcNow }) + "\n")));
+    }
+
     /// <summary>What the owners' news alone folds, reads and asks git in a round once nothing is left to tell.</summary>
     private static (int Folds, int Reads, string Calls) CountedOverEndedPlans(int ended)
     {

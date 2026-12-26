@@ -75,11 +75,15 @@ public sealed class ProposalWaits(
     /// None where the Desk's log cannot be read, and none of a task whose log cannot be: a failure is never held for
     /// what cannot be seen.
     /// </summary>
-    public IReadOnlyList<Mend> Mends(Address plan, string? into)
+    public IReadOnlyList<Mend> Mends(Address plan, string? into) => Mends(plan, into, ConversationHost.Read);
+
+    /// <inheritdoc cref="Mends(Address, string?)"/>
+    /// <param name="read">Reads the Desk's conversation, for a caller that keeps what it has read.</param>
+    public IReadOnlyList<Mend> Mends(Address plan, string? into, Func<string, ConversationState> read)
     {
         try
         {
-            var desk = ConversationHost.Read(DeskRoom.Folder(dataFolder, repository)).ToldTo(GateSources.CheckoutOf(repositoryRoot));
+            var desk = read(DeskRoom.Folder(dataFolder, repository)).ToldTo(GateSources.CheckoutOf(repositoryRoot));
             return [.. desk.Proposals.Select(proposal => MendOf(proposal, plan, into)).OfType<Mend>()];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

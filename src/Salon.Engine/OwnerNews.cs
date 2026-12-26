@@ -36,11 +36,14 @@ public sealed class OwnerNews(
     private TaskArchive? _archive;
     private RepositoryReader _reader = reader;
     private PlanStates _states = new();
+
+    /// <summary>The states this reads plans from.</summary>
+    internal PlanStates States => _states;
     private bool _forgets = true;
     private IRepository? _reading;
     private long _readingSince;
 
-    // Each conversation as last folded to say outcomes in, with its log's length and last write time before that read.
+    // Each conversation that is read again only where it moved: as last folded, with its log's length and last write time before that read.
     private readonly Dictionary<string, ((long, DateTime) Stamp, ConversationState State)> _heard = [];
 
     private TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
@@ -745,7 +748,8 @@ public sealed class OwnerNews(
     /// passed it up or its turn on it has ended with nothing done about it: from a plan's owner to the Desk,
     /// which is told of it here, and from the Desk to the user. A failed step begins with the Desk, and goes this
     /// way on a plan that has landed too, but is held back while a proposal that mends it, or its task, is under way;
-    /// a task that merged is recorded here as the step's mend, which ends the escalation. Gives what tells one state of the Desk's conversation from the next when
+    /// a task that merged is recorded here as the mend of a failure that still stands, which ends the escalation.
+    /// Gives what tells one state of the Desk's conversation from the next when
     /// the Desk is due a turn on what it was told here, and null when it is not. Tells each Specialist too what
     /// became of what it asked plans' owners for.
     /// </summary>
@@ -770,16 +774,31 @@ public sealed class OwnerNews(
                     continue;
                 }
 
-                var mends = state.Failures.Count > 0 ? _waits.Mends(plan, state.Into) : [];
-                if (mends.Any(mend => mend.Commit is not null))
+                // A failure that is mended on record, or stands no more, costs no look at the Desk's conversation.
+                PlanDocument? document = null;
+                var unmended = Unmended(state, document);
+                if (unmended.Count > 0)
                 {
-                    RecordMends(log, mends);
+                    document = PlanEscalations.Judged(Reading(), state);
+                    unmended = Unmended(state, document);
+                }
+
+                if (live is null && unmended.Count == 0)
+                {
+                    continue;
+                }
+
+                var mends = unmended.Count > 0 ? _waits.Mends(plan, state.Into, Heard) : [];
+                var merged = mends.Where(mend => mend.Commit is not null && unmended.Any(failure => failure.Seq == mend.Of.Failure)).ToList();
+                if (merged.Count > 0)
+                {
+                    RecordMends(log, merged);
                     state = _states.Of(log);
                 }
 
                 var settings = Settings(plan);
                 var conversation = ReadConversation(settings.Directory);
-                var escalations = Owner.Escalations(state, PlanEscalations.Judged(Reading(), state), Waiting(state), Spending.TryPlan(plan, state))
+                var escalations = Owner.Escalations(state, document, Waiting(state), Spending.TryPlan(plan, state))
                     .Where(e => live is not null || Escalations.FailureKeyed(e.Key))
                     .ToList();
                 var ownerAlone = _pauses.On(PauseSubject.Owner(plan.ToString())) is { Alone: true };
@@ -819,7 +838,7 @@ public sealed class OwnerNews(
                 state = _states.Of(log);
                 foreach (var escalation in escalations.Where(e => Escalations.With(state.Passes, e.Key) == Escalations.Desk))
                 {
-                    var told = ReadConversation(desk.Directory);
+                    var told = Heard(desk.Directory);
                     var key = Escalations.DeskKey(plan, escalation.Key);
                     if (!told.Told.TryGetValue(key, out var line))
                     {
@@ -859,15 +878,27 @@ public sealed class OwnerNews(
     }
 
     /// <summary>One record for each mended failure, however many passes or processes see the merge.</summary>
-    private void RecordMends(PlanLog log, IReadOnlyList<Mend> mends)
+    private void RecordMends(PlanLog log, IReadOnlyList<Mend> merged)
     {
-        foreach (var mend in mends.Where(mend => mend.Commit is not null))
+        foreach (var mend in merged)
         {
             log.Append(_time, now => now.Failures.Any(failure => failure.Seq == mend.Of.Failure) && now.StepMends.All(made => made.Failure != mend.Of.Failure)
                 ? new StepMended { Step = Addresses.ParseStep(mend.Of.Step)!.Value.Letter, Failure = mend.Of.Failure, Task = mend.Task!, Commit = mend.Commit! }
                 : null);
         }
     }
+
+    /// <summary>
+    /// The failures that stand and have no mend on record. With no <paramref name="document"/> to judge by, only one
+    /// that a revert took back is known not to stand.
+    /// </summary>
+    private static List<StepFailure> Unmended(PlanState state, PlanDocument? document) =>
+    [
+        .. (document is null
+                ? state.Failures.GroupBy(failure => failure.Letter).Select(of => of.Last()).Where(failure => !failure.Reverted)
+                : HumanSteps.Standing(document, state))
+            .Where(failure => HumanSteps.MendOf(state, failure) is null),
+    ];
 
     /// <summary>What the Desk is told of an escalation that was passed up to it.</summary>
     private string PassedToDesk(Address plan, PlanState state, PlanEscalation escalation)

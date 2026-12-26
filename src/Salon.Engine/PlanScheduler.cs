@@ -83,6 +83,9 @@ public sealed class PlanScheduler(
     /// <summary><see cref="PlanStates.Folds"/>: those the owners' news asked for count too, where it shares them.</summary>
     internal int Folds => states.Folds;
 
+    /// <summary>The states this reads plans from.</summary>
+    internal PlanStates States => states;
+
     /// <summary>How many times its looks have read a plan anew, not answered from a kept reading, for the tests.</summary>
     internal int Readings { get; private set; }
 

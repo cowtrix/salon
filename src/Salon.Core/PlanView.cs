@@ -189,7 +189,7 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the plan's owner found, in the owner's own words.</summary>
     public IReadOnlyList<string> Findings { get; init; } = [];
 
-    /// <summary>How many steps and parts lose their ticks if the landing is reverted.</summary>
+    /// <summary>How many steps and parts lose their ticks, or the person's drops of them, if the landing is reverted.</summary>
     public int Unticks { get; init; }
 
     /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
@@ -464,7 +464,7 @@ public sealed record PlanView
                 .Select(step => Ended(document, state, step))],
             Declined = declined,
             Steps = steps,
-            Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, onInto) },
+            Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, state, onInto) },
             Checks = declined || landed ? null : PlanChecksView.Of(state),
             ChecksRun = declined ? null : state.LatestRun,
             TakenBack = !declined && !landed && state.Change is null ? state.TakenBack : null,
@@ -481,12 +481,16 @@ public sealed record PlanView
     }
 
     /// <summary>
-    /// How many steps and parts lose their ticks where the plan's branch is set back to the repository's: those
-    /// ticked here and not there. A split step is counted by its parts. None where the other document is not read.
+    /// How many steps and parts a revert takes back, where the plan's branch is set back to the repository's: those
+    /// ticked here and not there, and those the person dropped here and not there. A drop an approved change made
+    /// stays, since the log holds it. A split step is counted by its parts. None where the other document is not read.
     /// </summary>
-    private static int Unticks(PlanDocument document, PlanDocument? onInto) => onInto is null
+    private static int Unticks(PlanDocument document, PlanState state, PlanDocument? onInto) => onInto is null
         ? 0
-        : document.Steps.Count(step => !step.Choice && step.Ticked && document.PartsOf(step.Letter).Count == 0 && onInto.Find(step.Letter) is not { Ticked: true });
+        : document.Steps.Count(step => !step.Choice && document.PartsOf(step.Letter).Count == 0
+            && ((step.Ticked && onInto.Find(step.Letter) is not { Ticked: true })
+                || (step.Dropped && onInto.Find(step.Letter) is not { Dropped: true }
+                    && !state.Steps.Any(approved => approved.Letter == step.Letter && approved.Dropped))));
 
     /// <summary>
     /// A plan with an address that was never approved, as its document stands in the checkout, with what approving it would be

@@ -77,6 +77,24 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void A_step_the_person_dropped_since_the_last_landing_is_among_those_a_revert_takes_back()
+    {
+        // Lost: b, dropped by the person here. Not c, dropped by a change, which the log keeps; not d, dropped on both.
+        const string into = """
+            - [x] [[a]] One.
+            - [ ] [[b]] {human} Two.
+            - [ ] [[c]] {human} Three.
+            - [ ] [[d]] {human; dropped} Four.
+            - [ ] [[h]] {gate} Land.
+            """;
+        var changed = into.Replace("[[c]] {human}", "[[c]] {human; dropped}");
+        var branch = changed.Replace("[[b]] {human}", "[[b]] {human; dropped}");
+        var shown = Approved(changed) with { Marked = [new MarkedStep("b", "def") { Dropped = true }], Landing = new PlanLanding("h", "abc") };
+
+        Assert.Equal(1, PlanView.Of(Read(branch), shown, "", tip: "abc", onInto: Read(into)).Landing!.Unticks);
+    }
+
+    [Fact]
     public void A_change_that_waits_and_the_tasks_under_way_are_shown_and_an_ended_plan_has_no_change()
     {
         var waiting = Approved(Text) with

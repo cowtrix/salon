@@ -216,17 +216,33 @@ public sealed class EndedPlanCountsTests : IDisposable
         Assert.Single(events.OfType<LandingMerged>());
     }
 
+    [Fact]
+    public async Task What_is_appended_to_a_plans_log_is_folded_once_in_a_round_with_owners()
+    {
+        OwnerNews? news = null;
+        var runner = await WithAnEndedPlanAsync(Runner(_repo, _data.Path, _commands, made => _scheduler = made,
+            of => news = TestEngine.OwnerNews(_data.Path, of.Key, of.Path, _repo.Source)));
+        // The news has states of its own where the runner gives it none.
+        int Folded() => new[] { _scheduler!.States, news!.States }.Distinct().Sum(states => states.Folds);
+        var before = Folded();
+
+        Append(First, new PlanBudgetRaised { Tokens = 1, By = "person" });
+        await runner.RunOnceAsync();
+
+        Assert.Equal(1, Folded() - before);
+    }
+
     private const string Landed = "# First\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [ ] [[c]] {human} Look.\n- [ ] [[d]] {after c} More.\n- [x] [[b]] {after a; gate} Land.\n";
 
     /// <summary>A plan that has landed with a step of the person's to do, after which one waits, once two rounds have read it.</summary>
-    private async Task<PlanRunner> WithAnEndedPlanAsync()
+    private async Task<PlanRunner> WithAnEndedPlanAsync(PlanRunner? given = null)
     {
         Write(First, Landed);
         _repo.Commit("A plan");
         Approve(First);
         _repo.MoveBranch(First.Branch, _repo.Head());
         Append(First, new LandingMerged { Gate = "b", Commit = _repo.Head(), From = _repo.Head() });
-        var runner = Runner();
+        var runner = given ?? Runner();
         await runner.RunOnceAsync();
         await runner.RunOnceAsync();
         Assert.Empty(_commands.Started);

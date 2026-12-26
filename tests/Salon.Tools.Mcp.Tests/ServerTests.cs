@@ -145,6 +145,8 @@ public sealed class ServerTests : IAsyncLifetime
     [InlineData("""{"line":4,"lines":2,"after":"# Desk"}""", "line and lines do not go with after.")]
     [InlineData("""{"after":"# Desk","offset":9}""", "after and offset do not go together.")]
     [InlineData("""{"lines":2}""", "lines is given without line.")]
+    [InlineData("""{"part":1,"lines":40}""", "lines is given without line, and does not go with part.")]
+    [InlineData("""{"whole":true,"lines":2,"after":"# Desk","offset":9,"count":5}""", "lines is given without line, and does not go with whole, after, offset and count.")]
     public async Task A_read_with_arguments_that_clash_reaches_the_tool_naming_them(string arguments, string clash)
     {
         await using var client = await Connect(_endpoint);

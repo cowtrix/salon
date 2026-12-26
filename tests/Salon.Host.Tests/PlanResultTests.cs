@@ -152,6 +152,25 @@ public class PlanResultTests
     }
 
     [Fact]
+    public async Task A_step_dropped_from_the_page_is_recorded_with_its_note_and_a_drop_that_cannot_move_the_plan_warns_why()
+    {
+        using var repo = await Shown(OneGate + "- [ ] [[c]] {after b; human} Look.\n");
+
+        var early = await Moves(repo).DropStepAsync("repo", One, "c", "Not wanted.");
+        await Moves(repo).ApproveLandingAsync("repo", One);
+        await Moves(repo).FailStepAsync("repo", One, "c", "It opens blank.");
+        repo.StartBranch("other");
+        var dropped = await Moves(repo).DropStepAsync("repo", One, "c", "Not wanted.");
+
+        Assert.False(early.Done, early.Message);
+        WarnsNotMoved(dropped);
+        Assert.Equal("Dropped", dropped.Plan!.Verdict);
+        var recorded = Assert.Single(new PlanLog(repo.Root, One).Read().OfType<StepDropped>());
+        Assert.Equal(("c", "Not wanted.", PlanMarksDone.ByPage), (recorded.Step, recorded.Note, recorded.How));
+        Assert.True(Plans.Read(One, repo.Show("main", Document)).Find("c") is { Dropped: true }, repo.Show("main", Document));
+    }
+
+    [Fact]
     public async Task An_approved_change_that_cannot_move_the_plan_warns_why()
     {
         using var repo = await Shown();

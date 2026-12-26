@@ -78,6 +78,7 @@ public sealed class ProposalCommandTests : IDisposable
             Budget = 5000,
             Builds = ["TST-PL-1a"],
             Reshapes = ["TST-PL-2"],
+            Mends = new MendedFailure("TST-PL-3b", 7),
             Why = "Because.",
             Description = "The whole brief.",
         });
@@ -88,7 +89,7 @@ public sealed class ProposalCommandTests : IDisposable
         foreach (var said in new[]
         {
             "TST-PR-1  Fix TST-PR-1: Waiting on you", "Workflow: assembled", "write: ", "fake / model-a ×2 high", "writes src/**", "Rights of write: web-read: any host",
-            "Approving grants unrestricted web access.", "Budget: 5,000 tokens", "Builds: TST-PL-1a", "Reshapes: TST-PL-2", "After: TST-TK-9", "Why here: Because.", "The whole brief.",
+            "Approving grants unrestricted web access.", "Budget: 5,000 tokens", "Mends: TST-PL-3b", "Builds: TST-PL-1a", "Reshapes: TST-PL-2", "After: TST-TK-9", "Why here: Because.", "The whole brief.",
         })
         {
             Assert.Contains(said, output);

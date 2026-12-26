@@ -1351,7 +1351,7 @@ public class DeskFeedTests : IDisposable
         var host = new ConversationHost(provider: null, TimeProvider.System);
         var s = Settings(key);
         host.Say(s, ConversationState.Human, "hello");
-        host.Record(s, new TaskProposed { Id = "P1", Name = "Fix it", Description = "original", Workflow = "direct", Budget = 100, Where = "main", Why = "short" });
+        host.Record(s, new TaskProposed { Id = "P1", Name = "Fix it", Description = "original", Workflow = "direct", Budget = 100, Where = "main", Why = "short", Mends = new MendedFailure("TST-PL-1a", 3) });
         host.Say(s, ConversationState.Salon, "a note from salon");
         Agent(key, "an answer");
         desks.Refresh();
@@ -1364,6 +1364,7 @@ public class DeskFeedTests : IDisposable
         Assert.Equal(("Desk", "Fix it", "original", "direct", 100L, "main", "short", ProposalState.Open, null, ""), (widget.From, widget.Name, widget.Description, widget.Workflow, widget.Budget, widget.Where, widget.Why, widget.State, widget.TaskId, widget.Note));
         Assert.Equal(["P1"], desks.Conversation(WorldView.DeskNodeId(key))!.OpenWidgets.Select(i => i.Id));
         Assert.Null(widget.Assembled);
+        Assert.Equal("TST-PL-1a", widget.Mends);
     }
 
     [Fact]

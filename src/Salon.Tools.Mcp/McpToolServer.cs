@@ -196,7 +196,9 @@ internal sealed class StepToolCalls
         {
             string[] pages = Given(("part", part is not null), ("whole", whole));
             var passage = Given(("line", line is not null), ("lines", lines is not null), ("after", after is not null), ("offset", offset is not null), ("count", count is not null));
-            args = [path, "clash", line is null && lines is not null ? "lines is given without line."
+            string[] besides = [.. pages, .. passage.Where(name => name != "lines")];
+            args = [path, "clash", line is null && lines is not null
+                    ? $"lines is given without line{(besides.Length > 0 ? $", and does not go with {Listed(besides)}" : "")}."
                 : pages.Length > 0 ? Clash(pages, passage)
                 : line is not null ? Clash(Given(("line", true), ("lines", lines is not null)), Given(("after", after is not null), ("offset", offset is not null), ("count", count is not null)))
                 : Clash(["after"], ["offset"])];
