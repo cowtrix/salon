@@ -939,10 +939,16 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .talk .waits { border-color: color-mix(in srgb, var(--awaiting) 50%, transparent); color: var(--awaiting); max-width: 100%; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 /* Widened, the column still leaves the skin room for its View switch. */
 .world.wide .column { width: min(76rem, 68vw, 100% - 9rem); }
-/* At 640 pixels and below the skin has the whole width until something is selected, and then the column has it. The
-   covered skin is hidden rather than removed, so that it keeps its size, its scroll and the plane's view. */
-.column > .back { display: none; }
+/* At 640 pixels and below the skin has the whole width until the column is open over a selection, which then has it. The
+   covered skin is hidden rather than removed, so that it keeps its size, its scroll and the plane's view. While the
+   column is closed over a selection, a strip under the skin says what is selected. It stays in view while the list
+   scrolls, and the plane ends above it, so that it covers neither the plane's key nor its controls. */
+.column > .back, .strip { display: none; }
 @media (max-width: 640px) {
+    .strip { align-items: center; background: var(--panel); border-top: 1px solid var(--line); bottom: 0; display: flex; flex: none; gap: 0.4rem; margin-top: auto; padding: 0.2rem 0.4rem; position: sticky; z-index: 3; }
+    .strip button { background: none; border: 0; color: var(--accent); cursor: pointer; display: inline-flex; flex: none; font: inherit; align-items: center; gap: 0.2rem; min-height: 2.75rem; padding: 0 0.4rem; }
+    .strip-said { display: flex; flex: 1; flex-wrap: wrap; gap: 0.2rem 0.5rem; margin: 0; min-width: 0; }
+    .strip-said b { -webkit-box-orient: vertical; -webkit-line-clamp: 2; display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; width: 100%; }
     .world-body { position: relative; }
     .column { display: none; }
     .world.detail .column { border-left: 0; display: flex; inset: 0; position: absolute; width: auto; z-index: 4; }

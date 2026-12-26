@@ -38,7 +38,7 @@
                 @if (layout.Bound is { } bound && world.Find(bound.Id) is { } within)
                 {
                     <g class="bound @within.Kind.ToString().ToLowerInvariant() @(Session.Focus == bound.Id ? "focused" : "")" @key="@((bound.Id, "bound"))" id="@BoundId" data-of="@bound.Id"
-                       role="group" aria-label="@Session.SpokenNameOf(within)" @onclick="() => Session.Select(bound.Id)" @onclick:stopPropagation="true">
+                       role="group" aria-label="@Session.SpokenNameOf(within)" @onclick="() => Session.SelectInPlace(bound.Id)" @onclick:stopPropagation="true">
                         @if (bound.Square)
                         {
                             <rect class="bound-box" x="@PlaneIcons.N(bound.Box.X)" y="@PlaneIcons.N(bound.Box.Y)" width="@PlaneIcons.N(bound.Box.Width)" height="@PlaneIcons.N(bound.Box.Height)" rx="@PlaneIcons.N(PlaneLayout.Corner(bound.Box))" />
@@ -80,7 +80,7 @@
                 {
                     <path @key="link.Id" class="link @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                           d="@path" style="@style" role="button" aria-label="@Session.SpokenName(link)"
-                          @onclick="() => Session.Select(link.Id)" @onclick:stopPropagation="true" />
+                          @onclick="() => Session.SelectInPlace(link.Id)" @onclick:stopPropagation="true" />
                     <path @key="@((link.Id, "chevrons"))" class="chevrons @link.Kind.ToString().ToLowerInvariant() @link.State.ToString().ToLowerInvariant() @(Session.Selected == link.Id ? "selected" : "")"
                           data-of="@link.Id" d="@Arrows(world, layout, shown, link, path)" aria-hidden="true" />
                 }
@@ -105,7 +105,7 @@
                     {
                         var words = labels.GetValueOrDefault(PlaneMark.ProxyId(proxy.Key));
                         <PlaneMark @key="@((proxy.Key, "proxy"))" Node="node" Place="proxy.Mark" Proxy="@proxy.Key" Label="@(words is null ? ProxyLabel(node) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" Spoken="@Session.SpokenNameOf(node)"
-                                   After="@NodeTips.After(world, node)" Joined="@JoinedTo(world, shown, layout, proxy)" OnSelect="Session.Select" />
+                                   After="@NodeTips.After(world, node)" Joined="@JoinedTo(world, shown, layout, proxy)" OnSelect="Session.SelectInPlace" />
                     }
                 }
 
@@ -131,7 +131,7 @@
         }
         else
         {
-            Session.Select(id);
+            Session.SelectInPlace(id);
         }
     }
 
@@ -325,7 +325,7 @@
         (_selected, _focus) = (id, focus);
         if (id is not null)
         {
-            Session.Select(id);
+            Session.SelectInPlace(id);
         }
         else
         {
@@ -561,7 +561,7 @@
     private void SelectNext(IReadOnlyList<string> links)
     {
         var at = links.ToList().IndexOf(Session.Selected ?? "");
-        Session.Select(links[(at + 1) % links.Count]);
+        Session.SelectInPlace(links[(at + 1) % links.Count]);
     }
 
     private static string BoundName(WorldNode within) => within.Kind switch
@@ -833,17 +833,17 @@
                 Session.Leave();
                 break;
             case "Enter" when Session.Focus is { } at && at != scope && Session.HoldsScene(at):
-                Session.Select(at);
+                Session.SelectInPlace(at);
                 break;
             case "Enter" when Session.Focus is { } at && World.Children(at).Any() && World.Children(at).All(inside => _layout.Find(inside.Id) is null) && !Centre(World.Find(at)!):
                 // What it holds is not drawn: there is nowhere in for the focus to go.
-                Session.Select(at);
+                Session.SelectInPlace(at);
                 break;
             case "Enter" or "ArrowRight" or "ArrowDown" or "ArrowLeft" or "ArrowUp" when scope is not null && Session.Focus == scope:
                 Session.Move(FocusMove.In);
                 break;
             default:
-                Session.Press(e.Key);
+                Session.PressInPlace(e.Key);
                 break;
         }
     }

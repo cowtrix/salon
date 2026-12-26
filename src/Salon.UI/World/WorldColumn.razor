@@ -79,7 +79,7 @@
         <header class="column-head">
             <p class="kind">Link</p>
             <h2 aria-label="@Session.SpokenName(link)">@WorldSession.KindName(link.Kind)</h2>
-            <StatusBadge Kind="@(link.State switch { LinkState.Live => "running", LinkState.Done => "passed", LinkState.Refused => "failed", _ => "waiting" })" Text="@WorldSession.StateName(link.State)" />
+            <StatusBadge Kind="@Format.Css(link.State)" Text="@WorldSession.StateName(link.State)" />
         </header>
         <dl class="facts">
             <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)">@(Session.World.Find(link.From)?.Label ?? link.From)</button></dd></div>

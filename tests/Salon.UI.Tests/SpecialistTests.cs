@@ -507,8 +507,9 @@ public class SpecialistTests : PlaneContext
 
         list.Find("aside.column > .back").Click();
 
-        Assert.Null(Session.Selected);
-        Assert.Empty(list.FindAll("aside.column > .back"));
+        Assert.Equal(Exports, Session.Selected);
+        // On a narrow window the stylesheet shows the column only under this class.
+        list.WaitForAssertion(() => Assert.DoesNotContain("detail", list.Find(".world").ClassList));
     }
 
     [Fact]

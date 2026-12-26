@@ -102,6 +102,8 @@ public class PlaneStepOutTests : PlaneContext
 
         // The view stays where it is.
         Assert.Equal("bare", Session.Selected);
+        // Stepping out is no press of a button that opens: a phone keeps the plane.
+        Assert.False(Session.ColumnOpen);
         Assert.DoesNotContain(Script.Calls.Skip(calls), c => c.Name is "moveTo" or "fit" or "start" or "show");
         Assert.Equal(0, Passage(cut).Number);
     }
