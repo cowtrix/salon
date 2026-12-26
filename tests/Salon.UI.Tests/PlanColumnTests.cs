@@ -775,6 +775,17 @@ public class PlanColumnTests : PlaneContext
         Answers(cut, "Answered: reject change TST-PL-1 3 'Not now.'");
     }
 
+    [Fact]
+    public void A_waiting_change_that_can_no_longer_be_approved_says_so_in_its_section()
+    {
+        var cut = Column(true, Running() with { Change = Change with { Refusals = ["Step c is done."] } });
+
+        var section = cut.Find(".plan-change");
+        Assert.Contains("Can no longer be approved", section.TextContent);
+        Assert.Contains("Step c is done.", section.TextContent);
+        Assert.Contains(section.QuerySelectorAll("button"), b => b.TextContent == "Decline");
+    }
+
     private static PlanView Counted(long used, long budget) => Running() with { Spent = new PlanSpent(used, 0, budget) };
 
     /// <summary>Opens the number box, where it is not open, and adds what is typed in it; with nothing typed, nought.</summary>

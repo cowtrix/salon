@@ -9,8 +9,20 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
 {
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>
-    public PlanView Tell(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key) =>
-        view.Runs ? PlanActivity.Told(view, document, state, met, Held(repository, view, document, state, met, tip, from, dataFolder, key), tip) : view;
+    public PlanView Tell(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)
+    {
+        if (!view.Runs)
+        {
+            return view;
+        }
+
+        if (view.Change is { } change)
+        {
+            view = view with { Change = change with { Refusals = PlanChanges.Unapprovable(repository, document.Address, state) } };
+        }
+
+        return PlanActivity.Told(view, document, state, met, Held(repository, view, document, state, met, tip, from, dataFolder, key), tip);
+    }
 
     // What cannot be read holds nothing: the page then says less, never something untrue.
     private PlanHeldBy Held(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)

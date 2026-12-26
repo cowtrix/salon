@@ -1019,6 +1019,7 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .step-mark.inside { outline: 2px dotted var(--awaiting); outline-offset: 2px; }
 .column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.column .plan-moves p.problem { display: inline-block; margin: 0 0 0.4rem; }
 .column .plan-moves .plan-carried { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-asks { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.8rem; }
 .column .plan-moves .plan-asks dd { margin: 0; overflow-wrap: anywhere; }

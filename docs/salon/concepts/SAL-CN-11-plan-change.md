@@ -18,9 +18,14 @@ doing. Salon runs the plan's check on what the change would leave and refuses on
 not pass. A letter held by a choice that the owner added at a gate (SAL-CN-10) is refused. The
 server records it in the plan's log as waiting, in the place of one that
 waited, and `salon plan show` gives its number, the owner's line and its difference from
-what was approved. While it waits the steps it alters do not start, a gate it alters is not
-shown, one shown already being withdrawn, and the rest go on. No change is made to a plan
-whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
+what was approved. A change that adds a path to the territory names each step the path is
+for, in a line of its own such as `For: b`. A named step that is started or done cannot be
+held, so salon then refuses the change, unless it also adds or alters a step that lists a
+file under the path in its `Files:` item. While a change waits, the steps it alters and the
+steps its `For:` lines name do not start, a gate it alters is not shown, one shown already
+being withdrawn, and the rest go on. Where a waiting change can no longer be approved as the
+plan now stands, the page, `salon plan show` and `salon status` say so, and the first two say
+why. No change is made to a plan whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
 the plan's branch as that then stands, writes it into the plan's document in a commit
 there, and records the steps, territory and budget as approved from then. A change may leave
 no step open, which finishes the plan (SAL-CN-7); one that leaves only a `human` step open is

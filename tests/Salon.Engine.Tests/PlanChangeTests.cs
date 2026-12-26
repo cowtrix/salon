@@ -138,13 +138,13 @@ public sealed class PlanChangeTests : IDisposable
         var scheduler = Scheduler(repo);
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
 
-        var (change, refusals) = Propose(repo, "- [ ] [[c]] Three, and more.\n- [ ] [[e]] {after c} Five.\n- [ ] [[d]] {after c, e; gate} Land.", ["src/**", "tests/**", "docs/guide/**"], 5_000);
+        var (change, refusals) = Propose(repo, "- [ ] [[c]] Three, and more.\n- [ ] [[e]] {after c} Five.\n- [ ] [[d]] {after c, e; gate} Land.\nFor: c", ["src/**", "tests/**", "docs/guide/**"], 5_000);
 
         Assert.Empty(refusals);
         Assert.Equal((1, "It is needed."), (change!.Number, change.Why));
         Assert.Equal(["c", "d"], change.Touches);
         Assert.Equal(
-            ["Changed c, which was: - [ ] [[c]] Three.", "  and would be: - [ ] [[c]] Three, and more.", "Added: - [ ] [[e]] {after c} Five.", "Changed d, which was: - [ ] [[d]] {after c; gate} Land.", "  and would be: - [ ] [[d]] {after c, e; gate} Land.", "Territory: src/**, tests/**, docs/guide/**, which was: src/**, tests/**", "Budget: 5000 weighted tokens more, 105000 in all."],
+            ["Changed c, which was: - [ ] [[c]] Three.", "  and would be: - [ ] [[c]] Three, and more.", "Added: - [ ] [[e]] {after c} Five.", "Changed d, which was: - [ ] [[d]] {after c; gate} Land.", "  and would be: - [ ] [[d]] {after c, e; gate} Land.", "Territory for step c: src/**, tests/**, docs/guide/**, which was: src/**, tests/**", "Budget: 5000 weighted tokens more, 105000 in all."],
             change.Difference);
         Assert.Equal(["TST-PL-1a"], Next(scheduler));
         Assert.Contains("TST-PL-1c is altered by change 1 to the plan, which waits on the user.", (await Assert.ThrowsAsync<SalonSetupException>(() => Start(repo, "u", "TST-PL-1c"))).Message);
@@ -294,7 +294,7 @@ public sealed class PlanChangeTests : IDisposable
             Proposes("- [ ] [[e]] Five.", why: " "),
             Proposes("- [ ] [[e]] Five.", tokens: "many"),
             Proposes("- [ ] [[d]] {human} Land."),
-            Proposes("- [ ] [[e]] Five.\n- [ ] [[d]] {after c, e; gate} Land.", "The guide needs a step.", "src/**, docs/guide/**", "500"),
+            Proposes("- [ ] [[e]] Five.\n- [ ] [[d]] {after c, e; gate} Land.\nFor: e", "The guide needs a step.", "src/**, docs/guide/**", "500"),
             Proposes("- [ ] [[f]] Six."),
             new FakeToolCall { Tool = Owner.ProposeChange, Select = ["- [ ] [[f]] Six."] });
 

@@ -576,9 +576,11 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
         foreach (var letter in letters)
         {
             var whole = StepLetters.StepOf(letter) ?? letter;
-            if (state.Change is { } change && change.Touches.Contains(whole))
+            if (state.Change is { } change && change.Holds(whole))
             {
-                throw Refused($"{state.Plan}{letter} is altered by change {change.Number} to the plan, which waits on the user.");
+                throw Refused(change.Touches.Contains(whole)
+                    ? $"{state.Plan}{letter} is altered by change {change.Number} to the plan, which waits on the user."
+                    : $"{state.Plan}{letter} needs the territory that change {change.Number} to the plan adds, which waits on the user.");
             }
 
             if (state.TaskOf(letter) is { } other)

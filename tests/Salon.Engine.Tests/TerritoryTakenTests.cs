@@ -36,7 +36,7 @@ public class TerritoryTakenTests
     private static void Approve(SimulatedTestRepo repo, params string[] territory)
     {
         var source = repo.Source.Open(repo.Root, new("test", "test@localhost"));
-        var (change, refusals) = PlanChanges.Propose(source, One, "- [ ] [[d]] {after a} Extra.\n", territory, 0, "It is needed.", TimeProvider.System);
+        var (change, refusals) = PlanChanges.Propose(source, One, "- [ ] [[d]] {after a} Extra.\nFor: d", territory, 0, "It is needed.", TimeProvider.System);
         Assert.Empty(refusals);
         PlanChanges.Approve(source, One, change!.Number, TimeProvider.System);
     }

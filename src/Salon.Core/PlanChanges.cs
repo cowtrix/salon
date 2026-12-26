@@ -146,6 +146,18 @@ public static partial class Plans
         return new PlanChanged(string.Join('\n', chunks.SelectMany(chunk => chunk.Lines)), touched, added, []);
     }
 
+    /// <summary>
+    /// The steps a proposed change of territory says it is for, as its lines <c>For: b, c</c> name them: each a
+    /// letter, one given as an address of this plan's step being its letter.
+    /// </summary>
+    public static IReadOnlyList<string> For(Address plan, string lines) =>
+        [.. lines.Split('\n')
+            .Where(line => line.StartsWith("For:", StringComparison.Ordinal))
+            .SelectMany(line => line[4..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Select(named => named.Trim('`', '.', ' '))
+            .Select(named => Addresses.ParseStep(named) is { } step && step.Plan == plan ? step.Letter : named)
+            .Distinct()];
+
     private static bool Continues(string line) =>
         line.Length > 0 && char.IsWhiteSpace(line[0]) && line.Trim().Length > 0 && !Checkbox().IsMatch(line) && !AnyBox().IsMatch(line)
         && !(Fence().Match(line) is { Success: true } marks && (marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')));

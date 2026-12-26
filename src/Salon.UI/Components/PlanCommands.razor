@@ -166,6 +166,16 @@
             <h3>Change @number</h3>
             <div class="why"><LongText @key="(address, number)" Title="Reason" Text="@change.Why" /></div>
             <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
+            @if (change.Refusals.Count > 0)
+            {
+                <p class="problem">Can no longer be approved</p>
+                <ul class="plan-refusals" aria-label="Refused for">
+                    @foreach (var refusal in change.Refusals)
+                    {
+                        <li>@refusal</li>
+                    }
+                </ul>
+            }
             <div class="commands">
                 <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_changeReason" />
                 @if (Parts.Paired && change.Budget > 0)

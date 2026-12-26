@@ -178,10 +178,9 @@ public sealed class SpecialistActivations(string dataFolder)
                 Edits = held?.Edits ?? [],
                 Inbox = held?.Inbox,
             };
-            if (activating)
-            {
-                next = next with { Inbox = SpecialistEvents.Activated(repository, next) };
-            }
+            next = activating
+                ? next with { Inbox = SpecialistEvents.Activated(repository, next) }
+                : SpecialistEvents.Changed(repository, next, held?.Accepted);
 
             records.RemoveAll(r => Named(r.Name, name));
             records.Add(next);
@@ -221,7 +220,8 @@ public sealed class SpecialistActivations(string dataFolder)
 
     /// <summary>
     /// Runs <paramref name="work"/> on this repository's records, reduced by what is committed now, and writes what
-    /// changed. The definitions are read under the lock, so an older reading never replaces a newer one.
+    /// changed, what was withdrawn together with the reason that tells of it. The definitions are read under the lock,
+    /// so an older reading never replaces a newer one.
     /// </summary>
     private T Under<T>(IRepository repository, Func<SpecialistSet, List<SpecialistActivation>, T> work)
     {
@@ -235,7 +235,8 @@ public sealed class SpecialistActivations(string dataFolder)
             var before = all.Except(others).Select(k => k.Activation).ToList();
             var committed = SpecialistLoader.Load(repository);
             var records = before
-                .Select(r => SpecialistGrants.Reduced(r, committed.Loaded.FirstOrDefault(s => Named(s.Definition.Name, r.Name))))
+                .Select(r => SpecialistEvents.Changed(
+                    repository, SpecialistGrants.Reduced(r, committed.Loaded.FirstOrDefault(s => Named(s.Definition.Name, r.Name))), r.Accepted))
                 .ToList();
             var result = work(committed, records);
             if (JsonSerializer.Serialize(records, Json) != JsonSerializer.Serialize(before, Json))
@@ -273,7 +274,7 @@ public sealed class SpecialistActivations(string dataFolder)
             if (list is null || list.Any(k => k is not { Repository.Length: > 0, Activation.Name.Length: > 0 }
                 || k.Activation.Accepted is { } a && (a.Definition is null || a.Writes is null)
                 || k.Activation.Inbox is { } i && (i.Cursor is not { Revision.Length: > 0 } || i.Tasks is null || i.Reasons is null
-                    || i.Reasons.Any(r => r is not { Matches: not null }))
+                    || i.Reasons.Any(r => r is not { Matches: not null } || r.Matches.Any(m => m is not { Changed: not null })))
                 || k.Activation.Edits is null || k.Activation.Edits.Any(e => e is not { Name.Length: > 0, By: not null, Withdrawn: not null }
                     || e.Listener is { } l && (l.Name is null || l.Assignment is null || l.Paths is null || l.Origin is null))))
             {

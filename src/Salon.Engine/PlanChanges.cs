@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -6,7 +7,11 @@ namespace Salon.Engine;
 /// <summary>A change to a plan, read against the plan as it stands on its branch.</summary>
 /// <param name="Text">The plan's document as changed; null where the change is refused.</param>
 /// <param name="Difference">How the plan would differ from what was approved, each difference a line.</param>
-public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Difference, IReadOnlyList<string> Refusals);
+public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched, IReadOnlyList<string> Difference, IReadOnlyList<string> Refusals)
+{
+    /// <summary>The steps that what the change adds to the territory is for; empty where it adds nothing to it.</summary>
+    public IReadOnlyList<string> For { get; init; } = [];
+}
 
 /// <summary>A change to an approved plan: proposed by its owner, and approved or declined by the person.</summary>
 public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
@@ -20,8 +25,11 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
     /// runs the plan's check on what they would leave. Nothing is written.
     /// </summary>
     /// <param name="territory">Null to keep the plan's.</param>
-    /// <param name="written">The plan's document may hold the change already: an approval cut off before it was recorded wrote it.</param>
-    public static PlanChangeRead Read(IRepository repository, Address plan, PlanState state, string lines, IReadOnlyList<string>? territory, long budget, bool written = false)
+    /// <param name="waiting">
+    /// The change waits already. It was held to naming the steps its territory is for when it was proposed, and the
+    /// plan's document may hold it: an approval cut off before it was recorded wrote it.
+    /// </param>
+    public static PlanChangeRead Read(IRepository repository, Address plan, PlanState state, string lines, IReadOnlyList<string>? territory, long budget, bool waiting = false)
     {
         if (state is not { Approved: true, Declined: null, Branch: { } branch, Document: { } path })
         {
@@ -70,11 +78,13 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             changedText = Plans.WithTerritory(changedText, territory!);
         }
 
-        if (changed.Touched.Count + changed.Added.Count == 0 && same && budget == 0 && state.Rejected is null && !written)
+        if (changed.Touched.Count + changed.Added.Count == 0 && same && budget == 0 && state.Rejected is null && !waiting)
         {
             return new(null, [], [], ["The change alters nothing of the plan."]);
         }
 
+        var adds = !same && territory!.Any(path => !state.Territory.Any(old => Globs.Within(path, old)));
+        IReadOnlyList<string> named = adds ? Plans.For(plan, lines) : [];
         var before = Plans.AsApproved(plan, state.Steps);
         var root = repository.MainRootFolder;
         var after = PlanFiles.WithNamed(root, Plans.Read(plan, changedText) with { Approved = true });
@@ -92,6 +102,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             .. Plans.TogetherAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), DraftedPlans.Read(repository), change: true),
             .. current.Refusals(plan, plans),
+            .. adds && !waiting ? Unreached(plan, state, Plans.Read(plan, changedText), changed, territory!, named) : [],
         ];
         if (refusals.Count > 0)
         {
@@ -101,7 +112,8 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
         List<string> difference = [.. Plans.Difference(before, after)];
         if (!same)
         {
-            difference.Add($"Territory: {string.Join(", ", territory!)}, which was: {string.Join(", ", state.Territory)}");
+            var goal = named.Count == 0 ? "" : $" for {(named.Count == 1 ? "step" : "steps")} {string.Join(", ", named)}";
+            difference.Add($"Territory{goal}: {string.Join(", ", territory!)}, which was: {string.Join(", ", state.Territory)}");
         }
 
         if (budget > 0)
@@ -114,7 +126,68 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             difference.Add("The same steps again.");
         }
 
-        return new(changedText, changed.Touched, difference, []);
+        return new(changedText, changed.Touched, difference, []) { For = named };
+    }
+
+    /// <summary>
+    /// Why a change cannot be for the steps it names. A step begun or done cannot be held, so it is named only where
+    /// the change also adds or alters a step that lists a file only the new territory holds.
+    /// </summary>
+    private static List<string> Unreached(Address plan, PlanState state, PlanDocument changedPlan, PlanChanged changed,
+        IReadOnlyList<string> territory, IReadOnlyList<string> named)
+    {
+        if (named.Count == 0)
+        {
+            return ["A change that adds to the territory names the step it is for, in a line of its own in `lines`, such as `For: b`. That step waits while the change does."];
+        }
+
+        var served = changed.Added.Concat(changed.Touched)
+            .Select(changedPlan.Find)
+            .Any(step => step is { Runs: true } && step.Files.Any(file => Globs.MatchesAny(territory, file) && !Globs.MatchesAny(state.Territory, file)));
+        var refusals = new List<string>();
+        foreach (var letter in named)
+        {
+            if (changedPlan.Find(letter) is not { } step)
+            {
+                refusals.Add($"`For:` names {letter}, which is not a step of {plan}.");
+            }
+            else if (!step.Runs || step.Gate)
+            {
+                refusals.Add($"`For:` names step {letter}, which writes no file: it is a gate, a choice, a step for the person or dropped. Name the step that is to write the new path.");
+            }
+            else if (!served)
+            {
+                var tasks = state.Tasks.Where(task => !task.Dropped && !task.Discarded && task.Steps.Any(held => PlanTasks.Overlaps(held, letter))).ToList();
+                var begun = step.Ticked || tasks.Any(task => task.Merged is not null) ? "done" : tasks.Count > 0 ? "started" : null;
+                if (begun is not null)
+                {
+                    refusals.Add($"Step {letter} is already {begun}, so the change cannot hold it. Also add or alter a step that will use the new path, and list a file under that path in the step's `Files:` item.");
+                }
+            }
+        }
+
+        return refusals;
+    }
+
+    /// <summary>
+    /// Why the change that waits can no longer be approved, as the plan now stands; empty where it can, where none
+    /// waits, or where that cannot be read.
+    /// </summary>
+    public static IReadOnlyList<string> Unapprovable(IRepository repository, Address plan, PlanState state)
+    {
+        if (state.Change is not { } change)
+        {
+            return [];
+        }
+
+        try
+        {
+            return Read(repository, plan, state, change.Lines, change.Territory, change.Budget, waiting: true).Refusals;
+        }
+        catch (Exception e) when (e is SalonSetupException or SourceControlException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -137,6 +210,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
                 Budget = budget,
                 Why = Escalations.OneLine(why),
                 Touches = read.Touched,
+                For = read.For,
                 Difference = read.Difference,
             };
         });
@@ -158,7 +232,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
         var approved = (ChangeApproved)log.Append(time, state =>
         {
             var change = Waiting(plan, state, number);
-            var read = Read(repository, plan, state, change.Lines, change.Territory, change.Budget, written: true);
+            var read = Read(repository, plan, state, change.Lines, change.Territory, change.Budget, waiting: true);
             if (read.Text is not { } text)
             {
                 throw Refused($"Change {number} of {plan} can no longer be made as the plan now stands:\n{string.Join("\n", read.Refusals.Select(r => $"- {r}"))}");

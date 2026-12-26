@@ -154,6 +154,23 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         return inbox.Add([SpecialistListening.Match(rules, new("activated", [], Own: false, Revision: tip.Revision))]);
     }
 
+    /// <summary>
+    /// The activation with the change of its accepted definition from <paramref name="was"/> kept as a reason. It is as
+    /// given where nothing accepted changed or nothing is accepted now, and where no reasons are kept for it.
+    /// </summary>
+    internal static SpecialistActivation Changed(IRepository repository, SpecialistActivation activation, Specialist? was)
+    {
+        if (!activation.Active || activation.Inbox is not { } inbox || activation.Accepted is not { } now
+            || SpecialistGrants.Changes(was, now) is not { Count: > 0 } changed)
+        {
+            return activation;
+        }
+
+        var rules = SpecialistListening.Rules(now, activation.Edits);
+        var happened = new SpecialistEvent("definition-changed", [], Own: false, Revision: Tip(repository).Revision) { Changed = changed };
+        return activation with { Inbox = inbox.Add([SpecialistListening.Match(rules, happened)]) };
+    }
+
     private (SpecialistStanding Standing, SpecialistActivation? Record, Specialist? Committed) Read(IRepository repository, string name) =>
         _activations.Holding(repository, name, (standing, record, committed) => ((SpecialistActivation?)null, (standing, record, committed)));
 

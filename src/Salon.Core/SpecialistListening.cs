@@ -36,12 +36,19 @@ public sealed record ListenerView(
 /// <param name="Own">It is the Specialist's own task's.</param>
 public sealed record SpecialistEvent(string? Assignment, IReadOnlyList<string> Paths, bool Own, string? Task = null, string? Revision = null)
 {
+    /// <summary>The lines of the accepted definition that changed, each as it was and as it holds now.</summary>
+    public IReadOnlyList<GrantRow> Changed { get; init; } = [];
+
     /// <summary>A gate that only waits for the person's approval.</summary>
     public const string GateWaiting = "task-gate-waiting";
 }
 
 /// <summary>A rule that heard an event, and the evidence: the assignment event, or the paths.</summary>
-public sealed record ListenerMatch(ListenerRule Rule, string? Assignment, IReadOnlyList<string> Paths, string? Task, string? Revision);
+public sealed record ListenerMatch(ListenerRule Rule, string? Assignment, IReadOnlyList<string> Paths, string? Task, string? Revision)
+{
+    /// <inheritdoc cref="SpecialistEvent.Changed"/>
+    public IReadOnlyList<GrantRow> Changed { get; init; } = [];
+}
 
 /// <param name="Turn">The event earns a turn. One that matches and does not is only recorded.</param>
 public sealed record EventMatches(IReadOnlyList<ListenerMatch> Matches, bool Turn);
@@ -65,6 +72,7 @@ public static class SpecialistListening
     private static readonly IReadOnlyList<SpecialistListener> Always =
     [
         new() { Name = Reserved + "activation", Assignment = ["activated"] },
+        new() { Name = Reserved + "definition", Assignment = ["definition-changed"] },
         new() { Name = Reserved + "message", Assignment = ["message"] },
         new() { Name = Reserved + "own-tasks", Assignment = ["task-started", "task-landed", "task-declined", "task-needs-help"], Origin = "own" },
     ];
@@ -127,7 +135,7 @@ public static class SpecialistListening
                 : [.. happened.Paths.Where(p => Globs.MatchesAny(listener.Paths, p))];
             if (assignment is not null || paths.Count > 0)
             {
-                matches.Add(new(rule, assignment, paths, happened.Task, happened.Revision));
+                matches.Add(new(rule, assignment, paths, happened.Task, happened.Revision) { Changed = happened.Changed });
             }
         }
 

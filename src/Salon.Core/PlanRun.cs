@@ -861,7 +861,7 @@ public sealed record LandingRejected : PlanEvent
 
 /// <summary>
 /// The plan's owner proposed a change to the plan, which waits on the person. It takes the place of one that
-/// waited. The steps it changes do not start while it waits.
+/// waited. The steps it changes, and those its change of territory is for, do not start while it waits.
 /// </summary>
 public sealed record ChangeProposed : PlanEvent
 {
@@ -882,6 +882,9 @@ public sealed record ChangeProposed : PlanEvent
 
     /// <summary>The letters of the approved steps it changes.</summary>
     public IReadOnlyList<string> Touches { get; init; } = [];
+
+    /// <summary>The letters of the steps that what it adds to the territory is for.</summary>
+    public IReadOnlyList<string> For { get; init; } = [];
 
     /// <summary>How the plan would differ from what was approved, each difference a line.</summary>
     public IReadOnlyList<string> Difference { get; init; } = [];
@@ -1027,6 +1030,12 @@ public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>?
 {
     /// <summary>The change that waited when this one was proposed, and no longer does; null where none did.</summary>
     public int? Replaces { get; init; }
+
+    /// <summary><see cref="ChangeProposed.For"/>.</summary>
+    public IReadOnlyList<string> For { get; init; } = [];
+
+    /// <summary>Whether a step, by its letter and not a part's, may not start while the change waits.</summary>
+    public bool Holds(string letter) => Touches.Contains(letter) || For.Any(named => (StepLetters.StepOf(named) ?? named) == letter);
 }
 
 /// <summary>What the person decided of a change.</summary>
@@ -1504,7 +1513,7 @@ public sealed record PlanState
             ChangeProposed x => this with
             {
                 Changes = x.Change,
-                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { Replaces = Change?.Number },
+                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { For = x.For, Replaces = Change?.Number },
                 Landing = Landing is { } shown && x.Touches.Contains(shown.Gate) ? null : Landing,
                 HeldGate = HeldGate is { } kept && x.Touches.Contains(kept.Gate) ? null : HeldGate,
                 Approving = Approving is { } approving && x.Touches.Contains(approving.Gate) ? null : Approving,
@@ -1677,7 +1686,7 @@ public static class PlanSchedule
         && onBranch.PartsOf(step.Letter).Count == 0
         && (step.Of is null ? step : onBranch.Find(step.Of)) is { Runs: true } whole
         && state.Steps.Any(approved => approved.Letter == whole.Letter && !approved.Dropped)
-        && state.Change?.Touches.Contains(whole.Letter) != true
+        && state.Change?.Holds(whole.Letter) != true
         && state.Tasks.All(task => task.NeverBegan || task.Discarded
             || (!task.Steps.Contains(step.Letter) && (step.Of is null || task.Merged is not null || task.Dropped || !task.Steps.Contains(step.Of))))
         && Met(state, onBranch, step, met) && (step.Of is null || Met(state, onBranch, whole, met));

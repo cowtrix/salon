@@ -158,23 +158,51 @@ public static class SpecialistGrants
         };
     }
 
+    /// <summary>
+    /// The lines in which <paramref name="now"/> differs from <paramref name="was"/>, null where nothing was accepted.
+    /// A list in another order is no change, be it the definition's or one listener's or right's.
+    /// </summary>
+    public static IReadOnlyList<GrantRow> Changes(Specialist? was, Specialist now)
+    {
+        var sorted = SpecialistComparison.Of(new SpecialistDifference(was is null ? null : Sorted(was), Sorted(now)));
+        return
+        [
+            .. SpecialistComparison.Of(new SpecialistDifference(was, now))
+                .Where((_, i) => sorted[i].Accepted != sorted[i].Committed),
+        ];
+    }
+
+    private static Specialist Sorted(Specialist specialist)
+    {
+        var definition = specialist.Definition;
+        return new(
+            specialist.Path,
+            definition with
+            {
+                Sources = Sorted(definition.Sources),
+                Workflows = Sorted(definition.Workflows),
+                Rights = [.. definition.Rights
+                    .OrderBy(r => r.Name, StringComparer.Ordinal)
+                    .Select(r => r with { Hosts = r.Hosts is null ? null : Sorted(r.Hosts) })],
+                Listeners = [.. definition.Listeners
+                    .OrderBy(l => l.Name, StringComparer.Ordinal)
+                    .Select(l => l with { Assignment = Sorted(l.Assignment), Paths = Sorted(l.Paths) })],
+            },
+            Sorted(specialist.Writes));
+    }
+
+    private static IReadOnlyList<string> Sorted(IReadOnlyList<string> items) => [.. items.Order(StringComparer.Ordinal)];
+
     /// <summary>The lines already withdrawn, with those <paramref name="reduced"/> withdrew from <paramref name="was"/> now.</summary>
     private static IReadOnlyList<GrantRow> WithdrawnBy(IReadOnlyList<GrantRow> already, Specialist was, Specialist reduced)
     {
-        var now = SpecialistComparison.Of(new SpecialistDifference(was, reduced))
-            .Where(r => !SameItems(r.Accepted, r.Committed))
-            .Select(r => r with { Waits = true })
-            .ToList();
+        var now = Changes(was, reduced).Select(r => r with { Waits = true }).ToList();
         return
         [
             .. already.Select(a => now.FirstOrDefault(r => r.Field == a.Field) is { } r ? a with { Committed = r.Committed } : a),
             .. now.Where(r => already.All(a => a.Field != r.Field)),
         ];
     }
-
-    /// <summary>Two lines list the same items, in any order.</summary>
-    private static bool SameItems(string a, string b) =>
-        a.Split(", ").Order(StringComparer.Ordinal).SequenceEqual(b.Split(", ").Order(StringComparer.Ordinal));
 
     private static bool Same(Specialist a, Specialist b) => JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 

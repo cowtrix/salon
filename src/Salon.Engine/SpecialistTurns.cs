@@ -24,8 +24,12 @@ internal static class SpecialistTurns
     /// <summary>What a turn is told of the reasons it answers.</summary>
     public static string Say(SpecialistBatch batch)
     {
-        var lines = batch.Reasons.SelectMany(r => r.Matches).Select(Line).Distinct(StringComparer.Ordinal).ToList();
-        return $"What happened that your listeners heard (batch {batch.Number}):\n{string.Join('\n', lines)}";
+        var matches = batch.Reasons.SelectMany(r => r.Matches).ToList();
+        var lines = matches.Select(Line).Distinct(StringComparer.Ordinal).ToList();
+        var weigh = matches.Any(m => m.Changed.Count > 0)
+            ? "\nYour accepted definition changed. Weigh whether your plans and holds still stand."
+            : "";
+        return $"What happened that your listeners heard (batch {batch.Number}):\n{string.Join('\n', lines)}{weigh}";
     }
 
     private static string Line(ListenerMatch match)
@@ -34,6 +38,7 @@ internal static class SpecialistTurns
         var task = match.Task is { } t ? $" of task {t}" : "";
         var at = match.Revision is { } revision ? $" at {revision}" : "";
         var paths = match.Paths.Count == 0 ? "" : $": {string.Join(", ", match.Paths.Take(20))}{(match.Paths.Count > 20 ? $" and {match.Paths.Count - 20} more" : "")}";
-        return $"- {what}{task}{at}{paths}";
+        var changed = string.Concat(match.Changed.Select(r => $"\n  - {r.Field}: was {r.Accepted}; now {r.Committed}"));
+        return $"- {what}{task}{at}{paths}{changed}";
     }
 }

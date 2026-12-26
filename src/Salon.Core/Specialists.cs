@@ -44,7 +44,8 @@ public sealed record SpecialistDefinition
 /// <summary>A listener: filters only, on what happens to the assignment, on changed paths and on whose change it is.</summary>
 public sealed record SpecialistListener
 {
-    public static IReadOnlyList<string> Events { get; } = ["activated", "message", "task-started", "task-landed", "task-declined", "task-needs-help"];
+    public static IReadOnlyList<string> Events { get; } =
+        ["activated", "definition-changed", "message", "task-started", "task-landed", "task-declined", "task-needs-help"];
 
     /// <summary>Changes of its own tasks, of anyone else, or both.</summary>
     public static IReadOnlyList<string> Origins { get; } = ["any", "own", "others"];

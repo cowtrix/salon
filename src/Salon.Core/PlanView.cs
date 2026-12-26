@@ -194,6 +194,9 @@ public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string
 {
     /// <summary>The tokens that approving it adds to the plan's budget.</summary>
     public long Budget { get; init; }
+
+    /// <summary>Why it can no longer be approved as the plan now stands, each reason a line; empty where it can.</summary>
+    public IReadOnlyList<string> Refusals { get; init; } = [];
 }
 
 /// <summary>A check that failed on a plan's branch or for its landing, and still stands.</summary>

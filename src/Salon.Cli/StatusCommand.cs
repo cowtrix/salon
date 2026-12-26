@@ -260,7 +260,7 @@ internal sealed class StatusCommand(
         waits.AddRange(steps.Where(step => step.State == PlanStepState.AtGate).Select(step => $"Gate {step.Letter} waits on you"));
         if (plan.Change is { } change)
         {
-            waits.Add($"Change {change.Number} waits on you");
+            waits.Add($"Change {change.Number} waits on you{(change.Refusals.Count > 0 ? " and can no longer be approved" : "")}");
         }
 
         waits.AddRange(plan.AskedOfYou.Select(choice => $"Choice {choice} waits on you"));

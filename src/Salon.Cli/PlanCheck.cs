@@ -396,6 +396,15 @@ public sealed class PlanCheck
                 output.WriteLine($"  {line}");
             }
 
+            if (PlanChanges.Unapprovable(repository, plan, state) is { Count: > 0 } refused)
+            {
+                output.WriteLine("  It can no longer be approved as the plan now stands:");
+                foreach (var why in refused)
+                {
+                    output.WriteLine($"    {why}");
+                }
+            }
+
             output.WriteLine($"  salon plan change {plan} approve {change.Number}");
             output.WriteLine($"  salon plan change {plan} decline {change.Number} [--reason <text>]");
         }

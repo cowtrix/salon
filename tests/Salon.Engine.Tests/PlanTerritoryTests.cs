@@ -173,7 +173,7 @@ public class PlanTerritoryTests
     {
         using var repo = Written("# A plan\n\nTerritory: src/**\nBudget: 5,000\n\n" + Steps);
         TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", []);
-        var (change, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] [[a]] One.", ["src/**", "tests/**"], 0, "Tests too.", TimeProvider.System);
+        var (change, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] [[a]] One.\nFor: a", ["src/**", "tests/**"], 0, "Tests too.", TimeProvider.System);
         Assert.Empty(refusals);
 
         PlanChanges.Approve(Source(repo), One, change!.Number, TimeProvider.System);

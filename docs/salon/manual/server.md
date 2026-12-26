@@ -559,9 +559,10 @@ Specialists and lets a person operate them.
 | `cap` | The most it may [spend](#what-a-specialist-may-spend) in a period, in weighted tokens. |
 
 A listener has a `name` and at least one of `assignment` and `paths`. It is data alone.
-`assignment` lists `activated`, `message`, `task-started`, `task-landed`, `task-declined` or
-`task-needs-help`. `paths` lists patterns of changed files. `origin` is `own` (its own tasks),
-`others` or `any`, and `any` where left out. Listening to a path gives no leave to write it.
+`assignment` lists `activated`, `definition-changed`, `message`, `task-started`, `task-landed`,
+`task-declined` or `task-needs-help`. `paths` lists patterns of changed files. `origin` is `own`
+(its own tasks), `others` or `any`, and `any` where left out. Listening to a path gives no leave to
+write it.
 
 Activation, local adjustments, notes and spending are never in the file. A key salon does not
 know is refused.
@@ -654,6 +655,11 @@ A mixed change does both. A permission withdrawn stays withdrawn: declining does
 it, and if the definition gives it again, that waits for confirmation. A declined difference is
 no longer asked about, and may still be confirmed.
 
+An active Specialist [hears](#what-a-specialist-hears) of each change to what was accepted, as
+`definition-changed`: what is withdrawn at once, and what the person confirms. A mixed change tells
+of the withdrawal first, and of the rest once it is confirmed. Declining changes nothing accepted
+and tells of nothing.
+
 While a definition is gone or has a problem, the Specialist stays active and nothing runs on it.
 All of it was withdrawn, so its return, or another definition under its name, waits for
 confirmation. This follows too from checking out a branch without it.
@@ -730,11 +736,12 @@ themselves.
 A listener says which events a Specialist is told of. What they hear is
 [collected](#what-a-specialist-hears) as reasons for a turn.
 
-Every Specialist has three intrinsic listeners, which no one can remove or change:
+Every Specialist has four intrinsic listeners, which no one can remove or change:
 
 | Listener | What it hears |
 | --- | --- |
 | `salon:activation` | `activated` |
+| `salon:definition` | `definition-changed`, a change to the definition accepted here |
 | `salon:message` | `message`, a person's message to it |
 | `salon:own-tasks` | `task-started`, `task-landed`, `task-declined` and `task-needs-help` of its own tasks |
 
@@ -793,6 +800,11 @@ the page's preview shows what a rescan would find.
   salon reads it from the logs of tasks and plans. Where one merge or squash commit brings in
   that landing along with another change to the same file, that file is left out. The other
   files it changed are heard.
+- **A changed definition** earns a turn that is told each line of what was accepted that changed,
+  as it was and as it holds now, and asks the Specialist to weigh whether its plans and holds still
+  stand. It is kept in the same write as the change, whichever command or look made it. A list in
+  another order is no change. A definition that is gone or has a problem is no event; the
+  confirmation that follows is one, and tells of all it accepts. A paused Specialist keeps it.
 - **A person's message**, given with `salon specialist say`, is kept in the Specialist's
   conversation and earns a turn.
 - **Looking again** at the same state adds nothing.
