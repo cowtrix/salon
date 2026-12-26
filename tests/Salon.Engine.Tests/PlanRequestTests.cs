@@ -138,7 +138,7 @@ public sealed class PlanRequestTests : IDisposable
     }
 
     [Fact]
-    public async Task A_change_is_recorded_as_the_answer_and_a_second_put_leaves_the_later_change()
+    public async Task A_change_is_recorded_as_the_answer()
     {
         await Ask("Add the index.");
         News().Due();
@@ -153,11 +153,6 @@ public sealed class PlanRequestTests : IDisposable
         var put = News().Propose(plan, ask);
         Assert.True(put.Done, put.Message);
         Assert.Equal(1, State.Requests[0].Change);
-
-        // Salon stopped before it settled the ask, so the ask is put again.
-        put = News().Propose(plan, ask);
-        Assert.True(put.Done, put.Message);
-        Assert.Equal((2, 2), (State.Change!.Number, State.Requests[0].Change));
     }
 
     [Fact]

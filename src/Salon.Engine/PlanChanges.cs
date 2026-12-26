@@ -200,7 +200,8 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
 
     /// <summary>
     /// Records a change as waiting on the person, in the place of one that waited. Null, with why, where the
-    /// plan's check refuses what it would leave.
+    /// plan's check refuses what it would leave. An ask the log already holds as put records nothing and gives the
+    /// change it became, whatever became of that change.
     /// </summary>
     /// <param name="requests">
     /// The Specialists' requests it answers, recorded with it. One that the plan, as it now stands, no longer lets
@@ -216,9 +217,12 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
     {
         IReadOnlyList<string> refusals = [];
         var log = new PlanLog(repository.MainRootFolder, plan);
+        PlanChange? earlier = null;
         var made = log.Append(time, state =>
         {
-            if (asked?.Invoke() == false)
+            // The server may have stopped between the put and the ask's settling.
+            earlier = ask > 0 ? Became(log, ask) : null;
+            if (earlier is not null || asked?.Invoke() == false)
             {
                 return null;
             }
@@ -239,7 +243,15 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
                 Requests = [.. (requests ?? []).Where(number => PlanRequests.MayAnswer(state, number))],
             };
         });
-        return (made is ChangeProposed ? log.State().Change : null, refusals);
+        return (made is ChangeProposed ? log.State().Change : earlier, refusals);
+    }
+
+    /// <summary>The change an ask became, as it was when put; null where the log holds none for it.</summary>
+    private static PlanChange? Became(PlanLog log, long ask)
+    {
+        var events = log.Read();
+        var put = events.LastOrDefault(e => e is ChangeProposed proposed && proposed.Ask == ask);
+        return put is null ? null : PlanState.Fold([.. events.TakeWhile(e => e.Seq <= put.Seq)]).Change;
     }
 
     /// <summary>

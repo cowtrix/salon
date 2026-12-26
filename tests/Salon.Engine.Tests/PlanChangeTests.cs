@@ -428,6 +428,38 @@ public sealed class PlanChangeTests : IDisposable
         Assert.DoesNotContain(SaidBySalon, line => line.Contains("is put to the user", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_ask_put_and_not_settled_is_not_put_again_though_the_same_lines_asked_anew_are(bool declined)
+    {
+        using var repo = Approved();
+        var news = News(repo);
+        Assert.Empty(news.Due());
+        await ToldTurn(repo, Proposes("- [ ] [[c]] Three, and more."));
+        var (plan, ask) = Assert.Single(news.Asks());
+        news.Propose(plan, ask);
+        if (declined)
+        {
+            PlanChanges.Reject(Source(repo), One, 1, null, TimeProvider.System);
+        }
+
+        var again = news.Propose(plan, ask);
+        news.Settled(plan, ask, again.Done, again.Message);
+
+        Assert.Equal((true, "It is change 1."), again);
+        Assert.Single(Log(repo).Read().OfType<ChangeProposed>());
+        Assert.Equal(declined ? null : 1, State(repo).Change?.Number);
+        Assert.Empty(Conversation.Asks);
+        Assert.Contains("Your change to the plan is put to the user. It is change 1.", SaidBySalon);
+
+        await ToldTurn(repo, Proposes("- [ ] [[c]] Three, and more."));
+        var (_, anew) = Assert.Single(news.Asks());
+
+        Assert.Equal((true, "It is change 2."), news.Propose(plan, anew));
+        Assert.Equal(2, State(repo).Change?.Number);
+    }
+
     private sealed class Starting : Salon.Host.IPlanCommands
     {
         public Task<Salon.UI.CommandOutcome> StartStepAsync(string repository, StepToStart step) => Task.FromResult(new Salon.UI.CommandOutcome(true, ""));
