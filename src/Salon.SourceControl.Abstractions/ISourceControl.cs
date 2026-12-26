@@ -312,6 +312,11 @@ public interface IRepository
     /// Puts paths, as <see cref="ChangedPaths"/> gives them, back as the copy's commit has them: a changed or deleted
     /// file is written again and a new one is removed. Every other path is left as it is. Throws when that cannot be done,
     /// and, with nothing put back, where a path runs through a folder that is a link.
+    /// <para>
+    /// Where the file system takes two cases of a name for one, the two paths of a rename of nothing but case are one
+    /// file. Either of them given puts the whole rename back: the commit's content, under the commit's names of the file
+    /// and of the folders it is in.
+    /// </para>
     /// </summary>
     void PutBack(WorkingCopy copy, IReadOnlyList<string> paths);
 

@@ -521,21 +521,31 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
         var state = Known(copy);
         var tree = store.Find(state.Commit).Tree;
         WorkingCopyFolders.RequireNoLink(state.Folder, paths);
-        foreach (var path in paths.OrderBy(tree.ContainsKey))
+        if (paths.FirstOrDefault(path => !Store.Within(Store.Full(Path.Combine(state.Folder, path)), state.Folder)) is { } outside)
         {
-            var file = Store.Full(Path.Combine(state.Folder, path));
-            if (!Store.Within(file, state.Folder))
-            {
-                throw new SourceControlException($"'{path}' is not in the working copy.");
-            }
+            throw new SourceControlException($"'{outside}' is not in the working copy.");
+        }
 
+        // A rename of nothing but case is one file under two names, so either of them given is both.
+        var given = paths.ToHashSet(StringComparer.Ordinal);
+        var renamed = CaseRenames.Find(state.Folder, tree.Keys.Select(path => (path, false)), () => tree.Keys)
+            .Where(rename => given.Contains(rename.Was) || given.Contains(rename.Now))
+            .ToList();
+        var spelledAnew = renamed.Select(rename => rename.Now).ToHashSet(StringComparer.Ordinal);
+        var all = paths.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Distinct(StringComparer.Ordinal).ToList();
+
+        foreach (var path in all.Where(path => !tree.ContainsKey(path) && !spelledAnew.Contains(path) && File.Exists(Path.Combine(state.Folder, path))))
+        {
+            Store.Delete(state.Folder, path);
+        }
+
+        var twice = CaseRenames.HeldTwice(tree.Keys);
+        CaseRenames.Respell(state.Folder, all.Where(path => tree.ContainsKey(path) && !twice(path)));
+        foreach (var path in all)
+        {
             if (tree.TryGetValue(path, out var content))
             {
                 Store.Write(state.Folder, path, content);
-            }
-            else if (File.Exists(file))
-            {
-                Store.Delete(state.Folder, path);
             }
 
             state.Index.Staged.Remove(path);
@@ -567,9 +577,8 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
             return null;
         }
 
-        var disk = Store.Scan(state.Folder);
-        var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
-        var tree = disk.Where(e => parent.Tree.ContainsKey(e.Key) || !ignore.Covers(e.Key)).ToDictionary(e => e.Key, e => e.Value);
+        var (files, ignored) = Store.Read(state.Folder, parent.Tree);
+        var tree = files.Where(e => !ignored.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value);
         state.Commit = store.Make([parent.Id], author, text, tree).Id;
         state.Index.Clear();
         return state.Commit;

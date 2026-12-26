@@ -741,7 +741,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     var left = changed.Union(hidden, StringComparer.Ordinal).ToList();
                     if (left.Count > 0)
                     {
-                        _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), left.Where(authors.Contains).ToHashSet(StringComparer.Ordinal)));
+                        // A file of the author's that a command renamed only by case is changed under its new name alone.
+                        var theirs = authors.ToHashSet(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+                        _leftBehind.Add(new LeftBehind(started.Seq, tool, FileMark.OfAll(_worktree.Folder, left), left.Where(theirs.Contains).ToHashSet(StringComparer.Ordinal)));
                     }
 
                     wrote = changed;
@@ -1364,9 +1366,17 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private List<string> ChangedBy(Dictionary<string, FileMark?> before)
     {
         var after = _repository.ChangedPaths(_worktree);
+        var gone = before.Keys.Except(after, StringComparer.Ordinal).ToList();
+        // Under either of its names a file renamed only by case has one mark, so renaming it back leaves the mark as it
+        // was. One of the two names is still listed where the content had changed too.
+        var pairs = before.Keys.GroupBy(path => path, StringComparer.OrdinalIgnoreCase).Where(names => names.Count() > 1)
+            .SelectMany(names => names)
+            .ToHashSet(StringComparer.Ordinal);
+        var renamedBack = gone.Where(pairs.Contains);
         return after
             .Where(path => !before.TryGetValue(path, out var was) || was != FileMark.Of(_worktree.Folder, path))
-            .Concat(before.Keys.Except(after, StringComparer.Ordinal).Where(path => before[path] != FileMark.Of(_worktree.Folder, path)))
+            .Concat(gone.Where(path => before[path] != FileMark.Of(_worktree.Folder, path)))
+            .Concat(renamedBack)
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }

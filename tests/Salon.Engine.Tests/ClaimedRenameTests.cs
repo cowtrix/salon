@@ -85,6 +85,13 @@ public class ClaimedRenameTests
     }
 
     [Fact]
+    public async Task A_rename_only_of_case_that_happened_adds_nothing() =>
+        Assert.DoesNotContain(Heading, Assert.Single(await Reviews(Saying(
+            "I renamed `src/existing.txt` to `src/Existing.txt`.",
+            new FakeToolCall { Tool = CopyFiles.Move, Select = ["src/existing.txt", "src/aside.txt"] },
+            new FakeToolCall { Tool = CopyFiles.Move, Select = ["src/aside.txt", "src/Existing.txt"] }))));
+
+    [Fact]
     public async Task A_deletion_that_happened_adds_nothing() =>
         Assert.DoesNotContain(Heading, Assert.Single(await Reviews(Saying("I deleted `src/existing.txt`.", Delete))));
 }

@@ -775,6 +775,111 @@ public class ToolsTests
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
     }
 
+    private static void Recase(string folder, string from, string to)
+    {
+        var aside = Path.Combine(folder, "aside");
+        File.Move(Path.Combine(folder, from), aside);
+        File.Move(aside, Path.Combine(folder, to));
+    }
+
+    [Fact]
+    public async Task A_rename_only_of_case_that_a_command_made_outside_the_scope_is_put_back()
+    {
+        using var repo = new SimulatedTestRepo(WithTest("leave"));
+        var checks = new SimulatedChecks();
+        var runs = 0;
+        checks.Table.Does("leave", folder =>
+        {
+            if (runs++ == 0)
+            {
+                Recase(folder, "README.md", "Readme.md");
+            }
+        });
+        ToolCallResult? second = null;
+        var names = new List<string>();
+        var provider = new Scripted(async (request, _) =>
+        {
+            File.WriteAllText(Path.Combine(request.WorkingDirectory, "src", "ok.txt"), "pass");
+            await request.Tools!.CallAsync("test", [], CancellationToken.None);
+            second = await request.Tools.CallAsync("test", [], CancellationToken.None);
+            names = Directory.EnumerateFiles(request.WorkingDirectory).Select(file => Path.GetFileName(file)).ToList();
+        });
+
+        var result = await Driven(repo, provider, checks).StartAsync(Direct, new TaskOptions());
+
+        Assert.Contains("Salon first put back 2 files", second!.Text);
+        Assert.Contains("README.md", names);
+        Assert.DoesNotContain("Readme.md", names);
+        var putBack = repo.Events(result.TaskId).OfType<FilesPutBack>().SelectMany(p => p.ByCommand);
+        Assert.Equal(["README.md", "Readme.md"], putBack.Order(StringComparer.Ordinal));
+        Assert.False(repo.BranchHas(result.TaskBranch, "Readme.md"));
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+    }
+
+    [Fact]
+    public async Task The_authors_rename_only_of_case_is_committed_and_the_step_lists_both_paths()
+    {
+        var (repo, result) = await CopyToolTests.Run(async bench =>
+        {
+            await bench.Call(CopyFiles.Move, "src/existing.txt", "src/aside.txt");
+            await bench.Call(CopyFiles.Move, "src/aside.txt", "src/Existing.txt");
+        });
+        using var _ = repo;
+
+        var finished = repo.Events(result.TaskId).OfType<StepFinished>().First(f => f.StepId == "implement");
+        Assert.Contains("src/existing.txt", finished.Files!);
+        Assert.Contains("src/Existing.txt", finished.Files!);
+        Assert.True(repo.BranchHas(result.TaskBranch, "src/Existing.txt"));
+        Assert.False(repo.BranchHas(result.TaskBranch, "src/existing.txt"));
+    }
+
+    // Put back as the command's own work, the author's would be lost with it.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_command_that_renames_the_authors_work_only_by_case_ends_the_attempt(bool authorRenamed, bool authorEdited)
+    {
+        var runs = 0;
+        var checks = new SimulatedChecks();
+        checks.Table.Does("leave", folder =>
+        {
+            if (runs++ == 0)
+            {
+                // Where the author renamed the file, the command renames it back.
+                var (from, to) = authorRenamed ? ("src/Existing.txt", "src/existing.txt") : ("src/existing.txt", "src/Existing.txt");
+                Recase(folder, from, to);
+            }
+        });
+        var warning = "";
+
+        var (repo, _) = await CopyToolTests.Run(async bench =>
+        {
+            if (warning.Length > 0)
+            {
+                return;
+            }
+
+            if (authorRenamed)
+            {
+                Recase(bench.Full(""), "src/existing.txt", "src/Existing.txt");
+                if (authorEdited)
+                {
+                    bench.Write("src/Existing.txt", "mine\n");
+                }
+            }
+            else
+            {
+                bench.Write("src/existing.txt", "mine\n");
+            }
+
+            warning = string.Join('\n', Warning(await bench.Call("test")));
+        }, WithTest("leave"), checks);
+        using var _ = repo;
+
+        Assert.Contains("will be discarded", warning);
+    }
+
     [Theory]
     [InlineData("notes.md", true)]
     [InlineData("docs/salon/roles/made.md", false)]

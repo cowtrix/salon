@@ -235,22 +235,45 @@ internal sealed class Store(string mainRoot, string sharedFolder, Func<DateTimeO
         }
     }
 
+    /// <summary>
+    /// The files of a folder as a repository whose commit has that tree sees them, and which of them it ignores. A file
+    /// of the tree renamed only by case is tracked under its new name too, whatever the rules say.
+    /// </summary>
+    public static (Dictionary<string, string> Files, HashSet<string> Ignored) Read(string folder, IReadOnlyDictionary<string, string> tree)
+    {
+        var disk = Scan(folder);
+        var files = new Dictionary<string, string>(disk, StringComparer.Ordinal);
+
+        // A name the tree holds in two cases is two files, though the two may be one on disk: each is seen under its own.
+        var twice = CaseRenames.HeldTwice(tree.Keys);
+        foreach (var path in tree.Keys.Where(p => twice(p) && !disk.ContainsKey(p) && File.Exists(Path.Combine(folder, p))))
+        {
+            if (disk.Keys.FirstOrDefault(other => other.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } there)
+            {
+                files[path] = disk[there];
+                if (!tree.ContainsKey(there))
+                {
+                    files.Remove(there);
+                }
+            }
+        }
+
+        var renamed = CaseRenames.Find(folder, tree.Keys.Select(p => (p, false)), () => tree.Keys).Select(r => r.Now).ToHashSet(StringComparer.Ordinal);
+        var ignore = new IgnoreRules(files.GetValueOrDefault(".gitignore"));
+        return (files, files.Keys.Where(p => !tree.ContainsKey(p) && !renamed.Contains(p) && ignore.Covers(p)).ToHashSet(StringComparer.Ordinal));
+    }
+
     /// <summary>The paths of a folder that are changed, deleted or new against a tree, ignored files left out.</summary>
     public static List<string> Changed(string folder, IReadOnlyDictionary<string, string> tree)
     {
-        var disk = Scan(folder);
-        var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
-        var changed = tree.Where(e => !disk.TryGetValue(e.Key, out var now) || now != e.Value).Select(e => e.Key)
-            .Concat(disk.Keys.Where(p => !tree.ContainsKey(p) && !ignore.Covers(p)));
+        var (files, ignored) = Read(folder, tree);
+        var changed = tree.Where(e => !files.TryGetValue(e.Key, out var now) || now != e.Value).Select(e => e.Key)
+            .Concat(files.Keys.Where(p => !tree.ContainsKey(p) && !ignored.Contains(p)));
         return [.. changed.Order(StringComparer.Ordinal)];
     }
 
-    public static List<string> Ignored(string folder, IReadOnlyDictionary<string, string> tree)
-    {
-        var disk = Scan(folder);
-        var ignore = new IgnoreRules(disk.GetValueOrDefault(".gitignore"));
-        return [.. disk.Keys.Where(p => !tree.ContainsKey(p) && ignore.Covers(p)).Order(StringComparer.Ordinal)];
-    }
+    public static List<string> Ignored(string folder, IReadOnlyDictionary<string, string> tree) =>
+        [.. Read(folder, tree).Ignored.Order(StringComparer.Ordinal)];
 
     /// <summary>
     /// The simulation's own diff format: for each changed path in order, <c>--- a/path</c> and <c>+++ b/path</c>

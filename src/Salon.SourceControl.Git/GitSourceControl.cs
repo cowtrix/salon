@@ -694,21 +694,33 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         git.Run(["worktree", "prune"], _main);
     }
 
-    public IReadOnlyList<string> ChangedPaths(WorkingCopy copy) =>
-        Must(copy.Folder, InCopy(copy), "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+    public IReadOnlyList<string> ChangedPaths(WorkingCopy copy)
+    {
+        var environment = InCopy(copy);
+        var seen = Must(copy.Folder, environment, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Where(entry => entry.Length > 3)
-            .Select(entry => entry[3..])
-            .ToList();
+            .Select(entry => entry[3..]);
+        // Status does not see a rename of nothing but case, where the file system takes the two names for one.
+        var renamed = CaseRenamed(copy.Folder, environment, Staged(copy.Folder, environment));
+        return [.. seen.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Distinct(StringComparer.Ordinal)];
+    }
 
     public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths)
     {
         // git follows a junction as it would a folder.
         WorkingCopyFolders.RequireNoLink(copy.Folder, paths);
         var environment = InCopy(copy);
-        var committed = Must(copy.Folder, environment, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD")
-            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .ToHashSet(StringComparer.Ordinal);
+        var held = Committed(copy.Folder, environment);
+        var committed = held.Select(entry => entry.Path).ToHashSet(StringComparer.Ordinal);
+
+        // A rename of nothing but case is one file under two names, so either of them given is both.
+        var given = paths.ToHashSet(StringComparer.Ordinal);
+        var renamed = CaseRenamed(copy.Folder, environment, held)
+            .Where(rename => given.Contains(rename.Was) || given.Contains(rename.Now))
+            .ToList();
+        var spelledAnew = renamed.Select(rename => rename.Now).ToHashSet(StringComparer.Ordinal);
+        string[] all = [.. paths.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Distinct(StringComparer.Ordinal)];
 
         // In batches, as a command line holds only so much.
         void On(IEnumerable<string> some, params string[] command)
@@ -719,10 +731,14 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             }
         }
 
-        On(paths, "reset", "--quiet", "HEAD");
-        // New files go first, as one may stand where a committed file or folder was.
-        On(paths.Where(path => !committed.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
-        On(paths.Where(committed.Contains), "checkout", "--quiet", "HEAD");
+        On(all, "reset", "--quiet", "HEAD");
+        // New files go first, as one may stand where a committed file or folder was. A new spelling is no new file,
+        // though git takes it for one where it does not fold the case of its letters.
+        On(all.Where(path => !committed.Contains(path) && !spelledAnew.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
+        // Checkout writes into the file that is there, and leaves the name it has.
+        var twice = CaseRenames.HeldTwice(committed);
+        CaseRenames.Respell(copy.Folder, all.Where(path => committed.Contains(path) && !twice(path)));
+        On(all.Where(committed.Contains), "checkout", "--quiet", "HEAD");
     }
 
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) =>
@@ -764,8 +780,8 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     {
         var text = Text(message);
         var environment = InCopy(copy);
-        Must(copy.Folder, environment, "add", "--all");
         StageCaseRenames(copy.Folder, environment);
+        Must(copy.Folder, environment, "add", "--all");
         if (git.Run(["diff", "--cached", "--quiet"], copy.Folder, environment).ExitCode == 0)
         {
             return null;
@@ -776,89 +792,55 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     }
 
     /// <summary>
-    /// Where the file system takes two cases of a name for one, <c>add</c> keeps the name the index has. Each such entry
-    /// is entered again under the name on disk, with the mode and content already staged: added afresh from disk, a file
-    /// would lose its executable mode on Windows, and be left out where an ignore rule covers it.
+    /// Where the file system takes two cases of a name for one, <c>add</c> keeps the name the index has, and takes a new
+    /// case of a letter outside ASCII for a new file. So before <c>add</c>, each such entry is entered again under the
+    /// name on disk, with the mode and content it has: added afresh from disk, a file would lose its executable mode on
+    /// Windows, and be left out where an ignore rule covers it. <c>add</c> then stages what the file holds.
     /// </summary>
     private void StageCaseRenames(string folder, IReadOnlyDictionary<string, string> environment)
     {
-        // Each entry is "<mode> <id> <stage>\t<path>".
-        var staged = Must(folder, environment, "ls-files", "--stage", "-z")
-            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Select(entry => entry.Split('\t', 2))
-            .Select(entry => (Held: entry[0].Split(' '), Path: entry[1]))
-            .ToList();
-        var listed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var renamed = staged
-            .Select(entry => (entry.Held, entry.Path, Now: OnDisk(folder, entry.Path, listed)))
-            .Where(entry => entry.Now is not null && entry.Now != entry.Path)
-            .ToList();
+        // An unmerged path is listed once for each of its sides.
+        var staged = Staged(folder, environment).DistinctBy(entry => entry.Path).ToList();
+        var renamed = CaseRenamed(folder, environment, staged);
         if (renamed.Count == 0)
         {
             return;
         }
 
-        // A file or folder the index itself holds in two cases is two, of which such a file system shows only one.
-        static IEnumerable<string> Beginnings(string path)
-        {
-            for (var at = path.IndexOf('/'); at >= 0; at = path.IndexOf('/', at + 1))
-            {
-                yield return path[..at];
-            }
-
-            yield return path;
-        }
-
-        var twice = staged
-            .SelectMany(entry => Beginnings(entry.Path))
-            .Distinct(StringComparer.Ordinal)
-            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .Where(spellings => spellings.Count() > 1)
-            .Select(spellings => spellings.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        renamed.RemoveAll(entry => Beginnings(entry.Path).Any(twice.Contains));
+        var held = staged.ToDictionary(entry => entry.Path, entry => entry.Held, StringComparer.Ordinal);
 
         // All old names go before a new one is entered. In batches, as a command line holds only so much.
         foreach (var batch in renamed.Chunk(50))
         {
-            Must(folder, environment, ["update-index", "--force-remove", "--", .. batch.Select(entry => entry.Path)]);
+            Must(folder, environment, ["update-index", "--force-remove", "--", .. batch.Select(rename => rename.Was)]);
         }
 
         foreach (var batch in renamed.Chunk(50))
         {
-            Must(folder, environment, ["update-index", "--add", .. batch.SelectMany(entry => new[] { "--cacheinfo", $"{entry.Held[0]},{entry.Held[1]},{entry.Now}" })]);
+            Must(folder, environment, ["update-index", "--add", .. batch.SelectMany(rename => new[] { "--cacheinfo", $"{held[rename.Was][0]},{held[rename.Was][1]},{rename.Now}" })]);
         }
     }
 
-    /// <summary>
-    /// The path as the file system under <paramref name="folder"/> spells it, or null where it holds nothing of that name
-    /// in any case. <paramref name="listed"/> keeps the names of the folders already read.
-    /// </summary>
-    private static string? OnDisk(string folder, string path, Dictionary<string, HashSet<string>> listed)
-    {
-        var spelled = new List<string>();
-        foreach (var part in path.Split('/'))
-        {
-            var within = Path.Combine([folder, .. spelled]);
-            if (!listed.TryGetValue(within, out var names))
-            {
-                names = Directory.Exists(within)
-                    ? Directory.EnumerateFileSystemEntries(within).Select(entry => Path.GetFileName(entry)).ToHashSet(StringComparer.Ordinal)
-                    : [];
-                listed[within] = names;
-            }
+    private List<(string[] Held, string Path)> Staged(string folder, IReadOnlyDictionary<string, string> environment) =>
+        Entries(Must(folder, environment, "ls-files", "--stage", "-z"));
 
-            var name = names.Contains(part) ? part : names.FirstOrDefault(other => other.Equals(part, StringComparison.OrdinalIgnoreCase));
-            if (name is null)
-            {
-                return null;
-            }
+    private List<(string[] Held, string Path)> Committed(string folder, IReadOnlyDictionary<string, string> environment) =>
+        Entries(Must(folder, environment, "ls-tree", "-r", "-z", "--full-tree", "HEAD"));
 
-            spelled.Add(name);
-        }
+    /// <summary>The entries of the index or of a tree, each listed as "&lt;mode&gt; … …\t&lt;path&gt;".</summary>
+    private static List<(string[] Held, string Path)> Entries(string listing) =>
+        listing.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split('\t', 2))
+            .Select(entry => (Held: entry[0].Split(' '), Path: entry[1]))
+            .ToList();
 
-        return string.Join('/', spelled);
-    }
+    /// <summary>Those of the entries that are renamed only by case on disk.</summary>
+    private IReadOnlyList<(string Was, string Now)> CaseRenamed(string folder, IReadOnlyDictionary<string, string> environment, List<(string[] Held, string Path)> entries) =>
+        CaseRenames.Find(
+            folder,
+            // A submodule is a folder.
+            entries.Select(entry => (entry.Path, entry.Held[0] == "160000")),
+            () => Committed(folder, environment).Select(entry => entry.Path));
 
     public string CommitFile(WorkingCopy copy, string relativePath, CommitMessage message)
     {

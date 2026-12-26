@@ -1630,6 +1630,164 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.False(File.Exists(Path.Combine(copy.Folder, "dir", "deeper", "new.txt")));
     }
 
+    // ---- Renames of nothing but case. They are one only where the file system takes two cases of a name for one.
+
+    private bool IgnoresCase()
+    {
+        var folder = Fixture.NewFolder("case");
+        Write(folder, "name", "");
+        return File.Exists(Path.Combine(folder, "NAME"));
+    }
+
+    /// <summary>The files of a working copy, under the names its folders list, which <see cref="File.Exists"/> would not tell apart.</summary>
+    private static List<string> Listed(string folder) => Sorted(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+        .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))
+        .Where(path => path != ".git"));
+
+    // Through a third name, as a folder cannot be moved to its own name in other case.
+    private static void Recase(string folder, string from, string to)
+    {
+        var (source, aside) = (Path.Combine(folder, from), Path.Combine(folder, "aside"));
+        if (Directory.Exists(source))
+        {
+            Directory.Move(source, aside);
+            Directory.Move(aside, Path.Combine(folder, to));
+        }
+        else
+        {
+            File.Move(source, aside);
+            File.Move(aside, Path.Combine(folder, to));
+        }
+    }
+
+    private Repo MakeForRecasing() => Make(new Dictionary<string, string>(Files) { ["dir/deeper/d.txt"] = "delta\n", ["é.txt"] = "accent\n" });
+
+    [Theory]
+    [InlineData("a.txt", "A.txt", false)]
+    [InlineData("a.txt", "A.txt", true)]
+    [InlineData("é.txt", "É.txt", false)]
+    [InlineData("é.txt", "É.txt", true)]
+    [InlineData("dir", "Dir", false)]
+    [InlineData("dir", "Dir", true)]
+    public void ChangedPaths_lists_both_paths_of_a_rename_only_of_case(string from, string to, bool changed)
+    {
+        if (!IgnoresCase())
+        {
+            return;
+        }
+
+        var repo = MakeForRecasing();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        string[] renamed = from == "dir" ? ["dir/c.txt", "dir/deeper/d.txt"] : [from];
+
+        Recase(copy.Folder, from, to);
+        if (changed)
+        {
+            Write(copy.Folder, to + renamed[0][from.Length..], "changed\n");
+        }
+
+        Assert.Equal(Sorted([.. renamed, .. renamed.Select(path => to + path[from.Length..])]), Sorted(repo.R.ChangedPaths(copy)));
+    }
+
+    [Theory]
+    [InlineData("a.txt", "A.txt", "a.txt A.txt")]
+    [InlineData("a.txt", "A.txt", "a.txt")]
+    [InlineData("a.txt", "A.txt", "A.txt")]
+    [InlineData("é.txt", "É.txt", "é.txt É.txt")]
+    [InlineData("é.txt", "É.txt", "é.txt")]
+    [InlineData("é.txt", "É.txt", "É.txt")]
+    [InlineData("dir", "Dir", "dir/c.txt Dir/c.txt dir/deeper/d.txt Dir/deeper/d.txt")]
+    [InlineData("dir", "Dir", "dir/c.txt")]
+    [InlineData("dir", "Dir", "Dir/c.txt")]
+    public void PutBack_given_either_path_of_a_rename_only_of_case_restores_the_old_name_and_leaves_the_rest(string from, string to, string given)
+    {
+        if (!IgnoresCase())
+        {
+            return;
+        }
+
+        var repo = MakeForRecasing();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        var before = Listed(copy.Folder);
+        var file = from == "dir" ? "dir/c.txt" : from;
+        var committed = Read(copy.Folder, file);
+        Recase(copy.Folder, from, to);
+        Write(copy.Folder, to + file[from.Length..], "changed\n");
+        Write(copy.Folder, "kept.txt", "kept\n");
+
+        repo.R.PutBack(copy, given.Split(' '));
+
+        Assert.Equal(Sorted([.. before, "kept.txt"]), Listed(copy.Folder));
+        Assert.Equal(committed, Read(copy.Folder, file));
+        Assert.Equal(["kept.txt"], repo.R.ChangedPaths(copy));
+    }
+
+    // The other file of a renamed folder is not given, so its content is another change.
+    [Fact]
+    public void PutBack_of_one_file_under_a_folder_renamed_only_by_case_leaves_the_content_of_the_others()
+    {
+        if (!IgnoresCase())
+        {
+            return;
+        }
+
+        var repo = MakeForRecasing();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        var before = Listed(copy.Folder);
+        Recase(copy.Folder, "dir", "Dir");
+        Write(copy.Folder, "Dir/deeper/d.txt", "changed\n");
+
+        repo.R.PutBack(copy, ["Dir/c.txt"]);
+
+        Assert.Equal(before, Listed(copy.Folder));
+        Assert.Equal("changed\n", Read(copy.Folder, "dir/deeper/d.txt"));
+        Assert.Equal(["dir/deeper/d.txt"], repo.R.ChangedPaths(copy));
+    }
+
+    // The new name is one an ignore rule covers, so only the rename says that it is the committed file.
+    [Fact]
+    public void A_committed_file_an_ignore_rule_covers_is_listed_put_back_and_committed_under_its_other_case()
+    {
+        if (!IgnoresCase())
+        {
+            return;
+        }
+
+        var repo = Make();
+        var first = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+        Write(first.Folder, "kept.log", "kept\n");
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.R.CommitFile(first, "kept.log", Said("kept")));
+        var before = Listed(copy.Folder);
+        Recase(copy.Folder, "kept.log", "Kept.log");
+
+        Assert.Equal(["Kept.log", "kept.log"], Sorted(repo.R.ChangedPaths(copy)));
+        Assert.Empty(repo.R.IgnoredFiles(copy));
+        repo.R.PutBack(copy, ["Kept.log"]);
+        Assert.Equal(before, Listed(copy.Folder));
+
+        Recase(copy.Folder, "kept.log", "Kept.log");
+        var commit = repo.R.CommitAll(copy, Said("renamed"))!;
+        Assert.Contains("Kept.log", repo.R.ListFilesUnder(commit, ""));
+        Assert.DoesNotContain("kept.log", repo.R.ListFilesUnder(commit, ""));
+    }
+
+    [Theory]
+    [InlineData("two.txt", "Two.txt")]
+    [InlineData("two/a.txt", "Two/b.txt")]
+    public void Names_a_commit_holds_in_two_cases_are_not_taken_for_a_rename(string one, string other)
+    {
+        var repo = Make();
+        var both = repo.R.MergeCommits(NewCommit(repo, repo.Base, (one, "two\n")), NewCommit(repo, repo.Base, (other, "two\n")), Said("both"))!;
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), both);
+
+        Assert.Empty(repo.R.ChangedPaths(copy));
+        Write(copy.Folder, "new.txt", "new\n");
+        var commit = repo.R.CommitAll(copy, Said("new"))!;
+
+        Assert.Contains(one, repo.R.ListFilesUnder(commit, ""));
+        Assert.Contains(other, repo.R.ListFilesUnder(commit, ""));
+    }
+
     [Fact]
     public void IgnoredFiles_lists_what_ChangedPaths_leaves_out_and_is_empty_where_nothing_is_ignored()
     {
