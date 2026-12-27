@@ -114,16 +114,52 @@ public class PlanViewTests
         Assert.Equal(0, PlanView.Of(Read(Text), Approved(Text), "").TasksUnderWay);
     }
 
+    private static DateTimeOffset Minute(int minute) => Noon.AddMinutes(minute);
+
+    private static ChangeProposed Put(int seq, int change, long ask = 0) => new() { Seq = seq, At = Minute(seq), Change = change, Ask = ask, Lines = "" };
+
+    private static ChangeWithdrawn Took(int seq, int change) => new() { Seq = seq, At = Minute(seq), Change = change, Why = "A mistake." };
+
+    private static ChangeRejected Refused(int seq, int change) => new() { Seq = seq, At = Minute(seq), Change = change, Reason = "Not now." };
+
     [Fact]
-    public void A_change_its_owner_took_back_is_shown_until_another_change_is_put()
+    public void Each_past_change_says_when_it_was_put_what_asked_for_it_and_how_and_when_it_ended()
     {
-        PlanEvent[] taken = [new ChangeProposed { Seq = 2, Change = 1, Lines = "" }, new ChangeWithdrawn { Seq = 3, Change = 1, Why = "A mistake." }];
+        var approved = new ChangeApproved { Seq = 3, At = Minute(3), Change = 1, Steps = [.. Read(Text).Steps.Select(ApprovedStep.Of)], Commit = "c1" };
 
-        var view = PlanView.Of(Read(Text), Approved(Text, taken), "");
+        var view = PlanView.Of(Read(Text), Approved(Text,
+            Put(2, 1, ask: 7), approved, Put(4, 2), Refused(5, 2), Put(6, 3, ask: 9), Took(7, 3), Put(8, 4), Put(9, 5, ask: 11)), "");
 
-        Assert.Equal((1, "A mistake."), (view.TakenBack!.Number, view.TakenBack.Why));
-        Assert.Null(view.Change);
-        Assert.Null(PlanView.Of(Read(Text), Approved(Text, [.. taken, new ChangeProposed { Seq = 4, Change = 2, Lines = "" }]), "").TakenBack);
+        Assert.Equal(
+            [
+                new PastChange(1, Minute(2), 7, ChangeOutcomeKind.Approved, Minute(3)),
+                new PastChange(2, Minute(4), 0, ChangeOutcomeKind.Declined, Minute(5)) { Reason = "Not now." },
+                new PastChange(3, Minute(6), 9, ChangeOutcomeKind.TakenBack, Minute(7)) { Reason = "A mistake." },
+                new PastChange(4, Minute(8), 0, ChangeOutcomeKind.Replaced, Minute(9)) { ReplacedBy = 5 },
+            ],
+            view.PastChanges);
+        Assert.Equal((5, Minute(9), 11L), (view.Change!.Number, view.Change.Put, view.Change.Ask));
+    }
+
+    [Fact]
+    public void A_replaced_change_stays_listed_once_the_one_that_replaced_it_is_taken_back()
+    {
+        var view = PlanView.Of(Read(Text), Approved(Text, Put(2, 1), Put(3, 2), Took(4, 2)), "");
+
+        Assert.Equal(
+            [(1, ChangeOutcomeKind.Replaced, Minute(3), 2), (2, ChangeOutcomeKind.TakenBack, Minute(4), null)],
+            view.PastChanges.Select(past => (past.Number, past.Outcome, past.Ended, past.ReplacedBy)));
+    }
+
+    [Fact]
+    public void A_plan_that_has_landed_or_was_declined_lists_no_past_change()
+    {
+        PlanEvent[] past = [Put(2, 1), Refused(3, 1)];
+        IReadOnlyList<PastChange> Listed(params PlanEvent[] then) => PlanView.Of(Read(Text), Approved(Text, [.. past, .. then]), "").PastChanges;
+
+        Assert.Single(Listed());
+        Assert.Empty(Listed(new LandingMerged { Seq = 4, At = Minute(4), Gate = "h", From = "m0", Commit = "m1" }));
+        Assert.Empty(Listed(new PlanDeclined { Seq = 4, At = Minute(4), Commit = "abc", Tag = "tag" }));
     }
 
     private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>

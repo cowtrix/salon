@@ -9,8 +9,43 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISearchFiguresFeed, ISpecialistCommands
+public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISearchFiguresFeed, ISpecialistCommands, IShownPaired
 {
+    public bool Paired { get; internal set; }
+
+    public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) =>
+        DecideChange(repository, plan, number, ChangeOutcomeKind.Approved, "");
+
+    public Task<CommandOutcome> RejectChangeAsync(string repository, Address plan, int number, string reason) =>
+        DecideChange(repository, plan, number, ChangeOutcomeKind.Declined, reason);
+
+    private Task<CommandOutcome> DecideChange(string repository, Address plan, int number, ChangeOutcomeKind outcome, string reason) => Do(() =>
+    {
+        var at = _plans.FindIndex(p => p.Repository == repository && p.Plan.Address == plan);
+        if (at < 0)
+        {
+            return CannotDo();
+        }
+
+        var view = _plans[at].Plan;
+        if (view.Change is not { } change || change.Number != number)
+        {
+            return NotDone($"Change {number} of {plan} is not waiting to be decided.");
+        }
+
+        if (outcome == ChangeOutcomeKind.Approved && change.Refusals.Count > 0)
+        {
+            return NotDone(change.Refusals[0]);
+        }
+
+        _plans[at] = _plans[at] with
+        {
+            Plan = view with { Change = null, PastChanges = [.. view.PastChanges, new PastChange(number, change.Put, change.Ask, outcome, Now) { Reason = reason }] },
+        };
+        var verdict = outcome == ChangeOutcomeKind.Approved ? "Approved" : "Declined";
+        return new CommandOutcome(true, $"Change {number} of {plan} is {verdict.ToLowerInvariant()}.") { Plan = new PlanResult(verdict, PlanStanding.Done) };
+    });
+
     private readonly List<UnchangedPass> _passes = [];
     private readonly List<(string Repository, UnreadTask Task)> _unread = [];
     private readonly Dictionary<string, long> _limits = [];
@@ -374,6 +409,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                     .. (plan.Landing?.Choices ?? []).Select(choice => Asked(choice, $"Gate {plan.Landing!.Gate} of {plan.Address}", plan.Landing.QuotedAt)),
                     .. plan.EndedChoices.Select(choice => Asked(choice,
                         choice.Gate is { } gate ? $"Gate {gate} of {plan.Address}" : $"Choice {choice.Choice.Step} of {plan.Address}", choice.QuotedAt)),
+                    // A change asked for with a message here sits beside it, the ask's number being the message's.
+                    .. ChangeWidgets.Items(owned.Repository, plan, ask => conversation.Items.Any(i => i.Id == $"m{ask}") ? $"m{ask}" : null),
                 ]);
             }
 
@@ -1232,6 +1269,16 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     }
 
     internal void MayTalkTo(string nodeId) => _talkable.Add(nodeId);
+
+    /// <summary>The agent with the id given is gone, as a plan's owner is once the plan is finished, and the world is drawn again.</summary>
+    internal void MayNotTalkTo(string nodeId)
+    {
+        lock (_gate)
+        {
+            _talkable.Remove(nodeId);
+            Show();
+        }
+    }
 
     /// <summary>The agent with the id given is taking a turn, until it next says something.</summary>
     internal void BeginTurn(string id) => _turns[id] = (_turns.GetValueOrDefault(id).Context, Now);

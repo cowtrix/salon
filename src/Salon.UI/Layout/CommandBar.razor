@@ -1,5 +1,6 @@
 @using Microsoft.JSInterop
 @using Salon.UI.World
+@using Salon.UI.World.Widgets
 @implements IAsyncDisposable
 @inject ITaskFeed Tasks
 @inject IJSRuntime Script
@@ -208,6 +209,23 @@
         <button type="button" class="shut icon-button" data-bar-close aria-label="Close" @attributes='Tip.On("Close")' @onclick="() => _pinned = false"><Icon Name="x" /></button>
     </header>
 
+    @* Above the conversation and outside it: an approval can finish the plan, and the bar then listens to someone else. *@
+    @if (_decided is { } decided && offered.Count == 0 && found.Count == 0 && !line.IsCommand)
+    {
+        var node = WorldView.PlanNodeId(decided.Repository, decided.Plan);
+        if ((listener?.Id == node || World.Find(node) is not { MayBeTalkedTo: true })
+            && new PlanMoveState(Sent, node).ChangeAnswer is { } answer)
+        {
+            <section class="bar-answer" aria-label="@($"Answer on {decided.Plan}")">
+                <div class="bar-answer-head">
+                    <code class="address">@decided.Plan</code>
+                    <button type="button" class="icon-button" aria-label="Close the answer" @attributes='Tip.On("Close")' @onclick="CloseAnswerAsync"><Icon Name="x" /></button>
+                </div>
+                <PlanAnswer Answer="answer" />
+            </section>
+        }
+    }
+
     @if (offered.Count > 0)
     {
         <ul class="bar-list commands-offered" aria-label="Commands">
@@ -246,7 +264,9 @@
         {
             <OlderServerLine />
         }
-        <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false" />
+        <CascadingValue TValue="ChangeDecided" Value="@((repository, plan) => _decided = (repository, plan))">
+            <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false" />
+        </CascadingValue>
     }
 
     @if (said is not null)
@@ -271,6 +291,8 @@
     private IJSObjectReference? _module;
     private DotNetObjectReference<CommandBar>? _self;
     private BarStore? _store;
+    // The plan a change was last decided on here; what the move answered is held by SentMoves.
+    private (string Repository, Salon.Core.Address Plan)? _decided;
     // A command on its way: the box still shows it, and storage no longer holds it.
     private string? _onItsWay;
     // The key each Desk's words are stored under, fixed while there are words, so that they stay with their checkout.
@@ -673,6 +695,13 @@
         Bar.Names.Unarchive => [.. Bar.Archived(Tasks.Archived, line.Argument).Take(12)],
         _ => [],
     };
+
+    // The button goes with the answer, so the focus goes to the box.
+    private Task CloseAnswerAsync()
+    {
+        _decided = null;
+        return FocusAsync();
+    }
 
     private void Take(BarCommand command)
     {

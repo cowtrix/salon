@@ -49,6 +49,8 @@ public static class Widgets
     /// <summary>A matter a Specialist passed up to the Desk, as the Desk's conversation holds it.</summary>
     public const string Passed = "passed_to_desk";
 
+    public const string Change = Owner.ProposeChange;
+
     /// <summary>The options a proposal is answered with.</summary>
     public const string Approve = "approve";
     public const string Decline = "decline";
@@ -235,6 +237,47 @@ public sealed record EscalationWidget(
     public override string Label => "Escalation";
 
     public override string Summary => Title;
+}
+
+/// <summary>Where a change to a plan stands: it waits on the person, or how it ended.</summary>
+public enum ChangeState { Open, Approved, Declined, TakenBack, Replaced }
+
+/// <summary>A change to a plan that its owner asked for, at the time it was put. It is open only while it is the plan's waiting change.</summary>
+public sealed record ChangeWidget(
+    string From,
+    DateTimeOffset At,
+    string Repository,
+    Salon.Core.Address Plan,
+    int Number,
+    ChangeState State) : Widget(Widgets.Change, From, At)
+{
+    /// <summary>Why the owner asks for it, and what it would change; both empty once it is no longer the waiting change.</summary>
+    public string Why { get; init; } = "";
+
+    public IReadOnlyList<string> Difference { get; init; } = [];
+
+    /// <summary>Why it can no longer be approved.</summary>
+    public IReadOnlyList<string> Refusals { get; init; } = [];
+
+    /// <summary>The tokens it adds to the plan's budget.</summary>
+    public long Budget { get; init; }
+
+    /// <summary>The reason of its outcome: the person's for declining, the owner's for taking back.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>The number of the change that took its place.</summary>
+    public int? ReplacedBy { get; init; }
+
+    public override PendingState Pending => State switch
+    {
+        ChangeState.Open => PendingState.Open,
+        ChangeState.Approved or ChangeState.Declined => PendingState.Answered,
+        _ => PendingState.Ended,
+    };
+
+    public override string Label => $"Change {Number}";
+
+    public override string Summary => Why;
 }
 
 /// <summary>

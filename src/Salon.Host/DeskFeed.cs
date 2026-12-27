@@ -468,8 +468,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var state = Of(id);
         IReadOnlyList<ConversationItem> asked = [];
         string? ofWhom = null;
-        if (state is null && PlanOf(id) is { Plan: { Unapproved: false } plan })
+        RepositoryPlan? owned = null;
+        if (state is null && PlanOf(id) is { Plan: { Unapproved: false } plan } found)
         {
+            owned = found;
             agent = "Owner";
             ofWhom = plan.Address.ToString();
             state = _owners.GetValueOrDefault(id, ConversationState.Initial);
@@ -508,6 +510,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
             .Concat(asked)
+            .Concat(owned is null ? [] : ChangeWidgets.Items(owned.Repository, owned.Plan, RowOf))
             .Concat(agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk
                 ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow(), state,
                     task => _tasks.Tasks.FirstOrDefault(t => t.Repository == desk.Key && t.TaskId == task)?.Reference ?? task)

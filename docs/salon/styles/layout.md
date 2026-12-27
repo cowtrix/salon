@@ -48,6 +48,8 @@ has none of the places.
   the bar, beside its evidence buttons.
 - What an agent asks the person and waits on is in the bar, in that agent's conversation:
   - a plan's questions and choices, at a gate and away from one, in its owner's;
+  - a change to a plan that waits, in its owner's, with every past change while the plan
+    runs;
   - a planning task's questions and choices, in that of the task's agent;
   - a Desk's proposals and forks, in the Desk's;
   - a Specialist's questions and forks, in the Specialist's;
@@ -223,7 +225,7 @@ has none of the places.
   or after an act, so that what is read is what the buttons send.
 - A plan's move is answered in parts, below the toolbar, on the plan and on the step it was
   made from: a verdict, facts, warnings and folded details. Warnings and what to do next are
-  never folded.
+  never folded. The answer to a change decided in the bar is shown in the bar as well.
 - A plan's state and next step are separate fields: state, check, elapsed time and next
   steps. A routine cause is in a hint. A failure, blocked work or a required decision is
   never only in a hint.
@@ -276,9 +278,8 @@ A report of a step's attempt is drawn in this order:
   Retry; Resume; Message; Confirm, once the difference is declined; Pause; Abort; Rescan;
   Archive. An act its state has no use for is left out. Resume that the repository's pause
   withholds is said, after Message, and Archive is disabled while work runs.
-- A Specialist's difference is decided in the toolbar and not beside the change, unlike a
-  plan's: a plan may hold several things to decide, and a Specialist has at most one
-  difference, so a button there cannot mean another.
+- A Specialist's difference is decided in the toolbar and not beside its rows: it has at
+  most one, so a button there cannot mean another.
 - The main act is first. The act that ends the thing is last and apart: Decline for a task or
   a plan, Drop step for a failed step, after the plan's Decline where both show, and Archive
   for a Specialist, whose Decline refuses one difference and acts at once. Revert is behind a
@@ -287,7 +288,9 @@ A report of a step's attempt is drawn in this order:
 - A note's field appears after its act is pressed. Approve carries none. The Decline of a
   task or a plan asks again, as do Abort, Drop step and a Specialist's Archive.
 - What each state offers is in `src/Salon.UI/Acts.cs`, apart from the drawing.
-- A plan change is decided beside the change: Approve, then Decline.
+- A plan change is decided on its item in the conversation with the plan's owner, Approve
+  and then Decline, and never in the toolbar. The answer to a change decided in the bar is
+  shown in the bar, above the conversation, until closed.
 - A plan's choice is not answered from the toolbar. Approve is off while a choice of the
   gate has no answer.
 

@@ -1098,14 +1098,23 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-moves .plan-asks dd { margin: 0; overflow-wrap: anywhere; }
 .column .plan-moves .plan-account ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
 /* The status colour is the verdict's alone, and the edge of an answer that has no verdict. */
-.column .plan-moves .plan-answer { border: 1px solid var(--line); border-radius: 8px; margin: 0.8rem 0; overflow-wrap: anywhere; padding: 0.6rem 0.9rem; }
-.column .plan-moves .plan-answer.plain { border-left: 4px solid var(--status); white-space: pre-wrap; }
-.column .plan-moves .plan-answer-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0.5rem 0 0; }
-.column .plan-moves .plan-answer-facts dt { color: var(--muted); }
-.column .plan-moves .plan-answer-facts dd { margin: 0; unicode-bidi: isolate; }
-.column .plan-moves .plan-answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
-.column .plan-moves .plan-answer details.about { margin: 0.5rem 0 0; }
-.column .plan-moves .plan-answer details li { white-space: pre-wrap; }
+.column .plan-moves .plan-answer, .bar-answer .plan-answer { border: 1px solid var(--line); border-radius: 8px; margin: 0.8rem 0; overflow-wrap: anywhere; padding: 0.6rem 0.9rem; }
+.column .plan-moves .plan-answer.plain, .bar-answer .plan-answer.plain { border-left: 4px solid var(--status); white-space: pre-wrap; }
+.column .plan-moves .plan-answer-facts, .bar-answer .plan-answer-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0.5rem 0 0; }
+.column .plan-moves .plan-answer-facts dt, .bar-answer .plan-answer-facts dt { color: var(--muted); }
+.column .plan-moves .plan-answer-facts dd, .bar-answer .plan-answer-facts dd { margin: 0; unicode-bidi: isolate; }
+.column .plan-moves .plan-answer ul, .bar-answer .plan-answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.column .plan-moves .plan-answer details.about, .bar-answer .plan-answer details.about { margin: 0.5rem 0 0; }
+.column .plan-moves .plan-answer details li, .bar-answer .plan-answer details li { white-space: pre-wrap; }
+/* It does not shrink: the conversation beneath gives way, however long it is. */
+.bar-answer { flex: none; max-height: 35vh; max-height: 35dvh; overflow-y: auto; }
+.bar-answer-head { align-items: center; display: flex; gap: 0.5rem; justify-content: space-between; }
+.bar-answer-head .icon-button { color: var(--muted); }
+.bar-answer .plan-answer { margin: 0.3rem 0; }
+.widget.pending.plan-change .difference { max-height: 14rem; overflow: auto; white-space: pre-wrap; }
+.widget.pending.plan-change .plan-refusals { color: var(--failed); margin: 0; overflow-wrap: anywhere; padding-left: 1.2rem; }
+/* The number is all that tells one change's line from the next: it is not clipped. */
+.widget.pending.plan-change > .ended-row > .ended-line > .line-title { flex-shrink: 0; }
 .column .plan-moves .gate-quote { margin: 0 0 1rem; overflow-wrap: anywhere; }
 .column .plan-moves .quote-source { font-size: 0.85rem; font-weight: 700; unicode-bidi: isolate; }
 .column .plan-moves .gate-quote > p { margin: 0.3rem 0 0; }

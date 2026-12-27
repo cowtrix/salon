@@ -50,8 +50,10 @@ nothing of the owner: it is the Desk's, and the owner has no tool for it
 ([SAL-CN-3](SAL-CN-3-escalation.md)). A landing merged or sent back is told with the user's answers
 to its gate's choices. Each answer to a
 choice not at a gate is told too. The owner's questions, choices and escalations that wait on
-the user are pending items in its conversation in the command bar, where the user answers;
-`salon plan answer` is the terminal's way. It then gives the
+the user, and a [change to the plan](SAL-CN-11-plan-change.md) that does, are pending items in
+its conversation in the command bar, where the user answers. The terminal's way is
+`salon plan answer`, and for a change `salon plan change <address> approve|decline <number>`.
+The server then gives the
 owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
 Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it. A Specialist's [request for a change](SAL-CN-11-plan-change.md) is the

@@ -302,12 +302,18 @@ public static class HostApp
 
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
     /// <param name="program">What the page's components are given, registered by the caller.</param>
-    public static WebApplication BuildShown(IServiceCollection program, int port) =>
+    /// <param name="paired">The pages are shown as to a paired device, as they also are where a registered instance is an <see cref="IShownPaired"/> that says so.</param>
+    public static WebApplication BuildShown(IServiceCollection program, int port, bool paired = false) =>
         Build(port, Logging(program), reach: null, services =>
         {
             foreach (var registration in program)
             {
                 services.Add(registration);
+            }
+
+            if (paired || program.Any(one => !one.IsKeyedService && one.ImplementationInstance is IShownPaired { Paired: true }))
+            {
+                services.AddScoped(provider => PairedPage.Limit(ActivatorUtilities.CreateInstance<OptionalParts>(provider), provider.GetRequiredService<ITaskFeed>()));
             }
         });
 

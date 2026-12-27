@@ -1221,6 +1221,9 @@ public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>?
     /// <summary><see cref="ChangeProposed.Ask"/>.</summary>
     public long Ask { get; init; }
 
+    /// <summary>When it was proposed.</summary>
+    public DateTimeOffset Put { get; init; }
+
     /// <summary>Whether a step, by its letter and not a part's, may not start while the change waits.</summary>
     public bool Holds(string letter) => Holds(Touches, For, letter);
 
@@ -1231,6 +1234,28 @@ public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>?
 
 /// <summary>What the person decided of a change.</summary>
 public sealed record ChangeDecision(int Number, bool Approved, string Reason);
+
+/// <summary>How a change that waits no more ended.</summary>
+public enum ChangeOutcomeKind
+{
+    Approved,
+    Declined,
+    TakenBack,
+    Replaced,
+}
+
+/// <summary>A change that waits no more, and how it ended.</summary>
+/// <param name="Put">When it was proposed.</param>
+/// <param name="Ask"><see cref="ChangeProposed.Ask"/>.</param>
+/// <param name="Ended">When it was decided, taken back or replaced.</param>
+public sealed record PastChange(int Number, DateTimeOffset Put, long Ask, ChangeOutcomeKind Outcome, DateTimeOffset Ended)
+{
+    /// <summary>The person's reason for declining it, or its owner's for taking it back; empty where there is none.</summary>
+    public string Reason { get; init; } = "";
+
+    /// <summary>The number of the change that took its place; null where none did.</summary>
+    public int? ReplacedBy { get; init; }
+}
 
 /// <summary>
 /// Why the plan's branch waits on a mend, or on a merge by hand: the repository's branch conflicts with it.
@@ -1433,6 +1458,9 @@ public sealed record PlanState
 
     /// <summary>Every change the person decided, in the order decided.</summary>
     public IReadOnlyList<ChangeDecision> Decided { get; init; } = [];
+
+    /// <summary>Every change that waits no more, in the order ended.</summary>
+    public IReadOnlyList<PastChange> PastChanges { get; init; } = [];
 
     /// <summary>How many of <see cref="Tasks"/> had been started when the last landing was merged.</summary>
     public int LandedTasks { get; init; }
@@ -1768,7 +1796,8 @@ public sealed record PlanState
             {
                 Changes = x.Change,
                 LastAsk = x.Ask > 0 ? x.Ask : LastAsk,
-                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { Ask = x.Ask, For = x.For, Replaces = Change?.Number },
+                Change = new PlanChange(x.Change, x.Lines, x.Territory, x.Budget, x.Why, x.Touches, x.Difference) { Ask = x.Ask, Put = x.At, For = x.For, Replaces = Change?.Number },
+                PastChanges = Ending(ChangeOutcomeKind.Replaced, x.At, replacedBy: x.Change),
                 Landing = Landing is { } shown && x.Touches.Contains(shown.Gate) ? null : Landing,
                 HeldGate = HeldGate is { } kept && x.Touches.Contains(kept.Gate) ? null : HeldGate,
                 Approving = Approving is { } approving && x.Touches.Contains(approving.Gate) ? null : Approving,
@@ -1778,12 +1807,19 @@ public sealed record PlanState
                 Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Approved, ""),
                 Change = null,
                 Decided = [.. Decided, new ChangeDecision(x.Change, true, "")],
+                PastChanges = Ending(ChangeOutcomeKind.Approved, x.At),
                 Steps = x.Steps,
                 Territory = x.Territory ?? Territory,
                 Budget = Budget + x.Budget,
                 Rejected = null,
             },
-            ChangeRejected x => this with { Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Rejected, x.Reason), Change = null, Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)] },
+            ChangeRejected x => this with
+            {
+                Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Rejected, x.Reason),
+                Change = null,
+                Decided = [.. Decided, new ChangeDecision(x.Change, false, x.Reason)],
+                PastChanges = Ending(ChangeOutcomeKind.Declined, x.At, x.Reason),
+            },
             ChangeWithdrawn x => TookBack(x),
             PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
             ChangeAsked x => this with { Requests = [.. Requests, new PlanRequest(x.Request, x.Specialist, x.Words)] },
@@ -1845,10 +1881,17 @@ public sealed record PlanState
         {
             Change = null,
             Withdrawn = [.. Withdrawn, new ChangeWithdrawal(x.Change, x.Why)],
+            PastChanges = Ending(ChangeOutcomeKind.TakenBack, x.At, x.Why),
             Outcomes = DecidedFor(x.Change, RequestOutcomeKind.Withdrawn, x.Why),
             Requests = [.. Requests.Select(r => Answered(r) ? r with { Change = null, Reopened = x.Change } : r)],
         };
     }
+
+    /// <summary><see cref="PastChanges"/> with the change that waits, if one does, ended.</summary>
+    private IReadOnlyList<PastChange> Ending(ChangeOutcomeKind outcome, DateTimeOffset at, string reason = "", int? replacedBy = null) =>
+        Change is { } waiting
+            ? [.. PastChanges, new PastChange(waiting.Number, waiting.Put, waiting.Ask, outcome, at) { Reason = reason, ReplacedBy = replacedBy }]
+            : PastChanges;
 
     /// <summary>A log that names the requests after the change has, until then, taken it to replace them.</summary>
     private PlanState Answered(RequestsAnswered x) => this with

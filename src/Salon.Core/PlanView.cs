@@ -230,6 +230,12 @@ public sealed record PlanChangeView(int Number, string Why, IReadOnlyList<string
     /// <summary>The tokens that approving it adds to the plan's budget.</summary>
     public long Budget { get; init; }
 
+    /// <summary>When it was proposed.</summary>
+    public DateTimeOffset Put { get; init; }
+
+    /// <summary><see cref="ChangeProposed.Ask"/>.</summary>
+    public long Ask { get; init; }
+
     /// <summary>Why it can no longer be approved as the plan now stands, each reason a line; empty where it can.</summary>
     public IReadOnlyList<string> Refusals { get; init; } = [];
 }
@@ -357,8 +363,8 @@ public sealed record PlanView
     /// <summary>The change that waits on the person; null when none does, and for a plan that has ended.</summary>
     public PlanChangeView? Change { get; init; }
 
-    /// <summary>The last change proposed, where its owner took it back; null otherwise, and for a plan that has ended.</summary>
-    public ChangeWithdrawal? TakenBack { get; init; }
+    /// <summary>The changes that wait no more, in the order ended; none for a plan that has ended.</summary>
+    public IReadOnlyList<PastChange> PastChanges { get; init; } = [];
 
     /// <summary>The failed checks that may be run again; none for a plan that has ended.</summary>
     public IReadOnlyList<PlanFailedCheckView> FailedChecks { get; init; } = [];
@@ -483,8 +489,8 @@ public sealed record PlanView
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, state, onInto) },
             Checks = declined || landed ? null : PlanChecksView.Of(state),
             ChecksRun = declined ? null : state.LatestRun,
-            TakenBack = !declined && !landed && state.Change is null ? state.TakenBack : null,
-            Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) { Budget = change.Budget } : null,
+            Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) { Budget = change.Budget, Put = change.Put, Ask = change.Ask } : null,
+            PastChanges = declined || landed ? [] : state.PastChanges,
             FailedChecks = declined || landed
                 ? []
                 : [.. Enum.GetValues<BranchFailure>()

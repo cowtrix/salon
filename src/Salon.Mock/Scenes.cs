@@ -232,6 +232,8 @@ public static class Scenes
         (new("plan-mend", "a plan that runs with a step under way, beside two mends of its branch: one under way and one escalated", false), PlanMend),
         (new("landing-checks", "a plan whose landing is part way through its checks: two carried, one from a task, two passed, an advisory check failed, one running and one left; one passed row and the failed one kept from before a restart", false), LandingChecks),
         (new("change-taken-back", "a plan that runs with a step under way, whose waiting change its owner took back", false), ChangeTakenBack),
+        (new("change-decided", "a plan that runs, whose owner's conversation holds a change replaced, one declined and one approved", false), ChangesDecided),
+        (new("change-paired", "a paired device's page of a plan whose waiting change adds tokens to the budget", false), ChangePaired),
         (new("behind-main", "a plan that runs with a step under way that started without main", false), BehindMain),
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
@@ -478,7 +480,8 @@ public static class Scenes
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Two(PlanStepState.Waiting, PlanStepState.Waiting));
         world.ShownAs(plan => plan with { Icon = "🔁", Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"] });
         world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.Waiting));
-        world.ShownAs(plan => plan with { Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]) });
+        world.ShownAs(plan => plan with { Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]) { Put = MockWorld.Start } });
+        world.MayTalkTo(WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 3)));
         world.AddPlan("demo", "Webhooks are retried", finished: true, budget: null, Two(PlanStepState.Done, PlanStepState.Done));
 
         // One task at its gate, and one under way.
@@ -1125,8 +1128,9 @@ public static class Scenes
         world.ShownAs(plan => plan with
         {
             Landing = plan.Landing! with { Approved = true },
-            Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]),
+            Change = new PlanChangeView(1, "One step more is needed.", ["Step c is added: the list is sorted."]) { Put = MockWorld.Start },
         });
+        Talks(5);
 
         world.AddPlan("demo", "The page is looked over", finished: false, budget: (1_200, 20_000),
             Step("a", "**Look at the page.** The person looks at the page.", PlanStepState.Waiting) with { Human = true, YourTurn = true, MayMark = true },
@@ -1163,8 +1167,11 @@ public static class Scenes
                     "Step a is done, and a step that is done is not changed.",
                     "Step b is not changed now: task DEM-TK-1 is doing it.",
                 ],
+                Put = MockWorld.Start,
+                Ask = 1,
             },
         });
+        OwnerSays(world, "The record is to say when it was written: I asked for a change to the plan.");
     }
 
     private static readonly string[] Wanted =
@@ -2848,7 +2855,53 @@ public static class Scenes
     private static void ChangeTakenBack(MockWorld world)
     {
         PlanPair(world);
-        world.ShownAs(plan => plan with { TakenBack = new ChangeWithdrawal(1, "The step it added is already done by another plan.") });
+        OwnerSays(world, "One step more is needed: I asked for a change to the plan.");
+        world.ShownAs(plan => plan with
+        {
+            PastChanges =
+            [
+                new PastChange(1, MockWorld.Start.AddMinutes(-20), 1, ChangeOutcomeKind.TakenBack, MockWorld.Start.AddMinutes(-5)) { Reason = "The step it added is already done by another plan." },
+            ],
+        });
+    }
+
+    private static void ChangesDecided(MockWorld world)
+    {
+        PlanPair(world);
+        OwnerSays(world, "The list is to be sorted: I asked for a change to the plan.");
+        world.ShownAs(plan => plan with
+        {
+            PastChanges =
+            [
+                new PastChange(1, MockWorld.Start.AddMinutes(-40), 1, ChangeOutcomeKind.Replaced, MockWorld.Start.AddMinutes(-30)) { ReplacedBy = 2 },
+                new PastChange(2, MockWorld.Start.AddMinutes(-30), 0, ChangeOutcomeKind.Declined, MockWorld.Start.AddMinutes(-20)) { Reason = "Sort it when it is shown, not when it is stored." },
+                new PastChange(3, MockWorld.Start.AddMinutes(-10), 0, ChangeOutcomeKind.Approved, MockWorld.Start.AddMinutes(-5)),
+            ],
+        });
+    }
+
+    private static void ChangePaired(MockWorld world)
+    {
+        PlanPair(world);
+        OwnerSays(world, "The export needs one step more: I asked for a change to the plan.");
+        world.ShownAs(plan => plan with
+        {
+            Change = new PlanChangeView(1, "A resumed export is to be checked before it is served.", ["Step c is added: a resumed export is checked."])
+            {
+                Budget = 8_000,
+                Put = MockWorld.Start,
+                Ask = 1,
+            },
+        });
+        world.Paired = true;
+    }
+
+    /// <summary>The owner of the first plan of the repository may be talked to and has said this, its first message.</summary>
+    private static void OwnerSays(MockWorld world, string text)
+    {
+        var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1));
+        world.MayTalkTo(owner);
+        world.Say(owner, "Owner", text);
     }
 
     private static void BehindMain(MockWorld world)

@@ -24,6 +24,13 @@ public sealed class PlanMoveState(SentMoves moves, string plan)
     /// <summary>What the last move answered; null before one has, and while one is under way.</summary>
     public CommandOutcome? Answer => moves.On(_key)?.Answer;
 
+    /// <summary><see cref="Answer"/> where the last move decided a change; null after any other move.</summary>
+    public CommandOutcome? ChangeAnswer => moves.On(_key) is { What: Move { Button: ApproveChange or DeclineChange } } move ? move.Answer : null;
+
+    public const string ApproveChange = "approve change";
+
+    public const string DeclineChange = "decline change";
+
     /// <summary>The last move was a decline that did not go through, so declining stays offered to finish it.</summary>
     public bool DeclineUnfinished => moves.On(_key) is { AsSent: false, What: Move { Decline: true } };
 

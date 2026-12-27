@@ -313,16 +313,6 @@ public class PlanColumnTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(expected, cut.Find(".plan-answer").TextContent));
 
     [Fact]
-    public void A_paired_device_declines_a_change_that_adds_budget_and_is_told_where_it_is_approved()
-    {
-        Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, true));
-        var cut = Column(true, Running() with { Change = Change with { Budget = 500 } });
-
-        Assert.Equal(["Decline"], cut.FindAll(".plan-change button").Select(b => b.TextContent).Where(label => label is "Approve" or "Decline"));
-        Assert.Contains("Approved at the machine", cut.Find(".plan-change").TextContent);
-    }
-
-    [Fact]
     public async Task A_plan_move_stays_sent_through_selecting_another_plan_and_marks_no_other()
     {
         var failed = new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef");
@@ -883,43 +873,6 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal("TST-PL-1z", cut.Find("[role=dialog]").GetAttribute("aria-label"));
         cut.Find("[role=dialog]").QuerySelector(".long-close")!.Click();
         Assert.Empty(cut.FindAll("[role=dialog]"));
-    }
-
-    [Fact]
-    public void A_waiting_change_shows_its_line_and_difference_and_is_decided_by_its_number()
-    {
-        var cut = Column(true, Running() with { Change = Change });
-
-        var section = cut.Find(".plan-change");
-        Assert.Contains("Change 3", section.TextContent);
-        Assert.Contains("One step more is needed.", section.TextContent);
-        Assert.Equal(string.Join("\n", Change.Difference), section.QuerySelector(".difference")!.TextContent);
-        Assert.Empty(cut.FindAll(".plan-landing"));
-
-        Press(cut, ".plan-change", "Approve");
-        Answers(cut, "Answered: approve change TST-PL-1 3");
-        cut.Find(".plan-change input").Change("Not now.");
-        Press(cut, ".plan-change", "Decline");
-        Answers(cut, "Answered: reject change TST-PL-1 3 'Not now.'");
-    }
-
-    [Fact]
-    public void A_change_its_owner_took_back_is_named_with_the_reason()
-    {
-        var cut = Column(true, Running() with { TakenBack = new ChangeWithdrawal(3, "A mistake.") });
-
-        Assert.Contains(cut.FindAll("p"), p => p.TextContent.Contains("Change 3", StringComparison.Ordinal) && p.TextContent.Contains("A mistake.", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void A_waiting_change_that_can_no_longer_be_approved_says_so_in_its_section()
-    {
-        var cut = Column(true, Running() with { Change = Change with { Refusals = ["Step c is done."] } });
-
-        var section = cut.Find(".plan-change");
-        Assert.Contains("Can no longer be approved", section.TextContent);
-        Assert.Contains("Step c is done.", section.TextContent);
-        Assert.Contains(section.QuerySelectorAll("button"), b => b.TextContent == "Decline");
     }
 
     private static PlanView Counted(long used, long budget) => Running() with { Spent = new PlanSpent(used, 0, budget) };
@@ -1537,14 +1490,6 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_changes_long_reason_opens_whole()
-    {
-        var cut = Column(true, Running() with { Change = Change with { Why = $"The first line.\n\n{Samples.Markup}" } });
-
-        OpensWhole(cut, ".plan-change .why");
-    }
-
-    [Fact]
     public async Task Long_step_text_opens_whole_and_does_not_stay_open_under_another_step()
     {
         var cut = Column(false, Running() with
@@ -1595,7 +1540,6 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(false, Running() with { Landing = Waiting, Change = Change });
 
         Assert.Contains("TST-PL-1", cut.Find(".column-head").TextContent);
-        Assert.Empty(cut.FindAll(".plan-change"));
         Assert.Empty(cut.FindAll(".plan-moves button:not(.long-open)"));
         Assert.Single(cut.FindAll(".plan-landing"));
     }

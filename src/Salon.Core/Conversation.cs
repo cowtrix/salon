@@ -598,7 +598,7 @@ public sealed record ConversationState
 
     /// <summary>
     /// The turn that was open when the event of that number in the log was appended, for a message, proposal, fork,
-    /// draft or pass-up. Null where no turn was open, or the event is none of these.
+    /// draft, pass-up or owner's ask. Null where no turn was open, or the event is none of these.
     /// </summary>
     public int? TurnOf(long seq) => TurnsOf.TryGetValue(seq, out var turn) ? turn : null;
 
@@ -897,7 +897,7 @@ public sealed record ConversationState
             next = next with { OpenActs = OpenActs + 1 };
         }
 
-        if (OpenTurn is { } turn && e is Said or TaskProposed or ForkPut or DraftMade or PassedUp)
+        if (OpenTurn is { } turn && e is Said or TaskProposed or ForkPut or DraftMade or PassedUp or OwnerAsked)
         {
             next = next with { TurnsOf = next.TurnsOf.SetItem(e.Seq, turn) };
             if (e is Said && next.Lines.Count > 0 && next.Lines[^1].Seq == e.Seq)

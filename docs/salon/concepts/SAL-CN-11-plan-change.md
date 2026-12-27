@@ -29,9 +29,10 @@ change that is not decided: the one asked for and not yet put, where there is on
 the one that waits on the user. One not yet put is never put, and the user never sees it. One that
 waits is recorded in the plan's log as taken back, so the steps and gates it held go on as after a
 declined change. It can then be neither approved nor declined, and after an approval or a
-declining nothing is taken back. A change taken back is not counted as declined by the user. The
-plan's page and `salon plan show` say that change N was taken back, and why, until another change
-is put. A request that the change answered is open again: its Specialist is told, the owner is
+declining nothing is taken back. A change taken back is not counted as declined by the user.
+`salon plan show` says that change N was taken back, and why, until another change is put; the
+owner's conversation on the page keeps it with the other past changes while the plan runs. A
+request that the change answered is open again: its Specialist is told, the owner is
 told of it once more, and the owner's turns on it are counted from that telling. A request that an
 earlier change had closed as replaced stays closed. The owner may also propose again before salon
 has put its change, and the new one takes the place of the old. A proposal that is refused leaves
@@ -60,7 +61,9 @@ shown, one shown already being withdrawn, and the rest go on. Those steps do not
 the owner's asking already, before salon has recorded the change as waiting, and through a
 [pause](SAL-CN-15-pause.md) that keeps it from doing so. An ask that is refused, or taken back,
 frees them. Where salon cannot read what an ask touches, no step of the plan starts until it
-has settled the ask or recorded the change. Where a waiting change can no longer be approved as the
+has settled the ask or recorded the change. The user reads a waiting change and decides it in
+the command bar, on its item in the conversation with the plan's owner. The item stays once
+decided, and says how the change ended. Where a waiting change can no longer be approved as the
 plan now stands, the page, `salon plan show` and `salon status` say so, and the first two say
 why. No change is made to a plan whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
 the plan's branch as that then stands, writes it into the plan's document in a commit

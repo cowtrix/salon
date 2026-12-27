@@ -1,0 +1,127 @@
+@namespace Salon.UI.World.Widgets
+@inject OptionalParts Parts
+@inject SentMoves Sent
+
+@* A change to a plan, in the conversation with the plan's owner. It is decided here by its number, and the command bar draws what the move answers. *@
+@if (Item.Widget is ChangeWidget change)
+{
+    var number = change.Number;
+    var reason = change.Reason;
+    var replaced = change.ReplacedBy is { } by ? $"By change {by}" : null;
+    <PendingItem State="change.Pending" Kind="Plan change" From="@change.From" Class="@($"plan-change {change.State.ToString().ToLowerInvariant()}")"
+                 Label="@($"Change {number} of {change.Plan}")" Headline="@($"Change {number}")"
+                 BadgeKind="@Badge(change.State)" BadgeText="@Words(change.State)"
+                 Said="@(change.Open ? null : string.Join(". ", new[] { replaced, reason }.OfType<string>()))">
+        <p class="fork">Change @number <span class="tag">@change.Plan</span></p>
+        @if (change.Open)
+        {
+            <div class="why"><LongText @key="(change.Plan, number)" Title="Reason" Text="@change.Why" /></div>
+            <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
+            @if (change.Budget > 0)
+            {
+                <p>@Format.Tokens(change.Budget) tokens added</p>
+            }
+            @if (change.Refusals.Count > 0)
+            {
+                <p class="problem">Can no longer be approved</p>
+                <ul class="plan-refusals" aria-label="Refused for">
+                    @foreach (var refusal in change.Refusals)
+                    {
+                        <li>@refusal</li>
+                    }
+                </ul>
+            }
+            @if (Parts is { Moves: { } moves, Commands: not null })
+            {
+                var state = new PlanMoveState(Sent, WorldView.PlanNodeId(change.Repository, change.Plan));
+                var (repository, plan, busy) = (change.Repository, change.Plan, state.Busy);
+                <div class="commands">
+                    <input type="text" aria-label="Reason for declining the change" placeholder="Reason, if any" @bind="_reason" />
+                    @if (Parts.Paired && change.Budget > 0)
+                    {
+                        <span class="muted">Approved at the machine</span>
+                    }
+                    else
+                    {
+                        <button type="button" class="primary" disabled="@busy" @onclick="() => SendAsync(change, state, PlanMoveState.ApproveChange, () => moves.ApproveChangeAsync(repository, plan, number))">Approve</button>
+                        @if (state.Pressed == PlanMoveState.ApproveChange)
+                        {
+                            <SentMark />
+                        }
+                    }
+                    <button type="button" class="danger" disabled="@busy" @onclick="() => SendAsync(change, state, PlanMoveState.DeclineChange, () => moves.RejectChangeAsync(repository, plan, number, _reason))">Decline</button>
+                    @if (state.Pressed == PlanMoveState.DeclineChange)
+                    {
+                        <SentMark />
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            @if (replaced is not null)
+            {
+                <p class="muted">@replaced</p>
+            }
+            @if (reason is not null)
+            {
+                <p class="why">@reason</p>
+            }
+        }
+    </PendingItem>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    [CascadingParameter]
+    private SendFromItem? Onwards { get; set; }
+
+    [CascadingParameter]
+    private ChangeDecided? Decided { get; set; }
+
+    /// <summary>One item is one change, so what is typed here is never sent with another.</summary>
+    private string _reason = "";
+
+    private static string Words(ChangeState state) => state switch
+    {
+        ChangeState.Open => "Waiting on you",
+        ChangeState.Approved => "Approved",
+        ChangeState.Declined => "Declined",
+        ChangeState.TakenBack => "Taken back",
+        _ => "Replaced",
+    };
+
+    private static string Badge(ChangeState state) => state switch
+    {
+        ChangeState.Open => "awaiting",
+        ChangeState.Approved => "passed",
+        ChangeState.Declined => "failed",
+        _ => "waiting",
+    };
+
+    private Task SendAsync(ChangeWidget change, PlanMoveState state, string button, Func<Task<CommandOutcome>> move)
+    {
+        Decided?.Invoke(change.Repository, change.Plan);
+        async Task<bool> Send()
+        {
+            await state.SendAsync(move, button);
+            return state.Answer?.Done == true;
+        }
+
+        return Onwards is null ? Send() : Onwards(Item.Id, Send);
+    }
+}
