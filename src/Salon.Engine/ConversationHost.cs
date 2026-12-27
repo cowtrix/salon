@@ -289,7 +289,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
         // Disposed of before the turn is let go of, which is declared above and so ends after.
         using var ready = prepared;
-        var succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken);
+        var succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken, givenAgain: true);
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
         if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
@@ -341,7 +341,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return true;
     }
 
-    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, string? subject, CancellationToken cancellationToken)
+    /// <param name="givenAgain">The caller gives the turn again at once where this one fails having lost its session.</param>
+    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, string? subject, CancellationToken cancellationToken, bool givenAgain = false)
     {
         var state = ConversationState.Fold(All(store));
 
@@ -459,7 +460,15 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             }
         }
 
-        Append(store, new TurnFinished { Turn = turn, Succeeded = succeeded, Problem = problem, AtLimit = limit is not null, Until = limit?.ResetsAt });
+        Append(store, new TurnFinished
+        {
+            Turn = turn,
+            Succeeded = succeeded,
+            Problem = problem,
+            AtLimit = limit is not null,
+            Until = limit?.ResetsAt,
+            GivenAgain = givenAgain && !succeeded && limit is null && state.SessionId is null,
+        });
         return succeeded;
     }
 

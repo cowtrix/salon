@@ -168,7 +168,7 @@ public sealed class EscalationTests : IDisposable
         Assert.Contains("`TST-TK-2`", said);
         Assert.Contains("\"The step asks for a file outside the territory.\"", said);
         Assert.Contains("`about` `TST-PL-1/TST-TK-2`", said);
-        Assert.Equal((DeskConversation.Pending.Last().Seq, (int?)null, 0L), due);
+        Assert.Equal((DeskConversation.Pending.Last().Seq, (int?)null, 0L, 0), due);
         Assert.Equal(due, news.Pass());
         Assert.Single(Salon(DeskConversation));
         Assert.Single(Passes(repo));
@@ -333,7 +333,7 @@ public sealed class EscalationTests : IDisposable
 
         var due = news.Pass();
 
-        Assert.Equal((first.Value.UpTo, (int?)1, 0L), due);
+        Assert.Equal((first.Value.UpTo, (int?)1, 0L, 0), due);
         Assert.Single(Passes(repo));
 
         Assert.False(await DeskTurn(repo));

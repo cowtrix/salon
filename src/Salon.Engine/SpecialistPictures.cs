@@ -128,7 +128,8 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
                 ProblemAt = state.LastProblem is not null ? state.ProblemAt : 0,
                 Held = SpecialistTurnLine.HeldUntil(state, time.GetUtcNow()) is { } held ? $"Held at the provider's usage limit {held}." : null,
                 LastTurn = state.Lines.Where(l => l.From == ConversationState.Agent).Select(l => (DateTimeOffset?)l.At).LastOrDefault(),
-                Questions = [.. state.Passed.Select(p => new SpecialistQuestion(p.Key, state.PassedWith.TryGetValue(p.Key, out var note) ? note.Title : "", p.Value))],
+                Questions = [.. state.PassedAt.OrderBy(p => p.Value.Seq).Select(p => new SpecialistQuestion(
+                    p.Key, state.PassedWith.TryGetValue(p.Key, out var note) ? note.Title : "", state.Passed[p.Key], p.Value.At))],
             };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

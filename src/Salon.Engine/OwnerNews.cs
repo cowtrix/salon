@@ -754,17 +754,50 @@ public sealed class OwnerNews(
     /// a task that merged is recorded here as the mend of a failure that still stands, which ends the escalation.
     /// Gives what tells one state of the Desk's conversation from the next when
     /// the Desk is due a turn on what it was told here, and null when it is not. Tells each Specialist too what
-    /// became of what it asked plans' owners for.
+    /// became of what it asked plans' owners for. What cannot be read is left for the next look, and takes no turn
+    /// from the Desk.
     /// </summary>
-    public (long UpTo, int? OpenTurn, long Limited)? Pass()
+    public (long UpTo, int? OpenTurn, long Limited, int Failed)? Pass()
     {
         Begin();
+        PassFault = null;
         var desk = Desk;
         var due = new List<SpecialistDue>();
-        TellDesk();
-        PassSpecialistTasks(desk, due);
-        PassSpecialistGaps(desk);
-        TellRequests();
+        // The gaps go first: telling them reads no plan and no task.
+        Apart(() => PassSpecialistGaps(desk));
+        Apart(TellDesk);
+        Apart(() => PassSpecialistTasks(desk, due));
+        Apart(TellRequests);
+        Apart(() => PassPlans(desk, due));
+        SpecialistsDue = [.. due.DistinctBy(specialist => specialist.Name)];
+        if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null || _pauses.On(PauseSubject.Desk) is not null)
+        {
+            return null;
+        }
+
+        var after = ReadConversation(desk.Directory);
+        return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Escalations.Waits(after, key))
+            ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent, after.FailedTries.Count)
+            : null;
+    }
+
+    /// <summary>The first thing the last <see cref="Pass"/> could not do, of a kind it does not expect; null where there was none.</summary>
+    public Exception? PassFault { get; private set; }
+
+    private void Apart(Action part)
+    {
+        try
+        {
+            part();
+        }
+        catch (Exception e)
+        {
+            PassFault ??= e;
+        }
+    }
+
+    private void PassPlans(ConversationSettings desk, List<SpecialistDue> due)
+    {
         foreach (var plan in Approved())
         {
             try
@@ -866,18 +899,11 @@ public sealed class OwnerNews(
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
             {
             }
+            catch (Exception e)
+            {
+                PassFault ??= e;
+            }
         }
-
-        SpecialistsDue = [.. due.DistinctBy(specialist => specialist.Name)];
-        if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null || _pauses.On(PauseSubject.Desk) is not null)
-        {
-            return null;
-        }
-
-        var after = ReadConversation(desk.Directory);
-        return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Owner.Waits(after, key))
-            ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent)
-            : null;
     }
 
     /// <summary>One record for each mended failure, however many passes or processes see the merge.</summary>

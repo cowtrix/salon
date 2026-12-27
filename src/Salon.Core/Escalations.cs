@@ -28,6 +28,19 @@ public sealed record EscalationPass(string Key, string About, string Text, strin
 /// <summary>What an agent gave with a passing besides its line, as the conversation keeps it.</summary>
 public sealed record PassedNote(string Title, SuggestedAct? Suggestion);
 
+/// <summary>How a matter told to the Desk stands.</summary>
+public enum MatterState
+{
+    Waiting,
+    BeingAnswered,
+    Answered,
+    NotAnswered,
+}
+
+/// <param name="Turn">The turn that answered; null unless <see cref="MatterState.Answered"/>.</param>
+/// <param name="Reason">Why the latest try failed; null unless <see cref="MatterState.NotAnswered"/>.</param>
+public sealed record MatterStanding(MatterState State, int? Turn = null, string? Reason = null);
+
 /// <summary>
 /// How an escalation goes up: its plan's owner where it has a plan, then the Specialist that commissioned the work
 /// where one did, then the repository's Desk, then the user. No I/O.
@@ -144,6 +157,46 @@ public static class Escalations
 
     /// <summary>The key a Desk is told of a Specialist's own matter under; it gives the Desk a turn.</summary>
     public static string GapDeskKey(string specialist, string key) => $"{SpecialistKeys}{specialist}:{key}";
+
+    /// <summary>Whether a key a Desk was told under is of a Specialist's own matter, and not of its task.</summary>
+    public static bool GapKeyed(string key) =>
+        key.StartsWith(SpecialistKeys, StringComparison.Ordinal) && key.Split(':') is [_, _, "gap", _];
+
+    /// <summary>How many tries at answering a gap may fail before it waits on the person.</summary>
+    public const int GapTries = 2;
+
+    /// <summary>
+    /// Whether what a Desk was told under a key still waits on a turn of its own: a gap until a turn told of it ends
+    /// well or <see cref="GapTries"/> tries have failed, anything else as <see cref="Core.Owner.Waits"/> has it.
+    /// </summary>
+    public static bool Waits(ConversationState desk, string key) => !GapKeyed(key)
+        ? Core.Owner.Waits(desk, key)
+        : desk.Told.TryGetValue(key, out var line) && line > desk.AnsweredUpTo && desk.FailedTries.Count(t => t.Reaches(line)) < GapTries;
+
+    /// <summary>How the matter a Desk is told of under a key stands. One it is not told of yet waits for it.</summary>
+    /// <param name="held">A process holds the conversation.</param>
+    public static MatterStanding Standing(ConversationState desk, string key, bool held)
+    {
+        if (!desk.Told.TryGetValue(key, out var line))
+        {
+            return new(MatterState.Waiting);
+        }
+
+        // The first such turn, so that a later one that fails takes no answer back.
+        if (desk.EndedWell.Find(turn => turn.UpTo >= line) is { } answered)
+        {
+            return new(MatterState.Answered, answered.Turn);
+        }
+
+        if (held && desk.OpenTurn is not null && desk.OpenUpTo >= line)
+        {
+            return new(MatterState.BeingAnswered);
+        }
+
+        return Waits(desk, key)
+            ? new(MatterState.Waiting)
+            : new(MatterState.NotAnswered, Reason: desk.FailedTries.FindLast(t => t.Reaches(line))?.Problem ?? desk.LastProblem);
+    }
 
     /// <summary>What a Desk is told of a matter a Specialist raised itself, with no task behind it.</summary>
     public static string GapDeskText(string specialist, string line, string title) =>

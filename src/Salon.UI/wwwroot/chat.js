@@ -52,7 +52,8 @@ export function start(section, view) {
 }
 
 /**
- * Gives the focus to the action of the item, or where no item is given to the box to write in: the conversation's own, or the command bar's.
+ * Gives the focus to the action of the item, or to the message of that id, or where none is given to the box to write in: the
+ * conversation's own, or the command bar's. A message is scrolled to as well, to its start where it is long.
  * With onlyIfLost, nothing is done where something else has the focus.
  */
 export function focusAction(section, id, onlyIfLost) {
@@ -60,8 +61,13 @@ export function focusAction(section, id, onlyIfLost) {
         return;
     }
     const target = id
-        ? [...section.querySelectorAll('[data-item]')].find((el) => el.getAttribute('data-item') === id)
+        ? [...section.querySelectorAll('[data-item], [data-message]')].find((el) => (el.getAttribute('data-item') ?? el.getAttribute('data-message')) === id)
         : section.querySelector(':scope > form.say textarea') ?? section.closest('.bar-panel')?.querySelector('.bar-input');
+    if (target?.hasAttribute('data-message')) {
+        target.scrollIntoView({ block: target.offsetHeight > window.innerHeight / 3 ? 'start' : 'center' });
+        target.focus({ preventScroll: true });
+        return;
+    }
     target?.focus();
 }
 

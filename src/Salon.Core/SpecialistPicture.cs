@@ -24,7 +24,7 @@ public sealed record SpecialistNote(string Section, string Text, DateTimeOffset 
 public sealed record SpecialistTaskLink(string TaskId, string Label);
 
 /// <summary>A matter a Specialist passed up. It goes to the Desk, which is where the first release has it go.</summary>
-public sealed record SpecialistQuestion(string Key, string Title, string Line);
+public sealed record SpecialistQuestion(string Key, string Title, string Line, DateTimeOffset At);
 
 /// <param name="Spent">What the Specialist and its tasks spent in the period, in weighted tokens.</param>
 /// <param name="Cap">The Specialist's cap.</param>

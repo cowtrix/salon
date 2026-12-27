@@ -46,6 +46,9 @@ public static class Widgets
     public const string Propose = Desk.ProposeTask;
     public const string PassUp = Escalations.Tool;
 
+    /// <summary>A matter a Specialist passed up to the Desk, as the Desk's conversation holds it.</summary>
+    public const string Passed = "passed_to_desk";
+
     /// <summary>The options a proposal is answered with.</summary>
     public const string Approve = "approve";
     public const string Decline = "decline";
@@ -73,6 +76,9 @@ public abstract record Widget(string Tool, string From, DateTimeOffset At)
     public abstract PendingState Pending { get; }
 
     public bool Open => Pending == PendingState.Open;
+
+    /// <summary>It is counted among what waits on the person here. A card may be drawn open and not be, where its wait is counted elsewhere.</summary>
+    public virtual bool WaitsHere => Open;
 
     /// <summary>What kind of thing it is, in a word or two, for a list of what waits.</summary>
     public virtual string Label => Tool;
@@ -231,6 +237,47 @@ public sealed record EscalationWidget(
     public override string Summary => Title;
 }
 
+/// <summary>
+/// Where a matter passed to the Desk stands. <see cref="NotAnswered"/> is a turn of the Desk that failed for good;
+/// <see cref="Ended"/> no longer waits, and the Desk did not answer it.
+/// </summary>
+public enum PassedState { Waiting, BeingAnswered, Answered, NotAnswered, Ended }
+
+/// <summary>What a passed matter is: one the Specialist raised itself, or one of a task of no plan or of a plan's task.</summary>
+public enum PassedMatter { Gap, Task, Plan }
+
+/// <summary>
+/// A matter a Specialist passed up to the Desk, at the time it was passed up. It waits on the person only where the Desk
+/// did not answer a matter of the Specialist's own: one of a task or a plan then waits at that task or escalation.
+/// </summary>
+public sealed record PassedWidget(
+    string From,
+    DateTimeOffset At,
+    string Title,
+    string Line,
+    PassedState State,
+    PassedMatter Matter) : Widget(Widgets.Passed, From, At)
+{
+    /// <summary>Why the Desk's turn failed, where it is <see cref="PassedState.NotAnswered"/>.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>The id of the last message of the Desk's turn that answered. Null where that turn said nothing.</summary>
+    public string? Reply { get; init; }
+
+    public override PendingState Pending => State switch
+    {
+        PassedState.NotAnswered => PendingState.Open,
+        PassedState.Answered => PendingState.Answered,
+        _ => PendingState.Ended,
+    };
+
+    public override bool WaitsHere => Open && Matter == PassedMatter.Gap;
+
+    public override string Label => "Passed up";
+
+    public override string Summary => Title.Length > 0 ? Title : Line;
+}
+
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>
 public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IReadOnlyList<KeyValuePair<string, string>> Arguments) : Widget(Tool, From, At)
 {
@@ -319,7 +366,7 @@ public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
     public IReadOnlyList<WorldMessage> Messages => [.. Items.Where(i => i.Message is not null).Select(i => i.Message!)];
 
     /// <summary>The items whose widget waits on the human.</summary>
-    public IEnumerable<ConversationItem> OpenWidgets => Items.Where(i => i.Widget is { Open: true });
+    public IEnumerable<ConversationItem> OpenWidgets => Items.Where(i => i.Widget is { WaitsHere: true });
 }
 
 public sealed record DeskDetail(string Doing);

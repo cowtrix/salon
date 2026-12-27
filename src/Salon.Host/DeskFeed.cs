@@ -82,7 +82,15 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
             var (inner, desks, owners, pictures, spoken, abandoned, _) = from;
             var visible = desks.ToDictionary(d => d.Key, d => Visible(d.Key, d.Value));
-            var nodes = inner.Nodes.Select(node => Shown(node, visible, owners, abandoned)).ToList();
+            // The Desks on whose conversation a passed matter waits on the person.
+            var unanswered = pictures
+                .Where(p => PassedToDesk(p.Key, p.Value, visible.GetValueOrDefault(p.Key, ConversationState.Initial), !abandoned.Contains(WorldView.DeskNodeId(p.Key)))
+                    .Any(item => item.Widget!.WaitsHere))
+                .Select(p => WorldView.DeskNodeId(p.Key))
+                .ToHashSet(StringComparer.Ordinal);
+            var nodes = inner.Nodes.Select(node => Shown(node, visible, owners, abandoned))
+                .Select(node => unanswered.Contains(node.Id) && node.State != NodeState.Failed ? WaitRule.Asking(node) : node)
+                .ToList();
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
                 .SelectMany(p => p.Value.Pictures.Select(picture =>
@@ -504,8 +512,18 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow(), state,
                     task => _tasks.Tasks.FirstOrDefault(t => t.Repository == desk.Key && t.TaskId == task)?.Reference ?? task)
                 : [])
-            .Concat(agent == "Desk" ? PassedToDesk(id) : [])
             .ToList();
+        if (agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } told
+            && _pictures.TryGetValue(told.Key, out var reading))
+        {
+            // Each stands before the first message later than it, so that rows are joined only where no message lies between.
+            foreach (var passed in PassedToDesk(told.Key, reading, state, !_abandoned.Contains(id)).OrderBy(item => item.Widget!.At))
+            {
+                var later = items.FindIndex(item => item.Message?.At > passed.Widget!.At);
+                items.Insert(later < 0 ? items.Count : later, passed);
+            }
+        }
+
         return new Conversation(items)
         {
             Answering = state.OpenTurn is not null,
@@ -679,19 +697,53 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return changed;
     }
 
-    /// <summary>What the Specialists of a repository passed to its Desk, each told in the Desk's conversation as the Specialist who passed it.</summary>
-    private IEnumerable<ConversationItem> PassedToDesk(string deskId) =>
-        _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == deskId) is { } desk && _pictures.TryGetValue(desk.Key, out var reading)
-            ? reading.Pictures.SelectMany(picture => picture.Questions.Select(question => new ConversationItem(
-                $"passed/{picture.Name.ToLowerInvariant()}/{question.Key}",
-                Widget: new OtherWidget("passed to the Desk", picture.Name, picture.LastTurn ?? _time.GetUtcNow(),
-                [
-                    new("From", picture.Name),
-                    new("Matter", question.Title),
-                    new("Said", question.Line),
-                ]))
-            { Belongs = $"Passed up by {picture.Name}" }))
-            : [];
+    /// <summary>What the Specialists of a repository passed to its Desk, each as the Desk's conversation shows it.</summary>
+    private IEnumerable<ConversationItem> PassedToDesk(string repository, SpecialistReading reading, ConversationState desk, bool held) =>
+        reading.Pictures.SelectMany(picture => picture.Questions.Select(question => new ConversationItem(
+            $"passed/{picture.Name.ToLowerInvariant()}/{question.Key}",
+            Widget: Passed(repository, picture.Name, question, desk, held))
+        { Belongs = $"Passed up by {picture.Name}" }));
+
+    /// <summary>
+    /// How a passed matter stands: as <see cref="Escalations.Standing"/> has it for the key the Desk is told of it
+    /// under. One of a task or a plan that no longer waits, and that the Desk did not answer and has no turn coming for,
+    /// has ended.
+    /// </summary>
+    /// <param name="desk">The Desk's conversation as the page is shown it, so that no button leads to a message it is not.</param>
+    private PassedWidget Passed(string repository, string specialist, SpecialistQuestion question, ConversationState desk, bool held)
+    {
+        var matter = PassedMatter.Gap;
+        var key = Escalations.GapDeskKey(specialist.ToLowerInvariant(), question.Key);
+        var waits = true;
+        if (!question.Key.StartsWith(Escalations.GapKeys, StringComparison.Ordinal))
+        {
+            // A task of no plan is passed up under the Desk's own key; a plan's task under its key alone, which names no plan.
+            matter = question.Key.StartsWith(Escalations.SpecialistKeys, StringComparison.Ordinal) ? PassedMatter.Task : PassedMatter.Plan;
+            var bare = matter == PassedMatter.Task ? question.Key[Escalations.SpecialistKeys.Length..] : question.Key;
+            // An archived task still has its plan, which the key is made of, but no longer waits.
+            var task = bare.Split(':') is [_, var taskId, ..] ? _tasks.Find(repository, taskId) : null;
+            key = matter == PassedMatter.Plan && task?.Plan is { } plan && Addresses.Parse(plan) is { } address
+                ? Escalations.DeskKey(address, bare)
+                : question.Key;
+            waits = task is not null && _tasks.Tasks.Any(t => t.Repository == repository && t.TaskId == task.TaskId)
+                && Owner.Escalated(task) && Owner.TaskKey(task) == bare;
+        }
+
+        var standing = Escalations.Standing(desk, key, held);
+        var state = standing.State switch
+        {
+            MatterState.Answered => PassedState.Answered,
+            MatterState.BeingAnswered => PassedState.BeingAnswered,
+            _ when !waits && (standing.State == MatterState.NotAnswered || !desk.Told.ContainsKey(key)) => PassedState.Ended,
+            MatterState.NotAnswered => PassedState.NotAnswered,
+            _ => PassedState.Waiting,
+        };
+        return new PassedWidget(specialist, question.At, question.Title, question.Line, state, matter)
+        {
+            Reason = state == PassedState.NotAnswered ? standing.Reason : null,
+            Reply = standing.Turn is { } turn && desk.RowOf(turn) is { } row ? $"m{row.Seq}" : null,
+        };
+    }
 
     private TaskView? TaskOf(string nodeId) =>
         _tasks.Tasks.FirstOrDefault(t => WorldView.TaskNodeId(t.Repository, t.TaskId) == nodeId);

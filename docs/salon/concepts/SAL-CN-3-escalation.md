@@ -95,6 +95,10 @@ told at once and answered at the Desk's next turn; it starts no second one. No t
 settles it and it passes nothing up with `pass_up`. It may propose work, or a wider definition, that
 would meet it, and says what it makes of it for the user, who reads its reply there.
 
+A turn on a gap that failed, was refused or was cut off does not answer it: the Desk is asked once
+more, at once. A gap is tried twice at most, then waits, and a message to the Desk has it answered.
+A turn that was aborted, or ended at the provider's limit, is no try.
+
 ## In a plan
 
 The owner has two tools for a task of its plan that waits escalated. `retry_task` has it

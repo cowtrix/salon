@@ -90,7 +90,10 @@ public sealed class PlanRunner(
 {
     private readonly Dictionary<string, OwnerNews?> _news = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), (long UpTo, int? OpenTurn, long Limited)> _asked = [];
-    private readonly Dictionary<string, (long UpTo, int? OpenTurn, long Limited)> _deskAsked = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ((long UpTo, int? OpenTurn, long Limited, int Failed) State, DateTimeOffset At)> _deskAsked = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How long a turn asked of the Desk may record nothing before it counts as not given.</summary>
+    private static readonly TimeSpan DeskTurnWait = TimeSpan.FromMinutes(1);
 
     private readonly Dictionary<(string Repository, string Name), SpecialistTurnDue> _specialistAsked = [];
 
@@ -195,19 +198,19 @@ public sealed class PlanRunner(
                 logger?.LogWarning(e, "A held gate of {Repository} could not be shown.", repository.Key);
             }
 
-            IReadOnlyList<StepToStart> next;
+            IReadOnlyList<StepToStart>? next = null;
             try
             {
                 next = scheduler.Next(time.GetUtcNow());
             }
             catch (Exception e)
             {
-                // One repository that cannot be read keeps no other from its turn.
+                // One repository that cannot be read keeps no other from its turn. Nothing is started or run on what
+                // was not read, and its Desk and Specialists still get their turns.
                 logger?.LogWarning(e, "The plans of {Repository} could not be read.", repository.Key);
-                continue;
             }
 
-            foreach (var plan in scheduler.Owed(time.GetUtcNow()))
+            foreach (var plan in next is null ? [] : scheduler.Owed(time.GetUtcNow()))
             {
                 if (!Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
                     && (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted))
@@ -217,7 +220,7 @@ public sealed class PlanRunner(
                 }
             }
 
-            foreach (var step in next)
+            foreach (var step in next ?? [])
             {
                 var briefed = step;
                 try
@@ -258,8 +261,12 @@ public sealed class PlanRunner(
 
             if (news is not null)
             {
-                await DoAsync(repository, news);
-                await WakeAsync(repository, news);
+                if (next is not null)
+                {
+                    await DoAsync(repository, news);
+                    await WakeAsync(repository, news);
+                }
+
                 await PassAsync(repository, news);
                 await SpecialistsAsync(repository, news);
             }
@@ -725,32 +732,50 @@ public sealed class PlanRunner(
 
     /// <summary>
     /// Passes the escalations of a repository's plans up, and gives the Desk a turn on those that reached it, once
-    /// for what it then has to answer. A Desk that cannot be given one has that recorded, and they go up without it.
+    /// for what it then has to answer. A Desk that cannot be given one, or records nothing of the one asked for, has
+    /// that recorded.
     /// </summary>
     private async Task PassAsync(ListedRepository repository, OwnerNews news)
     {
+        const string NotPassed = "The escalations of the plans of {Repository} could not be passed up.";
         if (Paused(repository, Core.PauseSubject.Desk))
         {
             _deskAsked.Remove(repository.Path);
         }
 
-        (long UpTo, int? OpenTurn, long Limited)? due;
+        (long UpTo, int? OpenTurn, long Limited, int Failed)? due;
         try
         {
             due = news.Pass();
         }
         catch (Exception e)
         {
-            logger?.LogWarning(e, "The escalations of the plans of {Repository} could not be passed up.", repository.Key);
+            logger?.LogWarning(e, NotPassed, repository.Key);
             return;
         }
 
-        if (due is not { } upTo || (_deskAsked.TryGetValue(repository.Path, out var asked) && asked == upTo))
+        if (news.PassFault is { } fault)
+        {
+            logger?.LogWarning(fault, NotPassed, repository.Key);
+        }
+
+        if (due is not { } state)
         {
             return;
         }
 
-        _deskAsked[repository.Path] = upTo;
+        if (_deskAsked.TryGetValue(repository.Path, out var asked) && asked.State == state)
+        {
+            // Nothing is due while a process holds the conversation, so no turn has it and none has written to it.
+            if (time.GetUtcNow() - asked.At >= DeskTurnWait)
+            {
+                RefuseDesk(repository, news, "The Desk was asked for a turn and gave none.");
+            }
+
+            return;
+        }
+
+        _deskAsked[repository.Path] = (state, time.GetUtcNow());
         CommandOutcome outcome;
         try
         {
@@ -763,15 +788,20 @@ public sealed class PlanRunner(
 
         if (!outcome.Done && !Paused(repository, Core.PauseSubject.Desk))
         {
-            logger?.LogWarning("The Desk of {Repository} could not be given a turn: {Why}", repository.Key, outcome.Message);
-            try
-            {
-                news.DeskRefused($"The Desk could not be given a turn: {outcome.Message}");
-            }
-            catch (Exception e)
-            {
-                logger?.LogWarning(e, "That could not be recorded for the Desk of {Repository}.", repository.Key);
-            }
+            RefuseDesk(repository, news, $"The Desk could not be given a turn: {outcome.Message}");
+        }
+    }
+
+    private void RefuseDesk(ListedRepository repository, OwnerNews news, string why)
+    {
+        logger?.LogWarning("No turn of the Desk of {Repository}: {Why}", repository.Key, why);
+        try
+        {
+            news.DeskRefused(why);
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "That could not be recorded for the Desk of {Repository}.", repository.Key);
         }
     }
 

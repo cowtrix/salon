@@ -235,6 +235,48 @@ public sealed class SpecialistEscalationTests : IDisposable
         Assert.Null(news.Pass());
     }
 
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("refused")]
+    [InlineData("cut off")]
+    public async Task A_gap_whose_turn_gave_no_answer_is_due_a_turn_once_more_and_no_third_time(string how)
+    {
+        var news = News();
+        var room = TestEngine.DeskRoom(_data.Path, Key, _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
+        var store = new EventStore(Path.Combine(DeskRoom.Folder(_data.Path, Key), ConversationHost.LogFile));
+        var broken = TestEngine.Conversations(new Talk.Scripted(_ => Talk.Events(new AgentFinished("it broke", Succeeded: false))));
+        await Call(Escalations.Tool, "", "First gap.");
+
+        for (var tries = 0; tries < Escalations.GapTries; tries++)
+        {
+            var due = news.Pass();
+            Assert.NotNull(due);
+            switch (how)
+            {
+                case "failed":
+                    Assert.True(await broken.RunTurnAsync(room.Settings, first: () => { }, wakes: room.EscalationDue));
+                    break;
+                case "refused":
+                    news.DeskRefused("No turn now.");
+                    break;
+                default:
+                    Stamped(store, new TurnStarted { Turn = Desk.Turns + 1, SessionId = "s", UpTo = due.Value.UpTo });
+                    Assert.NotNull(news.Pass());
+                    // The next run closes it as failed before it asks whether a turn is due.
+                    await broken.RunTurnAsync(room.Settings, first: () => { }, wakes: () => false);
+                    break;
+            }
+        }
+
+        Assert.Null(news.Pass());
+        Assert.False(room.EscalationDue());
+
+        var host = TestEngine.Conversations(Provider(new FakeReply { Say = "It asked about its first gap." }));
+        host.Say(room.Settings, ConversationState.Human, "What did it ask?");
+        Assert.True(await host.RunTurnAsync(room.Settings));
+        Assert.Equal(MatterState.Answered, Escalations.Standing(Desk, Escalations.GapDeskKey(Name, "gap:1"), held: false).State);
+    }
+
     private static void Stamped(EventStore store, TaskEvent e) =>
         store.Append(e with { Seq = ConversationState.Fold(store.ReadAll()).LastSeq + 1, At = DateTimeOffset.UtcNow });
 

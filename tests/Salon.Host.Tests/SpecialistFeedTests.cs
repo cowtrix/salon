@@ -17,6 +17,7 @@ public sealed class SpecialistFeedTests : IDisposable
     private readonly DataFolder _data = new();
     private readonly SimulatedTestRepo _repo;
     private readonly DeskFeed _feed;
+    private readonly FolderTaskFeed _tasks;
     private readonly HandClock _clock = new();
 
     /// <summary>The Specialists are read again once their look has run out, as the server does every few seconds.</summary>
@@ -51,7 +52,7 @@ public sealed class SpecialistFeedTests : IDisposable
 
         var list = new ChangingList();
         list.Add(_repo, Key);
-        var tasks = _repo.Source.FeedOf(list);
+        var tasks = _tasks = _repo.Source.FeedOf(list, new ArchivedTasks(_data.Path));
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
         _feed = new DeskFeed(tasks, _data.Path, NullLogger<DeskFeed>.Instance, _clock, TestEngine.Of<CommitHistoryReader>(_repo.Source), specialists: TestEngine.Of<SpecialistPictures>(_repo.Source));
     }
@@ -224,10 +225,148 @@ public sealed class SpecialistFeedTests : IDisposable
         var asked = Assert.Single(_feed.Specialist(IdOf(Migration))!.Questions);
         Assert.Equal("Which database", asked.Title);
         Assert.Empty(_feed.Specialist(IdOf(Docs))!.Questions);
-        var onDesk = Assert.Single(_feed.Conversation(WorldView.DeskNodeId(Key))!.Items, i => i.Widget is OtherWidget);
-        var widget = (OtherWidget)onDesk.Widget!;
+        var widget = OnDesk();
         Assert.Equal("Migration", widget.From, ignoreCase: true);
-        Assert.Contains(widget.Arguments, a => a.Value.Contains("Which database", StringComparison.Ordinal));
+        Assert.Equal("Which database", widget.Title);
         Assert.DoesNotContain(_feed.Conversation(IdOf(Docs))!.Items, i => i.Widget is not null);
+    }
+
+    private static readonly DateTimeOffset PassedAt = new(2026, 12, 26, 18, 20, 1, TimeSpan.Zero);
+
+    /// <summary>Adds events to a conversation's log, each so many seconds from the pass-up.</summary>
+    private static void Log(ConversationSettings settings, params (int After, TaskEvent Event)[] events)
+    {
+        Directory.CreateDirectory(settings.Directory);
+        var store = new EventStore(Path.Combine(settings.Directory, ConversationHost.LogFile));
+        var number = store.ReadAll().Count;
+        foreach (var (after, e) in events)
+        {
+            store.Append(e with { Seq = ++number, At = PassedAt.AddSeconds(after) });
+        }
+    }
+
+    private ConversationSettings Desk() => new(DeskRoom.Folder(_data.Path, Key), _repo.Root, "m", "s");
+
+    private static TurnStarted Turn(int turn, long upTo = 0) => new() { Turn = turn, SessionId = "s", Fresh = turn == 1, UpTo = upTo };
+
+    private static TurnFinished Done(int turn, bool well = true) => new() { Turn = turn, Succeeded = well, Problem = well ? "" : "The agent exited." };
+
+    private PassedWidget OnDesk() =>
+        Assert.Single(_feed.Conversation(WorldView.DeskNodeId(Key))!.Items.Select(i => i.Widget).OfType<PassedWidget>());
+
+    /// <summary>A gap passed up and told to the Desk as its second line, with the Desk's first turn begun on it.</summary>
+    private void PassAGap()
+    {
+        Log(Settings(Migration), (-60, Turn(1)), (0, new PassedUp { Key = "gap:1", Title = "Which database", Line = "Two are possible." }), (1, Done(1)));
+        Log(
+            Desk(),
+            (-300, new Said { From = ConversationState.Human, Text = "Watch the data." }),
+            (5, new Said { From = ConversationState.Salon, Text = "Migration raised a matter." }),
+            (5, new OwnerTold { Key = Escalations.GapDeskKey(Migration, "gap:1"), Line = 2 }),
+            (12, Turn(1, upTo: 2)));
+    }
+
+    [Fact]
+    public void A_passed_matter_keeps_its_time_and_place_through_later_turns_and_leads_to_the_reply_that_answered_it()
+    {
+        PassAGap();
+        Log(Desk(), (25, new Said { From = ConversationState.Agent, Text = "Keep the one database." }), (26, Done(1)));
+        Look();
+
+        (PassedWidget Matter, string[] Order) Read()
+        {
+            var items = _feed.Conversation(WorldView.DeskNodeId(Key))!.Items;
+            return (OnDesk(), [.. items.Where(i => i.Widget is PassedWidget || i.Message?.From != ConversationState.Salon)
+                .Select(i => i.Widget is null ? i.Message!.Text : "the matter")]);
+        }
+
+        var first = Read();
+        Log(Settings(Migration), (3600, Turn(2)), (3601, Done(2)));
+        Log(Desk(), (3700, Turn(2, upTo: 2)), (3701, new Said { From = ConversationState.Agent, Text = "All is quiet." }), (3702, Done(2)));
+        Look();
+        var later = Read();
+
+        Assert.Equal((PassedAt, PassedState.Answered), (first.Matter.At, first.Matter.State));
+        Assert.Equal(first.Matter, later.Matter);
+        Assert.Equal(["Watch the data.", "the matter", "Keep the one database."], first.Order);
+        Assert.Equal([.. first.Order, "All is quiet."], later.Order);
+        var reply = Assert.Single(_feed.Conversation(WorldView.DeskNodeId(Key))!.Items, i => i.Id == later.Matter.Reply);
+        Assert.Equal("Keep the one database.", reply.Message!.Text);
+    }
+
+    [Fact]
+    public void A_passed_gap_is_not_answered_while_the_turn_runs_and_after_it_failed_makes_the_desk_wait_until_a_later_one_ends_well()
+    {
+        var desk = WorldView.DeskNodeId(Key);
+        IEnumerable<string> Waiting() => _feed.World.Nodes.Where(WaitRule.Counted).Select(n => n.Id);
+
+        PassAGap();
+        using (TaskLock.Take(Desk().Directory, "conversation"))
+        {
+            Look();
+            Assert.Equal(PassedState.BeingAnswered, OnDesk().State);
+            Assert.Empty(Waiting());
+        }
+
+        Log(Desk(), (20, Done(1, well: false)), (30, Turn(2, upTo: 2)), (40, Done(2, well: false)));
+        Look();
+        Assert.Equal((PassedState.NotAnswered, "The agent exited."), (OnDesk().State, OnDesk().Reason));
+        Assert.Equal([desk], Waiting());
+        Assert.Single(_feed.Conversation(desk)!.OpenWidgets);
+
+        // The person's line is the eighth of the log, so the next turn is given up to it.
+        Log(Desk(), (50, new Said { From = ConversationState.Human, Text = "Try again." }), (60, Turn(3, upTo: 8)), (70, Done(3)));
+        Look();
+        Assert.Equal(PassedState.Answered, OnDesk().State);
+        Assert.Empty(Waiting());
+        Assert.Empty(_feed.Conversation(desk)!.OpenWidgets);
+    }
+
+    [Theory]
+    [InlineData("TST-PL-1", true, PassedState.Answered, PassedState.Answered)]
+    [InlineData("TST-PL-1", false, PassedState.NotAnswered, PassedState.Ended)]
+    [InlineData(null, false, PassedState.NotAnswered, PassedState.Ended)]
+    public void A_tasks_matter_stands_as_the_desks_turn_left_it_and_waits_on_nobody_once_the_task_is_archived(
+        string? plan, bool answered, PassedState standing, PassedState archived)
+    {
+        var folder = Path.Combine(_repo.TasksDirectory, "stuck");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("direct")));
+        var events = new EventStore(Path.Combine(folder, "events.jsonl"));
+        events.Append(new TaskStarted { TaskId = "stuck", WorkflowId = "direct", BaseCommit = "c", TaskBranch = "salon/stuck", Plan = plan, Seq = 1 });
+        events.Append(new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c", Model = "m", Seq = 2 });
+        events.Append(new Escalated { StepId = "implement", Reason = "The checks failed.", Seq = 3 });
+        Until.True(() => { _tasks.Refresh(); return _tasks.Find(Key, "stuck") is { Outcome: TaskOutcome.Escalated }; }, "the task to be read");
+        // A task of no plan is passed up under the key the Desk is told of it under.
+        var bare = Owner.TaskKey(_tasks.Find(Key, "stuck")!);
+        var passed = plan is null ? Escalations.SpecialistKeys + bare : bare;
+        Log(Settings(Migration), (0, new PassedUp { Key = passed, Line = "It is escalated." }));
+        Log(
+            Desk(),
+            (5, new Said { From = ConversationState.Salon, Text = "Migration passed a matter up." }),
+            (5, new OwnerTold { Key = plan is null ? passed : Escalations.DeskKey(new Address("TST", "PL", 1), bare), Line = 1 }),
+            (12, Turn(1, upTo: 1)),
+            (20, new Said { From = ConversationState.Agent, Text = "Give it more budget." }),
+            (21, Done(1, well: answered)));
+        Look();
+        var before = OnDesk();
+
+        new ArchivedTasks(_data.Path).Set(_repo.Root, "stuck", true);
+        Until.True(() => { _tasks.Refresh(); return _tasks.Archived.Any(t => t.TaskId == "stuck"); }, "the task to be archived");
+        Look();
+        var after = OnDesk();
+
+        Assert.Equal((standing, plan is null ? PassedMatter.Task : PassedMatter.Plan), (before.State, before.Matter));
+        Assert.Equal(archived, after.State);
+        Assert.Equal(answered, after.Reply is not null);
+    }
+
+    [Fact]
+    public void A_tasks_matter_the_desk_was_never_told_of_and_that_no_longer_waits_is_ended()
+    {
+        Log(Settings(Migration), (0, new PassedUp { Key = "specialist:task:gone:budget", Line = "It is out of budget." }));
+        Look();
+
+        Assert.Equal(PassedState.Ended, OnDesk().State);
     }
 }

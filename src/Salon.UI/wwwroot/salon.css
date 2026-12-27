@@ -1217,6 +1217,13 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget.pending .fold { display: flex; flex-direction: column; }
 .widget > header .withdraw { font-size: 0.8rem; margin-left: auto; padding: 0.05rem 0.6rem; }
 li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
+/* The message a "Reply" button went to is marked however the button was pressed. */
+.conversation li[data-message]:focus { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: -2px; }
+/* A matter the Desk has still to answer is not greyed as an ended item is. */
+.widget.pending.passed-up:is(.waiting, .being-answered) { color: inherit; }
+/* How a passed matter stands is long: it wraps under the title rather than cut it to a word. */
+.widget.pending.passed-up > .ended-row > .ended-line { flex-wrap: wrap; }
+.widget.pending.passed-up > .ended-row > .ended-line > .line-title { flex-basis: 10rem; }
 .widget > header { align-items: center; display: flex; gap: 0.5rem; }
 .widget .tool { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .widget p { margin: 0; overflow-wrap: anywhere; }

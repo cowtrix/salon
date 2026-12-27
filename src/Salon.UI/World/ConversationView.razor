@@ -17,6 +17,7 @@
     var mayWrite = Node is { MayBeTalkedTo: true } && Commands is not null;
     var name = Node is null ? null : WorldSession.SpeakerName(Node);
     var rows = _rows = Rows(conversation);
+    _replies = [.. (said ?? []).Select(i => (i.Widget as PassedWidget)?.Reply).OfType<string>()];
     var persistent = Node is { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist };
 }
 
@@ -151,6 +152,8 @@
     private string? _follow;
     // What the last render drew.
     private List<ConversationRow> _rows = [];
+    // The messages an item leads to with a button, which are the ones that can be given the focus.
+    private HashSet<string> _replies = [];
     private IJSObjectReference? _module;
     private string? _started;
     private string _text = "";
@@ -184,7 +187,8 @@
         <p>@text</p>
     </li>;
 
-    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, RenderFragment within) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")">
+    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, RenderFragment within) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")"
+        data-message="@(_replies.Contains(item.Id) ? item.Id : null)" tabindex="@(_replies.Contains(item.Id) ? "-1" : null)">
         <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
         @if (message.Prompt is { Length: > 0 } prompt)
         {
@@ -278,7 +282,7 @@
         }
     }));
 
-    /// <summary>The open actions of a row, each a whole card. <c>data-open-action</c> marks each.</summary>
+    /// <summary>The open actions of a row, each a whole card. <c>data-open-action</c> marks each that waits on the person here.</summary>
     private RenderFragment OpenCards(IReadOnlyList<RowAction> open, bool mayWrite) => @<ol class="inline-actions">
         @foreach (var action in open)
         {
@@ -295,14 +299,16 @@
         }
     </ol>;
 
-    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@(ended is null)" tabindex="-1">
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@(ended is null && widget.WaitsHere)" tabindex="-1">
         @if (item.Tag is { } tag)
         {
             <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
         }
         <CascadingValue TValue="SentMove" Value="@(Node is null ? null : Sent.On(AnswerKey(Node.Id, item.Id)))">
             <CascadingValue TValue="EndedLine" Value="@ended">
-                <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                <CascadingValue TValue="ShowMessage" Value="@(id => FocusAsync(id, onlyIfLost: false))">
+                    <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                </CascadingValue>
             </CascadingValue>
         </CascadingValue>
     </li>;
@@ -533,6 +539,7 @@
 
         var next = rows[at].OpenActions.SkipWhile(a => a.Item?.Id != answered).Skip(1)
             .Concat(rows.Skip(at + 1).SelectMany(r => r.OpenActions))
+            .Where(a => a.Item?.Widget is not { WaitsHere: false })
             .Select(a => a.Item?.Id ?? a.Draft?.Id).OfType<string>().FirstOrDefault();
         return next is null && !Writes && !Docked ? (answered, false) : (next, next is null);
     }

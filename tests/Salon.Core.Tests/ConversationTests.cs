@@ -683,6 +683,41 @@ public class ConversationFoldTests
     }
 }
 
+public class MatterStandingTests
+{
+    private const string Key = "specialist:docs:gap:1";
+
+    private static readonly Said Gap = new() { From = ConversationState.Salon, Text = "A gap." };
+    private static readonly OwnerTold Told = new() { Key = Key, Line = 1 };
+    private static readonly TurnStarted First = new() { Turn = 1, SessionId = "s", UpTo = 1 };
+    private static readonly TurnStarted Second = new() { Turn = 2, SessionId = "s", UpTo = 1 };
+
+    private static MatterStanding Stands(bool held, params TaskEvent[] after) => Escalations.Standing(
+        ConversationState.Fold(new TaskEvent[] { Gap, Told }.Concat(after).Select((e, i) => e with { Seq = i + 1, At = DateTimeOffset.UnixEpoch })), Key, held);
+
+    private static TurnFinished Failed(int turn) => new() { Turn = turn, Succeeded = false, Problem = "it broke" };
+
+    [Fact]
+    public void No_matter_stands_as_answered_before_a_turn_told_of_it_has_ended_well()
+    {
+        var waiting = new MatterStanding(MatterState.Waiting);
+        var aborted = new TurnFinished { Turn = 1, Succeeded = false, Aborted = true };
+        var limited = new TurnFinished { Turn = 2, Succeeded = false, AtLimit = true };
+
+        Assert.Equal(waiting, Stands(held: true));
+        Assert.Equal(new(MatterState.BeingAnswered), Stands(held: true, First));
+        // Cut off, with no process left to end it.
+        Assert.Equal(waiting, Stands(held: false, First));
+        Assert.Equal(waiting, Stands(held: false, First, Failed(1)));
+        // Neither an abort nor the provider's limit is a try.
+        Assert.Equal(waiting, Stands(held: false, First, aborted, Second, limited));
+        Assert.Equal(new(MatterState.NotAnswered, Reason: "no turn"), Stands(held: false, First, Failed(1), new TurnRefused { Problem = "no turn" }));
+        Assert.Equal(new(MatterState.Answered, Turn: 1), Stands(held: false, First, new TurnFinished { Turn = 1, Succeeded = true }));
+        // A later turn that fails takes no answer back.
+        Assert.Equal(new(MatterState.Answered, Turn: 1), Stands(held: false, First, new TurnFinished { Turn = 1, Succeeded = true }, Second, Failed(2)));
+    }
+}
+
 public class ConversationMessageTests
 {
     private const string S1 = "11111111-1111-4111-8111-111111111111";

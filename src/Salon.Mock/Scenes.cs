@@ -258,6 +258,7 @@ public static class Scenes
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
+        (new("passed-up", "a Desk's conversation with matters its Specialists passed up: answered with the Desk's reply, not answered, ended, being answered and waiting for the Desk's turn", false), PassedUp),
         (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
         (new("specialist-states", "five Specialists of one repository that do not work: one inactive, one paused, one archived, one whose definition has a problem and one whose definition waits to be confirmed", false), SpecialistStates),
         (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), world =>
@@ -543,7 +544,7 @@ public static class Scenes
             ],
             LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
             Spend = new(180_000, 500_000, 420_000, 2_000_000),
-            Questions = [new("exports-format", "Export file format", "The yearly archive may need a second file format. Should the Desk ask you?")],
+            Questions = [new("gap:1", "Export file format", "The yearly archive may need a second file format. Should the Desk ask you?", MockWorld.Start - TimeSpan.FromMinutes(12))],
             Tasks = [Link(resumable, 2), Link(retry, 10)],
         };
         var reports = new SpecialistPicture("Reports", SpecialistPhase.Active)
@@ -559,12 +560,46 @@ public static class Scenes
         world.Say(exportsNode, "you", "How far is the yearly archive?", mine: true);
         world.Say(exportsNode, "Exports", "Invoices resume. I am waiting for the Desk to answer about the file format.");
         world.Say(reportsNode, "Reports", "Nothing is left for me. I will wake when a plan holds me.");
-        world.Raise(desk, "Exports", "passed to the Desk",
-        [
-            new("From", "Exports"),
-            new("Matter", "Export file format"),
-            new("Said", "The yearly archive may need a second file format. Should the Desk ask you?"),
-        ]);
+        world.Passed(desk, new PassedWidget("Exports", world.Clock, "Export file format",
+            "The yearly archive may need a second file format. Should the Desk ask you?", PassedState.Waiting, PassedMatter.Gap));
+    }
+
+    /// <summary>
+    /// The Desk's conversation with a passed matter in each standing: answered, with its reply; not answered, of a
+    /// Specialist's own, of a task and of a plan's task; ended; being answered; and waiting for the Desk's turn.
+    /// </summary>
+    private static void PassedUp(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching the exports.");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+
+        string Pass(string from, string title, string line, PassedState state, PassedMatter matter, string? reason = null) =>
+            world.Passed(desk, new PassedWidget(from, world.Clock, title, line, state, matter) { Reason = reason });
+
+        world.Say(desk, "you", "Keep the exports moving, and tell me when one is stuck.", mine: true);
+        world.Say(desk, "Desk", "I will. The Specialists pass up what they cannot settle themselves.");
+
+        var answered = Pass("Exports", "Export file format",
+            "The yearly archive may need a second file format. Should the Desk ask you?", PassedState.Answered, PassedMatter.Gap);
+        world.Replied(desk, answered, world.Say(desk, "Desk",
+            "Exports asks about the yearly archive. I would keep the one format for now: a second one is a new reader to keep. Say if you want it all the same."));
+        world.Say(desk, "you", "Keep the one format.", mine: true);
+        world.Say(desk, "Desk", "Kept. I have noted it for Exports.");
+
+        Pass("Reports", "Where the totals go", "Reports wants a totals sheet, which its grant does not cover.",
+            PassedState.Ended, PassedMatter.Task);
+        Pass("Reports", "The report's folder", "Nothing under its grant may write docs/published.",
+            PassedState.NotAnswered, PassedMatter.Gap, "The agent process exited before it answered.");
+        Pass("Exports", "Archive check fails", "The archive check has failed twice on the month boundary.",
+            PassedState.NotAnswered, PassedMatter.Task, "The agent process exited before it answered.");
+        Pass("Exports", "Statement export over budget", "The statement export used its budget with one month left to write.",
+            PassedState.NotAnswered, PassedMatter.Plan, "The agent process exited before it answered.");
+        world.Say(desk, "you", "Anything else from the Specialists?", mine: true);
+        Pass("Exports", "A second reader", "The importer reads only the first sheet, and it is not Exports' code.",
+            PassedState.BeingAnswered, PassedMatter.Gap);
+        Pass("Reports", "Old reports", "Reports older than a year are still listed. Should they be archived?",
+            PassedState.Waiting, PassedMatter.Gap);
     }
 
     /// <summary>

@@ -1,0 +1,61 @@
+@namespace Salon.UI.World.Widgets
+
+@* A matter a Specialist passed up to the Desk. No button answers it: the Desk does, in a turn of its own. *@
+@if (Item.Widget is PassedWidget passed)
+{
+    var (standing, badge, css) = passed.State switch
+    {
+        PassedState.Waiting => ("Waiting for the Desk's turn", "waiting", "waiting"),
+        PassedState.BeingAnswered => ("Being answered", "running", "being-answered"),
+        PassedState.Answered => ("Answered", "passed", "answered"),
+        PassedState.NotAnswered => ("Not answered: the turn failed", "failed", "not-answered"),
+        _ => ("Ended", "waiting", "ended"),
+    };
+    <PendingItem State="passed.Pending" Kind="Passed up" From="@passed.From" Class="@($"passed-up {css}")"
+                 Label="@($"Passed up by {passed.From}: {passed.Summary}")" Headline="@passed.Summary"
+                 BadgeKind="@badge" BadgeText="@standing" ActionsBesideLine="true"
+                 Actions="passed.Reply is { } reply && Show is not null ? ReplyButton(reply) : null">
+        @if (passed.Title.Length > 0)
+        {
+            <p class="fork">@passed.Title</p>
+        }
+        <p class="why">@passed.Line</p>
+        @if (passed.State == PassedState.NotAnswered)
+        {
+            @if (passed.Reason is { Length: > 0 } reason)
+            {
+                <p class="why">@reason</p>
+            }
+            <p>@(passed.Matter switch
+                {
+                    PassedMatter.Gap => "Send the Desk a message to try again.",
+                    PassedMatter.Task => "It waits on you at its task.",
+                    _ => "It waits on you at its escalation.",
+                })</p>
+        }
+    </PendingItem>
+}
+
+@code {
+    private const string ToReply = "Go to the Desk's reply";
+
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+
+    [CascadingParameter]
+    private ShowMessage? Show { get; set; }
+
+    private RenderFragment ReplyButton(string reply) => @<button type="button" class="reply" @attributes="Tip.On(ToReply)" @onclick="() => Show!(reply)">Reply</button>;
+}

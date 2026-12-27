@@ -137,7 +137,12 @@ has none of the places.
   text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
   a proposal that waits or is held: on a page that may write, it keeps "Start now" and
   "Drop wait" in its header, outside the fold, or beside its line where it is drawn as one line,
-  in one row that wraps.
+  in one row that wraps. So is a matter a Specialist passed to the Desk, which has no button
+  that answers it. While it waits for the Desk it is one line saying "Waiting for the Desk's
+  turn" or "Being answered". Answered, its line says "Answered", with "Reply" beside it to go
+  to the Desk's message, where the Desk said one. Not answered, it is an open card with the
+  reason: a gap says to send the Desk a message and waits on the person, and a task's or a
+  plan's matter says where it waits and is neither counted nor marked again.
 - The closed bar always shows the count of the listener's open items, also while a command
   is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.

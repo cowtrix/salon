@@ -140,6 +140,13 @@ public sealed record TurnFinished : TaskEvent
     /// <summary>When the provider said it may be used again; null where it did not say, or the turn did not end so.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? Until { get; init; }
+
+    /// <summary>
+    /// The turn failed having lost its session, and is given again at once to a new one, so it is no try of its own
+    /// at answering.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GivenAgain { get; init; }
 }
 
 /// <summary>A turn was asked for and not given, as when the repository had reached its limit. What was said stays unanswered.</summary>
@@ -321,6 +328,18 @@ public sealed record OwnerAsk(long Seq, string Kind, string Task, string Note, s
 /// <param name="Seq">The number of its ending in the log.</param>
 /// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
 public sealed record LimitedTurn(long Seq, DateTimeOffset At, DateTimeOffset? Until);
+
+/// <summary>A try at answering that failed: a turn that ended unsuccessfully, or one refused.</summary>
+/// <param name="Seq">The number of its ending or refusal in the log.</param>
+/// <param name="UpTo">What the turn was told of; null for a refusal, which was told of nothing.</param>
+public sealed record FailedTry(long Seq, long? UpTo, string Problem)
+{
+    /// <summary>Whether it was a try at answering what was said at that line.</summary>
+    public bool Reaches(long line) => UpTo is { } told ? line <= told : line < Seq;
+}
+
+/// <summary>A turn that ended well, and the number of the last thing said that it was told of.</summary>
+public sealed record EndedTurn(int Turn, long UpTo);
 
 /// <summary>One thing said, as a conversation's log holds it.</summary>
 public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
@@ -617,6 +636,12 @@ public sealed record ConversationState
     /// </summary>
     public long FailedUpTo { get; init; }
 
+    /// <summary>The tries at answering that failed, in the order of the log.</summary>
+    public ImmutableList<FailedTry> FailedTries { get; init; } = [];
+
+    /// <summary>The turns that ended well, in the order of the log.</summary>
+    public ImmutableList<EndedTurn> EndedWell { get; init; } = [];
+
     /// <summary>Whether an abort cut the last turn.</summary>
     public bool Cut { get; init; }
 
@@ -743,6 +768,7 @@ public sealed record ConversationState
                 OpenSince = null,
                 ContextTokens = ContextTurn == x.Turn ? ContextTokens : 0,
                 AnsweredUpTo = Math.Max(AnsweredUpTo, OpenUpTo),
+                EndedWell = EndedWell.Add(new EndedTurn(x.Turn, OpenUpTo)),
                 LastProblem = null,
                 HandingOver = null,
                 Handover = over.Note,
@@ -762,6 +788,8 @@ public sealed record ConversationState
                 LastProblem = x.Succeeded ? null : x.Problem,
                 ProblemAt = x.Succeeded ? ProblemAt : x.Seq,
                 FailedUpTo = x.Succeeded ? FailedUpTo : Math.Max(FailedUpTo, OpenUpTo),
+                EndedWell = x.Succeeded ? EndedWell.Add(new EndedTurn(x.Turn, OpenUpTo)) : EndedWell,
+                FailedTries = x.Succeeded || x.GivenAgain ? FailedTries : FailedTries.Add(new FailedTry(x.Seq, OpenUpTo, x.Problem)),
                 HandingOver = null,
             },
             HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note) },
@@ -771,7 +799,7 @@ public sealed record ConversationState
                 SessionCheckout = x.Records[0].Checkout,
                 Given = x.Turn == OpenTurn ? Given.AddRange(x.Records.Where(r => !Given.Contains(r))) : Given,
             },
-            TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq, FailedUpTo = Math.Max(FailedUpTo, x.Seq) },
+            TurnRefused x => this with { LastProblem = x.Problem, ProblemAt = x.Seq, FailedUpTo = Math.Max(FailedUpTo, x.Seq), FailedTries = FailedTries.Add(new FailedTry(x.Seq, null, x.Problem)) },
             OwnerTold x => this with { Told = Told.SetItem(x.Key, x.Line) },
             OwnerBriefed x => this with { Briefs = Briefs.SetItem(x.Step, x.Text) },
             OwnerAsked x => this with

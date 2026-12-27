@@ -381,6 +381,8 @@ public sealed class ConversationHostRunTests : IDisposable
         Assert.Equal(["hello"], State().Pending.Select(l => l.Text));
         Assert.True(await host.RunTurnAsync(Settings));
         Assert.Equal(4, provider.Turns.Count);
+        // One try of each run: the first failure of each is given again at once.
+        Assert.Equal(2, State().FailedTries.Count);
     }
 
     [Fact]

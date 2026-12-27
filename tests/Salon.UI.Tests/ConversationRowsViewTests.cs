@@ -399,6 +399,24 @@ public class ConversationRowsViewTests : PlaneContext
 
     private List<object?[]> Focuses => [.. Script.Of("focusAction")];
 
+    [Fact]
+    public void Reply_goes_to_the_desks_message_and_a_tasks_matter_left_unanswered_is_not_marked_as_waiting()
+    {
+        var matter = new PassedWidget("Exports", DateTimeOffset.UnixEpoch, "Export file format", "Two formats?", PassedState.Answered, PassedMatter.Gap) { Reply = "m2" };
+        var cut = DrawOf(NodeKind.Desk, new FakeCommands(),
+        [
+            new("a1", Widget: matter),
+            new("m2", new("Desk", "Keep the one format.", DateTimeOffset.UnixEpoch, false, null)),
+            new("t1", Widget: matter with { State = PassedState.NotAnswered, Matter = PassedMatter.Task, Reply = null }),
+        ]);
+
+        Li(cut, "a1").QuerySelector("button.reply")!.Click();
+
+        FocusedOn(cut, "m2");
+        Assert.Equal("-1", cut.Find("li[data-message=m2]").GetAttribute("tabindex"));
+        Assert.Empty(OpenCards(cut));
+    }
+
     /// <summary>The script was last asked to focus this item, or the box to write in where none is given.</summary>
     private void FocusedOn(IRenderedComponent<ConversationView> cut, string? item) =>
         cut.WaitForAssertion(() => Assert.Equal(item, Focuses.Last()[1]));

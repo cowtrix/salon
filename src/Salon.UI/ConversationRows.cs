@@ -3,7 +3,7 @@ namespace Salon.UI;
 /// <summary>One thing that waits on the person: a widget item or a draft, never both.</summary>
 public sealed record RowAction(ConversationItem? Item, DraftItem? Draft)
 {
-    /// <summary>It waits on the person now.</summary>
+    /// <summary>It is drawn as an open card now. What of it waits on the person is <see cref="Widget.WaitsHere"/>.</summary>
     public bool Open => Item?.Widget?.Open ?? Draft?.Live ?? false;
 
     /// <summary>When it was made. Null where not known.</summary>

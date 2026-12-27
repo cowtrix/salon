@@ -9,6 +9,9 @@ public delegate Task<string?> AnswerWidget(string? option, string? text);
 /// </summary>
 public sealed record EndedLine(bool Open, Microsoft.AspNetCore.Components.EventCallback Press);
 
+/// <summary>Scrolls a conversation to one of its messages and gives it the focus.</summary>
+public delegate Task ShowMessage(string item);
+
 /// <summary>
 /// Which component draws the widget of which tool. A component is given <c>Item</c>, <c>CanAnswer</c>,
 /// <c>Answer</c>, <c>Expanded</c> and <c>OnExpand</c>, and reaches no feed and no command itself; the views of
@@ -19,7 +22,7 @@ public sealed class WidgetTable
 {
     private readonly Dictionary<string, Type> _rows = new(StringComparer.Ordinal);
 
-    public static WidgetTable Default { get; } = new WidgetTable().With<AskView>(global::Salon.UI.Widgets.Ask).With<ChooseView>(global::Salon.UI.Widgets.Choose).With<ProposalView>(global::Salon.UI.Widgets.Propose).With<EscalationView>(global::Salon.UI.Widgets.PassUp);
+    public static WidgetTable Default { get; } = new WidgetTable().With<AskView>(global::Salon.UI.Widgets.Ask).With<ChooseView>(global::Salon.UI.Widgets.Choose).With<ProposalView>(global::Salon.UI.Widgets.Propose).With<EscalationView>(global::Salon.UI.Widgets.PassUp).With<PassedView>(global::Salon.UI.Widgets.Passed);
 
     public WidgetTable With<TComponent>(string tool)
         where TComponent : Microsoft.AspNetCore.Components.IComponent

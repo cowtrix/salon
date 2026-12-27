@@ -1131,6 +1131,14 @@ never as prose in its message. A call with an `about` is as before, for a task t
   definition, that would meet it, and it says what it makes of it; the user reads that in its conversation.
 - **While the Desk's turn runs**, a gap is told at once and waits: it starts no second turn, and
   the Desk answers it at the next, as it does other news.
+- **A turn on it that failed, was refused or was cut off** does not answer it: the Desk is asked
+  once more, at once. A gap is tried twice at most. After that it waits, and a message to the Desk
+  has it answered. A turn that was aborted, or ended at the provider's limit, is no try.
+- **A turn asked for and never given** is recorded as refused, with "The Desk was asked for a turn
+  and gave none.": where a minute after the server asked, no process holds the Desk's conversation
+  and the same turn is still due. That holds for whatever the Desk was asked about, a gap or not.
+- **Plans that cannot be read** keep no gap from the Desk: it is told and given its turn all the
+  same.
 
 ## A Specialist proposes a plan
 

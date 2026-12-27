@@ -1173,7 +1173,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         lock (_gate)
         {
             return _specialists.GetValueOrDefault(nodeId) is { } picture
-                ? picture with { Waiting = (_said.GetValueOrDefault(nodeId) ?? []).Count(i => i.Widget is { Open: true }) }
+                ? picture with { Waiting = (_said.GetValueOrDefault(nodeId) ?? []).Count(i => i.Widget is { WaitsHere: true }) }
                 : null;
         }
     }
@@ -1270,6 +1270,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>A call to a tool the page does not know. Returns the item's id.</summary>
     internal string Raise(string conversationId, string from, string tool, IReadOnlyList<KeyValuePair<string, string>> arguments, string? row = null, string? belongs = null) =>
         Raise(conversationId, new OtherWidget(tool, from, Now, arguments), row, belongs);
+
+    /// <summary>A matter a Specialist passed up to the Desk. Returns the item's id.</summary>
+    internal string Passed(string conversationId, PassedWidget matter) => Raise(conversationId, matter, row: null, $"Passed up by {matter.From}");
+
+    /// <summary>Gives the passed matter <paramref name="itemId"/> the Desk's message that answered it.</summary>
+    internal void Replied(string conversationId, string itemId, string reply) =>
+        Change(conversationId, itemId, w => w is PassedWidget matter ? matter with { Reply = reply } : w);
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
     internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null,
@@ -1377,7 +1384,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 : n),
         ];
         var world = new WorldView(nodes, [.. mapped.Links, .. _links]);
-        var waiting = _said.Where(c => _talkable.Contains(c.Key) && c.Value.Any(i => i.Widget is { Open: true })).Select(c => c.Key).ToHashSet();
+        var waiting = _said.Where(c => _talkable.Contains(c.Key) && c.Value.Any(i => i.Widget is { WaitsHere: true })).Select(c => c.Key).ToHashSet();
         if (waiting.Count > 0)
         {
             var tasksAsking = nodes.Where(n => waiting.Contains(n.Id) && n.TaskId is not null).Select(n => WorldView.TaskNodeId(n.Repository!, n.TaskId!)).ToHashSet();
