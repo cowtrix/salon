@@ -1,9 +1,158 @@
 # Composing salon with plugins
 
-**Deferred after SAL-PL-55.** The next work is [helping the person decide at the
-Desk](desk-design.md). There is no plan to make profiles take effect.
+**Design proposal, 27 December 2026.** How can salon keep building itself and
+`project-nova` on the same machine as both grow? Adding a feature should cost
+little while it has nothing to do. Changing it should seldom make us test
+everything else. Both depend on knowing what the feature can observe and change.
 
-## What we learnt
+Start with plugins built into salon. Give each a job, state it alone may change
+and a small set of ways to affect the world. Use the same boundaries to decide
+when to wake it and which checks a change puts in doubt. The two decisions need
+different evidence. This proposal changes no check or gate. Choosing plugins
+through profiles remains deferred after SAL-PL-55.
+
+## What costs us today
+
+On 27 December the running server used 1.23 logical processors and allocated
+about 361 MiB a second over eleven one-second intervals. Its working set averaged
+888 MiB. Allocation is work even when the memory is soon free again. A separate
+stack sample showed repeated work reading Specialist definitions and reconciling
+activations. We do not yet know how much of the allocation that explains.
+
+For tasks started that day, 98 successful `test` check results in salon's task
+logs had a median of 852 processor seconds and a median peak of 1,246 MiB
+committed across the command and its children. The corresponding figures on
+25 December were 555 seconds and 1,148 MiB over 81 results. These include the
+build. They describe the work that ran on a shared machine. They cannot tell
+us what a single test costs or why the figures changed.
+
+The queue shares the machine (SAL-CN-6). It cannot save the cost of work we
+ask for needlessly. The first question for both the server and a check is
+what could have changed its answer.
+
+## What belongs where
+
+| Part | Owns | May depend on |
+|---|---|---|
+| Kernel | Which contributions fit together, who may act, delivery of work and enforcement of limits | Stable contracts and the rules salon must always enforce |
+| Plugin | One capability's decisions, private state and the meaning of its events | Values and the contracts it consumes |
+| Adapter | An effect such as reading a checkout, keeping a record or starting a command | The contract it implements and the outside system |
+| Registration | Which implementations this build connects and which inputs wake them | The concrete parts it connects |
+
+Keep policy about a particular job with its plugin. The kernel need not know
+when a Specialist should speak. It must know whether the requested turn is
+allowed. Start with ordinary .NET references and explicit registration. A
+plugin need not have a process, a loader or even a project of its own. Where
+we cannot enforce a boundary inside a project, verify the larger unit.
+
+For each plugin, write down what it offers, the inputs it reads, the state it
+owns, the effects it may ask for and the checks that exercise those promises.
+Include configuration, time, persisted formats and failure behaviour. Give
+each shared record one writer. Other parts ask that owner for a change or read
+a published view. Record who consumes each view and event.
+
+Take dependencies by name. Use project references and architecture tests to
+reject direct access around an adapter, as we already do for source control
+and processes. Check the registrations too. A declaration alone cannot keep
+code from reading a file. Where dependencies are hidden or discovered at run
+time, include every possible consumer until we can bound them.
+
+## When a Specialist needs a turn
+
+Today the plan runner asks about turns every five seconds. Trace one pass from
+`OwnerNews.SpecialistTurnsDue` through `SpecialistActivations.Under`. Measure
+calls to Git, files read, bytes allocated and time holding the lock, with and
+without new work. Include the page reading the same standing.
+
+Try separating the work as follows.
+
+1. Read committed definitions for a particular repository and revision once.
+   Share that immutable result between readers. A change to local acceptance,
+   a pause or feedback can still matter at the same revision.
+2. Give the decision the definitions, current standing, outstanding work,
+   feedback since its last read and the time. It returns the next state,
+   any requested turn and the next time it needs attention.
+3. Have the owner check that the inputs still hold under the existing lock.
+   If they moved, decide again. Check authority at use. Keep enough information
+   to retry after a crash without starting the same turn twice.
+4. Wake on a relevant change or deadline. A missed notification, another
+   process writing a file or a restart must not lose work. Reconcile against
+   the durable inputs on start and periodically. Keep polling any input for
+   which we have no reliable indication of change.
+
+Test the decision with values. Test a pause between decision and dispatch,
+duplicate delivery and recovery through the owner. Run the same storage
+contract against the simulation and the real adapter. Keep a process test
+where it takes two processes to establish what the lock protects.
+
+## Which checks does a change need?
+
+Today [a check's ignores](manual/workflows.md#a-checks-ignores) let salon carry
+a pass across changes to paths that check does not read. Try making the unit
+of reuse smaller. Start with an existing project or a separately runnable
+suite. Give each suite a known set of inputs and an owner.
+
+1. Compare the candidate with the commit that supplied each eligible pass.
+   Use both revisions' dependencies so a deletion, move or removed connection
+   cannot hide a consumer. Include the tests, fixtures, generated inputs,
+   build settings, tools and the selection rules themselves.
+2. Follow changed inputs to their readers and on to their consumers. Run the
+   owner's tests, the contracts it must meet and the checks of affected
+   connections. Stop at a boundary only where the consumer relies solely on
+   a promise we can verify. An unchanged method signature is insufficient.
+3. Carry other passes under the existing ancestry, failure and rerun rules.
+   With no eligible pass, run the suite. If an input is unknown, widen to
+   every suite it could reach. If we cannot bound that set, run everything.
+   A change must never authorise its own reduction in checks.
+4. Show the reason for each decision, including the path through the
+   dependencies or the earlier pass and its commit. Keep a full recheck
+   available. A check that carries a pass must remain distinguishable from
+   one that ran here.
+
+For example, changing how a Specialist chooses when to speak needs the decision
+tests and the checks of scheduling and delivery. A page that only draws a
+given standing can keep its drawing results if the view's promises still hold.
+Changing what a paused standing means reaches both the scheduler and the page,
+even if the record still has precisely the same fields.
+
+## What a change to project-nova reaches
+
+Nova already separates build, core tests, web tests and browser tours. Take a
+change to the drawing of a colony panel and a change to the simulation's rules
+for what the player can see. Trace both through the actual project references,
+assets, saved data and browser inputs. The first might spare the simulation
+suite. The second may reach the simulation, agents, panels and tours together.
+If a shared build copies an input into the browser, that copy counts too.
+
+Nova owns those facts. Salon needs to understand how inputs, consumers, checks
+and previous results relate, without knowing what a colony is. Compare what
+this buys with Nova's existing path rules before adding a common file format.
+
+## How we would decide
+
+- **Measure the server first.** Replay the same changes with the same two
+  repositories, then leave them quiet. Compare processor time, allocation,
+  peak memory, reads and delay before a due turn starts. Check for missed or
+  duplicate turns, including after restart. Keep the simpler polling scheme
+  if the saving is small.
+- **Predict before omitting.** For both repositories, record the selection
+  before running the full checks on the same revision. Include changes to
+  contracts, registrations, build files and the selector itself. Deliberately
+  break a consumer across a boundary to see whether we would run its test.
+  Investigate every failure the selection would have missed.
+- **Try one boundary at a time.** Require an enforced dependency boundary,
+  no unexplained misses and a measured saving after discovery, compilation
+  and test host startup. Compare processor seconds, peak committed memory,
+  queue wait and elapsed time separately. A smaller test count alone tells
+  us little.
+- **Keep checking the decision.** Initially keep full checks at landing and
+  the existing checks before install. If a wider run finds a missed failure,
+  withdraw reuse across that boundary until we understand and cover the gap.
+  A history of passing runs alone cannot establish independence.
+
+## What remains deferred
+
+### What we learnt from profiles
 
 - [SAL-PL-54](plan-runs/SAL-PL-54/summary.md) added
   [explaining a step](manual/architecture.md#explaining-a-step). Keep it. It helps
@@ -18,7 +167,7 @@ Leave preview isolated. If it starts to complicate ordinary model selection or w
 on the Desk, consider removing it before extending it. Full comparisons from both
 plans remain in the history of this file at commit `76338c4b`.
 
-## The idea worth keeping
+### The idea worth keeping
 
 A person could bring a practice such as visual review into a repository in one
 decision. A plugin would supply related contributions, perhaps a reviewer, a check
@@ -41,13 +190,13 @@ If we return to it, keep these constraints.
   at use and stop if a required capability is withdrawn. Keep results readable
   without the supplier.
 
-## When to reconsider
+### When to reconsider profiles
 
 Try visual review with an ordinary workflow, an independent reviewer and
 [`look`](manual/workflows.md). Find out whether the pictures help someone decide
 and where the existing tools fall short. This trial can stand on its own.
 
-Reopen the design when a second domain, perhaps Nova's art or game checks, exposes
+Reopen profile adoption when a second domain, perhaps Nova's art or game checks, exposes
 a shared need that roles, workflows and settings handle poorly. Bring two real
 examples, the repeated work or failure, and the existing complexity a shared
 contract would remove. Show how the Desk would help the person use it.
@@ -56,7 +205,7 @@ Until then defer saving and adopting compositions, plugin management on the page
 bundling visual review and letting the Desk propose profile changes. Distribution,
 third-party execution and a registry have no place in the current programme.
 
-## A worked comparison
+### A worked comparison
 
 In SAL-PL-54's first attempt of an unnamed plan task, the author could write
 under `src/**`, use checks, fetch from an allowed host and read a cited task log.
