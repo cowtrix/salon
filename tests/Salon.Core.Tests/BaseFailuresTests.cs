@@ -65,6 +65,15 @@ public class BaseFailuresTests
     }
 
     [Fact]
+    public void A_task_and_a_base_that_could_not_be_built_with_one_error_share_all_their_failures()
+    {
+        var shared = Compare("test", Error(@"C:\w\task", 3), Error(@"C:\w\base", 3))!;
+
+        Assert.True(shared.All);
+        Assert.Single(shared.Named);
+    }
+
+    [Fact]
     public void A_run_broken_off_names_nothing_to_compare()
     {
         Assert.Null(BaseFailures.Of(Config, "test", $"{Failed}The active test run was aborted. Reason: Test host process crashed\n{Summary(1)}", @"C:\w\task"));

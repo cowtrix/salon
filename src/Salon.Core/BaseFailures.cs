@@ -31,8 +31,8 @@ public static class BaseFailures
         }
 
         var tests = report.Reader == DotnetTestReader.ReaderName;
-        // Of a test run, read from the whole output in place of the report's: that has none of a run that never began,
-        // and leaves out what may only be quoted, where a failure in doubt is the task's.
+        // Of a test run, read from the whole output in place of the report's: that leaves out what may only be quoted,
+        // where a failure in doubt is the task's.
         var errors = tests ? new DotnetBuildReader().Read(output)?.Errors ?? [] : report.Errors;
         List<NamedFailure> named =
         [
@@ -49,9 +49,9 @@ public static class BaseFailures
             return null;
         }
 
-        // Broken off and no fault is a test run that never began, which has its errors alone.
+        // A test run that never began has its errors alone.
         var all = report.UnnamedFailures == 0 && report.UnlistedProjects == 0
-            && (!tests || report.End == ReportEnd.BrokenOff
+            && (!tests || report.NoTestsRan
                 || (report.Projects.Count > 0 && report.Projects.Sum(project => project.Failed) == report.FailedTests.Count));
         return new RunFailures(named, all);
     }

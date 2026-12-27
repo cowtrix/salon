@@ -28,13 +28,14 @@ public sealed partial class DotnetBuildReader : ICommandReader
 
     /// <summary>
     /// Whether a line of other output is an error of a build. Only what MSBuild marks as its own is taken: a line not
-    /// indented that names the project or solution it was building, or MSBUILD itself.
+    /// indented that names the project or solution it was building, or MSBUILD itself. A line of xUnit's own log is
+    /// not one, since it repeats what a test said.
     /// </summary>
     /// <param name="project">The project file's name; null where the line names none.</param>
     internal static bool IsBuildError(string line, out string? project)
     {
         project = null;
-        if (line.Length == 0 || char.IsWhiteSpace(line[0])
+        if (line.Length == 0 || char.IsWhiteSpace(line[0]) || line.StartsWith("[xUnit.net", StringComparison.Ordinal)
             || DiagnosticLine().Match(line) is not { Success: true } match || match.Groups["sev"].Value != "error")
         {
             return false;

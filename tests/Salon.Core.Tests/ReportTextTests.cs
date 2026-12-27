@@ -99,6 +99,54 @@ public class ReportTextTests
         Assert.Equal("1 project did not build; 1 test failed", ReportText.Tally(Unbuilt("T.One")));
     }
 
+    private static CommandReport NothingRan(params string[] projects) => new()
+    {
+        Reader = "dotnet-test",
+        End = ReportEnd.Failed,
+        Reason = "the build failed, so no tests ran",
+        UnbuiltProjects = projects,
+        Errors = [new BuildDiagnostic("src/A.cs", 3, "CS1002", "; expected")],
+    };
+
+    [Fact]
+    public void A_run_that_could_not_be_built_says_in_full_that_no_tests_ran_and_gives_the_projects_and_errors()
+    {
+        var text = ReportText.Full(NothingRan("A.csproj", "B.csproj"));
+
+        Assert.Contains("the build failed, so no tests ran", text);
+        Assert.Contains("A.csproj", text);
+        Assert.Contains("B.csproj", text);
+        Assert.Contains("src/A.cs(3): CS1002: ; expected", text);
+    }
+
+    [Fact]
+    public void A_run_that_could_not_be_built_says_in_one_line_that_no_tests_ran()
+    {
+        Assert.Equal("A.csproj did not build, so no tests ran", ReportText.Line(NothingRan("A.csproj")));
+        Assert.Equal("1 project did not build, so no tests ran", ReportText.Tally(NothingRan("A.csproj")));
+        // An error that names no project, and a build that failed with no error salon could take.
+        Assert.Equal("build failed: 1 error, so no tests ran", ReportText.Line(NothingRan()));
+        Assert.Equal("build failed, so no tests ran", ReportText.Line(NothingRan() with { Errors = [] }));
+    }
+
+    [Theory]
+    [InlineData(1, "1 possible build error", "the log has it")]
+    [InlineData(3, "3 possible build errors", "the log has them")]
+    public void Build_errors_left_out_are_counted_in_the_full_text_even_beside_long_errors(int count, string counted, string where)
+    {
+        var report = Unbuilt() with
+        {
+            Errors = [.. Enumerable.Range(0, 30).Select(i => new BuildDiagnostic("src/A.cs", i, "CS1002", new string('m', 700)))],
+            PossibleErrorsLeftOut = count,
+        };
+
+        var text = ReportText.Full(report);
+
+        Assert.Contains(counted, text);
+        Assert.Contains(where, text);
+        Assert.DoesNotContain("possible build error", ReportText.Full(Unbuilt()));
+    }
+
     [Fact]
     public void A_project_that_did_not_build_and_its_errors_are_not_cut_away_by_many_failed_tests()
     {

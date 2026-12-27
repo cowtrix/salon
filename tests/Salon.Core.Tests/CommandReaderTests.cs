@@ -161,16 +161,29 @@ public class CommandReaderTests
         Assert.Null(report.RunningTest);
     }
 
-    [Fact]
-    public void A_build_that_failed_before_the_tests_is_a_run_broken_off()
+    [Theory]
+    // The second error names no project, as MSBuild marks none of its own.
+    [InlineData(@"C:\repo\src\A.cs(3,5): error CS1002: ; expected [C:\repo\src\A.csproj]", 1)]
+    [InlineData(@"C:\repo\src\A.cs(3,5): error CS1002: ; expected", 0)]
+    public void A_build_that_says_it_failed_before_the_tests_is_a_failed_run(string error, int errors)
     {
-        var report = Tests.Read("""
-            C:\repo\src\A.cs(3,5): error CS1002: ; expected [C:\repo\src\A.csproj]
-            Build FAILED.
-            """)!;
+        var report = Tests.Read($"{error}\nBuild FAILED.")!;
 
-        Assert.Equal(ReportEnd.BrokenOff, report.End);
-        Assert.Contains("build", report.Reason);
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Contains("no tests ran", report.Reason);
+        Assert.Equal(errors, report.Errors.Count);
+    }
+
+    [Fact]
+    public void An_error_quoted_on_a_line_of_xUnits_log_is_no_build_error()
+    {
+        const string logged = @"[xUnit.net 00:00:01.20]       C:\salon\src\A.cs(3,5): error CS1002: ; expected [C:\salon\src\A.csproj]";
+
+        var report = Tests.Read($"{logged}\n{Passing}")!;
+
+        Assert.Equal(ReportEnd.Passed, report.End);
+        Assert.Empty(report.Errors);
+        Assert.Empty(report.UnbuiltProjects);
     }
 
     // The shape of a real run: no "Build FAILED" line, and the errors among the lines of the projects that run.
@@ -229,25 +242,34 @@ public class CommandReaderTests
     public void A_compile_error_that_a_failed_test_quotes_is_no_build_error()
     {
         const string quoted = @"C:\salon\src\A.cs(3,5): error CS1002: ; expected [C:\salon\src\A.csproj]";
+        const string traced = @"C:\salon\src\B.cs(1,1): error CS1002: ; expected [C:\salon\src\B.csproj]";
+        const string written = @"C:\salon\src\C.cs(1,1): error CS1002: ; expected [C:\salon\src\C.csproj]";
+        const string built = @"C:\salon\src\D.cs(1,1): error CS1002: ; expected [C:\salon\src\D.csproj]";
         var report = Tests.Read(string.Join('\n',
             "  Failed A.FooTests.One [1 ms]",
             "  Error Message:",
             "   Assert.Contains() Failure",
             quoted,
+            built,
             "  Stack Trace:",
+            traced,
             "     at A.FooTests.One()",
             "",
+            built,
             "  Standard Output Messages:",
             " the build printed:",
             "",
             quoted,
             "  Standard Error Messages:",
-            quoted,
+            written,
             "",
             "Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll (net10.0)"))!;
 
-        Assert.Empty(report.Errors);
-        Assert.Empty(report.UnbuiltProjects);
+        // Only the error printed after the trace is the build's. The three others that were only quoted are counted
+        // once each.
+        Assert.Equal(@"C:\salon\src\D.cs", Assert.Single(report.Errors).File);
+        Assert.Equal(["D.csproj"], report.UnbuiltProjects);
+        Assert.Equal(3, report.PossibleErrorsLeftOut);
     }
 
     private const string BuildFailed = """

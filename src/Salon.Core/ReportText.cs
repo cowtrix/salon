@@ -127,6 +127,11 @@ public static class ReportText
         var sb = new StringBuilder();
         sb.Append(Heading(report)).Append('\n');
 
+        if (report.NoTestsRan)
+        {
+            sb.Append($"Reason: {report.Reason}\n");
+        }
+
         if (report.End == ReportEnd.BrokenOff)
         {
             sb.Append($"Reason: {Clipped(report.Reason ?? "not given", MessageLimit)}\n");
@@ -164,6 +169,13 @@ public static class ReportText
             }
 
             More(sb, report.Projects.Count + report.UnlistedProjects, Math.Min(bounds.Projects, report.Projects.Count), "projects");
+        }
+
+        // Ahead of the errors and the failed tests, so that a long list of either does not cut it away.
+        if (report.PossibleErrorsLeftOut is > 0 and var leftOut)
+        {
+            var (were, them) = leftOut == 1 ? ("was", "it") : ("were", "them");
+            sb.Append($"\n{Count(leftOut, "possible build error")} in what tests printed {were} left out; the log has {them}.\n");
         }
 
         // Ahead of the failed tests, so that a long list of them does not cut away why a project did not run.
@@ -206,6 +218,7 @@ public static class ReportText
         {
             ReportEnd.BrokenOff => BrokenOff(report),
             ReportEnd.Passed => Passed(report),
+            _ when report.NoTestsRan => NoTestsRan(report, named: true),
             _ => Failed(report),
         };
         return Short(line, LineLimit);
@@ -219,6 +232,7 @@ public static class ReportText
     {
         ReportEnd.BrokenOff => "run broken off",
         ReportEnd.Passed => Passed(report),
+        _ when report.NoTestsRan => NoTestsRan(report, named: false),
         _ when Unbuilt(report, named: false) is { } unbuilt =>
             FailedCount(report) is > 0 and var failed ? $"{unbuilt}; {Count(failed, "test")} failed" : unbuilt,
         _ when report.Errors.Count == 0 && report.FailedTests.Count > 0 => $"{Count(FailedCount(report), "test")} failed",
@@ -298,6 +312,8 @@ public static class ReportText
         var more = report.FailedTests.Count > 1 ? $" and {report.FailedTests.Count - 1} more" : "";
         return $"{Count(FailedCount(report), "test")} failed{first}{(first.Length > 0 ? more : "")}";
     }
+
+    private static string NoTestsRan(CommandReport report, bool named) => $"{Unbuilt(report, named) ?? "build failed"}, so no tests ran";
 
     /// <summary>That a build failed in a run of tests; null where none did.</summary>
     private static string? Unbuilt(CommandReport report, bool named) =>

@@ -34,6 +34,9 @@ public sealed record CommandReport
     /// <summary>It is the report of a run of tests.</summary>
     public bool IsTests => Reader == "dotnet-test";
 
+    /// <summary>It is a run of tests that could not be built, so none ran.</summary>
+    public bool NoTestsRan => IsTests && Reason == DotnetTestReader.BuildFailed;
+
     /// <summary>For tests: each project that reported.</summary>
     public IReadOnlyList<TestProjectReport> Projects { get; init; } = [];
 
@@ -46,16 +49,25 @@ public sealed record CommandReport
     /// <summary>For tests: how many more failed than <see cref="FailedTests"/> names.</summary>
     public int UnnamedFailures { get; init; }
 
-    /// <summary>For tests: each project that did not build while others ran, by its project file's name.</summary>
+    /// <summary>
+    /// For tests: each project whose build errors were printed, by its project file's name, whether others ran or
+    /// nothing did. Empty for a run that broke off.
+    /// </summary>
     public IReadOnlyList<string> UnbuiltProjects { get; init; } = [];
 
-    /// <summary>Each error of a build once: for tests, of the builds that failed while others ran.</summary>
+    /// <summary>Each error of a build once. For tests, empty for a run that broke off.</summary>
     public IReadOnlyList<BuildDiagnostic> Errors { get; init; } = [];
+
+    /// <summary>
+    /// For tests: how many more errors of a build stand in what tests said. They may only be quoted, so they are not
+    /// in <see cref="Errors"/>.
+    /// </summary>
+    public int PossibleErrorsLeftOut { get; init; }
 
     /// <summary>For a build: each warning once.</summary>
     public IReadOnlyList<BuildDiagnostic> Warnings { get; init; } = [];
 
-    /// <summary>When the run broke off: why, in a line.</summary>
+    /// <summary>When the run broke off, or <see cref="NoTestsRan"/>: why, in a line.</summary>
     public string? Reason { get; init; }
 
     /// <summary>When the run broke off: the test running at the time, if the output names one.</summary>

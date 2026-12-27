@@ -1,0 +1,4 @@
+
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+C:\salon\src\Salon.Core\RecordedError.cs(5,34): error CS0103: The name 'missing' does not exist in the current context [C:\salon\src\Salon.Core\Salon.Core.csproj]

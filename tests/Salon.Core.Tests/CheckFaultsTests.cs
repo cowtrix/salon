@@ -27,6 +27,7 @@ public class CheckFaultsTests
     [InlineData("build", "MSBUILD : error MSB1009: Project file does not exist.")]
     [InlineData("build", "Unhandled exception. System.InvalidOperationException: x")]
     [InlineData("test", Coded + "\nUnhandled exception. System.InvalidOperationException: x\nBuild FAILED.")]
+    [InlineData("test", Coded + "\nUnhandled exception. System.InvalidOperationException: x")]
     [InlineData("test", Summary0 + "\nThe active test run was aborted. Reason: Test host process crashed\nTest Run Aborted.")]
     public void A_run_that_broke_off_or_a_build_that_crashed_is_a_fault(string check, string output) =>
         Assert.NotNull(CheckFaults.Of(Config, check, output));
@@ -38,6 +39,7 @@ public class CheckFaultsTests
     [InlineData("build", "A.cs(1,2): error CS0029: Cannot convert \"Process terminated.\" to int\nBuild FAILED.")]
     [InlineData("build", "A.cs(1,2): error CS0029: Unhandled exception. is not a number\nBuild FAILED.")]
     [InlineData("test", Coded + "\nBuild FAILED.")]
+    [InlineData("test", Coded)]
     [InlineData("test", "  Failed A.FooTests.One [3 ms]\n  Error Message:\n   Unhandled exception. quoted\n\n" + Summary0)]
     [InlineData("other", "Unhandled exception. nobody reads this")]
     public void A_failure_of_the_code_or_text_that_only_quotes_a_crash_is_no_fault(string check, string output) =>

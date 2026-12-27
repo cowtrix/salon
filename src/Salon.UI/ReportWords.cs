@@ -50,6 +50,11 @@ internal static class ReportWords
             return string.IsNullOrWhiteSpace(report.Reason) ? "broken off" : $"broken off: {Format.FirstLine(report.Reason, 160)}";
         }
 
+        if (report.NoTestsRan)
+        {
+            return ReportText.Line(report);
+        }
+
         if (!IsTests(report))
         {
             return $"{Plural(report.Errors.Count, "error")}, {Plural(report.Warnings.Count, "warning")}";

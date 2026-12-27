@@ -4,13 +4,13 @@ namespace Salon.Core;
 
 /// <summary>
 /// Reads the text of <c>dotnet test</c> (the VSTest console logger): projects, failed tests, projects that did not
-/// build beside them, and a run broken off.
+/// build, and a run broken off.
 /// </summary>
 public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailReader
 {
     public const string ReaderName = "dotnet-test";
 
-    /// <summary>The reason of a run that never began.</summary>
+    /// <summary>The reason of a run that never began, since it could not be built.</summary>
     internal const string BuildFailed = "the build failed, so no tests ran";
 
     public string Name => ReaderName;
@@ -153,6 +153,7 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
         var buildFailed = false;
         var anyDiagnostic = false;
         List<string> buildErrors = [];
+        List<string> quoted = [];
         var written = false;
 
         for (var i = 0; i < lines.Length; i++)
@@ -175,15 +176,15 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             var header = FailedHeader().Match(line);
             if (header.Success)
             {
-                i = ReadFailure(lines, i, header.Groups["name"].Value, failures, buildErrors);
+                i = ReadFailure(lines, i, header.Groups["name"].Value, failures, buildErrors, quoted);
                 written = false;
                 continue;
             }
 
             written |= WrittenBanner().IsMatch(line);
-            if (!written && DotnetBuildReader.IsBuildError(line, out _))
+            if (DotnetBuildReader.IsBuildError(line, out _))
             {
-                buildErrors.Add(line);
+                (written ? quoted : buildErrors).Add(line);
             }
 
             if (line.Trim() == "Test Run Aborted." || line.Contains("The active test run was aborted", StringComparison.OrdinalIgnoreCase))
@@ -256,17 +257,15 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 Reason = $"{(hang is null ? "" : $"{hang}; ")}{stopped.Reason}; {(gave.Count == 0 ? "no test project gave a result" : $"results from {string.Join(", ", gave)}{more}")}",
                 RunningTest = running,
                 AlsoRunning = alsoRunning,
+                PossibleErrorsLeftOut = LeftOut(quoted, []),
             };
         }
 
-        if (!aborted && projects.Count == 0 && failures.Count == 0)
+        // Nothing of a test run: a build that failed first is a run that never began. It may not say that it failed,
+        // so an error of it is enough.
+        var nothingRan = !aborted && projects.Count == 0 && failures.Count == 0;
+        if (nothingRan && buildErrors.Count == 0 && !(buildFailed && anyDiagnostic))
         {
-            // Nothing of a test run: a build that failed first is a run that never began.
-            if (buildFailed && anyDiagnostic)
-            {
-                return new CommandReport { Reader = ReaderName, End = ReportEnd.BrokenOff, Reason = BuildFailed };
-            }
-
             return null;
         }
 
@@ -281,11 +280,13 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 Reason = string.IsNullOrEmpty(reason) ? "the test run was aborted" : reason,
                 RunningTest = running,
                 AlsoRunning = alsoRunning,
+                PossibleErrorsLeftOut = LeftOut(quoted, []),
             };
         }
 
         // The other projects run where one does not build, so their passing is not the run's.
-        var failed = failures.Count > 0 || projects.Any(p => p.Failed > 0) || buildErrors.Count > 0;
+        var failed = nothingRan || failures.Count > 0 || projects.Any(p => p.Failed > 0) || buildErrors.Count > 0;
+        var errors = Diagnosed(buildErrors);
         return new CommandReport
         {
             Reader = ReaderName,
@@ -296,9 +297,17 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 .Select(line => DotnetBuildReader.IsBuildError(line, out var project) ? project : null)
                 .OfType<string>()
                 .Distinct(StringComparer.Ordinal)],
-            Errors = new DotnetBuildReader().Read(string.Join('\n', buildErrors))?.Errors ?? [],
+            Errors = errors,
+            PossibleErrorsLeftOut = LeftOut(quoted, errors),
+            Reason = nothingRan ? BuildFailed : null,
         };
     }
+
+    private static IReadOnlyList<BuildDiagnostic> Diagnosed(List<string> lines) =>
+        new DotnetBuildReader().Read(string.Join('\n', lines))?.Errors ?? [];
+
+    /// <summary>How many errors stand in what tests said and are not among <paramref name="errors"/>.</summary>
+    private static int LeftOut(List<string> quoted, IReadOnlyList<BuildDiagnostic> errors) => Diagnosed(quoted).Except(errors).Count();
 
     /// <summary>
     /// Each project salon listed or the output still holds, once, and how many more salon counted. The output's own
@@ -395,9 +404,11 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
     /// <summary>
     /// Reads one failed test's block, adds it unless it repeats one, and returns the index of its last line. A build
     /// prints while the tests run, so an error of one after the trace has ended is added to
-    /// <paramref name="buildErrors"/>.
+    /// <paramref name="buildErrors"/>. One before that may only be quoted by the test, and is added to
+    /// <paramref name="quoted"/>.
     /// </summary>
-    private static int ReadFailure(string[] lines, int start, string name, List<FailedTest> failures, List<string> buildErrors)
+    private static int ReadFailure(
+        string[] lines, int start, string name, List<FailedTest> failures, List<string> buildErrors, List<string> quoted)
     {
         var message = new List<string>();
         SourceFrame? frame = null;
@@ -416,6 +427,11 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                 || trimmed.StartsWith("Skipped ", StringComparison.Ordinal) && next.StartsWith(' '))
             {
                 break;
+            }
+
+            if (DotnetBuildReader.IsBuildError(next, out _))
+            {
+                (mode == 3 ? buildErrors : quoted).Add(next);
             }
 
             if (trimmed == "Error Message:")
@@ -444,10 +460,6 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             else if (mode == 0 && trimmed.Length == 0)
             {
                 break;
-            }
-            else if (mode == 3 && DotnetBuildReader.IsBuildError(next, out _))
-            {
-                buildErrors.Add(next);
             }
         }
 

@@ -408,9 +408,12 @@ A report holds:
 - each failed test: its name, its message, and the first line of its stack trace that is in a
   file of the repository;
 - each error and each warning of a build, once: the file, the line, the code and the message.
-  A test run's report has the errors, and names the projects that did not build, where some
-  projects did not build and others ran;
-- for a broken-off run, the reason, and the tests that were running where the output names them.
+  A test run's report has the errors, and names the projects that did not build, where the run
+  finished, whether some projects ran or none could be built;
+- for a test run, how many possible build errors were left out because they stand in what a
+  test printed;
+- for a broken-off run, the reason, and the tests that were running where the output names them;
+- for a test run that could not be built, the reason: the build failed, so no tests ran.
 
 An agent reads the report as text of at most 8,000 characters. The text shows at most 15
 projects, 15 failed tests, 20 errors and 10 warnings, and says how many more there are.
@@ -438,10 +441,12 @@ There are two readers.
   the run at its time limit.
 - `dotnet-test` reads the output of `dotnet test` as the VSTest console logger writes it: the
   projects and the failed tests. A run is broken off where the run was aborted, where a test
-  hung, where the build failed and no test ran, or where salon stopped the run at its time
-  limit. Where a project did not build and others ran or a test failed, the run failed, however
-  many tests passed. An error that a failed test's message, stack or output only quotes is not
-  one. Only this reader can give one failed test's whole message, trace and output, which
+  hung, or where salon stopped the run at its time limit. Where a project did not build and
+  others ran or a test failed, the run failed, however many tests passed. Where the build failed
+  and no test ran, the run failed too, and the report says that no tests ran. An error that a
+  failed test's message, stack or output only quotes is not one, nor is one on a line of xUnit's
+  own log. The possible build errors left out of a test's message, stack or output are counted,
+  and the report's text says that the log has them. Only this reader can give one failed test's whole message, trace and output, which
   `report` returns.
 
 A reader gives no report for text it does not know.

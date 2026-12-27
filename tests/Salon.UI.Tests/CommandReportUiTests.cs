@@ -103,6 +103,22 @@ public class CommandReportUiTests : BunitContext
     }
 
     [Fact]
+    public void A_test_check_that_could_not_be_built_is_failed_says_no_tests_ran_and_names_the_project_and_error()
+    {
+        const string output = "/repo/src/Ledger/Ledger.cs(7,3): error CS1002: ; expected [/repo/src/Ledger/Ledger.csproj]";
+
+        var check = Open(CheckTask("test", output, Config), "check").Find("details.check");
+
+        Assert.Contains("failed", check.ClassList);
+        Assert.DoesNotContain("broken-off", check.ClassList);
+        var line = check.QuerySelector("summary")!.TextContent;
+        Assert.Contains("Ledger.csproj did not build, so no tests ran", line);
+        Assert.DoesNotContain("0 passed", line);
+        Assert.Contains("Ledger.csproj", check.QuerySelector(".unbuilt")!.TextContent);
+        Assert.Contains("CS1002", Assert.Single(check.QuerySelectorAll("details.failure")).TextContent);
+    }
+
+    [Fact]
     public void A_test_run_broken_off_reads_as_broken_off_and_not_failed()
     {
         var detail = Open(CheckTask("test", MockOutput.TestBrokenOff, Config), "check");

@@ -61,6 +61,19 @@ public class RecordedOutputTests
     }
 
     [Fact]
+    public void A_recorded_test_run_that_could_not_be_built_is_failed_and_gives_its_project_and_error()
+    {
+        var report = new DotnetTestReader().Read(Recorded("test-unbuilt"))!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Equal("the build failed, so no tests ran", report.Reason);
+        Assert.Equal(["Salon.Core.csproj"], report.UnbuiltProjects);
+        Assert.Equal(
+            new BuildDiagnostic(@"C:\salon\src\Salon.Core\RecordedError.cs", 5, "CS0103", "The name 'missing' does not exist in the current context"),
+            Assert.Single(report.Errors));
+    }
+
+    [Fact]
     public void A_recorded_failed_build_gives_its_error_and_its_warning()
     {
         var report = new DotnetBuildReader().Read(Recorded("build-error-and-warning"))!;
