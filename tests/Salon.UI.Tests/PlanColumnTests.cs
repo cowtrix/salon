@@ -329,16 +329,16 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { FailedChecks = [failed] }, Running(Second) with { FailedChecks = [failed] });
         _moves.Held = new TaskCompletionSource<CommandOutcome>();
 
-        Press(cut, Bar, "Check again");
+        Press(cut, Bar, "Rerun failed checks");
         Assert.Equal("Sent", cut.Find($"{Bar} .sent").TextContent);
 
         await Select(cut, Second);
         Assert.Empty(cut.FindAll(".sent"));
-        Assert.False(cut.FindAll($"{Bar} button").Single(b => b.TextContent == "Check again").HasAttribute("disabled"));
+        Assert.False(cut.FindAll($"{Bar} button").Single(b => b.TextContent == "Rerun failed checks").HasAttribute("disabled"));
 
         await Select(cut, First);
         Assert.Equal("Sent", cut.Find($"{Bar} .sent").TextContent);
-        Assert.True(cut.FindAll($"{Bar} button").Single(b => b.TextContent == "Check again").HasAttribute("disabled"));
+        Assert.True(cut.FindAll($"{Bar} button").Single(b => b.TextContent == "Rerun failed checks").HasAttribute("disabled"));
         Assert.Single(_moves.Asked);
 
         _moves.Held.SetResult(new CommandOutcome(false, "No checks run now."));
@@ -352,7 +352,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { FailedChecks = [new PlanFailedCheckView(BranchFailure.ForLanding, "process", "0123456789abcdef")] });
 
         Assert.Equal("process failed for the landing, at 0123456789ab", cut.Find(".plan-checks li").TextContent.Trim());
-        Press(cut, Bar, "Check again");
+        Press(cut, Bar, "Rerun failed checks");
 
         Answers(cut, $"Answered: recheck {First}");
     }
@@ -362,8 +362,8 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Running());
 
-        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Check again");
-        Press(cut, Bar, "Check all again");
+        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Rerun failed checks");
+        Press(cut, Bar, "Rerun all checks");
 
         Answers(cut, $"Answered: recheck all {First}");
     }
@@ -374,7 +374,7 @@ public class PlanColumnTests : PlaneContext
         var under = new ChecksBegun { Commit = "867d7771a2b3", Checks = ["build"], Why = BranchFailure.AfterTask, At = DateTimeOffset.UnixEpoch };
         var cut = Column(true, Running() with { Checks = new PlanChecksView(null, under, null, null) });
 
-        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Check all again");
+        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Rerun all checks");
     }
 
     [Fact]
@@ -382,7 +382,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, new PlanView { Address = First, Title = "T", Declined = true, TasksUnderWay = 1 });
 
-        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Check all again");
+        Assert.DoesNotContain(cut.FindAll($"{Bar} button"), b => b.TextContent == "Rerun all checks");
     }
 
     private static PlanView Unapproved(long? budget, params string[] refusals) =>
@@ -483,7 +483,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting });
 
         Assert.Contains("The moves land.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve", "Send back", "Add budget", "Check all again", "Revert…", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Approve", "Send back", "Add budget", "Rerun all checks", "Revert…", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Assert.Empty(cut.FindAll(".plan-carried"));
         Decides(cut);
     }
@@ -753,7 +753,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Approve again", "Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Approve again", "Add budget", "Rerun all checks", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Press(cut, Bar, "Approve again");
         Answers(cut, "Answered: approve demo TST-PL-1");
     }
@@ -764,7 +764,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Running() with { Landing = Waiting with { Waits = false, Approved = true } });
 
         Assert.Contains("Approved, not yet merged.", cut.Find(".plan-landing").TextContent);
-        Assert.Equal(["Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Add budget", "Rerun all checks", "Decline"], Buttons(cut).Where(label => label != "Message"));
     }
 
     [Theory]
@@ -1071,7 +1071,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Counted(100, 5_000));
 
-        Assert.Equal(["Add budget", "Check all again", "Decline"], Buttons(cut).Where(label => label != "Message"));
+        Assert.Equal(["Add budget", "Rerun all checks", "Decline"], Buttons(cut).Where(label => label != "Message"));
         Press(cut, Bar, "Add budget");
         Assert.Equal(["+10%", "+25%", "+50%", "Add", "Cancel"], Buttons(cut));
         AddOther(cut, "1234");
@@ -1087,7 +1087,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Counted(used, budget));
 
-        Assert.Equal([label, "Other amount", "Check all again", "Decline"], Buttons(cut).Where(one => one != "Message"));
+        Assert.Equal([label, "Other amount", "Rerun all checks", "Decline"], Buttons(cut).Where(one => one != "Message"));
         Press(cut, Bar, label);
 
         Answers(cut, $"Answered: budget TST-PL-1 {tokens}");

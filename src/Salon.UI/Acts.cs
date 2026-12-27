@@ -349,7 +349,7 @@ public static class Acts
 
         if (state.FailedChecks)
         {
-            Add(ActKind.CheckAgain, "Check again");
+            Add(ActKind.CheckAgain, "Rerun failed checks", "Runs what failed or was left unrun, on the commit that failed");
         }
 
         foreach (var letter in state.Yours)
@@ -377,7 +377,7 @@ public static class Acts
         if (state.MayCheckAll && !state.Paired)
         {
             // Rarely needed: it never takes the main place from the act the plan waits for.
-            acts.Add(new Act(ActKind.CheckAllAgain, "Check all again", "Runs every check at the tip"));
+            acts.Add(new Act(ActKind.CheckAllAgain, "Rerun all checks", "Runs every check at the tip, passed ones too"));
         }
 
         AddPauses(acts, state.Pause);

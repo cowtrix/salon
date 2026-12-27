@@ -434,10 +434,11 @@
   Revert…; a landing approved and not merged, Approve again. A running plan offers Message,
   Add budget and Decline, and one out of budget the amount to add (a quarter of the budget,
   or what clears what is used, whichever is more), Other amount and Decline. "Add budget"
-  and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Check
-  again. An approved plan that is not declined and has no checks running offers Check all
-  again, after Check again where both show; it runs every check at the tip, as
-  `salon plan recheck <address> --all` does. A step that is yours offers Complete step and Fail step, and one that
+  and "Other amount" open +10%, +25%, +50% and a box for a number. Failed checks add Rerun
+  failed checks. An approved plan that is not declined and has no checks running offers Rerun all
+  checks, after Rerun failed checks where both show. Rerun failed checks runs what failed or
+  was left unrun, on the commit it failed at; Rerun all checks runs every check at the tip,
+  passed ones too, as `salon plan recheck <address> --all` does. A step that is yours offers Complete step and Fail step, and one that
   failed Drop step too, last and apart. Revert… asks with the number of
   steps that lose their ticks or the drops you gave them, and Decline with the number of tasks
   that end; the landing's work is kept under a tag. On a plan not approved, Decline asks "Decline? Its document moves

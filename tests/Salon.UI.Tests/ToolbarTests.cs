@@ -38,11 +38,11 @@ public class ActsTests
     [InlineData("two choices unanswered", "-2 choices to answer*|Send back|Message|Add budget|Revert…|Decline")]
     [InlineData("out of budget", "Add 500*|Other amount|Message|Decline")]
     [InlineData("running", "Message*|Add budget|Decline")]
-    [InlineData("failed checks", "Check again*|Message|Add budget|Decline")]
-    [InlineData("none failed", "Message*|Add budget|Check all again|Decline")]
-    [InlineData("failed checks and none", "Check again*|Message|Add budget|Check all again|Decline")]
-    [InlineData("out of budget and none failed", "Add 500*|Other amount|Message|Check all again|Decline")]
-    [InlineData("the person's step and none failed", "Complete step*|Fail step|Check all again")]
+    [InlineData("failed checks", "Rerun failed checks*|Message|Add budget|Decline")]
+    [InlineData("none failed", "Message*|Add budget|Rerun all checks|Decline")]
+    [InlineData("failed checks and none", "Rerun failed checks*|Message|Add budget|Rerun all checks|Decline")]
+    [InlineData("out of budget and none failed", "Add 500*|Other amount|Message|Rerun all checks|Decline")]
+    [InlineData("the person's step and none failed", "Complete step*|Fail step|Rerun all checks")]
     [InlineData("approved and not merged", "Approve again*|Message|Add budget|Decline")]
     [InlineData("the person's step", "Complete step*|Fail step")]
     [InlineData("a failed step", "Complete step*|Fail step|Message|Decline|Drop step")]
@@ -73,6 +73,16 @@ public class ActsTests
         };
 
         Assert.Equal(expected, string.Join("|", Acts.For(state).Select(a => $"{(a.Disabled ? "-" : "")}{a.Label}{(a.Main ? "*" : "")}")));
+    }
+
+    [Fact]
+    public void Both_reruns_of_checks_have_a_tip_and_the_tips_differ()
+    {
+        var tips = Acts.For(new PlanActState { FailedChecks = true, MayCheckAll = true }).Select(a => a.Tip).ToList();
+
+        Assert.Equal(2, tips.Count);
+        Assert.All(tips, tip => Assert.False(string.IsNullOrWhiteSpace(tip)));
+        Assert.NotEqual(tips[0], tips[1]);
     }
 }
 
