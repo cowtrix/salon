@@ -1,5 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
+using Salon.SourceControl;
+using Salon.SourceControl.Simulated;
 using Salon.UI;
 
 namespace Salon.Host.Tests;
@@ -9,16 +11,41 @@ public sealed class FeedbackPageTests : IDisposable
     private static readonly DateTimeOffset Now = new(2026, 12, 27, 9, 30, 0, TimeSpan.Zero);
 
     private readonly DataFolder _data = new();
+    private readonly DataFolder _repository = new();
+    private readonly SimulatedSourceControl _source;
     private readonly FeedbackStore _store;
     private readonly PageFeedback _seam;
 
     public FeedbackPageTests()
     {
+        _source = SimulatedSourceControl.Create(
+            _repository.Path,
+            new Dictionary<string, string> { ["docs/salon/plans/done/SAL-PL-1-a-plan.md"] = "# A plan\n" },
+            new Signature("test", "test@localhost"));
         _store = new FeedbackStore(_data.Path, new Zoned());
-        _seam = new PageFeedback(_store, new PageBuild("1.2.3"));
+        var standing = new FeedbackStanding(_store, new ReadingRepositoryFactory(_source).Reader(), new LandedWork());
+        _seam = new PageFeedback(_store, new PageBuild("1.2.3"), standing);
     }
 
-    public void Dispose() => _data.Dispose();
+    public void Dispose()
+    {
+        _source.Dispose();
+        _repository.Dispose();
+        _data.Dispose();
+    }
+
+    [Fact]
+    public async Task A_piece_whose_work_has_landed_is_done_on_the_page_and_taken_up_in_the_store()
+    {
+        _store.NameReadingRepository(new ListedRepository("demo", _repository.Path));
+        var number = _store.Add(new FeedbackDraft(FeedbackKind.Friction, "Slow", "1.2.3")).Number;
+        _store.SetState(number, FeedbackState.TakenUp("SAL-PL-1"));
+
+        var told = Assert.Single((await _seam.ListAsync()).Pieces);
+
+        Assert.Equal((FeedbackStatus.Done, "SAL-PL-1"), (told.State.Status, told.State.Work));
+        Assert.Equal(FeedbackStatus.TakenUp, Assert.Single(_store.List()).State.Status);
+    }
 
     [Fact]
     public async Task A_piece_sent_from_the_page_is_kept_with_the_server_s_time_and_offset_the_version_and_where_it_was_given()
@@ -112,6 +139,19 @@ public sealed class FeedbackPageTests : IDisposable
         var listing = await _seam.ListAsync();
 
         Assert.Contains("could not be read", listing.Problem);
+    }
+
+    [Fact]
+    public async Task The_page_is_told_no_repository_reads_only_where_the_store_can_say_so()
+    {
+        Assert.True(await _seam.NoneNamedAsync());
+
+        _store.NameReadingRepository(new ListedRepository("demo", _data.Path));
+        Assert.False(await _seam.NoneNamedAsync());
+
+        _store.ForgetReadingRepository();
+        Directory.CreateDirectory(Path.Combine(_data.Path, FeedbackStore.FolderName, FeedbackStore.ReadingRepositoryFileName));
+        Assert.False(await _seam.NoneNamedAsync());
     }
 
     private sealed class Zoned : TimeProvider

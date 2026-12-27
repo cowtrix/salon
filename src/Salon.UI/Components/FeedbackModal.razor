@@ -16,15 +16,22 @@
     var unseen = _open ? null : move?.Refusal;
 }
 
-@* feedback.js drops the draft when data-stored changes. It is drawn and not called for, because a call made as the
-   connection is lost is lost with it, while what is drawn arrives after the return. *@
-<button type="button" class="feedback icon-button @(unseen is null ? "" : "failed")" @ref="_opener" aria-keyshortcuts="Alt+Shift+F" data-stored="@_stored"
+@* feedback.js drops the draft when data-dropped changes, and takes the drafted place from data-place and data-read.
+   They are drawn and not called for, because a call made as the connection is lost is lost with it, while what is
+   drawn arrives after the return. *@
+<button type="button" class="feedback icon-button @(unseen is null ? "" : "failed")" @ref="_opener" aria-keyshortcuts="Alt+Shift+F" data-dropped="@(_stored + _discards)"
         aria-label="@(unseen is null ? "Feedback" : "Feedback, not sent")" @attributes='Tip.On(unseen ?? "Feedback (Alt+Shift+F)")' @onclick="OpenByButtonAsync"><Icon Name="message-square-plus" /></button>
+
+@if (_opening is not null)
+{
+    @* lost.js raises input here after a lost connection, which what an opening waits for did not outlive. *@
+    <input type="hidden" data-keep data-opening @oninput="GiveUp" />
+}
 
 @if (_open)
 {
     <div class="modal-backdrop feedback-backdrop" @onclick="Close" @onkeydown="OnKey">
-        <form class="modal feedback-form" role="dialog" aria-modal="true" aria-labelledby="feedback-heading" tabindex="-1" @onclick:stopPropagation="true" @onsubmit="SendAsync">
+        <form class="modal feedback-form" role="dialog" aria-modal="true" aria-labelledby="feedback-heading" tabindex="-1" data-place="@Drawn(_place)" data-read="@Drawn(_read)" @onclick:stopPropagation="true" @onsubmit="SendAsync">
             <h2 id="feedback-heading">Feedback</h2>
             <fieldset class="feedback-kind" disabled="@busy">
                 <legend>Kind</legend>
@@ -56,11 +63,11 @@
                 <ul class="feedback-place" aria-labelledby="feedback-recorded">
                     @for (var i = 0; i < recorded.Count; i++)
                     {
-                        var (item, last) = (recorded[i], i == recorded.Count - 1);
+                        var item = recorded[i];
                         <li>
                             <span class="feedback-item-name">@item.Name</span>
                             <span class="feedback-item-value">@item.Value</span>
-                            <button type="button" class="icon-button" data-change="@item.Field" aria-label="Remove @item.Name.ToLowerInvariant()" disabled="@busy" @onclick="() => Remove(item.Without, last)"><Icon Name="x" /></button>
+                            <button type="button" class="icon-button" data-change="@item.Field" aria-label="Remove @item.Name.ToLowerInvariant()" disabled="@busy" @onclick="() => Remove(item.Without)"><Icon Name="x" /></button>
                         </li>
                     }
                 </ul>
@@ -89,6 +96,10 @@
                         {
                             <SentMark />
                         }
+                        else if (_noneNamed is { IsCompletedSuccessfully: true, Result: true })
+                        {
+                            <span class="muted">Stays on this machine</span>
+                        }
                     </span>
                     <button type="button" @onclick="Close">Cancel</button>
                     <button type="submit" class="primary" disabled="@busy">Send</button>
@@ -107,7 +118,8 @@
     private IJSObjectReference? _module;
     private DotNetObjectReference<FeedbackModal>? _self;
     private bool _open;
-    private bool _opening;
+    // The opening that waits for the script, so that one given up opens nothing when its answer comes.
+    private object? _opening;
     private bool _focus;
     private bool _leave;
     private bool _resumed;
@@ -122,6 +134,8 @@
     private FeedbackPlace _place = new();
     // The place read at this opening. A draft lists the one it began with.
     private FeedbackPlace _read = new();
+    // Asked at each opening, since the repository is named at the command line while the server is up.
+    private Task<bool>? _noneNamed;
 
     [Parameter, EditorRequired]
     public IFeedback Feedback { get; set; } = default!;
@@ -135,8 +149,22 @@
         _shown = _words;
         _open = true;
         _focus = true;
-        _ = TellScriptAsync("keep", _place, _read);
+        _noneNamed = Feedback.NoneNamedAsync();
+        // Not waited for: the dialog opens and is usable whether the answer comes or not.
+        _ = DrawAnsweredAsync(_noneNamed);
     }
+
+    private async Task DrawAnsweredAsync(Task answer)
+    {
+        // WhenAny does not throw: an answer that fails draws nothing.
+        await Task.WhenAny(answer);
+        if (!Left)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private static string Drawn(FeedbackPlace place) => JsonSerializer.Serialize(place, JsonSerializerOptions.Web);
 
     // Had is false where the script cannot be asked. The draft is null where there is none, and where storage holds
     // something else. It comes as a stream, since with its place it can be longer than one message may be.
@@ -154,11 +182,12 @@
             var draft = await JsonSerializer.DeserializeAsync<Draft>(bytes, JsonSerializerOptions.Web);
             return (true, draft is { Words: { } words, Place: not null } && !string.IsNullOrWhiteSpace(words) ? draft : null);
         }
-        catch (JsonException)
+        // The last is for more than a stream is read to, which no draft of salon's comes to.
+        catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException)
         {
             return (true, null);
         }
-        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException or TimeoutException or IOException or ArgumentOutOfRangeException)
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException or TimeoutException or IOException)
         {
             return default;
         }
@@ -167,12 +196,12 @@
     // feedback.js read the place as the button was pressed, and holds it until it is asked for.
     private async Task OpenByButtonAsync()
     {
-        if (_open || _opening)
+        if (_open || _opening is not null)
         {
             return;
         }
 
-        _opening = true;
+        var opening = _opening = new object();
         FeedbackPlace? place = null;
         try
         {
@@ -185,32 +214,40 @@
         {
         }
 
-        await OpenWithDraftAsync(place);
+        await OpenWithDraftAsync(opening, place);
     }
 
     /// <summary>Told by feedback.js, with the place as it was when the key was pressed.</summary>
     [JSInvokable]
     public Task OpenByKey(FeedbackPlace? place) => InvokeAsync(async () =>
     {
-        if (!_open && !_opening)
+        if (!_open && _opening is null)
         {
-            _opening = true;
-            await OpenWithDraftAsync(place);
+            var opening = _opening = new object();
+            StateHasChanged();
+            await OpenWithDraftAsync(opening, place);
             StateHasChanged();
         }
     });
 
-    // _opening is held until the draft is here, so that a second opening cannot open without it.
-    private async Task OpenWithDraftAsync(FeedbackPlace? read)
+    // _opening is held until the draft is here, so that a second opening cannot open without it. Without the draft
+    // nothing opens, since what is typed then would be saved over it: opening again asks for it anew.
+    private async Task OpenWithDraftAsync(object opening, FeedbackPlace? read)
     {
         var (had, draft) = await AskDraftAsync();
-        _opening = false;
-        if (!Left && !_open)
+        if (_opening != opening)
         {
-            // Where the draft cannot be had, what this component still holds stands for it.
-            Open(read, had ? draft : string.IsNullOrWhiteSpace(_words) ? null : new Draft(_kind, _words, _place));
+            return;
+        }
+
+        _opening = null;
+        if (had && !Left && !_open)
+        {
+            Open(read, draft);
         }
     }
+
+    private void GiveUp() => _opening = null;
 
     /// <summary>Told by feedback.js, as the person types, with the words in as many parts as they take.</summary>
     [JSInvokable]
@@ -228,12 +265,7 @@
         }
     }
 
-    private void Remove(Func<FeedbackPlace, FeedbackPlace> without, bool last)
-    {
-        _place = without(_place);
-        // The button of the last row goes with it, and Escape is heard only while the focus is in the dialog.
-        _focus |= last;
-    }
+    private void Remove(Func<FeedbackPlace, FeedbackPlace> without) => _place = without(_place);
 
     private void UseThisPlace() => _place = _read;
 
@@ -255,24 +287,6 @@
         _discards++;
         Ask(false);
         Sent.Forget(MoveKey);
-        _ = TellScriptAsync("forget", _place);
-    }
-
-    // The call is made before the first await, so that it reaches the browser ahead of what is drawn next.
-    private async Task TellScriptAsync(string act, params FeedbackPlace[] places)
-    {
-        if (_module is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _module.InvokeVoidAsync(act, [_opener, .. places]);
-        }
-        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
-        {
-        }
     }
 
     private void Close()

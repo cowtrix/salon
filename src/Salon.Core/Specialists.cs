@@ -14,6 +14,13 @@ public sealed record SpecialistDefinition
     /// <summary>The parent that is the repository's Desk, and the one parent a Specialist may have so far.</summary>
     public const string DeskParent = "desk";
 
+    public const string ReadsFeedback = "feedback";
+
+    public const string ReadsFriction = "friction";
+
+    /// <summary>What <see cref="Reads"/> may hold.</summary>
+    public static IReadOnlyList<string> Readings { get; } = [ReadsFeedback, ReadsFriction];
+
     public string Name { get; init; } = "";
 
     public string Parent { get; init; } = "";
@@ -34,6 +41,9 @@ public sealed record SpecialistDefinition
 
     public IReadOnlyList<StepRight> Rights { get; init; } = [];
 
+    /// <summary>Which of <see cref="Readings"/> it may read, beyond the repository's files.</summary>
+    public IReadOnlyList<string> Reads { get; init; } = [];
+
     /// <summary>What it is told of by default. What it listens to gives it no leave to write there.</summary>
     public IReadOnlyList<SpecialistListener> Listeners { get; init; } = [];
 
@@ -44,8 +54,11 @@ public sealed record SpecialistDefinition
 /// <summary>A listener: filters only, on what happens to the assignment, on changed paths and on whose change it is.</summary>
 public sealed record SpecialistListener
 {
+    /// <summary>New pieces of the person's feedback. Only a grant that reads feedback may listen to it.</summary>
+    public const string FeedbackGiven = "feedback-given";
+
     public static IReadOnlyList<string> Events { get; } =
-        ["activated", "definition-changed", "message", "task-started", "task-landed", "task-declined", "task-needs-help"];
+        ["activated", "definition-changed", "message", "task-started", "task-landed", "task-declined", "task-needs-help", FeedbackGiven];
 
     /// <summary>Changes of its own tasks, of anyone else, or both.</summary>
     public static IReadOnlyList<string> Origins { get; } = ["any", "own", "others"];
@@ -139,6 +152,7 @@ public static class Specialists
                 || definition.Sources is null || definition.Sources.Contains(null!)
                 || definition.Workflows is null || definition.Workflows.Contains(null!)
                 || definition.Rights is null || definition.Rights.Any(r => r?.Name is null || r.Hosts?.Contains(null!) == true)
+                || definition.Reads is null || definition.Reads.Contains(null!)
                 || definition.Listeners is null || definition.Listeners.Any(l => l?.Name is null || l.Origin is null
                     || l.Assignment is null || l.Assignment.Contains(null!) || l.Paths is null || l.Paths.Contains(null!)))
             {
@@ -210,6 +224,16 @@ public static class Specialists
             problems.Add($"The source '{source}' is not a path inside the repository.");
         }
 
+        foreach (var unknown in definition.Reads.Except(SpecialistDefinition.Readings))
+        {
+            problems.Add($"The definition names the reading '{unknown}'. The readings are: {string.Join(", ", SpecialistDefinition.Readings)}.");
+        }
+
+        foreach (var twice in definition.Reads.GroupBy(word => word, StringComparer.Ordinal).Where(words => words.Count() > 1))
+        {
+            problems.Add($"The reading '{twice.Key}' is named twice.");
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var listener in definition.Listeners)
         {
@@ -218,12 +242,12 @@ public static class Specialists
                 problems.Add($"The listener '{listener.Name}' is named twice.");
             }
 
-            CheckListener(listener, problems);
+            CheckListener(listener, definition.Reads, problems);
         }
     }
 
-    /// <summary>What is wrong with one listener by itself, as a definition's or a local one.</summary>
-    public static void CheckListener(SpecialistListener listener, List<string> problems)
+    /// <summary>What is wrong with one listener, as a definition's or a local one, of a Specialist that reads these.</summary>
+    public static void CheckListener(SpecialistListener listener, IReadOnlyList<string> reads, List<string> problems)
     {
         var who = $"The listener '{listener.Name}'";
         if (!Validator.IsValidId(listener.Name))
@@ -239,6 +263,11 @@ public static class Specialists
         foreach (var unknown in listener.Assignment.Except(SpecialistListener.Events))
         {
             problems.Add($"{who} names the event '{unknown}'. The events are: {string.Join(", ", SpecialistListener.Events)}.");
+        }
+
+        if (listener.Assignment.Contains(SpecialistListener.FeedbackGiven) && !reads.Contains(SpecialistDefinition.ReadsFeedback))
+        {
+            problems.Add($"{who} names the event '{SpecialistListener.FeedbackGiven}', so `reads` must have `{SpecialistDefinition.ReadsFeedback}`.");
         }
 
         foreach (var outside in listener.Paths.Where(p => !InRepository(p)))

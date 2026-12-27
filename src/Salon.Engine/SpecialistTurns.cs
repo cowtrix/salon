@@ -48,6 +48,12 @@ internal static class SpecialistTurns
             return $"- task {match.Task}, which you waited on, {ended}{at}";
         }
 
+        // By number alone: the person's words reach an agent only as the quotation the tool gives.
+        if (match.Pieces.Count > 0)
+        {
+            return $"- new feedback: {string.Join(", ", match.Pieces)}. `{Desk.ReadFeedback}` reads each one by its number";
+        }
+
         var what = match.Assignment ?? "a committed change";
         var task = match.Task is { } t ? $" of task {t}" : "";
         var paths = match.Paths.Count == 0 ? "" : $": {string.Join(", ", match.Paths.Take(20))}{(match.Paths.Count > 20 ? $" and {match.Paths.Count - 20} more" : "")}";

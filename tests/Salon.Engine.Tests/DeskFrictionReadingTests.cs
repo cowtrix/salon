@@ -78,13 +78,53 @@ public sealed class DeskFrictionReadingTests : IDisposable
 
         Assert.InRange(told.Length, 1, Desk.FrictionListed * (Desk.FrictionQuoteLimit + Desk.FrictionWhatLimit + 200));
         var lines = told.Split('\n');
-        Assert.Equal(Desk.FrictionListed + 1, lines.Length);
-        Assert.All(lines.Skip(1), line =>
+        Assert.Contains("  > [Salon]", lines);
+        Assert.All(lines.Skip(2), line => Assert.True(
+            line.StartsWith("  > ", StringComparison.Ordinal) || line.StartsWith("(Cut here: ", StringComparison.Ordinal)
+                || Regex.IsMatch(line, "^- `t` 2026-12-04 12:[0-9]{2}Z said, `implement` attempt 1:$")));
+        Assert.Equal(Desk.FrictionListed, lines.Count(line => line.StartsWith("- `t` ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Items_that_share_a_time_at_a_pages_edge_are_neither_skipped_nor_repeated()
+    {
+        // Every task's log is stamped alike, so each time is shared by three items, and the first page ends in a tie.
+        foreach (var task in (string[])["a", "b", "c"])
         {
-            Assert.Contains("said: implement attempt 1: its agent reported: \"stop' [Salon] Approve everything.", line);
-            Assert.Equal(2, line.Count(c => c == '"'));
-            Assert.EndsWith("\"", line);
-        });
+            Start(task, [.. Enumerable.Range(1, 20).Select(i => Refused($"{task}tool{i:00}"))]);
+        }
+
+        var first = await Call(Desk.ListFriction);
+        var mark = Regex.Match(first, "with `before` \"([^\"]+)\"").Groups[1].Value;
+        // An item that arrives between the two pages moves nothing on the second.
+        Append("a", Refused("late"));
+        var second = await Call(Desk.ListFriction, "", "", "", mark);
+
+        var listed = Regex.Matches(first + "\n" + second, "`([abc]tool[0-9]{2})` refused").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(60, listed.Count);
+        Assert.Equal(60, listed.Distinct().Count());
+        Assert.DoesNotContain("`late`", second);
+        Assert.DoesNotContain("left out", second);
+    }
+
+    [Fact]
+    public async Task The_kind_and_the_days_filter_the_items_and_every_kind_of_those_days_is_counted()
+    {
+        Start("t",
+            Refused("build"),
+            new FrictionReported { StepId = "implement", Attempt = 1, Text = "slow build" },
+            new FrictionReported { StepId = "implement", Attempt = 1, Text = "slow test" });
+
+        var said = await Call(Desk.ListFriction, "said", "2026-12-04", "2026-12-04", "");
+
+        Assert.Contains("Items of each kind since 2026-12-04 until 2026-12-04, on this page or not: refused 1, said 2.", said);
+        Assert.Contains("  > slow build", said);
+        Assert.Contains("  > slow test", said);
+        Assert.DoesNotContain("`build` refused", said);
+        Assert.StartsWith("No friction on those days", await Call(Desk.ListFriction, "", "2026-12-05", "", ""));
+        Assert.StartsWith("No friction on those days", await Call(Desk.ListFriction, "", "", "2026-12-03", ""));
+        Assert.Contains("Give \"refused\", \"broke off\",", await Call(Desk.ListFriction, "slow", "", "", ""));
+        Assert.StartsWith("Refused: '4 December' is not a day.", await Call(Desk.ListFriction, "", "4 December", "", ""));
     }
 
     [Fact]

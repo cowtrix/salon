@@ -168,8 +168,13 @@ public static class HostApp
         // A piece says which build it was given in, so a program that names none takes no feedback.
         if (desk && versioned)
         {
-            services.AddSingleton<IFeedback>(provider => new PageFeedback(
-                new FeedbackStore(Data(provider)!, provider.GetRequiredService<TimeProvider>()), provider.GetRequiredService<PageBuild>()));
+            services.AddSingleton<IFeedback>(provider =>
+            {
+                var store = new FeedbackStore(Data(provider)!, provider.GetRequiredService<TimeProvider>());
+                var standing = new FeedbackStanding(
+                    store, provider.GetRequiredService<ReadingRepositoryFactory>().Reader(), provider.GetRequiredService<LandedWork>());
+                return new PageFeedback(store, provider.GetRequiredService<PageBuild>(), standing);
+            });
         }
 
         if (searchKeyed)

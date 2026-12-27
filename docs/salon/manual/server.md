@@ -267,8 +267,17 @@ what is happening and what to do next.
 
 - It reads the repository and writes no file. Work starts only as a task that it proposes and
   the person approves. Its conversation is apart from the conversations of a task's agents.
-- It reads tasks, their changes and their [friction](architecture.md#friction). It may put a
-  fork to the person with `choose`.
+- It reads tasks, their changes and their [friction](architecture.md#friction). `list_friction`
+  gives a page at a time, newest first, filtered by kind and by day, and counts the items of each
+  kind. It may put a fork to the person with `choose`.
+- The Desk of the [repository that reads feedback](commands.md#the-repository-that-reads-feedback),
+  and no other Desk, is offered `list_feedback`, `read_feedback` and `mark_feedback`. All refuse
+  once it is no longer named. The person's words and the captured text are given as quoted lines.
+  `mark_feedback` marks an open or taken-up piece taken up by a task or plan of the repository,
+  or set aside with a reason. A taken-up piece whose work has landed is listed, filtered and read
+  as done, and `mark_feedback` refuses it as it does any done piece.
+  [Feedback](../concepts/SAL-CN-19-feedback.md) has its rules.
+- A Specialist is offered these tools only as [its grant reads](#what-a-specialist-reads).
 - An answer to a fork is told as a word of the person's, so it gives the Desk a turn. One given
   during a turn is told at the next. Where the Desk is paused, at a limit or has a failed turn,
   the answer is kept and the person is told why no turn was taken.
@@ -615,8 +624,10 @@ least 1, and `archiveDays` is not less than `maxActiveDays`.
 
 The person's [feedback](../concepts/SAL-CN-19-feedback.md) is kept in `feedback/` in salon's
 data folder, one store for the machine. Each piece has a folder of its own, named by its number,
-with `piece.json` in it, and `last-number` beside them holds the last number given. Nothing of it
-is in git.
+with `piece.json` in it, and `last-number` beside them holds the last number given.
+`reading-repository` there holds the key and the path of the
+[repository that reads feedback](commands.md#the-repository-that-reads-feedback), where one is named.
+A file that holds a key alone, as an earlier build wrote it, names none. Nothing of it is in git.
 
 Pieces are added, listed, edited, given a state and deleted under a lock on the folder. A file
 is written beside the one it replaces and moved over it, and nothing is appended, so no earlier
@@ -624,6 +635,12 @@ words stay. A delete removes the piece's folder with all that is in it, and fail
 where something is left. A list passes over a piece it cannot read and leaves it as it is, and
 the page names it by number; a delete removes such a piece too. Where `last-number` is lost, the next number follows the highest
 of the folders there.
+
+The page and the tools that read feedback tell a taken-up piece as done once
+[the work it names has landed](../concepts/SAL-CN-19-feedback.md#rules). This is worked out at
+each reading from the task logs, plan logs and branches of the repository that reads feedback, and
+written nowhere: `piece.json` still says taken up. Where no piece listed is taken up, no
+repository is opened.
 
 ## Specialist definitions
 
@@ -644,12 +661,14 @@ Specialists and lets a person operate them.
 | `territory` | The name of a scope in `salon.json`, at any depth: where its tasks may write. |
 | `workflows` | The workflows its tasks may run: built-in names, or files of `docs/salon/workflows/` such as `ours.json`. |
 | `rights` | Rights as a workflow's step gives them. |
+| `reads` | What it may [read](#what-a-specialist-reads): `feedback`, `friction`, both, or nothing where left out. |
 | `listeners` | The default listeners. |
 | `cap` | The most it may [spend](#what-a-specialist-may-spend) in a period, in weighted tokens. |
 
 A listener has a `name` and at least one of `assignment` and `paths`. It is data alone.
 `assignment` lists `activated`, `definition-changed`, `message`, `task-started`, `task-landed`,
-`task-declined` or `task-needs-help`. `paths` lists patterns of changed files. `origin` is `own`
+`task-declined`, `task-needs-help` or `feedback-given`. A listener that names `feedback-given`
+needs `reads` with `feedback`. `paths` lists patterns of changed files. `origin` is `own`
 (its own tasks), `others` or `any`, and `any` where left out. Listening to a path gives no leave to
 write it.
 
@@ -665,6 +684,8 @@ others from loading, when:
 - its parent is not the Desk
 - its territory is not a scope, or would write a protected path
 - it has a workflow that does not exist, or a right or host the repository does not offer
+- its `reads` has a word other than `feedback` and `friction`, or the same word twice
+- a listener names `feedback-given` and its `reads` has no `feedback`
 - its cap is above the repository's limit, where there is one
 
 While the committed `salon.json` is not valid, every definition is refused. A scope over a
@@ -717,6 +738,21 @@ given after activation, as a message:
 write the record only where the territory covers it, so a scope that left it out would make the
 Specialist unable to keep it.
 
+### What a Specialist reads
+
+`reads` gives a Specialist what the [Desk](#the-desk) reads with the same tools. By itself it wakes
+the Specialist for nothing: a [listener](#listeners) for `feedback-given` does, for
+[new feedback](#what-a-specialist-hears). Nothing wakes it for friction.
+
+- `friction` offers `list_friction`, on the tasks of the repository.
+- `feedback` offers `list_feedback`, `read_feedback` and `mark_feedback`, only where the
+  repository is the one [named to read feedback](commands.md#the-repository-that-reads-feedback).
+  A mark records the Specialist by name.
+
+The grant in effect and the named repository are asked at each call, not only when the tools are
+offered. A call is refused once `reads` no longer holds its word, or the repository is no longer
+named. A Specialist without `reads` is offered none of the four.
+
 ## Activation on this machine
 
 Every definition starts inactive. Finding or landing one activates nothing. Activating,
@@ -733,8 +769,8 @@ What an active Specialist may do is never wider than both what was accepted here
 committed now. Each time salon reads the two, it takes from what was accepted whatever is no
 longer committed:
 
-- **At once:** a narrower territory, fewer workflows, rights or hosts, a lower cap. A listener,
-  or what it hears, that the definition no longer gives is revoked.
+- **At once:** a narrower territory, fewer workflows, rights, hosts or `reads`, a lower cap. A
+  listener, or what it hears, that the definition no longer gives is revoked.
 - **After confirmation:** more of any of these, a higher cap, and a new `goal`, `sources` or
   `progress`. Until then the accepted objective holds. A scope in `salon.json` that now covers
   more paths is more territory, though the definition's text is the same. Where salon cannot
@@ -856,6 +892,8 @@ Specialist's column. Promotion there starts the same `specialist` workflow task.
 
 - **Scope.** A watched path must lie within the Specialist's write territory, its sources or the
   paths of its default listeners. Any other is refused. To watch gives no leave to write.
+- **Feedback.** A local edit that names `feedback-given` is refused where the grant does not read
+  `feedback`. One kept from a wider grant stays, and hears nothing while `reads` is narrower.
 - **A narrower grant** withdraws the kept paths it no longer covers, and says so. They stay
   withdrawn until the listener is set again. A default whose edit has nothing left is heard as
   committed.
@@ -899,6 +937,16 @@ the page's preview shows what a rescan would find.
   `salon:own-tasks` tells of that end in the same look, nothing is added. The wait ends in the
   write that keeps the reason, so a crash gives neither no turn nor two. A paused Specialist
   collects it. A new activation keeps the waits.
+- **New feedback**, for a listener of `feedback-given`, in the repository
+  [named to read feedback](commands.md#the-repository-that-reads-feedback). The pieces not yet
+  heard are heard together, once the newest is 10 minutes old or the oldest 60. The reason names
+  them by number, and the turn does not quote them. Each piece is heard once: an edit or a change of
+  state wakes nothing, and a piece deleted before it is heard is not named. Nothing given before
+  activation is heard. While the grant does not read `feedback`, no listener hears the event or
+  another repository is named, new pieces are looked past for good. A paused Specialist hears after
+  it resumes what was given during the pause, and one with no grant in effect loses none. The mark of what was heard is the highest piece number,
+  kept with the reasons. Where it is missing, as after an older build or a fresh baseline where none
+  was kept, the first look hears nothing. A piece that cannot be read is not named.
 - **A changed definition** earns a turn that is told each line of what was accepted that changed,
   as it was and as it holds now, and asks the Specialist to weigh whether its plans and holds still
   stand. It is kept in the same write as the change, whichever command or look made it. A list in
@@ -914,7 +962,8 @@ the page's preview shows what a rescan would find.
 
 A **rescan** looks and keeps what is heard. A **preview** shows what a rescan would find and
 consumes nothing. A preview also works for a committed definition that was never activated, from
-a commit the person names.
+a commit the person names. Feedback is kept by the look for [turns](#a-specialists-turns), not by a
+rescan, and is not in a preview.
 
 A turn **takes** every waiting reason at once, as a batch. What arrives afterwards waits for the
 next one. The batch is marked **handled** when the turn is over. Until then it is what is given
@@ -940,8 +989,9 @@ The notes work as the [Desk's](#the-server) do, with the `note` tool and the sam
 `wait_on_task` for [a task it waits on](#what-a-specialist-hears),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
-`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), and `ask_change` for
-[a change to a plan that is running](#a-specialist-asks-for-a-change);
+`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), `ask_change` for
+[a change to a plan that is running](#a-specialist-asks-for-a-change), and, where its grant reads
+them, the tools for [feedback and friction](#what-a-specialist-reads);
 it reads the main checkout with the provider's file tools, and the branch of a plan or task with
 [the branch tools](#reading-another-branch).
 

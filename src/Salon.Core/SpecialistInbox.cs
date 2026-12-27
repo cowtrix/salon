@@ -32,6 +32,12 @@ public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDiction
     /// </summary>
     public IReadOnlyList<string> Waits { get; init; } = [];
 
+    /// <summary>
+    /// The highest number of a piece of feedback already heard or looked past, moved in the write that adds the reason.
+    /// Null until the feedback has been read once, and then nothing given before that read is heard.
+    /// </summary>
+    public long? FeedbackHeard { get; init; }
+
     /// <summary>The number last given to a reason.</summary>
     public long LastReason { get; init; }
 

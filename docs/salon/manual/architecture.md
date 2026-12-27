@@ -253,7 +253,8 @@ Friction is what got in a task's way. Salon works it out from the log:
 
 A step may report friction twice an attempt, at most 600 characters each. A summary keeps what
 agents said apart from what salon counted, quoted whole. `salon friction` lists the friction of
-all tasks ([commands.md](commands.md)). The Desk reads it with `list_friction`.
+all tasks ([commands.md](commands.md)). The Desk reads it with `list_friction`, a page at a time,
+and so does a Specialist whose [grant reads friction](server.md#what-a-specialist-reads).
 
 What a passed review leaves behind reaches whoever asked for the task. salon's report to the
 Desk of a task it dispatched, once the task has ended, and what a plan's owner is told of a task

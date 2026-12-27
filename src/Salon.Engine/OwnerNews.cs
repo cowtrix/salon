@@ -337,6 +337,7 @@ public sealed class OwnerNews(
                     continue;
                 }
 
+                events.HearFeedback(Git, standing.Name, repository, _time.GetUtcNow());
                 var reasons = events.Rescan(Git, standing.Name).Reasons;
                 var settings = SpecialistSettings(standing.Name);
                 if (TaskLock.Driver(settings.Directory) is not null)

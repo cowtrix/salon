@@ -104,8 +104,15 @@ public class FeedbackModalTests : BunitContext
     private static bool Offers(IRenderedComponent<FeedbackModal> modal, string says) =>
         modal.FindAll("[role=dialog] button").Any(b => b.TextContent.Trim() == says);
 
-    // The place feedback.js was last given to keep, and the one it was told was read.
-    private (object? Kept, object? Read) Told() => _script.Invocations["keep"].Last() is var told ? (told.Arguments[1], told.Arguments[2]) : default;
+    // The place the dialog draws as listed, and the one it draws as read, which feedback.js goes by.
+    private static (FeedbackPlace? Listed, FeedbackPlace? Read) Told(IRenderedComponent<FeedbackModal> modal)
+    {
+        FeedbackPlace? Drawn(string name) => JsonSerializer.Deserialize<FeedbackPlace>(modal.Find("form").GetAttribute(name)!, JsonSerializerOptions.Web);
+        return (Drawn("data-place"), Drawn("data-read"));
+    }
+
+    // What feedback.js drops the draft on, when it changes.
+    private static string? Dropped(IRenderedComponent<FeedbackModal> modal) => modal.Find("button.feedback").GetAttribute("data-dropped");
 
     [Fact]
     public async Task What_the_person_removes_is_listed_no_longer_and_is_not_sent()
@@ -176,17 +183,36 @@ public class FeedbackModalTests : BunitContext
     }
 
     [Fact]
-    public async Task Where_the_draft_cannot_be_had_the_dialog_opens_with_what_the_component_still_holds()
+    public async Task Where_the_draft_cannot_be_had_the_dialog_does_not_open_until_it_can()
     {
         var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
-        await OpenByKeyAsync(modal, Read("/first"));
-        await TypeAsync(modal, "Still held");
-        Button(modal, "Cancel").Click();
+        var draft = Stored("Friction", "In the browser", Read("/first"));
         _draft.Fails = new JSException("No stream.");
 
-        await OpenByKeyAsync(modal, Read("/second"));
+        await OpenByKeyAsync(modal, Read("/second"), draft);
+        Assert.Empty(modal.FindAll("[role=dialog]"));
 
-        Assert.Equal("Still held", modal.Find("textarea").GetAttribute("value"));
+        _draft.Fails = null;
+        await OpenByKeyAsync(modal, Read("/second"), draft);
+        Assert.Equal("In the browser", modal.Find("textarea").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task An_opening_given_up_after_a_lost_connection_is_asked_for_anew()
+    {
+        var arrives = new TaskCompletionSource();
+        _draft.Waits = arrives.Task;
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        var first = OpenByKeyAsync(modal, Read("/first"), Stored("Friction", "Old answer", Read("/first")));
+        _draft.Waits = null;
+
+        // As lost.js raises it on the box drawn while an opening waits.
+        modal.Find("[data-opening]").Input("");
+        await OpenByKeyAsync(modal, Read("/second"), Stored("Friction", "Slow here", Read("/second")));
+        arrives.SetResult();
+        await first;
+
+        Assert.Equal("Slow here", modal.Find("textarea").GetAttribute("value"));
     }
 
     [Fact]
@@ -237,7 +263,7 @@ public class FeedbackModalTests : BunitContext
         Assert.Equal([false, true], Kinds(modal));
         Assert.Contains("/first", modal.Find("[role=dialog] ul").TextContent);
         Assert.DoesNotContain("a private line", modal.Find("[role=dialog] ul").TextContent);
-        Assert.Equal((first, Read("/second")), Told());
+        Assert.Equal((first, Read("/second")), Told(modal));
 
         Button(modal, "Use this place").Click();
 
@@ -256,12 +282,12 @@ public class FeedbackModalTests : BunitContext
         JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2).Last().Arguments[0].ShouldBeElementReferenceTo(Button(modal, "Keep draft"));
         Button(modal, "Keep draft").Click();
         Assert.Equal("Old words", modal.Find("textarea").GetAttribute("value"));
-        Assert.Empty(_script.Invocations["forget"]);
+        var before = Dropped(modal);
 
         Button(modal, "Discard draft").Click();
         Button(modal, "Discard").Click();
 
-        Assert.Single(_script.Invocations["forget"]);
+        Assert.NotEqual(before, Dropped(modal));
         Assert.Equal("", modal.Find("textarea").GetAttribute("value") ?? "");
         Assert.Equal([true, false], Kinds(modal));
         Assert.Contains("/second", modal.Find("[role=dialog] ul").TextContent);
@@ -275,16 +301,14 @@ public class FeedbackModalTests : BunitContext
         var answer = new TaskCompletionSource<CommandOutcome>();
         _feedback.Waits = answer.Task;
         var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
-        // feedback.js drops the draft when this changes.
-        string? Told() => modal.Find("button.feedback").GetAttribute("data-stored");
-        var before = Told();
+        var before = Dropped(modal);
         await OpenByKeyAsync(modal, Read("/first"));
         await TypeAsync(modal, "Slow here");
         modal.Find("form").Submit();
         Button(modal, "Cancel").Click();
         answer.SetResult(new CommandOutcome(false, "The disk is full."));
         modal.WaitForAssertion(() => Assert.Contains("not sent", modal.Find("button.feedback").GetAttribute("aria-label")));
-        Assert.Equal(before, Told());
+        Assert.Equal(before, Dropped(modal));
 
         answer = new TaskCompletionSource<CommandOutcome>();
         _feedback.Waits = answer.Task;
@@ -293,7 +317,7 @@ public class FeedbackModalTests : BunitContext
         Button(modal, "Cancel").Click();
         answer.SetResult(new CommandOutcome(true, ""));
 
-        modal.WaitForAssertion(() => Assert.NotEqual(before, Told()));
+        modal.WaitForAssertion(() => Assert.NotEqual(before, Dropped(modal)));
     }
 
     // Storage may hold what another build, or a hand, put there.
@@ -313,6 +337,49 @@ public class FeedbackModalTests : BunitContext
         await TypeAsync(modal, "Still sends");
         modal.Find("form").Submit();
         Assert.Equal(Read("/here"), Assert.Single(_feedback.Given).Place);
+    }
+
+    private static bool SaysItStays(IRenderedComponent<FeedbackModal> modal) =>
+        modal.Find("[role=dialog] .modal-foot").TextContent.Contains("Stays on this machine");
+
+    // The repository is named at the command line while the page is up.
+    [Fact]
+    public void The_dialog_says_the_feedback_stays_here_only_where_no_repository_is_named_asking_at_each_opening()
+    {
+        _feedback.NoneNamed = Task.FromResult(true);
+        var modal = Open();
+        Assert.True(SaysItStays(modal));
+        Button(modal, "Cancel").Click();
+
+        _feedback.NoneNamed = Task.FromResult(false);
+        modal.Find("button.feedback").Click();
+
+        Assert.False(SaysItStays(modal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_dialog_opens_before_it_is_known_whether_a_repository_is_named_and_sends_if_that_fails(bool fails)
+    {
+        var answer = new TaskCompletionSource<bool>();
+        _feedback.NoneNamed = answer.Task;
+        var modal = Open();
+        await TypeAsync(modal, "Slow here");
+        Assert.False(SaysItStays(modal));
+
+        if (fails)
+        {
+            answer.SetException(new IOException("The disk is gone."));
+        }
+        else
+        {
+            answer.SetResult(true);
+        }
+
+        modal.WaitForAssertion(() => Assert.Equal(!fails, SaysItStays(modal)));
+        modal.Find("form").Submit();
+        Assert.Equal("Slow here", Assert.Single(_feedback.Given).Words);
     }
 
     [Theory]
@@ -372,6 +439,11 @@ public class FeedbackModalTests : BunitContext
             add { }
             remove { }
         }
+
+        /// <summary>The answer to whether no repository is named to read feedback.</summary>
+        public Task<bool> NoneNamed { get; set; } = Task.FromResult(false);
+
+        public Task<bool> NoneNamedAsync() => NoneNamed;
 
         public Task<FeedbackListing> ListAsync() => throw new NotSupportedException();
 

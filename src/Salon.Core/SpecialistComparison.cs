@@ -28,6 +28,7 @@ public static class SpecialistComparison
             Row("Territory", was is null ? null : List(was.Writes), List(now.Writes)),
             Row("Workflows", was is null ? null : List(was.Definition.Workflows), List(now.Definition.Workflows)),
             Row("Rights", was is null ? null : List(was.Definition.Rights.Select(Right)), List(now.Definition.Rights.Select(Right))),
+            Row("Reads", was is null ? null : List(was.Definition.Reads), List(now.Definition.Reads)),
             Row("Listeners", was is null ? null : List(was.Definition.Listeners.Select(Listener)), List(now.Definition.Listeners.Select(Listener))),
             Row("Cap", was is null ? null : Cap(was.Definition.Cap), Cap(now.Definition.Cap)),
         ];

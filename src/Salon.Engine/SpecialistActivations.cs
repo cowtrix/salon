@@ -185,7 +185,7 @@ public sealed class SpecialistActivations(string dataFolder)
                 Inbox = held?.Inbox,
             };
             next = activating
-                ? next with { Inbox = SpecialistEvents.Activated(repository, next) }
+                ? next with { Inbox = SpecialistEvents.Activated(dataFolder, repository, next) }
                 : SpecialistEvents.Changed(repository, next, held?.Accepted);
 
             records.RemoveAll(r => Named(r.Name, name));
@@ -278,9 +278,9 @@ public sealed class SpecialistActivations(string dataFolder)
         {
             var list = JsonSerializer.Deserialize<Document>(text, Json)?.Specialists;
             if (list is null || list.Any(k => k is not { Repository.Length: > 0, Activation.Name.Length: > 0 }
-                || k.Activation.Accepted is { } a && (a.Definition is null || a.Writes is null)
+                || k.Activation.Accepted is { } a && (a.Definition?.Reads is null || a.Writes is null)
                 || k.Activation.Inbox is { } i && (i.Cursor is not { Revision.Length: > 0 } || i.Tasks is null || i.Reasons is null || i.Waits is null
-                    || i.Reasons.Any(r => r is not { Matches: not null } || r.Matches.Any(m => m is not { Changed: not null })))
+                    || i.Reasons.Any(r => r is not { Matches: not null } || r.Matches.Any(m => m is not { Changed: not null, Pieces: not null })))
                 || k.Activation.Edits is null || k.Activation.Edits.Any(e => e is not { Name.Length: > 0, By: not null, Withdrawn: not null }
                     || e.Listener is { } l && (l.Name is null || l.Assignment is null || l.Paths is null || l.Origin is null))))
             {

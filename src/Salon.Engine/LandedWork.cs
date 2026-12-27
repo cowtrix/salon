@@ -141,7 +141,8 @@ public sealed class LandedWork
             _kept[file] = (stamp, squashes);
             return squashes;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        // Json gives NotSupportedException for a line that names no kind of event.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             return [];
         }

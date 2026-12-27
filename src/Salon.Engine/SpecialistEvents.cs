@@ -22,6 +22,9 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
 {
     private const int LogPage = 64;
 
+    private static readonly TimeSpan FeedbackSettles = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan FeedbackWaits = TimeSpan.FromMinutes(60);
+
     private readonly SpecialistActivations _activations = new(dataFolder);
 
     /// <summary>
@@ -185,6 +188,77 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     }
 
     /// <summary>
+    /// Keeps the new pieces of feedback as one reason, once the newest of them is <see cref="FeedbackSettles"/> old or
+    /// the oldest <see cref="FeedbackWaits"/>: all of them, each once, whatever has become of its state or words. While
+    /// an active Specialist cannot hear, new pieces are looked past for good. A store that cannot be read is left for
+    /// the next look.
+    /// </summary>
+    /// <param name="repositoryKey">The repository's key on the machine's list.</param>
+    public void HearFeedback(IRepository repository, string name, string repositoryKey, DateTimeOffset now)
+    {
+        var held = Read(repository, name);
+        if (Unable(held.Standing) is not null || held.Record!.Inbox is not { } inbox)
+        {
+            return;
+        }
+
+        try
+        {
+            // Read outside the activations' lock, the number first: a piece given in between stays above the mark.
+            var store = FeedbackStore.ToRead(dataFolder);
+            var highest = store.HighestNumber();
+            if (inbox.FeedbackHeard >= highest)
+            {
+                return;
+            }
+
+            var named = store.ReadingRepository() is { } reading
+                && RepositoryList.Same(reading, new ListedRepository(repositoryKey, repository.MainRootFolder));
+            var pieces = named && ListensToFeedback(held.Standing.Effective!, held.Record.Edits) ? store.ReadAll().Pieces : null;
+
+            // Judged again by what is held now, so that two looks at once keep a piece once.
+            _activations.Holding(repository, name, (standing, record, _) =>
+            {
+                var next = Unable(standing) is null && record!.Inbox is { } kept
+                    ? Hearing(kept, standing.Effective!, record.Edits, named, highest, pieces, now)
+                    : null;
+                return (next is null ? null : record! with { Inbox = next }, true);
+            });
+        }
+        catch (FeedbackException)
+        {
+        }
+    }
+
+    /// <summary>The inbox once it has looked at the feedback, or null where nothing in it changes.</summary>
+    /// <param name="pieces">The pieces there are, or null where they were not read.</param>
+    private static SpecialistInbox? Hearing(
+        SpecialistInbox inbox, Specialist grant, IReadOnlyList<ListenerEdit> edits, bool named, long highest,
+        IReadOnlyList<Feedback>? pieces, DateTimeOffset now)
+    {
+        if (inbox.FeedbackHeard is not { } mark || !(named && ListensToFeedback(grant, edits)))
+        {
+            return inbox.FeedbackHeard >= highest ? null : inbox with { FeedbackHeard = highest };
+        }
+
+        var unheard = pieces?.Where(p => p.Number > mark).ToList();
+        if (unheard is not { Count: > 0 }
+            || (now - unheard.Max(p => p.At) < FeedbackSettles && now - unheard.Min(p => p.At) < FeedbackWaits))
+        {
+            return null;
+        }
+
+        var happened = new SpecialistEvent(SpecialistListener.FeedbackGiven, [], Own: false) { Pieces = [.. unheard.Select(p => p.Number)] };
+        return inbox.Add([SpecialistListening.Match(SpecialistListening.Rules(grant, edits), happened)])
+            with { FeedbackHeard = unheard.Max(p => p.Number) };
+    }
+
+    /// <summary>A local edit may outlive a grant that no longer reads feedback, so the grant is asked beside the rules.</summary>
+    private static bool ListensToFeedback(Specialist grant, IReadOnlyList<ListenerEdit> edits) =>
+        grant.Definition.Reads.Contains(SpecialistDefinition.ReadsFeedback)
+        && SpecialistListening.Rules(grant, edits).Any(r => r.Listener.Assignment.Contains(SpecialistListener.FeedbackGiven));
+
+    /// <summary>
     /// Takes what is checked out as the fresh baseline: nothing committed before it is an event. What waits for a
     /// turn still waits.
     /// </summary>
@@ -225,12 +299,23 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
             (record?.Inbox is { } inbox ? record with { Inbox = inbox.Handle(batch) } : null, true));
 
     /// <summary>The inventory an activation starts from, with the activation as its first reason.</summary>
-    internal static SpecialistInbox Activated(IRepository repository, SpecialistActivation activation)
+    internal static SpecialistInbox Activated(string dataFolder, IRepository repository, SpecialistActivation activation)
     {
         var tip = Tip(repository);
+        long? feedback = null;
+        try
+        {
+            feedback = FeedbackStore.ToRead(dataFolder).HighestNumber();
+        }
+        catch (FeedbackException)
+        {
+            // The first look that can read the store sets the mark.
+        }
+
         var inbox = new SpecialistInbox(tip, Tasks(repository, activation.Name, new Dictionary<string, long>()).Seen, [])
         {
             Waits = activation.Inbox?.Waits ?? [],
+            FeedbackHeard = feedback,
         };
         var rules = SpecialistListening.Rules(activation.Accepted, activation.Edits);
         return inbox.Add([SpecialistListening.Match(rules, new("activated", [], Own: false, Revision: tip.Revision))]);

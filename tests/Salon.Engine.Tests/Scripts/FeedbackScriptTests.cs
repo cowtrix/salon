@@ -65,7 +65,7 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
                 // A send that is never answered.
                 dialog.addEventListener('submit', e => e.preventDefault());
                 dialog.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
-                feedback.keep(button, draft?.place ?? place, place);
+                Object.assign(dialog.querySelector('form').dataset, { place: JSON.stringify(draft?.place ?? place), read: JSON.stringify(place) });
                 button.after(dialog);
                 dialog.querySelector('#words').focus();
                 return Promise.resolve();
@@ -310,15 +310,15 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
     [Fact]
     public Task A_place_changed_after_the_last_keystroke_is_the_one_the_draft_keeps() => RunAsync(async tab =>
     {
-        await At(tab, "first");
+        await tab.EvaluateAsync("getSelection().selectAllChildren(document.getElementById('quote'))");
         await AskAsync(tab, byKey: true);
         await tab.TypeAsync("Slow here");
 
-        await tab.EvaluateAsync("feedback.keep(button, { node: 'changed' })");
+        await tab.ClickAsync(PageTarget.Selected("[data-change=selection]"));
         await ReloadAsync(tab);
         await AskAsync(tab, byKey: true);
 
-        Assert.Equal("changed", await ValueAsync(tab, "draft.place.node"));
+        Assert.Equal("none", await ValueAsync(tab, "draft.place.selection ?? 'none'"));
     });
 
     // The server here hears no press, as one does whose connection is lost.
@@ -361,11 +361,8 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
         Assert.Equal("none", await ValueAsync(tab, "draft ?? 'none'"));
     });
 
-    [Theory]
-    // As the component draws a stored piece, and as it calls for a discarded draft.
-    [InlineData("button.dataset.stored = 1")]
-    [InlineData("feedback.forget(button, {})")]
-    public Task The_draft_stays_through_a_send_until_it_is_stored_or_discarded(string dropped) => RunAsync(async tab =>
+    [Fact]
+    public Task The_draft_stays_through_a_send_until_it_is_stored_or_discarded() => RunAsync(async tab =>
     {
         await AskAsync(tab, byKey: true);
         await tab.TypeAsync("Not yet stored");
@@ -375,7 +372,8 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
 
         Assert.Equal("Not yet stored", await ValueAsync(tab, "draft?.words ?? 'none'"));
 
-        await tab.EvaluateAsync($"shut(); {dropped}");
+        // As the component draws a piece stored or a draft discarded.
+        await tab.EvaluateAsync("shut(); button.dataset.dropped = 1");
         await ReloadAsync(tab);
         await AskAsync(tab, byKey: true);
 

@@ -31,6 +31,15 @@ public class FeedbackPageTests : BunitContext
     private static IElement Row(IRenderedComponent<FeedbackPage> cut, long number) =>
         cut.FindAll("section.feedback-all li.feedback-entry").Single(li => li.QuerySelector(".feedback-number")!.TextContent == $"{number}");
 
+    // As feedback.js hands the page the words: '=' begins them and '+' goes on.
+    private static void Hand(IRenderedComponent<FeedbackPage> cut, long number, string part) =>
+        Row(cut, number).QuerySelector("input[data-words]")!.Change(part);
+
+    private static void Type(IRenderedComponent<FeedbackPage> cut, long number, string words) => Hand(cut, number, "=" + words);
+
+    // What the box was given: what is typed in it is not drawn back into it.
+    private static string? Box(IRenderedComponent<FeedbackPage> cut, long number) => Row(cut, number).QuerySelector("textarea")!.GetAttribute("value");
+
     private static void Press(IRenderedComponent<FeedbackPage> cut, long number, string name) =>
         Row(cut, number).QuerySelectorAll("button").Single(b => b.TextContent == name).Click();
 
@@ -54,13 +63,31 @@ public class FeedbackPageTests : BunitContext
         var cut = Page();
 
         Press(cut, 2, "Edit");
-        Row(cut, 2).QuerySelector("textarea")!.Input("Sort by spend.");
+        Type(cut, 2, "Sort by spend.");
         Row(cut, 2).QuerySelectorAll("input[type=radio]")[0].Change(true);
         Row(cut, 2).QuerySelector("form")!.Submit();
 
         cut.WaitForAssertion(() => Assert.Equal("Sort by spend.", Row(cut, 2).QuerySelector(".feedback-words")!.TextContent));
         var piece = await PieceAsync(2);
         Assert.Equal((FeedbackKind.Friction, "Sort by spend."), (piece.Kind, piece.Words));
+    }
+
+    [Fact]
+    public async Task Words_told_in_parts_are_saved_whole_each_to_its_own_piece()
+    {
+        var cut = Page();
+        Press(cut, 2, "Edit");
+        Press(cut, 5, "Edit");
+
+        Type(cut, 2, "Sort by ");
+        Type(cut, 5, "Half ");
+        Hand(cut, 2, "+spend.");
+        Hand(cut, 5, "+written");
+        Row(cut, 2).QuerySelector("form")!.Submit();
+        Row(cut, 5).QuerySelector("form")!.Submit();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("form.feedback-edit")));
+        Assert.Equal(("Sort by spend.", "Half written"), ((await PieceAsync(2)).Words, (await PieceAsync(5)).Words));
     }
 
     [Fact]
@@ -111,13 +138,14 @@ public class FeedbackPageTests : BunitContext
     {
         var cut = Page();
         Press(cut, 5, "Edit");
-        Row(cut, 5).QuerySelector("textarea")!.Input("Half written");
+        var opened = Box(cut, 5);
+        Type(cut, 5, "Half written");
 
         await cut.InvokeAsync(() => Kept.DeleteAsync(5));
         Row(cut, 5).QuerySelector("form")!.Submit();
 
         cut.WaitForAssertion(() => Assert.Contains("no feedback 5", Row(cut, 5).QuerySelector("[role=alert]")!.TextContent));
-        Assert.Equal("Half written", Row(cut, 5).QuerySelector("textarea")!.GetAttribute("value"));
+        Assert.Equal(opened, Box(cut, 5));
     }
 
     [Fact]
@@ -126,7 +154,8 @@ public class FeedbackPageTests : BunitContext
         var cut = Page();
         var kind = (await PieceAsync(5)).Kind;
         Press(cut, 5, "Edit");
-        Row(cut, 5).QuerySelector("textarea")!.Input("Half written");
+        var opened = Box(cut, 5);
+        Type(cut, 5, "Half written");
         // The note is announced only where its live region was there before it.
         Assert.Equal("", Row(cut, 5).QuerySelector("form [role=status]")!.TextContent.Trim());
 
@@ -134,7 +163,8 @@ public class FeedbackPageTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal("Changed on the phone", Row(cut, 5).QuerySelector("form [role=status] .feedback-words")!.TextContent));
         Assert.Null(Row(cut, 5).QuerySelector("form [role=status] .feedback-kind-name"));
-        Assert.Equal("Half written", Row(cut, 5).QuerySelector("textarea")!.GetAttribute("value"));
+        // A box drawn anew would lose what is being written in it.
+        Assert.Equal(opened, Box(cut, 5));
 
         Row(cut, 5).QuerySelector("form")!.Submit();
 
@@ -172,12 +202,12 @@ public class FeedbackPageTests : BunitContext
     }
 
     [Fact]
-    public void The_person_s_own_save_shows_no_warning_while_it_is_answered()
+    public async Task The_person_s_own_save_shows_no_warning_while_it_is_answered()
     {
         var answer = new TaskCompletionSource();
         var cut = Page(new StandIn(_world) { Answer = answer.Task });
         Press(cut, 5, "Edit");
-        Row(cut, 5).QuerySelector("textarea")!.Input("My own words");
+        Type(cut, 5, "My own words");
         var warned = false;
         cut.OnAfterRender += (_, _) => warned |= cut.FindAll("form [role=status] .feedback-words").Count > 0;
 
@@ -268,5 +298,7 @@ public class FeedbackPageTests : BunitContext
         public Task<CommandOutcome> SetStateAsync(long number, FeedbackState state) => kept.SetStateAsync(number, state);
 
         public Task<CommandOutcome> DeleteAsync(long number) => kept.DeleteAsync(number);
+
+        public Task<bool> NoneNamedAsync() => kept.NoneNamedAsync();
     }
 }

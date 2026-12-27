@@ -27,6 +27,7 @@ public sealed class DeskRoom
     private readonly string _dataFolder;
     private readonly TimeProvider _time;
     private readonly IPauses _pauses;
+    private readonly RoomReading _reading;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
@@ -48,6 +49,10 @@ public sealed class DeskRoom
         _sourceControl = sourceControl;
         _archive = archives.For(repositoryRoot);
         _archived = new ArchivedTasks(dataFolder);
+        var feedback = new FeedbackStore(dataFolder, time);
+        _reading = new RoomReading(
+            _archive, feedback, new FeedbackStanding(feedback, lastCommit, landedWork),
+            new ListedRepository(repository, repositoryRoot), config, BoardAgent.Desk);
         var (writes, shapes) = Known(_archive.Root, workflows, config);
         _board = new RoomBoard(
             dataFolder, repository, Folder(dataFolder, repository), BoardAgent.Desk, time,
@@ -276,10 +281,8 @@ public sealed class DeskRoom
         }
 
         var weights = ConfigLoader.TryWeights(_archive.Root);
-        return new TaskFriction([.. items.Select(listed => FrictionLine(listed.Item, weights))]);
+        return new TaskFriction([.. items.Select(listed => _reading.FrictionLine(listed.Item, weights))]);
     }
-
-    private string FrictionLine(FrictionItem item, SalonConfig? weights) => FrictionText.Line(Desk.Quotable(item), weights, _config, Desk.QuotableName);
 
     /// <summary>
     /// Whether a task the Desk dispatched has escalated, or waits at a gate that goes to the Desk, and the Desk has
@@ -462,7 +465,7 @@ public sealed class DeskRoom
 
     private sealed class DeskTools(DeskRoom room, ConversationHost host) : IStepTools
     {
-        public IReadOnlyList<string> Names => Desk.Tools;
+        public IReadOnlyList<string> Names => room._reading.FeedbackRefusal() is null ? [.. Desk.Tools, .. Desk.FeedbackTools] : Desk.Tools;
 
         public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
         {
@@ -477,10 +480,16 @@ public sealed class DeskRoom
             var result = BoardTools.All.Contains(tool) ? room._board.Call(tool, select)
                 : BranchTools.All.Contains(tool) ? room._branches.Call(tool, select, cancellationToken)
                 : Carry(tool, select);
-            if (tool is Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or BranchTools.Read or BranchTools.Search && !result.Refused)
+            if (tool is Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback
+                    or BranchTools.Read or BranchTools.Search && !result.Refused)
             {
                 // Without the margin of its quoted lines, so that words copied across them are still known.
-                room.Remember(Squeezed(tool == Desk.StepEvidence ? result.Text.Replace("\n    | ", "\n") : result.Text));
+                room.Remember(Squeezed(tool switch
+                {
+                    Desk.StepEvidence => result.Text.Replace("\n    | ", "\n"),
+                    Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback => result.Text.Replace("\n  > ", "\n").Replace("\n  >\n", "\n\n"),
+                    _ => result.Text,
+                }));
             }
 
             return Task.FromResult(result);
@@ -704,7 +713,7 @@ public sealed class DeskRoom
         }
 
         private ToolCallResult Carry(string tool, IReadOnlyList<string> select) =>
-            tool switch
+            room._reading.Call(tool, select) ?? tool switch
             {
                 Desk.ListTasks => List(),
                 Desk.TaskStatus when select is [{ } id] => Status(id, ""),
@@ -712,7 +721,6 @@ public sealed class DeskRoom
                 Desk.StepEvidence when select is [{ } id, { } step, { } attempt, { } part] => Evidence(id, step, attempt, part),
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
-                Desk.ListFriction when select.Count == 0 => ListFriction(),
                 // Without `writes`, so that the refusal says how to give it.
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, "", ""),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes] => Propose(name, description, workflow, budget, why, writes, ""),
@@ -741,7 +749,7 @@ public sealed class DeskRoom
                 Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Desk.WithdrawDraft or Questions.Choose or SpecialistAgent.Withdraw or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback or Desk.MarkFeedback or Desk.ProposeTask or Desk.WithdrawProposal or Desk.WithdrawDraft or Questions.Choose or SpecialistAgent.Withdraw or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -909,16 +917,6 @@ public sealed class DeskRoom
             }
 
             return new ToolCallResult(string.Join('\n', lines), 0);
-        }
-
-        private ToolCallResult ListFriction()
-        {
-            var friction = FrictionReader.All(room._archive);
-            var weights = ConfigLoader.TryWeights(room._archive.Root);
-            var lines = friction.Items.Take(Desk.FrictionListed)
-                .Select(listed => string.Create(CultureInfo.InvariantCulture, $"- `{Desk.Brief(listed.Task)}` {listed.Item.At.ToUniversalTime():yyyy-MM-dd HH:mm}Z {room.FrictionLine(listed.Item, weights)}"))
-                .ToList();
-            return new ToolCallResult(Desk.FrictionListText(lines, friction.Items.Count - lines.Count, [.. friction.Skipped.Select(s => (s.TaskId, s.Why))]), 0);
         }
 
         /// <param name="step">One of the task's steps, to be told of every attempt of it, or empty for the task as a whole.</param>

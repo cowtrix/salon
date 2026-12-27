@@ -38,7 +38,7 @@ internal static class InsideStep
 
     private static string Named(string[] line) => line switch
     {
-        ["desk" or "eval" or "plan" or "profile" or "reach" or "repos" or "specialist", var sub, ..] => $"{line[0]} {sub}",
+        ["desk" or "eval" or "feedback" or "plan" or "profile" or "reach" or "repos" or "specialist", var sub, ..] => $"{line[0]} {sub}",
         [var command, ..] => command,
         [] => "with no command",
     };

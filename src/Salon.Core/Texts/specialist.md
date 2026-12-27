@@ -25,9 +25,10 @@ The person accepted this grant on this machine. The grant contains what remains 
 - Territory: {{territory}}
 - Workflows: {{workflows}}
 - Rights: {{rights}}
+- Reads: {{reads}}
 - Spending cap in each period, in weighted tokens: {{cap}}
 
-The grant bounds the tasks that you start.
+The grant bounds the tasks that you start.{{reading}}
 
 ## Your tasks
 

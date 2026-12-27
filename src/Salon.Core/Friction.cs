@@ -109,9 +109,11 @@ public static class Friction
     /// </summary>
     /// <param name="task">The task's name, where the list holds the reports of more than one.</param>
     public static IEnumerable<string> SaidEntry(FrictionItem item, string? task = null) =>
-        item.Quote!.ReplaceLineEndings("\n").Split('\n')
-            .Select(line => line.Length == 0 ? "  >" : $"  > {line}")
-            .Prepend($"- {(task is null ? "" : $"{task} ")}{item.StepId} attempt {item.Attempt}:");
+        Quoted(item.Quote!).Prepend($"- {(task is null ? "" : $"{task} ")}{item.StepId} attempt {item.Attempt}:");
+
+    /// <summary>Text salon did not write, each line behind a margin, so that no line of it can pass for salon's own.</summary>
+    public static IEnumerable<string> Quoted(string text) =>
+        text.ReplaceLineEndings("\n").Split('\n').Select(line => line.Length == 0 ? "  >" : $"  > {line}");
 
     /// <summary>The failed tests of a check that passed unchanged, where the configuration names a reader that can tell them; none for any other item.</summary>
     public static IReadOnlyList<string> FailedTests(FrictionItem item, SalonConfig? config) =>

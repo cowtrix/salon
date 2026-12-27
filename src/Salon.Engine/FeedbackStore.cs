@@ -9,7 +9,8 @@ public sealed class FeedbackException(string message) : Exception(message);
 
 /// <summary>
 /// The machine's feedback: a folder for each piece under <c>feedback/</c>, named by its number and holding
-/// <c>piece.json</c>, and beside them the last number given (<c>last-number</c>). Every change and every list is
+/// <c>piece.json</c>, and beside them the last number given (<c>last-number</c>) and the key and path of the
+/// repository whose agents read feedback (<c>reading-repository</c>), where one is named. Every change and every list is
 /// made under a lock on the folder. A delete removes the piece's folder, so whatever belongs to a piece is kept
 /// in it.
 /// </summary>
@@ -19,6 +20,7 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
     public const string PieceFileName = "piece.json";
     public const string LastNumberFileName = "last-number";
     public const string LockFileName = "feedback.lock";
+    public const string ReadingRepositoryFileName = "reading-repository";
 
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
@@ -32,6 +34,14 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
     private readonly string _folder = Path.Combine(dataFolder, FolderName);
 
     private string PieceFolder(long number) => Path.Combine(_folder, number.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>A store for what reads and keeps no piece, and so has no clock to give: <see cref="Add"/> throws on it.</summary>
+    internal static FeedbackStore ToRead(string dataFolder) => new(dataFolder, new NoClock());
+
+    /// <summary>
+    /// The highest number given to a piece, also to one that cannot be read or is deleted since, and 0 where none was.
+    /// </summary>
+    public long HighestNumber() => Directory.Exists(_folder) ? Locked(LastNumber) : 0;
 
     /// <summary>Keeps a new piece, open. Throws <see cref="FeedbackException"/> for empty words.</summary>
     public Feedback Add(FeedbackDraft draft)
@@ -87,6 +97,22 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
     }
 
     /// <summary>
+    /// <see cref="SetState"/> for an agent, which may move only a piece that is open or taken up. The piece is judged
+    /// as it is read under the lock, so that a state the person sets at the same moment is not written over.
+    /// </summary>
+    public Feedback Mark(long number, FeedbackState state, BoardAgent by)
+    {
+        Refuse(FeedbackRules.Refusal(state));
+        return Change(number, piece => piece.State.Status is FeedbackStatus.Open or FeedbackStatus.TakenUp
+            ? piece with { State = FeedbackRules.Clean(state) with { SetBy = by } }
+            : throw new FeedbackException(NotToBeMoved(number, piece.State.Status)));
+    }
+
+    /// <summary>Why an agent may not move a piece that is done or set aside.</summary>
+    internal static string NotToBeMoved(long number, FeedbackStatus status) =>
+        $"Feedback {number} is {FeedbackTelling.Name(status)}. To move it would reopen it, which is the person's to do.";
+
+    /// <summary>
     /// Removes the piece's folder with all that is in it, also of a piece that cannot be read. Throws
     /// <see cref="FeedbackException"/> where something of it is left.
     /// </summary>
@@ -117,6 +143,56 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
                 }
             }
         });
+
+    /// <summary>
+    /// Names the one repository whose agents read feedback, in place of any named before. The store does not know the
+    /// machine's list: the caller sees that the repository is on it.
+    /// </summary>
+    public void NameReadingRepository(ListedRepository repository) =>
+        Locked(() =>
+        {
+            WriteText(Path.Combine(_folder, ReadingRepositoryFileName), JsonSerializer.Serialize(repository, Json));
+            return true;
+        });
+
+    public void ForgetReadingRepository() =>
+        Locked(() =>
+        {
+            File.Delete(Path.Combine(_folder, ReadingRepositoryFileName));
+            return true;
+        });
+
+    /// <summary>
+    /// The repository whose agents read feedback, or null where none is named. A file that holds a key alone names
+    /// none: the list gives a freed key to another folder, which must not come to read the feedback. Throws
+    /// <see cref="FeedbackException"/> where the name cannot be told, so that it is never taken for none.
+    /// </summary>
+    public ListedRepository? ReadingRepository() =>
+        Directory.Exists(_folder)
+            ? Locked(() =>
+            {
+                var file = Path.Combine(_folder, ReadingRepositoryFileName);
+                var text = ReadText(file)?.Trim();
+                return text is null || RepositoryList.IsKey(text)
+                    ? null
+                    : Named(text) ?? throw new FeedbackException($"The feedback at {file} could not be read: it names no repository.");
+            })
+            : null;
+
+    private static ListedRepository? Named(string text)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<ListedRepository>(text, Json) is { Key: { } key, Path: { } path } named
+                && RepositoryList.IsKey(key) && System.IO.Path.IsPathFullyQualified(path)
+                    ? named
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private Feedback Change(long number, Func<Feedback, Feedback> change) =>
         Locked(() =>
@@ -261,5 +337,10 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
                 Thread.Sleep(DeskNotes.RetryStep);
             }
         }
+    }
+
+    private sealed class NoClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => throw new InvalidOperationException("This store only reads.");
     }
 }

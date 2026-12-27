@@ -42,7 +42,7 @@ A bare model id has no effort.
 A turn or an authoring step is scored by the first call of one of salon's tools that does more
 than read, or by the end with none; an author case may also ask whether files were changed. Not
 scored are the tools that only tell the agent something (`list_tasks`, `task_status`,
-`step_evidence`, `task_changes`, `list_friction`, `repository_state`, `plan_changes`,
+`step_evidence`, `task_changes`, `list_friction`, `list_feedback`, `read_feedback`, `repository_state`, `plan_changes`,
 `branch_files`, `branch_read`, `branch_search`, `build`, `test`, `report`, `look`, `fetch`, `search`,
 `read_log`, `read_sources`, `own_tasks` and those that read files), and `send_report` and `edit_file`.
 

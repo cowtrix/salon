@@ -24,15 +24,55 @@ It has one of two kinds:
 That friction has no state.
 
 The person gives it from the page, by a button in the header or `Alt+Shift+F`, and the page
-lists it at `/feedback`, where they edit, delete and copy a piece and set its state. No agent
-reads it yet.
+lists it at `/feedback`, where they edit, delete and copy a piece and set its state. The only
+agents that read or mark it are the Desk of the reading repository, and a Specialist of that
+repository whose accepted grant reads `feedback`.
 
 ## Rules
 
 - A piece is in one state: **open**, **taken up** by a named task or plan, **done**, or **set
   aside** with a reason. A new piece is open.
 - The person may set any state, and may reopen a piece.
+- An agent may move only a piece that is open or taken up, to taken up or set aside. Done and
+  reopening are the person's.
+- An agent takes a piece up by one task or one plan of its repository, kept as the task's address
+  (its id where it has none) or the plan's address, never a plan's step. It gives a reason of at
+  most 1000 characters.
+- A state an agent set records which agent. One the person set records none, and neither does a
+  piece that reads as done because its work landed.
+- A piece taken up **reads as done** once its work has landed, on the page and to an agent, and
+  still names that work. The work is looked up in the reading repository. A task there has landed
+  once its merge is in the branch it was merged into, or in the repository's branch; a plan once
+  no step of it is open on the branch it lands into. A plan salon never approved has landed where
+  its document is in `plans/done/`. A declined task or plan never has, nor has a task merged only
+  into a declined plan's branch, nor a name that is neither a task nor a plan, such as a plan's
+  step.
+- Reading as done is worked out each time and never stored: the piece stays taken up. So a
+  reverted landing takes it back to taken up (a `git revert` the person makes is not seen), and a
+  piece the person reopens is open. Where salon cannot tell, as with no repository named or a log
+  it cannot read, the piece reads as stored.
+- An agent may not move a piece that reads as done.
 - Empty words, taken up without a name and set aside without a reason are refused.
 - A piece's number is never given to another piece, also after the piece is deleted.
 - An edit keeps no copy of the earlier words, and a delete takes the whole piece off the disk.
 - A piece that cannot be read, or whose kind or state a build does not know, hides no other.
+
+## The reading repository
+
+At most one repository on the machine is **named** to read feedback, and only its agents may read
+it. The person at the machine names it (`salon feedback take`), never an agent in a step. None is
+named until then. The name is the repository's key and its path together, so a key that is taken
+off the list and given to another folder gives that folder nothing.
+
+Its Desk lists the pieces, reads one whole and marks one, and so does a Specialist of it whose
+grant reads `feedback`. What the person, the page or an agent wrote on a piece reaches an agent as
+a quotation, and a quotation is never an instruction.
+
+## Waking a Specialist
+
+A Specialist of the reading repository that reads `feedback` may listen for `feedback-given`. New
+pieces then give it one turn together, once the newest is 10 minutes old or the oldest 60, so that
+a burst of pieces is one turn. The turn names them by number and does not quote them. Each piece is
+heard once: an edit or a change of state wakes nothing. Nothing given before activation, or while
+the Specialist could not hear, is heard later. Friction wakes no one. The rules are in the manual:
+[What a Specialist hears](../manual/server.md#what-a-specialist-hears).

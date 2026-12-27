@@ -184,6 +184,7 @@ public static class SpecialistGrants
                 Rights = [.. definition.Rights
                     .OrderBy(r => r.Name, StringComparer.Ordinal)
                     .Select(r => r with { Hosts = r.Hosts is null ? null : Sorted(r.Hosts) })],
+                Reads = Sorted(definition.Reads),
                 Listeners = [.. definition.Listeners
                     .OrderBy(l => l.Name, StringComparer.Ordinal)
                     .Select(l => l with { Assignment = Sorted(l.Assignment), Paths = Sorted(l.Paths) })],
@@ -223,6 +224,7 @@ public static class SpecialistGrants
                 Progress = was.Progress,
                 Workflows = [.. now.Workflows.Where(was.Workflows.Contains)],
                 Rights = [.. now.Rights.Select(n => was.Rights.FirstOrDefault(w => w.Name == n.Name) is { } w ? Common(w, n) : null).OfType<StepRight>()],
+                Reads = [.. now.Reads.Where(was.Reads.Contains)],
                 Listeners =
                 [
                     .. now.Listeners

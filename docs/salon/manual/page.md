@@ -781,6 +781,9 @@ Choose **Friction** or **Design idea**, write what you mean and press **Send**. 
 piece on this machine with the time, its build, the open repository and the place you were.
 [Feedback list](#feedback-list) shows the pieces.
 
+Where no repository is [named to read feedback](commands.md#the-repository-that-reads-feedback),
+the dialog says **Stays on this machine**.
+
 The place is read as you press the key or the button, before the focus moves or a panel closes,
 and the dialog lists it under **Recorded**:
 

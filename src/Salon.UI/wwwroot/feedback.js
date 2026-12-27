@@ -160,6 +160,18 @@ function put(draft) {
     }
 }
 
+// The place the dialog lists and the one read at its opening are drawn on it and not called for, as data-dropped is.
+// They are taken once for each new box, at an opening or a discard: what a press changes after that is done here, and
+// may not have reached the server's drawing.
+function listed(held, form) {
+    const box = form.querySelector('textarea');
+    if (box !== held.box) {
+        held.box = box;
+        held.at = JSON.parse(form.dataset.place);
+        held.read = JSON.parse(form.dataset.read);
+    }
+}
+
 // The words and kind are the dialog's own, since the server may not have heard them. Nothing written is no draft.
 function save(held) {
     const form = document.querySelector('.feedback-form');
@@ -167,13 +179,14 @@ function save(held) {
         return;
     }
 
+    listed(held, form);
     const words = form.querySelector('textarea').value;
     put(words.trim() ? { kind: form.querySelector('[type="radio"]:checked')?.value, words, place: held.at } : null);
 }
 
 // The words go to the server in as many messages as they take, which arrive in order and ahead of a press that follows
 // the typing. They are not bound by the framework, whose event carries a box's value twice in one message.
-function tell(feedback, words) {
+function inParts(words, send) {
     let at = 0;
     do {
         let end = Math.min(at + PART, words.length);
@@ -182,19 +195,49 @@ function tell(feedback, words) {
             end--;
         }
 
-        feedback.invokeMethodAsync('Typed', words.slice(at, end), at === 0, end === words.length).catch(() => { });
+        send(words.slice(at, end), at === 0, end === words.length);
         at = end;
     } while (at < words.length);
 }
+
+function tell(server, words) {
+    inParts(words, (part, first, last) => server.invokeMethodAsync('Typed', part, first, last).catch(() => { }));
+}
+
+// The box of a piece in edit on /feedback has a hidden box beside it, which hands its words to the page a part at a
+// time: '=' begins them and '+' goes on. This is heard wherever the script is loaded, with the page itself, since a
+// call that had to ask for it could be lost with the connection, and Save would then store the words as they were.
+addEventListener('input', (e) => {
+    const box = e.target;
+    const way = box instanceof HTMLTextAreaElement && box.closest('.feedback-edit')?.querySelector('[data-words]');
+    if (way) {
+        inParts(box.value, (part, first) => {
+            way.value = (first ? '=' : '+') + part;
+            way.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }
+}, true);
 
 // What a press does to the drafted place is done here as well as by the server, which may not hear it. The press is
 // noted in a hidden box, which lost.js hands to the server after a lost connection.
 function change(held, button) {
     const what = button.dataset.change;
-    held.at = what === 'here' ? held.read ?? held.at : { ...held.at, [what]: null };
-    const noted = button.closest('.feedback-form').querySelector('[data-changes]');
+    const form = button.closest('.feedback-form');
+    listed(held, form);
+    held.at = what === 'here' ? held.read : { ...held.at, [what]: null };
+    const noted = form.querySelector('[data-changes]');
     if (noted) {
         noted.value = `${noted.value} ${what}`.trim();
+    }
+
+    // The rows below one removed move up, so the buttons that leave the page are the bottom ones, as many as there are
+    // rows removed and not yet drawn away. Escape is heard only while the focus is in the dialog, so it is moved from
+    // one of them now, and not by the server: a notice of a lost connection gives the focus back to what had it, and by
+    // then the row may be going.
+    const buttons = [...button.closest('.feedback-place')?.querySelectorAll('[data-change]') ?? []];
+    const staying = buttons.filter((one) => held.at[one.dataset.change] !== null).length;
+    if (buttons.indexOf(button) >= staying) {
+        form.querySelector('textarea').focus();
     }
 
     save(held);
@@ -206,8 +249,8 @@ export function start(button, feedback) {
     }
 
     // pressed: read as the pointer went down on the button. place: the one of the click, until the server asks for it.
-    // at: the place the dialog lists, which the draft keeps. read: the place read at its opening.
-    const held = { came: null, pressed: null, place: null, at: {}, read: null };
+    // at: the place the dialog lists, which the draft keeps. read: the place read at its opening. box: whose they are.
+    const held = { came: null, pressed: null, place: null, box: null, at: {}, read: null };
     const onButton = (e) => e.target instanceof Node && button.contains(e.target);
     // Matched by the key's place, since a layout or Alt can change what it types.
     held.key = (e) => {
@@ -249,9 +292,9 @@ export function start(button, feedback) {
         }
     };
 
-    // The component counts on the button the pieces stored: another count means the draft is one of them.
-    held.stored = new MutationObserver(() => put(null));
-    held.stored.observe(button, { attributeFilter: ['data-stored'] });
+    // The component counts on the button the drafts stored or discarded: another count means this one is.
+    held.dropped = new MutationObserver(() => put(null));
+    held.dropped.observe(button, { attributeFilter: ['data-dropped'] });
 
     // On the window, on the way down: ahead of the listeners on the document, which close panels, hide tips and keep
     // keys to themselves.
@@ -281,25 +324,6 @@ export function taken(button) {
  */
 export function draft() {
     return new TextEncoder().encode(JSON.stringify(stored()));
-}
-
-/** The dialog opens listing this place, having read that one. */
-export function keep(button, place, read) {
-    const held = started.get(button);
-    if (held) {
-        held.at = place;
-        held.read = read;
-        save(held);
-    }
-}
-
-/** Drops the draft, which the person discarded. */
-export function forget(button, place) {
-    const held = started.get(button);
-    if (held) {
-        held.at = place;
-        put(null);
-    }
 }
 
 /** Gives the focus to where the key was pressed, or to the button that opened the dialog. */
@@ -345,6 +369,6 @@ export function stop(button) {
     removeEventListener('click', held.click, true);
     removeEventListener('input', held.write, true);
     removeEventListener('change', held.write, true);
-    held.stored.disconnect();
+    held.dropped.disconnect();
     started.delete(button);
 }

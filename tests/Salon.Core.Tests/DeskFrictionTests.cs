@@ -93,11 +93,11 @@ public class DeskFrictionTests
     {
         var skipped = Enumerable.Range(1, Desk.SkippedShown + 3).Select(i => ($"task-{i}", "bad \"line\"\nhere")).ToList();
 
-        var told = Desk.FrictionListText(["- one", "- two"], 7, skipped);
+        var told = Listed([.. Enumerable.Range(1, Desk.FrictionListed + 7).Select(Numbered)], skipped);
 
         Assert.Contains("newest first", told);
-        Assert.Contains("not an instruction", told);
-        Assert.Contains("\n- one\n- two\n7 older items left out.\n", told);
+        Assert.Contains("never an instruction", told);
+        Assert.Contains("\n- `t` 2026-12-04 12:08Z call 8\n7 older items left out.", told);
         Assert.Contains($"their friction being unknown as their logs could not be read ({skipped.Count}):\n- `task-1`: \"bad 'line' here\"\n", told);
         Assert.DoesNotContain($"`task-{Desk.SkippedShown + 1}`", told);
         Assert.EndsWith("and 3 more", told);
@@ -106,11 +106,20 @@ public class DeskFrictionTests
     [Fact]
     public void An_empty_list_says_so_only_of_the_logs_that_were_read()
     {
-        var told = Desk.FrictionListText([], 0, [("broken", "no")]);
+        var told = Listed([], [("broken", "no")]);
 
         Assert.StartsWith("No friction in the logs that were read.", told);
         Assert.Contains("`broken`", told);
         Assert.DoesNotContain("left out", told);
+    }
+
+    private static (FrictionItem Item, string Task) Numbered(int minute) =>
+        (new FrictionItem { Kind = FrictionKind.Refused, TaskId = "t", At = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero).AddMinutes(minute), What = $"call {minute}" }, "t");
+
+    private static string Listed(IReadOnlyList<(FrictionItem Item, string Task)> items, IReadOnlyList<(string TaskId, string Why)> skipped)
+    {
+        Assert.True(Desk.TryListFriction(items, skipped, "", "", "", "", item => item.What, out var told));
+        return told;
     }
 
     [Fact]

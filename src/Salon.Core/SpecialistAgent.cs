@@ -65,6 +65,8 @@ public static class SpecialistAgent
                 : "\n" + string.Join('\n', told.Select(w => WorkflowLine(w, grant.Writes))),
             ["rights"] = definition.Rights.Count == 0 ? "none" : string.Join(", ", definition.Rights.Select(Right)),
             ["cap"] = definition.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["reads"] = Listed(definition.Reads),
+            ["reading"] = Reading(definition.Reads),
             ["listeners"] = string.Join('\n', listeners.Select(SpecialistListening.Line)),
             ["listenersTool"] = SpecialistListening.Tool,
             ["startTool"] = StartTask,
@@ -80,6 +82,32 @@ public static class SpecialistAgent
                 : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",
             ["notes"] = notes.Length == 0 ? "You have no notes yet." : notes,
         });
+    }
+
+    /// <summary>How to use the tools of what the grant reads; empty where it reads nothing.</summary>
+    private static string Reading(IReadOnlyList<string> reads)
+    {
+        var told = "";
+        if (reads.Contains(SpecialistDefinition.ReadsFriction))
+        {
+            told += "\n\n" + Texts.Fill("specialist-reads-friction", new Dictionary<string, string>
+            {
+                ["listFriction"] = Desk.ListFriction,
+                ["frictionListed"] = $"{Desk.FrictionListed}",
+            });
+        }
+
+        if (reads.Contains(SpecialistDefinition.ReadsFeedback))
+        {
+            told += "\n\n" + Texts.Fill("specialist-reads-feedback", new Dictionary<string, string>
+            {
+                ["listFeedback"] = Desk.ListFeedback,
+                ["readFeedback"] = Desk.ReadFeedback,
+                ["markFeedback"] = Desk.MarkFeedback,
+            });
+        }
+
+        return told;
     }
 
     /// <summary>What the session is told of one granted workflow, read from where the repository has it.</summary>

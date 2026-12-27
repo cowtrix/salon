@@ -106,6 +106,8 @@ public sealed class Program
         salon reach pair
         salon reach devices
         salon reach forget <device>
+        salon feedback take <key or path>
+        salon feedback take none
         salon install [<commit>] [--from <path>]
         salon status [--since <length of time or date>]
         salon status <address>
@@ -172,6 +174,8 @@ public sealed class Program
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         reach lets paired devices use salon from away, and is off until reach on, which takes effect when the server next
         starts. pair shows a one-time code; a device stays signed in until unused for 30 days or forgotten.
+        feedback take names the one listed repository whose agents read feedback, in place of any named before; none takes
+        the name away. Until one is named, no agent reads it.
         retry has an escalated task run its failed work again, and the steps after it. Work that a review or a check failed
         goes back to the author, also where the workflow does not send it back by itself.
         retry --after records that an escalated task waits for another task to be merged; it runs nothing itself, and for a task
@@ -424,6 +428,9 @@ public sealed class Program
                 ["reach", "pair"] => PairDevice(),
                 ["reach", "devices"] => ListDevices(),
                 ["reach", "forget", var device] => ForgetDevice(device),
+                // The word, never a folder called so.
+                ["feedback", "take", "none"] => ForgetReadingRepository(),
+                ["feedback", "take", var keyOrPath] when !keyOrPath.StartsWith('-') => NameReadingRepository(keyOrPath),
                 ["commit", .. var rest] => new CommitCommand(_working, Out, _sourceControl).Run(rest),
                 ["friction"] => new FrictionCommand(_working, Out, _sourceControl).Run(),
                 ["explain", var task, var step, .. var rest] => Explain(task, step, rest),
@@ -1135,13 +1142,38 @@ public sealed class Program
 
     private int RemoveRepository(string keyOrPath)
     {
-        var given = Repositories.Read().Any(r => r.Key == keyOrPath) ? keyOrPath : Full(keyOrPath);
-        if (Repositories.Remove(given) is not { } removed)
+        if (Repositories.Remove(KeyOrFull(keyOrPath)) is not { } removed)
         {
-            return Fail(SetupFailed, $"'{keyOrPath}' is not on the list. `salon repos` shows it.");
+            return NotListed(keyOrPath);
         }
 
         Out.WriteLine($"removed {Line(removed)}");
+        return Ok;
+    }
+
+    /// <summary>A listed key as it is, and anything else as a path.</summary>
+    private string KeyOrFull(string keyOrPath) => Repositories.Read().Any(r => r.Key == keyOrPath) ? keyOrPath : Full(keyOrPath);
+
+    private int NotListed(string keyOrPath) => Fail(SetupFailed, $"'{keyOrPath}' is not on the list. `salon repos` shows it.");
+
+    private FeedbackStore KeptFeedback => new(_data, _clock);
+
+    private int NameReadingRepository(string keyOrPath)
+    {
+        if (Repositories.Find(KeyOrFull(keyOrPath)) is not { } repository)
+        {
+            return NotListed(keyOrPath);
+        }
+
+        KeptFeedback.NameReadingRepository(repository);
+        Out.WriteLine($"named to read feedback: {Line(repository)}");
+        return Ok;
+    }
+
+    private int ForgetReadingRepository()
+    {
+        KeptFeedback.ForgetReadingRepository();
+        Out.WriteLine("no repository is named to read feedback");
         return Ok;
     }
 

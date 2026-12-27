@@ -59,12 +59,13 @@ public sealed class SpecialistRoom
     private readonly RoomBoard _board;
     private readonly BranchReading _branches;
     private readonly LandedWork _landedWork;
+    private readonly RoomReading _reading;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
         TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
-        PauseChecks pauses, LandedWork landedWork)
+        PauseChecks pauses, LandedWork landedWork, RepositoryReader lastCommit)
     {
         _pauses = pauses;
         _catalogues = catalogues;
@@ -93,6 +94,10 @@ public sealed class SpecialistRoom
         var checkout = opened.MainRootFolder;
         _listeners = new SpecialistListeners(dataFolder, time);
         _repository = opened;
+        var feedback = new FeedbackStore(dataFolder, time);
+        _reading = new RoomReading(
+            TaskArchive.OfMain(opened), feedback, new FeedbackStanding(feedback, lastCommit, landedWork),
+            new ListedRepository(repository, repositoryRoot), config, BoardAgent.Specialist(Name));
         _dispatch = new SpecialistDispatch(folder, Name, opened, launching, time, () => _spending.StandingRefusal(Name), () => _board!.Untold());
         var listening = _listeners.Inspect(opened, Name).Rules;
         var sources = new SpecialistSources(opened, folder, grant.Definition.Sources);
@@ -200,6 +205,7 @@ public sealed class SpecialistRoom
     public async Task<string?> TakeTurnAsync(ConversationHost host, bool retry = false, CancellationToken cancellationToken = default)
     {
         var events = new SpecialistEvents(_dataFolder, _landedWork);
+        events.HearFeedback(_repository, Name, _repositoryKey, _time.GetUtcNow());
         var scan = events.Rescan(_repository, Name);
         var paused = new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused;
         var before = ConversationHost.Read(Settings.Directory);
@@ -293,9 +299,25 @@ public sealed class SpecialistRoom
         }
     }
 
+    /// <summary>What the grant in effect reads. Asked at each use, as it may be narrowed while a session is under way.</summary>
+    private IReadOnlyList<string> Reads() =>
+        new SpecialistActivations(_dataFolder).Look(_repository, Name).Effective?.Definition.Reads ?? [];
+
     private sealed class SpecialistTools(SpecialistRoom room, ConversationHost host) : IStepTools
     {
-        public IReadOnlyList<string> Names => SpecialistAgent.Tools;
+        public IReadOnlyList<string> Names
+        {
+            get
+            {
+                var reads = room.Reads();
+                return
+                [
+                    .. SpecialistAgent.Tools,
+                    .. reads.Contains(SpecialistDefinition.ReadsFriction) ? [Desk.ListFriction] : Array.Empty<string>(),
+                    .. reads.Contains(SpecialistDefinition.ReadsFeedback) && room._reading.FeedbackRefusal() is null ? Desk.FeedbackTools : [],
+                ];
+            }
+        }
 
         public async Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
         {
@@ -314,6 +336,11 @@ public sealed class SpecialistRoom
             if (BranchTools.All.Contains(tool))
             {
                 return room._branches.Call(tool, select, cancellationToken);
+            }
+
+            if (tool == Desk.ListFriction || Desk.FeedbackTools.Contains(tool))
+            {
+                return Read(tool, select);
             }
 
             if (tool == SpecialistAgent.StartTask && select.Count == 4)
@@ -373,6 +400,15 @@ public sealed class SpecialistRoom
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);
+
+        /// <summary>One of the tools that read feedback or friction, where the grant reads it.</summary>
+        private ToolCallResult Read(string tool, IReadOnlyList<string> select)
+        {
+            var reading = tool == Desk.ListFriction ? SpecialistDefinition.ReadsFriction : SpecialistDefinition.ReadsFeedback;
+            return !room.Reads().Contains(reading)
+                ? Refused($"Your grant does not read {reading}.")
+                : room._reading.Call(tool, select) ?? Refused("That is not how this tool is called.");
+        }
 
         private ToolCallResult AskChange(string plan, string words)
         {

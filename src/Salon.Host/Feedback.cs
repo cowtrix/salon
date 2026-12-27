@@ -5,7 +5,7 @@ using Salon.UI;
 namespace Salon.Host;
 
 /// <summary>The page's feedback, kept in the machine's store with the version of the build that serves the page.</summary>
-internal sealed class PageFeedback(FeedbackStore store, PageBuild build) : IFeedback
+internal sealed class PageFeedback(FeedbackStore store, PageBuild build, FeedbackStanding standing) : IFeedback
 {
     public event Action? Changed;
 
@@ -20,7 +20,7 @@ internal sealed class PageFeedback(FeedbackStore store, PageBuild build) : IFeed
     {
         try
         {
-            return store.ReadAll();
+            return standing.Of(store.ReadAll());
         }
         catch (FeedbackException e)
         {
@@ -33,6 +33,18 @@ internal sealed class PageFeedback(FeedbackStore store, PageBuild build) : IFeed
     public Task<CommandOutcome> SetStateAsync(long number, FeedbackState state) => MoveAsync(() => store.SetState(number, state));
 
     public Task<CommandOutcome> DeleteAsync(long number) => MoveAsync(() => store.Delete(number));
+
+    public Task<bool> NoneNamedAsync() => Task.Run(() =>
+    {
+        try
+        {
+            return store.ReadingRepository() is null;
+        }
+        catch (FeedbackException)
+        {
+            return false;
+        }
+    });
 
     // Off the page's circuit: the store may wait for its lock.
     private Task<CommandOutcome> MoveAsync(Action move) => Task.Run(() =>

@@ -20,6 +20,9 @@ public interface IFeedback
     Task<CommandOutcome> SetStateAsync(long number, FeedbackState state);
 
     Task<CommandOutcome> DeleteAsync(long number);
+
+    /// <summary>Whether no repository is named whose agents read feedback. False also where that cannot be told.</summary>
+    Task<bool> NoneNamedAsync();
 }
 
 public static class FeedbackListPlace

@@ -20,6 +20,8 @@
     </dialog>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["_content/Salon.UI/lost.js"]"></script>
+    @* Loaded with the page, so that what is typed on /feedback is heard with no call having to arrive. *@
+    <script type="module" src="@Assets["_content/Salon.UI/feedback.js"]"></script>
 </body>
 
 </html>

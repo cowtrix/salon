@@ -201,6 +201,13 @@ else
         }
     }
 
+    // A part of the words in a piece's box, as feedback.js hands them on. All of them are heard ahead of a Save.
+    private static void Typed(Opened open, ChangeEventArgs handed)
+    {
+        var part = $"{handed.Value}";
+        open.Text = part.StartsWith('=') ? part[1..] : open.Text + part[1..];
+    }
+
     private void OnFeedbackChanged() => _ = InvokeAsync(async () =>
     {
         if (!Left)
@@ -323,16 +330,16 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focus is { } open)
+        try
         {
-            _focus = null;
-            try
+            if (_focus is { } open)
             {
+                _focus = null;
                 await open.Field.FocusAsync();
             }
-            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
-            {
-            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
         }
     }
 
@@ -356,7 +363,11 @@ else
                 <label><input type="radio" name="feedback-kind-@open.Number" checked="@(open.Kind == FeedbackKind.Friction)" @onchange="() => open.Kind = FeedbackKind.Friction" /> Friction</label>
                 <label><input type="radio" name="feedback-kind-@open.Number" checked="@(open.Kind == FeedbackKind.DesignIdea)" @onchange="() => open.Kind = FeedbackKind.DesignIdea" /> Design idea</label>
             </fieldset>
-            <textarea rows="5" @ref="open.Field" @bind="open.Text" @bind:event="oninput" readonly="@busy" aria-label="Words"></textarea>
+            @* Any event of the box that the framework hears carries its words in one message, which has a size limit. So
+               no handler is put on the box or around it, and it is given words once, those it was opened with.
+               feedback.js hands what is typed, a part at a time, to the hidden box. *@
+            <textarea rows="5" @key="open" @ref="open.Field" value="@from.Words" data-keep readonly="@busy" aria-label="Words"></textarea>
+            <input type="hidden" data-words @onchange="handed => Typed(open, handed)" />
             @* There before it has anything to say, so that a screen reader is told when the note appears. *@
             <div class="feedback-changed" role="status">
                 @if (elsewhere)

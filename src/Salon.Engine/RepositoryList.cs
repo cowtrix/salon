@@ -84,26 +84,32 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
         });
     }
 
+    /// <summary>The listed repository of that key or path. Null when there is none.</summary>
+    public ListedRepository? Find(string keyOrPath) => Find(Read(), keyOrPath);
+
     /// <summary>Takes a repository off the list by its key or its path. Null when it is not listed.</summary>
     public ListedRepository? Remove(string keyOrPath) =>
         Change(list =>
         {
-            var index = list.FindIndex(r => r.Key == keyOrPath);
-            if (index < 0)
+            var found = Find(list, keyOrPath);
+            if (found is not null)
             {
-                var path = Normalise(keyOrPath);
-                index = list.FindIndex(r => SamePath(r.Path, path));
+                list.Remove(found);
             }
 
-            if (index < 0)
-            {
-                return null;
-            }
-
-            var removed = list[index];
-            list.RemoveAt(index);
-            return removed;
+            return found;
         });
+
+    private static ListedRepository? Find(IReadOnlyList<ListedRepository> list, string keyOrPath)
+    {
+        if (list.FirstOrDefault(r => r.Key == keyOrPath) is { } keyed)
+        {
+            return keyed;
+        }
+
+        var path = Normalise(keyOrPath);
+        return list.FirstOrDefault(r => SamePath(r.Path, path));
+    }
 
     /// <summary>Whether the folder is still there and still the root of a repository.</summary>
     public static bool IsPresent(string path, Salon.SourceControl.ISourceControl sourceControl)
@@ -153,6 +159,10 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
 
     public static bool IsKey(string text) =>
         text.Length > 0 && text.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
+
+    /// <summary>Whether both are one repository: the same key for the same folder.</summary>
+    internal static bool Same(ListedRepository one, ListedRepository other) =>
+        one.Key == other.Key && SamePath(Normalise(one.Path), Normalise(other.Path));
 
     private static string MainCheckout(string folder, Salon.SourceControl.ISourceControl sourceControl)
     {

@@ -278,6 +278,29 @@ setup is in [server.md](server.md#reach-from-away).
 
 All five are refused, naming the file, where `reach.json` cannot be read.
 
+## The repository that reads feedback
+
+```
+salon feedback take <key or path>   names the one listed repository whose agents read feedback
+salon feedback take none            takes the name away
+```
+
+These are the person's, work from any folder and keep what they know in salon's data folder. At
+most one repository on the machine is named, and none until then, so that
+[feedback](../concepts/SAL-CN-19-feedback.md) is read by no agent. The Desk of the named
+repository reads it once one is named.
+
+- `take` takes a key or a path as `salon repos remove` does, replaces a name given before and
+  prints the repository it named. It refuses a repository that is not on the list, and leaves the
+  earlier name.
+- `take none` also succeeds where none was named. `none` is always the word: a folder or a key
+  called so is named by its path.
+- Taking a repository off the list with `salon repos remove` leaves the name as it is. The name
+  holds the key and the path, so another folder that is given the key reads nothing. Name again a
+  repository that an earlier build named.
+
+Where none is named, the page's feedback dialog says **Stays on this machine**.
+
 ## Explaining a step
 
 ```

@@ -39,6 +39,9 @@ public sealed record SpecialistEvent(string? Assignment, IReadOnlyList<string> P
     /// <summary>The lines of the accepted definition that changed, each as it was and as it holds now.</summary>
     public IReadOnlyList<GrantRow> Changed { get; init; } = [];
 
+    /// <summary>The numbers of the new pieces of the person's feedback.</summary>
+    public IReadOnlyList<long> Pieces { get; init; } = [];
+
     /// <summary>A gate that only waits for the person's approval.</summary>
     public const string GateWaiting = "task-gate-waiting";
 }
@@ -48,6 +51,9 @@ public sealed record ListenerMatch(ListenerRule Rule, string? Assignment, IReadO
 {
     /// <inheritdoc cref="SpecialistEvent.Changed"/>
     public IReadOnlyList<GrantRow> Changed { get; init; } = [];
+
+    /// <inheritdoc cref="SpecialistEvent.Pieces"/>
+    public IReadOnlyList<long> Pieces { get; init; } = [];
 }
 
 /// <param name="Turn">The event earns a turn. One that matches and does not is only recorded.</param>
@@ -151,7 +157,7 @@ public static class SpecialistListening
                 : [.. happened.Paths.Where(p => Globs.MatchesAny(listener.Paths, p))];
             if (assignment is not null || paths.Count > 0)
             {
-                matches.Add(new(rule, assignment, paths, happened.Task, happened.Revision) { Changed = happened.Changed });
+                matches.Add(new(rule, assignment, paths, happened.Task, happened.Revision) { Changed = happened.Changed, Pieces = happened.Pieces });
             }
         }
 
@@ -167,7 +173,7 @@ public static class SpecialistListening
         }
 
         var problems = new List<string>();
-        Specialists.CheckListener(listener, problems);
+        Specialists.CheckListener(listener, grant.Definition.Reads, problems);
         if (problems.Count > 0)
         {
             return string.Join(' ', problems);

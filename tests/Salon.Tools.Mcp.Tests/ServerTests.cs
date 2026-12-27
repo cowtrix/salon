@@ -16,7 +16,7 @@ public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
 
-    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_files", "list_friction", "list_tasks", "listeners", "look", "mend", "move", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "wait_on_task", "withdraw_change", "withdraw_draft"];
+    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_feedback", "list_files", "list_friction", "list_tasks", "listeners", "look", "mark_feedback", "mend", "move", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_feedback", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "wait_on_task", "withdraw_change", "withdraw_draft"];
 
     private McpToolServer _server = null!;
     private readonly Recording _tools = new();
@@ -374,7 +374,14 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["after", "budget", "builds", "description", "loops", "mends", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow", "writes"], Parameters("propose_task").Order());
         Assert.Equal(["budget", "description", "name", "why", "writes"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
-        Assert.Empty(Parameters("list_friction"));
+        Assert.Equal(["before", "kind", "since", "until"], Parameters("list_friction").Order());
+        // A schema with nothing required names no list of it.
+        Assert.False(tools["list_friction"].JsonSchema.TryGetProperty("required", out _));
+        Assert.Equal(["before", "kind", "state"], Parameters("list_feedback").Order());
+        Assert.False(tools["list_feedback"].JsonSchema.TryGetProperty("required", out _));
+        Assert.Equal(["number"], Required("read_feedback"));
+        Assert.Equal(["number", "reason", "state", "work"], Parameters("mark_feedback").Order());
+        Assert.Equal(["number", "state"], Required("mark_feedback").Order());
         Assert.Empty(Parameters("repository_state"));
     }
 

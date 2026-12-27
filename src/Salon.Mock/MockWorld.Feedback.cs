@@ -42,6 +42,9 @@ public sealed partial class MockWorld : IFeedback
     public Task<CommandOutcome> DeleteAsync(long number) =>
         MoveFeedback(null, () => _feedback.RemoveAll(p => p.Number == number) + _unreadFeedback.RemoveAll(n => n == number) > 0 ? null : NoFeedback(number));
 
+    // The made-up machine names none.
+    public Task<bool> NoneNamedAsync() => Task.FromResult(true);
+
     /// <summary>A piece given that long before the scene begins.</summary>
     internal void AddFeedback(FeedbackKind kind, string words, TimeSpan ago, string? repository = null, FeedbackPlace? place = null, FeedbackState? state = null)
     {
