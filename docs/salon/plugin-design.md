@@ -11,6 +11,30 @@ when to wake it and which checks a change puts in doubt. The two decisions need
 different evidence. This proposal changes no check or gate. Choosing plugins
 through profiles remains deferred after SAL-PL-55.
 
+## What belongs to this repository
+
+Building salon is one use of a general tool. This repository proposes to
+organise its own code as plugins. A repository using salon remains free to
+choose its units of work, how to describe their boundaries and how to check
+them. It can keep using salon without defining a single plugin or manifest.
+
+| Who decides | Example |
+|---|---|
+| The repository | Which inputs a check reads and what a change might affect. Here we want to describe plugins and their contracts |
+| The repository's tools | How to establish those facts. Here a Roslyn analyser might reject a dependency and a build step might calculate a revision |
+| Salon as orchestrator | Which checks are required under the agreed rules, what evidence a previous run supplies and why a check ran or was carried |
+
+The Plugins Specialist would serve this repository. Start experiments here
+with ordinary checks. Before proposing a change to salon for everyone, state
+the need without plugin terminology. Show the same difficulty in a repository
+organised differently, what its own tools can already establish and what
+salon could do once for both. Keep the existing way of working available.
+
+For example, a documentation repository might use its link checker to find
+pages affected by a moved heading. Both repositories could benefit from
+knowing why an earlier check still applies. Neither needs to adopt the
+other's description of a dependency.
+
 ## What costs us today
 
 On 27 December the running server used 1.23 logical processors and allocated
@@ -62,9 +86,9 @@ time, include every possible consumer until we can bound them.
 A task can introduce a dependency without touching a project file. A
 Specialist listening for project files would miss it. Listening for every
 source edit would make the Specialist read much of the work of every plan.
-Give each plugin a manifest that salon can compare before asking an agent
-to investigate. Use the same description for enforcement and for deciding
-which checks a change puts in doubt.
+Give each plugin a manifest. Have a check in this repository compare
+revisions before asking an agent to investigate. Use the same description
+for enforcement and for deciding which checks a change puts in doubt.
 
 ### What the repository declares
 
@@ -95,7 +119,7 @@ format are illustrative. Salon does not read these files today.
 
 | Field | What changes it | Who decides |
 |---|---|---|
-| Implementation revision | A change to the plugin's own implementation or declared inputs | Salon derives it from the contents |
+| Implementation revision | A change to the plugin's own implementation or declared inputs | This repository's tooling derives it from the contents |
 | Package version | Publishing a release for consumers | The package owner |
 | Contract version | Changing a promise to consumers, including behaviour with the same signature | The contract owner, with compatibility checks and review |
 
@@ -117,7 +141,7 @@ again. Never ask both authors to increment the same counter or pick one
 branch's generated value. A submodule pointer names the adopted commit.
 Compare the manifests at both ends of a pointer move.
 
-### What salon checks and what the Specialist hears
+### What this repository checks and what the Specialist hears
 
 Check the change independently against the old and new ownership rules.
 Account for additions, deletions, moves and shared inputs. Reject duplicate
@@ -130,15 +154,17 @@ enforced, require every input in its scope to be accounted for.
 For each landing, show the plugin, both revisions, the originating work,
 what changed in the contract, dependencies, effects and checks, and the
 evidence for that comparison. Distinguish a known implementation-only change
-from one salon could not classify. Keep routine changes available for a
+from one the check could not classify. Keep routine changes available for a
 batched review. Give priority to new or removed plugins, changed promises,
 new dependencies or effects, broken boundaries and uncertain comparisons.
 
 Today's path listeners can hear a manifest change. They cannot tell which
 field changed before taking a turn. Measure how many turns that would cost
-before enabling a broad listener. Try comparing manifests mechanically and
-sending only the relevant differences to the Specialist. Keep a way to trace
-each difference back to the landed files.
+before enabling a broad listener. Try producing a report of relevant differences
+in the repository's check. If other repositories also need to bring selected
+findings to a Specialist, consider how salon could deliver those findings
+without parsing plugin manifests. Keep a way to trace each difference back
+to the landed files.
 
 ## How to enforce a boundary in C#
 
@@ -322,9 +348,10 @@ assets, saved data and browser inputs. The first might spare the simulation
 suite. The second may reach the simulation, agents, panels and tours together.
 If a shared build copies an input into the browser, that copy counts too.
 
-Nova owns those facts. Salon needs to understand how inputs, consumers, checks
-and previous results relate, without knowing what a colony is. Compare what
-this buys with Nova's existing path rules before adding a common file format.
+Nova owns those facts. Try the prediction with Nova's own build and tour
+rules, without introducing plugin manifests there. Compare it with Nova's
+existing path rules. If both repositories need help accounting for a previous
+pass, identify the evidence each could supply before proposing a common format.
 
 Try the same split with Nova's proposed Blazor UI library. Check a control's
 behaviour in the library. After moving the pointer, check the colony panel
