@@ -875,6 +875,16 @@ public abstract class SourceControlContractTests : IDisposable
         Fails(() => repo.R.Export("no-such-commit", Fixture.NewFolder("none")));
     }
 
+    [Fact]
+    public void A_commit_without_submodules_has_none_to_fill()
+    {
+        var repo = Make();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+
+        Assert.Empty(repo.R.FillSubmodules(copy.Folder, repo.Base));
+        Assert.Empty(repo.R.ChangedPaths(copy));
+    }
+
     // ---- Diffs. The text is each implementation's own; the suite holds what any diff has to say.
 
     [Fact]

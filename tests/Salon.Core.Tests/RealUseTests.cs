@@ -31,6 +31,7 @@ public class RealUseTests
         "Salon.Engine.Tests/RepositoryListTests",
         "Salon.Engine.Tests/ReviewFixGitTests",
         "Salon.Engine.Tests/ShellTests",
+        "Salon.Engine.Tests/SubmoduleTests",
         "Salon.Host.Tests/FolderTaskFeedGitTests",
         "Salon.Host.Tests/MachineFeedGitTests",
 

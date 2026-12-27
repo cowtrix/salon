@@ -1,5 +1,6 @@
 using Salon.Cli;
 using Salon.Engine.Tests;
+using Salon.SourceControl;
 
 namespace Salon.Host.Tests;
 
@@ -264,6 +265,58 @@ public sealed class InstallSourceTests : IDisposable
         AssertChose(here, Install(here));
 
         Assert.Equal(recorded + "\n", File.ReadAllText(SourceFile));
+    }
+
+    private static string Commit(string repo)
+    {
+        Git(repo, "commit", "--quiet", "-m", "next");
+        return GitTemplate.Run(repo, "rev-parse", "HEAD").Trim();
+    }
+
+    // Git clones a submodule from a folder only where it is told that it may.
+    private static string AddSubmodule(string repo, string library, string path)
+    {
+        Git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "--quiet", library, path);
+        return Commit(repo);
+    }
+
+    private (string Sources, string Output) Export(string repo, string hash)
+    {
+        var output = new StringWriter();
+        var sources = Installer.Export(new GitSourceControl(), repo, hash, Folder("work"), output);
+        return (sources, output.ToString());
+    }
+
+    [Fact]
+    public void The_sources_hold_a_submodules_files_and_one_not_initialised_is_named()
+    {
+        var library = GitRepository("library", salon: false);
+        var repo = GitRepository("repo", salon: true);
+        AddSubmodule(repo, library, "lib");
+        var hash = AddSubmodule(repo, library, "absent");
+        Git(repo, "submodule", "deinit", "--quiet", "--force", "absent");
+
+        var (sources, output) = Export(repo, hash);
+
+        Assert.True(File.Exists(Path.Combine(sources, "lib", "other", "file.txt")), output);
+        var note = Assert.Single(output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.StartsWith("note: ", note);
+        Assert.Contains("absent", note);
+    }
+
+    [Fact]
+    public void A_submodule_commit_that_is_not_there_ends_the_export_with_the_fetch_to_run()
+    {
+        var repo = GitRepository("repo", salon: true);
+        AddSubmodule(repo, GitRepository("library", salon: false), "lib");
+        var missing = new string('1', 40);
+        Git(repo, "update-index", "--cacheinfo", $"160000,{missing},lib");
+        var hash = Commit(repo);
+
+        var thrown = Assert.Throws<SourceControlException>(() => Export(repo, hash));
+
+        Assert.Contains(missing, thrown.Message);
+        Assert.Contains("git -C lib fetch", thrown.Message);
     }
 
     public void Dispose() => ForceDelete(_root);

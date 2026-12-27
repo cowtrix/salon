@@ -579,6 +579,10 @@ public sealed partial class PlanBranches(
         var worktree = toRun.Count == 0 ? null : repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
         {
+            if (worktree is not null)
+            {
+                repository.FillSubmodules(worktree.Folder, commit);
+            }
             foreach (var name in toRun)
             {
                 if (name != toRun[0])

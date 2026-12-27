@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using Salon.Engine;
 using Salon.Install;
+using Salon.SourceControl;
 
 namespace Salon.Cli;
 
@@ -80,7 +82,7 @@ internal static class Installer
         return Path.GetFullPath(main is null ? top.Trim() : main[prefix.Length..].Trim());
     }
 
-    public static async Task<int> InstallAsync(InstalledBuilds builds, string directory, string commit, TextWriter output, Variables variables, Action endChildrenWithIt, string? from = null)
+    public static async Task<int> InstallAsync(InstalledBuilds builds, ISourceControl sourceControl, string directory, string commit, TextWriter output, Variables variables, Action endChildrenWithIt, string? from = null)
     {
         var repository = Source(builds, directory, from);
         output.WriteLine($"from {repository}");
@@ -128,7 +130,7 @@ internal static class Installer
                 var launcherStaging = Path.Combine(builds.Root, ".bin-" + Guid.NewGuid().ToString("N")[..12]);
                 try
                 {
-                    var sources = Export(repository, hash.Trim(), work);
+                    var sources = Export(sourceControl, repository, hash.Trim(), work, output);
                     if (!built)
                     {
                         output.WriteLine($"building {version}");
@@ -210,8 +212,8 @@ internal static class Installer
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Any(p => string.Equals(p.TrimEnd(Path.DirectorySeparatorChar), folder, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
 
-    /// <summary>The commit's files in a folder of their own, with nothing registered in the repository.</summary>
-    private static string Export(string repository, string hash, string work)
+    /// <summary>The commit's files and its submodules' in a folder of their own, with nothing registered in the repository.</summary>
+    internal static string Export(ISourceControl sourceControl, string repository, string hash, string work, TextWriter output)
     {
         var archive = Path.Combine(work, "sources.zip");
         var (exitCode, _, error) = Run("git", repository, "archive", "--format=zip", "-o", archive, hash);
@@ -225,6 +227,15 @@ internal static class Installer
         if (!Directory.Exists(Path.Combine(sources, "src", "Salon.Cli")))
         {
             throw new InvalidOperationException($"{repository} at {hash[..12]} has no src/Salon.Cli: it is not salon's repository.");
+        }
+
+        // The archive holds a submodule's folder and none of its files.
+        foreach (var submodule in PlanLandings.Open(repository, sourceControl).FillSubmodules(sources, hash))
+        {
+            if (!submodule.Filled)
+            {
+                output.WriteLine($"note: the submodule {submodule.Path} is not initialised in {repository}; the build is made without its files.");
+            }
         }
 
         return sources;

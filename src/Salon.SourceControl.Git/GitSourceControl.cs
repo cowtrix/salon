@@ -896,31 +896,118 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
     }
 
-    public void Export(string commit, string folder)
+    public void Export(string commit, string folder) => WriteFiles(_main, Resolve(commit), Path.GetFullPath(folder));
+
+    /// <summary>
+    /// Writes the files of a commit of the repository <paramref name="checkout"/> is a checkout of into
+    /// <paramref name="target"/>, a full path, which is made if missing.
+    /// </summary>
+    private void WriteFiles(string checkout, string id, string target, IReadOnlyDictionary<string, string>? also = null)
     {
-        var id = Resolve(commit);
-        var target = Path.GetFullPath(folder);
         try
         {
             Directory.CreateDirectory(target);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new SourceControlException($"The folder '{folder}' cannot be made: {e.Message}");
+            throw new SourceControlException($"The folder '{target}' cannot be made: {e.Message}");
         }
 
-        // A temporary index keeps the repository's own, and so the main checkout, as it is.
+        // A temporary index keeps the repository's own, and so the checkout, as it is.
         var index = Path.Combine(Path.GetTempPath(), $"salon-export-{Guid.NewGuid():N}");
-        var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index };
+        var environment = new Dictionary<string, string>(also ?? new Dictionary<string, string>()) { ["GIT_INDEX_FILE"] = index };
         try
         {
-            Must(_main, environment, "read-tree", id);
-            Must(_main, environment, "checkout-index", "--all", "--force", $"--prefix={target.Replace('\\', '/').TrimEnd('/')}/");
+            Must(checkout, environment, "read-tree", id);
+            Must(checkout, environment, "checkout-index", "--all", "--force", $"--prefix={target.Replace('\\', '/').TrimEnd('/')}/");
         }
         finally
         {
             File.Delete(index);
         }
+    }
+
+    public IReadOnlyList<Submodule> FillSubmodules(string folder, string commit)
+    {
+        var target = Path.GetFullPath(folder);
+        var answered = new List<Submodule>();
+        // Looked for before the commit is resolved, which may start git.
+        if (File.Exists(Path.Combine(target, ".gitmodules")))
+        {
+            Fill(_main, Resolve(commit), target, "", answered);
+        }
+
+        return answered;
+    }
+
+    /// <summary>Keeps git from fetching what a partial clone lacks, which it would do as it reads.</summary>
+    private static readonly IReadOnlyDictionary<string, string> NoFetch = new Dictionary<string, string> { ["GIT_NO_LAZY_FETCH"] = "1" };
+
+    /// <summary>
+    /// Fills the submodules of one repository, checked out at <paramref name="checkout"/>, of whose
+    /// <paramref name="commit"/> the files are in <paramref name="target"/>. <paramref name="above"/> is what stands before
+    /// a path of that repository to make it one from the top.
+    /// </summary>
+    private void Fill(string checkout, string commit, string target, string above, List<Submodule> answered)
+    {
+        var modules = Path.Combine(target, ".gitmodules");
+        if (!File.Exists(modules))
+        {
+            return;
+        }
+
+        var named = ModulePaths(modules);
+        foreach (var (held, path) in Entries(Must(checkout, NoFetch, "ls-tree", "-r", "-z", "--full-tree", commit)))
+        {
+            if (held[0] != "160000" || !named.Contains(path))
+            {
+                continue;
+            }
+
+            var fromTop = above + path;
+            var source = Path.Combine(checkout, path);
+            // Without a repository of its own, git would answer there from the one around it.
+            if (!Path.Exists(Path.Combine(source, ".git")))
+            {
+                answered.Add(new Submodule(fromTop, false));
+                continue;
+            }
+
+            var recorded = held[2];
+            string[] arguments = ["rev-parse", "--verify", "--quiet", $"{recorded}^{{commit}}"];
+            var found = git.Run(arguments, source, NoFetch);
+            if (found.ExitCode != 0)
+            {
+                // 1 is git's own "no"; anything else is a failure to say.
+                throw found.ExitCode != 1
+                    ? Failed(arguments, found)
+                    : new SourceControlException(
+                        $"The submodule '{fromTop}' is recorded at commit {recorded}, which its repository does not hold. Run 'git -C {fromTop} fetch' in the main checkout.");
+            }
+
+            var within = Path.Combine(target, path);
+            WriteFiles(source, recorded, within, NoFetch);
+            answered.Add(new Submodule(fromTop, true));
+            Fill(source, recorded, within, fromTop + "/", answered);
+        }
+    }
+
+    /// <summary>The paths a <c>.gitmodules</c> file names as submodules.</summary>
+    private HashSet<string> ModulePaths(string file)
+    {
+        string[] arguments = ["config", "--file", file, "--null", "--get-regexp", @"^submodule\..*\.path$"];
+        var result = git.Run(arguments, _main);
+        // 1 says that it names none.
+        if (result.ExitCode is not (0 or 1))
+        {
+            throw Failed(arguments, result);
+        }
+
+        return result.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split('\n', 2))
+            .Where(entry => entry.Length == 2)
+            .Select(entry => entry[1])
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     public WorkingCopy AddWorkingCopy(string folder, string commit)

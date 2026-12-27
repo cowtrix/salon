@@ -496,6 +496,9 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
 
     public void Export(string commit, string folder) => Locked(() => Store.WriteTree(Store.Full(folder), store.Find(commit).Tree));
 
+    // A file tree of the simulation holds no pointer, so there is never a submodule.
+    public IReadOnlyList<Submodule> FillSubmodules(string folder, string commit) => [];
+
     public WorkingCopy AddWorkingCopy(string folder, string commit) => Locked(() =>
     {
         var found = store.Find(commit);

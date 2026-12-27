@@ -27,6 +27,115 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Throws<SourceControlException>(() => broken.FileExistsAt(head, "a.txt"));
     }
 
+    /// <summary>A superproject with a library at <c>Modules/X</c>, which has a submodule of its own at <c>Inner</c>.</summary>
+    private static (string Folder, string Commit) WithSubmodules(GitSourceControlFixture fixture)
+    {
+        var inner = fixture.MakeRepository(new Dictionary<string, string> { ["inner.txt"] = "deep\n" }, Author);
+        var library = fixture.MakeRepository(new Dictionary<string, string> { ["lib.txt"] = "one\n" }, Author);
+        fixture.AddSubmodule(library, inner, "Inner");
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        return (folder, fixture.AddSubmodule(folder, library, "Modules/X"));
+    }
+
+    private static List<(string File, string Content)> FilesUnder(params string[] folders) =>
+        [.. folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            .Order(StringComparer.Ordinal)
+            .Select(file => (file, Convert.ToBase64String(File.ReadAllBytes(file))))];
+
+    [Fact]
+    public void Submodules_are_filled_at_the_recorded_commits_and_git_sees_nothing_of_them()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added) = WithSubmodules(fixture);
+        // A pointer that .gitmodules does not name is no submodule.
+        var commit = fixture.CommitPointer(folder, "stray", added);
+        var module = Path.Combine(folder, "Modules", "X");
+        fixture.CommitFile(Path.Combine(module, "Inner"), "inner.txt", "newer\n");
+        fixture.CommitFile(module, "lib.txt", "two\n");
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        var filled = Path.Combine(copy.Folder, "Modules", "X");
+        string[] theirs = [Path.Combine(folder, "Modules"), Path.Combine(folder, ".git", "modules")];
+        var files = FilesUnder(theirs);
+
+        Assert.Equal([new("Modules/X", true), new("Modules/X/Inner", true)], repository.FillSubmodules(copy.Folder, commit));
+        Assert.Equal("one\n", File.ReadAllText(Path.Combine(filled, "lib.txt")));
+        Assert.Equal("deep\n", File.ReadAllText(Path.Combine(filled, "Inner", "inner.txt")));
+        Assert.Empty(repository.ChangedPaths(copy));
+        Assert.Null(repository.CommitAll(copy, new(CommitKind.Merge, "filled")));
+
+        File.WriteAllText(Path.Combine(filled, "lib.txt"), "changed\n");
+        File.WriteAllText(Path.Combine(filled, "more.txt"), "more\n");
+        File.WriteAllText(Path.Combine(filled, "Inner", "more.txt"), "more\n");
+
+        Assert.Empty(repository.ChangedPaths(copy));
+        Assert.Null(repository.CommitAll(copy, new(CommitKind.Merge, "written")));
+
+        repository.RemoveWorkingCopy(copy.Folder);
+
+        Assert.False(Directory.Exists(copy.Folder));
+        Assert.Equal(files, FilesUnder(theirs));
+    }
+
+    [Fact]
+    public void A_submodule_the_main_checkout_has_not_initialised_is_left_empty_at_any_depth()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author);
+
+        fixture.Deinitialise(Path.Combine(folder, "Modules", "X"), "Inner");
+        var first = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+
+        Assert.Equal([new("Modules/X", true), new("Modules/X/Inner", false)], repository.FillSubmodules(first.Folder, commit));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(first.Folder, "Modules", "X", "Inner")));
+
+        fixture.Deinitialise(folder, "Modules/X");
+        var second = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+
+        Assert.Equal([new("Modules/X", false)], repository.FillSubmodules(second.Folder, commit));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(second.Folder, "Modules", "X")));
+    }
+
+    [Fact]
+    public void A_recorded_commit_the_submodule_lacks_is_refused_with_how_to_fetch_it()
+    {
+        const string Missing = "0123456789012345678901234567890123456789";
+        using var fixture = new GitSourceControlFixture();
+        var (folder, _) = WithSubmodules(fixture);
+        var library = fixture.CommitPointer(Path.Combine(folder, "Modules", "X"), "Inner", Missing);
+        var commit = fixture.CommitPointer(folder, "Modules/X", library);
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+
+        var thrown = Assert.Throws<SourceControlException>(() => repository.FillSubmodules(copy.Folder, commit));
+
+        Assert.Contains("'Modules/X/Inner'", thrown.Message);
+        Assert.Contains(Missing, thrown.Message);
+        Assert.Contains("git -C Modules/X/Inner fetch", thrown.Message);
+    }
+
+    // Beside git alone: the simulation starts none.
+    [Fact]
+    public void Filling_a_folder_without_gitmodules_starts_no_git()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        var repository = fixture.SourceControl.Open(folder, Author);
+        var head = repository.Head();
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), head);
+        var runs = 0;
+        var watched = new GitSourceControl(_ =>
+        {
+            runs++;
+            return null;
+        }).Open(folder, Author);
+        var opened = runs;
+
+        Assert.Empty(watched.FillSubmodules(copy.Folder, head));
+        Assert.Equal(opened, runs);
+    }
+
     [Fact]
     public void ReadFileAt_gives_null_for_a_link_in_the_file_tree()
     {

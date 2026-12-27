@@ -2764,6 +2764,11 @@ public sealed class Driver
                 var worktree = toRun.Count == 0 ? null : Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
+                    if (worktree is not null)
+                    {
+                        Repo.FillSubmodules(worktree.Folder, commit);
+                    }
+
                     foreach (var name in toRun)
                     {
                         Begin();
@@ -3143,6 +3148,8 @@ public sealed class Driver
             var crashed = false;
             try
             {
+                // Before anything reads the folder: an agent without file tools of its own is given its text as it is now.
+                var submodules = Repo.FillSubmodules(worktree.Folder, head);
                 if (step.Kind == StepKind.Check)
                 {
                     await RunChecks(step, action.Attempt, worktree.Folder, cancellationToken);
@@ -3150,7 +3157,7 @@ public sealed class Driver
                 else
                 {
                     System.IO.Directory.CreateDirectory(scratch);
-                    await RunOnProviderAsync(action, model!, head, worktree, scratch, cancellationToken);
+                    await RunOnProviderAsync(action, model!, head, worktree, submodules, scratch, cancellationToken);
                 }
             }
             catch (DriverInterruptedException)
@@ -3412,6 +3419,7 @@ public sealed class Driver
                 var copy = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"base-{Guid.NewGuid():N}"[..13]), commit);
                 try
                 {
+                    Repo.FillSubmodules(copy.Folder, commit);
                     using var turn = new CheckTurn(driver.DataFolder);
                     var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, of, turn, null, cancellationToken);
                     return exitCode == 0 ? [] : BaseFailures.Of(config, name, output, copy.Folder)?.Named;
@@ -3445,7 +3453,7 @@ public sealed class Driver
             }
         }
 
-        private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, string scratch, CancellationToken cancellationToken)
+        private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, IReadOnlyList<Submodule> submodules, string scratch, CancellationToken cancellationToken)
         {
             var step = action.Step;
             var provider = driver.ProviderFor(step);
@@ -3508,7 +3516,8 @@ public sealed class Driver
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),
-                definition: SpecialistDrafting.Is(workflow) ? () => CheckDefinition(worktree, head) : null);
+                definition: SpecialistDrafting.Is(workflow) ? () => CheckDefinition(worktree, head) : null,
+                submodules: submodules);
             var board = step.Kind == StepKind.Author ? new StepBoard(driver.DataFolder, config, Repo, driver._sourceControl, driver._time) : null;
             tools.Board = board;
             tools.Posted = State.BoardPosts.GetValueOrDefault((step.Id, action.Attempt));
@@ -3537,7 +3546,7 @@ public sealed class Driver
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
                     Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
-                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id)), ListedFiles(worktree)),
+                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id)), ListedFiles(worktree), submodules),
                     Model = model,
                     Effort = step.Assignment?.Effort,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
@@ -3776,12 +3785,12 @@ public sealed class Driver
         }
 
         /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>
-        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listed)
+        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listed, IReadOnlyList<Submodule> submodules)
         {
             var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
             // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
             var state = authority is null ? State : State with { Territory = null };
-            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board, listed);
+            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board, listed, submodules.Select(s => new PromptSubmodule(s.Path, s.Filled)).ToList());
             return authority is null ? prompt : $"{prompt}\n\n{authority.Told()}";
         }
 

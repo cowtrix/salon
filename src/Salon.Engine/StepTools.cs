@@ -104,6 +104,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly string _taskId;
     private readonly string _description;
     private readonly IReadOnlyList<string> _sourceSteps;
+    private readonly IReadOnlyList<Submodule> _submodules;
     private readonly ICommandRunner _runner;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
@@ -151,6 +152,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="description">The task's description, which says whose logs the step may read.</param>
     /// <param name="sourceSteps">The verified steps whose kept sources the step may read: <see cref="Rights.WebStepsVerified"/>.</param>
     /// <param name="definition">What landing's check says of the draft in the working copy. Null for a task that does not draft a definition.</param>
+    /// <param name="submodules">The submodules of the working copy, which no tool writes into. Null where it has none.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -187,8 +189,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         int searched = 0,
         string? searchKey = null,
         IReadOnlyCollection<string>? found = null,
-        IReadOnlyList<string>? sourceSteps = null)
+        IReadOnlyList<string>? sourceSteps = null,
+        IReadOnlyList<Submodule>? submodules = null)
     {
+        _submodules = submodules ?? [];
         _sourceSteps = sourceSteps ?? [];
         _found = new HashSet<string>(found ?? [], StringComparer.Ordinal);
         _searcher = searcher;
@@ -544,6 +548,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 if (_files is null || !Names.Contains(tool))
                 {
                     return Refuse(tool, [path], "This step cannot edit files.");
+                }
+
+                // Asked first, so that the reason is the submodule's even where the write scope refuses the path too.
+                if (InSubmodule(path) is { } barred)
+                {
+                    return Refuse(tool, [path], barred);
                 }
 
                 var edit = _files.Edit(select, file => _outsideScope([file]).Count == 0);
@@ -1656,11 +1666,13 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
             if (refusal is null)
             {
-                refusal = Directory.Exists(full) ? $"'{file}' is a folder. Only files are deleted."
+                refusal = InSubmodule(file) is { } barred ? barred
+                    : Directory.Exists(full) ? $"'{file}' is a folder. Only files are deleted."
                     : !File.Exists(full) ? $"'{file}' is not a file of the worktree."
                     : ignored.Contains(file) ? $"'{file}' is ignored by git."
                     : kept.Contains(file, StringComparer.Ordinal) ? $"'{file}' is outside where this step may write, or is protected."
-                    : null;
+                    // By another name of a folder, such as a Windows short name, a submodule's file would pass the first question.
+                    : _submodules.Count > 0 ? Barred(file) : null;
             }
 
             if (refusal is not null)
@@ -1801,10 +1813,6 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="stayed">Counts the ignored files inside the source folders, which are not taken.</param>
     private string? Taken(bool moving, IReadOnlyList<(string From, string To)> pairs, List<(string From, string To)> files, List<string> folders, ref int stayed)
     {
-        // Ignoring case, as two such paths are one on Windows.
-        static bool Within(string path, string folder) =>
-            path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-
         for (var i = 0; i < pairs.Count; i++)
         {
             for (var j = 0; j < i; j++)
@@ -1825,9 +1833,16 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var left = StillLeftBehind().SelectMany(call => call.Paths.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (from, to) in pairs)
         {
-            if ((Barred(from) ?? Barred(to)) is { } barred)
+            // A move takes its source away, so it is held to what its target is. A copy only reads it.
+            if ((Barred(from) ?? Barred(to) ?? InSubmodule(to) ?? (moving ? InSubmodule(from) : null)) is { } barred)
             {
                 return barred;
+            }
+
+            // Moving a folder around one takes its files along, or removes the empty folder git holds its pointer by.
+            if (moving && _submodules.FirstOrDefault(submodule => Within(submodule.Path, from)) is { } around)
+            {
+                return $"'{from}' holds the submodule '{around.Path}', and a task cannot change a submodule.";
             }
 
             var source = Path.Combine(_worktree.Folder, from);
@@ -1916,6 +1931,16 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         return _repository.WouldIgnore(_worktree, targets) is [var unkept, ..] ? $"git would ignore '{unkept}'." : null;
     }
+
+    // Ignoring case, as two such paths are one on Windows.
+    private static bool Within(string path, string folder) =>
+        path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Why a path that is a submodule's, or in one, is not written. Git sees nothing written there, so it would be lost.</summary>
+    private string? InSubmodule(string path) =>
+        _submodules.FirstOrDefault(submodule => Within(path, submodule.Path)) is { } found
+            ? $"'{path}' is in the submodule '{found.Path}', and a task cannot change a submodule."
+            : null;
 
     /// <summary>
     /// Those of the paths that may not be removed. The plan's document is one even where the scope's question lets

@@ -75,6 +75,44 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
         return folder;
     }
 
+    /// <summary>Git clones a submodule from a folder only where it is told that it may.</summary>
+    private static readonly string[] FromFolders = ["-c", "protocol.file.allow=always"];
+
+    /// <summary>
+    /// Adds the repository in <paramref name="library"/> as a submodule of a checkout at <paramref name="path"/>,
+    /// initialises it and those within it, and commits. Returns the commit.
+    /// </summary>
+    public string AddSubmodule(string repositoryFolder, string library, string path)
+    {
+        Git(repositoryFolder, null, [.. FromFolders, "submodule", "add", "--quiet", library, path]);
+        Git(repositoryFolder, null, [.. FromFolders, "submodule", "update", "--quiet", "--init", "--recursive"]);
+        return CommitStaged(repositoryFolder);
+    }
+
+    /// <summary>Writes a file into a checkout and commits everything changed there. Returns the commit.</summary>
+    public string CommitFile(string repositoryFolder, string path, string content)
+    {
+        File.WriteAllText(Path.Combine(repositoryFolder, path), content);
+        Git(repositoryFolder, null, "add", "--all");
+        return CommitStaged(repositoryFolder);
+    }
+
+    /// <summary>Commits a pointer at <paramref name="path"/> to a commit nothing need hold. Returns the commit.</summary>
+    public string CommitPointer(string repositoryFolder, string path, string pointed)
+    {
+        Git(repositoryFolder, null, "update-index", "--add", "--cacheinfo", $"160000,{pointed},{path}");
+        return CommitStaged(repositoryFolder);
+    }
+
+    /// <summary>Takes a submodule's files out of a checkout, which leaves its folder empty.</summary>
+    public void Deinitialise(string repositoryFolder, string path) => Git(repositoryFolder, null, "submodule", "deinit", "--quiet", "--force", path);
+
+    private static string CommitStaged(string repositoryFolder)
+    {
+        Git(repositoryFolder, null, "commit", "--quiet", "--no-verify", "--message", "Next");
+        return Git(repositoryFolder, null, "rev-parse", "HEAD").Trim();
+    }
+
     public void ConfigureUserName(string repositoryFolder, string name) => Git(repositoryFolder, null, "config", "user.name", name);
 
     public void ConfigurePerson(string repositoryFolder, Signature person)

@@ -264,6 +264,23 @@ Only the review diffs and pictures from this attempt are available from scratch.
 its picture, `browser` the browser's executable where salon is not to look for one, and
 `claims` what a call claims of the machine. `plans/done/look_plan.md` has the rest.
 
+### Git submodules
+
+In a repository with submodules, salon fills them in the worktree of a step's attempt, of a
+check step, of a plan's checks, of a branch's checks and of the check run on the base. Each is
+filled from the submodule of the main checkout, at the commit the worktree's commit records.
+Salon fetches nothing. A submodule that the main checkout has not initialised stays an empty
+folder. Where the submodule's repository does not hold the recorded commit, no agent and no
+check starts, and the message names the `git fetch` to run in the main checkout. The worktrees
+salon makes only to write a plan's document are not filled.
+
+A task cannot change a submodule. Git sees nothing written inside one, so the change would be
+lost. Salon's tools `edit_file`, `delete`, `copy` and `move` refuse such a write, and `move`
+also refuses a folder that holds a submodule. A step may read a submodule's folder and copy out
+of it. The step's prompt names each submodule as read-only, and each empty one as empty. An
+agent with file tools of its own, such as Claude Code's `Edit` and `Write`, does not pass
+through salon's tools. For such an agent the prompt is the only guard.
+
 ## A step's title
 
 A step of a workflow file may give `title`: one word, with no white space, which the step's

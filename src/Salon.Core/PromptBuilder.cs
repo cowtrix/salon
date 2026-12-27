@@ -18,6 +18,9 @@ public static class Clip
 /// <param name="MergedIn">The branch the task started from was merged into the work in between, so the file holds that too.</param>
 public sealed record ChangeSinceReview(string Path, bool Empty, bool MergedIn);
 
+/// <summary>A submodule in the step's folder, by its path from the top. One not filled is an empty folder.</summary>
+public sealed record PromptSubmodule(string Path, bool Filled);
+
 /// <summary>Builds the prompt for one attempt of a step. Every provider receives this text unchanged.</summary>
 public static class PromptBuilder
 {
@@ -37,8 +40,9 @@ public static class PromptBuilder
     /// <param name="inWorktree">Whether the step's folder is a copy salon made for it.</param>
     /// <param name="board">The board's active posts by others, for an author. A Verify step is told none of them.</param>
     /// <param name="listedFiles">The paths the plan's <c>Files:</c> items list for the steps the task builds. Null or empty says nothing.</param>
-    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null) =>
-        Prompt(step, attempt, state, context, diffPath, tools, selectTests, config, workflow, inWorktree, since, board, listedFiles, inSession: false);
+    /// <param name="submodules">The submodules of the step's folder. Null or empty says nothing.</param>
+    public static string Build(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath = null, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, ChangeSinceReview? since = null, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null, IReadOnlyList<PromptSubmodule>? submodules = null) =>
+        Prompt(step, attempt, state, context, diffPath, tools, selectTests, config, workflow, inWorktree, since, board, listedFiles, submodules, inSession: false);
 
     /// <summary>
     /// The prompt for an author that goes on in the session it had: that of <see cref="Build"/> less what the session
@@ -46,14 +50,14 @@ public static class PromptBuilder
     /// </summary>
     /// <param name="differing">The files that differ from what the author left. Empty where none does.</param>
     /// <param name="compressed">Whether the session was compressed. A summary may have dropped any of the prompt, so it is then given whole.</param>
-    public static string BuildContinued(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, IReadOnlyList<string> differing, bool compressed, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null)
+    public static string BuildContinued(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, IReadOnlyList<string> differing, bool compressed, IReadOnlyList<string>? tools = null, bool selectTests = false, SalonConfig? config = null, Workflow? workflow = null, bool inWorktree = false, IReadOnlyList<BoardPost>? board = null, IReadOnlyList<string>? listedFiles = null, IReadOnlyList<PromptSubmodule>? submodules = null)
     {
         if (step.Kind != StepKind.Author)
         {
             throw new ArgumentException($"Only an author goes on in its session, and step '{step.Id}' is not one.", nameof(step));
         }
 
-        var prompt = Prompt(step, attempt, state, context, diffPath: null, tools, selectTests, config, workflow, inWorktree, since: null, board, listedFiles, inSession: !compressed);
+        var prompt = Prompt(step, attempt, state, context, diffPath: null, tools, selectTests, config, workflow, inWorktree, since: null, board, listedFiles, submodules, inSession: !compressed);
 
         // A path is an agent's words, so it is fenced like any other.
         var files = differing.Count == 0 ? "None." : Fenced(string.Join('\n', differing.Select(OneLine)));
@@ -65,7 +69,7 @@ public static class PromptBuilder
     /// Whether the reader's session holds an earlier prompt of this step, so that what does not change between attempts
     /// is left out. A section is given either way unless it is left out here on purpose.
     /// </param>
-    private static string Prompt(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string>? tools, bool selectTests, SalonConfig? config, Workflow? workflow, bool inWorktree, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listedFiles, bool inSession)
+    private static string Prompt(Step step, int attempt, TaskState state, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string>? tools, bool selectTests, SalonConfig? config, Workflow? workflow, bool inWorktree, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listedFiles, IReadOnlyList<PromptSubmodule>? submodules, bool inSession)
     {
         var sb = new StringBuilder();
         if (!inSession)
@@ -86,6 +90,17 @@ public static class PromptBuilder
         {
             sb.Append("\n## Files the plan lists for the step\n\n");
             sb.Append($"The plan's `Files:` item for the step lists {Listed(listedFiles)}. A file you change that it does not list is reported at the plan's gate; say in your last message why the step changed it.\n");
+        }
+
+        // Ahead of where the step may write, which a submodule's path may match.
+        if (submodules is { Count: > 0 })
+        {
+            var empty = submodules.Where(submodule => !submodule.Filled).Select(submodule => submodule.Path).ToList();
+            sb.Append("\n## Submodules\n\n").Append(Texts.Fill("submodules", new Dictionary<string, string>
+            {
+                ["all"] = Listed(submodules.Select(submodule => submodule.Path)),
+                ["empty"] = empty.Count > 0 ? Listed(empty) : "none",
+            })).Append('\n');
         }
 
         if (step.Kind == StepKind.Author)

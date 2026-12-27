@@ -325,6 +325,19 @@ public interface IRepository
     /// </summary>
     void Export(string commit, string folder);
 
+    /// <summary>
+    /// Writes the files of each submodule of a commit into <paramref name="folder"/>, which already holds that commit's
+    /// own files, and answers each submodule, saying whether it was filled. A submodule is a pointer in the commit's tree
+    /// that the folder's <c>.gitmodules</c> names. It is filled at the commit recorded there, from the repository at the
+    /// same path in the main checkout, and so are the submodules within it. One that the main checkout never initialised
+    /// is left as it is and answered as not filled, and nothing within it is answered. Nothing is fetched, initialised or
+    /// registered, and the main checkout and its submodules are only read. Where the folder holds no
+    /// <c>.gitmodules</c>, nothing is answered and the commit is not looked at.
+    /// Throws when the commit is not there, or a recorded commit is not in its submodule's repository; other submodules
+    /// may have been filled by then.
+    /// </summary>
+    IReadOnlyList<Submodule> FillSubmodules(string folder, string commit);
+
     // Working copies. Everything below only makes sense where a repository can have working copies of a commit
     // in folders of their own, apart from the main checkout, each changed and committed without touching it.
 

@@ -22,6 +22,12 @@ public sealed record CommitInfo(IReadOnlyList<string> Parents, Signature Author,
 public sealed record LogEntry(string Commit, CommitInfo Info);
 
 /// <summary>
+/// A submodule as <see cref="IRepository.FillSubmodules"/> answers it. <see cref="Path"/> is from the top of the folder
+/// that was filled, with forward slashes.
+/// </summary>
+public sealed record Submodule(string Path, bool Filled);
+
+/// <summary>
 /// A working copy of a commit in a folder of its own, made by <see cref="IRepository.AddWorkingCopy"/>.
 /// <see cref="Folder"/> is where it is. <see cref="Token"/> is what the implementation recorded when it was made, so that
 /// nothing written into the folder afterwards can redirect later operations; callers keep it and pass it back whole.

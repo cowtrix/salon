@@ -135,8 +135,8 @@ What the reach port does:
 - An author with a write scope holds the right `write`. It gives the tool `delete`, which
   removes files from the worktree, at most 50 paths in a call, each relative to it. Salon
   checks every path before it deletes any. Each must be a file, reached through no link, not
-  ignored by git, and inside where the step may write and not protected. One that fails refuses
-  the whole call. A folder whose last entry a call takes is removed too, and so is each folder
+  ignored by git, not inside a git submodule, and inside where the step may write and not
+  protected. One that fails refuses the whole call. A folder whose last entry a call takes is removed too, and so is each folder
   above it that is then empty, up to the worktree itself, which stays. The right comes from the
   write scope: no workflow or repository names it.
 - The right `write` also gives the tools `copy` and `move`, which copy and move files and folders
@@ -144,7 +144,9 @@ What the reach port does:
   path, each relative to the worktree, and writes at most 200 files. Salon checks every path
   before it writes any, and one that fails refuses the whole call. A target must not exist, be
   inside its own source folder, be outside where the step may write or protected, or be ignored
-  by git. A source must not be a file git ignores, or a file a command left and that is still as
+  by git. A target must not be inside a git submodule. `move` also refuses a source inside one,
+  or a folder that holds one, and `copy` may read from one. A source must not be a file git
+  ignores, or a file a command left and that is still as
   the command left it. No named path may be a link, be reached through one, or hold one. `move`
   also requires that each file it takes is inside where the step may write and not protected,
   and `copy` does not. Ignored files inside a named folder stay where they are, and the answer
