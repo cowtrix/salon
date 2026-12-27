@@ -1,0 +1,15 @@
+{
+  "name": "friction",
+  "parent": "desk",
+  "goal": "Make using salon smoother for the person and its agents: take up the person's feedback and agents' friction, find their causes, and see each to a fix or a reason not to",
+  "sources": ["docs/salon/design.md", "docs/salon/README.md"],
+  "progress": "Each piece of feedback is taken up or set aside with a reason; friction that recurs is fixed or has a reason not to be.",
+  "territory": "docs",
+  "workflows": [],
+  "rights": [],
+  "reads": ["feedback", "friction"],
+  "listeners": [
+    { "name": "feedback", "assignment": ["feedback-given"] }
+  ],
+  "cap": 2000000
+}
