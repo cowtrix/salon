@@ -1222,7 +1222,11 @@ public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>?
     public long Ask { get; init; }
 
     /// <summary>Whether a step, by its letter and not a part's, may not start while the change waits.</summary>
-    public bool Holds(string letter) => Touches.Contains(letter) || For.Any(named => (StepLetters.StepOf(named) ?? named) == letter);
+    public bool Holds(string letter) => Holds(Touches, For, letter);
+
+    /// <summary>The same of what a change not yet put touches and is for.</summary>
+    public static bool Holds(IReadOnlyList<string> touches, IReadOnlyList<string> named, string letter) =>
+        touches.Contains(letter) || named.Any(one => (StepLetters.StepOf(one) ?? one) == letter);
 }
 
 /// <summary>What the person decided of a change.</summary>

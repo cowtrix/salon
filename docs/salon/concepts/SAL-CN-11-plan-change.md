@@ -56,7 +56,11 @@ its log cannot be read. A step whose unmerged tasks have all escalated can be na
 continued task takes the plan's territory (SAL-CN-8). The task is retried after the change
 is approved, because a retry before that runs with the old territory. While a change waits,
 the steps it alters and the steps its `For:` lines name do not start, a gate it alters is not
-shown, one shown already being withdrawn, and the rest go on. Where a waiting change can no longer be approved as the
+shown, one shown already being withdrawn, and the rest go on. Those steps do not start from
+the owner's asking already, before salon has recorded the change as waiting, and through a
+[pause](SAL-CN-15-pause.md) that keeps it from doing so. An ask that is refused, or taken back,
+frees them. Where salon cannot read what an ask touches, no step of the plan starts until it
+has settled the ask or recorded the change. Where a waiting change can no longer be approved as the
 plan now stands, the page, `salon plan show` and `salon status` say so, and the first two say
 why. No change is made to a plan whose last gate has landed. `salon plan change SAL-PL-1 approve <number>` reads it against
 the plan's branch as that then stands, writes it into the plan's document in a commit

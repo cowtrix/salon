@@ -497,13 +497,15 @@ public sealed class OwnerRoom
             var replaced = false;
             room._log.Append(room._time, now =>
             {
-                if (ConversationHost.Read(room.Settings.Directory).Asks.LastOrDefault(ask => ask.Kind == Owner.ProposeChange) is { } open && open.Seq > now.LastAsk)
+                var open = ConversationHost.Read(room.Settings.Directory).Asks.LastOrDefault(ask => ask.Kind == Owner.ProposeChange);
+                // The new one is recorded first, so that a step both touch is held at every moment.
+                host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why, Requests = answers });
+                if (open is not null && open.Seq > now.LastAsk)
                 {
                     Settle(open, "The plan's owner proposed another in its place.");
                     replaced = true;
                 }
 
-                host.Record(room.Settings, new OwnerAsked { Kind = Owner.ProposeChange, Task = Owner.ChangeSubject, Note = lines, Territory = string.Join(",", paths ?? []), Tokens = more, Why = why, Requests = answers });
                 return null;
             });
             var instead = replaced ? " It takes the place of the one salon had not yet put." : "";

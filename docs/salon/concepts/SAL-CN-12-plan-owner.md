@@ -77,7 +77,9 @@ or looks wrong.
 A brief is refused for a step the owner was not told is ready, one that is ticked, and
 one a task has begun on, ended or not. A step is held for that turn only: where the turn
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
-step with its line, as it does where the server has no data folder.
+step with its line, as it does where the server has no data folder. The exception is a step
+that a [change](SAL-CN-11-plan-change.md) the owner asked for touches: it is held from the
+asking, briefed or not. The owner is told of such a step only once it is free and still ready.
 
 ## What it reads
 
@@ -96,7 +98,9 @@ what that notice holds. The owner is not told of its own plan, whose branch is i
 Under a [pause](SAL-CN-15-pause.md) of its plan or repository the owner gets no turn, and a
 ready step and a gate keep waiting for it. An owner paused on its own gets no turn either, but
 nothing waits for it: a ready step starts with its approved line and a gate is put to the
-person. It is told what happened meanwhile after Resume.
+person. The exception is a step that a change it asked for touches: the ask is still put, and
+holds the step until then as a waiting change does. It is told what happened meanwhile after
+Resume.
 
 ## At a gate
 

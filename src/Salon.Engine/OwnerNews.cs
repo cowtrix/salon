@@ -113,10 +113,10 @@ public sealed class OwnerNews(
     private ConversationSettings Settings(Address plan) => new(OwnerRoom.Folder(dataFolder, repository, plan), repositoryRoot, "", "");
 
     /// <summary>
-    /// Whether a ready step is the owner's to brief still, and so not to be started with its line: it is put to
-    /// the owner here the first time, and held until the owner has briefed it or the turn told of it has ended,
-    /// well or not, or been refused. No step waits for an owner paused on its own; under a paused plan or
-    /// repository the wait is kept.
+    /// Whether a ready step is not to be started with its line yet. One that the owner has asked to change is held
+    /// from the asking, briefed or not. Otherwise it is the owner's to brief: it is put to the owner here the first
+    /// time, and held until the owner has briefed it or the turn told of it has ended, well or not, or been refused.
+    /// No step waits for a turn of an owner paused on its own; under a paused plan or repository the wait is kept.
     /// </summary>
     public bool Holds(StepToStart step)
     {
@@ -126,13 +126,25 @@ public sealed class OwnerNews(
             return false;
         }
 
-        if (_pauses.On(PauseSubject.Owner(step.Plan.ToString())) is { } paused)
+        var paused = _pauses.On(PauseSubject.Owner(step.Plan.ToString()));
+        if (paused is { Alone: false })
         {
-            return !paused.Alone;
+            return true;
         }
 
         var settings = Settings(step.Plan);
-        var conversation = Begun(step.Plan, settings);
+        // An owner paused on its own is told nothing, so its conversation is only read.
+        var conversation = paused is null ? Begun(step.Plan, settings) : ReadConversation(settings.Directory);
+        if (AskedToChange(step, state, conversation))
+        {
+            return true;
+        }
+
+        if (paused is not null)
+        {
+            return false;
+        }
+
         var key = Owner.ReadyKey(step.Step);
         if (!conversation.Told.ContainsKey(key))
         {
@@ -141,6 +153,23 @@ public sealed class OwnerNews(
         }
 
         return !conversation.Briefs.ContainsKey(step.Step) && Owner.Waits(conversation, key);
+    }
+
+    /// <summary>
+    /// Whether a change the owner asked for and salon has not yet put would hold the step, once it waits. An ask that
+    /// cannot be read holds it too: the same round settles or refuses the ask.
+    /// </summary>
+    private bool AskedToChange(StepToStart step, PlanState state, ConversationState conversation)
+    {
+        var asks = conversation.Asks.Where(ask => ask.Kind == Owner.ProposeChange && ask.Seq > state.LastAsk).ToList();
+        if (asks.Count == 0)
+        {
+            return false;
+        }
+
+        var letter = Addresses.ParseStep(step.Step)!.Value.Letter;
+        var whole = StepLetters.StepOf(letter) ?? letter;
+        return asks.Any(ask => PlanChanges.ReadAsked(Reading(), step.Plan, state, ask) is not { } read || PlanChange.Holds(read.Touched, read.For, whole));
     }
 
     /// <summary>

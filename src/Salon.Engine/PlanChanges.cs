@@ -200,9 +200,18 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             return new(null, [], [], []);
         }
 
+        return Tried(() => Read(repository, plan, state, change.Lines, change.Territory, change.Budget, waiting: true));
+    }
+
+    /// <summary>The reading of an owner's ask for a change, as <see cref="Propose"/> would put it; null where it cannot be read.</summary>
+    internal static PlanChangeRead? ReadAsked(IRepository repository, Address plan, PlanState state, OwnerAsk ask) =>
+        Tried(() => Read(repository, plan, state, ask.Note, Paths(ask.Territory), ask.Tokens));
+
+    private static PlanChangeRead? Tried(Func<PlanChangeRead> read)
+    {
         try
         {
-            return Read(repository, plan, state, change.Lines, change.Territory, change.Budget, waiting: true);
+            return read();
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or JsonException or IOException or UnauthorizedAccessException)
         {
