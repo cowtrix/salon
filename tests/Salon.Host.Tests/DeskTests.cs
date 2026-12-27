@@ -46,7 +46,9 @@ internal sealed class DeskWorld : IDisposable
 
     public ConversationSettings Settings => new(Folder, Repo.Root, "model-a", "");
 
-    public MachineCommands Machine => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), TestEngine.Of<SpendingLimitFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, new PauseFile(Home), TimeProvider.System);
+    public MachineCommands Machine => MachineAt(TimeProvider.System);
+
+    public MachineCommands MachineAt(TimeProvider time) => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), TestEngine.Of<SpendingLimitFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, new PauseFile(Home), time);
 
     public IReadOnlyList<TaskEvent> Log => _world.Log;
 
@@ -682,47 +684,45 @@ public class DeskMachineCommandsTests
         Assert.Equal([("TST-PL-3", "docs/salon/plans/TST-PL-3-a-plan.md"), ("TST-PL-4", "docs/salon/plans/TST-PL-4-another.md")], TaskState.Fold(world.Repo.Events(outcome.TaskId!)).RewrittenPlans.Select(p => (p.Plan, p.Document)));
     }
 
+    /// <summary>
+    /// Makes the log read-only once it holds <paramref name="entry"/>. A conversation asks for the time of a line between reading the log
+    /// and writing the line, on the thread that writes, so the first line after <paramref name="entry"/> cannot be written.
+    /// </summary>
+    private sealed class ReadOnlyAfter(string log, string entry) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow()
+        {
+            if (File.ReadAllText(log).Contains(entry, StringComparison.Ordinal))
+            {
+                File.SetAttributes(log, FileAttributes.ReadOnly);
+            }
+
+            return base.GetUtcNow();
+        }
+    }
+
+    /// <summary>Approves the proposal while the conversation's log stops taking lines after <paramref name="entry"/>.</summary>
+    private static async Task<CommandOutcome> ApproveWithLogClosedAfter(DeskWorld world, string id, string entry)
+    {
+        var log = Path.Combine(world.Folder, ConversationHost.LogFile);
+        try
+        {
+            return await world.MachineAt(new ReadOnlyAfter(log, entry)).AnswerAsync(world.NodeId, id, "approve", null);
+        }
+        finally
+        {
+            File.SetAttributes(log, FileAttributes.Normal);
+        }
+    }
+
     [Fact]
     public async Task When_the_decision_is_recorded_but_the_desk_cannot_be_told_the_message_says_so_and_not_that_the_proposal_still_waits()
     {
         var (world, id) = await WithOpenProposal();
         using var _ = world;
-        var log = Path.Combine(world.Folder, ConversationHost.LogFile);
-        using var stop = new CancellationTokenSource();
-        var closed = Task.Factory.StartNew(() =>
-        {
-            // Spins for the decision to reach the log and makes the log read-only before the line that follows it is written.
-            while (!stop.IsCancellationRequested)
-            {
-                try
-                {
-                    using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    if (new StreamReader(stream).ReadToEnd().Contains("proposalDecided", StringComparison.Ordinal))
-                    {
-                        File.SetAttributes(log, FileAttributes.ReadOnly);
-                        return true;
-                    }
-                }
-                catch (IOException)
-                {
-                }
-            }
 
-            return false;
-        }, TaskCreationOptions.LongRunning);
-        CommandOutcome outcome;
-        try
-        {
-            outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
-        }
-        finally
-        {
-            stop.Cancel();
-            await closed;
-            File.SetAttributes(log, FileAttributes.Normal);
-        }
+        var outcome = await ApproveWithLogClosedAfter(world, id, "proposalDecided");
 
-        Assert.True(await closed, "the log was not made read-only in time to arrange the failure");
         Assert.True(outcome.Done);
         Assert.NotNull(outcome.TaskId);
         Assert.Contains($"Task {outcome.TaskId} was started.", outcome.Message);
@@ -738,42 +738,10 @@ public class DeskMachineCommandsTests
     {
         var (world, id) = await WithOpenProposal();
         using var _ = world;
-        var log = Path.Combine(world.Folder, ConversationHost.LogFile);
-        using var stop = new CancellationTokenSource();
-        var closed = Task.Factory.StartNew(() =>
-        {
-            // Spins for the claim to reach the log, which comes before the task starts, and makes the log read-only before the decision is written.
-            while (!stop.IsCancellationRequested)
-            {
-                try
-                {
-                    using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    if (new StreamReader(stream).ReadToEnd().Contains("proposalClaimed", StringComparison.Ordinal))
-                    {
-                        File.SetAttributes(log, FileAttributes.ReadOnly);
-                        return true;
-                    }
-                }
-                catch (IOException)
-                {
-                }
-            }
 
-            return false;
-        }, TaskCreationOptions.LongRunning);
-        CommandOutcome outcome;
-        try
-        {
-            outcome = await world.Machine.AnswerAsync(world.NodeId, id, "approve", null);
-        }
-        finally
-        {
-            stop.Cancel();
-            await closed;
-            File.SetAttributes(log, FileAttributes.Normal);
-        }
+        // The claim comes before the task starts, and the decision is the line that matters after it.
+        var outcome = await ApproveWithLogClosedAfter(world, id, "proposalClaimed");
 
-        Assert.True(await closed, "the log was not made read-only in time to arrange the failure");
         Assert.True(outcome.Done, outcome.Message);
         Assert.Contains("still shows as waiting", outcome.Message);
         Assert.Contains($"Task {outcome.TaskId} was started", outcome.Message);
