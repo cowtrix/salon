@@ -194,6 +194,16 @@ let accepted = 0;
 const reading = new Set();
 let sending = [];
 
+// What was last started, for what the server asks without naming the button.
+let current = null;
+
+// The picture of the last pictured(), whose bytes attached() gives whatever another tab has done since.
+let toSend = null;
+
+// The id of the picture the dialog shows, its bytes drawn or still to come, or undefined. Another tab changes the draft
+// without this one hearing of it, so what is stored may no longer name it.
+const onShow = () => document.querySelector('.feedback-form [data-picture]')?.dataset.id;
+
 // The object URL of the picture last shown, which outlives a dialog that is closed.
 let url = null;
 
@@ -261,7 +271,7 @@ function say(what) {
 // hands it over again.
 function note() {
     const box = document.querySelector('.feedback-form [data-pictured]');
-    const value = reading.size || stored()?.picture ? '1' : '';
+    const value = reading.size || stored()?.picture || onShow() ? '1' : '';
     if (box && box.value !== value) {
         box.value = value;
         box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -276,15 +286,20 @@ async function draw() {
         return;
     }
 
-    note();
-
     const image = shown.querySelector('img');
     // There, with the button that removes it, before the bytes are.
     shown.hidden = !id;
     if (!id || shown.dataset.id !== id) {
         image.removeAttribute('src');
+    }
+
+    if (id) {
+        shown.dataset.id = id;
+    } else {
         delete shown.dataset.id;
     }
+
+    note();
 
     if (!id) {
         unshow();
@@ -292,7 +307,7 @@ async function draw() {
     }
 
     const picture = await load();
-    if (!shown.isConnected || picture?.id !== stored()?.picture || shown.dataset.id === picture.id) {
+    if (!shown.isConnected || picture?.id !== stored()?.picture || image.hasAttribute('src')) {
         return;
     }
 
@@ -301,7 +316,6 @@ async function draw() {
         return;
     }
 
-    shown.dataset.id = picture.id;
     unshow();
     url = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
     image.src = url;
@@ -1000,6 +1014,7 @@ export function start(button, feedback) {
     addEventListener('paste', held.paste, true);
     addEventListener('submit', held.send, true);
     started.set(button, held);
+    current = held;
 }
 
 /** The place of the button's last click, once. */
@@ -1029,13 +1044,23 @@ export function show() {
 
 /**
  * Whether the draft has a picture to send, once the files chosen are read. Throws where the person may not have seen
- * that the draft lacks the picture they sent: a file that came to nothing, or bytes that were not kept.
+ * that the draft lacks the picture they sent: a file that came to nothing, bytes that were not kept, or a picture shown
+ * that another tab has removed or changed.
  */
 export async function pictured() {
     const waited = [...sending, ...reading];
     sending = [];
     if ((await Promise.all(waited)).includes(false)) {
         throw new Error('The file was not attached.');
+    }
+
+    const shown = onShow();
+    if (shown && shown !== stored()?.picture) {
+        // This dialog's words, kind and place are written over what the other tab left, with the picture it left.
+        save(current);
+        draw();
+        say(`The picture was ${stored()?.picture ? 'changed' : 'removed'} in another tab.`);
+        throw new Error('The picture shown is not the draft\'s.');
     }
 
     const picture = await load();
@@ -1047,12 +1072,13 @@ export async function pictured() {
         throw new Error('The picture was not kept.');
     }
 
+    toSend = picture;
     return !!picture;
 }
 
-/** The draft's picture in bytes, which the server takes as a stream. Asked only where it holds one. */
-export async function attached() {
-    return (await load()).bytes;
+/** The picture to send in bytes, which the server takes as a stream. Asked only where pictured() told of one. */
+export function attached() {
+    return toSend.bytes;
 }
 
 /** Gives the focus to where the key was pressed, or to the button that opened the dialog. */

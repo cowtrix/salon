@@ -575,6 +575,94 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
         Assert.Equal("500 137,80,78,71", await ValueAsync(tab, Attached));
     });
 
+    // What another tab does to the draft and its picture, in the storage they share: it sends or discards the draft,
+    // removes the picture, or puts a JPEG of 300 bytes in its place.
+    private const string Elsewhere = """
+        window.elsewhere = change => new Promise(done => {
+          const key = 'salon feedback draft';
+          const draft = JSON.parse(localStorage.getItem(key));
+          const opening = indexedDB.open('salon feedback');
+          opening.onsuccess = () => {
+            const db = opening.result;
+            const transaction = db.transaction('picture', 'readwrite');
+            const pictures = transaction.objectStore('picture');
+            if (change === 'replaced') {
+              const bytes = new Uint8Array(300);
+              bytes.set([255, 216, 255]);
+              pictures.put({ id: 'other', type: 'image/jpeg', bytes }, 'draft');
+              localStorage.setItem(key, JSON.stringify({ kind: 'Friction', words: 'Of the other tab', place: draft.place, picture: 'other' }));
+            } else {
+              pictures.delete('draft');
+              if (change === 'dropped') { localStorage.removeItem(key); }
+              else { localStorage.setItem(key, JSON.stringify({ ...draft, picture: undefined })); }
+            }
+            transaction.oncomplete = () => { db.close(); done(true); };
+          };
+        });
+        """;
+
+    [Theory]
+    [InlineData("dropped", 0, "0 ")]
+    [InlineData("unpictured", 0, "0 ")]
+    [InlineData("replaced", 300, "300 255,216,255,0")]
+    public Task A_send_of_a_picture_that_another_tab_took_away_is_refused_once_and_keeps_the_words(string change, int shown, string next) => RunAsync(async tab =>
+    {
+        await At(tab, "first");
+        await AskAsync(tab, byKey: true);
+        await tab.TypeAsync("Look at this");
+        await tab.ClickAsync(PageTarget.Selected("[value=DesignIdea]"));
+        await PictureAsync(tab);
+        await tab.EvaluateAsync(Hold);
+        await tab.EvaluateAsync($"elsewhere('{change}')");
+
+        Assert.Equal("refused", await ValueAsync(tab, "answer()"));
+        Assert.Equal("false|Look at this|DesignIdea|Look at this|DesignIdea|first", await ValueAsync(tab,
+            "(d => `${document.querySelector('[data-picture-said]').hidden}|${document.querySelector('#words').value}|${document.querySelector('[type=radio]:checked').value}|${d.words}|${d.kind}|${d.place.node}`)(JSON.parse(localStorage.getItem('salon feedback draft')))"));
+
+        // The dialog now shows what the draft holds, and the next send takes that.
+        await tab.WaitUntilAsync($"document.querySelector('.feedback-form [data-picture]').hidden || {Shown}", "the draft's picture drawn");
+        Assert.Equal($"{shown}", await ValueAsync(tab,
+            "(img => img.closest('[data-picture]').hidden ? 0 : fetch(img.src).then(r => r.blob()).then(b => b.size))(document.querySelector('.feedback-form [data-picture] img'))"));
+        Assert.Equal(next, await ValueAsync(tab, Attached));
+    });
+
+    // The server asks the script for a picture only where the hidden box says there may be one.
+    [Fact]
+    public Task A_send_still_asks_for_the_picture_shown_after_a_file_is_refused_following_another_tab() => RunAsync(async tab =>
+    {
+        await AskAsync(tab, byKey: true);
+        await PictureAsync(tab);
+        await tab.EvaluateAsync(Hold);
+        await tab.EvaluateAsync("elsewhere('dropped')");
+
+        await tab.EvaluateAsync("paste([71, 73, 70, 56], 300)");
+        await tab.WaitUntilAsync("!document.querySelector('[data-picture-said]').hidden", "the type refused");
+
+        Assert.Equal("1", await ValueAsync(tab, "document.querySelector('[data-pictured]').value"));
+        Assert.Equal("refused", await ValueAsync(tab, "answer()"));
+    });
+
+    // The server asks whether there is a picture and then for its bytes, and another tab can act between the two.
+    [Fact]
+    public Task A_picture_that_another_tab_replaces_while_it_is_sent_is_not_swapped_for_the_other() => RunAsync(async tab =>
+    {
+        await AskAsync(tab, byKey: true);
+        await PictureAsync(tab);
+
+        Assert.Equal("2000 137,80,78,71", await ValueAsync(tab,
+            "feedback.pictured().then(() => elsewhere('replaced')).then(() => feedback.attached()).then(b => `${b.length} ${b.slice(0, 4).join()}`)"));
+    });
+
+    // Pastes a PNG of 2000 bytes, waits until it is shown and kept, and readies the other tab.
+    private static async Task PictureAsync(BrowserTab tab)
+    {
+        await tab.EvaluateAsync(Paste);
+        await tab.EvaluateAsync(Elsewhere);
+        await tab.EvaluateAsync("paste([137, 80, 78, 71, 13, 10, 26, 10], 2000)");
+        await tab.WaitUntilAsync(Shown, "the picture");
+        await tab.WaitUntilAsync(Holds(1), "the bytes kept");
+    }
+
     [Fact]
     public Task Storage_that_refuses_keeps_the_draft_while_the_page_lasts() => RunAsync(async tab =>
     {
