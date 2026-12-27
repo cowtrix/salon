@@ -57,6 +57,32 @@ and processes. Check the registrations too. A declaration alone cannot keep
 code from reading a file. Where dependencies are hidden or discovered at run
 time, include every possible consumer until we can bound them.
 
+## How far to separate a plugin
+
+Could we build and check the plugin in a checkout of its own, with access
+only to its declared dependencies? Ask that even of a plugin we expect to
+keep in salon. A plugin says what it can do. A package defines what its
+consumers can use. A Git submodule pins the source revision a consumer has
+chosen. Each answers a different question.
+
+| Where the plugin lives | When to choose it | How to check the boundary |
+|---|---|---|
+| Inside the application | The parts usually change together | Enforce the permitted references and effects. Test the decisions on their own |
+| In a package in the same repository | The contract is stable and checking the whole application is expensive | Build and check the package without the application |
+| In its own repository, pinned as a submodule | Several applications use it or it changes on its own schedule | Give the package its own `check` step. Check its adoption in each consumer |
+
+Keep the same contract through a move. The package and its consumer may both
+depend on a small contract library. The package must build without reaching
+back into the consumer for source, build settings, fixtures or services.
+Declare any shared inputs it does need. Try the build from a clean checkout
+outside the consumer's directory to catch settings inherited from above.
+Keep enforcing the rules for storage and effects when the parts run together.
+A pinned commit alone puts no limit on what its code can read or write.
+
+Separate repositories give an agent a smaller task and write scope. They also
+make a change across the boundary cost two reviews and two landings. Prefer
+one repository while both sides often have to move together.
+
 ## When a Specialist needs a turn
 
 Today the plan runner asks about turns every five seconds. Trace one pass from
@@ -115,6 +141,44 @@ given standing can keep its drawing results if the view's promises still hold.
 Changing what a paused standing means reaches both the scheduler and the page,
 even if the record still has precisely the same fields.
 
+## What a package's check can establish
+
+Take a provider adapter as a trial. In its own checkout the adapter's
+`check` step builds the package, tests its behaviour and runs the contract
+suite maintained with the provider abstraction. The consumer chooses which
+contract and checks it requires. In salon, check that the adapter registers,
+receives the intended settings and handles a turn through the real connection
+between the driver and the adapter. Those are promises only the composition
+can make.
+
+[SAL-PL-92](plans/SAL-PL-92-git-submodules.md) gives us the
+[two tasks for a submodule change](manual/workflows.md#git-submodules).
+Land the library change first. Once its commit has been pushed and fetched
+into the consumer's checkout, a second task moves the pointer. Salon neither
+pushes nor fetches. Today the consumer's checks see the pinned files.
+Reusing a check from another repository is proposed here.
+
+Before carrying a package result across repositories, salon would need to
+answer three questions.
+
+1. **What passed?** Keep the repository, exact source revision, resolved
+   dependencies including nested pointers, contract and test suite revisions,
+   check command, build settings, toolchain and relevant platform. Where the
+   consumer uses a built package, identify the exact artefact checked.
+2. **Who established it?** Read the outcome from a check run the consumer
+   trusts. A file supplied by the package cannot certify its own contents.
+   Apply the same rules about failures and reruns as for a local pass.
+3. **What does this consumer still need to prove?** Check compatibility and
+   run the affected integration checks on the proposed composition. If the
+   parent rebuilds the source with different flags or generated inputs, run
+   the affected package checks in that build too. A changed contract reaches
+   every implementation and consumer that depends on the changed promise.
+
+Where evidence is missing, stale or untrusted, run the required checks.
+If the pinned source or a required check is unavailable, leave the requirement
+unmet. Show the person which run supplied each pass, which inputs matched
+and what remains to be checked here.
+
 ## What a change to project-nova reaches
 
 Nova already separates build, core tests, web tests and browser tours. Take a
@@ -127,6 +191,12 @@ If a shared build copies an input into the browser, that copy counts too.
 Nova owns those facts. Salon needs to understand how inputs, consumers, checks
 and previous results relate, without knowing what a colony is. Compare what
 this buys with Nova's existing path rules before adding a common file format.
+
+Try the same split with Nova's proposed Blazor UI library. Check a control's
+behaviour in the library. After moving the pointer, check the colony panel
+that supplies its data and the browser tour that uses it. To carry the
+simulation results, show that the control cannot affect a simulation input.
+The library's passing check alone cannot establish that.
 
 ## How we would decide
 
@@ -145,6 +215,11 @@ this buys with Nova's existing path rules before adding a common file format.
   and test host startup. Compare processor seconds, peak committed memory,
   queue wait and elapsed time separately. A smaller test count alone tells
   us little.
+- **Compare the cost of extraction.** Keep Specialists internal. Try a
+  provider as a standalone package before giving it a repository. For Nova,
+  count the library check, both tasks, the pointer move and the consumer's
+  checks together. Compare with doing the same work in one checkout, including
+  how long the person waits for both landings.
 - **Keep checking the decision.** Initially keep full checks at landing and
   the existing checks before install. If a wider run finds a missed failure,
   withdraw reuse across that boundary until we understand and cover the gap.
