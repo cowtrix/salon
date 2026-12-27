@@ -59,15 +59,28 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
                   <input type="radio" name="feedback-kind" value="Friction"><input type="radio" name="feedback-kind" value="DesignIdea">
                   <textarea id="words"></textarea><button>Send</button>
                   <button type="button" data-change="selection">Remove selected text</button>
-                  <button type="button" data-change="here">Use this place</button></form>`;
+                  <button type="button" data-change="here">Use this place</button>
+                  <button type="button" data-mark>Mark area</button><input type="hidden" data-keep data-area>
+                  <div data-picture hidden><img><button type="button" data-unattach>Remove picture</button></div>
+                  <div data-picture-said hidden></div><button type="button" data-attach>Add picture</button><input type="file" data-file hidden>
+                  <input type="hidden" data-pictured></form>`;
+                // The area as the component puts it together from the parts it is handed.
+                let handed = '';
+                dialog.querySelector('[data-area]').addEventListener('change', e => {
+                  const way = e.target.value[0];
+                  if (way === '!') { window.area = JSON.parse(handed); }
+                  else { handed = (way === '=' ? '' : handed) + e.target.value.slice(1); }
+                });
                 dialog.querySelector(`[value="${draft?.kind ?? 'Friction'}"]`).checked = true;
                 dialog.querySelector('#words').value = draft?.words ?? '';
                 // A send that is never answered.
                 dialog.addEventListener('submit', e => e.preventDefault());
                 dialog.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
+                dialog.addEventListener('click', e => { if (e.target === dialog) shut(); });
                 Object.assign(dialog.querySelector('form').dataset, { place: JSON.stringify(draft?.place ?? place), read: JSON.stringify(place) });
                 button.after(dialog);
                 dialog.querySelector('#words').focus();
+                feedback.show();
                 return Promise.resolve();
               },
             };
@@ -366,7 +379,7 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
     {
         await AskAsync(tab, byKey: true);
         await tab.TypeAsync("Not yet stored");
-        await tab.ClickAsync(PageTarget.Selected(".feedback-form button:not([data-change])"));
+        await tab.ClickAsync(PageTarget.Selected(".feedback-form button:not([data-change], [data-mark], [data-attach], [data-unattach])"));
         await ReloadAsync(tab);
         await AskAsync(tab, byKey: true);
 
@@ -378,6 +391,140 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
         await AskAsync(tab, byKey: true);
 
         Assert.Equal("none", await ValueAsync(tab, "draft ?? 'none'"));
+    });
+
+    // A picture of so many bytes, pasted as the clipboard hands it over, with plain text beside it where given.
+    private const string Paste = """
+        window.paste = (head, size, text) => {
+          const bytes = new Uint8Array(size);
+          bytes.set(head);
+          const data = new DataTransfer();
+          data.items.add(new File([bytes], 'picture.png', { type: 'image/png' }));
+          if (text) { data.items.add(text, 'text/plain'); }
+          document.querySelector('.feedback-form textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        };
+        """;
+
+    private const string Shown = "!!document.querySelector('.feedback-form [data-picture] img')?.getAttribute('src')";
+
+    // What a send takes: the picture's size and first bytes.
+    private const string Attached = "feedback.pictured().then(h => h ? feedback.attached() : []).then(b => `${b.length} ${b.slice(0, 4).join()}`)";
+
+    // How many pictures the browser's storage holds.
+    private static string Holds(int count) => $$"""
+        new Promise(done => {
+          const opening = indexedDB.open('salon feedback');
+          opening.onsuccess = () => {
+            const db = opening.result;
+            if (!db.objectStoreNames.length) { db.close(); done(false); return; }
+            const got = db.transaction('picture').objectStore('picture').count();
+            got.onsuccess = () => { db.close(); done(got.result === {{count}}); };
+          };
+        })
+        """;
+
+    [Fact]
+    public Task A_pasted_picture_is_there_after_Escape_and_a_reload_until_the_draft_is_dropped() => RunAsync(async tab =>
+    {
+        await AskAsync(tab, byKey: true);
+        await tab.EvaluateAsync(Paste);
+        await tab.EvaluateAsync("paste([137, 80, 78, 71, 13, 10, 26, 10], 2000)");
+        await tab.WaitUntilAsync(Shown, "the picture");
+        await tab.PressAsync("Escape");
+        await tab.WaitUntilAsync(Holds(1), "the bytes kept");
+        await ReloadAsync(tab);
+        await AskAsync(tab, byKey: true);
+        await tab.WaitUntilAsync(Shown, "the picture again");
+
+        Assert.Equal("2000 137,80,78,71", await ValueAsync(tab, Attached));
+
+        await tab.EvaluateAsync("shut(); button.dataset.dropped = 1");
+        await tab.WaitUntilAsync(Holds(0), "the bytes gone");
+        await AskAsync(tab, byKey: true);
+
+        Assert.Equal("0 ", await ValueAsync(tab, Attached));
+    });
+
+    [Fact]
+    public Task A_refused_file_and_a_paste_of_text_leave_the_picture_that_was_there() => RunAsync(async tab =>
+    {
+        const string Said = "document.querySelector('.feedback-form [data-picture-said]').textContent";
+        await AskAsync(tab, byKey: true);
+        await tab.EvaluateAsync(Paste);
+        await tab.EvaluateAsync("paste([255, 216, 255], 100)");
+        await tab.WaitUntilAsync(Shown, "the picture");
+
+        await tab.EvaluateAsync("paste([71, 73, 70, 56], 300)");
+        await tab.WaitUntilAsync($"{Said}.includes('PNG, JPEG or WebP')", "the type refused");
+        await tab.EvaluateAsync("paste([137, 80, 78, 71, 13, 10, 26, 10], 5 * 1024 * 1024 + 1)");
+        await tab.WaitUntilAsync($"{Said}.includes('5 MB')", "the size refused");
+        await tab.EvaluateAsync("paste([137, 80, 78, 71, 13, 10, 26, 10], 400, 'words')");
+
+        Assert.Equal("100 255,216,255,0", await ValueAsync(tab, Attached));
+
+        // A second takes the first one's place, and the person can take it away.
+        await tab.EvaluateAsync("paste([137, 80, 78, 71, 13, 10, 26, 10], 500)");
+        Assert.Equal("500 137,80,78,71", await ValueAsync(tab, Attached));
+        await tab.WaitUntilAsync(Shown, "the second picture");
+        await tab.ClickAsync(PageTarget.Selected("[data-unattach]"));
+
+        Assert.Equal("0 ", await ValueAsync(tab, Attached));
+    });
+
+    // Holds the reading of the next file until it is let through, or fails as of a photo that could not be fetched.
+    private const string Hold = """
+        window.hold = () => {
+          const real = Blob.prototype.arrayBuffer;
+          window.settle = null;
+          Blob.prototype.arrayBuffer = function () {
+            if (!(this instanceof File)) { return real.call(this); }
+            Blob.prototype.arrayBuffer = real;
+            return new Promise((done, fail) => { window.settle = ok => ok ? done(real.call(this)) : fail(new Error('gone')); });
+          };
+        };
+        window.answer = () => feedback.pictured().then(String, () => 'refused');
+        """;
+
+    [Fact]
+    public Task A_send_that_waited_on_a_file_which_cannot_be_read_is_refused_once() => RunAsync(async tab =>
+    {
+        const string Png = "paste([137, 80, 78, 71, 13, 10, 26, 10], 500)";
+        await AskAsync(tab, byKey: true);
+        await tab.EvaluateAsync(Paste);
+        await tab.EvaluateAsync(Hold);
+        await tab.EvaluateAsync($"hold(); {Png}");
+        await tab.WaitUntilAsync("!!window.settle", "the file being read");
+
+        Assert.Equal("refused false", await ValueAsync(tab,
+            "(() => { const asked = answer(); settle(false); return asked.then(async first => `${first} ${await answer()}`); })()"));
+
+        // The reading ends after Send was pressed and before the server asks.
+        await tab.EvaluateAsync($"hold(); {Png}");
+        await tab.WaitUntilAsync("!!window.settle", "the file being read");
+        await tab.ClickAsync(PageTarget.Selected(".feedback-form button:not([data-change], [data-mark], [data-attach], [data-unattach])"));
+        await tab.EvaluateAsync("settle(false)");
+        await tab.WaitUntilAsync("!document.querySelector('[data-picture-said]').hidden", "the reason");
+
+        Assert.Equal("refused", await ValueAsync(tab, "answer()"));
+    });
+
+    [Fact]
+    public Task A_file_refused_while_another_is_read_leaves_that_one_to_be_sent() => RunAsync(async tab =>
+    {
+        await AskAsync(tab, byKey: true);
+        await tab.EvaluateAsync(Paste);
+        await tab.EvaluateAsync(Hold);
+        await tab.EvaluateAsync("hold(); paste([137, 80, 78, 71, 13, 10, 26, 10], 500)");
+        await tab.WaitUntilAsync("!!window.settle", "the file being read");
+        await tab.EvaluateAsync("paste([137, 80, 78, 71, 13, 10, 26, 10], 5 * 1024 * 1024 + 1)");
+        await tab.WaitUntilAsync("!document.querySelector('[data-picture-said]').hidden", "the size refused");
+
+        // A send must still ask for the picture.
+        Assert.Equal("1", await ValueAsync(tab, "document.querySelector('[data-pictured]').value"));
+
+        await tab.EvaluateAsync("settle(true)");
+
+        Assert.Equal("500 137,80,78,71", await ValueAsync(tab, Attached));
     });
 
     [Fact]
@@ -414,6 +561,249 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
 
         await tab.WaitUntilAsync("document.activeElement.id === 'notes'", "the focus back in the box");
     });
+
+    // What the rectangle from the middle of the window to 100 80 holds, and what it must not: a wrapper, a control of
+    // several parts, what is clipped, hidden or covered, a box with words in it, addresses and a mark of the plane.
+    private const string Board = """
+        document.body.insertAdjacentHTML('beforeend', `<div id="board" style="position: fixed; inset: 0; background: #fff">
+          <style>#board > * { position: absolute; margin: 0; white-space: nowrap; }</style>
+          <div style="left: 110px; top: 90px; width: 280px"><h2 style="margin: 0; display: inline">Heading</h2></div>
+          <button type="button" class="danger" aria-label="Decline the task" style="left: 110px; top: 120px"><span>Decline</span> <svg class="icon" width="10" height="10"></svg></button>
+          <div style="left: 110px; top: 150px; width: 60px; height: 20px; overflow: hidden"><span style="margin-left: 90px">Clipped</span></div>
+          <p style="left: 190px; top: 150px; visibility: hidden">Unseen</p>
+          <p style="left: 250px; top: 150px">Covered</p>
+          <div style="left: 240px; top: 145px; width: 90px; height: 30px; background: #fff"></div>
+          <p style="left: 340px; top: 150px; width: 1px; height: 1px; overflow: hidden">For a reader</p>
+          <textarea id="secret" aria-label="Reason" style="left: 110px; top: 180px; width: 100px; height: 24px">private words</textarea>
+          <div style="left: 230px; top: 180px"><code class="address">SAL-TK-7</code> <span class="of-one">of one</span></div>
+          <div style="left: 110px; top: 215px"><code class="address">SAL-TK-8</code> <code class="address">SAL-TK-9</code> <span>of two</span></div>
+          <svg style="left: 110px; top: 245px" width="200" height="40">
+            <g class="mark" role="button" aria-label="Task Build it, waits on SAL-TK-2" data-tip="SAL-TK-3"><rect width="90" height="30" fill="#ccc"></rect><text x="5" y="20">Build it</text></g>
+          </svg>
+          <p style="left: 500px; top: 120px">Outside</p>
+        </div>`);
+        """;
+
+    [Fact]
+    public Task An_area_takes_the_innermost_elements_it_shows_and_nothing_hidden_covered_or_outside() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync(Board);
+        await AskAsync(tab, byKey: true);
+
+        await MarkAsync(tab, -300, -220);
+
+        Assert.Equal(
+            """
+            h2||Heading|
+            button||Decline|Decline the task
+            textarea|||Reason
+            code|SAL-TK-7|SAL-TK-7|
+            span|SAL-TK-7|of one|
+            code|SAL-TK-8|SAL-TK-8|
+            code|SAL-TK-9|SAL-TK-9|
+            span||of two|
+            g|SAL-TK-3|Build it|Task Build it, waits on SAL-TK-2
+            """.ReplaceLineEndings("\n"),
+            await ValueAsync(tab, "area.elements.map(e => `${e.tag}|${e.shortcode ?? ''}|${e.text ?? ''}|${e.label ?? ''}`).join('\\n')"));
+        Assert.Equal("false 0 true", await ValueAsync(tab,
+            "`${JSON.stringify(area).includes('private')} ${area.leftOut} ${document.activeElement.hasAttribute('data-mark')}`"));
+    });
+
+    [Fact]
+    public Task A_small_rectangle_in_a_long_paragraph_takes_the_paragraph() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            document.body.insertAdjacentHTML('beforeend', `<p id="long" style="position: fixed; left: 0; top: 100px; margin: 0; width: 800px; background: #fff">${'Long words here. '.repeat(200)}</p>`)
+            """);
+        await AskAsync(tab, byKey: true);
+
+        await MarkAsync(tab, -30, -20);
+
+        Assert.Equal("1 p long 200", await ValueAsync(tab,
+            "`${area.elements.length} ${area.elements[0].tag} ${area.elements[0].id} ${area.elements[0].text.length}`"));
+    });
+
+    // 40 elements, 200 characters a text and 8,000 in all.
+    [Theory]
+    [InlineData(4, "40 20")]
+    [InlineData(400, "true true")]
+    public Task An_area_is_bounded_and_says_how_many_elements_it_left_out(int length, string expected) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync($$"""
+            document.body.insertAdjacentHTML('beforeend', `<div style="position: fixed; left: 100px; top: 100px; width: 300px; height: 200px; background: #fff; display: grid; grid-template-columns: repeat(6, 1fr); overflow: hidden">
+              ${`<span style="overflow: hidden; height: 12px; white-space: nowrap">${'w'.repeat({{length}})}</span>`.repeat(60)}</div>`)
+            """);
+        await AskAsync(tab, byKey: true);
+
+        await MarkAsync(tab, -300, -220);
+
+        Assert.Equal(expected, await ValueAsync(tab, length < 100
+            ? "`${area.elements.length} ${area.leftOut}`"
+            : """
+              `${area.elements.every(e => e.text.length <= 200) && area.elements.length + area.leftOut === 60} ${area.elements.length < 40
+                  && area.elements.reduce((sum, e) => sum + ['shortcode', 'text', 'tag', 'id', 'role', 'label', 'classes'].reduce((n, k) => n + (e[k]?.length ?? 0), 0), 0) <= 8000}`
+              """));
+    });
+
+    [Fact]
+    public Task The_keyboard_alone_marks_an_area_and_what_it_presses_reaches_nothing_else() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            document.body.insertAdjacentHTML('beforeend', `<button type="button" style="position: fixed; left: 600px; top: 500px">In the corner</button>`);
+            window.heard = [];
+            document.addEventListener('keydown', e => heard.push(e.key));
+            """);
+        await AskAsync(tab, byKey: true);
+        await tab.EvaluateAsync("document.querySelector('[data-mark]').focus()");
+
+        await tab.PressAsync("Enter");
+        await tab.WaitUntilAsync("document.activeElement.classList.contains('marking')", "the marking");
+        Assert.Equal("false true", await ValueAsync(tab,
+            "`${document.querySelector('.feedback-backdrop').checkVisibility()} ${document.getElementById(document.activeElement.getAttribute('aria-describedby')).textContent.includes('Enter')}`"));
+        await tab.EvaluateAsync("heard.length = 0; asked = 0");
+
+        // From the middle, 320 by 160, to the lower right corner and no further.
+        for (var i = 0; i < 20; i++)
+        {
+            await tab.PressAsync("ArrowRight");
+            await tab.PressAsync("ArrowDown");
+        }
+
+        await tab.PressAsync("Shift+ArrowLeft");
+        Assert.Equal("480 440 304 160", await ValueAsync(tab,
+            "(r => `${r.left} ${r.top} ${r.width} ${r.height}`)(document.querySelector('.marking-box').getBoundingClientRect())"));
+        await tab.PressAsync(Key);
+        await tab.PressAsync("Tab");
+        await tab.PressAsync("Enter");
+
+        await tab.WaitUntilAsync("window.area", "the area");
+        Assert.Equal("In the corner|0 0 true true", await ValueAsync(tab,
+            "`${area.elements.map(e => e.text)}|${asked} ${heard.length} ${document.querySelector('.feedback-backdrop').checkVisibility()} ${document.activeElement.hasAttribute('data-mark')}`"));
+    });
+
+    [Fact]
+    public Task Escape_leaves_the_area_marked_earlier_and_the_dialog_open() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync(Board);
+        await AskAsync(tab, byKey: true);
+        await MarkAsync(tab, -300, -220);
+        await tab.EvaluateAsync("window.before = localStorage.getItem('salon feedback draft')");
+
+        await tab.ClickAsync(PageTarget.Selected("[data-mark]"));
+        await tab.PressAsync("ArrowRight");
+        await tab.PressAsync("Escape");
+
+        Assert.Equal("true true true", await ValueAsync(tab,
+            "`${localStorage.getItem('salon feedback draft') === before} ${!!document.querySelector('.feedback-backdrop')?.checkVisibility()} ${document.activeElement.hasAttribute('data-mark')}`"));
+    });
+
+    // On a phone, Back closes what lies over the page by a click on its backdrop (detail.js), hidden or not.
+    [Fact]
+    public Task Back_while_marking_ends_it_and_shows_the_dialog_with_its_earlier_area() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync(Board);
+        await AskAsync(tab, byKey: true);
+        await MarkAsync(tab, -300, -220);
+        await tab.EvaluateAsync("window.before = localStorage.getItem('salon feedback draft')");
+        await tab.ClickAsync(PageTarget.Selected("[data-mark]"));
+
+        await tab.EvaluateAsync("[...document.querySelectorAll('.modal-backdrop')].at(-1).click()");
+
+        Assert.Equal("false false true true true", await ValueAsync(tab,
+            "`${!!document.querySelector('.marking')} ${document.documentElement.hasAttribute('data-marking')} ${!!document.querySelector('.feedback-backdrop')?.checkVisibility()} ${localStorage.getItem('salon feedback draft') === before} ${document.activeElement.hasAttribute('data-mark')}`"));
+    });
+
+    [Fact]
+    public Task The_marking_ends_where_its_dialog_leaves_the_page() => RunAsync(async tab =>
+    {
+        await AskAsync(tab, byKey: true);
+        await tab.ClickAsync(PageTarget.Selected("[data-mark]"));
+
+        await tab.EvaluateAsync("shut()");
+
+        await tab.WaitUntilAsync("!document.querySelector('.marking') && !document.documentElement.hasAttribute('data-marking')", "the marking gone");
+    });
+
+    [Fact]
+    public Task A_press_without_a_drag_draws_nothing_and_presses_nothing_beneath() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            document.body.insertAdjacentHTML('beforeend', `<button type="button" style="position: fixed; inset: 100px; width: 600px; height: 400px">Beneath</button>`);
+            window.pressed = 0;
+            for (const type of ['pointerdown', 'click']) { document.addEventListener(type, e => { if (!e.target.closest('.feedback-backdrop')) pressed++; }); }
+            """);
+        await AskAsync(tab, byKey: true);
+        await tab.ClickAsync(PageTarget.Selected("[data-mark]"));
+
+        await tab.ClickAsync(PageTarget.Selected(".marking"));
+
+        Assert.Equal("true 0 none", await ValueAsync(tab, "`${!!document.querySelector('.marking')} ${pressed} ${window.area ?? 'none'}`"));
+    });
+
+    [Fact]
+    public Task A_finger_draws_the_rectangle() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync(Board);
+        await AskAsync(tab, byKey: true);
+        await tab.ClickAsync(PageTarget.Selected("[data-mark]"));
+
+        await tab.TouchAsync("touchStart", (1, 400, 115));
+        await tab.TouchAsync("touchMove", (1, 250, 112));
+        await tab.TouchAsync("touchMove", (1, 100, 80));
+        await tab.TouchAsync("touchEnd");
+
+        await tab.WaitUntilAsync("window.area", "the area");
+        Assert.Equal("Heading", await ValueAsync(tab, "area.elements.map(e => e.text).join()"));
+    });
+
+    [Theory]
+    [InlineData("Seen here")]
+    [InlineData("")]
+    public Task A_marked_area_is_there_after_the_dialog_is_closed_and_the_page_loaded_again(string words) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync(Board);
+        await AskAsync(tab, byKey: true);
+        if (words.Length > 0)
+        {
+            await tab.TypeAsync(words);
+        }
+
+        await MarkAsync(tab, -300, -220);
+        await tab.PressAsync("Escape");
+        await ReloadAsync(tab);
+        await AskAsync(tab, byKey: true);
+
+        Assert.Equal($"{words}|9", await ValueAsync(tab, "`${draft.words}|${draft.place.area.elements.length}`"));
+    });
+
+    // The server here hears no press, as one does whose connection is lost.
+    [Fact]
+    public Task An_element_removed_stays_removed_and_Use_this_place_keeps_the_area() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync(Board);
+        await AskAsync(tab, byKey: true);
+        await MarkAsync(tab, -300, -220);
+        await tab.EvaluateAsync("""
+            document.querySelector('.feedback-form').insertAdjacentHTML('beforeend',
+              `<button type="button" data-change="area:${JSON.parse(localStorage.getItem('salon feedback draft')).place.area.elements[0].key}">Remove element 1</button>`)
+            """);
+
+        await tab.ClickAsync(PageTarget.Selected("[data-change^=area]"));
+        await tab.ClickAsync(PageTarget.Selected("[data-change=here]"));
+        await ReloadAsync(tab);
+        await AskAsync(tab, byKey: true);
+
+        Assert.Equal("8 button", await ValueAsync(tab, "`${draft.place.area.elements.length} ${draft.place.area.elements[0].tag}`"));
+    });
+
+    // Draws from the middle of the window, 400 300, and waits for the area to be handed over.
+    private static async Task MarkAsync(BrowserTab tab, int x, int y)
+    {
+        await tab.EvaluateAsync("window.area = null");
+        await tab.ClickAsync(PageTarget.Selected("[data-mark]"));
+        await tab.DragAsync(PageTarget.Selected(".marking"), x, y);
+        await tab.WaitUntilAsync("window.area", "the area");
+    }
 
     private const string Drafted = "`${draft.words}|${draft.kind}|${draft.place.node}|${got.node}`";
 

@@ -312,6 +312,147 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
             width: 1200, height: 800);
     }
 
+    // Only a served page has the limit on one message, which a full area in three-byte characters passes.
+    [Fact]
+    public async Task A_full_area_in_three_byte_characters_is_marked_sent_and_listed_without_breaking_the_connection()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                const string Full = "document.querySelectorAll('.feedback-item-name').length > 38";
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync(Unbroken);
+                await tab.EvaluateAsync($"new MutationObserver(() => {{ if ({Notice}.open) window.lost = true; }}).observe({Notice}, {{ attributes: true }}), ''");
+                // Where the rectangle of the keys begins, in the middle of the window.
+                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', `<div style=\"position: fixed; left: 450px; top: 330px; width: 300px; height: 140px; z-index: 10; background: #fff\">${`<div style=\"height: 3px; font-size: 2px; overflow: hidden; white-space: nowrap\">${'漢'.repeat(200)}</div>`.repeat(45)}</div>`), ''");
+                await tab.EvaluateAsync($"{Words}.value = 'A full area', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                await tab.EvaluateAsync("document.querySelector('.feedback-form [data-mark]').click(), ''");
+                await tab.PressAsync("Enter");
+                await UntilAsync($"window.lost || {Full}");
+                await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                Assert.Equal("kept", (await tab.EvaluateAsync("window.lost ? 'lost' : 'kept'"))!.ToString());
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"window.lost || !{Words}");
+
+                await tab.LoadAsync(link.Origin + "/feedback", ServerWait);
+                await UntilAsync("[...document.querySelectorAll('.feedback-recorded dd')].filter(e => e.textContent.includes('漢'.repeat(200))).length > 38");
+            },
+            width: 1200, height: 800);
+    }
+
+    // Only a served page has the limit on one message, which a picture's bytes would pass many times over.
+    [Fact]
+    public async Task A_picture_of_nearly_5_MB_is_attached_sent_and_listed_without_breaking_the_connection()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                const string Words = "document.querySelector('.feedback-form textarea')";
+                const int Size = (5 * 1024 * 1024) - 1;
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync(Unbroken);
+                await tab.EvaluateAsync($"new MutationObserver(() => {{ if ({Notice}.open) window.lost = true; }}).observe({Notice}, {{ attributes: true }}), ''");
+                await tab.EvaluateAsync($"{Words}.value = 'A large picture', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                await tab.EvaluateAsync($$"""
+                    const bytes = new Uint8Array({{Size}});
+                    bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+                    const data = new DataTransfer();
+                    data.items.add(new File([bytes], 'large.png'));
+                    {{Words}}.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+                    ''
+                    """);
+                await UntilAsync("!!document.querySelector('.feedback-form [data-picture] img').getAttribute('src')");
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"window.lost || !{Words}");
+                Assert.Equal("kept", (await tab.EvaluateAsync("window.lost ? 'lost' : 'kept'"))!.ToString());
+
+                await tab.LoadAsync(link.Origin + "/feedback", ServerWait);
+                const string Picture = "[...document.querySelectorAll('.feedback-entry')].find(e => e.textContent.includes('A large picture'))?.querySelector('img')";
+                await UntilAsync($"!!{Picture}");
+                Assert.Equal($"{Size} image/png nosniff", (await tab.EvaluateAsync(
+                    $"fetch({Picture}.src).then(async r => `${{(await r.arrayBuffer()).byteLength}} ${{r.headers.get('content-type')}} ${{r.headers.get('x-content-type-options')}}`)"))!.ToString());
+            },
+            width: 1200, height: 800);
+    }
+
+    // Marked earlier and heard, then an element removed as the line drops: never heard by the server, which hears of a
+    // second marking only on the return, or heard and its answer never heard by the page.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_area_marked_or_an_element_removed_as_the_connection_drops_stays_so_in_the_draft_and_in_what_is_sent(bool heard)
+    {
+        await using var link = new LostLink(server.Port);
+        var words = $"Area as it dropped, heard {heard}";
+        // The server that heard the removal is left with the second element alone; the other is marked again, both.
+        var expected = heard ? "Second here" : "First here,Second here,Third here";
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                Task MarkAsync() => tab.EvaluateAsync("document.querySelector('.feedback-form [data-mark]').click(), ''");
+                const string Rows = "document.querySelectorAll('.feedback-place [data-change^=area]').length";
+                const string Values = "[...document.querySelectorAll('.feedback-place [data-change^=area]')].map(e => e.parentElement.querySelector('.feedback-item-value').textContent.match(/“(.*)”/)[1]).join()";
+                const string Drafted = "JSON.parse(" + Draft + ").place.area.elements.map(e => e.text).join()";
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', '<div id=\"board\" style=\"position: fixed; left: 450px; top: 330px; width: 300px; height: 140px; z-index: 10; background: #fff\"><p>First here</p><p>Second here</p></div>'), ''");
+                await tab.EvaluateAsync($"{Words}.value = '{words}', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                await MarkAsync();
+                await tab.PressAsync("Enter");
+                await UntilAsync($"{Rows} === 2");
+                await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                await tab.EvaluateAsync(Unbroken);
+
+                var answered = Task.CompletedTask;
+                if (heard)
+                {
+                    answered = link.SilenceAnswers();
+                }
+                else
+                {
+                    link.Silence();
+                }
+
+                await tab.EvaluateAsync("document.querySelector('[aria-label=\"Remove element 1\"]').click(), ''");
+                if (!heard)
+                {
+                    await tab.EvaluateAsync("document.getElementById('board').insertAdjacentHTML('beforeend', '<p>Third here</p>'), ''");
+                    await MarkAsync();
+                    await tab.PressAsync("Enter");
+                }
+
+                await answered.WaitAsync(ServerWait);
+                await tab.WaitUntilAsync($"{Notice}.open", "The silence is noticed", TimeSpan.FromMinutes(1.5));
+                link.Cut();
+                link.Restore();
+                await tab.WaitUntilAsync($"!{Notice}.open", "The connection is back", TimeSpan.FromMinutes(1));
+                await UntilAsync($"!!{Words} && {Values} === '{expected}'");
+                Assert.Equal(expected, (await tab.EvaluateAsync(Drafted))!.ToString());
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"!{Words}");
+
+                await tab.LoadAsync(link.Origin + "/feedback", ServerWait);
+                var piece = $"[...document.querySelectorAll('.feedback-entry')].find(e => e.textContent.includes('{words}'))";
+                await UntilAsync($"!!({piece})");
+                Assert.Equal(expected, (await tab.EvaluateAsync(
+                    $"[...({piece}).querySelectorAll('.feedback-recorded dd')].map(e => e.textContent.match(/“(.*)”/)?.[1]).filter(t => t?.endsWith(' here')).join()"))!.ToString());
+            },
+            width: 1200, height: 800);
+    }
+
     // Only a served page has the limit on one message. A piece's words on /feedback have no most characters.
     [Fact]
     public async Task A_long_piece_is_edited_and_saved_whole_without_breaking_the_connection()
@@ -576,6 +717,41 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
 
                 await tab.PressAsync("Escape");
                 await UntilAsync($"!{Words}");
+            },
+            width: 1200, height: 800);
+    }
+
+    // Only a served page has the notice, which lies above the overlay and takes the focus from it.
+    [Fact]
+    public async Task A_marking_open_as_the_connection_is_lost_takes_no_key_until_it_is_back_and_then_goes_on()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                const string Rect = "(r => `${r.left} ${r.top} ${r.width} ${r.height}`)(document.querySelector('.marking-box').getBoundingClientRect())";
+                const string Values = "[...document.querySelectorAll('.feedback-place [data-change^=area]')].map(e => e.parentElement.querySelector('.feedback-item-value').textContent.match(/“(.*)”/)[1]).join()";
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', '<div style=\"position: fixed; left: 450px; top: 330px; width: 300px; height: 140px; z-index: 10; background: #fff\"><p>First here</p><p>Second here</p></div>'), ''");
+                await tab.EvaluateAsync("document.querySelector('.feedback-form [data-mark]').click(), ''");
+                var before = (await tab.EvaluateAsync(Rect))!.ToString();
+                await tab.EvaluateAsync(Unbroken);
+
+                link.Cut();
+                await UntilAsync($"{Notice}.open");
+                await tab.PressAsync("Escape");
+                await tab.PressAsync("ArrowRight");
+                Assert.Equal(before, (await tab.EvaluateAsync(Rect))!.ToString());
+
+                link.Restore();
+                await tab.WaitUntilAsync($"!{Notice}.open", "The connection is back", TimeSpan.FromMinutes(1));
+                await tab.PressAsync("Enter");
+
+                await UntilAsync($"{Values} === 'First here,Second here'");
             },
             width: 1200, height: 800);
     }

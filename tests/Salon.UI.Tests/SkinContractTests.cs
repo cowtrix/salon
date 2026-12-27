@@ -463,7 +463,8 @@ public class SkinSeamTests
     /// <summary>The plane's rules are the last section of the stylesheet, so everything before its heading is what is not the plane's.</summary>
     private static string WithoutThePlane(string css) => css[..css.IndexOf("/* The plane */", StringComparison.Ordinal)];
 
-    private static readonly Regex Plain = new(@"\b(ZoomBand|PlaneLayout|PlaneMark|Box|Region|Mark)\b", RegexOptions.None);
+    // "Mark area" closing a text is the feedback dialog's button, not the plane's type; a declaration such as `Mark area = …` is still found.
+    private static readonly Regex Plain = new(@"\b(ZoomBand|PlaneLayout|PlaneMark|Box|Region|Mark(?! area[<'""]))\b", RegexOptions.None);
 
     private static readonly Regex Spoken = new(@"\b(ring|rings|slot|slots|zoom|zooms|zoomed|band|bands)\b", RegexOptions.IgnoreCase);
 

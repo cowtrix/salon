@@ -160,6 +160,210 @@ function put(draft) {
     }
 }
 
+// A picture's most bytes and what its first bytes are, as FeedbackRules has them.
+const BIG = 5 * 1024 * 1024;
+
+function pictureType(bytes) {
+    const has = (at, ...those) => those.every((one, i) => bytes[at + i] === one);
+    return has(0, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) ? 'image/png'
+        : has(0, 0xFF, 0xD8, 0xFF) ? 'image/jpeg'
+        : has(0, 0x52, 0x49, 0x46, 0x46) && has(8, 0x57, 0x45, 0x42, 0x50) ? 'image/webp'
+        : null;
+}
+
+// The draft names its picture, whose bytes are kept in IndexedDB, and here as far as they have been had. So a draft
+// shows no picture but the one it names.
+let drafted = null;
+
+// Files chosen, removals and dropped drafts take turns. accepted is the last turn that had its way, so that a file
+// still being read for an earlier one is let go, and a file that is refused leaves an earlier one alone.
+let turns = 0;
+let accepted = 0;
+
+// The files being read, each a promise of false where its file came to nothing. A send waits for them: those being
+// read now, and those that were as Send was pressed.
+const reading = new Set();
+let sending = [];
+
+// The object URL of the picture last shown, which outlives a dialog that is closed.
+let url = null;
+
+function unshow() {
+    URL.revokeObjectURL(url);
+    url = null;
+}
+
+function database(act) {
+    return new Promise((resolve, reject) => {
+        const opening = indexedDB.open('salon feedback', 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore('picture');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+            const db = opening.result;
+            try {
+                const transaction = db.transaction('picture', 'readwrite');
+                const request = act(transaction.objectStore('picture'));
+                transaction.oncomplete = () => resolve(request.result);
+                transaction.onabort = () => reject(transaction.error);
+            } catch (e) {
+                reject(e);
+            } finally {
+                // Once its transaction is over.
+                db.close();
+            }
+        };
+    });
+}
+
+// Where storage will not take or give it, the picture lasts until the page is reloaded.
+const forget = () => database((store) => store.delete('draft')).catch(() => { });
+
+// The draft's picture, or null. Its bytes are null where they could not be had.
+async function load() {
+    const id = stored()?.picture;
+    if (!id) {
+        return null;
+    }
+
+    if (drafted?.id !== id) {
+        const wanted = drafted = { id, bytes: null, type: null };
+        wanted.read = database((store) => store.get('draft')).then((kept) => {
+            if (kept?.id === id) {
+                [wanted.bytes, wanted.type] = [kept.bytes, kept.type];
+            }
+        }).catch(() => { });
+    }
+
+    const picture = drafted;
+    await picture.read;
+    return picture;
+}
+
+function say(what) {
+    const said = document.querySelector('.feedback-form [data-picture-said]');
+    if (said) {
+        said.textContent = what;
+        said.hidden = !what;
+    }
+}
+
+// Whether there is a picture to ask for at the send, or a file that may become one, noted in a hidden box, so that a
+// send without either needs no answer from the browser. lost.js raises input on the box after a lost connection, which
+// hands it over again.
+function note() {
+    const box = document.querySelector('.feedback-form [data-pictured]');
+    const value = reading.size || stored()?.picture ? '1' : '';
+    if (box && box.value !== value) {
+        box.value = value;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+}
+
+// Draws the draft's picture in the dialog: the browser's own copy of it.
+async function draw() {
+    const id = stored()?.picture;
+    const shown = document.querySelector('.feedback-form [data-picture]');
+    if (!shown) {
+        return;
+    }
+
+    note();
+
+    const image = shown.querySelector('img');
+    // There, with the button that removes it, before the bytes are.
+    shown.hidden = !id;
+    if (!id || shown.dataset.id !== id) {
+        image.removeAttribute('src');
+        delete shown.dataset.id;
+    }
+
+    if (!id) {
+        unshow();
+        return;
+    }
+
+    const picture = await load();
+    if (!shown.isConnected || picture?.id !== stored()?.picture || shown.dataset.id === picture.id) {
+        return;
+    }
+
+    if (!picture.bytes) {
+        say('The picture was not kept. Attach it again.');
+        return;
+    }
+
+    shown.dataset.id = picture.id;
+    unshow();
+    url = URL.createObjectURL(new Blob([picture.bytes], { type: picture.type }));
+    image.src = url;
+}
+
+// Names the draft's picture, or with none takes the name away. Also after the dialog was closed on a file being read.
+function name(held, id) {
+    const draft = stored() ?? { kind: 'Friction', words: '', place: held.at };
+    put({ ...draft, picture: id });
+    save(held);
+    draw();
+}
+
+// False where the file is refused or cannot be read. Of one that a later turn took the place of, nothing is said.
+async function attach(held, file) {
+    const turn = ++turns;
+    const refuse = (why) => {
+        if (turn < accepted) {
+            return true;
+        }
+
+        say(why);
+        return false;
+    };
+    say('');
+    if (file.size > BIG) {
+        return refuse('A picture may be at most 5 MB.');
+    }
+
+    try {
+        const type = pictureType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+        if (!type) {
+            return refuse('Only a PNG, JPEG or WebP picture is taken.');
+        }
+
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (turn < accepted) {
+            return true;
+        }
+
+        accepted = turn;
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        drafted = { id, bytes, type, read: Promise.resolve() };
+        name(held, id);
+        database((store) => store.put({ id, type, bytes }, 'draft')).catch(forget);
+        return true;
+    } catch {
+        return refuse('The file could not be read.');
+    }
+}
+
+function choose(held, file) {
+    const one = attach(held, file).finally(() => {
+        reading.delete(one);
+        note();
+    });
+    reading.add(one);
+    // Noted ahead of the reading's end, so that a send pressed meanwhile asks, and waits for it.
+    note();
+}
+
+function unattach(held, form) {
+    accepted = ++turns;
+    drafted = null;
+    say('');
+    name(held, undefined);
+    forget();
+    // The button that had the focus is gone, and Escape is heard only while the focus is in the dialog.
+    form.querySelector('[data-attach]').focus();
+}
+
 // The place the dialog lists and the one read at its opening are drawn on it and not called for, as data-dropped is.
 // They are taken once for each new box, at an opening or a discard: what a press changes after that is done here, and
 // may not have reached the server's drawing.
@@ -172,7 +376,8 @@ function listed(held, form) {
     }
 }
 
-// The words and kind are the dialog's own, since the server may not have heard them. Nothing written is no draft.
+// The words and kind are the dialog's own, since the server may not have heard them. Nothing written, no area marked
+// and no picture is no draft.
 function save(held) {
     const form = document.querySelector('.feedback-form');
     if (!form) {
@@ -181,7 +386,397 @@ function save(held) {
 
     listed(held, form);
     const words = form.querySelector('textarea').value;
-    put(words.trim() ? { kind: form.querySelector('[type="radio"]:checked')?.value, words, place: held.at } : null);
+    const picture = stored()?.picture;
+    put(words.trim() || held.at.area || picture
+        ? { kind: form.querySelector('[type="radio"]:checked')?.value, words, place: held.at, picture }
+        : null);
+}
+
+// The most elements of a marked area and the most characters of all their texts, as FeedbackRules has them.
+const ELEMENTS = 40;
+const ALL = 8000;
+
+// What is one element of an area, whatever is inside it.
+const WHOLE = `${BOXES}, button, a[href], summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"],
+    [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="slider"],
+    [role="img"], img, video, canvas, svg .mark, svg text, svg:not(.plane-svg):not(:has(.mark, text, [role]))`;
+
+// Never taken, and covering nothing: the marking's own, the dialog and the tip.
+const OWN = '.marking, .feedback-backdrop, #salon-tooltip';
+
+const VISIBLE = { visibilityProperty: true, opacityProperty: true, checkVisibilityCSS: true, checkOpacity: true };
+
+// What of the element is in the window and in everything that clips it, or null. One pixel is what is hidden from
+// sight and left to a screen reader.
+function visiblePart(element) {
+    const box = element.getBoundingClientRect();
+    let [left, top, right, bottom] = [Math.max(box.left, 0), Math.max(box.top, 0), Math.min(box.right, innerWidth), Math.min(box.bottom, innerHeight)];
+    let position = getComputedStyle(element).position;
+    for (let at = element.parentElement; at && at !== document.body && at !== document.documentElement; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        const holds = style.transform !== 'none';
+        // What is taken out of the flow is not clipped by what does not hold it.
+        if ((position === 'fixed' && !holds) || (position === 'absolute' && style.position === 'static' && !holds)) {
+            continue;
+        }
+
+        position = style.position;
+        const clip = at.getBoundingClientRect();
+        if (style.overflowX !== 'visible') {
+            [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)];
+        }
+
+        if (style.overflowY !== 'visible') {
+            [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+        }
+    }
+
+    const [width, height] = [right - left, bottom - top];
+    // A straight line of a drawing has no width or no height.
+    const least = element instanceof SVGGeometryElement ? 0 : 1;
+    return width < least || height < least || (width <= 1 && height <= 1) ? null : { left, top, right, bottom };
+}
+
+// Whether what lies over a point hides what is under it: not where it can be seen through.
+function paints(element) {
+    if (element.matches('img, video, canvas')) {
+        return true;
+    }
+
+    const style = getComputedStyle(element);
+    const opaque = (colour) => colour !== 'none'
+        && Number(colour.match(/\/\s*([\d.]+)\)$/)?.[1] ?? colour.match(/^rgba\(.*,\s*([\d.]+)\)$/)?.[1] ?? 1) >= 0.9;
+    return element instanceof SVGGeometryElement
+        ? opaque(style.fill) && style.fillOpacity >= 0.9
+        : style.backgroundImage !== 'none' || opaque(style.backgroundColor);
+}
+
+function covered(element, x, y) {
+    for (const hit of document.elementsFromPoint(x, y)) {
+        if (element.contains(hit) || hit.contains(element)) {
+            return false;
+        }
+
+        // In one drawing what comes first is painted beneath, although it is met here where the element has a gap.
+        const beneath = hit.ownerSVGElement && hit.ownerSVGElement === element.ownerSVGElement
+            && element.compareDocumentPosition(hit) & Node.DOCUMENT_POSITION_PRECEDING;
+        if (!beneath && !hit.closest(OWN) && hit.checkVisibility(VISIBLE) && paints(hit)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Whether the element shows something of its own, and is not part of something that is one element.
+function counts(element) {
+    return !element.closest(OWN) && !element.parentElement?.closest(WHOLE)
+        && (element.matches(WHOLE) || [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue.trim()));
+}
+
+function inside(element, rect) {
+    const part = element.checkVisibility(VISIBLE) && visiblePart(element);
+    if (!part) {
+        return false;
+    }
+
+    const [x, y] = [(part.left + part.right) / 2, (part.top + part.bottom) / 2];
+    return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height && !covered(element, x, y);
+}
+
+// The innermost element that counts under a point, as with a small rectangle in a long paragraph.
+function at(x, y) {
+    for (const hit of document.elementsFromPoint(x, y)) {
+        if (hit.closest(OWN)) {
+            continue;
+        }
+
+        let found = hit;
+        while (found && found !== document.body && !counts(found)) {
+            found = found.parentElement;
+        }
+
+        if (found && found !== document.body && found !== document.documentElement && found.checkVisibility(VISIBLE)) {
+            return found;
+        }
+
+        if (paints(hit)) {
+            break;
+        }
+    }
+
+    return null;
+}
+
+function seen(element) {
+    if (element.matches(BOXES)) {
+        return '';
+    }
+
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = '';
+    let last = null;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const holder = node.parentElement;
+        if (!node.nodeValue.trim()) {
+            text += ' ';
+        } else if (!holder.closest(BOXES) && holder.checkVisibility(VISIBLE) && visiblePart(holder)) {
+            const apart = holder !== last && !getComputedStyle(holder).display.startsWith('inline');
+            text += (apart ? ' ' : '') + node.nodeValue;
+            last = holder;
+        }
+    }
+
+    return text.replace(/\s+/g, ' ').trim();
+}
+
+const ADDRESS = /\b[A-Z0-9]{3}-[A-Z]{2}-[1-9]\d*(?:[a-z][a-z0-9]*(?:\.\d+)?)?(?:\/[\w-]+)*/g;
+
+// The one address among the texts, or null: of two, neither is known to be the element's.
+function only(texts) {
+    const found = new Set(texts);
+    return found.size === 1 ? [...found][0] : null;
+}
+
+function shortcode(element) {
+    // On the plane, only what the thing says of itself. A mark's tip has its address for a title; its state, after
+    // the first comma of its name, may name others.
+    if (element.closest('.plane') || element.matches('svg .mark')) {
+        const tip = element.getAttribute('data-tip') ?? '';
+        return tip.match(ADDRESS)?.[0] === tip && tip ? tip
+            : only(`${element.getAttribute('aria-label')?.split(', ')[0] ?? ''} ${seen(element)}`.match(ADDRESS) ?? []);
+    }
+
+    for (let near = element; near && near !== document.body && near !== document.documentElement; near = near.parentElement) {
+        const badges = [...near.matches('code.address') ? [near] : near.querySelectorAll('code.address')]
+            .filter((badge) => badge.checkVisibility(VISIBLE));
+        if (badges.length) {
+            return only(badges.map((badge) => badge.textContent.trim()));
+        }
+
+        // The page's frame is no thing around an element: what else it holds is not the element's.
+        if (near.matches('header.top, main, aside')) {
+            break;
+        }
+    }
+
+    return null;
+}
+
+// What the rectangle covers, within the bounds, or null where that is nothing.
+function covering(rect) {
+    const root = document.documentElement;
+    // Hit testing passes over what is inert or takes no pointer, which is seen all the same.
+    const inert = [...document.querySelectorAll('[inert]')];
+    inert.forEach((element) => { element.inert = false; });
+    root.setAttribute('data-measuring', '');
+    try {
+        let found = [...document.body.querySelectorAll('*')].filter((element) => {
+            const box = element.getBoundingClientRect();
+            return box.left <= rect.x + rect.width && box.right >= rect.x && box.top <= rect.y + rect.height && box.bottom >= rect.y
+                && counts(element) && inside(element, rect);
+        });
+        if (!found.length) {
+            found = [at(rect.x + rect.width / 2, rect.y + rect.height / 2)].filter((element) => element);
+        }
+
+        // New for each marking, so that a removal noted before this one finds nothing in it.
+        const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const elements = [];
+        let characters = 0;
+        for (const element of found.slice(0, ELEMENTS)) {
+            const record = { shortcode: cut(shortcode(element), SHORT), text: cut(seen(element), SHORT), ...describe(element) };
+            characters += Object.values(record).reduce((sum, text) => sum + (text?.length ?? 0), 0);
+            if (characters > ALL) {
+                break;
+            }
+
+            elements.push({ ...record, key: `${stamp}-${elements.length}` });
+        }
+
+        return elements.length ? { elements, leftOut: found.length - elements.length } : null;
+    } finally {
+        root.removeAttribute('data-measuring');
+        inert.forEach((element) => { element.inert = true; });
+    }
+}
+
+// The area goes to the server by a hidden box, a part at a time: '=' begins it, '+' goes on and '!' ends it.
+function hand(way, area) {
+    const tell = (value) => {
+        way.value = value;
+        way.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    inParts(JSON.stringify(area), (part, first) => tell((first ? '=' : '+') + part));
+    tell('!');
+}
+
+// The marking under way, which keys and presses belong to; null where there is none.
+let marking = null;
+
+// How far an arrow moves or sizes the rectangle, and the least a pointer moves before it draws.
+const STEP = 16;
+const DRAWS = 5;
+
+/**
+ * Hides the dialog, which keeps what it holds, and lets the person draw a rectangle over the page. What it covers
+ * replaces the draft's area; Escape leaves that as it was. The server is not asked.
+ */
+function mark(held, form) {
+    const root = document.documentElement;
+    const overlay = document.createElement('div');
+    overlay.className = 'marking';
+    overlay.tabIndex = -1;
+    // So that a screen reader passes the arrows on.
+    overlay.setAttribute('role', 'application');
+    overlay.setAttribute('aria-label', 'Mark area');
+    overlay.setAttribute('aria-describedby', 'marking-keys');
+    overlay.innerHTML = '<div class="marking-box"></div><p class="marking-keys" id="marking-keys">Drag, or use the keys: '
+        + 'arrows move, Shift and arrows size, Enter accepts, Escape cancels.</p>';
+    const shape = overlay.firstElementChild;
+
+    const within = (value, least, most) => Math.min(Math.max(value, least), most);
+    const box = { width: Math.min(320, innerWidth), height: Math.min(160, innerHeight) };
+    box.x = (innerWidth - box.width) / 2;
+    box.y = (innerHeight - box.height) / 2;
+    const draw = (rect) => Object.assign(shape.style, {
+        left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+    });
+    const fit = () => {
+        box.width = Math.min(box.width, innerWidth);
+        box.height = Math.min(box.height, innerHeight);
+        box.x = within(box.x, 0, innerWidth - box.width);
+        box.y = within(box.y, 0, innerHeight - box.height);
+        draw(box);
+    };
+
+    // The pointer that is down, where it went down and whether it has drawn.
+    let from = null;
+    const drawn = (e) => {
+        const [x, y] = [within(e.clientX, 0, innerWidth), within(e.clientY, 0, innerHeight)];
+        return { x: Math.min(from.x, x), y: Math.min(from.y, y), width: Math.abs(x - from.x), height: Math.abs(y - from.y) };
+    };
+
+    const end = () => {
+        listen(removeEventListener);
+        gone.disconnect();
+        marking = null;
+        overlay.remove();
+        root.removeAttribute('data-marking');
+        form.querySelector('[data-mark]')?.focus();
+    };
+    const accept = (rect) => {
+        const area = covering(rect);
+        end();
+        if (form.isConnected) {
+            listed(held, form);
+            held.at = { ...held.at, area };
+            save(held);
+            hand(form.querySelector('[data-area]'), area);
+        }
+    };
+
+    const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const key = (e) => {
+        const way = arrows[e.key];
+        if (way) {
+            if (e.shiftKey) {
+                box.width = within(box.width + way[0] * STEP, STEP, innerWidth - box.x);
+                box.height = within(box.height + way[1] * STEP, STEP, innerHeight - box.y);
+            } else {
+                box.x += way[0] * STEP;
+                box.y += way[1] * STEP;
+            }
+
+            fit();
+        }
+
+        if (e.key === 'Enter' && !e.repeat && !e.isComposing) {
+            accept(box);
+        } else if (e.key === 'Escape') {
+            end();
+        }
+    };
+
+    const press = {
+        pointerdown: (e) => {
+            if (e.isPrimary && e.button === 0) {
+                from = { id: e.pointerId, x: e.clientX, y: e.clientY, draws: false };
+                overlay.setPointerCapture(e.pointerId);
+            }
+        },
+        pointermove: (e) => {
+            if (from?.id === e.pointerId && (from.draws ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) >= DRAWS)) {
+                draw(drawn(e));
+            }
+        },
+        pointerup: (e) => {
+            if (from?.id !== e.pointerId) {
+                return;
+            }
+
+            if (from.draws) {
+                const rect = drawn(e);
+                // After the click that ends this press, which would else reach what is beneath.
+                setTimeout(() => accept(rect));
+            }
+
+            from = null;
+        },
+        pointercancel: () => {
+            from = null;
+            draw(box);
+        },
+    };
+
+    // On the window, on the way down, and going no further: nothing of the page hears a key or a press meant for the
+    // marking. The notice of a lost connection (lost.js) listens ahead of this, and keeps the keys while it is up.
+    const types = ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel',
+        'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'focusin'];
+    const heard = (e) => {
+        // The backdrop is hidden, so no pointer clicks it: this is Back closing what lies over the page (detail.js).
+        if (e.type === 'click' && e.target === form.parentElement) {
+            e.stopImmediatePropagation();
+            end();
+            return;
+        }
+
+        const keyed = e.type.startsWith('key');
+        if (!keyed && !(e.target instanceof Node && overlay.contains(e.target))) {
+            return;
+        }
+
+        e.stopImmediatePropagation();
+        // Tab, Space and the like would move the focus or scroll. The browser's own chords are left to it.
+        if (keyed ? !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.key) : e.cancelable) {
+            e.preventDefault();
+        }
+
+        if (e.type === 'keydown') {
+            key(e);
+        } else {
+            press[e.type]?.(e);
+        }
+    };
+    const listen = (change) => {
+        types.forEach((type) => change(type, heard, { capture: true, passive: false }));
+        change('resize', fit);
+    };
+
+    // The overlay takes every press, so it does not outlive the dialog it was opened from.
+    const gone = new MutationObserver(() => {
+        if (!form.isConnected) {
+            end();
+        }
+    });
+    gone.observe(document.body, { childList: true, subtree: true });
+
+    document.body.append(overlay);
+    fit();
+    listen(addEventListener);
+    marking = { held, end };
+    overlay.focus({ preventScroll: true });
+    root.setAttribute('data-marking', '');
 }
 
 // The words go to the server in as many messages as they take, which arrive in order and ahead of a press that follows
@@ -218,13 +813,31 @@ addEventListener('input', (e) => {
     }
 }, true);
 
+// An element of the area is named by its key, after this.
+const ELEMENT = 'area:';
+
+function without(place, what) {
+    if (!what.startsWith(ELEMENT)) {
+        return { ...place, [what]: null };
+    }
+
+    const elements = place.area?.elements.filter((element) => ELEMENT + element.key !== what) ?? [];
+    return { ...place, area: elements.length ? { ...place.area, elements } : null };
+}
+
+function holds(place, what) {
+    return what.startsWith(ELEMENT)
+        ? !!place.area?.elements.some((element) => ELEMENT + element.key === what)
+        : place[what] !== null;
+}
+
 // What a press does to the drafted place is done here as well as by the server, which may not hear it. The press is
 // noted in a hidden box, which lost.js hands to the server after a lost connection.
 function change(held, button) {
     const what = button.dataset.change;
     const form = button.closest('.feedback-form');
     listed(held, form);
-    held.at = what === 'here' ? held.read : { ...held.at, [what]: null };
+    held.at = what === 'here' ? { ...held.read, area: held.at.area } : without(held.at, what);
     const noted = form.querySelector('[data-changes]');
     if (noted) {
         noted.value = `${noted.value} ${what}`.trim();
@@ -235,7 +848,7 @@ function change(held, button) {
     // one of them now, and not by the server: a notice of a lost connection gives the focus back to what had it, and by
     // then the row may be going.
     const buttons = [...button.closest('.feedback-place')?.querySelectorAll('[data-change]') ?? []];
-    const staying = buttons.filter((one) => held.at[one.dataset.change] !== null).length;
+    const staying = buttons.filter((one) => holds(held.at, one.dataset.change)).length;
     if (buttons.indexOf(button) >= staying) {
         form.querySelector('textarea').focus();
     }
@@ -254,7 +867,7 @@ export function start(button, feedback) {
     const onButton = (e) => e.target instanceof Node && button.contains(e.target);
     // Matched by the key's place, since a layout or Alt can change what it types.
     held.key = (e) => {
-        if (e.code !== 'KeyF' || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || document.querySelector('[aria-modal="true"]')) {
+        if (marking || e.code !== 'KeyF' || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || document.querySelector('[aria-modal="true"]')) {
             return;
         }
 
@@ -270,6 +883,11 @@ export function start(button, feedback) {
             save(held);
             if (e.type === 'input' && e.target.matches('textarea')) {
                 tell(feedback, e.target.value);
+            }
+
+            // lost.js raises input here after a lost connection, over which an area may not have arrived.
+            if (e.type === 'input' && e.target.matches('[data-area]')) {
+                hand(e.target, held.at.area ?? null);
             }
         }
     };
@@ -290,10 +908,65 @@ export function start(button, feedback) {
         if (changing) {
             change(held, changing);
         }
+
+        const marks = e.target instanceof Element && e.target.closest('.feedback-form [data-mark]');
+        if (marks) {
+            mark(held, marks.closest('.feedback-form'));
+        }
+
+        const attaches = e.target instanceof Element && e.target.closest('.feedback-form [data-attach]');
+        if (attaches) {
+            attaches.closest('.feedback-form').querySelector('[data-file]').click();
+        }
+
+        const unattaches = e.target instanceof Element && e.target.closest('.feedback-form [data-unattach]');
+        if (unattaches) {
+            unattach(held, unattaches.closest('.feedback-form'));
+        }
+    };
+
+    held.file = (e) => {
+        if (e.target instanceof HTMLInputElement && e.target.matches('.feedback-form [data-file]') && e.target.files[0]) {
+            choose(held, e.target.files[0]);
+            // So that the same file chosen again is heard.
+            e.target.value = '';
+        }
+    };
+
+    // A paste with plain text stays a paste of text, also where it holds a picture too.
+    held.paste = (e) => {
+        const form = e.target instanceof Element && e.target.closest('.feedback-form');
+        const data = e.clipboardData;
+        // While a send is under way the box takes nothing.
+        if (!form || !data || data.types.includes('text/plain') || form.querySelector('textarea').readOnly) {
+            return;
+        }
+
+        const files = [...data.files];
+        const file = files.find((one) => one.type.startsWith('image/')) ?? files[0];
+        if (file) {
+            e.preventDefault();
+            choose(held, file);
+        }
+    };
+
+    // Ahead of the server, which asks for the picture only later, when a reading may have ended.
+    held.send = (e) => {
+        if (e.target instanceof Element && e.target.matches('.feedback-form')) {
+            sending = [...reading];
+        }
     };
 
     // The component counts on the button the drafts stored or discarded: another count means this one is.
-    held.dropped = new MutationObserver(() => put(null));
+    held.dropped = new MutationObserver(() => {
+        accepted = ++turns;
+        drafted = null;
+        put(null);
+        forget();
+        say('');
+        unshow();
+        draw();
+    });
     held.dropped.observe(button, { attributeFilter: ['data-dropped'] });
 
     // On the window, on the way down: ahead of the listeners on the document, which close panels, hide tips and keep
@@ -303,6 +976,9 @@ export function start(button, feedback) {
     addEventListener('click', held.click, true);
     addEventListener('input', held.write, true);
     addEventListener('change', held.write, true);
+    addEventListener('change', held.file, true);
+    addEventListener('paste', held.paste, true);
+    addEventListener('submit', held.send, true);
     started.set(button, held);
 }
 
@@ -324,6 +1000,39 @@ export function taken(button) {
  */
 export function draft() {
     return new TextEncoder().encode(JSON.stringify(stored()));
+}
+
+/** Draws the draft's picture in the dialog just opened. */
+export function show() {
+    draw();
+}
+
+/**
+ * Whether the draft has a picture to send, once the files chosen are read. Throws where the person may not have seen
+ * that the draft lacks the picture they sent: a file that came to nothing, or bytes that were not kept.
+ */
+export async function pictured() {
+    const waited = [...sending, ...reading];
+    sending = [];
+    if ((await Promise.all(waited)).includes(false)) {
+        throw new Error('The file was not attached.');
+    }
+
+    const picture = await load();
+    if (picture && !picture.bytes) {
+        // This send is refused, so the person is told before a piece is stored without it.
+        put({ ...stored(), picture: undefined });
+        draw();
+        say('The picture was not kept. Attach it again.');
+        throw new Error('The picture was not kept.');
+    }
+
+    return !!picture;
+}
+
+/** The draft's picture in bytes, which the server takes as a stream. Asked only where it holds one. */
+export async function attached() {
+    return (await load()).bytes;
 }
 
 /** Gives the focus to where the key was pressed, or to the button that opened the dialog. */
@@ -364,11 +1073,18 @@ export function stop(button) {
         return;
     }
 
+    if (marking?.held === held) {
+        marking.end();
+    }
+
     removeEventListener('keydown', held.key, true);
     removeEventListener('pointerdown', held.press, true);
     removeEventListener('click', held.click, true);
     removeEventListener('input', held.write, true);
     removeEventListener('change', held.write, true);
+    removeEventListener('change', held.file, true);
+    removeEventListener('paste', held.paste, true);
+    removeEventListener('submit', held.send, true);
     held.dropped.disconnect();
     started.delete(button);
 }

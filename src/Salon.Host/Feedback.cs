@@ -9,12 +9,27 @@ internal sealed class PageFeedback(FeedbackStore store, PageBuild build, Feedbac
 {
     public event Action? Changed;
 
-    public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository) => MoveAsync(() =>
+    public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository, byte[]? picture) => MoveAsync(() =>
         store.Add(new FeedbackDraft(kind, words, build.Label)
         {
             Repository = repository,
             Place = place,
+            Picture = picture,
         }));
+
+    public Task<FeedbackPicture?> PictureAsync(long number) => Task.Run(() =>
+    {
+        try
+        {
+            return store.Picture(number);
+        }
+        catch (FeedbackException)
+        {
+            return null;
+        }
+    });
+
+    public Task<CommandOutcome> RemovePictureAsync(long number) => MoveAsync(() => store.RemovePicture(number));
 
     public Task<FeedbackListing> ListAsync() => Task.Run(() =>
     {

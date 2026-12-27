@@ -40,23 +40,40 @@
             </fieldset>
             @* feedback.js notes here each press that changes the recorded place. A discard draws a new box, with none. *@
             <input type="hidden" @key='("changes", _discards)' data-keep data-changes @oninput="Redo" />
+            @* feedback.js hands the marked area here, a part at a time: one message has a size limit. *@
+            <input type="hidden" @key='("area", _discards)' data-keep data-area @onchange="Marked" />
             @* feedback.js sends the words as they are typed (Typed), so the box is given words at an opening or a discard
                and never after. A key pressed in it still carries them in one message, which has a size limit: hence the
                most characters. *@
             <textarea rows="6" maxlength="8000" @key="_discards" data-keep @ref="_box" value="@_shown" readonly="@busy" aria-label="Feedback" placeholder="In your own words"></textarea>
+            @* feedback.js shows the browser's own copy of the picture here, and says why a file was refused. *@
+            <div class="feedback-picture" data-picture hidden>
+                <img alt="Attached picture" />
+                <button type="button" class="icon-button" data-unattach aria-label="Remove picture" disabled="@busy"><Icon Name="x" /></button>
+            </div>
+            <div class="banner failed" role="status" data-picture-said hidden></div>
+            <input type="file" accept="image/png,image/jpeg,image/webp" data-file hidden />
+            @* feedback.js notes here whether there is a picture, so that a send without one asks the browser for nothing:
+               the piece is then stored though the answer cannot reach the page. *@
+            <input type="hidden" @key='("pictured", _discards)' data-keep data-pictured @oninput="Pictured" />
             @{
                 var recorded = Recorded(_place);
             }
-            @if (recorded.Count > 0 || _resumed)
-            {
-                <div class="feedback-recorded-head">
+            <div class="feedback-recorded-head">
+                @if (recorded.Count > 0 || _resumed)
+                {
                     <h3 id="feedback-recorded">Recorded</h3>
+                }
+                <span class="feedback-recorded-acts">
+                    <button type="button" data-attach disabled="@busy">Add picture</button>
+                    @* feedback.js does the marking. *@
+                    <button type="button" data-mark disabled="@busy">Mark area</button>
                     @if (_resumed)
                     {
                         <button type="button" data-change="here" disabled="@busy" @onclick="UseThisPlace">Use this place</button>
                     }
-                </div>
-            }
+                </span>
+            </div>
             @if (recorded.Count > 0)
             {
                 @* No @@key: a row that goes leaves the focus on the button of the row that takes its place. *@
@@ -71,6 +88,10 @@
                         </li>
                     }
                 </ul>
+            }
+            @if (LeftOut(_place) is { } leftOut)
+            {
+                <p class="muted feedback-left-out">@leftOut</p>
             }
             @if (move?.Refusal is { } refusal)
             {
@@ -121,9 +142,11 @@
     // The opening that waits for the script, so that one given up opens nothing when its answer comes.
     private object? _opening;
     private bool _focus;
+    private bool _show;
     private bool _leave;
     private bool _resumed;
     private bool _asking;
+    private bool _pictured;
     private int _stored;
     private int _discards;
     private FeedbackKind _kind;
@@ -131,6 +154,7 @@
     // The words the box was given; what is typed in it since is not drawn back.
     private string _shown = "";
     private readonly StringBuilder _typing = new();
+    private readonly StringBuilder _marking = new();
     private FeedbackPlace _place = new();
     // The place read at this opening. A draft lists the one it began with.
     private FeedbackPlace _read = new();
@@ -147,8 +171,10 @@
         _resumed = draft is not null;
         (_kind, _words, _place) = draft is null ? (default, "", _read) : (draft.Kind, draft.Words, draft.Place);
         _shown = _words;
+        _pictured = draft?.Picture is not null;
         _open = true;
         _focus = true;
+        _show = true;
         _noneNamed = Feedback.NoneNamedAsync();
         // Not waited for: the dialog opens and is usable whether the answer comes or not.
         _ = DrawAnsweredAsync(_noneNamed);
@@ -180,7 +206,8 @@
             await using var sent = await _module.InvokeAsync<IJSStreamReference>("draft");
             await using var bytes = await sent.OpenReadStreamAsync();
             var draft = await JsonSerializer.DeserializeAsync<Draft>(bytes, JsonSerializerOptions.Web);
-            return (true, draft is { Words: { } words, Place: not null } && !string.IsNullOrWhiteSpace(words) ? draft : null);
+            return (true, draft is { Words: { } words, Place: { } place }
+                && (!string.IsNullOrWhiteSpace(words) || place.Area is { Elements.Count: > 0 } || draft.Picture is not null) ? draft : null);
         }
         // The last is for more than a stream is read to, which no draft of salon's comes to.
         catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException)
@@ -188,6 +215,35 @@
             return (true, null);
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException or TimeoutException or IOException)
+        {
+            return default;
+        }
+    }
+
+    // The browser holds the picture until it is sent, so it is asked for at each send, as a stream. Arrived is false
+    // where it could not be had whole.
+    private async Task<(bool Arrived, byte[]? Picture)> AskPictureAsync()
+    {
+        if (_module is null || !_pictured)
+        {
+            return (true, null);
+        }
+
+        try
+        {
+            if (!await _module.InvokeAsync<bool>("pictured"))
+            {
+                return (true, null);
+            }
+
+            await using var sent = await _module.InvokeAsync<IJSStreamReference>("attached");
+
+            await using var bytes = await sent.OpenReadStreamAsync(FeedbackRules.PictureLimit);
+            using var read = new MemoryStream();
+            await bytes.CopyToAsync(read);
+            return read.Length == sent.Length ? (true, read.ToArray()) : default;
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException or TimeoutException or IOException or ArgumentOutOfRangeException)
         {
             return default;
         }
@@ -265,9 +321,37 @@
         }
     }
 
+    // A part of the marked area: '=' begins it, '+' goes on and '!' ends it.
+    private void Marked(ChangeEventArgs handed)
+    {
+        var part = $"{handed.Value}";
+        if (part == "!")
+        {
+            try
+            {
+                _place = _place with { Area = JsonSerializer.Deserialize<FeedbackArea>(_marking.ToString(), JsonSerializerOptions.Web) };
+            }
+            catch (JsonException)
+            {
+            }
+        }
+        else if (part.Length > 0)
+        {
+            if (part[0] == '=')
+            {
+                _marking.Clear();
+            }
+
+            _marking.Append(part, 1, part.Length - 1);
+        }
+    }
+
+    private void Pictured(ChangeEventArgs noted) => _pictured = $"{noted.Value}" == "1";
+
     private void Remove(Func<FeedbackPlace, FeedbackPlace> without) => _place = without(_place);
 
-    private void UseThisPlace() => _place = _read;
+    // The area is the person's own marking, and no part of what was read.
+    private void UseThisPlace() => _place = _read with { Area = _place.Area };
 
     // Handed over after a lost connection: the presses noted by feedback.js, which this component may not have heard.
     // One it did hear changes nothing when done again in its turn.
@@ -275,7 +359,14 @@
     {
         foreach (var change in $"{noted.Value}".Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            _place = change == "here" ? _read : Recorded(_place).Find(i => i.Field == change).Without?.Invoke(_place) ?? _place;
+            if (change == "here")
+            {
+                UseThisPlace();
+            }
+            else
+            {
+                _place = Recorded(_place).Find(i => i.Field == change).Without?.Invoke(_place) ?? _place;
+            }
         }
     }
 
@@ -283,7 +374,7 @@
 
     private void Discard()
     {
-        (_resumed, _kind, _words, _shown, _place) = (false, default, "", "", _read);
+        (_resumed, _kind, _words, _shown, _place, _pictured) = (false, default, "", "", _read, false);
         _discards++;
         Ask(false);
         Sent.Forget(MoveKey);
@@ -307,7 +398,13 @@
     private async Task SendAsync()
     {
         var (feedback, kind, words, place, repository) = (Feedback, _kind, _words, _place, Session.Repository);
-        var outcome = await Sent.SendAsync(MoveKey, () => feedback.GiveAsync(kind, words, place, repository));
+        var outcome = await Sent.SendAsync(MoveKey, async () =>
+        {
+            var (arrived, picture) = await AskPictureAsync();
+            return arrived
+                ? await feedback.GiveAsync(kind, words, place, repository, picture)
+                : new CommandOutcome(false, "The picture did not arrive, so nothing was sent.");
+        });
         if (outcome is { Done: false } && !Left)
         {
             _focus = _open;
@@ -348,6 +445,12 @@
                 }
             }
 
+            if (_show && _open && _module is not null)
+            {
+                _show = false;
+                await _module.InvokeVoidAsync("show");
+            }
+
             if (_focus)
             {
                 _focus = false;
@@ -383,5 +486,7 @@
     }
 
     // As feedback.js writes it.
-    private sealed record Draft([property: JsonConverter(typeof(JsonStringEnumConverter<FeedbackKind>))] FeedbackKind Kind, string Words, FeedbackPlace Place);
+    // Picture names the one the browser holds for this draft; null where it has none.
+    private sealed record Draft(
+        [property: JsonConverter(typeof(JsonStringEnumConverter<FeedbackKind>))] FeedbackKind Kind, string Words, FeedbackPlace Place, string? Picture = null);
 }

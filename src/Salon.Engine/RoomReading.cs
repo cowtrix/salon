@@ -66,7 +66,31 @@ internal sealed class RoomReading(
         ReadingFeedback((FeedbackListing pieces, out string told) => FeedbackTelling.TryList(pieces, kind, state, before, out told));
 
     private ToolCallResult ReadFeedback(string number) =>
-        ReadingFeedback((FeedbackListing pieces, out string told) => FeedbackTelling.TryRead(pieces, number, out told));
+        WithFeedback(() =>
+        {
+            var listing = standing.Of(feedback.ReadAll());
+            if (!FeedbackTelling.TryRead(listing, number, out var told, out var piece))
+            {
+                return Refused(told);
+            }
+
+            if (piece!.PictureType is null)
+            {
+                return new ToolCallResult(told, 0);
+            }
+
+            try
+            {
+                // Null where it was removed since the list was read.
+                return feedback.Picture(piece.Number) is { } picture
+                    ? new ToolCallResult(told, 0) { Picture = picture.Bytes, PictureType = picture.Type }
+                    : new ToolCallResult($"{told}\n{FeedbackTelling.PictureUnread}", 0);
+            }
+            catch (FeedbackException)
+            {
+                return new ToolCallResult($"{told}\n{FeedbackTelling.PictureUnread}", 0);
+            }
+        });
 
     private ToolCallResult MarkFeedback(string number, string state, string work, string reason) =>
         WithFeedback(() =>

@@ -9,6 +9,7 @@ public sealed partial class MockWorld : IFeedback
 
     private readonly List<Feedback> _feedback = [];
     private readonly List<long> _unreadFeedback = [];
+    private readonly Dictionary<long, FeedbackPicture> _pictures = [];
     private long _lastFeedback;
     private Action? _feedbackChanged;
 
@@ -18,11 +19,26 @@ public sealed partial class MockWorld : IFeedback
         remove => _feedbackChanged -= value;
     }
 
-    public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository) =>
-        MoveFeedback(FeedbackRules.Refusal(words), () =>
+    public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository, byte[]? picture) =>
+        MoveFeedback(FeedbackRules.Refusal(words) ?? (picture is null ? null : FeedbackRules.PictureRefusal(picture)), () =>
         {
-            AddFeedback(kind, words, TimeSpan.Zero, repository, FeedbackRules.Clean(place));
+            AddFeedback(kind, words, TimeSpan.Zero, repository, FeedbackRules.Clean(place), picture: picture);
             return null;
+        });
+
+    public Task<FeedbackPicture?> PictureAsync(long number)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(_pictures.GetValueOrDefault(number));
+        }
+    }
+
+    public Task<CommandOutcome> RemovePictureAsync(long number) =>
+        MoveFeedback(null, () =>
+        {
+            _pictures.Remove(number);
+            return ChangeFeedback(number, piece => piece with { PictureType = null });
         });
 
     public Task<FeedbackListing> ListAsync()
@@ -46,10 +62,17 @@ public sealed partial class MockWorld : IFeedback
     public Task<bool> NoneNamedAsync() => Task.FromResult(true);
 
     /// <summary>A piece given that long before the scene begins.</summary>
-    internal void AddFeedback(FeedbackKind kind, string words, TimeSpan ago, string? repository = null, FeedbackPlace? place = null, FeedbackState? state = null)
+    internal void AddFeedback(FeedbackKind kind, string words, TimeSpan ago, string? repository = null, FeedbackPlace? place = null, FeedbackState? state = null,
+        byte[]? picture = null)
     {
         lock (_gate)
         {
+            var type = picture is null ? null : FeedbackRules.PictureType(picture);
+            if (type is not null)
+            {
+                _pictures[_lastFeedback + 1] = new FeedbackPicture(type, picture!);
+            }
+
             _feedback.Add(new Feedback
             {
                 Number = ++_lastFeedback,
@@ -60,6 +83,7 @@ public sealed partial class MockWorld : IFeedback
                 Repository = repository,
                 Place = place,
                 State = state ?? FeedbackState.Open,
+                PictureType = type,
             });
         }
     }

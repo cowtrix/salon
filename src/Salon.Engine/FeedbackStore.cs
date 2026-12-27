@@ -21,6 +21,7 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
     public const string LastNumberFileName = "last-number";
     public const string LockFileName = "feedback.lock";
     public const string ReadingRepositoryFileName = "reading-repository";
+    public const string PictureFileName = "picture";
 
     private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
@@ -43,10 +44,14 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
     /// </summary>
     public long HighestNumber() => Directory.Exists(_folder) ? Locked(LastNumber) : 0;
 
-    /// <summary>Keeps a new piece, open. Throws <see cref="FeedbackException"/> for empty words.</summary>
+    /// <summary>
+    /// Keeps a new piece, open, with its picture where it has one. Throws <see cref="FeedbackException"/> for empty words
+    /// and for a picture that may not be kept; then nothing of the piece is kept.
+    /// </summary>
     public Feedback Add(FeedbackDraft draft)
     {
         Refuse(FeedbackRules.Refusal(draft.Words));
+        Refuse(draft.Picture is { } given ? FeedbackRules.PictureRefusal(given) : null);
         return Locked(() =>
         {
             var piece = new Feedback
@@ -59,14 +64,107 @@ public sealed class FeedbackStore(string dataFolder, TimeProvider time)
                 Repository = draft.Repository,
                 Place = FeedbackRules.Clean(draft.Place),
                 State = FeedbackState.Open,
+                PictureType = draft.Picture is { } bytes ? FeedbackRules.PictureType(bytes) : null,
             };
 
             // The number first: one that is skipped does no harm, and one given twice does.
             KeepLastNumber(piece.Number);
-            Directory.CreateDirectory(PieceFolder(piece.Number));
-            Write(piece);
-            return piece;
+            var folder = PieceFolder(piece.Number);
+            Directory.CreateDirectory(folder);
+            var kept = false;
+            try
+            {
+                if (draft.Picture is { } picture)
+                {
+                    var file = Path.Combine(folder, PictureFileName);
+                    File.WriteAllBytes(file + ".pending", picture);
+                    Replace(file + ".pending", file);
+                }
+
+                Write(piece);
+                kept = true;
+                return piece;
+            }
+            finally
+            {
+                // A folder with no record would be listed as a piece that cannot be read.
+                if (!kept)
+                {
+                    TryDelete(folder);
+                }
+            }
         });
+    }
+
+    private static void TryDelete(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // What made the piece fail is what is told; what is left is listed, and can be deleted there.
+        }
+    }
+
+    /// <summary>
+    /// The piece's picture, or null where it has none. Throws <see cref="FeedbackException"/> where the piece says it
+    /// has one that cannot be given.
+    /// </summary>
+    public FeedbackPicture? Picture(long number) =>
+        Directory.Exists(_folder)
+            ? Locked(() =>
+            {
+                if (Read(number)?.PictureType is not { } type)
+                {
+                    return null;
+                }
+
+                var file = new FileInfo(Path.Combine(PieceFolder(number), PictureFileName));
+                var bytes = file.Exists && file.Length <= FeedbackRules.PictureLimit ? File.ReadAllBytes(file.FullName) : null;
+                return bytes is not null && FeedbackRules.PictureType(bytes) == type
+                    ? new FeedbackPicture(type, bytes)
+                    : throw new FeedbackException($"The picture of feedback {number} could not be read.");
+            })
+            : null;
+
+    /// <summary>
+    /// Takes the piece's picture off the disk, with any copy of it still pending. Throws
+    /// <see cref="FeedbackException"/> where something of it is left.
+    /// </summary>
+    public Feedback RemovePicture(long number) =>
+        Change(number, piece =>
+        {
+            var file = Path.Combine(PieceFolder(number), PictureFileName);
+            foreach (var one in new[] { file + ".pending", file })
+            {
+                Remove(one, number);
+            }
+
+            return piece with { PictureType = null };
+        });
+
+    private static void Remove(string file, long number)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Delete(file);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= DeskNotes.MoveAttempts)
+                {
+                    throw new FeedbackException($"The picture of feedback {number} was not removed; it is left in {file}: {e.Message}");
+                }
+
+                // Another program has the file open for a moment.
+                Thread.Sleep(DeskNotes.RetryStep);
+            }
+        }
     }
 
     /// <summary>Every piece that can be read, in the order given. The others are passed over and left as they are.</summary>

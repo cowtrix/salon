@@ -562,9 +562,29 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(_tools.Picture, image.DecodedData.ToArray());
     }
 
+    [Fact]
+    public async Task Reading_feedback_with_a_picture_returns_the_words_and_then_the_picture_under_its_type()
+    {
+        _tools.Picture = [0xFF, 0xD8, 0xFF, 0xE0];
+        _tools.PictureType = "image/jpeg";
+        await using var client = await Connect(_endpoint);
+        var response = await client.CallToolAsync("read_feedback", new Dictionary<string, object?> { ["number"] = "1" });
+        Assert.Collection(
+            response.Content,
+            block => Assert.Equal("ran read_feedback 1", Assert.IsType<TextContentBlock>(block).Text),
+            block =>
+            {
+                var image = Assert.IsType<ImageContentBlock>(block);
+                Assert.Equal("image/jpeg", image.MimeType);
+                Assert.Equal(_tools.Picture, image.DecodedData.ToArray());
+            });
+    }
+
     private sealed class Recording : IStepTools
     {
         public byte[]? Picture { get; set; }
+
+        public string PictureType { get; set; } = "image/png";
         private readonly List<string> _calls = [];
 
         public bool Hang { get; set; }
@@ -608,7 +628,7 @@ public sealed class ServerTests : IAsyncLifetime
                 }
             }
 
-            return new ToolCallResult($"ran {call}", 0) { Picture = Picture };
+            return new ToolCallResult($"ran {call}", 0) { Picture = Picture, PictureType = PictureType };
         }
     }
 }

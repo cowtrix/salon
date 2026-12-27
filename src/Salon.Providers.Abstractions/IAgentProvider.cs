@@ -25,6 +25,8 @@ public enum ProviderCapabilities
 public sealed record ToolCallResult(string Text, int? ExitCode, bool Refused = false)
 {
     public byte[]? Picture { get; init; }
+
+    public string PictureType { get; init; } = "image/png";
 }
 
 /// <summary>The tools salon carries out for one attempt of a step.</summary>

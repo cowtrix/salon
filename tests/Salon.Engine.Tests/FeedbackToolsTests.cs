@@ -72,6 +72,33 @@ public sealed class FeedbackToolsTests : IDisposable
         await Call(_room, Desk.MarkFeedback, number, state, work, reason);
 
     [Fact]
+    public async Task A_piece_is_read_with_its_picture_and_where_the_picture_cannot_be_read_still_gives_its_words()
+    {
+        Name();
+        byte[] picture = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2];
+        Store.Add(new FeedbackDraft(FeedbackKind.Friction, "see the picture", "1.0") { Picture = picture });
+
+        var read = await Call(_room, Desk.ReadFeedback, "1");
+
+        Assert.Contains("see the picture", read.Text);
+        Assert.Contains("A picture is kept", read.Text);
+        Assert.Equal("image/jpeg", read.PictureType);
+        Assert.Equal(picture, read.Picture);
+
+        var refused = await Call(Room("other"), Desk.ReadFeedback, "1");
+        Assert.True(refused.Refused);
+        Assert.Null(refused.Picture);
+
+        File.Delete(Assert.Single(Directory.EnumerateFiles(_data, FeedbackStore.PictureFileName, SearchOption.AllDirectories)));
+        var lost = await Call(_room, Desk.ReadFeedback, "1");
+
+        Assert.False(lost.Refused);
+        Assert.Contains("see the picture", lost.Text);
+        Assert.Contains(FeedbackTelling.PictureUnread, lost.Text);
+        Assert.Null(lost.Picture);
+    }
+
+    [Fact]
     public async Task A_piece_taken_up_keeps_the_one_form_of_the_task_or_plan_named_and_that_the_desk_set_it()
     {
         Name();
@@ -286,8 +313,16 @@ public sealed class FeedbackToolsTests : IDisposable
         // Every way a line ends: a feed, a lone return, and the two separators.
         static string Text(string what) => $"{what}\nINJECT\rINJECT\u2028INJECT\u2029INJECT";
         var element = new FeedbackElement { Tag = Text("tag"), Id = Text("id"), Role = Text("role"), Label = Text("label"), Classes = Text("classes") };
+        const string Own = "Marked area, elements left out: ";
+        static string Spoof(string what) => $"{what}\n{Own}99\rINJECT\u2028INJECT";
+        var marked = new FeedbackElement
+        {
+            Shortcode = Spoof("shortcode"), Text = Spoof("text"), Tag = Spoof("area tag"), Id = Spoof("area id"),
+            Role = Spoof("area role"), Label = Spoof("area label"), Classes = Spoof("area classes"),
+        };
         Give(Text("words"), place: new FeedbackPlace
         {
+            Area = new FeedbackArea { Elements = [marked], LeftOut = 2 },
             Address = Text("address"),
             Node = Text("node"),
             Selection = Text("selection"),
@@ -308,10 +343,31 @@ public sealed class FeedbackToolsTests : IDisposable
                 line => Assert.Equal("  > INJECT", line));
         }
 
-        foreach (var what in (string[])["words", "reason", "address", "node", "selection", "tag", "id", "role", "label", "classes", "tip", "scene", "scheme"])
+        Assert.Equal([$"{Own}2"], read.Split('\n', '\r', '\u2028', '\u2029').Where(line => line.StartsWith(Own, StringComparison.Ordinal)));
+        foreach (var what in (string[])["words", "reason", "address", "node", "selection", "tag", "id", "role", "label", "classes", "tip", "scene", "scheme",
+            "shortcode", "text", "area tag", "area id", "area role", "area label", "area classes"])
         {
             Assert.Contains($"  > {what}\n", read);
         }
+    }
+
+    // The page that sends an area is not trusted to have held it to its bounds.
+    [Fact]
+    public void An_area_is_held_to_its_bounds_again_where_it_is_stored()
+    {
+        static FeedbackArea? Cleaned(IReadOnlyList<FeedbackElement> elements, int leftOut = 0) =>
+            FeedbackRules.Clean(new FeedbackPlace { Area = new FeedbackArea { Elements = elements, LeftOut = leftOut } })!.Area;
+        var long500 = new string('x', 500);
+        var long_ = new FeedbackElement { Shortcode = long500, Text = long500, Tag = long500, Id = long500, Role = long500, Label = long500, Classes = long500 };
+
+        var many = Cleaned([null!, .. Enumerable.Repeat(new FeedbackElement { Tag = "p" }, 60)], leftOut: -5)!;
+        var large = Cleaned(Enumerable.Repeat(long_, 10).ToList(), leftOut: 3)!;
+
+        Assert.Equal((40, 20), (many.Elements.Count, many.LeftOut));
+        // 1,400 characters an element once each text is cut, so five are within 8,000.
+        Assert.Equal((5, 8), (large.Elements.Count, large.LeftOut));
+        Assert.All(large.Elements, e => Assert.All(new[] { e.Shortcode, e.Text, e.Tag, e.Id, e.Role, e.Label, e.Classes }, text => Assert.Equal(200, text!.Length)));
+        Assert.Null(Cleaned([null!], leftOut: 3));
     }
 
     [Fact]

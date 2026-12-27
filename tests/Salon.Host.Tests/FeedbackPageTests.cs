@@ -59,7 +59,7 @@ public sealed class FeedbackPageTests : IDisposable
             Window = new FeedbackWindow { Width = 800, Height = 600 },
         };
 
-        var outcome = await _seam.GiveAsync(FeedbackKind.DesignIdea, "A wider column", place, "demo");
+        var outcome = await _seam.GiveAsync(FeedbackKind.DesignIdea, "A wider column", place, "demo", null);
 
         Assert.True(outcome.Done, outcome.Message);
         var piece = Assert.Single(_store.List());
@@ -74,7 +74,7 @@ public sealed class FeedbackPageTests : IDisposable
         var long_ = new string('x', 100_000);
         var place = new FeedbackPlace { Selection = long_, Pointer = new FeedbackElement { Label = long_ } };
 
-        await _seam.GiveAsync(FeedbackKind.Friction, "Slow", place, null);
+        await _seam.GiveAsync(FeedbackKind.Friction, "Slow", place, null, null);
 
         var kept = Assert.Single(_store.List()).Place!;
         Assert.Equal((FeedbackRules.LongPlaceText, FeedbackRules.ShortPlaceText), (kept.Selection!.Length, kept.Pointer!.Label!.Length));
@@ -83,7 +83,7 @@ public sealed class FeedbackPageTests : IDisposable
     [Fact]
     public async Task A_piece_that_is_refused_says_why_and_is_not_kept()
     {
-        var outcome = await _seam.GiveAsync(FeedbackKind.Friction, "  \n ", new FeedbackPlace(), null);
+        var outcome = await _seam.GiveAsync(FeedbackKind.Friction, "  \n ", new FeedbackPlace(), null, null);
 
         Assert.False(outcome.Done);
         Assert.Contains("empty", outcome.Message);
@@ -95,10 +95,19 @@ public sealed class FeedbackPageTests : IDisposable
     {
         var page = PairedPage.Limit(new OptionalParts(feedback: _seam), Recorder.Of<ITaskFeed>([]));
 
-        var outcome = await page.Feedback!.GiveAsync(FeedbackKind.Friction, "From the phone", new FeedbackPlace { Address = "/list" }, null);
+        byte[] picture = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 7];
+
+        var outcome = await page.Feedback!.GiveAsync(FeedbackKind.Friction, "From the phone", new FeedbackPlace { Address = "/list" }, null, picture);
 
         Assert.True(outcome.Done, outcome.Message);
-        Assert.Equal("From the phone", Assert.Single(_store.List()).Words);
+        var piece = Assert.Single(_store.List());
+        Assert.Equal("From the phone", piece.Words);
+        Assert.Equal(picture, (await page.Feedback!.PictureAsync(piece.Number))!.Bytes);
+
+        var removed = await page.Feedback!.RemovePictureAsync(piece.Number);
+
+        Assert.True(removed.Done, removed.Message);
+        Assert.Null(_store.Picture(piece.Number));
     }
 
     [Fact]

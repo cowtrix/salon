@@ -92,6 +92,12 @@ else
                         {
                             <div class="feedback-words">@piece.Words</div>
                         }
+                        @if (piece.PictureType is not null)
+                        {
+                            <div class="feedback-picture">
+                                <img src="@FeedbackListPlace.Picture(piece.Number)" alt="Picture of feedback @piece.Number" loading="lazy" />
+                            </div>
+                        }
                         @if (piece.Place is { } place && Recorded(place) is { Count: > 0 } recorded)
                         {
                             <details class="feedback-recorded">
@@ -103,6 +109,10 @@ else
                                         <dd>@item.Value</dd>
                                     }
                                 </dl>
+                                @if (LeftOut(place) is { } leftOut)
+                                {
+                                    <p class="muted feedback-left-out">@leftOut</p>
+                                }
                             </details>
                         }
 
@@ -115,6 +125,9 @@ else
                                     break;
                                 case Act.Delete:
                                     @Asked(open)
+                                    break;
+                                case Act.RemovePicture:
+                                    @AskedOfPicture(open)
                                     break;
                                 default:
                                     @Named(open)
@@ -137,6 +150,10 @@ else
                                     <button type="button" disabled="@busy" @onclick="() => SetAsync(number, FeedbackState.Done)">Done</button>
                                 }
                                 <button type="button" disabled="@busy" @onclick="() => Open(number, Act.SetAside, piece)">Set aside</button>
+                                @if (piece.PictureType is not null)
+                                {
+                                    <button type="button" class="danger" disabled="@busy" @onclick="() => Open(number, Act.RemovePicture, piece)">Remove picture</button>
+                                }
                                 <button type="button" class="danger" disabled="@busy" @onclick="() => Open(number, Act.Delete, piece)">Delete</button>
                                 @if (busy)
                                 {
@@ -422,12 +439,27 @@ else
         </div>
     };
 
+    private RenderFragment AskedOfPicture(Opened open) => __builder =>
+    {
+        var busy = Busy(open.Number);
+        <div class="toolbar" role="alertdialog" aria-label="Confirm removing the picture of feedback @open.Number">
+            <b>Remove picture?</b>
+            <button type="button" class="danger" disabled="@busy" @onclick="() => MoveAsync(open.Number, () => _feedback!.RemovePictureAsync(open.Number))">Remove</button>
+            <button type="button" disabled="@busy" @ref="open.Field" @onclick="() => Close(open.Number)">Cancel</button>
+            @if (busy)
+            {
+                <SentMark />
+            }
+        </div>
+    };
+
     private enum Act
     {
         Edit,
         TakeUp,
         SetAside,
         Delete,
+        RemovePicture,
     }
 
     /// <summary>What is open on one piece, and what has been typed in it.</summary>
@@ -451,6 +483,6 @@ else
 
         public ElementReference Field { get; set; }
 
-        public bool Writes => act != Act.Delete;
+        public bool Writes => act is not (Act.Delete or Act.RemovePicture);
     }
 }

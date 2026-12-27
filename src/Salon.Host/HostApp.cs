@@ -373,10 +373,29 @@ public static class HostApp
         app.UseStatusCodePagesWithReExecute("/not-found");
         app.UseAntiforgery();
         app.MapStaticAssets(AssetManifest());
+        app.MapGet("/" + FeedbackListPlace.PictureRoute, FeedbackPictureAsync);
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode()
             .AddAdditionalAssemblies(typeof(ITaskFeed).Assembly);
         return app;
+    }
+
+    /// <summary>
+    /// One piece's picture, which the list asks for apart from its drawing. No other site may show it, and no browser
+    /// keeps it, so that none holds it after a delete.
+    /// </summary>
+    private static async Task<IResult> FeedbackPictureAsync(long number, HttpContext context)
+    {
+        if (context.RequestServices.GetService<IFeedback>() is not { } feedback || await feedback.PictureAsync(number) is not { } picture)
+        {
+            return Results.NotFound();
+        }
+
+        var headers = context.Response.Headers;
+        headers.XContentTypeOptions = "nosniff";
+        headers.CacheControl = "no-store";
+        headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        return Results.Bytes(picture.Bytes, picture.Type);
     }
 
     /// <summary>What a page's components are given, which is limited where a paired device asked for the page.</summary>

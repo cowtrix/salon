@@ -73,6 +73,34 @@ public sealed class FeedbackStandingTests : IDisposable
         Assert.NotNull(TaskState.Fold(_repo.Events("t")).Merge?.Commit);
     }
 
+    /// <summary>A plan's document with one step open, or none.</summary>
+    private static string Plan(string step, bool done = false) =>
+        $"# A plan\n\nTerritory: src/**\n\n## Steps\n\n- [{(done ? "x" : " ")}] [[a]] {step}\n- [{(done ? "x" : " ")}] [[b]] {{after a; gate}} Land.\n";
+
+    /// <summary>A task with the id "t" of the plan workflow, which writes or rewrites these documents, merged.</summary>
+    private async Task Planned(string? rewrites = null, params string[] documents)
+    {
+        var attempt = new FakeAttempt();
+        foreach (var document in documents)
+        {
+            attempt.Files[document] = Plan("One, as planned.");
+        }
+
+        var driver = _repo.DriverWithChecks(new FakeProvider(new FakeScript { Steps = { ["plan"] = [attempt] } }));
+        await driver.StartAsync(Templates.Load(Plans.Workflow), new TaskOptions { TaskId = "t", Rewrites = rewrites });
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.NotNull(TaskState.Fold(_repo.Events("t")).Merge?.Commit);
+    }
+
+    /// <summary>The one piece reads as taken up by the task, and names these plans beside it.</summary>
+    private void Waits(params string[] plans)
+    {
+        var state = Assert.Single(_standing.Of(Store.ReadAll()).Pieces).State;
+        Assert.Equal((FeedbackStatus.TakenUp, "TST-TK-1"), (state.Status, state.Work));
+        Assert.Equal(plans, state.Plans);
+    }
+
     private static void Unreadable(string log)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
@@ -180,6 +208,85 @@ public sealed class FeedbackStandingTests : IDisposable
 
         PlanDeclines.Decline(Repository(), One, null, TimeProvider.System);
         Assert.Equal([FeedbackStatus.TakenUp, FeedbackStatus.TakenUp, FeedbackStatus.TakenUp], Reads());
+    }
+
+    [Fact]
+    public async Task A_piece_of_a_merged_planning_task_reads_as_done_only_while_its_plan_is_done()
+    {
+        await Planned(documents: Document);
+        Take("TST-TK-1");
+        Waits("TST-PL-1");
+
+        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 100_000, ["src/**"], TimeProvider.System);
+        Waits("TST-PL-1");
+
+        _repo.Write(Document, Plan("One, as planned.", done: true));
+        _repo.CommitPath(Document, "Tick it");
+        Assert.Equal([FeedbackStatus.Done], Reads());
+
+        PlanDeclines.Decline(Repository(), One, null, TimeProvider.System);
+        Waits("TST-PL-1");
+        Assert.Equal(FeedbackState.TakenUp("TST-TK-1"), Assert.Single(Store.List()).State);
+    }
+
+    [Fact]
+    public async Task A_piece_of_a_task_that_rewrote_two_plans_reads_as_done_once_both_are()
+    {
+        const string Three = "docs/salon/plans/TST-PL-3-a-plan.md";
+        const string Four = "docs/salon/plans/TST-PL-4-another.md";
+        foreach (var document in new[] { Three, Four })
+        {
+            _repo.Write(document, Plan("One."));
+            _repo.CommitPath(document, "A plan");
+        }
+
+        await Planned("TST-PL-3, TST-PL-4", Three, Four);
+        Take("TST-TK-1");
+
+        // A plan never approved has landed where its document is in done/.
+        void Finish(string document)
+        {
+            _repo.Write(PlanFiles.Finished(document), Plan("One, as planned.", done: true));
+            _repo.CommitPath(PlanFiles.Finished(document), "Finish it");
+        }
+
+        Finish(Three);
+        Waits("TST-PL-3", "TST-PL-4");
+
+        Finish(Four);
+        Assert.Equal([FeedbackStatus.Done], Reads());
+    }
+
+    [Fact]
+    public async Task A_piece_of_a_task_that_wrote_no_plan_reads_as_done_once_merged_whatever_the_checkout_holds()
+    {
+        // Given a plan's address as a task of the plan workflow is, and writing no document.
+        var driver = _repo.DriverWithChecks(new FakeProvider(Script(Passing)));
+        await driver.StartAsync(Templates.Load("direct") with { Id = Plans.Workflow }, new TaskOptions { TaskId = "t" });
+        await driver.DecideAsync("t", approve: true);
+        Assert.Equal("TST-PL-1", TaskState.Fold(_repo.Events("t")).WritesPlan);
+        Take("TST-TK-1");
+
+        _repo.Write(Document, Unticked);
+
+        Assert.Equal([FeedbackStatus.Done], Reads());
+    }
+
+    [Fact]
+    public async Task The_desk_is_told_the_plan_beside_the_task_and_may_move_the_piece_to_it()
+    {
+        await Planned(documents: Document);
+        Take("TST-TK-1");
+        var tools = TestEngine.DeskRoom(_data.Path, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source)
+            .Tools(TestEngine.Conversations());
+        async Task<ToolCallResult> Call(string tool, params string[] select) => await tools.CallAsync(tool, select, CancellationToken.None);
+
+        Assert.Contains("  > TST-PL-1", (await Call(Desk.ListFeedback, "", "taken up", "")).Text);
+        Assert.Contains("  > TST-PL-1", (await Call(Desk.ReadFeedback, "1")).Text);
+        var marked = await Call(Desk.MarkFeedback, "1", "taken up", "TST-PL-1", "");
+
+        Assert.False(marked.Refused, marked.Text);
+        Assert.Equal("TST-PL-1", Assert.Single(Store.List()).State.Work);
     }
 
     [Fact]

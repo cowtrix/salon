@@ -11,11 +11,17 @@ internal static class FeedbackMarkdown
 
     public static string State(FeedbackState state) => state.Status switch
     {
-        FeedbackStatus.TakenUp => $"Taken up by {state.Work}",
+        FeedbackStatus.TakenUp => TakenUp(state, text => text),
         FeedbackStatus.Done => "Done",
         FeedbackStatus.SetAside => $"Set aside: {state.Reason}",
         _ => "Open",
     };
+
+    private static string TakenUp(FeedbackState state, Func<string, string> shown) =>
+        $"Taken up by {shown(state.Work ?? "")}"
+        + (state.Plans is { Count: > 0 } plans
+            ? $", {(plans.Count == 1 ? "plan" : "plans")} {string.Join(", ", plans.Select(shown))}"
+            : "");
 
     /// <summary>
     /// What a person wrote and what a page held is put in code blocks and code spans, fenced by more backticks than it
@@ -34,7 +40,7 @@ internal static class FeedbackMarkdown
 
         var state = piece.State.Status switch
         {
-            FeedbackStatus.TakenUp => $"Taken up by {Span(piece.State.Work ?? "")}",
+            FeedbackStatus.TakenUp => TakenUp(piece.State, Span),
             FeedbackStatus.SetAside => $"Set aside: {Span(piece.State.Reason ?? "")}",
             _ => State(piece.State),
         };
@@ -42,7 +48,9 @@ internal static class FeedbackMarkdown
 
         if (piece.Place is { } place && FeedbackRecorded.Recorded(place) is { Count: > 0 } recorded)
         {
-            text.Append($"\nRecorded:\n\n{Block(string.Join('\n', recorded.Select(item => $"{item.Name}: {item.Value}")))}");
+            var lines = recorded.Select(item => $"{item.Name}: {item.Value}")
+                .Concat(FeedbackRecorded.LeftOut(place) is { } leftOut ? [leftOut] : []);
+            text.Append($"\nRecorded:\n\n{Block(string.Join('\n', lines))}");
         }
 
         return text.ToString();

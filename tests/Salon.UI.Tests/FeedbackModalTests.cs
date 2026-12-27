@@ -148,13 +148,27 @@ public class FeedbackModalTests : BunitContext
             Window = new FeedbackWindow { Width = 4, Height = 5 },
             Scheme = "dark",
         };
+        var area = new FeedbackArea { Elements = [new FeedbackElement { Tag = "h2", Key = "m-0" }, new FeedbackElement { Tag = "p", Key = "m-1" }], LeftOut = 1 };
         var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
-        await OpenByKeyAsync(modal, full);
-        var held = JsonSerializer.SerializeToNode(full, JsonSerializerOptions.Web)!.AsObject();
+        await OpenByKeyAsync(modal, full, Stored("Friction", "", full with { Area = area }));
+        var held = JsonSerializer.SerializeToNode(full with { Area = area }, JsonSerializerOptions.Web)!.AsObject();
+        Assert.Contains("1 more element left out", modal.Find("[role=dialog]").TextContent);
 
         while (modal.FindAll("[role=dialog] li button").FirstOrDefault() is { } remove)
         {
-            held[remove.GetAttribute("data-change")!] = null;
+            // As feedback.js does it: an element of the area is named by its key, and the last takes the area.
+            var what = remove.GetAttribute("data-change")!;
+            if (what.StartsWith("area:", StringComparison.Ordinal))
+            {
+                var elements = held["area"]!["elements"]!.AsArray();
+                elements.Remove(elements.Single(e => "area:" + (string?)e!["key"] == what));
+                held["area"] = elements.Count > 0 ? held["area"]!.DeepClone() : null;
+            }
+            else
+            {
+                held[what] = null;
+            }
+
             remove.Click();
         }
 
@@ -163,6 +177,32 @@ public class FeedbackModalTests : BunitContext
         var sent = Assert.Single(_feedback.Given).Place;
         Assert.Equal(sent, held.Deserialize<FeedbackPlace>(JsonSerializerOptions.Web));
         Assert.Equal(new FeedbackPlace(), sent);
+    }
+
+    // A removal done again after a lost connection, and one noted before a second marking, must find that element or none.
+    [Fact]
+    public async Task A_removal_handed_over_twice_takes_one_element_and_none_of_an_area_marked_since()
+    {
+        static FeedbackArea Area(string marking) => new()
+        {
+            Elements = [new FeedbackElement { Tag = "h2", Key = marking + "-0" }, new FeedbackElement { Tag = "p", Key = marking + "-1" }],
+        };
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        await OpenByKeyAsync(modal, Read("/second"), Stored("Friction", "Slow here", Read("/first") with { Area = Area("m") }));
+
+        modal.Find("[data-changes]").Input("area:m-0");
+        modal.Find("[data-changes]").Input("area:m-0 here");
+        Assert.Single(modal.FindAll("[data-change^=area]"));
+
+        var handed = JsonSerializer.Serialize(Area("n"), JsonSerializerOptions.Web);
+        modal.Find("[data-area]").Change("=" + handed[..9]);
+        modal.Find("[data-area]").Change("+" + handed[9..]);
+        modal.Find("[data-area]").Change("!");
+        modal.Find("[data-changes]").Input("area:m-0 here area:m-1");
+
+        modal.Find("form").Submit();
+        var sent = Assert.Single(_feedback.Given).Place!;
+        Assert.Equal((2, "/second"), (sent.Area!.Elements.Count, sent.Address));
     }
 
     // The server did not hear the presses: after the return it is handed what feedback.js noted of them.
@@ -339,6 +379,31 @@ public class FeedbackModalTests : BunitContext
         Assert.Equal(Read("/here"), Assert.Single(_feedback.Given).Place);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_picture_that_does_not_arrive_whole_is_not_sent_without(int missing)
+    {
+        var picture = new HeldDraft { Json = "picture", Missing = missing };
+        _script.Setup<bool>("pictured", _ => true).SetResult(true);
+        _script.Setup<IJSStreamReference>("attached", _ => true).SetResult(picture);
+        var modal = Open();
+        await TypeAsync(modal, "See this");
+        // As feedback.js notes a picture attached.
+        modal.Find("[data-pictured]").Input("1");
+
+        modal.Find("form").Submit();
+
+        if (missing == 0)
+        {
+            Assert.Equal(Encoding.UTF8.GetBytes("picture"), Assert.Single(_feedback.Pictures));
+            return;
+        }
+
+        Assert.Empty(_feedback.Given);
+        modal.WaitForAssertion(() => Assert.Contains("nothing was sent", modal.Find("[role=dialog] [role=alert]").TextContent));
+    }
+
     private static bool SaysItStays(IRenderedComponent<FeedbackModal> modal) =>
         modal.Find("[role=dialog] .modal-foot").TextContent.Contains("Stays on this machine");
 
@@ -409,7 +474,10 @@ public class FeedbackModalTests : BunitContext
         /// <summary>What a reading waits for, where a test sets one.</summary>
         public Task? Waits { get; set; }
 
-        public long Length => Encoding.UTF8.GetByteCount(Json);
+        /// <summary>How many bytes short of its length the stream ends.</summary>
+        public int Missing { get; set; }
+
+        public long Length => Encoding.UTF8.GetByteCount(Json) + Missing;
 
         public async ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
         {
@@ -453,8 +521,15 @@ public class FeedbackModalTests : BunitContext
 
         public Task<CommandOutcome> DeleteAsync(long number) => throw new NotSupportedException();
 
-        public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository)
+        public List<byte[]?> Pictures { get; } = [];
+
+        public Task<FeedbackPicture?> PictureAsync(long number) => throw new NotSupportedException();
+
+        public Task<CommandOutcome> RemovePictureAsync(long number) => throw new NotSupportedException();
+
+        public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository, byte[]? picture)
         {
+            Pictures.Add(picture);
             Given.Add((kind, words, place, repository));
             return Waits ?? Task.FromResult(Answer);
         }

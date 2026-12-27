@@ -117,6 +117,56 @@ public sealed class FeedbackStoreTests : IDisposable
         Assert.Empty(FilesHolding("third-words"));
     }
 
+    private static byte[] Png(string holding) => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. System.Text.Encoding.ASCII.GetBytes(holding)];
+
+    [Fact]
+    public void A_picture_is_kept_through_an_edit_and_a_removal_or_a_delete_takes_its_bytes_off_the_disk()
+    {
+        Feedback Give(string holding) => Store.Add(new FeedbackDraft(FeedbackKind.Friction, "look", "1.2.3") { Picture = Png(holding) });
+        Give("first-picture");
+        Give("second-picture");
+
+        Store.Edit(1, FeedbackKind.DesignIdea, "look again");
+        Store.SetState(1, FeedbackState.Done);
+
+        var kept = Store.Picture(1)!;
+        Assert.Equal("image/png", kept.Type);
+        Assert.Equal(Png("first-picture"), kept.Bytes);
+
+        // What an add cut short by a crash leaves behind.
+        var folder = Path.GetDirectoryName(PieceFile(1))!;
+        File.WriteAllBytes(Path.Combine(folder, "picture.pending"), Png("third-picture"));
+
+        Assert.Null(Store.RemovePicture(1).PictureType);
+        Assert.Null(Store.Picture(1));
+        Assert.Empty(FilesHolding("first-picture"));
+        Assert.Empty(FilesHolding("third-picture"));
+        Assert.Equal("look again", Store.List().Single(p => p.Number == 1).Words);
+
+        Store.Delete(2);
+
+        Assert.Empty(FilesHolding("second-picture"));
+    }
+
+    [Fact]
+    public void A_picture_of_another_type_or_over_the_limit_is_refused_and_nothing_is_kept()
+    {
+        var over = new byte[FeedbackRules.PictureLimit + 1];
+        Png("").CopyTo(over, 0);
+
+        foreach (var picture in new[] { "GIF89a not taken"u8.ToArray(), over })
+        {
+            Assert.Throws<FeedbackException>(() => Store.Add(new FeedbackDraft(FeedbackKind.Friction, "look", "1.2.3") { Picture = picture }));
+        }
+
+        Assert.Empty(Store.List());
+        Assert.Equal(1, Say("next").Number);
+
+        var full = over[..FeedbackRules.PictureLimit];
+        Store.Add(new FeedbackDraft(FeedbackKind.Friction, "look", "1.2.3") { Picture = full });
+        Assert.Equal(full.Length, Store.Picture(2)!.Bytes.Length);
+    }
+
     [Fact]
     public void A_delete_that_cannot_remove_everything_says_so()
     {

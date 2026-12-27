@@ -287,8 +287,8 @@ salon feedback take none            takes the name away
 
 These are the person's, work from any folder and keep what they know in salon's data folder. At
 most one repository on the machine is named, and none until then, so that
-[feedback](../concepts/SAL-CN-19-feedback.md) is read by no agent. The Desk of the named
-repository reads it once one is named.
+[feedback](../concepts/SAL-CN-19-feedback.md) is read by no agent. Once one is named, its Desk
+reads it, and so does a Specialist of it whose accepted grant reads `feedback`.
 
 - `take` takes a key or a path as `salon repos remove` does, replaces a name given before and
   prints the repository it named. It refuses a repository that is not on the list, and leaves the

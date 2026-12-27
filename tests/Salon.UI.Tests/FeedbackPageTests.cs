@@ -31,6 +31,22 @@ public class FeedbackPageTests : BunitContext
     private static IElement Row(IRenderedComponent<FeedbackPage> cut, long number) =>
         cut.FindAll("section.feedback-all li.feedback-entry").Single(li => li.QuerySelector(".feedback-number")!.TextContent == $"{number}");
 
+    [Fact]
+    public async Task A_picture_is_shown_and_removed_only_once_the_person_says_so_again()
+    {
+        var cut = Page();
+        var number = (await Kept.ListAsync()).Pieces.Single(p => p.PictureType is not null).Number;
+        IElement Named(string says) => Row(cut, number).QuerySelectorAll("button").Single(b => b.TextContent.Trim() == says);
+        Assert.Equal($"feedback/{number}/picture", Row(cut, number).QuerySelector("img")!.GetAttribute("src"));
+
+        Named("Remove picture").Click();
+        Assert.NotNull(await Kept.PictureAsync(number));
+        Named("Remove").Click();
+
+        cut.WaitForAssertion(() => Assert.Null(Row(cut, number).QuerySelector("img")));
+        Assert.Null(await Kept.PictureAsync(number));
+    }
+
     // As feedback.js hands the page the words: '=' begins them and '+' goes on.
     private static void Hand(IRenderedComponent<FeedbackPage> cut, long number, string part) =>
         Row(cut, number).QuerySelector("input[data-words]")!.Change(part);
@@ -55,6 +71,20 @@ public class FeedbackPageTests : BunitContext
         Assert.Equal(
             ["Open", "Open", "Taken up by SAL-TK-7", "Set aside: The Usage page already shows it.", "Done"],
             cut.FindAll(".feedback-state").Select(s => s.TextContent));
+    }
+
+    [Theory]
+    [InlineData("plan SAL-PL-3", "plan `SAL-PL-3`", "SAL-PL-3")]
+    [InlineData("plans SAL-PL-3, SAL-PL-4", "plans `SAL-PL-3`, `SAL-PL-4`", "SAL-PL-3", "SAL-PL-4")]
+    public async Task A_piece_that_waits_on_plans_names_them_beside_the_task_on_the_list_and_in_the_copy(string listed, string copied, params string[] plans)
+    {
+        await Kept.SetStateAsync(3, FeedbackState.TakenUp("SAL-TK-7") with { Plans = plans });
+        var cut = Page();
+
+        Press(cut, 3, "Copy");
+
+        Assert.Equal($"Taken up by SAL-TK-7, {listed}", Row(cut, 3).QuerySelector(".feedback-state")!.TextContent);
+        Assert.Contains($"- State: Taken up by `SAL-TK-7`, {copied}\n", (string)JSInterop.Invocations[Copy].Single().Arguments[0]!);
     }
 
     [Fact]
@@ -246,6 +276,19 @@ public class FeedbackPageTests : BunitContext
         Assert.Contains($"`````text\n{words}\n`````\n", copied);
     }
 
+    // The scene's piece 6 has a marked area with three elements left out.
+    [Fact]
+    public void The_elements_an_area_left_out_are_counted_on_the_list_and_in_the_copy()
+    {
+        const string LeftOut = "3 more elements left out";
+        var cut = Page();
+
+        Assert.Contains(LeftOut, Row(cut, 6).TextContent);
+        Press(cut, 6, "Copy");
+
+        Assert.Contains(LeftOut, (string)JSInterop.Invocations[Copy].Single().Arguments[0]!);
+    }
+
     [Fact]
     public void A_copy_the_browser_refuses_leaves_the_text_to_select()
     {
@@ -285,8 +328,12 @@ public class FeedbackPageTests : BunitContext
         public Task<FeedbackListing> ListAsync() =>
             Problem is null ? kept.ListAsync() : Task.FromResult(new FeedbackListing([], []) { Problem = Problem });
 
-        public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository) =>
-            kept.GiveAsync(kind, words, place, repository);
+        public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository, byte[]? picture) =>
+            kept.GiveAsync(kind, words, place, repository, picture);
+
+        public Task<FeedbackPicture?> PictureAsync(long number) => kept.PictureAsync(number);
+
+        public Task<CommandOutcome> RemovePictureAsync(long number) => kept.RemovePictureAsync(number);
 
         public async Task<CommandOutcome> EditAsync(long number, FeedbackKind kind, string words)
         {

@@ -23,8 +23,13 @@ has none of the places.
   The button and the key open one dialog, for the kind, the words, the list of what was recorded
   about where the person was, each item with a button that removes it, and Send. Where it opens on
   a draft, "Use this place" stands beside "Recorded" and "Discard draft" at the start of the
-  dialog's foot; asked to discard, the foot holds the question alone. The key works while the
-  person writes, and not while a dialog is open.
+  dialog's foot; asked to discard, the foot holds the question alone. Where no repository is
+  named to read feedback, the foot says "Stays on this machine". The key works while the
+  person writes, and not while a dialog is open. "Mark area", beside "Recorded", takes the dialog
+  out of the way while the person draws a rectangle over the page; the dialog then returns. At
+  phone width the open panels, hidden behind the dialog, show again while marking. "Add picture"
+  stands before "Mark area". The attached picture, with a button that removes it, stands between
+  the words and "Recorded", and why a file was refused is said there.
 - The pieces of feedback are listed on a page at full width, `/feedback`, reached from the
   sidebar below Friction. Feedback is no sign that waits on the person: its link has no count.
 - Everything that waits on the person shows as a sign on a mark, a count on a repository

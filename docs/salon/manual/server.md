@@ -119,7 +119,8 @@ What the reach port does:
   proposals; answer questions and choices; message agents, post to a board and use the Desk's
   drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
   earlier try left unmerged; mark a `human` step done or failed, or drop a failed one; run
-  failed checks again; archive tasks; and give, edit and delete feedback and set its state.
+  failed checks again; archive tasks; and give, edit and delete feedback and set its state,
+  attaching a picture as it gives a piece and removing one.
 - It may not add or remove a repository, browse folders, raise a budget or a spending limit,
   change a Specialist, or start a task from the form. So a plan is approved there only with the
   budget it has written, and a change that adds to a plan's budget can be declined there but is
@@ -279,7 +280,10 @@ what is happening and what to do next.
   kind. It may put a fork to the person with `choose`.
 - The Desk of the [repository that reads feedback](commands.md#the-repository-that-reads-feedback),
   and no other Desk, is offered `list_feedback`, `read_feedback` and `mark_feedback`. All refuse
-  once it is no longer named. The person's words and the captured text are given as quoted lines.
+  once it is no longer named. The person's words and the captured text are given as quoted lines,
+  every text of a marked area's elements among them. Where a piece has a picture, `read_feedback`
+  gives the words and then the picture under its own type, and says that one is kept; where the
+  picture cannot be read, it gives the words and says so.
   `mark_feedback` marks an open or taken-up piece taken up by a task or plan of the repository,
   or set aside with a reason. A taken-up piece whose work has landed is listed, filtered and read
   as done, and `mark_feedback` refuses it as it does any done piece.
@@ -638,16 +642,35 @@ A file that holds a key alone, as an earlier build wrote it, names none. Nothing
 
 Pieces are added, listed, edited, given a state and deleted under a lock on the folder. A file
 is written beside the one it replaces and moved over it, and nothing is appended, so no earlier
-words stay. A delete removes the piece's folder with all that is in it, and fails with a message
+words stay.
+
+A marked area is kept in `piece.json` with the place: its elements and the count of those left
+out. The server holds it to its bounds again, since the page that sent it is not trusted: at most
+40 elements, 200 characters a text, and 8,000 characters in all the texts together. Elements are
+taken in document order, and the rest are counted as left out.
+
+A piece's picture is the file `picture` in its folder, and `piece.json` names its type. The
+server reads the type from the first bytes and refuses anything but PNG, JPEG and WebP of up to
+5 MB. The page takes the bytes to the server as a stream. It shows a stored picture from
+`feedback/<number>/picture`, which answers with the stored type and the headers
+`X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and
+`Cross-Origin-Resource-Policy: same-origin`. Removing a picture deletes its file, and fails with
+a message where something is left.
+
+A delete removes the piece's folder with all that is in it, and fails with a message
 where something is left. A list passes over a piece it cannot read and leaves it as it is, and
-the page names it by number; a delete removes such a piece too. Where `last-number` is lost, the next number follows the highest
-of the folders there.
+the page names it by number; a delete removes such a piece too. Where `last-number` is lost, the
+next number follows the highest of the folders there.
 
 The page and the tools that read feedback tell a taken-up piece as done once
 [the work it names has landed](../concepts/SAL-CN-19-feedback.md#rules). This is worked out at
 each reading from the task logs, plan logs and branches of the repository that reads feedback, and
 written nowhere: `piece.json` still says taken up. Where no piece listed is taken up, no
 repository is opened.
+
+A piece taken up by a task that wrote or rewrote a plan stays taken up after the task merges, until
+the plan is done too; the page and the tools then name the plan beside the task. Which plans the
+task wrote is read from the documents its merged commit holds, not from the checkout.
 
 ## Specialist definitions
 
@@ -951,9 +974,10 @@ the page's preview shows what a rescan would find.
   state wakes nothing, and a piece deleted before it is heard is not named. Nothing given before
   activation is heard. While the grant does not read `feedback`, no listener hears the event or
   another repository is named, new pieces are looked past for good. A paused Specialist hears after
-  it resumes what was given during the pause, and one with no grant in effect loses none. The mark of what was heard is the highest piece number,
-  kept with the reasons. Where it is missing, as after an older build or a fresh baseline where none
-  was kept, the first look hears nothing. A piece that cannot be read is not named.
+  it resumes what was given during the pause, and one with no grant in effect loses none. The mark
+  of what was heard is the highest piece number, kept with the reasons. Where it is missing, as
+  after an older build or a fresh baseline where none was kept, the first look hears nothing. A
+  piece that cannot be read is not named.
 - **A changed definition** earns a turn that is told each line of what was accepted that changed,
   as it was and as it holds now, and asks the Specialist to weigh whether its plans and holds still
   stand. It is kept in the same write as the change, whichever command or look made it. A list in

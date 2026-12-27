@@ -29,7 +29,38 @@ internal static class FeedbackRecorded
             ("Window", place.Window is { } window ? FormattableString.Invariant($"{window.Width} × {window.Height}") : null, "window", p => p with { Window = null }),
             ("Colours", place.Scheme, "scheme", p => p with { Scheme = null }),
         ];
-        return [.. items.Where(i => i.Value is not null).Select(i => (i.Name, i.Value!, i.Field, i.Without))];
+        return [.. items.Where(i => i.Value is not null).Select(i => (i.Name, i.Value!, i.Field, i.Without)), .. Marked(place)];
+    }
+
+    /// <summary>How many elements of the marked area the bounds left out, in words; null where none.</summary>
+    public static string? LeftOut(FeedbackPlace place) => place.Area is { LeftOut: > 0 } area
+        ? FormattableString.Invariant($"{area.LeftOut} more element{(area.LeftOut == 1 ? "" : "s")} left out")
+        : null;
+
+    private static IEnumerable<(string, string, string, Func<FeedbackPlace, FeedbackPlace>)> Marked(FeedbackPlace place) =>
+        (place.Area?.Elements ?? []).OfType<FeedbackElement>().Select((element, i) =>
+        {
+            var key = element.Key;
+            // A control's label is often the text it shows, which is said once.
+            var said = Said(element.Label == element.Text ? element with { Label = null } : element);
+            var text = element.Text is { } shown ? $"“{shown}”" : null;
+            return (
+                FormattableString.Invariant($"Element {i + 1}"),
+                string.Join(' ', new[] { element.Shortcode, text, said }.Where(part => !string.IsNullOrEmpty(part))),
+                "area:" + key,
+                (Func<FeedbackPlace, FeedbackPlace>)(p => WithoutElement(p, key)));
+        });
+
+    // With its last element removed, there is no area.
+    private static FeedbackPlace WithoutElement(FeedbackPlace place, string? key)
+    {
+        if (place.Area is not { } area)
+        {
+            return place;
+        }
+
+        var elements = (area.Elements ?? []).Where(e => e?.Key != key).ToList();
+        return place with { Area = elements.Count > 0 ? area with { Elements = elements } : null };
     }
 
     private static string? Opened(bool? open) => open == true ? "Open" : null;

@@ -814,8 +814,27 @@ the key does nothing, so to record what a drawer or dialog covers, close it firs
 To remove an item, press the **x** beside it. What you remove is not sent and not kept. A long
 text is cut, and ends with an ellipsis. Your own words stop at 8,000 characters.
 
-What you write is kept in the browser as a draft while you type, with its kind, the place and what
-you removed from it. Escape, a press outside, Cancel, a reload or a lost connection leaves the
+To show what you mean, press **Mark area**. The dialog steps aside and keeps what you wrote. Draw
+a rectangle by mouse or touch. By keyboard, a rectangle stands in the middle of the window: the
+arrows move it, Shift with the arrows sizes it, **Enter** accepts and **Escape** cancels. The
+dialog then returns. A new area replaces the one before; Escape leaves it as it was, and so does
+the browser's Back on a narrow window.
+
+The area records what shows something of its own with its middle inside the rectangle: text, a
+control, an image or a mark of the plane. A control or a mark counts once, with all inside it.
+Where no middle lies inside, it takes what is under the rectangle's middle. What is hidden,
+scrolled away or covered is not taken. Each element is listed with its address where it shows
+one (such as `SAL-TK-7`), its visible text, tag, id, role, label and classes, never what a box
+holds. An area holds at most 40 elements, 200 characters a text and 8,000 in all, and says how
+many it left out. Remove any element with its **x**.
+
+To add a picture, paste it or press **Add picture** and choose a file; on a phone that offers
+your photos. PNG, JPEG and WebP up to 5 MB are taken, and another file is refused there. A piece
+has one picture: a second takes the first one's place, and the **x** beside it removes it. A
+paste that holds plain text stays a paste of text.
+
+What you write is kept in the browser as a draft while you type, with its kind, the place, the
+picture and what you removed from it. Escape, a press outside, Cancel, a reload or a lost connection leaves the
 draft. So does a send that is refused, fails or is never answered; where it is refused or fails,
 the dialog says why. The draft is dropped once salon answers that the piece is stored. Where the
 browser's storage fails, the draft lasts until the page is reloaded.
@@ -823,16 +842,20 @@ browser's storage fails, the draft lasts until the page is reloaded.
 The browser holds one draft. Open the dialog anywhere and it shows the draft, with the place it
 was begun at:
 
-- **Use this place** puts the place read at this opening in its stead, whole, with nothing removed.
+- **Use this place** puts the place read at this opening in its stead, whole, with nothing
+  removed. A marked area stays.
 - **Discard draft** asks once, then leaves the dialog as at a first opening.
 
-With nothing written there is no draft, and the next opening reads the place anew.
+With nothing written, no area marked and no picture there is no draft, and the next opening reads
+the place anew. **Discard draft** drops the area and the picture too. Sending still needs words.
+Where the browser does not keep a picture through a reload, the dialog says to attach it again.
 
 ## Feedback list
 
 **Feedback** in the sidebar opens `/feedback`, which lists every piece, newest first, with its
-number, time, the build it was given on, kind, repository, words and state. **Recorded** opens
-what was recorded about where you were.
+number, time, the build it was given on, kind, repository, words, picture and state. **Recorded**
+opens what was recorded about where you were, with the elements of a marked area and how many were
+left out. **Copy** takes them too, but not the picture.
 
 - **Edit** changes the words and the kind. No copy of the earlier words is kept. Where the stored
   words or kind change while you edit, as from another tab or a paired device, the editor says
@@ -841,7 +864,9 @@ what was recorded about where you were.
 - **Take up** asks for the task or plan that takes the piece up, **Done** marks it done, **Set
   aside** asks for a reason, and **Reopen** opens it again. salon does not check that the task or
   plan exists, and changes no state by itself.
-- **Delete** asks once, then takes the piece off this machine.
+- **Remove picture** asks once, then takes the picture off this machine. No picture is added to
+  a stored piece.
+- **Delete** asks once, then takes the piece, with its picture, off this machine.
 - **Copy** copies the piece as Markdown. Where the browser refuses, the page shows the text for
   you to select.
 

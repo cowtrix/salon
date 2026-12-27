@@ -2036,7 +2036,19 @@ public static class Scenes
                 Plane = new FeedbackPlaneView { X = 120, Y = -40, Scale = 0.8 },
                 Window = new FeedbackWindow { Width = 390, Height = 844 },
                 Scheme = "dark",
-            });
+                Area = new FeedbackArea
+                {
+                    Elements =
+                    [
+                        new FeedbackElement { Text = "Add a filter to the history page", Tag = "h2" },
+                        new FeedbackElement { Shortcode = "SAL-TK-7", Text = "SAL-TK-7", Tag = "code", Classes = "address" },
+                        new FeedbackElement { Text = "Decline", Tag = "button", Label = "Decline", Classes = "danger ends" },
+                        new FeedbackElement { Tag = "button", Label = "Archive the task", Classes = "icon-button" },
+                    ],
+                    LeftOut = 3,
+                },
+            },
+            picture: MadeUpPicture.Screen(390, 260));
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
