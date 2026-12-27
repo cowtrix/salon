@@ -168,15 +168,15 @@ time was alike. Workstation saves no memory, and the difference is small enough 
 
 A check is stopped after `checkTimeoutMinutes` in `salon.json`, 60 where it is not given.
 
-The server's page feed keeps what lists show of every task, and no more of a finished one. A task
-that is merged, given up or declined, and that no process drives, holds no events, no transcript
-and no check output; its figures, `LatestTests` and queued-call flag stay. A refresh whose log
-stamp has not moved does not open its log. Opening such a task reads its log again, and the feed
-keeps the last four so read until their logs move or `salon.json` changes. Opening such a task
-does not wait for a refresh in progress. A log that moves, as
-after a retry, is read whole and followed like any other. A change of `salon.json` reads each
-finished task's log in turn, one at a time, to count its figures again. A plan that needs such a
-task's log reads it itself.
+The server's page feed keeps what lists show of every task, and no more of an ended one. A task
+that has ended (merged, given up, declined, or approved with nothing to merge), and that no
+process drives, holds no events, no transcript and no check output; its figures, `LatestTests`
+and queued-call flag stay. The feed and a plan's readers take such a task from the task's record,
+and read the log when the task is looked at or has no record yet. A change of `salon.json`
+weighs the record's figures again. A refresh whose log stamp has not moved does not open its log.
+Opening such a task reads its log, and the feed keeps the last four so read until their logs move
+or `salon.json` changes. Opening such a task does not wait for a refresh in progress. A log that
+moves, as after a retry, loses its record, and is read whole and followed like any other.
 
 ## How a task lands
 
@@ -192,16 +192,26 @@ when it is tried again, and is not made twice.
 
 What salon knows about a project is under `docs/salon/`; `docs/salon/README.md` says what each
 part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkout. It holds
-`task.json`, `workflow.json`, the log `events.jsonl`, `driver.out`, `sources/` with the whole text
-of each search and fetch ([server.md](server.md), "Rights"), and the records below. The files of
-`sources/` are not committed.
+`task.json`, `workflow.json`, the log `events.jsonl`, `record.json` once the task has ended,
+`driver.out`, `sources/` with the whole text of each search and fetch ([server.md](server.md),
+"Rights"), and the records below. The files of `sources/` are not committed.
 
-- Only the driver writes a task's log and records. A step cannot change them.
+- Only the driver writes a task's log. A reader may write `record.json`, under the task's lock.
+  Salon removes `record.json` before it writes a line to the log. A step can change neither file.
+- `record.json` holds what readers ask of an ended task, so that they need not read its log: one
+  given up, or finished with no merge waiting. The driver writes it before it lets the task go,
+  and a reader that finds none makes it from the log. Its tokens are unweighted, and each reader
+  weighs them with its own weights. Nothing compares it with the log: one that is missing,
+  unreadable or of another version counts as none. Inside a step salon writes none.
+- A build from before records does not know `record.json`. Once salon is updated, restart the
+  server, and do not use an older build to take an ended task further: lists and `status` would go
+  on showing the task as ended until a newer build acts on it.
 - `workflow.json` is the workflow as validated when the task started, with the rights of its
   steps. The task keeps it, and no agent has a tool that changes it.
 - Of a task's folder only `summary.md` and `outcome.md` are committed.
-- Once a task has started, salon does not delete its folder or its records. A start that fails
-  removes the folder it had made.
+- Once a task has started, salon does not delete its folder or its records, apart from
+  `record.json`, which can be made again from the log. A start that fails removes the folder it
+  had made.
 - Salon's data folder holds what belongs to the machine and not to a repository
   ([server.md](server.md)).
 

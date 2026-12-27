@@ -15,6 +15,8 @@ public sealed class EventStore(string path)
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> NeverNull = new();
+    private static readonly ConcurrentDictionary<string, int> Opened = new(StringComparer.OrdinalIgnoreCase);
+    private const string TaskLogName = "events.jsonl";
 
     public string Path { get; } = path;
 
@@ -29,6 +31,7 @@ public sealed class EventStore(string path)
             return [];
         }
 
+        CountOpened();
         var text = File.ReadAllText(Path, Utf8);
         var lines = text.Split('\n');
         var events = new List<TaskEvent>();
@@ -66,6 +69,7 @@ public sealed class EventStore(string path)
             return 0;
         }
 
+        CountOpened();
         long highest = 0;
         foreach (var line in File.ReadAllText(Path, Utf8).Split('\n'))
         {
@@ -96,6 +100,7 @@ public sealed class EventStore(string path)
         try
         {
             using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            CountOpened();
             if (stream.Length < offset)
             {
                 return new EventRead([], 0, null);
@@ -120,6 +125,7 @@ public sealed class EventStore(string path)
         try
         {
             using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            CountOpened();
             using var read = new MemoryStream();
             stream.CopyTo(read);
             bytes = read.ToArray();
@@ -200,9 +206,32 @@ public sealed class EventStore(string path)
         return null;
     }
 
+    private bool IsTaskLog => System.IO.Path.GetFileName(Path) == TaskLogName;
+
+    /// <summary>How many times a task's log at or under a folder has been opened to be read.</summary>
+    internal static int LogsOpened(string folder)
+    {
+        folder = System.IO.Path.GetFullPath(folder) + System.IO.Path.DirectorySeparatorChar;
+        return Opened.Where(log => log.Key.StartsWith(folder, StringComparison.OrdinalIgnoreCase)).Sum(log => log.Value);
+    }
+
+    private void CountOpened()
+    {
+        if (IsTaskLog)
+        {
+            Opened.AddOrUpdate(System.IO.Path.GetFullPath(Path), 1, (_, count) => count + 1);
+        }
+    }
+
     public void Append(TaskEvent e)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        // Before any byte, so that no record ever stands beside a log it does not tell of. It throws where it cannot.
+        if (IsTaskLog)
+        {
+            File.Delete(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, TaskRecords.FileName));
+        }
+
         using var stream = new FileStream(Path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         RepairTail(stream);
         stream.Seek(0, SeekOrigin.End);

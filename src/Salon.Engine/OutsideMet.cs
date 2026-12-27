@@ -64,12 +64,15 @@ public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWor
             }
 
             var archive = archives.For(repository.MainRootFolder);
-            if (archive.TaskIdOf(after.Thing) is not { } taskId || archive.Events(taskId).ReadFrom(0) is not { Problem: null } read)
+            if (archive.TaskIdOf(after.Thing) is not { } taskId)
             {
                 return false;
             }
 
-            return TaskState.Fold(read.Events).Merge?.Commit is { } commit && isIn(commit, tip);
+            var merge = new TaskRecords(archive, mayWrite: false).Kept(taskId) is { } record ? record.Merge
+                : archive.Events(taskId).ReadFrom(0) is { Problem: null } read ? TaskState.Fold(read.Events).Merge
+                : null;
+            return merge?.Commit is { } commit && isIn(commit, tip);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException or JsonException)
         {

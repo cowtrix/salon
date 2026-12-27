@@ -99,6 +99,14 @@ public sealed class ProposalWaits(
         .. Mends(plan, into).Where(mend => mend.Task is not null).Select(mend => _tasks.Archive.Events(mend.Task!).Path),
     ];
 
+    private sealed record TaskStanding(long LastSeq, bool IsMerged, bool EndedUnmerged, MergeStanding? Merge);
+
+    /// <summary>An ended task's from its record, an open one's from its log.</summary>
+    private TaskStanding? Standing(string taskId) =>
+        new TaskRecords(_tasks.Archive, mayWrite: false).Kept(taskId) is { } record
+            ? new(record.LastSeq, record.IsMerged, record.EndedUnmerged, record.Merge)
+            : _tasks.Read(taskId) is { } task ? new(task.LastSeq, task.IsMerged, task.EndedUnmerged, task.Merge) : null;
+
     private Mend? MendOf(Proposal proposal, Address plan, string? into)
     {
         if (proposal.Asked.Mends is not { } of || Addresses.ParseStep(of.Step)?.Plan != plan
@@ -114,7 +122,7 @@ public sealed class ProposalWaits(
         }
 
         // A log with no event is a task whose record is gone.
-        if (_tasks.Read(taskId) is not { LastSeq: > 0 } task || task.EndedUnmerged)
+        if (Standing(taskId) is not { LastSeq: > 0 } task || task.EndedUnmerged)
         {
             return null;
         }
@@ -219,7 +227,7 @@ public sealed class ProposalWaits(
 
     private AwaitedState OfTask(Address address)
     {
-        if (_tasks.Archive.TaskIdOf(address) is not { } id || _tasks.Read(id) is not { } task)
+        if (_tasks.Archive.TaskIdOf(address) is not { } id || Standing(id) is not { } task)
         {
             return new AwaitedState(AwaitedStanding.Unknown, $"No task {address} is found.");
         }
@@ -257,7 +265,7 @@ public sealed class ProposalWaits(
     /// <summary>A proposal's task, by its id, as the proposal's address says it.</summary>
     private AwaitedState OfTaskId(Address proposal, string taskId)
     {
-        if (_tasks.Read(taskId) is not { } task)
+        if (Standing(taskId) is not { } task)
         {
             return new AwaitedState(AwaitedStanding.Unknown, $"The task of {proposal} cannot be read.");
         }

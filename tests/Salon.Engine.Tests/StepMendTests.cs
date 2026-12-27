@@ -99,7 +99,7 @@ public sealed class StepMendTests : IDisposable
     private FolderTaskFeed Feed(SimulatedTestRepo repo) => new(
         new FixedRepositories(new ListedRepository(_key, repo.Root)), NullLogger<FolderTaskFeed>.Instance, repo.Source,
         TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source), TimeProvider.System, _data.Path,
-        TestEngine.Of<SpendingLimitFactory>(repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), isRepository: Directory.Exists);
+        TestEngine.Of<SpendingLimitFactory>(repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), TestEngine.Of<TaskRecordsFactory>(repo.Source), isRepository: Directory.Exists);
 
     private static void Shows(FolderTaskFeed feed, Func<IReadOnlyList<PlanEscalationView>, bool> seen) => Assert.True(SpinWait.SpinUntil(
         () => { feed.Refresh(); return feed.Plans.Any(p => p.Plan.EscalationsRead && seen(p.Plan.Escalations)); }, TimeSpan.FromSeconds(30)));

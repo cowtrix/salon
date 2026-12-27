@@ -1314,7 +1314,8 @@ what a model does or what Nova holds.
   about at each use. A listing taken within two seconds of the folder's last change is not kept,
   as a second change could leave the same time. A file removed from a listed folder, or made a
   link there, is seen by the next look.
-- **Squashes.** What a squash carried is read from the logs of tasks and plans. A look reads them
+- **Squashes.** What a squash carried is read from the records of ended tasks, and from the logs
+  of the other tasks and of plans. A look reads them
   once for each repository, however many waits it judges; outside a look each lookup reads them.
   What was read is dropped with the task listing: when the look ends, after each command a round
   runs, so after a merge, after each landing or taking in, and once a lock that decides an act is
@@ -1387,9 +1388,13 @@ what a model does or what Nova holds.
   used again only while they do. A new process has nothing kept and asks only these few
   questions. A missing commit is not known for its own task. A git that fails leaves what it was
   still to judge not known, never "not in". Each task's log is read at each call.
-- **A finished task.** A task that is merged, given up or declined, with no driver, is kept
-  without its transcripts and check output. A refresh asks it for its log's length and last
-  write time, and lists its folder once. The log's are asked of the file, not taken from the
+- **A finished task.** A task that has ended (merged, given up, declined, or approved with
+  nothing to merge), with no driver, is kept without its transcripts and check output. The feed
+  takes such a task from its record, `record.json` in its folder, and opens no log of it, at a
+  first read and when `salon.json` changes. Where there is no record it reads the log and writes
+  the record, except inside a step, where none is written. A record is not checked against the
+  log: salon removes it as it appends to the log. A refresh asks the task for its log's length
+  and last write time, and lists its folder once. The log's are asked of the file, not taken from the
   listing. No `task.owner` in the listing means no driver. One may be there, left by a driver
   that died or held by one that runs: then the refresh also asks whether that process lives,
   since no file says it. No `replies.jsonl` in the listing means no kept moves. Where there is
@@ -1402,9 +1407,10 @@ what a model does or what Nova holds.
 - **A plan's escalations.** What waits in a plan is read again task by task. The feed keeps a
   view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
   again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
-  in one task reads that task's log alone.
-- **A first read.** A new feed opens each task's log once for the task's own reading. It
-  takes no identity then: the next reading sets it, and takes the log for replaced only where
+  in one task reads that task's log alone. An ended task that has a record is taken from it.
+- **A first read.** A new feed opens the log of each task it takes from no record once for the
+  task's own reading, and the log of an ended one once more, under the task's lock, to write its
+  record. It takes no identity then: the next reading sets it, and takes the log for replaced only where
   its first event differs from the one read first.
   A plan task's view is built from what that reading has, where the log has not moved since.
   The repository is asked once for the branches and their tips, and then, before any plan is
@@ -1427,5 +1433,6 @@ what a model does or what Nova holds.
   period's logs are counted once for the repository's total and once for each active or paused
   Specialist. Each Specialist's conversation is read at every refresh, as a Desk's is, and held
   for the page.
-- What a plan has used is still counted from each plan task's log, so a plan task's log is
-  opened a second time by that count. Sharing it needs `Salon.Engine` changed.
+- What a plan has used is counted from the record of each of its ended tasks and from the log
+  of each open one, so an open plan task's log is opened a second time by that count. Sharing
+  it needs `Salon.Engine` changed.

@@ -64,30 +64,57 @@ public sealed class TaskLock : IDisposable
         }
     }
 
+    /// <summary>How often <see cref="Take"/> looks again where no living driver is written down, 50 ms apart.</summary>
+    private const int Looks = 100;
+
+    /// <summary>
+    /// The lock alone, for writing the task's record: it names no driver and leaves the owner file and the marks as
+    /// they are. Null where it is not free.
+    /// </summary>
+    internal static IDisposable? TryTakeForRecord(string taskDirectory)
+    {
+        try
+        {
+            return Open(taskDirectory);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static FileStream Open(string taskDirectory) =>
+        new(Path.Combine(taskDirectory, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
     public static TaskLock Take(string taskDirectory, string taskId)
     {
         FileStream held;
-        try
+        for (var look = 0; ; look++)
         {
-            held = new FileStream(Path.Combine(taskDirectory, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException)
-        {
-            // The holder writes its name a moment after taking the lock.
-            var owner = ReadOwner(taskDirectory);
-            for (var attempt = 0; owner is null && attempt < 10; attempt++)
+            try
             {
-                Thread.Sleep(50);
-                owner = ReadOwner(taskDirectory);
+                held = Open(taskDirectory);
+                break;
             }
-
-            var by = owner switch
+            catch (IOException)
             {
-                { StartedAt: { } since } => $"process {owner.ProcessId} since {since.ToLocalTime():yyyy-MM-dd HH:mm:ss}",
-                not null => $"process {owner.ProcessId}",
-                null => "another process",
-            };
-            throw new SalonSetupException(SetupError.TaskBusy, $"Task '{taskId}' is being driven by {by}.");
+                // Held with no living driver written down: by a driver about to write its name, or by one who writes
+                // the record and writes none. A dead driver's name may be left beside the latter.
+                var owner = ReadOwner(taskDirectory);
+                if (look < Looks && (owner is null || !ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt)))
+                {
+                    Thread.Sleep(50);
+                    continue;
+                }
+
+                var by = owner switch
+                {
+                    { StartedAt: { } since } => $"process {owner.ProcessId} since {since.ToLocalTime():yyyy-MM-dd HH:mm:ss}",
+                    not null => $"process {owner.ProcessId}",
+                    null => "another process",
+                };
+                throw new SalonSetupException(SetupError.TaskBusy, $"Task '{taskId}' is being driven by {by}.");
+            }
         }
 
         var ownerPath = Path.Combine(taskDirectory, OwnerFile);

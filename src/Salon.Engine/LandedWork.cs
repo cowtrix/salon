@@ -7,7 +7,8 @@ namespace Salon.Engine;
 
 /// <summary>
 /// Whether a commit's work is in a tip: the commit is behind the tip, or a squash behind the tip carried it. No
-/// ancestry shows what a squash carried, so it is read from the logs of tasks and plans.
+/// ancestry shows what a squash carried, so it is read from the records of ended tasks and the logs of the other
+/// tasks and of plans.
 /// </summary>
 public sealed class LandedWork
 {
@@ -148,8 +149,14 @@ public sealed class LandedWork
         }
     }
 
+    /// <summary>An ended task's from its record, its log not opened.</summary>
     private static IReadOnlyList<Squash> OfTask(EventStore log)
     {
+        if (TaskRecords.KeptIn(Path.GetDirectoryName(log.Path)!) is { } record)
+        {
+            return record.View.Head is { } carried ? [.. record.Squashes.Select(commit => new Squash(commit, carried, null))] : [];
+        }
+
         if (log.ReadFrom(0) is not { Problem: null, Events: var events } || TaskState.Fold(events).Head is not { } head)
         {
             return [];

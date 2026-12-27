@@ -66,8 +66,8 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     public PlanSpent Plan(Address plan, PlanState state)
     {
         var config = ConfigLoader.Weights(MainRoot);
-        var tasks = TaskLogs(state).SelectMany(Used).ToList();
-        IEnumerable<KeyValuePair<string, long>> owner = OwnerLog(plan) is { } log ? Used(log) : [];
+        var tasks = TaskLogs(state).SelectMany(log => Used(log, Recorded)).ToList();
+        IEnumerable<KeyValuePair<string, long>> owner = OwnerLog(plan) is { } log ? Used(log, _ => null) : [];
 
         // What is used is rounded up once, from the whole; the owner's part is what that adds to the tasks'.
         var byTasks = Spending.Weighted(tasks, config);
@@ -137,8 +137,13 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     private string? OwnerLog(Address plan) =>
         plansFolder is null ? null : Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile);
 
+    /// <summary>An ended task is counted from its record, which is only read: whether this process may write one is not asked.</summary>
+    private static IReadOnlyDictionary<string, long>? Recorded(string log) =>
+        TaskRecords.KeptIn(Path.GetDirectoryName(log)!)?.CountedByModel;
+
     /// <summary>The unweighted tokens a log reports, by model.</summary>
-    private IReadOnlyDictionary<string, long> Used(string log)
+    /// <param name="recorded">Gives them without the log being read, where something else holds them.</param>
+    private IReadOnlyDictionary<string, long> Used(string log, Func<string, IReadOnlyDictionary<string, long>?> recorded)
     {
         var info = new FileInfo(log);
         if (!info.Exists)
@@ -148,7 +153,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
 
         if (!Remembers)
         {
-            return Spending.ByModel(Spent(log));
+            return recorded(log) ?? Spending.ByModel(Spent(log));
         }
 
         var (length, written) = (info.Length, info.LastWriteTimeUtc);
@@ -157,13 +162,18 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
             return kept.ByModel;
         }
 
-        // A log that cannot be read now counts as it last did, or nothing where it never has, and is tried again.
-        if (TrySpent(log) is not { } spent)
+        var byModel = recorded(log);
+        if (byModel is null)
         {
-            return kept.ByModel ?? Nothing;
+            // A log that cannot be read now counts as it last did, or nothing where it never has, and is tried again.
+            if (TrySpent(log) is not { } spent)
+            {
+                return kept.ByModel ?? Nothing;
+            }
+
+            byModel = Spending.ByModel(spent);
         }
 
-        var byModel = Spending.ByModel(spent);
         _remembered[log] = (length, written, byModel);
         return byModel;
     }

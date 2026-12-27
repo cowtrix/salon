@@ -173,6 +173,22 @@ public class PlanPricingTests
     }
 
     [Fact]
+    public void A_past_task_with_a_record_is_weighed_from_it_and_its_log_is_not_opened()
+    {
+        using var repo = Written(Steps);
+        Commit(repo, SummaryOf("t"), Headed(""));
+        repo.Write("docs/salon/tasks/t/workflow.json", SalonJson.Serialize(Templates.Load("reviewed")));
+        Log(repo, "t", "model-b", 70, SalonJson.SerializeEvent(new TaskFinished { Outcome = TaskOutcome.Approved }) + "\n");
+        TestEngine.Of<TaskRecordsFactory>(repo.Source).For(repo.Root).Keep("t");
+        Weigh(repo, 2);
+        var folder = Path.Combine(repo.TasksDirectory, "t");
+        var opened = EventStore.LogsOpened(folder);
+
+        Assert.Equal([140L], Past(repo));
+        Assert.Equal(opened, EventStore.LogsOpened(folder));
+    }
+
+    [Fact]
     public void A_past_task_that_cannot_be_weighed_is_left_out()
     {
         using var repo = Written(Steps);

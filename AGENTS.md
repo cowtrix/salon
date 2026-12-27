@@ -188,7 +188,8 @@ Each says the test that holds it. One held by no test is held by these words alo
   `docs/salon/plan-runs/**`; salon refuses such a change (`Policy.BuiltInProtectedPaths` in
   `src/Salon.Core/SalonConfig.cs`). Only the driver writes under `tasks/`, only salon's
   commands and server under `plan-runs/`, and only salon's allocator writes
-  `catalogue.json`.
+  `catalogue.json`. The exception is a task's `record.json`, which any reader of salon may
+  write under the task's lock.
 - `Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the
   shared compiler, so a build or test run leaves no idle process holding memory. Keep them
   off. Held by no test.

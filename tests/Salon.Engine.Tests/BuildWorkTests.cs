@@ -126,7 +126,7 @@ public sealed class BuildWorkTests : IDisposable
         var feed = new FolderTaskFeed(
             new FixedRepositories(new ListedRepository(_key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
             TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), TimeProvider.System, _data.Path,
-            TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source), TestEngine.Of<TaskRecordsFactory>(_repo.Source),
             isRepository: Directory.Exists, builds: Work(landed));
 
         Assert.True(SpinWait.SpinUntil(() => { feed.Refresh(); return feed.Plans.Count == 1; }, TimeSpan.FromSeconds(30)));

@@ -9,7 +9,8 @@ A plan's **budget** is the tokens its tasks and its owner's turns may use togeth
 ## Rules
 
 A plan's budget is what its tasks and its owner's turns may use together, in tokens,
-counted from their logs for as long as the plan runs. A task of the plan still has the
+counted for as long as the plan runs: an ended task from the task's record, and an open task
+from the task's log, as are the owner's turns from theirs. A task of the plan still has the
 budget `salon.json` gives a task, where it gives one. Once the plan's is used up, each of
 its tasks stops before its next agent step and shows that it stopped at its plan's budget,
 the server starts no step of the plan, and the owner is told. `salon plan show` says what

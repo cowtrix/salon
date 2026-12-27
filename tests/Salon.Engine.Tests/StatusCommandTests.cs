@@ -1,8 +1,12 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
+using Salon.Host;
+using Salon.Providers;
+using Salon.SourceControl;
 
 namespace Salon.Engine.Tests;
 
@@ -27,13 +31,18 @@ public class StatusCommandTests : IDisposable
         var folder = Path.Combine(_repo.TasksDirectory, id);
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("reviewed")));
+        var address = $"TST-TK-{++_number}";
+        // What a wait on the task's address is looked up in.
+        File.WriteAllText(
+            Path.Combine(folder, "task.json"),
+            TaskInfoJson.Write(new TaskInfo { TaskId = id, WorkflowId = "reviewed", TaskBranch = $"salon/{id}", Address = address }));
         var at = Now.AddHours(-hoursAgo);
         var log = new EventStore(Path.Combine(folder, "events.jsonl"));
         var seq = 1;
         log.Append(new TaskStarted
         {
             TaskId = id, WorkflowId = "reviewed", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Description = $"Do {id}",
-            Address = $"TST-TK-{++_number}", Seq = seq, At = at,
+            Address = address, Seq = seq, At = at,
         });
         foreach (var e in events)
         {
@@ -49,6 +58,148 @@ public class StatusCommandTests : IDisposable
     private static string LineOf(string output, string holds) => output.ReplaceLineEndings("\n").Split('\n').Single(line => line.Contains(holds, StringComparison.Ordinal));
 
     private static TaskEvent[] Merge(string into) => [new TaskFinished { Outcome = TaskOutcome.Approved }, new Merged { Into = into, Commit = "2222222222" }];
+
+    private static readonly Address Pointing = new("TST", "PL", 1);
+
+    /// <summary>A commit on no branch, so behind no tip, which only the squash of the task <c>squashed</c> carried.</summary>
+    private string CarriedCommit() =>
+        _repo.Source.Open(_repo.Root, new("test", "test@localhost")).CommitAs(_repo.Head(), [_repo.Head()], new CommitMessage(CommitKind.Change, "work"));
+
+    /// <summary>
+    /// Ended tasks, one merged by a squash, one rejected after two attempts on two models, one given up, one approved
+    /// with nothing to merge and one that mended, itself squash-merged into the first's branch. They are pointed at by
+    /// an approved plan, by its wait on the mending task, which only the first's squash meets, and by the mend of its
+    /// failed step. Returns the repository's key on the machine's list.
+    /// </summary>
+    private string EndedWork()
+    {
+        const string document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        _repo.ConfigureUserName("test");
+        _repo.Write(document, "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {human} Decide.\n- [ ] [[b]] {after a, TST-TK-5; gate} Land.\n");
+        _repo.Commit("Plan");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, Pointing, 1_000_000, ["src/**"], TimeProvider.System);
+        var head = _repo.Head();
+        var work = CarriedCommit();
+        TaskEvent[] Worked(string commit, params string[] models) =>
+        [
+            .. models.SelectMany((model, i) => new TaskEvent[]
+            {
+                new StepStarted { StepId = "implement", Attempt = i + 1, BaseCommit = head, Model = model },
+                new UsageReported { StepId = "implement", Attempt = i + 1, InputTokens = 1000, OutputTokens = 100 },
+                new StepFinished { StepId = "implement", Attempt = i + 1, Succeeded = true, Commit = commit },
+            }),
+        ];
+        TaskEvent[] approved = [new TaskFinished { Outcome = TaskOutcome.Approved }];
+        var models = SimulatedTestRepo.DefaultConfig.Models;
+
+        Task("squashed", 5, [.. Worked(work, models["strong"]), .. approved, new Merged { Into = "main", Commit = head, Squashed = true }]);
+        Task("rejected", 4, [.. Worked(head, models["strong"], models["verifier"]), new TaskFinished { Outcome = TaskOutcome.Rejected }]);
+        Task("dropped", 3, [.. Worked(head, models["strong"]), new GivenUp { By = "Sam", Reason = "Not wanted." }]);
+        Task("nothing", 2, [.. Worked(head, models["strong"]), .. approved]);
+        Task("mended", 1, [.. Worked(work, models["strong"]), .. approved, new Merged { Into = "salon/squashed", Commit = work, Squashed = true }]);
+
+        var log = new PlanLog(_repo.Root, Pointing);
+        foreach (var (id, number) in new[] { ("squashed", 1), ("rejected", 2), ("dropped", 3), ("nothing", 4) })
+        {
+            log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = id, Address = $"TST-TK-{number}", Steps = ["b"] });
+        }
+
+        log.Append(TimeProvider.System, _ => new TaskMerged { TaskId = "squashed", Commit = head });
+        PlanMarksDone.Fail(PlanLandings.Open(_repo.Root, _repo.Source), _repo.Source, Pointing, "a", PlanMarksDone.ByCommand, "It broke.", TimeProvider.System);
+
+        var key = new RepositoryList(_data.Path, _repo.Source).Add(_repo.Root).Key;
+        var desk = new ConversationSettings(DeskRoom.Folder(_data.Path, key), _repo.Root, "model", "prompt");
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var failure = Assert.Single(log.State().Failures).Seq;
+        host.Record(desk, new TaskProposed { Id = "TST-PR-1", Name = "Mend it", Description = "Mend.", Workflow = "direct", Mends = new("TST-PL-1a", failure) });
+        host.Record(desk, new ProposalDecided { Id = "TST-PR-1", Approved = true, TaskId = "mended" });
+        return key;
+    }
+
+    private string RecordOf(string id) => Path.Combine(_repo.TasksDirectory, id, TaskRecords.FileName);
+
+    private int Opened() => EventStore.LogsOpened(_repo.TasksDirectory);
+
+    private static readonly string[] Ended = ["squashed", "rejected", "dropped", "nothing", "mended"];
+
+    private FolderTaskFeed Feed(string key) => new(
+        new FixedRepositories(new ListedRepository(key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
+        TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), new HardeningTests.FixedTime(Now), _data.Path,
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source),
+        TestEngine.Of<TaskRecordsFactory>(_repo.Source), isRepository: Directory.Exists);
+
+    [Fact]
+    public async Task Once_ended_tasks_have_records_status_and_a_new_page_open_no_log_of_theirs_and_say_the_same()
+    {
+        var key = EndedWork();
+        var spending = TestEngine.Of<SpendingLimitFactory>(_repo.Source).For(_repo.Root);
+        var plan = new PlanLog(_repo.Root, Pointing).State();
+        var fromLogs = spending.Plan(Pointing, plan);
+
+        var (exit, first) = await Status();
+
+        Assert.Equal(Program.Ok, exit);
+        Assert.All(Ended, id => Assert.True(File.Exists(RecordOf(id)), id));
+        var opened = Opened();
+
+        var (_, second) = await Status();
+
+        Assert.Equal(first, second);
+        Assert.Equal(opened, Opened());
+        Assert.Equal(fromLogs, spending.Plan(Pointing, plan));
+
+        var unmet = false;
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        Assert.True(TestEngine.Of<OutsideMet>(_repo.Source).Holds(repository, repository.Head(), new After(new Address("TST", "TK", 5), null), ref unmet));
+        Assert.Equal(opened, Opened());
+
+        using var feed = Feed(key);
+        Assert.True(SpinWait.SpinUntil(
+            () => { feed.Refresh(); return feed.Tasks.Count == Ended.Length && feed.Plans.Any(p => p.Plan.EscalationsRead); }, TimeSpan.FromSeconds(30)));
+
+        Assert.Equal(opened, Opened());
+
+        // A task whose record is there is retried: the append removes the record, and the running page sees it open.
+        new EventStore(Path.Combine(_repo.TasksDirectory, "dropped", "events.jsonl")).Append(new Retried { StepId = "implement", From = "implement", Seq = 100, At = Now });
+        feed.Refresh();
+
+        Assert.False(File.Exists(RecordOf("dropped")));
+        var retried = feed.Tasks.Single(task => task.TaskId == "dropped");
+        Assert.False(retried.GivenUp);
+        Assert.False(retried.Stripped);
+    }
+
+    [Fact]
+    public void A_new_page_reads_a_log_with_no_record_once_to_show_it_and_once_to_write_the_record()
+    {
+        Task("merged", 2, Merge("main"));
+        var key = new RepositoryList(_data.Path, _repo.Source).Add(_repo.Root).Key;
+        var opened = Opened();
+        using var feed = Feed(key);
+
+        Assert.True(SpinWait.SpinUntil(() => { feed.Refresh(); return feed.Tasks.Count == 1; }, TimeSpan.FromSeconds(30)));
+
+        Assert.True(File.Exists(RecordOf("merged")));
+        Assert.Equal(opened + 2, Opened());
+    }
+
+    [Fact]
+    public async Task Inside_a_step_status_says_the_same_and_writes_no_record()
+    {
+        EndedWork();
+        var inside = await InProcessSalon.RunAsync(
+            _repo.Root, _data.Path, _repo.Source,
+            salon => salon.AddSingleton<TimeProvider>(new HardeningTests.FixedTime(Now))
+                .AddSingleton<Variables>(_ => name => name == StepMark.Variable ? StepMark.Value : null),
+            ["status"]);
+
+        Assert.Equal(Program.Ok, inside.ExitCode);
+        Assert.All(Ended, id => Assert.False(File.Exists(RecordOf(id)), id));
+
+        var (_, outside) = await Status();
+
+        Assert.Equal(outside, inside.Output);
+    }
 
     [Fact]
     public async Task What_waits_on_the_person_comes_first_each_in_the_pages_words()

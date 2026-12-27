@@ -54,8 +54,12 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
         var source = _repo.Source;
         var listed = _data.List.Add(_repo.Root);
         Propose(listed.Key);
+        // Nothing else has read the made-up repository yet: AssertTheWorld and the rounds come after.
+        var reading = Stopwatch.StartNew();
+        var (firstAtStart, memoryAtStart) = await ReadAndDrop(listed);
+        reading.Stop();
         AssertTheWorld(listed.Key);
-        Say($"World built in {whole.Elapsed.TotalSeconds:F1} s: {Tasks} task folders, {EndedPlans + MorePlans + 1} plan-runs folders, {Branches().Count} branches.");
+        Say($"World built in {(whole.Elapsed - reading.Elapsed).TotalSeconds:F1} s: {Tasks} task folders, {EndedPlans + MorePlans + 1} plan-runs folders, {Branches().Count} branches.");
 
         var runner = Runner(listed);
         await Settle(runner, listed.Key);
@@ -66,11 +70,9 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
             await runner.Checks;
         });
 
-        var tasks = new FolderTaskFeed(
-            new FixedRepositories(listed), NullLogger<FolderTaskFeed>.Instance, source,
-            TestEngine.Of<OutsideMet>(source), TestEngine.Of<PlanActivityReading>(source), TimeProvider.System, _data.Path,
-            TestEngine.Of<SpendingLimitFactory>(source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(source));
-        Read(tasks);
+        var (tasks, firstAfterRounds) = await FirstRead(listed);
+        var memoryAfterRounds = Collected();
+        GC.KeepAlive(tasks);
         var feed = await Measure(() => Done(() => tasks.Refresh()));
 
         var desk = new DeskFeed(
@@ -109,6 +111,8 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
         Say("what it started. Processes that overlap can make it more than the elapsed time.");
         Say("");
         Say($"{"measurement",-34}{"elapsed ms",12}{"processor ms",14}{"git processes",18}{"git time ms",13}");
+        Print("first read of feed, at the start", firstAtStart);
+        Print("first read of feed, after rounds", firstAfterRounds);
         Print("quiet round of PlanRunner", quiet);
         Print("quiet refresh of FolderTaskFeed", feed);
         Print("quiet refresh of DeskFeed", deskFeed);
@@ -118,6 +122,18 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
         Say($"{LargeWorld.Plan}, and {LargeWorld.TaskId(LandedTask)}, a task of no plan, into main.");
         var after = _commands.Asked.Skip(askedBefore).ToList();
         Say($"Asked of the server's commands since, and not done: {(after.Count == 0 ? "nothing" : string.Join(", ", after))}.");
+        Say("");
+        Say("A first read makes a new FolderTaskFeed and refreshes it until it holds every task and a plan. The two differ in");
+        Say("more than what is on disk: the second runs in a process that has already compiled the code and holds");
+        Say("process-wide caches, such as the task.json cache in TaskArchive.");
+        Say("");
+        Say("Memory of the measuring process with that feed, after a full, blocking collection and the finalizers. Managed heap");
+        Say("is GC.GetTotalMemory. Private memory is Process.PrivateMemorySize64, and holds the runtime and the test host too.");
+        Say("At the second reading the process also holds the PlanRunner and what its rounds kept; the first feed is let go.");
+        Say("");
+        Say($"{"memory",-34}{"managed heap MiB",18}{"private MiB",14}");
+        Print("first read of feed, at the start", memoryAtStart);
+        Print("first read of feed, after rounds", memoryAfterRounds);
         Say($"The whole run took {whole.Elapsed.TotalSeconds:F0} s.");
     }
 
@@ -275,6 +291,40 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
         return $"{written} {_commands.Asked.Count} {_repo.Git("for-each-ref", "refs/heads")}";
     }
 
+    /// <summary>Makes a new feed and reads it until it holds everything, measured as one.</summary>
+    private async System.Threading.Tasks.Task<(FolderTaskFeed, Figure)> FirstRead(ListedRepository listed)
+    {
+        FolderTaskFeed? feed = null;
+        var source = _repo.Source;
+        var figure = await Measure(() => Done(() =>
+        {
+            feed = new FolderTaskFeed(
+                new FixedRepositories(listed), NullLogger<FolderTaskFeed>.Instance, source,
+                TestEngine.Of<OutsideMet>(source), TestEngine.Of<PlanActivityReading>(source), TimeProvider.System, _data.Path,
+                TestEngine.Of<SpendingLimitFactory>(source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(source), TestEngine.Of<TaskRecordsFactory>(source));
+            Read(feed);
+        }));
+        return (feed!, figure);
+    }
+
+    /// <summary>A first read whose feed nothing holds once this returns, so that a later figure of memory is without it.</summary>
+    private async System.Threading.Tasks.Task<(Figure, Memory)> ReadAndDrop(ListedRepository listed)
+    {
+        var (feed, figure) = await FirstRead(listed);
+        var memory = Collected();
+        GC.KeepAlive(feed);
+        return (figure, memory);
+    }
+
+    private static Memory Collected()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        using var process = Process.GetCurrentProcess();
+        return new Memory(GC.GetTotalMemory(forceFullCollection: false), process.PrivateMemorySize64);
+    }
+
     private static void Read(FolderTaskFeed feed)
     {
         var waited = Stopwatch.StartNew();
@@ -337,6 +387,8 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
     }
 
     private sealed record Figure(double Elapsed, double Processor, int Processes, int OfGit, int Unended, double GitTime);
+
+    private sealed record Memory(long ManagedHeap, long Private);
 
     /// <summary>
     /// Runs <paramref name="look"/> with git tracing into a folder of its own, where git writes a file for each process.
@@ -411,6 +463,12 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
         {
             Say($"  {figure.Unended} of its git processes had not ended, and their time is not in the sum.");
         }
+    }
+
+    private void Print(string name, Memory memory)
+    {
+        const double MiB = 1024 * 1024;
+        Say(string.Create(CultureInfo.InvariantCulture, $"{name,-34}{memory.ManagedHeap / MiB,18:F1}{memory.Private / MiB,14:F1}"));
     }
 
     private void Say(string line) => output.WriteLine(line);

@@ -11,20 +11,21 @@ namespace Salon.Cli;
 /// <summary>Makes <c>salon status</c> over what the program registered.</summary>
 internal sealed class StatusCommandFactory(
     ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity, TimeProvider time, SpendingLimitFactory spending,
-    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses, ReadingRepositoryFactory readers)
+    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses, ReadingRepositoryFactory readers, TaskRecordsFactory records)
 {
     public StatusCommand For(string folder, Terminal terminal) =>
-        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses, readers);
+        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses, readers, records);
 }
 
 /// <summary>
 /// <c>salon status</c>: where a repository's work stands. It reads through the page's own reader, so that the two
-/// say the same, and writes nothing.
+/// say the same. As the page's reader does, it writes the record of an ended task that has none, except inside a
+/// step; it writes nothing else.
 /// </summary>
 internal sealed class StatusCommand(
     string folder, Terminal terminal, ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
     TimeProvider time, SpendingLimitFactory spending, RepositoryMark marked, string dataFolder,
-    PausesMaker pauses, ReadingRepositoryFactory readers)
+    PausesMaker pauses, ReadingRepositoryFactory readers, TaskRecordsFactory records)
 {
     private const int LastEvents = 5;
 
@@ -125,7 +126,7 @@ internal sealed class StatusCommand(
         using var logs = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Warning).AddProvider(new TerminalLog(terminal)));
         using var feed = new FolderTaskFeed(
             new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses,
-            readers, archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
+            readers, records, archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
         var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans);
         var nodes = world.Nodes;
@@ -287,7 +288,7 @@ internal sealed class StatusCommand(
         return (doing ?? (running.Count > 0 ? $"Running {string.Join(", ", running)}" : "Waiting"), false);
     }
 
-    private static string Line(TaskView task, PlanEscalationView? escalation, WorldNode? node)
+    internal static string Line(TaskView task, PlanEscalationView? escalation, WorldNode? node)
     {
         var name = task.Name ?? Format.FirstLine(task.Description ?? "", 80);
         var what = string.Join(" ", new[] { string.Join(", ", task.PlanSteps), name }.Where(part => part.Length > 0));

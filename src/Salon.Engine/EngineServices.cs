@@ -15,6 +15,9 @@ public static class EngineServices
         .AddSingleton<IProcessEnder, ProcessEnder>()
         .AddSingleton<ReadingRepositoryFactory>()
         .AddSingleton<TaskArchiveFactory>()
+        // Records are written, unless the program registers that this process may not.
+        .AddSingleton<RecordsWritable>(_ => () => true)
+        .AddSingleton<TaskRecordsFactory>()
         .AddSingleton<CatalogueFactory>()
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
@@ -70,5 +73,6 @@ public static class EngineServices
             s.GetRequiredService<PlanNoteFolders>(),
             s.GetRequiredService<IMachineReadings>(),
             s.GetRequiredService<PausesMaker>(),
-            s.GetRequiredService<IProcessEnder>()));
+            s.GetRequiredService<IProcessEnder>(),
+            s.GetRequiredService<TaskRecordsFactory>()));
 }

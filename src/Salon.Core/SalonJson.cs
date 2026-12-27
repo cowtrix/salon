@@ -36,6 +36,37 @@ public static class SalonJson
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    private static readonly JsonSerializerOptions Records = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter(), new QuestionPutConverter() },
+    };
+
+    // A question is held by its abstract form, which only the event's own list of types can read back.
+    private sealed class QuestionPutConverter : JsonConverter<QuestionPut>
+    {
+        public override QuestionPut Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            JsonSerializer.Deserialize<TaskEvent>(ref reader, options) as QuestionPut ?? throw new JsonException("The record holds no question.");
+
+        public override void Write(Utf8JsonWriter writer, QuestionPut value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize<TaskEvent>(writer, value, options);
+    }
+
+    public static string SerializeRecord(TaskRecord record) => JsonSerializer.Serialize(record, Records);
+
+    /// <summary>The record the text holds, or null for one that cannot be read or is of another version.</summary>
+    public static TaskRecord? ParseRecord(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<TaskRecord>(json, Records) is { Version: TaskRecord.CurrentVersion, View: not null } record ? record : null;
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// Reads the rights a proposal adds to a named workflow, by step id, each written as a step writes <c>rights</c>.
     /// Throws <see cref="JsonException"/> for any other shape, a null, a step id or a key given twice, and an unknown key.

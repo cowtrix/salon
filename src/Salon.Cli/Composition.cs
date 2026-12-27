@@ -90,6 +90,12 @@ internal static class Composition
         // Elsewhere than Windows the command is refused before an entry is read.
         .AddSingleton<ILogonEntries>(_ => OperatingSystem.IsWindows() ? new RunKey() : new HeldLogonEntries())
         .AddSingleton<Variables>(_ => Environment.GetEnvironmentVariable)
+        // Inside a step no task record is written: only salon, not a step's process, writes under a task's folder.
+        .AddSingleton<RecordsWritable>(services =>
+        {
+            var variables = services.GetRequiredService<Variables>();
+            return () => !StepMark.Marked(name => variables(name));
+        })
         .AddSingleton<RepositoryMark>(_ => folder => Path.Exists(Path.Combine(folder, ".git")))
         .AddSingleton(new StopSignal(CancellationToken.None))
         // The web app's own loggers stand, which write to the console.

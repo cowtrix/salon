@@ -85,13 +85,11 @@ public class FinishedTaskFeedTests
         var feed = Fed(repo);
         var before = Assert.Single(feed.Tasks).EventCount;
 
-        Task(
-            repo,
-            "one",
-            GivenUp,
-            new Retried { StepId = "implement", From = "implement" },
-            new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c", Model = "model-b" },
-            new AgentOutput { StepId = "implement", Attempt = 2, Kind = "text", Text = "second go" });
+        // As salon appends, which removes the task's record.
+        var log = new EventStore(Path.Combine(repo.TasksDirectory, "one", "events.jsonl"));
+        log.Append(new Retried { StepId = "implement", From = "implement", Seq = before + 1 });
+        log.Append(new StepStarted { StepId = "implement", Attempt = 2, BaseCommit = "c", Model = "model-b", Seq = before + 2 });
+        log.Append(new AgentOutput { StepId = "implement", Attempt = 2, Kind = "text", Text = "second go", Seq = before + 3 });
         Assert.True(feed.Refresh());
 
         var listed = Assert.Single(feed.Tasks);

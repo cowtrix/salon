@@ -63,7 +63,7 @@ public sealed class LandedWorkLookTests : IDisposable
             Assert.True(Holds(outside, repository, landing.Squash));
         }
 
-        // One reading asks each of the two logs once: the task's and the plan's.
+        // One reading asks each log once: the task's and the plan's.
         Assert.Equal(2 * readings, LandedWork.Stamps(_repo.Root) - before);
     }
 

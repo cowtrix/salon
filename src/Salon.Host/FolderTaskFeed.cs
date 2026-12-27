@@ -7,7 +7,7 @@ namespace Salon.Host;
 
 /// <summary>
 /// Follows the list of repositories, the task folders of each and the list of archived tasks by reading them on
-/// a timer, and when asked. It writes nothing.
+/// a timer, and when asked. It writes nothing but the records of ended tasks, through <see cref="TaskRecords"/>.
 /// </summary>
 public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 {
@@ -30,6 +30,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly ReadingRepositoryFactory _readers;
     private readonly OutsideMet _outside;
+    private readonly TaskRecordsFactory _records;
     private readonly BuildWork? _builds;
     private readonly PlanActivityReading _activity;
     private readonly Func<string, bool> _isRepository;
@@ -52,13 +53,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="readers">The program's one factory of readers, through which plans are read.</param>
     /// <param name="builds">Says whether the running build holds a human step's work. Without it nothing is said of that.</param>
     public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, ReadingRepositoryFactory readers, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null,
+        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, ReadingRepositoryFactory readers, TaskRecordsFactory records, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null,
         BuildWork? builds = null)
     {
         _builds = builds;
         _pauses = dataFolder is null ? null : pauses(dataFolder);
         _sourceControl = sourceControl;
         _readers = readers;
+        _records = records;
         _outside = outside;
         _activity = activity;
         _isRepository = isRepository ?? (folder => System.IO.Path.Exists(System.IO.Path.Combine(folder, ".git")));
@@ -475,7 +477,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Seeking = null;
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
-            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
+            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, _records.Over(archive), Reads);
             repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits, _builds);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
@@ -833,7 +835,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 // The tasks under way are read once; the stamp holds what they are for, so it moves when one starts or ends, not as a log grows.
                 var tasks = _tasks ??= new TaskArchive(repository.MainRootFolder, sourceControl);
                 var underWay = _underWay.Read(tasks);
-                var working = underWay.Select(t => $"{t.Name}>{t.State.WritesPlan}>{t.State.Plan}>{string.Join(",", t.State.RewrittenPlans.Select(p => p.Plan))}>{string.Join(",", t.State.PlanSteps)}").Order(StringComparer.Ordinal);
+                var working = underWay.Select(t => $"{t.Name}>{t.Task.WritesPlan}>{t.Task.Plan}>{string.Join(",", t.Task.RewrittenPlans.Select(p => p.Plan))}>{string.Join(",", t.Task.PlanSteps)}").Order(StringComparer.Ordinal);
                 var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. working]);
                 // A file that was only held open reads again with its stamp unmoved.
                 if (stamp == _unapprovedStamp && !(_unpriced && ConfigLoader.TryWeights(path) is not null))
@@ -987,13 +989,18 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                             weighed = true;
                         }
 
-                        reads.CountPlanTaskLogs(1);
-                        if (tasks.TryShare(task.TaskId, log, stamp, out var flow, out var shared))
+                        if (tasks.Records.Kept(task.TaskId) is { } record)
                         {
+                            last = (stamp, record.ViewWith(weights));
+                        }
+                        else if (tasks.TryShare(task.TaskId, log, stamp, out var flow, out var shared))
+                        {
+                            reads.CountPlanTaskLogs(1);
                             last = (stamp, TaskView.Build(task.TaskId, flow, shared, weights: weights));
                         }
                         else
                         {
+                            reads.CountPlanTaskLogs(1);
                             reads.CountLogOpen();
                             var read = archive.Events(task.TaskId).ReadFrom(0);
                             last = (stamp, read.Problem is null ? TaskView.Build(task.TaskId, archive.Workflow(task.TaskId), read.Events, weights: weights) : null);
@@ -1151,8 +1158,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     }
 
     /// <summary>The tasks of one repository as last read.</summary>
-    private sealed class RepositoryTasks(string key, TaskArchive archive, FeedReads reads)
+    private sealed class RepositoryTasks(string key, TaskArchive archive, TaskRecords records, FeedReads reads)
     {
+        public TaskRecords Records => records;
+
         private readonly Dictionary<string, Followed> _followed = [];
 
         /// <summary>
@@ -1296,6 +1305,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.Replies = files.Replies;
                 task.DrivenBy = files.Owned ? DrivenBy(id) : null;
                 var drivenAt = Stopwatch.GetTimestamp();
+                // With nothing driving it, a task not read before is taken from its record, and its log is not opened.
+                if (!task.Seen && task.DrivenBy is null && TakeRecord(id, task, files))
+                {
+                    _clock.DrivenBy += drivenAt - at;
+                    return true;
+                }
+
                 // A task not seen before has no identity to compare with, so its log is opened once, to read its lines.
                 // Its identity is set by the next reading, which checks it against the first event this one read.
                 var first = !task.Seen;
@@ -1383,6 +1399,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 task.View = Make(id, task.Workflow, task.Events, task.ReadProblem, task.DrivenBy, task.Kept);
                 if (task.ReadProblem is null && task.LogStamp is not null && task.DrivenBy is null && Ended(task.View))
                 {
+                    // So that the next reader need not open the log.
+                    records.Keep(id);
                     task.View = task.View.WithoutLogs();
                     (task.Stripped, task.Events, task.Workflow) = (true, [], null);
                 }
@@ -1397,8 +1415,24 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return true;
         }
 
-        /// <summary>Merged, given up or declined: nothing more is to come of the task but a retry, which moves its log.</summary>
-        private static bool Ended(TaskView view) => view.Merge is { Done: true } || view.GivenUp || view.Outcome == TaskOutcome.Rejected;
+        /// <summary>Merged, or as <see cref="TaskRecord.HasEnded"/>: nothing more is to come of the task but what moves its log.</summary>
+        private static bool Ended(TaskView view) => view.GivenUp || view.Merge is { Done: true } || (view.Finished && !view.MergeWaits);
+
+        private bool TakeRecord(string id, Followed task, TaskFiles files)
+        {
+            // Looked at before the record is read, so that what is written meanwhile is seen next time.
+            var stamp = StampOfLog(id);
+            if (records.Kept(id) is not { } record)
+            {
+                return false;
+            }
+
+            var kept = files.Replies is null ? [] : Kept(id);
+            var view = record.ViewWith(_weights) with { Repository = key, LastWords = archive.LastWords(id) };
+            task.View = view.WithKept(kept);
+            (task.Stripped, task.Seen, task.LogStamp, task.ReadProblem, task.Kept, task.Events, task.Workflow) = (true, true, stamp, null, kept, [], null);
+            return true;
+        }
 
         /// <summary>
         /// Whether a stripped task's log, its driver and its kept moves stand as they did, so that nothing of it need be read.

@@ -17,6 +17,12 @@ public static class PlanEscalations
         {
             try
             {
+                if (new TaskRecords(archive, mayWrite: false).Kept(task.TaskId) is { } record)
+                {
+                    views.Add(record.ViewWith(weights) with { DrivenBy = archive.DrivenBy(task.TaskId) });
+                    continue;
+                }
+
                 var read = archive.Events(task.TaskId).ReadFrom(0);
                 if (read.Problem is null)
                 {

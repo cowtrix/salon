@@ -327,6 +327,10 @@ public sealed class TaskArchive
         return false;
     }
 
+    /// <summary>The task's folder; null where it, the tasks folder or one between is a link.</summary>
+    internal string? PlainFolder(string taskId) =>
+        Folder(taskId) is var folder && !TasksAreLinked() && !IsLink(new DirectoryInfo(folder)) ? folder : null;
+
     private string Folder(string taskId) =>
         Validator.IsValidTaskId(taskId)
             ? Path.Combine(Driver.TasksDirectory(Root), taskId)

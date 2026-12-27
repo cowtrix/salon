@@ -22,32 +22,58 @@ public sealed record PlanStart(PlanLog Log, PlanState State, string Tip, IReadOn
 }
 
 /// <summary>
-/// The tasks of a repository that have not finished, read again cheaply: a log is folded again only when its length
-/// or last write time has changed. A finished task's log is asked about too, since a reopened merge unfinishes it.
+/// What is asked of a task that has not finished: the plan it is of, the plans it writes or rewrites and the steps it
+/// is started for.
+/// </summary>
+public sealed record OpenTask(
+    string? Address, string? Plan, string? WritesPlan, IReadOnlyList<RewrittenPlanStart> RewrittenPlans, IReadOnlyList<string> PlanSteps)
+{
+    /// <summary>
+    /// Null for a task that has finished, and for one whose log cannot be read. An ended task is taken from its record,
+    /// which is only read here; a given-up one has not finished.
+    /// </summary>
+    internal static OpenTask? Of(TaskArchive archive, string id)
+    {
+        if (new TaskRecords(archive, mayWrite: false).Kept(id) is { } record)
+        {
+            return record.Finished
+                ? null
+                : new(record.View.Address, record.View.Plan, record.WritesPlan, record.RewrittenPlans, record.View.PlanSteps);
+        }
+
+        return PlanTasks.Fold(archive, id) is { Finished: false } state
+            ? new(state.Address, state.Plan, state.WritesPlan, state.RewrittenPlans, state.PlanSteps)
+            : null;
+    }
+}
+
+/// <summary>
+/// The tasks of a repository that have not finished, read again cheaply: a task is read again only when the length or
+/// last write time of its log has changed. A finished task's log is asked about too, since a reopened merge unfinishes it.
 /// </summary>
 public sealed class UnfinishedTasks
 {
-    private readonly Dictionary<string, (long Length, DateTime Written, TaskState? State)> _read = [];
+    private readonly Dictionary<string, (long Length, DateTime Written, OpenTask? Task)> _read = [];
 
     /// <summary>The tasks that have not finished, each by its address or else its id.</summary>
-    public IReadOnlyList<(string Name, TaskState State)> Read(TaskArchive archive)
+    public IReadOnlyList<(string Name, OpenTask Task)> Read(TaskArchive archive)
     {
-        var unfinished = new List<(string Name, TaskState State)>();
+        var unfinished = new List<(string Name, OpenTask Task)>();
         foreach (var id in archive.TaskIds())
         {
-            // Both are taken before folding, so that a line written meanwhile is seen at the next read.
+            // Both are taken before reading, so that a line written meanwhile is seen at the next read.
             var file = new FileInfo(archive.Events(id).Path);
             var length = file.Exists ? file.Length : -1;
             var written = file.Exists ? file.LastWriteTimeUtc : default;
             if (!_read.TryGetValue(id, out var known) || known.Length != length || known.Written != written)
             {
-                known = (length, written, PlanTasks.Fold(archive, id));
+                known = (length, written, OpenTask.Of(archive, id));
                 _read[id] = known;
             }
 
-            if (known.State is { Finished: false } state)
+            if (known.Task is { } task)
             {
-                unfinished.Add((state.Address ?? id, state));
+                unfinished.Add((task.Address ?? id, task));
             }
         }
 
@@ -209,15 +235,15 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
             }
 
             var (document, _) = Committed(repository, address, head);
-            foreach (var (name, state) in Unfinished(archive))
+            foreach (var (name, task) in Unfinished(archive))
             {
-                if (Addresses.Parse(state.WritesPlan) == address || state.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == address))
+                if (Addresses.Parse(task.WritesPlan) == address || task.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == address))
                 {
-                    var rewrites = state.RewrittenPlans.Count > 0 || state.RewrittenDocument is not null;
+                    var rewrites = task.RewrittenPlans.Count > 0;
                     throw Refused($"Plan {address} is being {(rewrites ? "rewritten" : "written")} by {name}.");
                 }
 
-                if (state.Plan is null && state.PlanSteps.FirstOrDefault(s => Addresses.ParseStep(s)?.Plan == address) is { } held)
+                if (task.Plan is null && task.PlanSteps.FirstOrDefault(s => Addresses.ParseStep(s)?.Plan == address) is { } held)
                 {
                     throw Refused($"{held} is being built by {name}.");
                 }
@@ -269,9 +295,9 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
     /// </summary>
     public static string? Building(TaskArchive archive, IReadOnlyCollection<string> steps)
     {
-        foreach (var (name, state) in Unfinished(archive))
+        foreach (var (name, task) in Unfinished(archive))
         {
-            if (state.Plan is null && state.PlanSteps.FirstOrDefault(held => steps.Any(step => Overlaps(held, step))) is { } held)
+            if (task.Plan is null && task.PlanSteps.FirstOrDefault(held => steps.Any(step => Overlaps(held, step))) is { } held)
             {
                 return $"{held} is being built by {name}.";
             }
@@ -287,24 +313,23 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
     public static IReadOnlyList<string> Unfinished(TaskArchive archive, Address plan) => Unfinished(Unfinished(archive), plan);
 
     /// <summary><see cref="Unfinished(TaskArchive, Address)"/> over tasks already read, as <see cref="UnfinishedTasks"/> reads them.</summary>
-    public static IReadOnlyList<string> Unfinished(IEnumerable<(string Name, TaskState State)> unfinished, Address plan) =>
+    public static IReadOnlyList<string> Unfinished(IEnumerable<(string Name, OpenTask Task)> unfinished, Address plan) =>
     [
         .. unfinished
-            .Where(task => Addresses.Parse(task.State.WritesPlan) == plan
-                || task.State.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == plan)
-                || (task.State.RewrittenDocument is not null && Addresses.Parse(task.State.WritesPlan) == plan)
-                || (task.State.Plan is null && task.State.PlanSteps.Any(s => Addresses.ParseStep(s)?.Plan == plan)))
-            .Select(task => task.Name)
+            .Where(open => Addresses.Parse(open.Task.WritesPlan) == plan
+                || open.Task.RewrittenPlans.Any(p => Addresses.Parse(p.Plan) == plan)
+                || (open.Task.Plan is null && open.Task.PlanSteps.Any(s => Addresses.ParseStep(s)?.Plan == plan)))
+            .Select(open => open.Name)
     ];
 
     /// <summary>The tasks of a repository that have not finished, each by its address or else its id. A log that cannot be read is passed over.</summary>
-    private static IEnumerable<(string Name, TaskState State)> Unfinished(TaskArchive archive)
+    private static IEnumerable<(string Name, OpenTask Task)> Unfinished(TaskArchive archive)
     {
         foreach (var id in archive.TaskIds())
         {
-            if (Fold(archive, id) is { Finished: false } state)
+            if (OpenTask.Of(archive, id) is { } task)
             {
-                yield return (state.Address ?? id, state);
+                yield return (task.Address ?? id, task);
             }
         }
     }

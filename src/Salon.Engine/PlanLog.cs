@@ -97,6 +97,8 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
                 }
 
                 var made = decided with { Seq = state.LastSeq + 1, At = time.GetUtcNow() };
+                // Before any byte, as for a task's log. No build writes a plan's record yet.
+                System.IO.File.Delete(Path.Combine(Directory, TaskRecords.FileName));
                 using var stream = new FileStream(File, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
 
                 // A line cut short by a crash is cut off, as Read leaves it out. Whole lines are never written again.

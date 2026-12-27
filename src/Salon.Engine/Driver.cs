@@ -145,12 +145,14 @@ public sealed class Driver
 
     private readonly IProcessEnder _processes;
     private readonly string? _searchKey;
+    private readonly TaskRecordsFactory _records;
 
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey, TaskRecordsFactory records)
     {
+        _records = records;
         _searchKey = string.IsNullOrWhiteSpace(searchKey) ? null : searchKey;
         Searcher = new WebSearcher(new HttpWebSearchTransport(), time);
         _processes = processes;
@@ -1400,6 +1402,19 @@ public sealed class Driver
                 if (!_failed)
                 {
                     _held?.EndDriving();
+                }
+
+                if (_held is { Released: false } && (State.GivenUp || State.Finished))
+                {
+                    // While the lock is held, so that the line it was made from is the log's last.
+                    try
+                    {
+                        driver._records.For(driver._repo.RootFolder).WriteHeld(taskId);
+                    }
+                    catch (Exception)
+                    {
+                        // Whatever it was, a missing record fails no task: the next reader writes it.
+                    }
                 }
 
                 _held?.Dispose();

@@ -89,6 +89,7 @@ internal static class SimulatedFeeds
         TestEngine.Of<SpendingLimitFactory>(source, time),
         pauses: data => new PauseFile(data),
         readers: TestEngine.Of<ReadingRepositoryFactory>(source),
+        TestEngine.Of<TaskRecordsFactory>(source),
         open: source.ArchiveAt,
         isRepository: Directory.Exists);
 

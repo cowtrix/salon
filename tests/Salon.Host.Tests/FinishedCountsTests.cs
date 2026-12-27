@@ -54,7 +54,8 @@ public sealed class FinishedCountsTests : IDisposable
         var id = Followed();
         Assert.True(Shown(id).Finished);
 
-        File.AppendAllText(Log(id), Line(new MergeReopened { Seq = 11 }));
+        // As salon appends, which removes the task's record.
+        new EventStore(Log(id)).Append(new MergeReopened { Seq = 11 });
 
         Assert.True(_feed.Refresh());
         Assert.False(Shown(id).Finished);

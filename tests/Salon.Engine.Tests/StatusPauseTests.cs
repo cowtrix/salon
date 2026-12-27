@@ -325,7 +325,7 @@ public sealed class StatusPauseTests : IDisposable
         var tasks = new FolderTaskFeed(
             new FixedRepositories(new ListedRepository(Key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
             TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), TimeProvider.System, _data.Path,
-            TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source), isRepository: Directory.Exists);
+            TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source), TestEngine.Of<TaskRecordsFactory>(_repo.Source), isRepository: Directory.Exists);
         Assert.True(SpinWait.SpinUntil(() => { tasks.Refresh(); return tasks.Tasks.Count == 2; }, TimeSpan.FromSeconds(30)), "The tasks were not read.");
         var page = new DeskFeed(
             tasks, _data.Path, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source)).World;

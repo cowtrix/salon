@@ -99,7 +99,7 @@ public sealed class StepRetryTests : IDisposable
         var feed = new FolderTaskFeed(
             new FixedRepositories(new ListedRepository(_key, repo.Root)), NullLogger<FolderTaskFeed>.Instance, repo.Source,
             TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source), TimeProvider.System, _data.Path,
-            TestEngine.Of<SpendingLimitFactory>(repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), isRepository: Directory.Exists);
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), TestEngine.Of<TaskRecordsFactory>(repo.Source), isRepository: Directory.Exists);
         Assert.True(SpinWait.SpinUntil(
             () => { feed.Refresh(); return feed.Plans.Any(plan => plan.Plan.Steps.Any(step => step.Letter == letter && seen(step))); }, TimeSpan.FromSeconds(30)));
     }

@@ -730,7 +730,7 @@ public sealed record TaskView
             }
         }
 
-        var builtSteps = steps.Select(s => s.Build(state, weights)).ToList();
+        var builtSteps = steps.Select(s => s.Build(state)).ToList();
         var latestTests = builtSteps
             .Where(s => s.Step.Kind != StepKind.HumanGate)
             .SelectMany(s => s.Attempts)
@@ -740,7 +740,7 @@ public sealed record TaskView
             .OrderBy(run => run.At)
             .LastOrDefault().Report;
 
-        return new TaskView
+        var view = new TaskView
         {
             TaskId = taskId,
             LatestTests = latestTests,
@@ -761,7 +761,6 @@ public sealed record TaskView
             Outcome = state.Outcome,
             Finished = state.Finished,
             Budget = state.BoundingBudget,
-            WeightedTokens = weights is null ? null : state.WeightedTokens(weights),
             ExpectedCost = state.ExpectedCost,
             StartedAt = events.Count > 0 ? events[0].At : null,
             LastEventAt = events.Count > 0 ? events[^1].At : null,
@@ -797,11 +796,23 @@ public sealed record TaskView
             QueuedSince = state.QueuedSince,
             Tag = state.Tag,
             TokensByModel = tokensByModel,
-            WeightedByModel = weights is null ? null : tokensByModel.ToDictionary(m => m.Key, m => global::Salon.Core.Spending.Weighted([m], weights)),
             Spending = spending,
             Searches = searches,
         };
+        return weights is null ? view : view.Weighed(state.TokensByModel, weights);
     }
+
+    /// <summary>The view with every weighted figure worked out from its tokens with <paramref name="weights"/>.</summary>
+    /// <param name="counted">The tokens by model that count against the task's budget: <see cref="TaskState.TokensByModel"/>.</param>
+    internal TaskView Weighed(IReadOnlyDictionary<string, long> counted, SalonConfig weights) => this with
+    {
+        WeightedTokens = global::Salon.Core.Spending.Weighted(counted, weights),
+        WeightedByModel = TokensByModel.ToDictionary(m => m.Key, m => global::Salon.Core.Spending.Weighted([m], weights)),
+        Steps = [.. Steps.Select(step => step with
+        {
+            WeightedTokens = global::Salon.Core.Spending.Weighted(step.Attempts.Select(a => KeyValuePair.Create(a.Model ?? "", a.InputTokens + a.OutputTokens)), weights),
+        })],
+    };
 
     /// <summary>The reader's report, or null. A reader must not throw, and a view must not fail if one does.</summary>
     private static CommandReport? Read(ICommandReader? reader, string output)
@@ -948,13 +959,12 @@ public sealed record TaskView
             Attempts.Add(attempt);
         }
 
-        public StepView Build(TaskState state, SalonConfig? weights) => new()
+        public StepView Build(TaskState state) => new()
         {
             Step = Step,
             Status = Status,
             Model = Step.RunsOnProvider ? state.Models.GetValueOrDefault(Step.SelectedModel) : null,
             Attempts = [.. Attempts.Select(a => a.Build())],
-            WeightedTokens = weights is null ? null : global::Salon.Core.Spending.Weighted(Attempts.Select(a => KeyValuePair.Create(a.Model ?? "", a.InputTokens + a.OutputTokens)), weights),
         };
     }
 }

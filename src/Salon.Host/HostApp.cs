@@ -194,7 +194,7 @@ public static class HostApp
             provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),
             provider.GetRequiredService<TimeProvider>(), Data(provider), provider.GetRequiredService<SpendingLimitFactory>(),
             provider.GetRequiredService<PausesMaker>(),
-            provider.GetRequiredService<ReadingRepositoryFactory>(), archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null,
+            provider.GetRequiredService<ReadingRepositoryFactory>(), provider.GetRequiredService<TaskRecordsFactory>(), archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null,
             builds: provider.GetService<RunningBuild>() is { } running ? new BuildWork(provider.GetRequiredService<LandedWork>(), running) : null));
         services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
         if (!desk)

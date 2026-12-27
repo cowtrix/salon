@@ -66,7 +66,7 @@ public sealed record PlanPricing(IReadOnlyList<PlanDocument> Plans, IReadOnlyLis
     {
         try
         {
-            return PastTaskOf(File.ReadAllText(Path.Combine(folder, Summary)), weights, () => Logged(Path.Combine(folder, "events.jsonl")));
+            return PastTaskOf(File.ReadAllText(Path.Combine(folder, Summary)), weights, () => TaskRecords.KeptIn(folder)?.CountedByModel ?? Logged(Path.Combine(folder, "events.jsonl")));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
