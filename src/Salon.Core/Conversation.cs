@@ -827,7 +827,7 @@ public sealed record ConversationState
                         : Drafts,
                 },
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
-                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }) },
+                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }), OpenActs = OpenActs - ActsTakenBack(Forks[at].Put.Seq) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x, Claim = null }) },
             ProposalClaimed x when Proposals.FindIndex(p => p.Asked.Id == x.Id && (p.Open || p.Waiting)) is >= 0 and var at =>
@@ -839,7 +839,7 @@ public sealed record ConversationState
             ProposalDropped x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Waiting) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Dropped = true, Claim = null }) },
             ProposalWithdrawn x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Withdrawable) is >= 0 and var at =>
-                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Withdrawn = true }) },
+                this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Withdrawn = true }), OpenActs = OpenActs - ActsTakenBack(Proposals[at].Asked.Seq) },
             // Older logs hold the word that standing had, and the task is not to be told of again.
             TaskReported x => this with { Reported = Reported.Add((x.TaskId, x.Standing == "rejected" ? "declined" : x.Standing, x.Attempts)) },
             SessionLost x when x.SessionId == SessionId => this with { SessionId = null, ToldUpTo = 0, StandingMark = null, Shortened = false, SessionTokens = 0, KeptFor = null },
@@ -947,6 +947,9 @@ public sealed record ConversationState
     private int ActsTakenBack(Draft withdrawn) => OpenTurn is { } turn
         ? Drafts.Count(d => !d.Ended && d.Made.Target == withdrawn.Made.Target && d.Made.Act == withdrawn.Made.Act && TurnOf(d.Made.Seq) == turn)
         : 0;
+
+    /// <summary>One where the open turn made the fork or proposal of that number in the log, which is withdrawn; none where an earlier turn did.</summary>
+    private int ActsTakenBack(long made) => OpenTurn is { } turn && TurnOf(made) == turn ? 1 : 0;
 
     /// <summary>The checkout of the proposal or fork of that id; null where it has none, or there is no such one.</summary>
     private string? CheckoutOf(string? id) => id is null

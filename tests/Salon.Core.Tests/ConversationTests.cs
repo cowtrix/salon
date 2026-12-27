@@ -215,6 +215,27 @@ public class ConversationFoldTests
         Assert.NotNull(state.ActGap);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_turn_that_withdrew_its_only_proposal_or_choice_leaves_a_gap(int act)
+    {
+        TaskEvent[] withdrawals = [new ProposalWithdrawn { Id = "p1" }, new ForkWithdrawn { Id = "f1" }];
+
+        var state = Fold(Caused(1, ActCauses.Escalation), Acts[act], withdrawals[act], End(1));
+
+        Assert.NotNull(state.ActGap);
+    }
+
+    [Fact]
+    public void Withdrawing_an_earlier_turns_choice_takes_no_act_from_the_turn()
+    {
+        var state = Fold(Caused(1, ActCauses.Escalation), Acts[1], End(1),
+            Caused(2, ActCauses.Escalation), Acts[0], new ForkWithdrawn { Id = "f1" }, End(2));
+
+        Assert.Null(state.ActGap);
+    }
+
     [Fact]
     public void A_way_to_act_after_the_turn_ended_does_not_count_for_it()
     {

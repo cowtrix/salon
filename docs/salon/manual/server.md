@@ -323,7 +323,8 @@ what is happening and what to do next.
   that ends well with no way for the person to act is warned of once: salon records
   `ActNudged`, says the warning as itself and gives one more turn in the same call, with the
   cause `nudge`. That turn is not followed up, whatever it does, and a gap left by an older
-  turn is never warned of later. What counts as a way to act is only `WaysToAct.Offers`. The Desk may instead call `no_action_needed`
+  turn is never warned of later. What counts as a way to act is only `WaysToAct.Offers`, and a
+  draft, proposal or fork withdrawn in the turn that made it no longer counts. The Desk may instead call `no_action_needed`
   with `why`, one line of at most as many characters as a `pass_up` line; it is refused where
   no turn is open or the line is empty or too long. The follow-up ends as `Offered`,
   `Confirmed` with the line, or `Unanswered`.
