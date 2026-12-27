@@ -13,6 +13,9 @@ let timer = 0;
 let longPressed = false;
 let pressed = false;
 let listening = false;
+// Whether the shown tip has been taken along through a scroll, and where the pointer was last moved to.
+let carried = false;
+let pointer = '';
 
 // What a shown tip says may change under it, or go.
 const watcher = new MutationObserver(() => textOf(target) ? fill() : hide());
@@ -145,6 +148,7 @@ function hide() {
     window.clearTimeout(timer);
     timer = 0;
     pressed = false;
+    carried = false;
     watcher.disconnect();
     if (target) {
         undescribe(target);
@@ -171,9 +175,20 @@ function later(element, delay) {
     }, delay);
 }
 
+const spot = (e) => `${e.clientX},${e.clientY}`;
+
+const move = (e) => {
+    pointer = spot(e);
+};
+
+// What a resting pointer meets or leaves as a focus's scroll moves the page under it is not hovered, and takes nothing
+// from the focus's tip. The browser may say so before it says it scrolled. It says so before it says a pointer moved,
+// so a real move has another spot.
+const unmoved = (e) => (settling || carried) && spot(e) === pointer;
+
 const over = (e) => {
     // A pointer that is dragging something, or has a button down, is not resting on what it passes.
-    if (e.pointerType === 'touch' || e.buttons) {
+    if (e.pointerType === 'touch' || e.buttons || unmoved(e)) {
         return;
     }
 
@@ -184,7 +199,7 @@ const over = (e) => {
 };
 
 const out = (e) => {
-    if (e.pointerType === 'touch') {
+    if (e.pointerType === 'touch' || unmoved(e)) {
         return;
     }
 
@@ -213,6 +228,21 @@ function release() {
     owner = null;
 }
 
+// The browser scrolls what takes the focus into view only after focusin, and says so at its next rendering, before
+// that frame's callbacks. A scroll heard before the second such callback is taken for the focus's own. Time ends the
+// wait, not an event: a dragged scroll bar may send the page none.
+let settling = 0;
+
+function unsettle() {
+    window.cancelAnimationFrame(settling);
+    settling = 0;
+}
+
+function settle() {
+    unsettle();
+    settling = window.requestAnimationFrame(() => settling = window.requestAnimationFrame(unsettle));
+}
+
 const focus = (e) => {
     if (e.target instanceof Element && e.target.hasAttribute('aria-activedescendant')) {
         if (e.target !== owner) {
@@ -223,6 +253,10 @@ const focus = (e) => {
 
         byKey = e.target.matches(':focus-visible');
         follow();
+        if (target) {
+            settle();
+        }
+
         return;
     }
 
@@ -234,6 +268,9 @@ const focus = (e) => {
     // A focus that a press brought is not a keyboard focus: the click will hide it.
     if (element.matches(':focus-visible')) {
         reveal(element);
+        if (target === element) {
+            settle();
+        }
     }
 };
 
@@ -254,6 +291,7 @@ const wheel = () => {
 };
 
 const down = (e) => {
+    unsettle();
     byKey = false;
     longPressed = false;
     if (e.pointerType === 'touch') {
@@ -292,13 +330,22 @@ const click = (e) => {
 };
 
 const key = (e) => {
+    unsettle();
     byKey = true;
     if (e.key === 'Escape' && (target || timer)) {
         hide();
     }
 };
 
-const scroll = () => hide();
+// A scroll the focus made takes the tip along with its element; any other leaves it behind.
+const scroll = () => {
+    if (settling && target) {
+        carried = true;
+        place();
+    } else {
+        hide();
+    }
+};
 
 const contextmenu = (e) => {
     if (pressed || target) {
@@ -312,6 +359,7 @@ const contextmenu = (e) => {
 const listeners = [
     ['pointerover', over, true],
     ['pointerout', out, true],
+    ['pointermove', move, true],
     ['focusin', focus, true],
     ['focusout', blur, true],
     ['pointerdown', down, true],
@@ -322,7 +370,7 @@ const listeners = [
     ['wheel', wheel, true],
     ['scroll', scroll, true],
     ['contextmenu', contextmenu, true],
-    ['resize', scroll, false],
+    ['resize', hide, false],
 ];
 
 export function start(element) {
@@ -344,6 +392,7 @@ export function start(element) {
 
 export function stop() {
     release();
+    unsettle();
     hide();
     for (const [name, handler, capture] of listeners) {
         (name === 'resize' ? window : document).removeEventListener(name, handler, capture);
