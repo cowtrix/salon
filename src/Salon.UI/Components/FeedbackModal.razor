@@ -12,15 +12,18 @@
 @{
     var move = Sent.On(MoveKey);
     var busy = move is { Waiting: true };
-    // A refusal that came after the dialog was closed is marked on the button.
+    // A refusal that came after the dialog was closed is marked on the button, and so is a press that opened nothing.
     var unseen = _open ? null : move?.Refusal;
+    var (name, tip) = _unopened ? ("Feedback, not opened", "Not opened. Reload the page")
+        : unseen is null ? ("Feedback", "Feedback (Alt+Shift+F)")
+        : ("Feedback, not sent", unseen);
 }
 
 @* feedback.js drops the draft when data-dropped changes, and takes the drafted place from data-place and data-read.
    They are drawn and not called for, because a call made as the connection is lost is lost with it, while what is
    drawn arrives after the return. *@
-<button type="button" class="feedback icon-button @(unseen is null ? "" : "failed")" @ref="_opener" aria-keyshortcuts="Alt+Shift+F" data-dropped="@(_stored + _discards)"
-        aria-label="@(unseen is null ? "Feedback" : "Feedback, not sent")" @attributes='Tip.On(unseen ?? "Feedback (Alt+Shift+F)")' @onclick="OpenByButtonAsync"><Icon Name="message-square-plus" /></button>
+<button type="button" class="feedback icon-button @(_unopened || unseen is not null ? "failed" : "")" @ref="_opener" aria-keyshortcuts="Alt+Shift+F" data-dropped="@(_stored + _discards)"
+        aria-label="@name" @attributes="Tip.On(tip)" @onclick="OpenByButtonAsync"><Icon Name="message-square-plus" /></button>
 
 @if (_opening is not null)
 {
@@ -137,10 +140,14 @@
     private ElementReference _box;
     private ElementReference _keeper;
     private IJSObjectReference? _module;
+    // Ends once the script is loaded or cannot be.
+    private Task? _loading;
     private DotNetObjectReference<FeedbackModal>? _self;
     private bool _open;
     // The opening that waits for the script, so that one given up opens nothing when its answer comes.
     private object? _opening;
+    // The last opening could not have the draft, for no fault of the connection's.
+    private bool _unopened;
     private bool _focus;
     private bool _show;
     private bool _leave;
@@ -173,6 +180,7 @@
         _shown = _words;
         _pictured = draft?.Picture is not null;
         _open = true;
+        _unopened = false;
         _focus = true;
         _show = true;
         _noneNamed = Feedback.NoneNamedAsync();
@@ -192,9 +200,10 @@
 
     private static string Drawn(FeedbackPlace place) => JsonSerializer.Serialize(place, JsonSerializerOptions.Web);
 
-    // Had is false where the script cannot be asked. The draft is null where there is none, and where storage holds
-    // something else. It comes as a stream, since with its place it can be longer than one message may be.
-    private async Task<(bool Had, Draft? Draft)> AskDraftAsync()
+    // Had is false where the script cannot be asked, and Lost is true where the connection is why. The draft is null
+    // where there is none, and where storage holds something else. It comes as a stream, since with its place it can be
+    // longer than one message may be.
+    private async Task<(bool Had, bool Lost, Draft? Draft)> AskDraftAsync()
     {
         if (_module is null)
         {
@@ -206,15 +215,20 @@
             await using var sent = await _module.InvokeAsync<IJSStreamReference>("draft");
             await using var bytes = await sent.OpenReadStreamAsync();
             var draft = await JsonSerializer.DeserializeAsync<Draft>(bytes, JsonSerializerOptions.Web);
-            return (true, draft is { Words: { } words, Place: { } place }
+            return (true, false, draft is { Words: { } words, Place: { } place }
                 && (!string.IsNullOrWhiteSpace(words) || place.Area is { Elements.Count: > 0 } || draft.Picture is not null) ? draft : null);
         }
         // The last is for more than a stream is read to, which no draft of salon's comes to.
         catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException)
         {
-            return (true, null);
+            return (true, false, null);
         }
-        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException or TimeoutException or IOException)
+        // InvalidOperationException is what a call throws while the browser is away and its session is still held.
+        catch (Exception e) when (e is JSDisconnectedException or InvalidOperationException or OperationCanceledException or TimeoutException)
+        {
+            return (false, true, null);
+        }
+        catch (Exception e) when (e is JSException or IOException)
         {
             return default;
         }
@@ -259,6 +273,12 @@
 
         var opening = _opening = new object();
         FeedbackPlace? place = null;
+        // A press made while the script loads waits for it.
+        if (_loading is not null)
+        {
+            await _loading;
+        }
+
         try
         {
             if (_module is not null)
@@ -290,16 +310,25 @@
     // nothing opens, since what is typed then would be saved over it: opening again asks for it anew.
     private async Task OpenWithDraftAsync(object opening, FeedbackPlace? read)
     {
-        var (had, draft) = await AskDraftAsync();
+        var (had, lost, draft) = await AskDraftAsync();
         if (_opening != opening)
         {
             return;
         }
 
         _opening = null;
-        if (had && !Left && !_open)
+        if (Left || _open)
+        {
+            return;
+        }
+
+        if (had)
         {
             Open(read, draft);
+        }
+        else if (!lost)
+        {
+            _unopened = true;
         }
     }
 
@@ -437,8 +466,8 @@
         {
             if (firstRender)
             {
-                _module = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/feedback.js");
-                if (!Left)
+                await (_loading = LoadAsync());
+                if (!Left && _module is not null)
                 {
                     _self = DotNetObjectReference.Create(this);
                     await _module.InvokeVoidAsync("start", _opener, _self);
@@ -463,6 +492,17 @@
             }
         }
         catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _module = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/feedback.js");
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
         {
         }
     }

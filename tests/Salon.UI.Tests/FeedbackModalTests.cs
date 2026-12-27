@@ -231,10 +231,60 @@ public class FeedbackModalTests : BunitContext
 
         await OpenByKeyAsync(modal, Read("/second"), draft);
         Assert.Empty(modal.FindAll("[role=dialog]"));
+        Assert.Contains("not opened", Says(modal).Label);
 
         _draft.Fails = null;
         await OpenByKeyAsync(modal, Read("/second"), draft);
         Assert.Equal("In the browser", modal.Find("textarea").GetAttribute("value"));
+        Assert.DoesNotContain("not opened", Says(modal).Label);
+    }
+
+    // What the button is called and what its tip says.
+    private static (string Label, string Tip) Says(IRenderedComponent<FeedbackModal> modal)
+    {
+        var button = modal.Find("button.feedback");
+        return (button.GetAttribute("aria-label")!, button.GetAttribute("data-tip")!);
+    }
+
+    // As where the browser holds a file of another build beside this one's.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_press_where_the_script_does_not_load_says_to_reload(bool pressedWhileLoading)
+    {
+        var script = new UnloadedScript();
+        Services.AddSingleton<IJSRuntime>(script);
+        var failure = new JSException("Failed to fetch dynamically imported module.");
+        if (!pressedWhileLoading)
+        {
+            script.Import.SetException(failure);
+        }
+
+        var modal = Open();
+        if (pressedWhileLoading)
+        {
+            Assert.DoesNotContain("not opened", Says(modal).Label);
+            script.Import.SetException(failure);
+        }
+
+        modal.WaitForAssertion(() => Assert.Contains("not opened", Says(modal).Label));
+        Assert.Contains("Reload the page", Says(modal).Tip);
+        Assert.Empty(modal.FindAll("[role=dialog]"));
+    }
+
+    [Theory]
+    [InlineData(typeof(JSDisconnectedException))]
+    [InlineData(typeof(TaskCanceledException))]
+    // What Blazor Server throws while the browser is away and its session is still held.
+    [InlineData(typeof(InvalidOperationException))]
+    public void A_press_the_connection_fails_marks_nothing(Type lost)
+    {
+        _draft.Fails = lost == typeof(JSDisconnectedException) ? new JSDisconnectedException("gone") : (Exception)Activator.CreateInstance(lost)!;
+
+        var modal = Open();
+
+        Assert.Empty(modal.FindAll("[role=dialog]"));
+        Assert.DoesNotContain("not opened", Says(modal).Label);
     }
 
     [Fact]
@@ -461,6 +511,17 @@ public class FeedbackModalTests : BunitContext
         var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
 
         Assert.Equal(kept ? 1 : 0, layout.FindAll("header.top button.feedback").Count);
+    }
+
+    // A browser whose import of feedback.js ends only when the test says how. bUnit's own lets no import fail.
+    private sealed class UnloadedScript : IJSRuntime
+    {
+        public TaskCompletionSource<IJSObjectReference> Import { get; } = new();
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => new((Task<TValue>)(object)Import.Task);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, args);
     }
 
     // Stands for the stream feedback.js answers a call for the draft with.

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Salon.Engine.Tests;
 
@@ -44,8 +45,9 @@ internal static class PublishedBuild
 [Collection(InstalledSalonCollection.Name)]
 public class PublishedBuildTests(InstalledSalon salon)
 {
+    // A browser may go on using what it holds under an address, so a new build names its files by new ones.
     [Fact]
-    public async Task An_installed_build_serves_the_page_its_stylesheet_and_its_script()
+    public async Task An_installed_build_gives_the_page_its_stylesheet_and_scripts_at_fingerprinted_addresses()
     {
         using var repo = new TestRepo();
         var info = new ProcessStartInfo(Path.Combine(salon.VersionFolder, Commands.ExecutableName))
@@ -68,20 +70,49 @@ public class PublishedBuildTests(InstalledSalon salon)
             var address = Regex.Match(listening ?? "", @"^listening on (http://127\.0\.0\.1:\d+)$");
             Assert.True(address.Success, listening ?? $"The server stopped: {await process.StandardError.ReadToEndAsync()}");
 
-            using var http = new HttpClient();
-            var html = await http.GetStringAsync($"{address.Groups[1].Value}/list");
+            using var http = new HttpClient { BaseAddress = new Uri(address.Groups[1].Value) };
+            var html = await http.GetStringAsync("/list");
             var stylesheet = Regex.Match(html, "<link rel=\"stylesheet\" href=\"([^\"]+)\"").Groups[1].Value;
-            var script = Regex.Match(html, "<script src=\"([^\"]+)\"").Groups[1].Value;
+            string[] scripts = [.. Regex.Matches(html, "<script[^>]* src=\"([^\"]+)\"").Select(m => m.Groups[1].Value)];
 
             Assert.Contains("<h1", html);
-            Assert.Contains("--passed:", await http.GetStringAsync($"{address.Groups[1].Value}/{stylesheet}"));
-            Assert.Contains("blazor.web", script);
-            Assert.Contains("ViewSettled", await http.GetStringAsync($"{address.Groups[1].Value}/_content/Salon.UI/plane.js"));
-            Assert.True((await http.GetByteArrayAsync($"{address.Groups[1].Value}/{script}")).Length > 50_000);
+            Assert.Matches(Fingerprinted("_content/Salon.UI/salon.css"), stylesheet);
+            Assert.Contains("--passed:", await http.GetStringAsync(stylesheet));
+            // The pairing page names the plain one.
+            Assert.Contains("--passed:", await http.GetStringAsync("_content/Salon.UI/salon.css"));
+
+            Assert.Collection(
+                scripts,
+                script => Assert.Matches(Fingerprinted("_framework/blazor.web.js"), script),
+                script => Assert.Matches(Fingerprinted("_content/Salon.UI/lost.js"), script),
+                script => Assert.Matches(Fingerprinted("_content/Salon.UI/feedback.js"), script));
+            Assert.True((await http.GetByteArrayAsync(scripts[0])).Length > 50_000);
+
+            // Components import modules by their plain addresses, and modules import one another so.
+            var map = Regex.Match(html, "<script type=\"importmap\"[^>]*>(.*?)</script>", RegexOptions.Singleline);
+            Assert.True(map.Success && map.Groups[1].Value.Contains("imports"), "The page has no import map.");
+            using var parsed = JsonDocument.Parse(map.Groups[1].Value);
+            var imports = parsed.RootElement.GetProperty("imports");
+            var modules = Directory.GetFiles(Path.Combine(salon.VersionFolder, "wwwroot", "_content", "Salon.UI"), "*.js");
+            Assert.Contains(modules, m => Path.GetFileName(m) == "plane.js");
+            foreach (var module in modules)
+            {
+                var plain = $"_content/Salon.UI/{Path.GetFileName(module)}";
+                Assert.True(imports.TryGetProperty($"./{plain}", out var mapped), $"The import map does not lead {plain} elsewhere.");
+                Assert.Matches(Fingerprinted($"./{plain}"), mapped.GetString());
+                Assert.Equal(await File.ReadAllBytesAsync(module), await http.GetByteArrayAsync(mapped.GetString()));
+            }
+
+            // Otherwise the page's script and the component's import are two modules, each with its own listeners.
+            Assert.Equal($"./{scripts[2]}", imports.GetProperty("./_content/Salon.UI/feedback.js").GetString());
         }
         finally
         {
             await TestHome.StopAsync(process);
         }
     }
+
+    /// <summary>The address with a fingerprint before its extension.</summary>
+    private static string Fingerprinted(string plain) =>
+        $@"^{Regex.Escape(plain[..plain.LastIndexOf('.')])}\.[a-z0-9]+{Regex.Escape(Path.GetExtension(plain))}$";
 }

@@ -378,9 +378,13 @@ public static class HostApp
             : FromThisMachine(context, next));
         app.UseStatusCodePagesWithReExecute("/not-found");
         app.UseAntiforgery();
-        app.MapStaticAssets(AssetManifest());
+        var assets = AssetManifest();
+        app.MapStaticAssets(assets);
         app.MapGet("/" + FeedbackListPlace.PictureRoute, FeedbackPictureAsync);
+        // Without the manifest a published build's pages name plain addresses, under which a browser may hold an
+        // earlier build's files.
         app.MapRazorComponents<App>()
+            .WithStaticAssets(assets)
             .AddInteractiveServerRenderMode()
             .AddAdditionalAssemblies(typeof(ITaskFeed).Assembly);
         return app;
