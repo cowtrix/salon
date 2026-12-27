@@ -26,6 +26,12 @@ public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDiction
 {
     public const long NotItsOwn = -1;
 
+    /// <summary>
+    /// The addresses of the tasks it waits on. A wait's end leaves this list in the write that adds its reason, so
+    /// that it gives one turn.
+    /// </summary>
+    public IReadOnlyList<string> Waits { get; init; } = [];
+
     /// <summary>The number last given to a reason.</summary>
     public long LastReason { get; init; }
 

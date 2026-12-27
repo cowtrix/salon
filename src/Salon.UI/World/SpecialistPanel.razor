@@ -72,6 +72,19 @@
                 }
             </dl>
 
+            @if (Picture.WaitsOn.Count > 0)
+            {
+                <h3>Waits on</h3>
+                <ul class="waiting-list specialist-waits">
+                    @foreach (var task in Picture.WaitsOn)
+                    {
+                        <li @key="task.TaskId">
+                            <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">@task.Label</button>
+                        </li>
+                    }
+                </ul>
+            }
+
             @if (Picture.Reasons.Count > 0)
             {
                 <h3>Why it will take a turn <span class="count">@Picture.Reasons.Count</span></h3>

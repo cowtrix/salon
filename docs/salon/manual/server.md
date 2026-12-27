@@ -409,6 +409,13 @@ what is happening and what to do next.
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as
   declined.
+- With `withdraw`, given a fork's `PR` address, the Desk takes back a fork that it put with
+  `choose` and that the person has not answered. The log records `ForkWithdrawn { Id }`, written
+  only while the fork is still open, under the log's lock. A withdrawn fork waits on no one and
+  takes no answer, so no option's draft goes live. The call is refused for an address that is not
+  a fork in this Desk's conversation, for a fork already answered or withdrawn, and for a fork that
+  another checkout's Desk put. As for a proposal, salon knows a fork as another checkout's where
+  the session that put the fork carried that checkout.
 - The person answers a proposal on the page, or in a terminal with `salon decide`
   ([commands](commands.md)); `salon status` shows it. Both answer by the same path, with the same
   checks. `salon decide` needs no server running; an approval that must wait then starts only once
@@ -815,7 +822,7 @@ themselves.
 A listener says which events a Specialist is told of. What they hear is
 [collected](#what-a-specialist-hears) as reasons for a turn.
 
-Every Specialist has four intrinsic listeners, which no one can remove or change:
+Every Specialist has five intrinsic listeners, which no one can remove or change:
 
 | Listener | What it hears |
 | --- | --- |
@@ -823,6 +830,7 @@ Every Specialist has four intrinsic listeners, which no one can remove or change
 | `salon:definition` | `definition-changed`, a change to the definition accepted here |
 | `salon:message` | `message`, a person's message to it |
 | `salon:own-tasks` | `task-started`, `task-landed`, `task-declined` and `task-needs-help` of its own tasks |
+| `salon:waits` | The end of a task it [waits on](#what-a-specialist-hears), whoever started it: `waited-task-merged`, `waited-task-declined`, `waited-task-given-up` and `waited-task-finished-unapproved`. No definition or edit can name these |
 
 An active Specialist also has its definition's listeners, the shared defaults, with the edits
 kept on this machine. A match names the rule and its evidence: the assignment event, or the
@@ -832,7 +840,8 @@ paths that changed.
 - A gate that only waits for approval is heard by no listener.
 - A landing of the Specialist's own task counts through the task outcome alone, also where
   paths match.
-- A `task-` assignment is heard only of the Specialist's own tasks.
+- A `task-` assignment is heard only of the Specialist's own tasks. The end of a waited task is
+  none of those, and is heard of anyone's.
 - A Specialist that is not active, or has no grant in effect, hears nothing.
 
 The person, the repository's Desk and the Specialist itself, for its own only, can inspect the
@@ -879,6 +888,14 @@ the page's preview shows what a rescan would find.
   salon reads it from the logs of tasks and plans. Where one merge or squash commit brings in
   that landing along with another change to the same file, that file is left out. The other
   files it changed are heard.
+- **A task it waits on.** A Specialist records a wait with `wait_on_task`, which takes a task's
+  address, and takes it back with `drop`. A task that is unknown, already merged or ended without
+  merging is refused. The wait ends when the task merges, also into a plan's branch, or ends
+  without merging: declined, given up or finished with nothing approved. The end earns a turn that
+  names the task and says which way it ended, also for a task the Specialist did not start. Where
+  `salon:own-tasks` tells of that end in the same look, nothing is added. The wait ends in the
+  write that keeps the reason, so a crash gives neither no turn nor two. A paused Specialist
+  collects it. A new activation keeps the waits.
 - **A changed definition** earns a turn that is told each line of what was accepted that changed,
   as it was and as it holds now, and asks the Specialist to weigh whether its plans and holds still
   stand. It is kept in the same write as the change, whichever command or look made it. A list in
@@ -917,6 +934,7 @@ definition keeps the history and the notes.
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
 [`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
+`wait_on_task` for [a task it waits on](#what-a-specialist-hears),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
 `propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), and `ask_change` for

@@ -59,7 +59,22 @@ Put a question for the person with `{{askTool}}`. Put a choice between ways to g
 Never put either in your message as prose or as a numbered list. Name the sources you rely on in `sources`.
 The person answers in the chat, and salon gives you a turn with the answer. Go on with what does not depend on it.
 If you no longer need an answer, take it back with `{{withdrawTool}}`.
+When an answer arrives, look at your other open questions and choices.
+Withdraw each open question or choice that the answer settles, with `{{withdrawTool}}`.
+Say in your message which you withdrew. Cite the answer that settled each one.
 Where decisions for the person depend on one another, bring the decisions one at a time.
+
+## Waiting
+
+When you wait on something, record on what, not only in prose. Record one of these:
+
+- an open question or choice (`{{askTool}}`, `{{chooseTool}}`)
+- a proposal (`{{proposeTool}}`)
+- a change asked of an owner (`{{askChangeTool}}`)
+- a wait on a task (`{{waitTool}}`)
+
+`{{waitTool}}` takes the task's address, yours or anyone's. When the task merges, or ends without merging,
+salon gives you a turn that says which.
 
 ## Work that stops
 

@@ -51,7 +51,7 @@ public static class NodeTips
             rows.Add(new TipRow("Tokens", Format.Tokens(tokens)));
         }
 
-        var waits = string.Join("; ", new[] { node.WaitingFor, node.Wait?.Cause, after }.Where(w => !string.IsNullOrEmpty(w)));
+        var waits = string.Join("; ", new[] { node.WaitingFor, node.Wait?.Cause, after }.Concat(node.WaitsOnTasks).Where(w => !string.IsNullOrEmpty(w)));
         if (waits.Length > 0)
         {
             rows.Add(new TipRow("Waits on", waits));

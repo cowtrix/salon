@@ -300,6 +300,18 @@ public static class ForkAnswers
 {
     private static bool IsOpen(ConversationState state, string id) => state.Forks.Any(f => f.Put.Id == id && f.Open);
 
+    /// <summary>As <see cref="Withdraw(ConversationHost, ConversationSettings, string)"/>, for a Desk, which is refused a fork that another checkout's Desk put.</summary>
+    /// <param name="checkout">The checkout whose Desk this is.</param>
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    {
+        id = id.Trim();
+        var state = ConversationHost.Read(settings.Directory);
+        // A fork keeps the checkout it was put under, so no other process can change this before the withdrawal is written.
+        return state.Forks.Any(f => f.Put.Id == id) && !state.ToldTo(checkout).Forks.Any(f => f.Put.Id == id)
+            ? (false, $"{id} was put by another checkout's Desk, and is not yours to withdraw.")
+            : Withdraw(host, settings, id);
+    }
+
     /// <summary>
     /// Withdraws an open fork, unless the person has answered it first. The check and the write are one act under
     /// the log's lock, so an answer in another process cannot come between them.

@@ -725,6 +725,7 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights, { } mends] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights, mends),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
+                SpecialistAgent.Withdraw when select is [{ } fork] => WithdrawFork(fork),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
@@ -740,7 +741,7 @@ public sealed class DeskRoom
                 Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Desk.WithdrawDraft or Questions.Choose or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
+                SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ProposeTask or Desk.WithdrawProposal or Desk.WithdrawDraft or Questions.Choose or SpecialistAgent.Withdraw or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             };
 
@@ -1663,6 +1664,19 @@ public sealed class DeskRoom
             {
                 var (done, why) = ProposalAnswers.Withdraw(host, room.Settings, room._archive, GateSources.CheckoutOf(room._archive.Root), id);
                 return done ? new ToolCallResult("Withdrawn. It no longer waits on the user, and nothing was started.", 0) : Refused(why);
+            }
+            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The conversation could not be written to: {e.Message}");
+            }
+        }
+
+        private ToolCallResult WithdrawFork(string id)
+        {
+            try
+            {
+                var (done, why) = ForkAnswers.Withdraw(host, room.Settings, GateSources.CheckoutOf(room._archive.Root), id);
+                return done ? new ToolCallResult("Withdrawn. It no longer waits on the user, and takes no answer.", 0) : Refused(why);
             }
             catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {

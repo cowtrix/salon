@@ -75,8 +75,8 @@ public sealed record TaskProposed : TaskEvent
 }
 
 /// <summary>
-/// The Desk or a Specialist put a fork to the human: a closed list of options for what to do. It starts nothing and has no <c>Builds</c>;
-/// the Desk cannot withdraw it. A fork with no options is a Specialist's open question, whose words are <see cref="Fork"/>.
+/// The Desk or a Specialist put a fork to the human: a closed list of options for what to do. It starts nothing and has no <c>Builds</c>.
+/// A fork with no options is a Specialist's open question, whose words are <see cref="Fork"/>.
 /// </summary>
 public sealed record ForkPut : TaskEvent
 {
@@ -102,7 +102,7 @@ public sealed record ForkPut : TaskEvent
     public IReadOnlyList<string> Sources { get; init; } = [];
 }
 
-/// <summary>A Specialist took back a fork or question that was not yet answered. It no longer waits on the person.</summary>
+/// <summary>The Desk or a Specialist took back a fork or question that was not yet answered. It no longer waits on the person.</summary>
 public sealed record ForkWithdrawn : TaskEvent
 {
     public required string Id { get; init; }
@@ -558,7 +558,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, WithdrawDraft, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, SpecialistAgent.Withdraw, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, WithdrawDraft, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>The most friction items <c>list_friction</c> gives; the older ones are counted.</summary>
     public const int FrictionListed = 50;
@@ -664,6 +664,7 @@ public static class Desk
             ["withdrawProposal"] = WithdrawProposal,
             ["withdrawDraft"] = WithdrawDraft,
             ["choose"] = Questions.Choose,
+            ["withdraw"] = SpecialistAgent.Withdraw,
             ["handOver"] = HandOver,
             ["note"] = Note,
             ["repositoryState"] = RepositoryState,

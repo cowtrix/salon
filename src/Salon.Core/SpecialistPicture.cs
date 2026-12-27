@@ -56,6 +56,12 @@ public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
     /// <summary>What waits for its next turn, one line for each reason.</summary>
     public IReadOnlyList<string> Reasons { get; init; } = [];
 
+    /// <summary>
+    /// The tasks it recorded a wait on that have not ended. Each id is the repository's task id as read, and the
+    /// task's node id once shown; none of them waits on the person.
+    /// </summary>
+    public IReadOnlyList<SpecialistTaskLink> WaitsOn { get; init; } = [];
+
     /// <summary>When it was last given a turn; null where it has had none.</summary>
     public DateTimeOffset? LastTurn { get; init; }
 

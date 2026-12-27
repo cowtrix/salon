@@ -512,7 +512,7 @@ public static class Scenes
         var resumable = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
         var retry = world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
         world.Play(retry);
-        world.AddTask("demo", MockWorkflows.Reviewed, Want(5), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(50));
+        var neither = world.AddTask("demo", MockWorkflows.Reviewed, Want(5), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(50));
 
         SpecialistTaskLink Link(MockTask task, int n) => new(WorldView.TaskNodeId("demo", task.TaskId), Named[Want(n)].Name);
         var exports = new SpecialistPicture("Exports", SpecialistPhase.Active)
@@ -552,6 +552,7 @@ public static class Scenes
             Progress = "Done: the totals row. Nothing is left to start.",
             Notes = [new("facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(6))],
             Spend = new(12_000, 300_000, 420_000, 2_000_000),
+            WaitsOn = [Link(neither, 5)],
         };
         var exportsNode = AddOperated(world, exports, held => held.Running = new SpecialistWork(false, [$"{resumable.TaskId} {Named[Want(2)].Name}"]));
         var reportsNode = AddOperated(world, reports);

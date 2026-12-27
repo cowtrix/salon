@@ -34,9 +34,22 @@ internal static class SpecialistTurns
 
     private static string Line(ListenerMatch match)
     {
+        var at = match.Revision is { } revision ? $" at {revision}" : "";
+        var ended = match.Assignment switch
+        {
+            SpecialistListening.WaitMerged => "merged",
+            SpecialistListening.WaitDeclined => "was declined",
+            SpecialistListening.WaitGivenUp => "was given up",
+            SpecialistListening.WaitUnapproved => "finished with nothing approved",
+            _ => null,
+        };
+        if (ended is not null)
+        {
+            return $"- task {match.Task}, which you waited on, {ended}{at}";
+        }
+
         var what = match.Assignment ?? "a committed change";
         var task = match.Task is { } t ? $" of task {t}" : "";
-        var at = match.Revision is { } revision ? $" at {revision}" : "";
         var paths = match.Paths.Count == 0 ? "" : $": {string.Join(", ", match.Paths.Take(20))}{(match.Paths.Count > 20 ? $" and {match.Paths.Count - 20} more" : "")}";
         var changed = string.Concat(match.Changed.Select(r => $"\n  - {r.Field}: was {r.Accepted}; now {r.Committed}"));
         return $"- {what}{task}{at}{paths}{changed}";

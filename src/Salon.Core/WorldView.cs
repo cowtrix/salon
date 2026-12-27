@@ -146,6 +146,9 @@ public sealed record WorldNode
 
     public const string WaitingForResources = "waiting for resources";
 
+    /// <summary>For a Specialist: what the tasks it waits on are called. It is no wait on the person, and marks nothing.</summary>
+    public IReadOnlyList<string> WaitsOnTasks { get; init; } = [];
+
     /// <summary>On a plan that waits on nothing the person must do: what it waits on.</summary>
     public PlanWait? Wait { get; init; }
 
@@ -299,6 +302,7 @@ public sealed class WorldView
         Phase = picture.Phase,
         Live = picture.Phase is SpecialistPhase.Active or SpecialistPhase.Paused,
         MayBeTalkedTo = picture.Phase is SpecialistPhase.Active or SpecialistPhase.Paused,
+        WaitsOnTasks = [.. picture.WaitsOn.Select(w => w.Label)],
         Parent = DeskNodeId(repository),
         Repository = repository,
     };

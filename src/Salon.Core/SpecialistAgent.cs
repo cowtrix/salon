@@ -12,6 +12,9 @@ public static class SpecialistAgent
     /// <summary>Lists its own tasks and where each stands.</summary>
     public const string OwnTasks = "own_tasks";
 
+    /// <summary>Records that it waits on a task, or takes the wait back.</summary>
+    public const string WaitOnTask = "wait_on_task";
+
     /// <summary>Takes back a question or choice put to the person that is not yet answered.</summary>
     public const string Withdraw = "withdraw";
 
@@ -21,7 +24,7 @@ public static class SpecialistAgent
     /// <summary>The workflow a Specialist may propose.</summary>
     public const string PlanWorkflow = "plan";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>
@@ -66,6 +69,7 @@ public static class SpecialistAgent
             ["listenersTool"] = SpecialistListening.Tool,
             ["startTool"] = StartTask,
             ["ownTool"] = OwnTasks,
+            ["waitTool"] = WaitOnTask,
             ["askTool"] = Questions.Ask,
             ["chooseTool"] = Questions.Choose,
             ["withdrawTool"] = Withdraw,

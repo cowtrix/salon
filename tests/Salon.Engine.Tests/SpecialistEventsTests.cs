@@ -158,6 +158,144 @@ public sealed class SpecialistEventsTests : IDisposable
         Assert.Equal(scan.Reasons.Count, Events.Rescan(Repository, Name).Reasons.Count);
     }
 
+    private EventStore LogOf(string taskId) => TaskArchive.OfMain(Repository).Events(taskId);
+
+    private string AddressOf(string taskId) => TaskState.Fold(LogOf(taskId).ReadFrom(0).Events).Address!;
+
+    private static readonly string[] Ends = ["merged", "declined", "given up", "nothing approved"];
+
+    /// <summary>What the next turn is told has a line that names the task and says this end, and no other.</summary>
+    private void AssertTold(string task, string end)
+    {
+        var told = SpecialistTurns.Say(Events.Take(Repository, Name)!);
+        var line = Assert.Single(told.Split('\n'),
+            l => l.Contains(task, StringComparison.Ordinal) && Ends.Any(e => l.Contains(e, StringComparison.Ordinal)));
+        Assert.Equal([end], Ends.Where(e => line.Contains(e, StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(SpecialistListening.WaitMerged, "merged")]
+    [InlineData(SpecialistListening.WaitDeclined, "declined")]
+    [InlineData(SpecialistListening.WaitGivenUp, "given up")]
+    public async Task A_wait_on_anothers_task_gives_one_turn_that_says_how_it_ended(string assignment, string said)
+    {
+        Settled();
+        var driver = Writing("src/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+        // Looked at before the wait, so that the task is already marked as not its own.
+        Events.Rescan(Repository, Name);
+        var task = AddressOf("t");
+        Assert.True(Events.Wait(Repository, Name, task, drop: false).Done);
+
+        if (assignment == SpecialistListening.WaitGivenUp)
+        {
+            await driver.GiveUpAsync("t");
+        }
+        else
+        {
+            await driver.DecideAsync("t", approve: assignment == SpecialistListening.WaitMerged);
+        }
+
+        var scan = Events.Rescan(Repository, Name);
+
+        var reason = Assert.Single(scan.Reasons);
+        Assert.True(reason.Turn);
+        var match = Assert.Single(reason.Matches);
+        Assert.Equal((assignment, task, "salon:waits"), (match.Assignment, match.Task, match.Rule.Listener.Name));
+        Assert.Single(Events.Rescan(Repository, Name).Reasons);
+        Assert.False(Events.Wait(Repository, Name, task, drop: false).Done);
+        AssertTold(task, said);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_wait_on_its_own_task_adds_nothing_to_what_its_outcome_tells(bool approve)
+    {
+        Settled();
+        var driver = Writing("src/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
+        Assert.True(Events.Wait(Repository, Name, AddressOf("t"), drop: false).Done);
+
+        await driver.DecideAsync("t", approve);
+        var scan = Events.Rescan(Repository, Name);
+
+        Assert.Equal(["task-started", approve ? "task-landed" : "task-declined"], Told(scan.Reasons));
+        // A wait still kept would give a reason now that the outcome is no longer heard beside it.
+        Assert.Equal(scan.Reasons.Count, Events.Rescan(Repository, Name).Reasons.Count);
+    }
+
+    [Fact]
+    public async Task A_wait_on_its_own_task_that_finishes_with_nothing_approved_gives_a_turn()
+    {
+        Settled();
+        await Writing("src/made.txt").StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
+        Events.Wait(Repository, Name, AddressOf("t"), drop: false);
+        Events.Rescan(Repository, Name);
+        var log = LogOf("t");
+        var last = log.ReadFrom(0).Events[^1];
+
+        // As the log of such a task ends.
+        log.Append(new TaskFinished { Outcome = TaskOutcome.Escalated, Seq = last.Seq + 1, At = last.At });
+
+        Assert.Equal(["task-started", SpecialistListening.WaitUnapproved], Told(Events.Rescan(Repository, Name).Reasons));
+        AssertTold(AddressOf("t"), "nothing approved");
+    }
+
+    [Fact]
+    public async Task A_wait_taken_back_gives_no_turn()
+    {
+        Settled();
+        var driver = Writing("src/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+        Events.Wait(Repository, Name, AddressOf("t"), drop: false);
+
+        Assert.True(Events.Wait(Repository, Name, AddressOf("t"), drop: true).Done);
+        await driver.DecideAsync("t", approve: true);
+
+        Assert.Empty(Events.Rescan(Repository, Name).Reasons);
+    }
+
+    [Fact]
+    public async Task A_wait_ends_for_a_paused_specialist_and_its_turn_waits()
+    {
+        Settled();
+        var driver = Writing("src/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+        Events.Wait(Repository, Name, AddressOf("t"), drop: false);
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+
+        await driver.GiveUpAsync("t");
+
+        Assert.Equal([SpecialistListening.WaitGivenUp], Told(Events.Rescan(Repository, Name).Reasons));
+        Assert.Null(Events.Take(Repository, Name));
+    }
+
+    [Fact]
+    public void What_was_kept_before_waits_were_recorded_is_still_read()
+    {
+        Settled();
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        var kept = JsonNode.Parse(File.ReadAllText(file))!;
+        kept["specialists"]![0]!["activation"]!["inbox"]!.AsObject().Remove("waits");
+        File.WriteAllText(file, kept.ToJsonString());
+        Change("one", ("src/watched/b.txt", "b\n"));
+
+        Assert.Equal(["src/watched/b.txt"], Paths(Events.Rescan(Repository, Name).Reasons));
+    }
+
+    [Fact]
+    public void A_wait_on_no_task_is_refused()
+    {
+        Settled();
+
+        var (done, answer) = Events.Wait(Repository, Name, "TST-TK-99", drop: false);
+
+        Assert.False(done);
+        Assert.Contains("names no task", answer, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Its_own_squash_written_during_a_look_is_not_heard_as_a_change()
     {

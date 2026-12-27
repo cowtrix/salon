@@ -2,6 +2,7 @@ using System.Reflection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
+using Salon.Providers.Fake;
 using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
@@ -170,6 +171,37 @@ public sealed class SpecialistCountsTests : IDisposable
         records = "a replaced commit";
 
         Assert.Equal(7, Of(Read(pictures), "a").Spend!.Cap);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_task_that_ended_is_not_among_the_waits_shown_before_any_look_has_ended_the_wait(bool paused)
+    {
+        Activate("a");
+        var driver = _repo.DriverWithChecks(new FakeProvider(Script(Passing with
+        {
+            Files = new Dictionary<string, string> { ["src/made.txt"] = "made\n", ["src/ok.txt"] = "pass\n" },
+        })));
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var task = TaskState.Fold(TaskArchive.OfMain(repository).Events("t").ReadFrom(0).Events).Address!;
+        var events = new SpecialistEvents(_data.Path, TestEngine.Of<LandedWork>(_repo.Source, null));
+        Assert.True(events.Wait(repository, "a", task, drop: false).Done);
+        if (paused)
+        {
+            var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+            File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        }
+
+        var pictures = Pictures(_repo.Source);
+        Assert.Equal([new SpecialistTaskLink("t", task)], Of(Read(pictures), "a").WaitsOn);
+
+        await driver.DecideAsync("t", approve: false);
+
+        var after = Of(Read(pictures), "a");
+        Assert.Equal(paused ? SpecialistPhase.Paused : SpecialistPhase.Active, after.Phase);
+        Assert.Empty(after.WaitsOn);
     }
 
     private static string DefinitionPath(string name) => $"docs/salon/specialists/{name}.json";

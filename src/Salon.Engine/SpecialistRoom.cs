@@ -364,7 +364,8 @@ public sealed class SpecialistRoom
                 Desk.Note when select.Count is 2 or 3 =>
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
-                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or Escalations.Tool or Owner.RetryTask
+                SpecialistAgent.WaitOnTask when select.Count == 2 => WaitOn(select[0], drop: select[1].Length > 0),
+                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or SpecialistAgent.WaitOnTask or Escalations.Tool or Owner.RetryTask
                     or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
@@ -616,6 +617,12 @@ public sealed class SpecialistRoom
             var (done, message) = await launching.Retry(task.TaskId, note, cancellationToken);
             host.Record(room.Settings, new OwnerAskSettled { Ask = asked.Seq, Done = done, Message = message });
             return done ? new($"Task {task.TaskId} is retried.", null) : Refused(message);
+        }
+
+        private ToolCallResult WaitOn(string task, bool drop)
+        {
+            var (done, answer) = new SpecialistEvents(room._dataFolder, room._landedWork).Wait(room._repository, room.Name, task, drop);
+            return done ? new(answer, null) : Refused(answer);
         }
 
         private ToolCallResult Listeners(IReadOnlyList<string> select)

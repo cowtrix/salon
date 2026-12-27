@@ -106,6 +106,7 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
             picture = picture with
             {
                 Reasons = Reasons(repository, activations, name),
+                WaitsOn = WaitsOn(repository, activations, name),
                 Spend = config is null ? null : Spend(limit, config, standing, total),
             };
         }
@@ -163,6 +164,12 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         var held = activations.Holding(repository, name, (_, record, _) => ((SpecialistActivation?)null, record?.Inbox?.Reasons ?? []));
         return [.. held.Select(reason => string.Join("; ", reason.Matches.Select(m =>
             m.Assignment is { } assignment ? $"{assignment}{(m.Task is { } task ? $" ({task})" : "")}" : $"{m.Rule.Listener.Name}: {string.Join(", ", m.Paths)}")))];
+    }
+
+    private static IReadOnlyList<SpecialistTaskLink> WaitsOn(IRepository repository, SpecialistActivations activations, string name)
+    {
+        var held = activations.Holding(repository, name, (_, record, _) => ((SpecialistActivation?)null, record?.Inbox?.Waits ?? []));
+        return [.. SpecialistEvents.OpenWaits(repository, held).Select(w => new SpecialistTaskLink(w.Id, w.Address))];
     }
 
     private static SpecialistSpend? Spend(SpendingLimit limit, SalonConfig config, SpecialistStanding standing, Lazy<LimitState?> total)

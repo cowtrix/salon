@@ -66,7 +66,85 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         var waiting = inbox ?? new SpecialistInbox(from, new Dictionary<string, long>(), []);
         // Before activation there are no events of its own tasks to tell of, only what was committed.
         var found = Look(repository, held.Standing.Name, waiting with { Cursor = from }, tellTasks: inbox is not null);
-        return new(waiting.Add(found.Heard(rules)).Reasons, from, found.Lost);
+        return new(AddHeard(repository, waiting, found, rules).Reasons, from, found.Lost);
+    }
+
+    /// <summary>
+    /// Records that a Specialist waits on a task, or with <paramref name="drop"/> takes the wait back. The answer
+    /// says what was done, or why nothing was.
+    /// </summary>
+    public (bool Done, string Answer) Wait(IRepository repository, string name, string address, bool drop) =>
+        _activations.Holding(repository, name, (standing, record, _) =>
+        {
+            (SpecialistActivation?, (bool, string)) Refuse(string why) => (null, (false, why));
+
+            if (Unable(standing) is { } unable)
+            {
+                return Refuse(unable);
+            }
+
+            if (record!.Inbox is not { } inbox)
+            {
+                return Refuse(NoBaseline(standing.Name));
+            }
+
+            // Read under the lock: a look that saw the task end writes after this, and ends the wait as it does.
+            var archive = TaskArchive.OfMain(repository);
+            if (Addresses.Parse(address.Trim()) is not { Kind: Addresses.Task } asked || archive.TaskIdOf(asked) is not { } id)
+            {
+                return Refuse($"'{address}' names no task.");
+            }
+
+            if (LogOf(archive, id) is not { } events)
+            {
+                return Refuse($"The log of {asked} cannot be read.");
+            }
+
+            var state = TaskState.Fold(events);
+            var task = state.Address ?? asked.ToString();
+            if (state.IsMerged)
+            {
+                return Refuse($"{task} is already merged.");
+            }
+
+            if (state.EndedUnmerged)
+            {
+                return Refuse($"{task} has already ended without merging.");
+            }
+
+            var waits = inbox.Waits.Contains(task);
+            if (drop)
+            {
+                return waits
+                    ? (record with { Inbox = inbox with { Waits = [.. inbox.Waits.Where(w => w != task)] } },
+                        (true, $"{standing.Name} no longer waits on {task}."))
+                    : Refuse($"{standing.Name} does not wait on {task}.");
+            }
+
+            return (waits ? null : record with { Inbox = inbox with { Waits = [.. inbox.Waits, task] } },
+                (true, $"{standing.Name} waits on {task}. Its end gives you a turn."));
+        });
+
+    /// <summary>The waits whose task has not ended, each with its task's id; an ended one waits only for the next look.</summary>
+    internal static IReadOnlyList<(string Id, string Address)> OpenWaits(IRepository repository, IReadOnlyList<string> waits)
+    {
+        if (waits.Count == 0)
+        {
+            return [];
+        }
+
+        var archive = TaskArchive.OfMain(repository);
+        var open = new List<(string, string)>();
+        foreach (var address in waits)
+        {
+            if (Addresses.Parse(address) is { } asked && archive.TaskIdOf(asked) is { } id
+                && !(LogOf(archive, id) is { } events && TaskState.Fold(events) is var state && (state.IsMerged || state.EndedUnmerged)))
+            {
+                open.Add((id, address));
+            }
+        }
+
+        return open;
     }
 
     /// <summary>Looks at what happened since the last look and keeps what the listeners hear. Looking again adds nothing.</summary>
@@ -87,7 +165,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
 
             // Looked outside the lock, which a long history would hold too long; kept only if no other look came between.
             var found = Look(repository, held.Standing.Name, inbox, tellTasks: true);
-            var heard = found.Heard(SpecialistListening.Rules(held.Standing.Effective, held.Record.Edits));
+            var rules = SpecialistListening.Rules(held.Standing.Effective, held.Record.Edits);
             var kept = _activations.Holding(repository, name, (_, record, _) =>
             {
                 if (record?.Inbox is not { } now || now.Cursor != inbox.Cursor || !SameTasks(now.Tasks, inbox.Tasks))
@@ -95,7 +173,8 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
                     return ((SpecialistActivation?)null, (SpecialistScan?)null);
                 }
 
-                var next = now.Add(heard) with { Cursor = found.Cursor, Tasks = found.Tasks };
+                // By the waits held now: one recorded or dropped since the look changes neither the cursor nor a mark.
+                var next = AddHeard(repository, now, found, rules) with { Cursor = found.Cursor, Tasks = found.Tasks };
                 return (record with { Inbox = next }, new SpecialistScan(next.Reasons, next.Cursor, found.Lost));
             });
             if (kept is not null)
@@ -149,7 +228,10 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     internal static SpecialistInbox Activated(IRepository repository, SpecialistActivation activation)
     {
         var tip = Tip(repository);
-        var inbox = new SpecialistInbox(tip, Tasks(repository, activation.Name, new Dictionary<string, long>()).Seen, []);
+        var inbox = new SpecialistInbox(tip, Tasks(repository, activation.Name, new Dictionary<string, long>()).Seen, [])
+        {
+            Waits = activation.Inbox?.Waits ?? [],
+        };
         var rules = SpecialistListening.Rules(activation.Accepted, activation.Edits);
         return inbox.Add([SpecialistListening.Match(rules, new("activated", [], Own: false, Revision: tip.Revision))]);
     }
@@ -194,6 +276,71 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     private sealed record Found(SpecialistBaseline Cursor, IReadOnlyDictionary<string, long> Tasks, IReadOnlyList<SpecialistEvent> Happened, string? Lost)
     {
         public IReadOnlyList<EventMatches> Heard(IReadOnlyList<ListenerRule> rules) => [.. Happened.Select(e => SpecialistListening.Match(rules, e))];
+    }
+
+    /// <summary>
+    /// The inbox with what a look heard, and with each wait whose task has ended turned into a reason. An own task's
+    /// end is judged no further than the look read its log, so that <c>salon:own-tasks</c> and the wait meet it in one
+    /// look and it is told once.
+    /// </summary>
+    private static SpecialistInbox AddHeard(IRepository repository, SpecialistInbox inbox, Found found, IReadOnlyList<ListenerRule> rules)
+    {
+        var heard = found.Heard(rules).ToList();
+        if (inbox.Waits.Count == 0)
+        {
+            return inbox.Add(heard);
+        }
+
+        var archive = TaskArchive.OfMain(repository);
+        var left = new List<string>();
+        foreach (var address in inbox.Waits)
+        {
+            if (EndOf(archive, address, found.Tasks) is not { } end)
+            {
+                left.Add(address);
+                continue;
+            }
+
+            var told = heard.Any(h => h.Matches.Any(m => m.Task == address && m.Assignment is "task-landed" or "task-declined"));
+            if (!told)
+            {
+                heard.Add(SpecialistListening.Match(rules, new(end.Assignment, [], Own: false, address, end.Commit)));
+            }
+        }
+
+        return inbox.Add(heard) with { Waits = left };
+    }
+
+    /// <summary>How the task of a wait ended, or null while it has not, as far as can be told.</summary>
+    private static (string Assignment, string? Commit)? EndOf(TaskArchive archive, string address, IReadOnlyDictionary<string, long> looked)
+    {
+        // A task the look did not reach is left for the next.
+        if (Addresses.Parse(address) is not { } asked || archive.TaskIdOf(asked) is not { } id
+            || !looked.TryGetValue(id, out var mark) || LogOf(archive, id) is not { } events)
+        {
+            return null;
+        }
+
+        var state = TaskState.Fold(mark == SpecialistInbox.NotItsOwn ? events : events.Where(e => e.Seq <= mark));
+        return state.IsMerged ? (SpecialistListening.WaitMerged, state.Merge!.Commit)
+            : !state.EndedUnmerged ? null
+            : (state.GivenUp ? SpecialistListening.WaitGivenUp
+                : state.Outcome == TaskOutcome.Rejected ? SpecialistListening.WaitDeclined
+                : SpecialistListening.WaitUnapproved, null);
+    }
+
+    /// <summary>A task's log, or null where it cannot be read now.</summary>
+    private static IReadOnlyList<TaskEvent>? LogOf(TaskArchive archive, string id)
+    {
+        try
+        {
+            var read = archive.Events(id).ReadFrom(0);
+            return read.Problem is null && read.Events.Count > 0 ? read.Events : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private Found Look(IRepository repository, string name, SpecialistInbox inbox, bool tellTasks)

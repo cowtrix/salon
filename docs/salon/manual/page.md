@@ -48,8 +48,9 @@
   conversation in the bar. The column (`SpecialistColumn`) has its
   [toolbar and what needs the person](#specialist-column) above its body. The body is in four
   tabs (`TabStrip`, filled by `SpecialistPanel` and `SpecialistListeners`): Status, with its
-  goal, progress, last turn, what runs, why it will take a turn and spending against its cap
-  and the repository's limit; Work, with the plans that hold it (`Specialist: <name>`) and the
+  goal, progress, last turn, what runs, the tasks it waits on (each a link,
+  `SpecialistPicture.WaitsOn`), why it will take a turn and spending against its cap and the
+  repository's limit; Work, with the plans that hold it (`Specialist: <name>`) and the
   tasks it delegated (each a link); Notes, with its local notes; and Listeners. A tab with
   nothing in it is left out. `WorldColumn` keeps the chosen tab for each Specialist. A goal,
   progress or note longer than a few lines shows its first line and opens whole (`LongText`).
@@ -61,7 +62,10 @@
   says why and what to do ([the three cases](server.md#why-a-specialist-cannot-run)). The
   `specialist-states` scene has one of each, with two that cannot run. The `specialists` scene
   has two: Exports, with tasks, notes (one of them long), spending, eight reasons for a turn
-  and a question for the Desk, and Reports, which is idle.
+  and a question for the Desk, and Reports, which is idle and waits on a task that is neither's.
+  A Specialist's node also names the tasks it waits on in its tip and its spoken name. A wait on
+  a task does not wait on the person: it draws no sign, counts for no repository and adds to no
+  group of the list.
 - **A Specialist's questions and forks are asked and answered in the bar.** What it put with
   `ask` and `choose` is in its conversation (`DeskFeed.Conversation`), drawn by `AskView` and
   `ChooseView` as the Desk's forks are, from the Specialist's name, with the sources it
@@ -636,8 +640,8 @@
 - **A planning task's questions and choices** are items in a conversation with the task's
   agent in the bar; the task's `.waits` button points the bar at it. A question can be
   answered, followed up or withdrawn there, as `salon answer` does. A Desk's `choose` fork is
-  an item in the Desk's conversation, answered there, which gives the Desk a turn, and not
-  withdrawn.
+  an item in the Desk's conversation, answered there, which gives the Desk a turn. One that the
+  Desk has [withdrawn](server.md#the-desk) is greyed and has no buttons.
 - **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
   `EscalationView`): a header with who put it and its kind, the body, the buttons that answer
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the

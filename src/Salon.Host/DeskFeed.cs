@@ -86,7 +86,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
                 .SelectMany(p => p.Value.Pictures.Select(picture =>
-                    WorldView.SpecialistNode(p.Key, picture, _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused, inner.PausingSpecialists)))
+                    WorldView.SpecialistNode(p.Key, Linked(p.Key, picture), _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused, inner.PausingSpecialists)))
                 .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
             var boards = inner.Nodes.Where(n => n.Kind == NodeKind.Repository && n.State != NodeState.Failed).Select(n => BoardNode(n.Id));
             var turning = OpenTurns.Of(desks, owners,
@@ -154,7 +154,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             {
                 if (WorldView.SpecialistNodeId(key, picture.Name) == nodeId)
                 {
-                    return picture with
+                    return Linked(key, picture) with
                     {
                         Waiting = _specialistConversations.GetValueOrDefault(nodeId) is { } conversation ? WaitRule.OpenItems(conversation) : 0,
                         Tasks = [.. _tasks.Tasks
@@ -167,6 +167,16 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         return null;
     }
+
+    /// <summary>The picture with each waited task as the page names and selects it: by its node, its address and its name.</summary>
+    private SpecialistPicture Linked(string repository, SpecialistPicture picture) => picture.WaitsOn.Count == 0 ? picture : picture with
+    {
+        WaitsOn = [.. picture.WaitsOn.Select(wait => new SpecialistTaskLink(
+            WorldView.TaskNodeId(repository, wait.TaskId),
+            _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == wait.TaskId)?.Name is { Length: > 0 } name
+                ? $"{wait.Label} {name}"
+                : wait.Label))],
+    };
 
     /// <summary>Reads each repository's Specialists again where they are due. Returns whether any differed.</summary>
     private bool RefreshSpecialists()

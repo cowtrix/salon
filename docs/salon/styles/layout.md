@@ -202,6 +202,8 @@ has none of the places.
   - Status holds its goal, progress, last turn, whether it takes a turn, what runs, why it
     will take a turn, with five reasons in place and the rest behind a control that says how
     many more there are, and what it spent of its cap with the repository's line under it.
+    Under "Waits on" it lists the tasks the Specialist waits on, each selecting its task. A
+    task that has ended is not listed.
   - Work holds the plans that hold it and the tasks it delegated, under one count.
   - Notes holds its local notes, and Listeners its listeners.
   - A goal, progress or note longer than a few lines shows its first line and opens whole.
@@ -307,7 +309,7 @@ A report of a step's attempt is drawn in this order:
   checked, the Desk, other unfinished work, finished work.
 - A name goes under its mark, else over it, else is cut short, else is left out. It never
   lies on a mark, another name or a control. Far out, finished work has no names. A mark's
-  tip gives the whole name.
+  tip gives the whole name. A Specialist's tip also names the tasks it waits on.
 - The plane has a key to its marks and signs.
 - Links between the same two marks each take their own path.
 - A link shows its direction by small still arrowheads along its path: one past what the

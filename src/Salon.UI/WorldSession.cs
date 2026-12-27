@@ -903,6 +903,11 @@ public sealed class WorldSession
             name += $", {WaitingInside}";
         }
 
+        if (node.WaitsOnTasks.Count > 0)
+        {
+            name += $", waits on {string.Join(", ", node.WaitsOnTasks)}";
+        }
+
         return node.Problem is null ? name : $"{name}, has a problem";
     }
 

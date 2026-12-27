@@ -502,7 +502,7 @@ internal sealed class StepToolCalls
         Call(accessor, Questions.Choose, string.IsNullOrWhiteSpace(sources) ? [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""] : [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? "", sources], cancellationToken);
 
     [McpServerTool(Name = SpecialistAgent.Withdraw)]
-    [Description("For a Specialist: takes back a question or choice you put to the person that is not yet answered. Refused from anything else.")]
+    [Description("For a repository's Desk or a Specialist: takes back a question or choice you put to the person that is not yet answered. A withdrawn one takes no answer. Refused for one answered or withdrawn already, for one that another checkout's Desk put, and from anything else.")]
     public static Task<string> Withdraw(
         IHttpContextAccessor accessor,
         [Description("The question or choice, by the address salon gave it.")] string id,
@@ -742,6 +742,15 @@ internal sealed class StepToolCalls
         [Description("True for a task that writes a new concept, which is then given its address.")] bool newConcept = false,
         CancellationToken cancellationToken = default) =>
         Call(accessor, SpecialistAgent.StartTask, [key, description, workflow, newConcept ? "yes" : ""], cancellationToken);
+
+    [McpServerTool(Name = SpecialistAgent.WaitOnTask)]
+    [Description("For a Specialist: records that you wait on a task, yours or anyone's, so that its end gives you a turn: that it merged, or was declined, given up or finished with nothing approved. With drop, takes the wait back. Refused for a task that has already ended, and from anything else.")]
+    public static Task<string> WaitOnTask(
+        IHttpContextAccessor accessor,
+        [Description("The task's address, such as SAL-TK-12.")] string task,
+        [Description("True to take the wait back.")] bool drop = false,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.WaitOnTask, [task, drop ? "drop" : ""], cancellationToken);
 
     [McpServerTool(Name = SpecialistAgent.OwnTasks)]
     [Description("For a Specialist: lists the tasks you started and how each stands. Refused from anything else.")]

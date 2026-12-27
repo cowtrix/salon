@@ -29,8 +29,8 @@ public sealed record ListenerView(
 
 /// <summary>One thing that happened, as matching takes it.</summary>
 /// <param name="Assignment">
-/// One of <see cref="SpecialistListener.Events"/>, another word that no listener hears, or null for a change that says
-/// nothing of the assignment.
+/// One of <see cref="SpecialistListener.Events"/>, how a waited task ended, another word that no listener hears, or
+/// null for a change that says nothing of the assignment.
 /// </param>
 /// <param name="Paths">The paths a committed change touched.</param>
 /// <param name="Own">It is the Specialist's own task's.</param>
@@ -66,6 +66,21 @@ public static class SpecialistListening
     public const string Person = "the person";
     public const string Desk = "the Desk";
 
+    /// <summary>
+    /// How a task a Specialist waits on ended, as assignment words. None is among <see cref="SpecialistListener.Events"/>,
+    /// so no definition or edit can name one. None begins "task-", which is heard of the Specialist's own tasks alone.
+    /// </summary>
+    public const string WaitMerged = "waited-task-merged";
+
+    /// <inheritdoc cref="WaitMerged"/>
+    public const string WaitDeclined = "waited-task-declined";
+
+    /// <inheritdoc cref="WaitMerged"/>
+    public const string WaitGivenUp = "waited-task-given-up";
+
+    /// <inheritdoc cref="WaitMerged"/>
+    public const string WaitUnapproved = "waited-task-finished-unapproved";
+
     /// <summary>A colon is in no name a listener may be given, so these meet no other.</summary>
     private const string Reserved = "salon:";
 
@@ -75,6 +90,7 @@ public static class SpecialistListening
         new() { Name = Reserved + "definition", Assignment = ["definition-changed"] },
         new() { Name = Reserved + "message", Assignment = ["message"] },
         new() { Name = Reserved + "own-tasks", Assignment = ["task-started", "task-landed", "task-declined", "task-needs-help"], Origin = "own" },
+        new() { Name = Reserved + "waits", Assignment = [WaitMerged, WaitDeclined, WaitGivenUp, WaitUnapproved] },
     ];
 
     /// <param name="grant">What the Specialist may do now, or null where nothing may run on it.</param>
