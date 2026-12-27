@@ -67,6 +67,12 @@ internal static class ReportWords
             text += $", {skipped.ToString("N0", CultureInfo.InvariantCulture)} skipped";
         }
 
+        if (report.UnbuiltProjects.Count > 0 || report.Errors.Count > 0)
+        {
+            var unbuilt = report.UnbuiltProjects.Count > 0 ? $"{Plural(report.UnbuiltProjects.Count, "project")} did not build" : "build failed";
+            text = $"{unbuilt}, {text}";
+        }
+
         var known = report.Projects.Where(p => p.Duration is not null).ToList();
         return known.Count == 0 ? text : $"{text} · {Short(TimeSpan.FromTicks(known.Sum(p => p.Duration!.Value.Ticks)))}";
     }

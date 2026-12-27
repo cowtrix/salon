@@ -173,6 +173,83 @@ public class CommandReaderTests
         Assert.Contains("build", report.Reason);
     }
 
+    // The shape of a real run: no "Build FAILED" line, and the errors among the lines of the projects that run.
+    private const string OneProjectUnbuilt = """
+          Salon.Core.Tests -> C:\salon\tests\Salon.Core.Tests\bin\Debug\net10.0\Salon.Core.Tests.dll
+        Test run for C:\salon\tests\Salon.Core.Tests\bin\Debug\net10.0\Salon.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+        C:\salon\tests\Salon.Eval.Tests\Broken.cs(5,28): error CS0103: The name 'nothing' does not exist in the current context [C:\salon\tests\Salon.Eval.Tests\Salon.Eval.Tests.csproj]
+        A total of 1 test files matched the specified pattern.
+
+        Passed!  - Failed:     0, Passed:    10, Skipped:     0, Total:    10, Duration: 138 ms - Salon.Core.Tests.dll (net10.0)
+        """;
+
+    private static readonly BuildDiagnostic Unnamed = new(
+        @"C:\salon\tests\Salon.Eval.Tests\Broken.cs", 5, "CS0103", "The name 'nothing' does not exist in the current context");
+
+    [Fact]
+    public void A_run_where_one_project_did_not_build_is_failed_and_names_it_and_its_errors()
+    {
+        var report = Tests.Read(OneProjectUnbuilt)!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Equal(["Salon.Eval.Tests.csproj"], report.UnbuiltProjects);
+        Assert.Equal(Unnamed, Assert.Single(report.Errors));
+        Assert.Equal("Salon.Core.Tests.dll", Assert.Single(report.Projects).Name);
+    }
+
+    [Theory]
+    // Between two failed tests, and after the last one's trace.
+    [InlineData("  Failed A.One [1 ms]\n  Error Message:\n   boom\n  Stack Trace:\n     at A.One()\n\n{0}\n  Failed A.Two [1 ms]\n  Error Message:\n   boom\n\n")]
+    [InlineData("  Failed A.One [1 ms]\n  Error Message:\n   boom\n  Stack Trace:\n     at A.One()\n\n{0}\n")]
+    public void An_error_printed_while_tests_fail_is_still_the_builds(string around)
+    {
+        const string error = @"C:\salon\src\A.cs(3,5): error CS1002: ; expected [C:\salon\src\A.csproj::TargetFramework=net10.0]";
+        var report = Tests.Read(
+            string.Format(around, error) + "Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll (net10.0)")!;
+
+        Assert.Equal(["A.csproj"], report.UnbuiltProjects);
+        Assert.Equal("CS1002", Assert.Single(report.Errors).Code);
+        Assert.All(report.FailedTests, test => Assert.Equal("boom", test.Message));
+    }
+
+    [Theory]
+    // A restore's error names the project as its file; the second names it nowhere.
+    [InlineData(@"C:\salon\src\A.csproj : error NU1101: Unable to find package Nope. [C:\salon\salon.slnx]", "A.csproj")]
+    [InlineData("MSBUILD : error MSB4166: Child node \"2\" exited prematurely.", null)]
+    public void An_error_of_a_build_without_a_project_of_its_own_still_fails_the_run(string error, string? project)
+    {
+        var report = Tests.Read($"{error}\n{Passing}")!;
+
+        Assert.Equal(ReportEnd.Failed, report.End);
+        Assert.Single(report.Errors);
+        Assert.Equal(project is null ? [] : [project], report.UnbuiltProjects);
+    }
+
+    [Fact]
+    public void A_compile_error_that_a_failed_test_quotes_is_no_build_error()
+    {
+        const string quoted = @"C:\salon\src\A.cs(3,5): error CS1002: ; expected [C:\salon\src\A.csproj]";
+        var report = Tests.Read(string.Join('\n',
+            "  Failed A.FooTests.One [1 ms]",
+            "  Error Message:",
+            "   Assert.Contains() Failure",
+            quoted,
+            "  Stack Trace:",
+            "     at A.FooTests.One()",
+            "",
+            "  Standard Output Messages:",
+            " the build printed:",
+            "",
+            quoted,
+            "  Standard Error Messages:",
+            quoted,
+            "",
+            "Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 1 s - X.dll (net10.0)"))!;
+
+        Assert.Empty(report.Errors);
+        Assert.Empty(report.UnbuiltProjects);
+    }
+
     private const string BuildFailed = """
         MSBuild version 17.14.0 for .NET
           Determining projects to restore...

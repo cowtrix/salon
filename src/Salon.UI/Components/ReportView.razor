@@ -6,6 +6,11 @@
         </p>
     }
 
+    @if (Report.UnbuiltProjects.Count > 0)
+    {
+        <p class="unbuilt">Did not build: @foreach (var project in Report.UnbuiltProjects) {<code>@project</code><text> </text>}</p>
+    }
+
     @if (Report.FailedTests.Count > 0)
     {
         <ul class="failures">

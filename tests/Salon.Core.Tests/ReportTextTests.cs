@@ -80,6 +80,40 @@ public class ReportTextTests
         Assert.Contains("…", line);
     }
 
+    private static CommandReport Unbuilt(params string[] failed) => new()
+    {
+        Reader = "dotnet-test",
+        End = ReportEnd.Failed,
+        UnbuiltProjects = ["A.Tests.csproj"],
+        Errors = [new BuildDiagnostic("src/A.cs", 3, "CS1002", "; expected")],
+        Projects = [new TestProjectReport("X.dll", null, 3, failed.Length, 0, null)],
+        FailedTests = [.. failed.Select(name => new FailedTest(name, "boom", null))],
+    };
+
+    [Fact]
+    public void A_run_with_a_project_that_did_not_build_says_so_in_one_line_beside_the_failed_tests()
+    {
+        Assert.Equal("A.Tests.csproj did not build", ReportText.Line(Unbuilt()));
+        Assert.Equal("A.Tests.csproj did not build; 2 tests failed: `T.One` and 1 more", ReportText.Line(Unbuilt("T.One", "T.Two")));
+        Assert.Equal("1 project did not build", ReportText.Tally(Unbuilt()));
+        Assert.Equal("1 project did not build; 1 test failed", ReportText.Tally(Unbuilt("T.One")));
+    }
+
+    [Fact]
+    public void A_project_that_did_not_build_and_its_errors_are_not_cut_away_by_many_failed_tests()
+    {
+        var report = Unbuilt() with
+        {
+            FailedTests = [.. Enumerable.Range(0, 50).Select(i => new FailedTest($"T.N{i}", new string('m', 700), null))],
+        };
+
+        var text = ReportText.Full(report);
+
+        Assert.Contains("A.Tests.csproj", text);
+        Assert.Contains("src/A.cs(3): CS1002: ; expected", text);
+        Assert.Contains("T.N0", text);
+    }
+
     [Fact]
     public void A_broken_off_run_gives_its_reason_and_the_running_test()
     {

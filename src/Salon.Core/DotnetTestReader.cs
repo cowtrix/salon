@@ -2,7 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace Salon.Core;
 
-/// <summary>Reads the text of <c>dotnet test</c> (the VSTest console logger): projects, failed tests, and a run broken off.</summary>
+/// <summary>
+/// Reads the text of <c>dotnet test</c> (the VSTest console logger): projects, failed tests, projects that did not
+/// build beside them, and a run broken off.
+/// </summary>
 public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailReader
 {
     public const string ReaderName = "dotnet-test";
@@ -17,6 +20,10 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
 
     [GeneratedRegex(@"^\s+Failed\s+(?<name>\S.*?)\s+\[[^\]]*\]\s*$")]
     private static partial Regex FailedHeader();
+
+    // What follows one, as far as the next failed test or summary, is what a test wrote.
+    [GeneratedRegex(@"^\s+(?:Standard (?:Output|Error)|Debug Traces|Additional Information) Messages:")]
+    private static partial Regex WrittenBanner();
 
     [GeneratedRegex(@"^\s*at (?<method>.+?) in (?<file>.+?):line (?<line>\d+)\s*$")]
     private static partial Regex FrameWithFile();
@@ -145,6 +152,8 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
         string? hang = null;
         var buildFailed = false;
         var anyDiagnostic = false;
+        List<string> buildErrors = [];
+        var written = false;
 
         for (var i = 0; i < lines.Length; i++)
         {
@@ -159,14 +168,22 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
                     Count(summary.Groups["failed"].Value),
                     Count(summary.Groups["skipped"].Value),
                     Duration(summary.Groups["duration"].Value)));
+                written = false;
                 continue;
             }
 
             var header = FailedHeader().Match(line);
             if (header.Success)
             {
-                i = ReadFailure(lines, i, header.Groups["name"].Value, failures);
+                i = ReadFailure(lines, i, header.Groups["name"].Value, failures, buildErrors);
+                written = false;
                 continue;
+            }
+
+            written |= WrittenBanner().IsMatch(line);
+            if (!written && DotnetBuildReader.IsBuildError(line, out _))
+            {
+                buildErrors.Add(line);
             }
 
             if (line.Trim() == "Test Run Aborted." || line.Contains("The active test run was aborted", StringComparison.OrdinalIgnoreCase))
@@ -267,13 +284,19 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             };
         }
 
-        var failed = failures.Count > 0 || projects.Any(p => p.Failed > 0);
+        // The other projects run where one does not build, so their passing is not the run's.
+        var failed = failures.Count > 0 || projects.Any(p => p.Failed > 0) || buildErrors.Count > 0;
         return new CommandReport
         {
             Reader = ReaderName,
             End = failed ? ReportEnd.Failed : ReportEnd.Passed,
             Projects = projects,
             FailedTests = failures,
+            UnbuiltProjects = [.. buildErrors
+                .Select(line => DotnetBuildReader.IsBuildError(line, out var project) ? project : null)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)],
+            Errors = new DotnetBuildReader().Read(string.Join('\n', buildErrors))?.Errors ?? [],
         };
     }
 
@@ -369,19 +392,23 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
     private static bool IsBlame(string line) =>
         line.TrimStart().StartsWith("Data collector 'Blame'", StringComparison.Ordinal) || HangLine().IsMatch(line);
 
-    /// <summary>Reads one failed test's block, adds it unless it repeats one, and returns the index of its last line.</summary>
-    private static int ReadFailure(string[] lines, int start, string name, List<FailedTest> failures)
+    /// <summary>
+    /// Reads one failed test's block, adds it unless it repeats one, and returns the index of its last line. A build
+    /// prints while the tests run, so an error of one after the trace has ended is added to
+    /// <paramref name="buildErrors"/>.
+    /// </summary>
+    private static int ReadFailure(string[] lines, int start, string name, List<FailedTest> failures, List<string> buildErrors)
     {
         var message = new List<string>();
         SourceFrame? frame = null;
-        var mode = 0; // 0 before, 1 message, 2 trace
+        var mode = 0; // 0 before, 1 message, 2 trace, 3 after the trace
         var i = start;
         for (; i + 1 < lines.Length; i++)
         {
             var next = lines[i + 1];
             var trimmed = next.Trim();
             if (FailedHeader().IsMatch(next) || SummaryLine().IsMatch(next) || IsBlame(next)
-                || trimmed.StartsWith("Standard Output", StringComparison.Ordinal)
+                || WrittenBanner().IsMatch(next)
                 || trimmed.StartsWith("The active test run was aborted", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("Test Run Aborted", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("The test running when the crash occurred", StringComparison.OrdinalIgnoreCase)
@@ -417,6 +444,10 @@ public sealed partial class DotnetTestReader : ICommandReader, IFailureDetailRea
             else if (mode == 0 && trimmed.Length == 0)
             {
                 break;
+            }
+            else if (mode == 3 && DotnetBuildReader.IsBuildError(next, out _))
+            {
+                buildErrors.Add(next);
             }
         }
 

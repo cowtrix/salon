@@ -46,7 +46,10 @@ public sealed record CommandReport
     /// <summary>For tests: how many more failed than <see cref="FailedTests"/> names.</summary>
     public int UnnamedFailures { get; init; }
 
-    /// <summary>For a build: each error once.</summary>
+    /// <summary>For tests: each project that did not build while others ran, by its project file's name.</summary>
+    public IReadOnlyList<string> UnbuiltProjects { get; init; } = [];
+
+    /// <summary>Each error of a build once: for tests, of the builds that failed while others ran.</summary>
     public IReadOnlyList<BuildDiagnostic> Errors { get; init; } = [];
 
     /// <summary>For a build: each warning once.</summary>

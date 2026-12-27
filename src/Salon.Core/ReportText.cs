@@ -142,6 +142,17 @@ public static class ReportText
             }
         }
 
+        if (report.UnbuiltProjects.Count > 0)
+        {
+            sb.Append("\nProjects that did not build:\n");
+            foreach (var project in report.UnbuiltProjects.Take(bounds.Projects))
+            {
+                sb.Append($"- {Clipped(project, MessageLimit)}\n");
+            }
+
+            More(sb, report.UnbuiltProjects.Count, bounds.Projects, "projects that did not build");
+        }
+
         if (report.Projects.Count > 0 || report.UnlistedProjects > 0)
         {
             sb.Append("\nProjects:\n");
@@ -154,6 +165,9 @@ public static class ReportText
 
             More(sb, report.Projects.Count + report.UnlistedProjects, Math.Min(bounds.Projects, report.Projects.Count), "projects");
         }
+
+        // Ahead of the failed tests, so that a long list of them does not cut away why a project did not run.
+        Diagnostics(sb, "Errors", report.Errors, bounds.Errors, bounds.Message);
 
         if (report.FailedTests.Count > 0 || report.UnnamedFailures > 0)
         {
@@ -179,7 +193,6 @@ public static class ReportText
             More(sb, report.FailedTests.Count + report.UnnamedFailures, Math.Min(bounds.FailedTests, report.FailedTests.Count), "failed tests");
         }
 
-        Diagnostics(sb, "Errors", report.Errors, bounds.Errors, bounds.Message);
         Diagnostics(sb, "Warnings", report.Warnings, bounds.Warnings, bounds.Message);
 
         var text = sb.ToString().TrimEnd('\n');
@@ -206,8 +219,9 @@ public static class ReportText
     {
         ReportEnd.BrokenOff => "run broken off",
         ReportEnd.Passed => Passed(report),
-        _ when report.Errors.Count == 0 && report.FailedTests.Count > 0 =>
-            $"{Count(Math.Max(report.FailedTests.Count, report.Projects.Sum(p => p.Failed)), "test")} failed",
+        _ when Unbuilt(report, named: false) is { } unbuilt =>
+            FailedCount(report) is > 0 and var failed ? $"{unbuilt}; {Count(failed, "test")} failed" : unbuilt,
+        _ when report.Errors.Count == 0 && report.FailedTests.Count > 0 => $"{Count(FailedCount(report), "test")} failed",
         _ => Failed(report with { FailedTests = [] }),
     };
 
@@ -258,21 +272,42 @@ public static class ReportText
 
     private static string Failed(CommandReport report)
     {
+        if (Unbuilt(report, named: true) is { } unbuilt)
+        {
+            return FailedCount(report) == 0 ? unbuilt : $"{unbuilt}; {FailedSaid(report)}";
+        }
+
         if (report.Errors.Count > 0)
         {
             return $"build failed: {Count(report.Errors.Count, "error")}";
         }
 
-        var failed = Math.Max(report.FailedTests.Count, report.Projects.Sum(p => p.Failed));
-        if (failed == 0)
+        if (FailedCount(report) == 0)
         {
             return report.Reader == DotnetBuildReader.ReaderName ? "build failed" : "failed";
         }
 
+        return FailedSaid(report);
+    }
+
+    private static int FailedCount(CommandReport report) => Math.Max(report.FailedTests.Count, report.Projects.Sum(p => p.Failed));
+
+    private static string FailedSaid(CommandReport report)
+    {
         var first = report.FailedTests.Count > 0 ? $": `{Short(report.FailedTests[0].Name, NameLimit)}`" : "";
         var more = report.FailedTests.Count > 1 ? $" and {report.FailedTests.Count - 1} more" : "";
-        return $"{Count(failed, "test")} failed{first}{(first.Length > 0 ? more : "")}";
+        return $"{Count(FailedCount(report), "test")} failed{first}{(first.Length > 0 ? more : "")}";
     }
+
+    /// <summary>That a build failed in a run of tests; null where none did.</summary>
+    private static string? Unbuilt(CommandReport report, bool named) =>
+        !report.IsTests || report.Errors.Count == 0 && report.UnbuiltProjects.Count == 0 ? null
+        : report.UnbuiltProjects switch
+        {
+            [] => $"build failed: {Count(report.Errors.Count, "error")}",
+            [var only] when named => $"{Short(only, NameLimit)} did not build",
+            var all => $"{Count(all.Count, "project")} did not build",
+        };
 
     private static void Diagnostics(StringBuilder sb, string title, IReadOnlyList<BuildDiagnostic> items, int shown, int messageLimit)
     {

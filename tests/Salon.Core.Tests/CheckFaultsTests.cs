@@ -55,6 +55,15 @@ public class CheckFaultsTests
         Assert.Equal(["A.FooTests.One", "A.FooTests.Two"], CheckFaults.TestsToRunAgain(Config, "test", output, ["src/Bar.cs"]));
     }
 
+    [Fact]
+    public void A_project_that_did_not_build_beside_others_that_ran_is_no_fault_and_no_test_is_run_again()
+    {
+        var output = Coded + "\n" + Run(1, "A.FooTests.One");
+
+        Assert.Null(CheckFaults.Of(Config, "test", output));
+        Assert.Null(CheckFaults.TestsToRunAgain(Config, "test", output, []));
+    }
+
     [Theory]
     [InlineData("src/Foo.cs")]
     [InlineData("src/Foo.Part.cs")]
@@ -70,7 +79,6 @@ public class CheckFaultsTests
         Assert.Null(CheckFaults.TestsToRunAgain(Config, "test", Run(6, six), []));
         Assert.Null(CheckFaults.TestsToRunAgain(Config, "test", Run(2, "A.FooTests.One"), []));
         Assert.Null(CheckFaults.TestsToRunAgain(Config, "test", Run(1, "A.FooTests.One") + "\nTest Run Aborted.", []));
-        Assert.Null(CheckFaults.TestsToRunAgain(Config, "test", Coded + "\n" + Run(1, "A.FooTests.One"), []));
         Assert.Null(CheckFaults.TestsToRunAgain(Config, "test", Run(1, "Unqualified"), []));
         Assert.Null(CheckFaults.TestsToRunAgain(Config, "build", Run(1, "A.FooTests.One"), []));
     }

@@ -17,8 +17,35 @@ public sealed partial class DotnetBuildReader : ICommandReader
     [GeneratedRegex(@"^\s*(?<file>\S.*?)(?:\((?<line>\d+)(?:,\d+(?:,\d+,\d+)?)?\))?\s*: (?<sev>error|warning) (?<code>[A-Za-z]+\d+)?\s*: (?<msg>.*)$")]
     private static partial Regex DiagnosticLine();
 
-    [GeneratedRegex(@"\s\[[^\[\]]*\]\s*$")]
+    [GeneratedRegex(@"\s\[(?<path>[^\[\]]*?)(?:::[^\[\]]*)?\]\s*$")]
     private static partial Regex ProjectSuffix();
+
+    [GeneratedRegex(@"\.[a-z]*proj$", RegexOptions.IgnoreCase)]
+    private static partial Regex ProjectFile();
+
+    [GeneratedRegex(@"\.slnx?$", RegexOptions.IgnoreCase)]
+    private static partial Regex SolutionFile();
+
+    /// <summary>
+    /// Whether a line of other output is an error of a build. Only what MSBuild marks as its own is taken: a line not
+    /// indented that names the project or solution it was building, or MSBUILD itself.
+    /// </summary>
+    /// <param name="project">The project file's name; null where the line names none.</param>
+    internal static bool IsBuildError(string line, out string? project)
+    {
+        project = null;
+        if (line.Length == 0 || char.IsWhiteSpace(line[0])
+            || DiagnosticLine().Match(line) is not { Success: true } match || match.Groups["sev"].Value != "error")
+        {
+            return false;
+        }
+
+        var file = match.Groups["file"].Value.Trim();
+        var suffix = ProjectSuffix().Match(match.Groups["msg"].Value).Groups["path"].Value;
+        var path = ProjectFile().IsMatch(suffix) ? suffix : ProjectFile().IsMatch(file) ? file : null;
+        project = path?[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+        return project is not null || SolutionFile().IsMatch(suffix) || file == "MSBUILD";
+    }
 
     public CommandReport? Read(string? output)
     {

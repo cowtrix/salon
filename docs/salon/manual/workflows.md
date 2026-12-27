@@ -407,7 +407,9 @@ A report holds:
   were skipped, and how long the project took;
 - each failed test: its name, its message, and the first line of its stack trace that is in a
   file of the repository;
-- each error and each warning of a build, once: the file, the line, the code and the message;
+- each error and each warning of a build, once: the file, the line, the code and the message.
+  A test run's report has the errors, and names the projects that did not build, where some
+  projects did not build and others ran;
 - for a broken-off run, the reason, and the tests that were running where the output names them.
 
 An agent reads the report as text of at most 8,000 characters. The text shows at most 15
@@ -437,7 +439,9 @@ There are two readers.
 - `dotnet-test` reads the output of `dotnet test` as the VSTest console logger writes it: the
   projects and the failed tests. A run is broken off where the run was aborted, where a test
   hung, where the build failed and no test ran, or where salon stopped the run at its time
-  limit. Only this reader can give one failed test's whole message, trace and output, which
+  limit. Where a project did not build and others ran or a test failed, the run failed, however
+  many tests passed. An error that a failed test's message, stack or output only quotes is not
+  one. Only this reader can give one failed test's whole message, trace and output, which
   `report` returns.
 
 A reader gives no report for text it does not know.

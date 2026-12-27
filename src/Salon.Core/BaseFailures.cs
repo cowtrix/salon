@@ -31,7 +31,8 @@ public static class BaseFailures
         }
 
         var tests = report.Reader == DotnetTestReader.ReaderName;
-        // A test run says nothing in its report of a project that did not build.
+        // Of a test run, read from the whole output in place of the report's: that has none of a run that never began,
+        // and leaves out what may only be quoted, where a failure in doubt is the task's.
         var errors = tests ? new DotnetBuildReader().Read(output)?.Errors ?? [] : report.Errors;
         List<NamedFailure> named =
         [
