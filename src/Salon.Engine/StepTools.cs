@@ -1411,8 +1411,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     }
 
     /// <summary>
-    /// A completed call is read with its check's reader. One that timed out or was stopped has a report only when the
-    /// reader says the run was broken off (the same rule as the task's view).
+    /// A completed call is read with its check's reader. One that failed has no report where the report reads as
+    /// passed, since that says nothing true of the failure. One that timed out or was stopped has a report only when
+    /// the reader says the run was broken off.
     /// </summary>
     private CommandReport? ReportOf(string tool, ToolProcessResult result)
     {
@@ -1422,7 +1423,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         var report = ReportText.Of(_config, tool, result.Output);
-        return result.End == ToolProcessEnd.Completed || report?.End == ReportEnd.BrokenOff ? report : null;
+        if (result.End != ToolProcessEnd.Completed)
+        {
+            return report?.End == ReportEnd.BrokenOff ? report : null;
+        }
+
+        return result.ExitCode != 0 && report?.End == ReportEnd.Passed ? null : report;
     }
 
     private ToolCallResult Report(IReadOnlyList<string> given)
@@ -1549,7 +1555,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         var text = $"{head}{left}\n\n{ReportText.Full(report)}\n\nThis is call {number}. Ask `{ToolCommands.Report}` for one failed test's whole message, trace and output, or for the tail of the log.";
         var cutShort = result.End != ToolProcessEnd.Completed || report.End == ReportEnd.BrokenOff && string.IsNullOrWhiteSpace(report.Reason);
-        return cutShort ? $"{text}\n\nThe end of the log:\n{Clip.Tail(result.Output, PromptBuilder.CheckOutputLimit)}" : text;
+        var causeless = report is { End: ReportEnd.Failed, Errors.Count: 0, FailedTests.Count: 0 };
+        return cutShort || causeless ? $"{text}\n\nThe end of the log:\n{Clip.Tail(result.Output, PromptBuilder.CheckOutputLimit)}" : text;
     }
 
     private ToolCallResult Name(IReadOnlyList<string> given)

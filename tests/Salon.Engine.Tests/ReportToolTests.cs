@@ -39,13 +39,40 @@ public class ReportToolTests
 
     private const string Plain = "some output no reader knows";
 
+    // An error with no project in brackets at its end, which the test reader does not take for one of the build.
+    private const string UntakenByTests = """
+        CSC : error CS2012: Cannot open 'App.dll' for writing
+
+        Build FAILED.
+        """;
+
+    // An error with no file before it, which the build reader does not take.
+    private const string UntakenByBuild = """
+        error MSB4018: The "GenerateDepsFile" task failed unexpectedly.
+
+        Build FAILED.
+        """;
+
+    private const string PassedBesideUntaken = """
+        CSC : error CS2012: Cannot open 'App.dll' for writing
+        Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 1 s - Some.Tests.dll (net10.0)
+
+        Build FAILED.
+        """;
+
+    private const string Taken = """
+        C:\repo\src\App\App.cs(3,5): error CS0103: The name 'x' does not exist [C:\repo\src\App\App.csproj]
+
+        Build FAILED.
+        """;
+
     private static SimulatedTestRepo Repo(string? reader = "dotnet-test") => new(DefaultConfig with
     {
-        Tools = new ToolsConfig { Test = new ToolCommand { Command = Command } },
-        CheckReaders = reader is null ? new Dictionary<string, string?>() : new Dictionary<string, string?> { ["test"] = reader },
+        Tools = new ToolsConfig { Build = new ToolCommand { Command = Command }, Test = new ToolCommand { Command = Command } },
+        CheckReaders = reader is null ? new Dictionary<string, string?>() : new Dictionary<string, string?> { ["build"] = "dotnet-build", ["test"] = reader },
     });
 
-    private static TableCommandRunner Printing(string output) => new TableCommandRunner().Answers(Command, 0, output);
+    private static TableCommandRunner Printing(string output, int exitCode = 0) => new TableCommandRunner().Answers(Command, exitCode, output);
 
     /// <summary>Runs one author step whose agent makes the given calls in turn, and returns what each gave back.</summary>
     private static async Task<(List<ToolCallResult> Results, IReadOnlyList<TaskEvent> Events, StepRequest Request)> Run(
@@ -87,6 +114,47 @@ public class ReportToolTests
         var finished = Assert.Single(events.OfType<ToolCallFinished>());
         Assert.Contains("Standard Output Messages", finished.Output);
         Assert.Contains("Helper", finished.Output);
+    }
+
+    [Theory]
+    [InlineData("test", UntakenByTests, "Cannot open 'App.dll' for writing")]
+    [InlineData("build", UntakenByBuild, "task failed unexpectedly")]
+    public async Task A_failed_call_whose_report_shows_no_cause_returns_the_report_and_the_end_of_the_log(string tool, string output, string error)
+    {
+        using var repo = Repo();
+
+        var (results, _, _) = await Run(repo, Printing(output, 1), (tool, []));
+
+        var text = Assert.Single(results).Text;
+        Assert.Contains("The run failed (dotnet-", text);
+        Assert.Contains("The end of the log:", text);
+        Assert.Contains(error, text);
+    }
+
+    [Fact]
+    public async Task A_failed_call_whose_report_reads_as_passed_returns_the_output()
+    {
+        using var repo = Repo();
+
+        var (results, _, _) = await Run(repo, Printing(PassedBesideUntaken, 1), ("test", []));
+
+        var text = Assert.Single(results).Text;
+        Assert.Contains("Cannot open 'App.dll' for writing", text);
+        Assert.DoesNotContain("The run passed", text);
+    }
+
+    [Theory]
+    [InlineData("test")]
+    [InlineData("build")]
+    public async Task A_failed_call_with_a_recognised_error_returns_the_report_and_not_the_log(string tool)
+    {
+        using var repo = Repo();
+
+        var (results, _, _) = await Run(repo, Printing(Taken, 1), (tool, []));
+
+        var text = Assert.Single(results).Text;
+        Assert.Contains("The name 'x' does not exist", text);
+        Assert.DoesNotContain("The end of the log", text);
     }
 
     [Fact]

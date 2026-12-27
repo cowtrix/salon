@@ -193,6 +193,19 @@ public class PromptTests
         Assert.Contains("Starting test execution", printed);
     }
 
+    [Fact]
+    public void A_retry_after_a_check_whose_report_has_no_errors_is_given_the_errors_line_from_what_was_printed()
+    {
+        var output = "CSC : error CS2012: Cannot open 'App.dll' for writing\n\nBuild FAILED.\n";
+
+        var prompt = PromptBuilder.Build(Implement, 2, FailedCheck(output), [], config: Reading);
+
+        var (report, printed) = Parted(prompt);
+        Assert.Contains("What its output said:", report);
+        Assert.DoesNotContain("CS2012", report);
+        Assert.Contains("CSC : error CS2012: Cannot open 'App.dll' for writing", printed);
+    }
+
     private static (string Before, string Printed) Parted(string prompt)
     {
         var at = prompt.IndexOf("What it printed:", StringComparison.Ordinal);

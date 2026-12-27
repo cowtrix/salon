@@ -601,6 +601,10 @@ a call was stopped, or its report gives no reason for breaking off, the last 4,0
 of the output follow the report. For a call stopped at its time, those end with salon's lines
 of what had finished.
 
+They follow too where the report says the run failed and has no error and no failed test, so
+that it shows no cause. Where the command failed though the report reads as passed, the agent's
+call has no report, and is answered with the output.
+
 `report` needs a report to give a failed test. For a call without one, `report` refuses a
 test's name, and with `log` it gives the last 4,000 characters of the output. It can give no
 more of a failed test whose message was cut out. Without `call`, `report` takes the latest call
