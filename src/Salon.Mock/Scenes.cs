@@ -194,12 +194,14 @@ public static class Scenes
             var again = new StepFailure("d", "Both pages print, but the headings are cut off at the top of each.", "Alex", "page", 61, MockWorld.Start.AddHours(27));
             world.AddPlan("demo", "The page is looked over", finished: true, budget: null,
                 new PlanStepView { Letter = "a", Text = "**The new page.** The page lands.", State = PlanStepState.Done, Gate = true },
-                new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"] },
+                new PlanStepView { Letter = "b", Text = "**Look at the page.** The person looks at the page as it landed.", State = PlanStepState.Waiting, After = ["a"], Build = new BuildHolding("867d7771a2b3", Holds: true) },
                 new PlanStepView { Letter = "c", Text = Phone, State = PlanStepState.Failed, Standing = second, Failures = [first, second], After = ["a"] },
                 new PlanStepView
                 {
                     Letter = "d", Text = "**Print the page.** The person prints the page and reads it on paper.", State = PlanStepState.Waiting, After = ["a"],
                     Standing = again, Failures = [once, again], Mend = new StepMended { Step = "d", Failure = again.Seq, Task = "20261227-0900-reviewed", Commit = "3b9c41d0e7a2f5b8c6d1" },
+                    // The build the server runs was made before the mend.
+                    Build = new BuildHolding("867d7771a2b3", Holds: false),
                 });
             world.LeftToYou("b", "c", "d");
             world.Escalate(Escalations.FailureKey(second), "failed-c", Escalations.FailureText("DEM-PL-3c", Phone, second, [first]),

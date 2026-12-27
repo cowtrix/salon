@@ -267,6 +267,9 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
         [.. Steps.Where(s => s.Choice && !s.Dropped
             && (letters.Contains(s.Letter) || (GateOfChoice(s) is { } gate && letters.Contains(gate.Letter) && (s.Ticked || !gate.Ticked))))];
 
+    /// <summary>The letters of its own plan a step or part comes after, directly or through other steps.</summary>
+    public IReadOnlySet<string> ComesAfter(PlanStep step) => Before(step).Letters;
+
     /// <summary>
     /// The letters a step or part waits on in its own plan, and the steps whose own waits are therefore its too,
     /// itself among them.

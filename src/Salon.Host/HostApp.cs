@@ -77,7 +77,7 @@ public static class HostApp
     /// What the program registers: the <see cref="IRepositorySource"/>, the source control and the clock, and what it
     /// has of <see cref="DataFolder"/> with its <see cref="QueueMaker"/>, <see cref="ServedRegistrations.AddServedCommands"/>,
     /// <see cref="IFolders"/>, <see cref="ArchivedTasks"/>, <see cref="RepositoryMark"/>, <see cref="ServerLogging"/>,
-    /// <see cref="PageBuild"/>, <see cref="ServedBuild"/> and <see cref="SearchKey"/>, and may have of
+    /// <see cref="PageBuild"/>, <see cref="ServedBuild"/>, <see cref="RunningBuild"/> and <see cref="SearchKey"/>, and may have of
     /// <see cref="ReachPort"/>. It is read and not changed.
     /// </param>
     public static WebApplication Build(IServiceCollection program, int port)
@@ -189,7 +189,8 @@ public static class HostApp
             provider.GetRequiredService<ISourceControl>(), provider.GetRequiredService<OutsideMet>(), provider.GetRequiredService<PlanActivityReading>(),
             provider.GetRequiredService<TimeProvider>(), Data(provider), provider.GetRequiredService<SpendingLimitFactory>(),
             provider.GetRequiredService<PausesMaker>(),
-            provider.GetRequiredService<ReadingRepositoryFactory>(), archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null));
+            provider.GetRequiredService<ReadingRepositoryFactory>(), archive: provider.GetService<ArchivedTasks>(), isRepository: provider.GetService<RepositoryMark>() is { } mark ? folder => mark(folder) : null,
+            builds: provider.GetService<RunningBuild>() is { } running ? new BuildWork(provider.GetRequiredService<LandedWork>(), running) : null));
         services.AddSingleton<ITaskFeed>(provider => provider.GetRequiredService<FolderTaskFeed>());
         if (!desk)
         {

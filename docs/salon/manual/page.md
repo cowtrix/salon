@@ -449,8 +449,17 @@
 - **A mended step is yours to try again.** Once the task that mends it is merged, the step
   waits on you again, and a landed plan names it among your steps. Its column says "Mended,
   try again" below the toolbar, with the task, the commit and the note you wrote. Merged is
-  not installed: you may need a new build before you see the mend. Complete step passes the
-  step; Fail step records a new failure, which the Desk is told of with the earlier notes.
+  not installed: the build line says whether you need a new build before you see the mend.
+  Complete step passes the step; Fail step records a new failure, which the Desk is told of
+  with the earlier notes.
+- **The build line says whether what you are to try is in the running build.** On a step or
+  part that waits on you, one line below the toolbar reads "Build 8158ceba3e01 holds this
+  work." or "Build 8158ceba3e01 lacks this work: install first." The build is the one the
+  server runs. The work is the landing of each gate of the plan that the step comes after, and
+  the mend of its failure. There is no line where salon cannot tell: on a server built from
+  the source tree, in a project other than salon itself, on a step with no landed gate before
+  it and no mend, where a commit is missing, or where git fails. The line stops nothing:
+  Complete step, Fail step and Drop step stay as they were.
 - **A failed step can be given up.** A step with a failure that stands, mended or not, offers
   Drop step, "Drop c.1" for a part. It is last and apart, and asks again with a field for why.
   An empty note is refused, and a note that is refused stays in the field. It does what

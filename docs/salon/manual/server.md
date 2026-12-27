@@ -294,6 +294,16 @@ what is happening and what to do next.
   so for a landed plan and one with no owner too. The failure is then no longer an escalation,
   the step is the person's to try again, and the plan's owner, where there is one, is told once
   and asked for nothing.
+- Beneath a `human` step or part that waits on the person, the page and `salon plan show` say
+  whether the running build holds the work to be tried: "Build 8158ceba3e01 holds this work."
+  or "Build 8158ceba3e01 lacks this work: install first." The page means the build the server
+  runs, and `salon plan show` the build that runs the command. The work is the landing commit
+  of each gate of its plan that the step comes after, directly or through other steps, and the
+  mend of its standing failure; a squash holds what it carried, and a reverted landing is not
+  counted. Nothing is said for a build of the source tree, where the build's commit or one of
+  the work is not in the plan's repository (every project but salon itself), where there is no
+  such work, or where git fails. `salon plan show` therefore lists a step whose turn has come
+  after a landed gate also before the whole plan has landed. The line blocks nothing.
 - Each turn is told of the running plans as their branches have them, since a plan's ticks are
   made on its branch and the checkout's copy of its document may lag. For each approved plan that
   has not ended, salon gives its address and branch, the ticked steps, and the steps whose task is

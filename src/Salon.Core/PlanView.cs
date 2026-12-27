@@ -29,6 +29,16 @@ public enum PlanStepState
     Failed,
 }
 
+/// <summary>Whether a build holds the work a human step is to try.</summary>
+/// <param name="Build">The name the build goes by.</param>
+public sealed record BuildHolding(string Build, bool Holds)
+{
+    /// <summary>The line the page and <c>salon plan show</c> say.</summary>
+    public string Said => Holds
+        ? $"Build {Build} holds this work."
+        : $"Build {Build} lacks this work: install first.";
+}
+
 /// <summary>A step of a plan as the page shows it.</summary>
 public sealed record PlanStepView
 {
@@ -45,6 +55,12 @@ public sealed record PlanStepView
 
     /// <summary>A human step or part whose turn has come: it may be marked done or failed, a failed one too.</summary>
     public bool MayMark { get; init; }
+
+    /// <summary>
+    /// For one that is <see cref="YourTurn"/>: whether the running build holds the work it is to try; null where that
+    /// is not known or has no meaning. <see cref="PlanView.Of"/> asks no repository, so leaves it null.
+    /// </summary>
+    public BuildHolding? Build { get; init; }
 
     /// <summary>The failure of the step or part that stands; null where none does.</summary>
     public StepFailure? Standing { get; init; }

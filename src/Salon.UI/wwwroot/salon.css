@@ -1065,6 +1065,7 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-moves .plan-over ul { margin: 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-over + .plan-budget { margin-top: 0.8rem; }
 .column .plan-moves .plan-out { margin: 0.4rem 0 1rem; }
+.column .step-build.missing { color: var(--awaiting); }
 .column .step-failures h3 { color: var(--failed); }
 .column .step-failures h3.mended { color: var(--awaiting); }
 .column .step-failures .step-mend { overflow-wrap: anywhere; }

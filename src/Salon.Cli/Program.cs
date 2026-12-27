@@ -436,7 +436,7 @@ public sealed class Program
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
                 ["plan", "finish", .. var plans] => PlanHere().Finish(plans),
                 ["plan", "approve", var plan, .. var rest] => PlanHere().Approve(plan, rest),
-                ["plan", "show", var plan] => PlanHere().Show(plan, SpendingHere(), _data),
+                ["plan", "show", var plan] => PlanHere().Show(plan, SpendingHere(), _data, Running(_build.Version, _data)),
                 ["plan", "done", var step] => PlanHere().Done(step, ""),
                 ["plan", "done", var step, "--note", var note] => PlanHere().Done(step, note),
                 ["plan", "fail", var step] => PlanHere().Fail(step, ""),
@@ -826,6 +826,11 @@ public sealed class Program
                 server.AddSingleton(served);
             }
 
+            if (Running(Version, _data) is { } running)
+            {
+                server.AddSingleton(running);
+            }
+
             if (_variables(Rights.SearchKeyVariable) is { } searchKey && !string.IsNullOrWhiteSpace(searchKey))
             {
                 server.AddSingleton(new SearchKey(searchKey));
@@ -851,6 +856,13 @@ public sealed class Program
     /// </summary>
     internal static ServedBuild? Served(string version, string data) =>
         version == SalonHome.Dev ? null : new(version, new InstalledBuilds(data).Current);
+
+    /// <summary>
+    /// The installed build of this version, with the commit it was made from. Null for a build of the source tree, which
+    /// may hold what is not committed, and where the version does not tell its commit.
+    /// </summary>
+    internal static RunningBuild? Running(string version, string data) =>
+        version != SalonHome.Dev && new InstalledBuilds(data).Commit(version) is { } commit ? new(version, commit) : null;
 
     private const string LogonEntry = "salon";
 

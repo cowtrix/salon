@@ -18,6 +18,20 @@ internal sealed record InstalledBuilds(string Root)
     public bool IsInstalled(string version) =>
         File.Exists(Executable(version)) && File.Exists(Path.Combine(Versions, version, SalonHome.CompleteMarker));
 
+    /// <summary>The whole hash of the commit a version was made from; null where the version does not tell it.</summary>
+    public string? Commit(string version)
+    {
+        try
+        {
+            var hash = File.ReadAllText(Path.Combine(Versions, version, SalonHome.CompleteMarker)).Trim();
+            return hash.Length > 0 ? hash : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The version in use, or null when the file is missing or does not name a version.</summary>
     public string? Current()
     {

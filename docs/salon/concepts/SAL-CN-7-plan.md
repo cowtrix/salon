@@ -170,8 +170,16 @@ The Desk may propose a task that mends it. The failure is mended once that task 
 the branch the plan lands into, which the plan's log records as `stepMended`, and it is then no
 longer an escalation. The step stays neither ticked nor dropped, and is the person's to try
 again: it waits on the person, and `salon plan show` and the page say that it is mended, by
-which task and in which commit, and keep every note. Merged is not installed: nothing says
-that the build the person runs holds the mend. A plan's owner, where there is one, is told of
+which task and in which commit, and keep every note. Merged is not installed, so salon says
+beneath a `human` step or part that waits on the person whether the build now running holds the
+work that is to be tried: the landing of each gate of its plan that the step comes after,
+directly or through other steps, and the mend of its standing failure. The page says it of the
+build the server runs, and `salon plan show` of the build that runs the command. It holds the
+work only where it holds every one of these commits, squashes included, and a reverted landing
+is none of them. Nothing is said of a build of the source tree, which may hold what is not
+committed, or where the build's commit or one of the work is not in the plan's repository, as
+for every project but salon itself, where there is no such work, or where git fails. The line
+only tells: it stops no mark, failure or drop. A plan's owner, where there is one, is told of
 the mend once and asked nothing. The person marks the step done, or records a new failure,
 which the mend does not cover: the step is failed again, and the Desk is told of it with the
 earlier notes.

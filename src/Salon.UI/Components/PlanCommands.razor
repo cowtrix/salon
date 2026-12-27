@@ -22,6 +22,8 @@
     var yours = moving && here.Any(one => one.MayMark);
     // What failed is read without moves too.
     var tried = here.Where(one => one.Failures.Count > 0).ToList();
+    // So is whether the running build holds what is to be tried.
+    var built = here.Where(one => one.Build is not null).ToList();
     var unmarked = plan.Steps.SelectMany(one => one.Parts.Prepend(one)).Where(one => plan.LeftToYou.Contains(one.Letter)).ToList();
     var leftFailed = plan.LeftFailed;
     var busy = State.Busy;
@@ -29,7 +31,7 @@
     RenderFragment Beside(string button) => @<text>@if (pressed == button) { <SentMark /> }</text>;
 }
 
-@if (full || shownLanding is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || (moving && Message is not null))
+@if (full || shownLanding is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
 {
 <div class="plan-moves">
     @if (moving)
@@ -40,6 +42,11 @@
     @if (answered is { } answer)
     {
         <PlanAnswer @key="answer" Answer="answer" />
+    }
+
+    @foreach (var one in built)
+    {
+        <p @key="@($"build {one.Letter}")" class="@(one.Build!.Holds ? "step-build" : "step-build missing")">@(one.Letter == Step ? "" : $"{one.Letter} ")@one.Build.Said</p>
     }
 
     @foreach (var one in tried)

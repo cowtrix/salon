@@ -30,6 +30,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly Salon.SourceControl.ISourceControl _sourceControl;
     private readonly ReadingRepositoryFactory _readers;
     private readonly OutsideMet _outside;
+    private readonly BuildWork? _builds;
     private readonly PlanActivityReading _activity;
     private readonly Func<string, bool> _isRepository;
     private IReadOnlyList<ArchivedTask> _archived = [];
@@ -49,9 +50,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="sourceControl">The source control the plans are read through.</param>
     /// <param name="isRepository">Whether a folder is a repository. Without it, whether it holds a <c>.git</c>.</param>
     /// <param name="readers">The program's one factory of readers, through which plans are read.</param>
+    /// <param name="builds">Says whether the running build holds a human step's work. Without it nothing is said of that.</param>
     public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, ReadingRepositoryFactory readers, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null)
+        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, ReadingRepositoryFactory readers, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null,
+        BuildWork? builds = null)
     {
+        _builds = builds;
         _pauses = dataFolder is null ? null : pauses(dataFolder);
         _sourceControl = sourceControl;
         _readers = readers;
@@ -472,7 +476,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, Reads);
-            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits, _builds);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -543,7 +547,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
     private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, RepositoryReader reader, OutsideMet outside, PlanActivityReading activity,
-        FeedReads reads, RepositoryTasks tasks, SpendingLimitFactory limits)
+        FeedReads reads, RepositoryTasks tasks, SpendingLimitFactory limits, BuildWork? builds)
     {
         private readonly Dictionary<string, Read> _read = [];
 
@@ -754,6 +758,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     view = PlanLandings.WithTicks(repository, tip, view);
                     view = activity.Tell(repository, view, read,RunningChecks.Standing(state), Met, tip, from, dataFolder, key);
+                    view = builds?.With(repository, ticked, state, view) ?? view;
                     // A tick by hand on the repository's branch moves neither the log nor the plan's tip.
                     unmet |= view.LeftToYou.Count > 0;
                     _warned.Remove(name);

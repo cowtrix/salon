@@ -190,6 +190,30 @@ public static class HumanSteps
         state.StepMends.FirstOrDefault(mend => mend.Failure == failure.Seq);
 
     /// <summary>
+    /// The commits of the work a step or part is there to try: the landing of each gate of its plan that it comes
+    /// after, and the mend of its standing failure. A reverted landing is none of the state's.
+    /// <paramref name="document"/> is one <see cref="Ticked"/> gave.
+    /// </summary>
+    public static IReadOnlyList<string> Work(PlanDocument document, PlanState state, string letter)
+    {
+        if (document.Find(letter) is not { } step)
+        {
+            return [];
+        }
+
+        var before = document.ComesAfter(step);
+        var mend = Standing(document, state).FirstOrDefault(failure => failure.Letter == letter) is { } standing
+            ? MendOf(state, standing)
+            : null;
+        return
+        [
+            .. state.Landed.Where(landed => before.Contains(landed.Gate)).Select(landed => landed.Commit)
+                .Concat(mend is null ? [] : [mend.Commit])
+                .Distinct(),
+        ];
+    }
+
+    /// <summary>
     /// Why the step or part of that letter cannot be marked done, or null where its turn has come.
     /// <paramref name="document"/> is one <see cref="Ticked"/> gave, and <paramref name="met"/> says of anything
     /// outside the plan whether it is held.

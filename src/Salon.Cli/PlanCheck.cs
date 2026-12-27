@@ -342,7 +342,8 @@ public sealed class PlanCheck
 
     /// <summary><c>salon plan show</c>: where an approved plan stands, and the landing that waits with what it holds.</summary>
     /// <param name="spending">What counts what the plan has used of its budget.</param>
-    public int Show(string address, SpendingLimit spending, string? dataFolder)
+    /// <param name="running">The build that runs the command; null for one of the source tree, of which nothing is said.</param>
+    public int Show(string address, SpendingLimit spending, string? dataFolder, RunningBuild? running = null)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -395,9 +396,15 @@ public sealed class PlanCheck
             .Where(one => one.Mend is not null)
             .ToDictionary(one => one.Letter, one => one.Mend!);
         var hasLanded = document is not null && state.Declined is null && HumanSteps.HasLanded(document, state);
-        // A mended step waits on the person before the plan has landed too.
+        var from = repository.BranchExists(into) ? repository.ResolveBranch(into) : tip;
+        var unread = false;
+        bool Met(After after) => outside.Holds(repository, tip, after, ref unread) || outside.Holds(repository, from, after, ref unread);
+        bool Waits(string letter) => !failing.Contains(letter) && HumanSteps.Refusal(document!, state, letter, Met) is null;
+        // A mended step waits on the person before the plan has landed too, and so does a trial of what a gate has landed.
         var left = hasLanded ? HumanSteps.Unticked(document!, state).Where(step => !failing.Contains(step.Letter)).ToList()
-            : document?.Steps.Where(step => mended.ContainsKey(step.Letter)).ToList() ?? [];
+            : document?.Steps.Where(step => mended.ContainsKey(step.Letter)
+                || (HumanSteps.Work(document, state, step.Letter).Count > 0 && Waits(step.Letter))).ToList() ?? [];
+        var builds = running is null ? null : new BuildWork(landedWork, running);
         void SayFailures(string letter)
         {
             foreach (var failure in state.Failures.Where(failure => failure.Letter == letter))
@@ -408,7 +415,9 @@ public sealed class PlanCheck
 
         if (left.Count > 0)
         {
-            output.WriteLine(hasLanded ? "The plan has landed, and is not finished: these wait on you." : "These are mended, and wait on you.");
+            output.WriteLine(hasLanded ? "The plan has landed, and is not finished: these wait on you."
+                : left.All(step => mended.ContainsKey(step.Letter)) ? "These are mended, and wait on you."
+                : "These wait on you.");
             foreach (var step in left)
             {
                 output.WriteLine($"  {plan}{step.Letter} {step.Title}");
@@ -416,6 +425,12 @@ public sealed class PlanCheck
                 {
                     SayFailures(step.Letter);
                     output.WriteLine($"    Mended by task {mend.Task}, commit {Short(mend.Commit)}. Try it again.");
+                }
+
+                // What is left of a landed plan may still wait on another step, and is then not yet to be tried.
+                if (builds is not null && Waits(step.Letter) && builds.Of(repository, document!, state, step.Letter) is { } build)
+                {
+                    output.WriteLine($"    {build.Said}");
                 }
 
                 output.WriteLine($"  salon plan done {plan}{step.Letter}");
@@ -583,9 +598,6 @@ public sealed class PlanCheck
 
         if (document is not null)
         {
-            var from = repository.BranchExists(into) ? repository.ResolveBranch(into) : tip;
-            var unread = false;
-            bool Met(After after) => outside.Holds(repository, tip, after, ref unread) || outside.Holds(repository, from, after, ref unread);
             var view = PlanView.Of(document, live, "", Met, tip) with { Spent = spent };
             view = activity.Tell(repository, view, document,live, Met, tip, from, dataFolder, repositoryKey);
             if (view.Doing is { } doing)
