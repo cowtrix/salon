@@ -70,7 +70,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
             Directory.CreateDirectory(kept);
             using var held = Hold(kept);
             var next = Read(FilePath, prefix);
-            var mark = ReadMark(kept, prefix);
+            var mark = ReadMark(kept, prefix, out _);
             foreach (var (other, least) in mark)
             {
                 next[other] = Math.Max(next.GetValueOrDefault(other, 1), least);
@@ -119,7 +119,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
 
         try
         {
-            return address.Number < Math.Max(Read(FilePath, prefix).GetValueOrDefault(address.Kind, 1), ReadMark(StateFolder(), prefix).GetValueOrDefault(address.Kind, 1));
+            return address.Number < Math.Max(Read(FilePath, prefix).GetValueOrDefault(address.Kind, 1), ReadMark(StateFolder(), prefix, out _).GetValueOrDefault(address.Kind, 1));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -134,22 +134,40 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
     /// left out, and 1 is given where neither speaks. Nothing is given and nothing is written.
     /// </summary>
     /// <param name="sharedFolder">Where the mark is kept; null where the repository cannot say, and the file is then the only word.</param>
-    public static long NextNumberIn(string mainCheckout, string prefix, string kind, string? sharedFolder)
+    /// <param name="unopened">Whether the file or the mark is there and could not be opened, so that the number may be too low.</param>
+    public static long NextNumberIn(string mainCheckout, string prefix, string kind, string? sharedFolder, out bool unopened)
     {
+        var shut = false;
         long Of(Func<SortedDictionary<string, long>> read)
         {
             try
             {
                 return read().GetValueOrDefault(kind, 1);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CatalogueException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                shut = true;
+                return 1;
+            }
+            catch (CatalogueException)
             {
                 return 1;
             }
         }
 
-        var file = Of(() => Read(Path.Combine(mainCheckout, RelativePath.Replace('/', Path.DirectorySeparatorChar)), prefix));
-        return sharedFolder is null ? file : Math.Max(file, Of(() => ReadMark(sharedFolder, prefix)));
+        var next = Of(() => Read(Path.Combine(mainCheckout, RelativePath.Replace('/', Path.DirectorySeparatorChar)), prefix));
+        if (sharedFolder is not null)
+        {
+            next = Math.Max(next, Of(() =>
+            {
+                var mark = ReadMark(sharedFolder, prefix, out var held);
+                shut |= held;
+                return mark;
+            }));
+        }
+
+        unopened = shut;
+        return next;
     }
 
     /// <summary>Commits the file where it is to be, and says why where that could not be done.</summary>
@@ -239,15 +257,17 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         return new SortedDictionary<string, long>(document.Next, StringComparer.Ordinal);
     }
 
-    private const string MarkFile = "catalogue-mark.json";
+    internal const string MarkFile = "catalogue-mark.json";
 
     /// <summary>
     /// The next numbers as the mark in the git directory gives them. A mark that is missing, unreadable or of
     /// another prefix holds nothing back: the file in the checkout is then the only word.
     /// </summary>
-    private static SortedDictionary<string, long> ReadMark(string kept, string prefix)
+    /// <param name="unopened">Whether there is a mark and it could not be opened.</param>
+    private static SortedDictionary<string, long> ReadMark(string kept, string prefix, out bool unopened)
     {
         var none = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        unopened = false;
         try
         {
             var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(Path.Combine(kept, MarkFile)), Json);
@@ -257,6 +277,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
+            unopened = e is not (JsonException or FileNotFoundException or DirectoryNotFoundException);
             return none;
         }
     }

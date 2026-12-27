@@ -4,6 +4,12 @@ using Salon.Core;
 
 namespace Salon.Engine;
 
+/// <summary>A task's folder as <see cref="TaskArchive.Files"/> found it.</summary>
+/// <param name="Owned">A driver is written down, which may have ended since.</param>
+/// <param name="Replies">The length and last write of the kept moves; null where none are kept.</param>
+/// <param name="RepliesLinked">The kept moves are a link, so <paramref name="Replies"/> is the link's and not what it holds.</param>
+public sealed record TaskFiles(bool Owned, (long Length, DateTime Written)? Replies, bool RepliesLinked);
+
 /// <summary>The tasks of a repository, for reading only. Nothing here creates a file, a ref or a worktree.</summary>
 public sealed class TaskArchive
 {
@@ -191,6 +197,31 @@ public sealed class TaskArchive
 
     /// <summary>The id of the process driving the task at this moment, or null when none is.</summary>
     public int? DrivenBy(string taskId) => TaskLock.Driver(Folder(taskId))?.ProcessId;
+
+    /// <summary>
+    /// What one listing of a task's folder says of its driver and its kept moves. A listing may give a file that is
+    /// held open to be written the length and time it had before, so it tells only of writes that have ended.
+    /// </summary>
+    public TaskFiles Files(string taskId)
+    {
+        var owner = false;
+        (long Length, DateTime Written)? replies = null;
+        var linked = false;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var file in new DirectoryInfo(Folder(taskId)).EnumerateFiles())
+        {
+            if (file.Name.Equals(TaskLock.OwnerFile, comparison))
+            {
+                owner = true;
+            }
+            else if (file.Name.Equals(KeptReplies.File, comparison))
+            {
+                (replies, linked) = ((file.Length, file.LastWriteTimeUtc), IsLink(file));
+            }
+        }
+
+        return new TaskFiles(owner, replies, linked);
+    }
 
     /// <summary>The last line the task's process wrote of its own before it stopped, cut to 300 characters; null when it wrote none.</summary>
     public string? LastWords(string taskId)

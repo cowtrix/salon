@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
@@ -7,6 +8,13 @@ namespace Salon.Engine;
 /// <summary>Reads what holds a plan that its log does not say, and gives its view with <see cref="PlanActivity"/> told.</summary>
 public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, OutsideMet outside, TimeProvider time)
 {
+    private readonly ConcurrentDictionary<(string Root, Address Plan), WaitingAnswer> _waiting = new();
+
+    /// <summary>What a waiting change was refused for, as read for one state.</summary>
+    /// <param name="Mark">Of all else it was read from, as that was before the reading; null where it may not be given again.</param>
+    /// <param name="Named">The files of <c>Does:</c> lines that the reading looked for.</param>
+    private sealed record WaitingAnswer(PlanState State, string? Mark, IReadOnlyList<string> Named, IReadOnlyList<string> Refusals);
+
     /// <param name="state">Without the checks of a run that is gone, as <see cref="RunningChecks.Standing"/> gives it.</param>
     /// <param name="dataFolder">Where the owners' conversations are, under <paramref name="key"/>; with neither, no brief is known to be waited for.</param>
     public PlanView Tell(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)
@@ -18,10 +26,79 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
 
         if (view.Change is { } change)
         {
-            view = view with { Change = change with { Refusals = PlanChanges.Unapprovable(repository, document.Address, state) } };
+            view = view with { Change = change with { Refusals = Unapprovable(repository, document.Address, state) } };
         }
 
         return PlanActivity.Told(view, document, state, met, Held(repository, view, document, state, met, tip, from, dataFolder, key), tip);
+    }
+
+    // PlanChanges.Unapprovable, read again only once something it reads has moved. A reading that failed, or that
+    // could not read a plan, is not kept.
+    private IReadOnlyList<string> Unapprovable(IRepository repository, Address plan, PlanState state)
+    {
+        var at = (repository.MainRootFolder, plan);
+        var kept = _waiting.GetValueOrDefault(at);
+        var named = kept?.Named ?? [];
+        // Taken before the reading: what moves under it is found the next time.
+        var mark = Mark(repository, named);
+        if (kept is not null && mark is not null && kept.Mark == mark && ReferenceEquals(kept.State, state))
+        {
+            return kept.Refusals;
+        }
+
+        var read = PlanChanges.ReadWaiting(repository, plan, state);
+        if (read is not { Unread: false })
+        {
+            _waiting.TryRemove(at, out _);
+            return read?.Refusals ?? [];
+        }
+
+        // A file first named by this reading was not marked before it, so it is read once more before it is kept.
+        _waiting[at] = new(state, read.Named.SequenceEqual(named) ? mark : null, read.Named, read.Refusals);
+        return read.Refusals;
+    }
+
+    // Of all the reading takes that the state does not say: what a commit id stands for, the plans' documents and
+    // salon.json, every plan's log and branch tip, the catalogue and its mark, and the named files. Null where that
+    // cannot be told.
+    private static string? Mark(IRepository repository, IReadOnlyList<string> named)
+    {
+        try
+        {
+            if (DraftedPlans.SharedFolderOf(repository) is not { } shared)
+            {
+                return null;
+            }
+
+            var root = repository.MainRootFolder;
+            var tips = repository.BranchTips();
+            var runs = Path.Combine(root, PlanRuns.Folder);
+            var plans = (Directory.Exists(runs) ? Directory.GetDirectories(runs) : [])
+                .Select(folder => Addresses.Parse(Path.GetFileName(folder)))
+                .OfType<Address>()
+                .Where(address => address.Kind == Addresses.Plan)
+                .OrderBy(address => address.ToString(), StringComparer.Ordinal);
+            return string.Join('\n', [
+                repository.AncestryRecords(),
+                PlanFiles.Stamp(root),
+                .. plans.Select(plan => new PlanLog(root, plan).Stamp() is { } log
+                    ? $"{plan} {log.Length}:{log.Written.Ticks} {tips.GetValueOrDefault(plan.Branch)}"
+                    : $"{plan}"),
+                FileMark(Path.Combine(root, Catalogue.RelativePath)),
+                FileMark(Path.Combine(shared, Catalogue.MarkFile)),
+                .. named.Select(path => $"{path} {FileMark(Path.Combine(root, path))}"),
+            ]);
+        }
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string FileMark(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? $"{file.Length}:{file.LastWriteTimeUtc.Ticks}" : "";
     }
 
     // What cannot be read holds nothing: the page then says less, never something untrue.

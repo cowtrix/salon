@@ -1233,6 +1233,14 @@ what a model does or what Nova holds.
   about at each use. A listing taken within two seconds of the folder's last change is not kept,
   as a second change could leave the same time. A file removed from a listed folder, or made a
   link there, is seen by the next look.
+- **Squashes.** What a squash carried is read from the logs of tasks and plans. A look reads them
+  once for each repository, however many waits it judges; outside a look each lookup reads them.
+  What was read is dropped with the task listing: when the look ends, after each command a round
+  runs, so after a merge, after each landing or taking in, and once a lock that decides an act is
+  held. So a landing is seen by the next wait of its round. A squash written during a look from
+  outside it, by another process or a move made on the page, is seen by the next look. A look at
+  a Specialist's new commits drops them once it has read the tip, as it goes past each commit
+  only once and must know which its own tasks landed.
 - **A plan round's reads.** The plan runner reads plans, waiting proposals and what it judges
   for plans' owners and Specialists through a reader of its own, which asks each repository once
   for its branches and tips, so what a quiet round asks git for its plans does not grow with
@@ -1261,6 +1269,19 @@ what a model does or what Nova holds.
   What a plan has used is counted only where a step could start, and a task's log is read for it
   again only when its length or last write time has moved; one that cannot be read counts as it
   did when last read.
+- **A waiting change and a merge.** Why a change that waits can no longer be approved is kept for
+  the plan's log as it was folded. It is read again once any of these has moved: a plan's document,
+  `salon.json`, any plan's log or branch tip, the catalogue or its mark, a file that a `Does:` line
+  names, or what git was told of commits' ancestry, as by `git replace`. A change whose plans name
+  files is read twice before its answer is kept. A reading that failed, or that could not read a
+  plan or open the catalogue or its mark, is not kept.
+  Whether a plan's branch holds all of the repository's can take a merge of the two. The paths it
+  would change, or that the two conflict, are kept by the pair of commits for all who read the
+  repository, so a pair is merged once and no second merge commit is written. A pair is dropped,
+  when another is merged, once either commit is no longer a branch's tip, and all are dropped when
+  what git was told of ancestry changes. A merge that git fails at is not kept. A merge that salon
+  goes on to use, as of a landing or a taking in, is made as before. Both are held in the program
+  alone and end with it.
 - **`task.json`.** What it said is kept across looks while the file's length and time stand,
   and is not kept where the file was written within the last two seconds. Whether it is a link
   is asked at each use.
@@ -1285,6 +1306,18 @@ what a model does or what Nova holds.
   used again only while they do. A new process has nothing kept and asks only these few
   questions. A missing commit is not known for its own task. A git that fails leaves what it was
   still to judge not known, never "not in". Each task's log is read at each call.
+- **A finished task.** A task that is merged, given up or declined, with no driver, is kept
+  without its transcripts and check output. A refresh asks it for its log's length and last
+  write time, and lists its folder once. The log's are asked of the file, not taken from the
+  listing. No `task.owner` in the listing means no driver. One may be there, left by a driver
+  that died or held by one that runs: then the refresh also asks whether that process lives,
+  since no file says it. No `replies.jsonl` in the listing means no kept moves. Where there is
+  one, its length and time in the listing stand in for reading it. They are right once a write
+  to it has ended. A link is read, as the listing tells nothing of what it holds. The task is
+  read again where any of this has changed, or `salon.json` has. Two other readers still ask of
+  each task for themselves: listing the tasks folder, that its folder, `workflow.json` and log
+  are there and are no links, and the list of unfinished tasks, its log's length and time. A
+  plan's log is asked about once in a refresh, also for the plans that are not approved.
 - **A plan's escalations.** What waits in a plan is read again task by task. The feed keeps a
   view of each unmerged task beside the stamp of its log and of `salon.json`, and builds a view
   again only for a task whose log moved, or for all of them when `salon.json` moved. A new line
@@ -1293,8 +1326,13 @@ what a model does or what Nova holds.
   takes no identity then: the next reading sets it, and takes the log for replaced only where
   its first event differs from the one read first.
   A plan task's view is built from what that reading has, where the log has not moved since.
-  The repository is asked once for the branches and their tips, and once for each plan document
-  at its tip.
+  The repository is asked once for the branches and their tips, and then, before any plan is
+  judged, once for the documents of all approved plans together: each at its plan's tip and on
+  the branch it lands into, there also where it was moved into `done/`. git is given the names on
+  its standard input, and is started as often for many plans as for few: once to find the files
+  and once to read them. Where that question fails, each plan reads its own document, so that no
+  failure is taken for a missing document. A later refresh asks in the same way for the plans it
+  reads again.
 - **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
   stamp. A reading that differs from the last is the only one the page is told of. A quiet
   refresh between two readings asks git nothing. A reading keeps no head or branch tip from the

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Salon.SourceControl;
 
@@ -571,6 +572,163 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
         var entry = result.Stdout.TrimEnd('\0');
         return entry.EndsWith($"\t{path}", StringComparison.Ordinal) ? entry : null;
+    }
+
+    /// <summary>
+    /// Two runs of <c>cat-file --batch</c> for all the files: one for the commits and the folders on the way to each
+    /// file, one for the files' content. git gives no mode with an object, so that a link would pass for a file: the
+    /// mode is read from the folder's tree. A file whose commit or folder cannot be named on a line of its own is read
+    /// by <see cref="ReadFileAt"/>.
+    /// </summary>
+    public IReadOnlyList<string?> ReadFilesAt(IReadOnlyList<(string Commit, string Path)> files)
+    {
+        var answers = new string?[files.Count];
+        var together = new List<(int Index, string Commit, string[] Parts)>();
+        for (var index = 0; index < files.Count; index++)
+        {
+            var (commit, path) = files[index];
+            var parts = path.Split('/');
+
+            // A tree holds no entry with an empty name, "." or "..", and git takes such a path for another one.
+            if (commit.Length == 0 || commit[0] == '-' || Path.IsPathRooted(path) || parts.Any(part => part is "" or "." or "..")
+                || (Path.DirectorySeparatorChar != '/' && path.Contains(Path.DirectorySeparatorChar)))
+            {
+                continue;
+            }
+
+            // ':' parts the commit from the folder, so a commit's name that has one cannot be followed by another.
+            if (commit.AsSpan().ContainsAny("\n\r\0:") || parts[..^1].Any(part => part.AsSpan().ContainsAny("\n\r\0")))
+            {
+                answers[index] = ReadFileAt(commit, path);
+                continue;
+            }
+
+            together.Add((index, commit, parts));
+        }
+
+        static string CommitName(string commit) => $"{commit}^{{commit}}";
+        static string FolderName(string commit, string[] parts, int depth) => $"{CommitName(commit)}:{string.Join('/', parts.Take(depth))}";
+
+        var found = Objects([.. together.SelectMany(file => Enumerable.Range(0, file.Parts.Length)
+            .Select(depth => FolderName(file.Commit, file.Parts, depth))
+            .Prepend(CommitName(file.Commit))).Distinct()]);
+        var blobs = new List<(int Index, string Id)>();
+        foreach (var (index, commit, parts) in together)
+        {
+            if (found[CommitName(commit)] is null)
+            {
+                continue;
+            }
+
+            for (var depth = 0; depth < parts.Length; depth++)
+            {
+                var name = FolderName(commit, parts, depth);
+                if (found[name] is not { Type: "tree" } tree)
+                {
+                    throw new SourceControlException($"git has the commit '{commit}' and does not give the folder '{name}' of it.");
+                }
+
+                if (EntryOf(tree.Content, parts[depth], tree.Id.Length / 2) is not { } entry)
+                {
+                    break;
+                }
+
+                if (depth == parts.Length - 1)
+                {
+                    if (entry.Mode.StartsWith("100", StringComparison.Ordinal))
+                    {
+                        blobs.Add((index, entry.Id));
+                    }
+                }
+                else if (entry.Mode.TrimStart('0') != "40000")
+                {
+                    break;
+                }
+            }
+        }
+
+        var contents = Objects([.. blobs.Select(blob => blob.Id).Distinct()]);
+        foreach (var (index, id) in blobs)
+        {
+            if (contents[id] is not { Type: "blob" } blob)
+            {
+                throw new SourceControlException($"git names the file '{files[index].Path}' and does not give its content, '{id}'.");
+            }
+
+            // Read as GitProcess reads what git says: UTF-8, without a byte order mark.
+            using var reader = new StreamReader(new MemoryStream(blob.Content), Encoding.UTF8);
+            answers[index] = reader.ReadToEnd();
+        }
+
+        return answers;
+    }
+
+    /// <summary>The objects git knows by these names, all asked in one run of it; null for a name it finds none by.</summary>
+    private Dictionary<string, (string Id, string Type, byte[] Content)?> Objects(IReadOnlyList<string> names)
+    {
+        var found = new Dictionary<string, (string Id, string Type, byte[] Content)?>(StringComparer.Ordinal);
+        if (names.Count == 0)
+        {
+            return found;
+        }
+
+        string[] arguments = ["cat-file", "--batch"];
+        var (exitCode, output, error) = git.RunForBytes(arguments, _main, string.Concat(names.Select(name => name + "\n")));
+        if (exitCode != 0)
+        {
+            throw Failed(arguments, new GitResult(exitCode, error, ""));
+        }
+
+        var at = 0;
+        foreach (var name in names)
+        {
+            var end = Array.IndexOf(output, (byte)'\n', at);
+            if (end < 0)
+            {
+                throw new SourceControlException($"git {string.Join(' ', arguments)} said nothing of '{name}': {error.Trim()}");
+            }
+
+            // "<id> <type> <size>" with the content after it, or the name or id and a word that says why there is none.
+            var header = Encoding.UTF8.GetString(output, at, end - at).Split(' ');
+            at = end + 1;
+            if (header.Length != 3 || !int.TryParse(header[2], NumberStyles.None, CultureInfo.InvariantCulture, out var size))
+            {
+                found[name] = null;
+                continue;
+            }
+
+            if (size >= output.Length - at)
+            {
+                throw new SourceControlException($"git {string.Join(' ', arguments)} broke off in '{name}': {error.Trim()}");
+            }
+
+            found[name] = (header[0], header[1], output[at..(at + size)]);
+            at += size + 1;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The entry of this name in a tree object, which holds one after another "&lt;mode&gt; &lt;name&gt;", a zero byte
+    /// and the bytes of an id.
+    /// </summary>
+    private static (string Mode, string Id)? EntryOf(byte[] tree, string name, int idLength)
+    {
+        var wanted = Encoding.UTF8.GetBytes(name);
+        for (var rest = tree.AsSpan(); !rest.IsEmpty;)
+        {
+            var space = rest.IndexOf((byte)' ');
+            var end = rest.IndexOf((byte)0);
+            if (rest[(space + 1)..end].SequenceEqual(wanted))
+            {
+                return (Encoding.ASCII.GetString(rest[..space]), Convert.ToHexStringLower(rest.Slice(end + 1, idLength)));
+            }
+
+            rest = rest[(end + 1 + idLength)..];
+        }
+
+        return null;
     }
 
     public CommittedFile? ReadFileWithin(string commit, string path, int limit)

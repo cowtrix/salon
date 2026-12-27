@@ -276,6 +276,12 @@ public interface IRepository
     string? ReadFileAt(string commit, string path);
 
     /// <summary>
+    /// What <see cref="ReadFileAt"/> answers for each of the files, in their order, asked of the repository together so
+    /// that what it costs does not grow with their number. A repository that fails to answer throws.
+    /// </summary>
+    IReadOnlyList<string?> ReadFilesAt(IReadOnlyList<(string Commit, string Path)> files);
+
+    /// <summary>
     /// A regular file as committed: its size in bytes, and its bytes where the size is no more than
     /// <paramref name="limit"/>. A larger file is not read. Null where <see cref="ReadFileAt"/> gives null.
     /// </summary>

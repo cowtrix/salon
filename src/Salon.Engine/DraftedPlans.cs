@@ -31,10 +31,22 @@ public static class DraftedPlans
     /// <param name="main">The repository's main checkout, whose catalogue is read.</param>
     /// <param name="sharedFolder">Gives where the catalogue's mark is kept, or null for none; asked once for each call.</param>
     /// <param name="others">Further checkouts whose documents count, as a worktree's.</param>
-    public static IReadOnlySet<Address> Read(string main, Func<string?> sharedFolder, params string[] others)
+    public static IReadOnlySet<Address> Read(string main, Func<string?> sharedFolder, params string[] others) =>
+        Of(main, sharedFolder(), others, out _);
+
+    /// <summary>The same, saying whether the catalogue or its mark could not be had, so that plans may be missing.</summary>
+    internal static IReadOnlySet<Address> Read(Salon.SourceControl.IRepository repository, out bool unopened)
+    {
+        var shared = SharedFolderOf(repository);
+        var drafted = Of(repository.MainRootFolder, shared, [], out unopened);
+        unopened |= shared is null;
+        return drafted;
+    }
+
+    private static HashSet<Address> Of(string main, string? sharedFolder, string[] others, out bool unopened)
     {
         var prefix = Addresses.PrefixFor(ConfigLoader.Load(main).Prefix, Path.GetFileName(main));
-        var next = Catalogue.NextNumberIn(main, prefix, Addresses.Plan, sharedFolder());
+        var next = Catalogue.NextNumberIn(main, prefix, Addresses.Plan, sharedFolder, out unopened);
         var written = new[] { main }.Concat(others).Distinct().SelectMany(PlanFiles.AddressesIn).ToHashSet();
         return Enumerable.Range(1, (int)Math.Min(Math.Max(next - 1, 0), int.MaxValue))
             .Select(number => new Address(prefix, Addresses.Plan, number))

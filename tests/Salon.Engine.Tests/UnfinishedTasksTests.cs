@@ -54,4 +54,16 @@ public sealed class UnfinishedTasksTests : IDisposable
         Assert.Empty(Read());
         Assert.Equal([Id], Read(new UnfinishedTasks()));
     }
+
+    [Fact]
+    public void A_finished_task_whose_log_is_written_again_at_the_same_length_is_read_again()
+    {
+        Assert.Empty(Read());
+        var written = File.GetLastWriteTimeUtc(Log);
+
+        File.WriteAllText(Log, Started.PadRight(Finished.Length, '\n'));
+        File.SetLastWriteTimeUtc(Log, written.AddSeconds(5));
+
+        Assert.Equal([Id], Read());
+    }
 }

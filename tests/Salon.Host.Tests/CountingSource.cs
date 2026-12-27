@@ -36,15 +36,24 @@ public class CountingRepository : DispatchProxy
 
     internal void Set(IRepository inner, Dictionary<string, int> calls) => (_inner, _calls) = (inner, calls);
 
+    private void Count(string call) => _calls[call] = _calls.GetValueOrDefault(call) + 1;
+
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
         lock (_calls)
         {
-            _calls[method!.Name] = _calls.GetValueOrDefault(method.Name) + 1;
+            Count(method!.Name);
             if (method.Name is nameof(IRepository.ReadFileAt) or nameof(IRepository.IsAncestor))
             {
-                var each = $"{method.Name} {args![0]} {args[1]}";
-                _calls[each] = _calls.GetValueOrDefault(each) + 1;
+                Count($"{method.Name} {args![0]} {args[1]}");
+            }
+            else if (method.Name == nameof(IRepository.ReadFilesAt))
+            {
+                // Each file asked for, under one name whichever question asked.
+                foreach (var (commit, path) in (IReadOnlyList<(string Commit, string Path)>)args![0]!)
+                {
+                    Count($"{nameof(IRepository.ReadFileAt)} {commit} {path}");
+                }
             }
         }
 

@@ -6,9 +6,10 @@ namespace Salon.Engine;
 
 /// <summary>
 /// The source control of one reader, made by <see cref="ReadingRepositoryFactory"/>. <see cref="Open"/> gives the same
-/// repository for a folder and an author until <see cref="Forget"/>. That repository answers <c>ResolveBranch</c> and
-/// <c>BranchExists</c> from one <c>BranchTips</c> call, and <c>Head</c> and <c>AncestryRecords</c> once, until the reader
-/// forgets, and what commits answer from what all readers of the repository share: see <see cref="ReadingRepository"/>.
+/// repository for a folder and an author until <see cref="Forget"/>. That repository answers <c>BranchTips</c>,
+/// <c>ResolveBranch</c> and <c>BranchExists</c> from one <c>BranchTips</c> call, and <c>Head</c> and
+/// <c>AncestryRecords</c> once, until the reader forgets, and what commits answer from what all readers of the repository
+/// share: see <see cref="ReadingRepository"/>.
 /// </summary>
 public sealed class RepositoryReader : ISourceControl
 {
@@ -79,7 +80,7 @@ public sealed class RepositoryReader : ISourceControl
 
 /// <summary>
 /// A repository as one reader reads it. A commit's id stands for what it holds, so an answer of <c>ReadFileAt</c>,
-/// <c>FileExistsAt</c>, <c>ListFilesAt</c>, <c>ListFilesUnder</c>, <c>IsAncestor</c> or <c>PathsChanged</c> for full
+/// which <c>ReadFilesAt</c> gives and keeps for many files at once, <c>FileExistsAt</c>, <c>ListFilesAt</c>, <c>ListFilesUnder</c>, <c>IsAncestor</c> or <c>PathsChanged</c> for full
 /// commit ids is kept past the reader's forgetting and shared (<see cref="CommitAnswers"/>). An answer of null, false or
 /// empty says as much of a commit that is not there yet, so it is kept only where every commit asked about was known to
 /// be there before the question. An answer of <c>Behind</c> is kept by the ids asked about, a few at most and only where
@@ -120,6 +121,8 @@ public class ReadingRepository : DispatchProxy
                 return Tips().TryGetValue(branch, out var tip) ? tip : throw new SourceControlException($"There is no branch '{branch}'.");
             case nameof(IRepository.BranchExists):
                 return Tips().ContainsKey((string)args![0]!);
+            case nameof(IRepository.BranchTips):
+                return Tips();
             case nameof(IRepository.Head):
                 return Head();
             case nameof(IRepository.AncestryRecords):
@@ -134,6 +137,8 @@ public class ReadingRepository : DispatchProxy
                 return IsCommitId(args![0]) && IsCommitId(args[1])
                     ? OfCommits(method, args, [(string)args[0]!, (string)args[1]!], Recorded().Pairs)
                     : Call(method, args);
+            case nameof(IRepository.ReadFilesAt):
+                return ReadFilesAt((IReadOnlyList<(string Commit, string Path)>)args![0]!);
             case nameof(IRepository.Present):
                 return Present((IReadOnlyCollection<string>)args![0]!);
             case nameof(IRepository.Behind):
@@ -174,6 +179,72 @@ public class ReadingRepository : DispatchProxy
         }
 
         return answer;
+    }
+
+    // Kept as ReadFileAt's answers are, under its name, so that either finds what the other asked.
+    private IReadOnlyList<string?> ReadFilesAt(IReadOnlyList<(string Commit, string Path)> files)
+    {
+        var answers = new string?[files.Count];
+        if (files.Count == 0)
+        {
+            return answers;
+        }
+
+        var kept = Recorded().Documents;
+        var rest = new List<int>();
+        for (var index = 0; index < files.Count; index++)
+        {
+            var (commit, path) = files[index];
+            if (IsCommitId(commit) && kept.TryGet((nameof(IRepository.ReadFileAt), commit, path), out var held))
+            {
+                answers[index] = (string?)held;
+            }
+            else
+            {
+                rest.Add(index);
+            }
+        }
+
+        if (rest.Count == 0)
+        {
+            return answers;
+        }
+
+        // Seen before the question, as in OfCommits.
+        var unknown = rest.Select(index => files[index].Commit).Where(commit => IsCommitId(commit) && !_commits.IsThere(commit))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var read = _inner.ReadFilesAt([.. rest.Select(index => files[index])]);
+        var absent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (index, text) in rest.Zip(read))
+        {
+            var (commit, path) = files[index];
+            answers[index] = text;
+            if (!IsCommitId(commit))
+            {
+                continue;
+            }
+
+            if (text is not null)
+            {
+                _commits.There([commit]);
+            }
+            else if (unknown.Contains(commit))
+            {
+                absent.Add(commit);
+                continue;
+            }
+
+            kept.Keep((nameof(IRepository.ReadFileAt), commit, path), text);
+        }
+
+        // Asked of all at once: HasCommit would start git for each. A commit another of its files was read at is known.
+        absent.RemoveWhere(_commits.IsThere);
+        if (absent.Count > 0)
+        {
+            Present(absent);
+        }
+
+        return answers;
     }
 
     private IReadOnlySet<string> Present(IReadOnlyCollection<string> commits)
@@ -343,9 +414,10 @@ public class ReadingRepository : DispatchProxy
 internal sealed class CommitAnswers
 {
     /// <summary>
-    /// Most answers of reads of a commit's files that are kept, oldest out first. A plan costs two (its document at its
-    /// tip and at the branch it lands into) and a refresh also lists the plan folder, so 512 holds the plans of a large
-    /// repository several times over.
+    /// Most answers of reads of a commit's files that are kept, oldest out first. A plan costs up to four (its document
+    /// at its tip and at the branch it lands into, in either place it may be) and a refresh also lists the plan folder.
+    /// More plans than 512 holds cost no more in a first refresh, which judges them from what it was answered and not
+    /// from what is kept.
     /// </summary>
     internal const int MostDocuments = 512;
 

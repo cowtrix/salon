@@ -16,12 +16,18 @@ public sealed class LandedWork
     /// <param name="Join">The commit on the plan's branch that the squash is in, though not behind <paramref name="Carried"/>.</param>
     private sealed record Squash(string Commit, string Carried, string? Join);
 
+    private static readonly ConcurrentDictionary<string, int> Stamped = new(TaskListing.PathComparer);
+
     /// <summary>What each log recorded, kept until the log changes: the page and the scheduler ask over and over.</summary>
     private readonly ConcurrentDictionary<string, ((long, DateTime) Stamp, IReadOnlyList<Squash> Squashes)> _kept = new();
 
+    /// <summary>How often a log of a checkout has been asked whether it changed, in a look or outside one.</summary>
+    internal static int Stamps(string checkout) => Stamped.GetValueOrDefault(Path.GetFullPath(checkout));
+
     /// <summary>
     /// The lookup for one use, of a commit and a tip. The logs are read when a commit is first not behind its tip, and
-    /// once, so what they record later is not seen. A commit that is not there is in nothing unless a log names it.
+    /// once, so what they record later is not seen. In a look (<see cref="TaskListing"/>) that reading is the look's.
+    /// A commit that is not there is in nothing unless a log names it.
     /// </summary>
     public Func<string, string, bool> In(IRepository repository)
     {
@@ -86,14 +92,18 @@ public sealed class LandedWork
         return judged;
     }
 
-    private IReadOnlyList<Squash> Read(IRepository repository)
+    private IReadOnlyList<Squash> Read(IRepository repository) =>
+        TaskListing.Squashes(repository.MainRootFolder, () => ReadLogs(repository));
+
+    private IReadOnlyList<Squash> ReadLogs(IRepository repository)
     {
         var found = new List<Squash>();
+        var checkout = Path.GetFullPath(repository.MainRootFolder);
         var archive = TaskArchive.OfMain(repository);
         foreach (var id in archive.TaskIds())
         {
             var log = archive.Events(id);
-            found.AddRange(Recorded(log.Path, () => OfTask(log)));
+            found.AddRange(Recorded(checkout, log.Path, () => OfTask(log)));
         }
 
         var runs = Path.Combine(repository.MainRootFolder, PlanRuns.Folder.Replace('/', Path.DirectorySeparatorChar));
@@ -102,7 +112,7 @@ public sealed class LandedWork
             if (Addresses.Parse(name!) is { Kind: Addresses.Plan } plan)
             {
                 var log = new PlanLog(repository.MainRootFolder, plan);
-                found.AddRange(Recorded(log.File, () => OfPlan(log)));
+                found.AddRange(Recorded(checkout, log.File, () => OfPlan(log)));
             }
         }
 
@@ -110,10 +120,11 @@ public sealed class LandedWork
     }
 
     /// <summary>A log that cannot be read carries nothing: what it landed is then in a tip only by ancestry.</summary>
-    private IReadOnlyList<Squash> Recorded(string file, Func<IReadOnlyList<Squash>> read)
+    private IReadOnlyList<Squash> Recorded(string checkout, string file, Func<IReadOnlyList<Squash>> read)
     {
         try
         {
+            Stamped.AddOrUpdate(checkout, 1, (_, count) => count + 1);
             var info = new FileInfo(file);
             if (!info.Exists)
             {

@@ -86,7 +86,7 @@ public class FeedCountsTests
         var each = calls.Where(call => call.Key.StartsWith("ReadFileAt ", StringComparison.Ordinal)).ToList();
         Assert.All(each, call => Assert.Equal(1, call.Value));
         Assert.True(each.Count >= Approved);
-        Assert.Equal(each.Count, SimulatedFeeds.Count(calls, nameof(IRepository.ReadFileAt)));
+        Assert.Equal(1, SimulatedFeeds.Count(calls, nameof(IRepository.ReadFilesAt)));
     }
 
     [Fact]
@@ -104,6 +104,7 @@ public class FeedCountsTests
         Assert.False(feed.Refresh());
 
         Assert.Equal(0, SimulatedFeeds.Count(calls, nameof(IRepository.ReadFileAt)));
+        Assert.Equal(0, SimulatedFeeds.Count(calls, nameof(IRepository.ReadFilesAt)));
     }
 
     [Fact]

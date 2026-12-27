@@ -159,6 +159,25 @@ public sealed class SpecialistEventsTests : IDisposable
     }
 
     [Fact]
+    public async Task Its_own_squash_written_during_a_look_is_not_heard_as_a_change()
+    {
+        _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { LandAs = SalonConfig.Squash });
+        _repo.Commit("land as one commit");
+        Settled();
+        var driver = Writing("src/watched/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = Name });
+        Change("meanwhile", ("src/watched/other.txt", "other\n"));
+        using var look = TaskListing.Open();
+        // A commit that is not there sends the look to the logs, before the squash is in them.
+        TestEngine.Of<LandedWork>(_repo.Source).In(Repository)(new string('0', 40), _repo.Head());
+
+        // As by another process: the look is told nothing.
+        await TaskListing.Apart(() => driver.DecideAsync("t", approve: true));
+
+        Assert.Equal(["src/watched/other.txt"], Paths(Events.Rescan(Repository, Name).Reasons));
+    }
+
+    [Fact]
     public async Task A_squashed_plan_landing_is_heard_for_anothers_work_in_it_and_not_for_its_own()
     {
         const string branch = "tst/pl-1";

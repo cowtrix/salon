@@ -53,6 +53,38 @@ public sealed class ReadingRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void A_commit_that_arrives_after_many_files_were_read_at_it_is_not_still_answered_as_missing()
+    {
+        var older = _repo.Head();
+        var newer = Commit("a.txt");
+        var source = new LateSource(_repo.Source, newer);
+        var repository = new ReadingRepositoryFactory(source).Reader().Open(_repo.Root, Author);
+        (string, string)[] files = [(newer, "a.txt"), (older, "a.txt")];
+
+        source.ArrivesAfterNextQuestion();
+        Assert.Equal([null, null], repository.ReadFilesAt(files));
+
+        Assert.Equal(["a.txt\n", null], repository.ReadFilesAt(files));
+    }
+
+    [Fact]
+    public void A_file_read_alone_or_with_others_is_asked_of_git_once()
+    {
+        var first = Commit("a.txt");
+        var second = Commit("b.txt");
+        var repository = new ReadingRepositoryFactory(CountingSource.Over(_repo.Source, _calls)).Reader().Open(_repo.Root, Author);
+        // Which tells the reader that the newer commit is there, so that a missing file of it is kept.
+        Assert.Equal(second, repository.Head());
+
+        Assert.Equal("a.txt\n", repository.ReadFileAt(first, "a.txt"));
+        Assert.Equal(["a.txt\n", "b.txt\n", null], repository.ReadFilesAt([(first, "a.txt"), (second, "b.txt"), (second, "c.txt")]));
+        Assert.Equal("b.txt\n", repository.ReadFileAt(second, "b.txt"));
+        Assert.Null(repository.ReadFileAt(second, "c.txt"));
+
+        Assert.All([$"{first} a.txt", $"{second} b.txt", $"{second} c.txt"], file => Assert.Equal(1, SimulatedFeeds.Count(_calls, $"ReadFileAt {file}")));
+    }
+
+    [Fact]
     public void A_branch_moved_by_git_is_seen_once_the_reader_forgets()
     {
         var reader = new ReadingRepositoryFactory(_repo.Source).Reader();
@@ -168,7 +200,7 @@ public sealed class ReadingRepositoryTests : IDisposable
         var (records, asked) = ("", 0);
         var source = new Standing(_repo.Source, (method, _, call) =>
         {
-            asked += method.Name is nameof(IRepository.ReadFileAt) or nameof(IRepository.ListFilesAt) ? 1 : 0;
+            asked += method.Name is nameof(IRepository.ReadFileAt) or nameof(IRepository.ReadFilesAt) or nameof(IRepository.ListFilesAt) ? 1 : 0;
             return method.Name == nameof(IRepository.AncestryRecords) ? records : call();
         });
         var reader = new ReadingRepositoryFactory(source).Reader();
@@ -176,6 +208,7 @@ public sealed class ReadingRepositoryTests : IDisposable
         {
             reader.Forget();
             var repository = reader.Open(_repo.Root, Author);
+            Assert.Equal(["src/a.txt\n"], repository.ReadFilesAt([(commit, "src/a.txt")]));
             Assert.Equal("src/a.txt\n", repository.ReadFileAt(commit, "src/a.txt"));
             Assert.Contains("src/a.txt", repository.ListFilesAt(commit, "src"));
         }
@@ -230,8 +263,10 @@ public sealed class ReadingRepositoryTests : IDisposable
 
         public IRepository Open(string folder, Signature author) => Stand.Over(inner.Open(folder, author), (method, args, call) =>
         {
-            var about = args.Any(arg => arg is string id && id == late);
+            var files = args is [IReadOnlyList<(string Commit, string Path)> many] ? many : null;
+            var about = args.Any(arg => arg is string id && id == late) || files?.Any(file => file.Commit == late) == true;
             var answer = _there || !about ? call()
+                : files is not null ? ((IReadOnlyList<string?>)call()!).Zip(files, (text, file) => file.Commit == late ? null : text).ToArray()
                 : method.ReturnType == typeof(bool) ? false
                 : (object?)null;
             if (about && _arriving)

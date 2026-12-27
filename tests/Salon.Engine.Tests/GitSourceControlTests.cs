@@ -511,6 +511,67 @@ public sealed class GitSourceControlTests : IDisposable
     }
 
     [Fact]
+    public void Many_files_are_read_together_as_each_is_read_alone()
+    {
+        var target = _repo.Git("hash-object", "-w", "README.md").Trim();
+        _repo.Write("wide.txt", "héllo €\n");
+        _repo.Write("marked.txt", "\uFEFFafter the mark\n");
+        _repo.Git("add", "wide.txt", "marked.txt");
+        // Put in the index alone: not every file system takes these names, or makes a link.
+        _repo.Git("update-index", "--add", "--cacheinfo", $"120000,{target},link");
+        _repo.Git("update-index", "--add", "--cacheinfo", $"160000,{_source.Head()},module");
+        // git for Windows takes a name with a newline only with this off.
+        _repo.Git("-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", $"100644,{target},two\nlines.txt");
+        _repo.Git("-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", $"100644,{target},two\nfolders/a.txt");
+        _repo.Git("-c", "core.protectNTFS=false", "commit", "--quiet", "--message", "odd files");
+        var head = _source.Head();
+        string[] paths = ["wide.txt", "marked.txt", "src/existing.txt", "link", "module", "two\nlines.txt", "two\nfolders/a.txt"];
+        (string Commit, string Path)[] files = [.. paths.Select(path => (head, path))];
+
+        var together = _source.ReadFilesAt(files);
+
+        Assert.Equal(["héllo €\n", "after the mark\n", "existing\n", null, null, "readme\n", "readme\n"], together);
+        Assert.Equal(files.Select(file => _source.ReadFileAt(file.Commit, file.Path)), together);
+    }
+
+    [Fact]
+    public void Reading_many_files_starts_no_more_git_processes_than_reading_two()
+    {
+        foreach (var number in Enumerable.Range(0, 20))
+        {
+            _repo.Write($"folder{number}/file.txt", $"file {number}\n");
+        }
+
+        _repo.Commit("files");
+        var head = _source.Head();
+        var run = new List<IReadOnlyList<string>>();
+        var source = new GitSourceControl(arguments => { run.Add([.. arguments]); return null; }).Open(_repo.Root, Author);
+        int Processes(int files)
+        {
+            run.Clear();
+            var read = source.ReadFilesAt([.. Enumerable.Range(0, files).Select(number => (head, $"folder{number}/file.txt"))]);
+            Assert.Equal(Enumerable.Range(0, files).Select(number => $"file {number}\n"), read);
+            return run.Count;
+        }
+
+        var few = Processes(2);
+
+        Assert.Equal(few, Processes(20));
+    }
+
+    [Fact]
+    public void A_git_that_fails_to_read_many_files_throws_and_does_not_call_them_missing()
+    {
+        var head = _source.Head();
+        var source = new GitSourceControl(arguments => arguments.Contains("cat-file") ? new GitResult(128, "fatal: broken", "") : null)
+            .Open(_repo.Root, Author);
+
+        var thrown = Assert.Throws<SourceControlException>(() => source.ReadFilesAt([(head, "README.md")]));
+
+        Assert.Contains("fatal: broken", thrown.Message);
+    }
+
+    [Fact]
     public void User_name_is_the_configured_one_or_empty()
     {
         Assert.Equal("test", _source.UserName());

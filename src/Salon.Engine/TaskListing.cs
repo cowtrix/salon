@@ -5,7 +5,8 @@ namespace Salon.Engine;
 
 /// <summary>
 /// A look: a plan round, or a refresh of a feed. While one is open, every <see cref="TaskArchive"/> that asks what
-/// tasks a tasks folder holds shares one listing of it. Nothing of a look outlives it: a closed one answers nothing.
+/// tasks a tasks folder holds shares one listing of it, and every <see cref="LandedWork"/> one reading of a
+/// checkout's squashes. Nothing of a look outlives it: a closed one answers nothing.
 /// </summary>
 internal sealed class TaskListing : IDisposable
 {
@@ -16,13 +17,16 @@ internal sealed class TaskListing : IDisposable
     internal static readonly TimeSpan Settled = TimeSpan.FromSeconds(2);
 
     private static readonly AsyncLocal<TaskListing?> Current = new();
-    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static readonly ConcurrentDictionary<string, int> Taken = new(PathComparer);
 
     // By the tasks folder: one look covers several repositories, and archives stand on different checkouts.
     private readonly Dictionary<string, Listed> _listed = new(PathComparer);
+    // By the main checkout's folder.
+    private readonly Dictionary<string, object> _squashes = new(PathComparer);
     private readonly Lock _gate = new();
     private readonly TaskListing? _outer;
+    private int _drops;
     private bool _closed;
 
     private TaskListing(TaskListing? outer) => _outer = outer;
@@ -35,6 +39,7 @@ internal sealed class TaskListing : IDisposable
         {
             _closed = true;
             _listed.Clear();
+            _squashes.Clear();
         }
 
         Current.Value = _outer;
@@ -56,8 +61,8 @@ internal sealed class TaskListing : IDisposable
     }
 
     /// <summary>
-    /// Drops what is shared, so that the next call lists again. A lock that decides an act calls it once the lock is
-    /// held, so that nothing is judged from a listing older than the lock.
+    /// Drops what is shared, so that the next call reads again. A lock that decides an act calls it once the lock is
+    /// held, so that nothing is judged from what was read before the lock.
     /// </summary>
     public static void Drop()
     {
@@ -65,9 +70,48 @@ internal sealed class TaskListing : IDisposable
         {
             lock (look._gate)
             {
+                look._drops++;
                 look._listed.Clear();
+                look._squashes.Clear();
             }
         }
+    }
+
+    /// <summary>
+    /// The squashes a checkout's logs record: in a look, what <paramref name="read"/> first gave it; else what it
+    /// gives now. A reading during which the look drops what it shares may lack what was then written, and is not kept.
+    /// </summary>
+    internal static IReadOnlyList<T> Squashes<T>(string checkout, Func<IReadOnlyList<T>> read)
+    {
+        if (Current.Value is not { } look)
+        {
+            return read();
+        }
+
+        checkout = Path.GetFullPath(checkout);
+        int drops;
+        lock (look._gate)
+        {
+            // Closing empties it, so a closed look finds nothing here.
+            if (look._squashes.TryGetValue(checkout, out var kept))
+            {
+                return (IReadOnlyList<T>)kept;
+            }
+
+            drops = look._drops;
+        }
+
+        // Read with the gate free, so that no drop waits on the logs.
+        var made = read();
+        lock (look._gate)
+        {
+            if (!look._closed && look._drops == drops)
+            {
+                look._squashes[checkout] = made;
+            }
+        }
+
+        return made;
     }
 
     /// <summary>How often a tasks folder has been listed, in a look or outside one.</summary>

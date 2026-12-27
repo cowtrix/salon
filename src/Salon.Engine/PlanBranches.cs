@@ -177,7 +177,7 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// </summary>
 public sealed partial class PlanBranches(
     IRepository repository, TimeProvider time, GateQuoting quoting, ICommandRunner commands,
-    IMachineReadings readings, BoardPosts posts, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
+    IMachineReadings readings, BoardPosts posts, KeptMerges merges, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
 {
     private readonly TimeProvider _time = time;
 

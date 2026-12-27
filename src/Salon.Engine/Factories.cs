@@ -89,8 +89,15 @@ public sealed class SpendingLimitFactory(ISourceControl sourceControl, TimeProvi
         new(repositoryRoot, sourceControl, time, DeskRoom.Folder(dataFolder, repository), Path.Combine(dataFolder, SpendingLimit.AllowedFileName), PlanNoteFile.Folder(dataFolder, repository), new SpecialistFolders(dataFolder, repository)) { Remembers = remembers };
 }
 
+/// <summary>
+/// Makes what keeps plans' branches up. All made for one repository, known by its main checkout, share the merges
+/// already asked about (<see cref="KeptMerges"/>), so one factory serves the whole program.
+/// </summary>
 public sealed class PlanBranchesFactory
 {
+    private readonly ConcurrentDictionary<string, KeptMerges> _merges =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     private readonly TimeProvider _time;
     private readonly ICommandRunner _runner;
     private readonly GateQuoting _quoting;
@@ -111,7 +118,8 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, _readings, _posts, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
+        new(repository, _time, _quoting, _runner, _readings, _posts, _merges.GetOrAdd(repository.MainRootFolder, _ => new KeptMerges()),
+            resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)

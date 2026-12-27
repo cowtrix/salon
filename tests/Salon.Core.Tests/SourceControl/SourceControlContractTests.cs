@@ -785,6 +785,28 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     [Fact]
+    public void ReadFilesAt_answers_each_file_as_ReadFileAt_does()
+    {
+        var repo = Make();
+        var next = NewCommit(repo, repo.Base, ("a.txt", "alpha again\n"), ("dir/wide.txt", "héllo €\n"), ("dir/deeper/d.txt", "delta\n"), ("two words/e f.txt", "epsilon\n"));
+        const string missing = "0123456789abcdef0123456789abcdef01234567";
+        string[] paths =
+        [
+            "a.txt", "dir/c.txt", "dir/wide.txt", "dir/deeper/d.txt", "two words/e f.txt", "a.txt",
+            "dir", "dir/", "dir/deeper", "missing.txt", "dir/missing.txt", "no such folder/a.txt", "a.txt/b",
+            "./a.txt", "dir//c.txt", "dir/../a.txt", "/a.txt", "",
+        ];
+        (string Commit, string Path)[] files =
+        [
+            .. new[] { next, repo.Base }.SelectMany(commit => paths.Select(path => (commit, path))),
+            (missing, "a.txt"), (missing, "dir/c.txt"), ("no-such-commit", "a.txt"), (Fixture.FirstBranch, "dir/c.txt"), ("", "a.txt"),
+        ];
+
+        Assert.Equal(files.Select(file => repo.R.ReadFileAt(file.Commit, file.Path)), repo.R.ReadFilesAt(files));
+        Assert.Empty(repo.R.ReadFilesAt([]));
+    }
+
+    [Fact]
     public void ReadFileWithin_gives_the_size_in_bytes_and_the_content_only_within_the_limit()
     {
         var repo = Make();

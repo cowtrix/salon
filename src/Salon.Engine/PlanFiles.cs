@@ -71,7 +71,11 @@ public static class PlanFiles
     /// <c>done/</c>; null where it is in neither place.
     /// </summary>
     public static string? ReadAt(IRepository repository, string commit, string path) =>
-        repository.ReadFileAt(commit, path) ?? repository.ReadFileAt(commit, Finished(path));
+        ReadAt(repository.ReadFileAt, commit, path);
+
+    /// <summary>As the other, for a caller that has a way of its own to read a file at a commit.</summary>
+    public static string? ReadAt(Func<string, string, string?> read, string commit, string path) =>
+        read(commit, path) ?? read(commit, Finished(path));
 
     /// <summary>Where a plan's document goes once finished.</summary>
     public static string Finished(string path) => $"{DoneFolder}/{path[(path.LastIndexOf('/') + 1)..]}";

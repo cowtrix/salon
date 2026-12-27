@@ -16,7 +16,11 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
     /// The plan's document as the repository's branch has it, where it was moved into <c>done/</c> too; null where
     /// it is in neither place or the plan was never approved.
     /// </summary>
-    public static PlanDocument? OnInto(IRepository repository, Address plan, PlanState state)
+    public static PlanDocument? OnInto(IRepository repository, Address plan, PlanState state) =>
+        OnInto(repository, plan, state, repository.ReadFileAt);
+
+    /// <summary>As the other, for a caller that has a way of its own to read a file at a commit.</summary>
+    public static PlanDocument? OnInto(IRepository repository, Address plan, PlanState state, Func<string, string, string?> read)
     {
         if (state is not { Into: { } into, Document: { } path })
         {
@@ -25,7 +29,7 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
 
         try
         {
-            return PlanFiles.ReadAt(repository, repository.ResolveBranch(into), path) is { } text ? Plans.Read(plan, text) : null;
+            return PlanFiles.ReadAt(read, repository.ResolveBranch(into), path) is { } text ? Plans.Read(plan, text) : null;
         }
         catch (SourceControlException)
         {

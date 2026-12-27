@@ -571,6 +571,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
             var changed = false;
+            // The plans found here to have a log, and those whose log could not be asked about.
+            var logged = new HashSet<Address>();
+            var unasked = new List<Address>();
+            // Judged only once all their documents have been asked for together.
+            var due = new List<Due>();
+
+            void LeftOff(string name, Exception e)
+            {
+                Warn(name, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "Plan {Plan} of {Path} is left off the page: it could not be read: {Reason}", name, path, e.Message));
+                changed |= _read.Remove(name);
+            }
 
             foreach (var gone in _read.Keys.Except(names).ToList())
             {
@@ -595,17 +606,21 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     continue;
                 }
 
+                var asked = false;
                 try
                 {
                     var log = new PlanLog(path, plan);
                     var before = _read.GetValueOrDefault(name);
-                    if (log.Stamp() is not { } found)
+                    var taken = StampOf(log);
+                    asked = true;
+                    if (taken is not { } found)
                     {
                         _notShown.Remove(name);
                         changed |= _read.Remove(name);
                         continue;
                     }
 
+                    logged.Add(plan);
                     (long, DateTime) stamp = (found.Length, found.Written);
                     if (_notShown.TryGetValue(name, out var left) && left == stamp)
                     {
@@ -668,7 +683,47 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                         continue;
                     }
 
-                    var text = landedIn is null ? _repository.ReadFileAt(tip, document) : PlanFiles.ReadAt(_repository, tip, document);
+                    var fromAt = Stopwatch.GetTimestamp();
+                    var onBranch = state.Into is { } into && opened.BranchExists(into) ? opened.ResolveBranch(into) : null;
+                    clock.Resolves += Stopwatch.GetTimestamp() - fromAt;
+
+                    // Every file the plan is judged from: where its branch is gone, or on the branch it lands into, it may be in done/.
+                    var finished = PlanFiles.Finished(document);
+                    List<(string Commit, string Path)> files = [(tip, document)];
+                    if (landedIn is not null)
+                    {
+                        files.Add((tip, finished));
+                    }
+
+                    if (onBranch is not null)
+                    {
+                        files.AddRange([(onBranch, document), (onBranch, finished)]);
+                    }
+
+                    due.Add(new Due(name, plan, stamp, identity, state, before, document, readFrom, landedIn is not null, tip, onBranch ?? tip, now, files));
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    if (!asked)
+                    {
+                        unasked.Add(plan);
+                    }
+
+                    LeftOff(name, e);
+                }
+            }
+
+            var texts = ReadTogether(logger, [.. due.SelectMany(plan => plan.Files).Distinct()]);
+            foreach (var (name, plan, stamp, identity, state, before, document, readFrom, landed, tip, from, now, _) in due)
+            {
+                try
+                {
+                    var repository = _repository!;
+                    // A file that was not answered with the others is read by itself, and what stops that is said of its plan.
+                    string? ReadOne(string commit, string file) =>
+                        texts.TryGetValue((commit, file), out var held) ? held : repository.ReadFileAt(commit, file);
+
+                    var text = landed ? PlanFiles.ReadAt(ReadOne, tip, document) : ReadOne(tip, document);
                     if (text is null)
                     {
                         Warn(name, $"{stamp}|{tip}|document", () => logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, readFrom));
@@ -677,10 +732,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     text = state.WithAdded(text);
-                    var fromAt = Stopwatch.GetTimestamp();
-                    var repository = opened;
-                    var from = state.Into is { } into && repository.BranchExists(into) ? repository.ResolveBranch(into) : tip;
-                    clock.Resolves += Stopwatch.GetTimestamp() - fromAt;
                     var unmet = false;
                     var ignored = false;
                     bool Met(After after)
@@ -691,7 +742,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     var read = ReadPlan(plan, text);
-                    var onInto = PlanMarksDone.OnInto(repository, plan, state);
+                    var onInto = PlanMarksDone.OnInto(repository, plan, state, ReadOne);
                     // Which failed steps stand is told from the document as ticked.
                     var ticked = HumanSteps.Ticked(read, state, onInto);
                     var escalations = ReadEscalations(logger, name, plan, state, ticked, before?.Escalations);
@@ -723,13 +774,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    Warn(name, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "Plan {Plan} of {Path} is left off the page: it could not be read: {Reason}", name, path, e.Message));
-                    changed |= _read.Remove(name);
+                    LeftOff(name, e);
                 }
             }
 
             var unapprovedAt = Stopwatch.GetTimestamp();
-            changed |= RefreshUnapproved(logger, names);
+            changed |= RefreshUnapproved(logger, logged, unasked);
             clock.Unapproved += Stopwatch.GetTimestamp() - unapprovedAt;
             if (changed)
             {
@@ -738,6 +788,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             }
 
             return changed;
+        }
+
+        private (long Length, DateTime Written)? StampOf(PlanLog log)
+        {
+            reads.CountPlanLogStat();
+            return log.Stamp();
         }
 
         private string _unapprovedStamp = "";
@@ -752,14 +808,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// document, the logs there are, <c>salon.json</c>, the commit checked out, an approved plan's
         /// branch or whether that plan has ended has changed, a task starts or ends, or <c>salon.json</c> can be read
         /// again; with no plan's document, git is not asked. Each poll stats the task logs and folds only those that
-        /// have grown.
+        /// have moved.
         /// </summary>
-        private bool RefreshUnapproved(ILogger logger, IReadOnlyList<string> runs)
+        /// <param name="logged">The plans whose log this reading has found.</param>
+        /// <param name="unasked">The plans whose log it could not ask about, which are asked about here.</param>
+        private bool RefreshUnapproved(ILogger logger, HashSet<Address> logged, IReadOnlyList<Address> unasked)
         {
             const string warning = "unapproved plans";
             try
             {
-                var logged = runs.Select(Addresses.Parse).OfType<Address>().Where(p => p.Kind == Addresses.Plan && new PlanLog(path, p).Stamp() is not null).ToHashSet();
+                logged.UnionWith(unasked.Where(p => StampOf(new PlanLog(path, p)) is not null));
                 _repository ??= PlanLandings.Open(path, reader);
                 var files = PlanFiles.Stamp(path);
                 var headAt = Stopwatch.GetTimestamp();
@@ -997,6 +1055,41 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         private static PlanDocument ReadPlan(Address plan, string text) => Salon.Core.Plans.Read(plan, text);
 
+        /// <summary>
+        /// The files by one question. None where that failed: each plan then reads its own, so that a failure is not
+        /// taken for documents that are not there.
+        /// </summary>
+        private Dictionary<(string Commit, string Path), string?> ReadTogether(ILogger logger, List<(string Commit, string Path)> files)
+        {
+            const string warning = "documents";
+            var texts = new Dictionary<(string Commit, string Path), string?>();
+            if (files.Count == 0)
+            {
+                return texts;
+            }
+
+            try
+            {
+                foreach (var (file, text) in files.Zip(_repository!.ReadFilesAt(files)))
+                {
+                    texts[file] = text;
+                }
+
+                _warned.Remove(warning);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "The documents of the plans of {Path} could not be read together: {Reason}", path, e.Message));
+            }
+
+            return texts;
+        }
+
+        /// <summary>A plan to be judged: what the first pass found out about it, and the files it is judged from.</summary>
+        private sealed record Due(
+            string Name, Address Plan, (long, DateTime) Stamp, string Identity, PlanState State, Read? Before, string Document,
+            string ReadFrom, bool Landed, string Tip, string From, long Now, IReadOnlyList<(string Commit, string Path)> Files);
+
         /// <summary>Unmet: something the plan comes after outside it was not held, which moves with no log or branch of this plan moving.</summary>
         private sealed record Read((long, DateTime) Stamp, string Tip, RepositoryPlan Plan, PlanDocument Document, EscalationRead Escalations)
         {
@@ -1192,7 +1285,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 task.LogStamp = null;
                 var at = Stopwatch.GetTimestamp();
-                task.DrivenBy = archive.DrivenBy(id);
+                // Listed before the files are read, so that what is written meanwhile is seen next time.
+                reads.CountFolderListing();
+                var files = archive.Files(id);
+                task.Replies = files.Replies;
+                task.DrivenBy = files.Owned ? DrivenBy(id) : null;
                 var drivenAt = Stopwatch.GetTimestamp();
                 // A task not seen before has no identity to compare with, so its log is opened once, to read its lines.
                 // Its identity is set by the next reading, which checks it against the first event this one read.
@@ -1237,7 +1334,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var readAt = Stopwatch.GetTimestamp();
                 _clock.Workflow += readAt - workflowAt;
                 // Looked at before the log is read, so that what is written meanwhile is seen next time.
-                var stamp = SpendingLimit.Stamps([archive.Events(id).Path]);
+                var stamp = StampOfLog(id);
                 reads.CountLogOpen();
                 var read = archive.Events(id).ReadFrom(task.Offset);
                 if (read.Offset < task.Offset)
@@ -1260,8 +1357,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 }
 
                 var keptAt = Stopwatch.GetTimestamp();
-                reads.CountKept();
-                var kept = archive.Kept(id);
+                var kept = files.Replies is null ? [] : Kept(id);
                 _clock.Kept += Stopwatch.GetTimestamp() - keptAt;
                 replaced |= kept.Count != task.Kept.Count;
                 task.Kept = kept;
@@ -1307,14 +1403,44 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             try
             {
-                reads.CountKept();
-                return task.LogStamp is not null && SpendingLimit.Stamps([archive.Events(id).Path]) == task.LogStamp
-                    && archive.DrivenBy(id) is null && archive.Kept(id).Count == task.Kept.Count;
+                // Asked of the file: the listing of its folder says nothing new of a log that a driver holds open.
+                if (task.LogStamp is null || StampOfLog(id) != task.LogStamp)
+                {
+                    return false;
+                }
+
+                reads.CountFolderListing();
+                var files = archive.Files(id);
+                // Whether the process written down still lives is in no file.
+                if (files.Owned && DrivenBy(id) is not null)
+                {
+                    return false;
+                }
+
+                return files.RepliesLinked ? Kept(id).Count == task.Kept.Count : files.Replies == task.Replies;
             }
             catch (Exception)
             {
                 return false;
             }
+        }
+
+        private string StampOfLog(string id)
+        {
+            reads.CountLogStat();
+            return SpendingLimit.Stamps([archive.Events(id).Path]);
+        }
+
+        private int? DrivenBy(string id)
+        {
+            reads.CountDrivenAsk();
+            return archive.DrivenBy(id);
+        }
+
+        private IReadOnlyList<QuestionMove> Kept(string id)
+        {
+            reads.CountKept();
+            return archive.Kept(id);
         }
 
         private TaskView Make(string id, Workflow? workflow, IReadOnlyList<TaskEvent> events, string? problem, int? drivenBy, IReadOnlyList<QuestionMove> kept)
@@ -1394,6 +1520,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public string? ReadProblem;
         public int? DrivenBy;
         public IReadOnlyList<QuestionMove> Kept = [];
+
+        /// <summary><see cref="TaskFiles.Replies"/> as listed just before <see cref="Kept"/> was last read.</summary>
+        public (long Length, DateTime Written)? Replies;
         public TaskView? View;
     }
 }

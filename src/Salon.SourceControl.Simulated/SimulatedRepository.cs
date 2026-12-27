@@ -443,6 +443,9 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     public string? ReadFileAt(string commit, string path) => Locked<string?>(() =>
         store.Commits.TryGetValue(commit, out var found) ? found.Tree.GetValueOrDefault(path) : null);
 
+    public IReadOnlyList<string?> ReadFilesAt(IReadOnlyList<(string Commit, string Path)> files) =>
+        Locked<IReadOnlyList<string?>>(() => [.. files.Select(file => ReadFileAt(file.Commit, file.Path))]);
+
     public CommittedFile? ReadFileWithin(string commit, string path, int limit) => Locked<CommittedFile?>(() =>
     {
         if (!store.Commits.TryGetValue(commit, out var found) || !found.Tree.TryGetValue(path, out var text))

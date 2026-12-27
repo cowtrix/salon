@@ -30,21 +30,25 @@ internal sealed class GitProcess(
     }
 
     /// <summary>As <see cref="Run"/>, with standard output as the bytes git wrote, which decoding it would lose.</summary>
-    public (int ExitCode, byte[] Stdout) RunForBytes(IReadOnlyList<string> arguments, string workingDirectory)
+    public (int ExitCode, byte[] Stdout, string Error) RunForBytes(IReadOnlyList<string> arguments, string workingDirectory, string? input = null)
     {
         if (intercept?.Invoke(arguments) is { } answered)
         {
-            return (answered.ExitCode, Encoding.UTF8.GetBytes(answered.Stdout));
+            return (answered.ExitCode, Encoding.UTF8.GetBytes(answered.Stdout), answered.Output);
         }
 
-        var (exitCode, stdout, _) = Start(arguments, workingDirectory, null, output =>
-        {
-            // The stream beneath the reader, which has read nothing yet: it would take a byte order mark for its own.
-            var bytes = new MemoryStream();
-            output.BaseStream.CopyTo(bytes);
-            return bytes.ToArray();
-        });
-        return (exitCode, stdout);
+        return Start(
+            arguments,
+            workingDirectory,
+            null,
+            output =>
+            {
+                // The stream beneath the reader, which has read nothing yet: it would take a byte order mark for its own.
+                var bytes = new MemoryStream();
+                output.BaseStream.CopyTo(bytes);
+                return bytes.ToArray();
+            },
+            input);
     }
 
     private (int ExitCode, T Stdout, string Error) Start<T>(

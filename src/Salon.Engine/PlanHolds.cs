@@ -1,13 +1,49 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
 
 namespace Salon.Engine;
 
+/// <summary>
+/// The merges asked about on one repository, each by its two commits: the paths the merge would change on the first,
+/// or null where the two conflict, and never the merge commit. Shared by all who read the repository, and in no file.
+/// </summary>
+public sealed class KeptMerges
+{
+    private readonly Lock _lock = new();
+    private string? _records;
+    private ConcurrentDictionary<(string Tip, string From), IReadOnlyList<string>?> _pairs = new();
+
+    // git can be told to put another commit in the place of one, so what was kept under other records is dropped.
+    // Who still holds the old ones keeps its late answers there.
+    internal ConcurrentDictionary<(string Tip, string From), IReadOnlyList<string>?> Under(string records)
+    {
+        lock (_lock)
+        {
+            if (_records != records)
+            {
+                (_records, _pairs) = (records, new());
+            }
+
+            return _pairs;
+        }
+    }
+
+    internal int Count
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _pairs.Count;
+            }
+        }
+    }
+}
+
 public sealed partial class PlanBranches
 {
-    private readonly Dictionary<(string Tip, string From), IReadOnlyList<string>?> _incoming = [];
-
     /// <summary>
     /// Whether taking <paramref name="from"/> into the plan's branch at <paramref name="tip"/> waits: a landing's
     /// checks run there, and each of them ignores every path the taking in would change, so what passes is carried
@@ -44,22 +80,24 @@ public sealed partial class PlanBranches
     internal static IReadOnlyList<string> BearingOnChecks(IReadOnlyList<string> paths) =>
         [.. paths.Where(path => path != Catalogue.RelativePath)];
 
-    internal int Kept => _incoming.Count;
+    internal int Kept => merges.Count;
 
-    // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit.
+    // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit. Where git
+    // fails, it throws and nothing is kept.
     private IReadOnlyList<string>? Incoming(string tip, string from)
     {
-        if (!_incoming.TryGetValue((tip, from), out var paths))
+        var kept = merges.Under(repository.AncestryRecords());
+        if (!kept.TryGetValue((tip, from), out var paths))
         {
             // An answer is asked for again only while both commits are still the tip of a branch.
             var tips = repository.BranchTips().Values.ToHashSet();
-            foreach (var key in _incoming.Keys.Where(key => !tips.Contains(key.Tip) || !tips.Contains(key.From)).ToList())
+            foreach (var key in kept.Keys.Where(key => !tips.Contains(key.Tip) || !tips.Contains(key.From)))
             {
-                _incoming.Remove(key);
+                kept.TryRemove(key, out _);
             }
 
             var merged = repository.MergeCommits(tip, from, CommitLines.Message(CommitKind.TakeIn, from[..Math.Min(7, from.Length)]));
-            _incoming[(tip, from)] = paths = merged is null ? null : repository.PathsChanged(tip, merged);
+            kept[(tip, from)] = paths = merged is null ? null : repository.PathsChanged(tip, merged);
         }
 
         return paths;

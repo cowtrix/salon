@@ -11,6 +11,12 @@ public sealed record PlanChangeRead(string? Text, IReadOnlyList<string> Touched,
 {
     /// <summary>The steps that what the change adds to the territory is for; empty where it adds nothing to it.</summary>
     public IReadOnlyList<string> For { get; init; } = [];
+
+    /// <summary>The files looked for on disk since a <c>Does:</c> line names them, in order; empty where no plan's file was.</summary>
+    public IReadOnlyList<string> Named { get; init; } = [];
+
+    /// <summary>Whether a plan or the catalogue of the repository could not be read, so that the same reading may later say otherwise.</summary>
+    public bool Unread { get; init; }
 }
 
 /// <summary>A change to an approved plan: proposed by its owner, and approved or declined by the person.</summary>
@@ -92,6 +98,8 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
         var stood = Plans.Read(plan, state.WithAdded(text));
         var checkedPlan = PlanFiles.WithNamed(root, Plans.Read(plan, state.WithAdded(changedText)) with { Approved = true });
         var current = CurrentPlans.Read(root, () => repository);
+        var drafted = DraftedPlans.Read(repository, out var unopened);
+        var (looked, unread) = (current.Documents.Append(after).Append(checkedPlan).SelectMany(document => document.Named.Keys).Distinct().Order(StringComparer.Ordinal).ToList(), current.Unread.Count > 0 || unopened);
         IReadOnlyList<PlanDocument> plans = [.. current.Documents.Where(other => other.Address != plan), checkedPlan];
         List<string> refusals =
         [
@@ -100,13 +108,13 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             .. Plans.Brought(stood, checkedPlan).Select(p => p.Message),
             .. Plans.DoesAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
             .. Plans.TogetherAdded(stood, checkedPlan, [.. plans.Where(other => other.Address != plan)]).Select(p => p.Message),
-            .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), DraftedPlans.Read(repository), change: true),
+            .. PlanRuns.Refusals(plan, plans, state.Budget + budget, territory ?? state.Territory, Policy.ProtectedPaths(ConfigLoader.Load(root)), drafted, change: true),
             .. current.Refusals(plan, plans),
             .. adds && !waiting ? Unreached(repository, plan, state, Plans.Read(plan, changedText), changed, territory!, named) : [],
         ];
         if (refusals.Count > 0)
         {
-            return new(null, changed.Touched, [], refusals);
+            return new(null, changed.Touched, [], refusals) { Named = looked, Unread = unread };
         }
 
         List<string> difference = [.. Plans.Difference(before, after)];
@@ -126,7 +134,7 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
             difference.Add("The same steps again.");
         }
 
-        return new(changedText, changed.Touched, difference, []) { For = named };
+        return new(changedText, changed.Touched, difference, []) { For = named, Named = looked, Unread = unread };
     }
 
     /// <summary>
@@ -181,20 +189,24 @@ public sealed class PlanChanges(TimeProvider time, LandedWork landedWork)
     /// Why the change that waits can no longer be approved, as the plan now stands; empty where it can, where none
     /// waits, or where that cannot be read.
     /// </summary>
-    public static IReadOnlyList<string> Unapprovable(IRepository repository, Address plan, PlanState state)
+    public static IReadOnlyList<string> Unapprovable(IRepository repository, Address plan, PlanState state) =>
+        ReadWaiting(repository, plan, state)?.Refusals ?? [];
+
+    /// <summary>The reading behind <see cref="Unapprovable"/>, which holds nothing where no change waits; null where it cannot be read.</summary>
+    internal static PlanChangeRead? ReadWaiting(IRepository repository, Address plan, PlanState state)
     {
         if (state.Change is not { } change)
         {
-            return [];
+            return new(null, [], [], []);
         }
 
         try
         {
-            return Read(repository, plan, state, change.Lines, change.Territory, change.Budget, waiting: true).Refusals;
+            return Read(repository, plan, state, change.Lines, change.Territory, change.Budget, waiting: true);
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or JsonException or IOException or UnauthorizedAccessException)
         {
-            return [];
+            return null;
         }
     }
 

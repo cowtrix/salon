@@ -200,8 +200,14 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     {
         // The tip is read before the tasks: a task's landing in it was approved before, so its log says so here.
         var tip = Tip(repository);
-        var tasks = Tasks(repository, name, inbox.Tasks);
         var from = inbox.Cursor;
+        if (tip.Revision != from.Revision)
+        {
+            // Squashes a look read before the tip may lack that landing, and the cursor goes past it for good.
+            TaskListing.Drop();
+        }
+
+        var tasks = Tasks(repository, name, inbox.Tasks);
         var lost =
             tip.Branch != from.Branch ? $"The main checkout is on {On(tip.Branch)}, and the baseline was taken on {On(from.Branch)}."
             : !repository.IsAncestor(from.Revision, tip.Revision) ? $"The baseline's commit {from.Revision} is no longer in the history."

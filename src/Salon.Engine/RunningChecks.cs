@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Salon.Core;
 
 namespace Salon.Engine;
@@ -17,9 +18,14 @@ public static class RunningChecks
     public static bool Lives(ChecksBegun begun) =>
         begun.Runner is not { } runner || ProcessIdentity.IsAlive(runner.ProcessId, runner.StartedAt);
 
-    /// <summary>The state with no checks under way where what ran them is gone.</summary>
+    // What is kept of a state is told by the object it was read for, so a state is cut once.
+    private static readonly ConditionalWeakTable<PlanState, PlanState> CutOff = new();
+
+    /// <summary>The state with no checks under way where what ran them is gone: the same object at each asking.</summary>
     public static PlanState Standing(PlanState state) =>
-        state.Checking is { } begun && !Lives(begun) ? state with { Checking = null, LatestRun = PlanChecksRun.Cut(state.LatestRun, begun.Commit) } : state;
+        state.Checking is { } begun && !Lives(begun)
+            ? CutOff.GetValue(state, folded => folded with { Checking = null, LatestRun = PlanChecksRun.Cut(folded.LatestRun, begun.Commit) })
+            : state;
 
     internal static void Begin(PlanLog log, TimeProvider time, ChecksBegun begun) =>
         log.Append(time, _ => begun with { Runner = Here });
