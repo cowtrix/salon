@@ -57,6 +57,89 @@ and processes. Check the registrations too. A declaration alone cannot keep
 code from reading a file. Where dependencies are hidden or discovered at run
 time, include every possible consumer until we can bound them.
 
+## How a plugin tells us what changed
+
+A task can introduce a dependency without touching a project file. A
+Specialist listening for project files would miss it. Listening for every
+source edit would make the Specialist read much of the work of every plan.
+Give each plugin a manifest that salon can compare before asking an agent
+to investigate. Use the same description for enforcement and for deciding
+which checks a change puts in doubt.
+
+### What the repository declares
+
+Try one committed `plugin.json` per plugin, including plugins that share an
+assembly. Give it a stable identity across moves. Say which files it owns,
+what it offers, the contracts it requires, the effects it may request and
+the checks that establish those promises. Refer to existing build and check
+definitions where possible. A declared effect grants no authority.
+
+Here is an example for a provider after extraction. The names, versions and
+format are illustrative. Salon does not read these files today.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "example.provider",
+  "owns": ["src/**"],
+  "provides": ["provider"],
+  "requires": [{ "id": "provider.contracts", "contractVersion": "1.1.0" }],
+  "effects": ["run-command"],
+  "checks": ["behaviour", "provider-contract"],
+  "revision": "…",
+  "packageVersion": "1.4.2"
+}
+```
+
+### Which version moves
+
+| Field | What changes it | Who decides |
+|---|---|---|
+| Implementation revision | A change to the plugin's own implementation or declared inputs | Salon derives it from the contents |
+| Package version | Publishing a release for consumers | The package owner |
+| Contract version | Changing a promise to consumers, including behaviour with the same signature | The contract owner, with compatibility checks and review |
+
+An internal plugin may have no package release. Where several plugins
+implement one contract, name its version at the contract's source and refer
+to it from each implementation. The schema version describes the file format.
+
+When a task or plan changes a plugin, update its manifest revision with the
+change. Try a digest of the ordered paths and contents of owned inputs and
+the declarations that affect the implementation. Exclude the generated
+revision itself. Keep the originating task, plan, commit and check results
+in the run record. The same contents can recur in two different landings.
+The revision alone cannot identify the toolchain or certify a pass.
+
+Generate the revision before checking the candidate. If two tasks start at
+the same revision, merge their source and resolve any competing declarations
+first. Recompute the revision over the combined result and check that result
+again. Never ask both authors to increment the same counter or pick one
+branch's generated value. A submodule pointer names the adopted commit.
+Compare the manifests at both ends of a pointer move.
+
+### What salon checks and what the Specialist hears
+
+Check the change independently against the old and new ownership rules.
+Account for additions, deletions, moves and shared inputs. Reject duplicate
+identities, stale revisions and undeclared dependencies or effects found by
+analysis. Require a compatibility assessment for a changed promise. A task
+cannot hide a change by dropping a path or weakening a rule. During a trial,
+report unclassified inputs and run the wider checks. Once a boundary is
+enforced, require every input in its scope to be accounted for.
+
+For each landing, show the plugin, both revisions, the originating work,
+what changed in the contract, dependencies, effects and checks, and the
+evidence for that comparison. Distinguish a known implementation-only change
+from one salon could not classify. Keep routine changes available for a
+batched review. Give priority to new or removed plugins, changed promises,
+new dependencies or effects, broken boundaries and uncertain comparisons.
+
+Today's path listeners can hear a manifest change. They cannot tell which
+field changed before taking a turn. Measure how many turns that would cost
+before enabling a broad listener. Try comparing manifests mechanically and
+sending only the relevant differences to the Specialist. Keep a way to trace
+each difference back to the landed files.
+
 ## How to enforce a boundary in C#
 
 For each rule, name the code it covers, the dependency it permits and the
@@ -256,6 +339,13 @@ The library's passing check alone cannot establish that.
   peak memory, reads and delay before a due turn starts. Check for missed or
   duplicate turns, including after restart. Keep the simpler polling scheme
   if the saving is small.
+- **Try manifests on two existing capabilities.** Use Specialists and a
+  provider adapter. Replay landed changes and compare the existing path
+  listener with the manifest differences. Include an undeclared dependency,
+  a file moving between owners and two tasks editing one plugin concurrently.
+  Record missed changes, unnecessary turns, merge work and the cost of the
+  checks. Establish what the compiler can derive before asking authors to
+  maintain more fields. Keep running the full suites during the trial.
 - **Predict before omitting.** For both repositories, record the selection
   before running the full checks on the same revision. Include changes to
   contracts, registrations, build files and the selector itself. Deliberately
