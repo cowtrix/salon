@@ -142,6 +142,9 @@ are run. All of it happens after Resume. A landing the person approved still mer
 
 ## Human steps and landing
 
+A trial of the work by the user is a `human` step after the gate that lands the work, never asked
+at the gate (SAL-CN-10, Rules).
+
 `salon plan done <step> [--note <text>]`, or the page's Complete step, marks a `human` step
 done. No agent has a tool for it. It is refused for a step that is not `human`, is dropped or
 ticked, or comes after something not done. A wait on another plan, a step of one or a task is

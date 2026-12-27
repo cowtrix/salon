@@ -603,7 +603,7 @@ internal sealed class StepToolCalls
         Call(accessor, BranchTools.Search, [of, query, prefix ?? ""], cancellationToken);
 
     [McpServerTool(Name = Owner.ShowAtGate)]
-    [Description("For a plan's owner: adds what the work found to a gate salon has said passed its checks, before the user sees it. A choice asks only about what the work found or what the user can judge only by seeing the work. Refused from anything else.")]
+    [Description("For a plan's owner: adds what the work found to a gate salon has said passed its checks, before the user sees it. A choice asks only about what the work found or what the user can judge from what the gate shows, never for a trial of the work. Refused from anything else.")]
     public static Task<string> ShowAtGate(
         IHttpContextAccessor accessor,
         [Description("References as a gate's Read: lines write them, without the 'Read:'. A list of strings.")] JsonElement? quotes = null,

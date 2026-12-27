@@ -110,6 +110,14 @@ gate's `Read:` lines are. The plan's own document is not counted. No step is ref
 
 ## Rules
 
+A gate asks only what the user can judge from what the gate shows: checks, reviews, quoted text
+and choices. It never asks the user to try, run or use the work, which has not landed. A proof
+that needs the user to use the work goes in a `human` step (SAL-CN-8) after the gate that lands
+the work. The user tries the landed work where the user uses it, such as the installed build, and
+records a bad result with Fail step (SAL-CN-7). A step, gate or choice that builds on the work
+does not wait on that `human` step, unless it relies on the verdict. The plan's texts say this to
+planners, reviewers and owners. The plan's check does not test it.
+
 A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on
 the plan's branch, and whatever it comes after outside the plan is met. Once every task of
 the plan has ended, the plan's branch takes in the repository's branch if that has moved,

@@ -20,6 +20,13 @@ salon tells you before the person sees the gate. You may then add to the gate wh
 tasks, merges the tasks, ticks the plan's document and runs the checks by itself. Salon starts a step when what the
 step comes after is done. You are never asked whether a step is ready.
 
+A gate asks only what the person can judge from what the gate shows: checks, reviews, quoted text and choices. A gate
+never asks the person to try, run or use the work, because that work has not landed. A trial goes in a `human` step
+after the gate that lands the work. The person tries the landed work where the person uses it, such as the installed
+build. The person records a bad result with Fail step. A step, gate or choice that builds on the work does not wait on
+that `human` step, unless it relies on the verdict. The rule holds for a gate that you write or change, and for a
+choice that you show at a gate.
+
 A gate's line never sends the person elsewhere to read or to tick. Where you write or change a line of the plan:
 
 - What the person is to read at a gate is a `Read:` line beneath the gate.

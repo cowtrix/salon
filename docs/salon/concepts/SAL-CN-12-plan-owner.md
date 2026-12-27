@@ -102,7 +102,8 @@ person. It is told what happened meanwhile after Resume.
 
 When a gate's checks pass, the owner is told and the gate is held for that turn. With
 `show_at_gate` the owner adds quotations, findings and choices. A choice asks only about what
-the work found, or what the user can judge only by seeing the work. With each choice the owner
+the work found, or what the user can judge from what the gate shows, never for a trial of the
+work (SAL-CN-10, Rules). With each choice the owner
 names the steps that wait on it, or says it is `unawaited`. The call is refused where a named
 step is ticked or has a task, or where the plan's graph would then break a rule held against
 an approved plan. Where the turn ends without a call, fails or cannot be given, the gate is

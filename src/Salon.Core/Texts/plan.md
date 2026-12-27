@@ -35,9 +35,9 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
 - A step does not wait on a step that the step already waits on through another step. The plan check refuses such a wait. Leave the earlier step out: where `c` waits on `a` and `b`, and `b` waits on `a`, write `{after b}` for `c`.
 - Where a step says in words that it comes after a step of another plan, write the wait in the braces too. The plan check refuses an order written only in words.
 - After a `;` in the braces, write the step's marks:
-  - `human` for work that the person is to do. What the person is to decide is not a `human` step. Write a decision as a choice line.
+  - `human` for work that the person is to do. A trial of the work by the person is such work. What the person is to decide is not a `human` step. Write a decision as a choice line.
   - `spends` for a step that spends money
-  - `gate` where the work so far lands and the person looks at the work
+  - `gate` where the person decides whether the work so far lands
   - `plan` for a step that is a plan of its own
 - Where a step waits on nothing and has no mark, leave out the braces.
 - A `human` step may come after the plan's last gate. The person marks such a step done, and the plan is not finished until the person has marked the step done.
@@ -52,7 +52,12 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
 - Name no test for wording, constants or shape.
 - A proof that a step asks for is something that the step's tools, or a check of the step's workflow, can run. No agent has a shell.
   - The checks are in the repository's `docs/salon/salon.json`. The check step of a workflow names which checks run.
-  - Put a proof that only a person can give at a gate or in a `human` step.
+  - A gate asks only what the person can judge from what the gate shows: checks, reviews, quoted text and choices.
+  - A gate never asks the person to try, run or use the work. The work at a gate has not landed.
+  - A proof that needs the person to use the work goes in a `human` step after the gate that lands the work.
+  - The person tries the landed work where the person uses it, such as the installed build. The person records a bad result with Fail step.
+  - A step, gate or choice that builds on the work does not wait on that `human` step, unless it relies on the verdict.
+  - A proof that the person can give from what a gate shows goes at that gate. Any other proof that only a person can give goes in a `human` step.
   - A script that is to run every time belongs in a check that the workflow runs. No task may write `salon.json`, so a `human` step adds a new check.
 - Size each step that a task does against the plan's other steps. Where a step is small, mark the step `small` in its braces, as `{after b; small}`. Where a step is large, mark the step `large` in its braces. Leave a step of the size between unmarked.
 - A gate, a `human` step, a `plan` step, a `dropped` step and a part take no size. No step takes both `small` and `large`. Salon calculates the plan's budget from the sizes. Write no budget.
@@ -64,7 +69,7 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
 
 ## What a gate shows and asks
 
-The person reads and decides at the gate. A gate's line never sends the person elsewhere to read or to tick. Write each such thing in a form that salon shows at the gate:
+The person reads and decides at the gate. A gate asks only what the person can judge from what the gate shows. A gate never asks the person to try the work: such a trial is a `human` step after the gate. A gate's line never sends the person elsewhere to read or to tick. Write each such thing in a form that salon shows at the gate:
 
 - What the person is to read is a `Read:` line beneath the gate.
 - What the person is to decide is a choice line.
@@ -87,7 +92,7 @@ Two steps that list the same path need an order: one comes after the other, thro
 
 ## Choices
 
-A plan contains a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. Ask every other question while you plan. A question or choice that you put to the person while you plan reaches the person in the command bar, in a conversation with you. A choice line of the plan asks the person while the plan runs.
+A plan contains a choice only where work must come before the answer. Such a choice asks about what the work finds, or what the person can judge only by seeing the work. A choice of ticks is such a choice too. A choice at a gate asks only what the person can judge from what the gate shows. No choice asks the person to try work that has not landed. Ask every other question while you plan. A question or choice that you put to the person while you plan reaches the person in the command bar, in a conversation with you. A choice line of the plan asks the person while the plan runs.
 
 A choice is a line under "Steps", with a letter from the same letters as the steps, such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`. A choice is not a step: no task does a choice, and a choice has no parts.
 
