@@ -109,8 +109,17 @@ function address() {
     return location.href.startsWith(root) ? `/${location.href.slice(root.length)}` : location.pathname + location.search;
 }
 
+// The button says nothing of where the person was: while it has the focus, theirs is what had it before.
+function focused({ button, before }) {
+    if (document.activeElement !== button) {
+        return document.activeElement;
+    }
+
+    return before?.isConnected ? before : null;
+}
+
 /** Where the person is now. By the button the pointer is on the button, and a tip under it is not theirs. */
-function read(byButton) {
+function read(held, byButton) {
     const shown = (selector) => document.querySelector(selector)?.checkVisibility() || null;
     const tip = document.getElementById('salon-tooltip');
     const column = document.querySelector('.column-detail');
@@ -118,7 +127,7 @@ function read(byButton) {
         address: cut(address(), LONG),
         node: cut(document.querySelector('.world')?.getAttribute('data-at'), TEXT),
         selection: cut(selected(), LONG),
-        focus: describe(document.activeElement),
+        focus: describe(focused(held)),
         pointer: byButton ? null : describe(under()),
         tip: byButton || !tip || tip.hidden ? null : cut(tip.textContent, TEXT),
         byButton: byButton || null,
@@ -863,7 +872,8 @@ export function start(button, feedback) {
 
     // pressed: read as the pointer went down on the button. place: the one of the click, until the server asks for it.
     // at: the place the dialog lists, which the draft keeps. read: the place read at its opening. box: whose they are.
-    const held = { came: null, pressed: null, place: null, box: null, at: {}, read: null };
+    // before: what gave the button the focus it has.
+    const held = { button, before: null, came: null, pressed: null, place: null, box: null, at: {}, read: null };
     const onButton = (e) => e.target instanceof Node && button.contains(e.target);
     // Matched by the key's place, since a layout or Alt can change what it types.
     held.key = (e) => {
@@ -874,7 +884,7 @@ export function start(button, feedback) {
         e.preventDefault();
         if (!e.repeat) {
             held.came = document.activeElement;
-            feedback.invokeMethodAsync('OpenByKey', read(false)).catch(() => { });
+            feedback.invokeMethodAsync('OpenByKey', read(held, false)).catch(() => { });
         }
     };
 
@@ -892,15 +902,24 @@ export function start(button, feedback) {
         }
     };
 
+    // Heard as the focus leaves an element. Where the window loses the focus, the button keeps it and nothing changes.
+    held.moved = (e) => {
+        if (e.relatedTarget === button) {
+            held.before = e.target.closest('.feedback-backdrop') ? null : e.target;
+        } else if (e.target === button && document.activeElement !== button) {
+            held.before = null;
+        }
+    };
+
     // Read before the press moves the focus and closes what is open.
     held.press = (e) => {
-        held.pressed = onButton(e) ? read(true) : null;
+        held.pressed = onButton(e) ? read(held, true) : null;
     };
 
     held.click = (e) => {
         if (onButton(e)) {
             // A click by Enter or Space counts no presses and had no pointer go down: what one left behind is old.
-            held.place = (e.detail > 0 && held.pressed) || read(true);
+            held.place = (e.detail > 0 && held.pressed) || read(held, true);
             held.pressed = null;
         }
 
@@ -972,6 +991,7 @@ export function start(button, feedback) {
     // On the window, on the way down: ahead of the listeners on the document, which close panels, hide tips and keep
     // keys to themselves.
     addEventListener('keydown', held.key, true);
+    addEventListener('focusout', held.moved, true);
     addEventListener('pointerdown', held.press, true);
     addEventListener('click', held.click, true);
     addEventListener('input', held.write, true);
@@ -1078,6 +1098,7 @@ export function stop(button) {
     }
 
     removeEventListener('keydown', held.key, true);
+    removeEventListener('focusout', held.moved, true);
     removeEventListener('pointerdown', held.press, true);
     removeEventListener('click', held.click, true);
     removeEventListener('input', held.write, true);

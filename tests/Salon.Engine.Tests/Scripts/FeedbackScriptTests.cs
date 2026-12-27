@@ -92,7 +92,7 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
             bar.start(document.querySelector('.bar-wrap'));
             tips.start(document.getElementById('salon-tooltip'));
             feedback.start(button, server);
-            Object.assign(window, { feedback, button });
+            Object.assign(window, { feedback, button, server });
           </script>
         </body></html>
         """;
@@ -169,6 +169,54 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
         await AskAsync(tab, byKey);
 
         Assert.Equal("textarea bar-input A message|true", await ValueAsync(tab, "`${got.focus.tag} ${got.focus.classes} ${got.focus.label}|${got.barPanel}`"));
+    });
+
+    [Fact]
+    public Task The_button_is_not_the_focus_of_a_second_opening_by_it() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("document.querySelector('#notes').focus()");
+        await AskAsync(tab, byKey: false);
+        // As the component does after the click.
+        await tab.EvaluateAsync("server.invokeMethodAsync('Open', got)");
+        await tab.EvaluateAsync("shut()");
+        await tab.WaitUntilAsync("document.activeElement === button", "the focus on the button");
+
+        await AskAsync(tab, byKey: false);
+
+        Assert.Equal("none", await ValueAsync(tab, "got.focus?.label ?? 'none'"));
+    });
+
+    [Theory]
+    [InlineData("Enter", false, "Notes")]
+    [InlineData("Enter", true, "none")]
+    [InlineData(Key, false, "Notes")]
+    public Task With_the_focus_on_the_button_the_place_holds_what_had_it_before(string press, bool removed, string expected) => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("document.querySelector('#notes').focus()");
+        await tab.PressAsync("Shift+Tab");
+        await tab.WaitUntilAsync("document.activeElement === button", "the focus on the button");
+        if (removed)
+        {
+            await tab.EvaluateAsync("document.querySelector('#notes').remove()");
+        }
+
+        await tab.EvaluateAsync("window.got = null");
+        await tab.PressAsync(press);
+        await tab.WaitUntilAsync("window.got", "the place");
+
+        Assert.Equal(expected, await ValueAsync(tab, "got.focus?.label ?? 'none'"));
+    });
+
+    [Fact]
+    public Task What_is_in_the_dialog_is_not_what_had_the_focus_before_the_button() => RunAsync(async tab =>
+    {
+        await AskAsync(tab, byKey: true);
+        await tab.EvaluateAsync("button.focus(); window.got = null");
+
+        await tab.PressAsync("Enter");
+        await tab.WaitUntilAsync("window.got", "the place");
+
+        Assert.Equal("none", await ValueAsync(tab, "got.focus?.tag ?? 'none'"));
     });
 
     [Fact]
