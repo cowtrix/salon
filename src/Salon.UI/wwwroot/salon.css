@@ -303,9 +303,14 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
     .top { row-gap: 0.15rem; }
     .top > .name { grid-column: 1; grid-row: 1; }
     .top:has(> .machine) > .bar-wrap { grid-row: 1 / span 2; }
+    .top:has(> .machine) > .feedback { grid-row: 1 / span 2; }
     .machine { grid-column: 1; grid-row: 2; justify-self: start; }
     .machine-panel { left: 0; right: auto; }
 }
+/* Feedback's button ends the header, in a column of its own. */
+.top:has(> .feedback) { grid-template-columns: minmax(max-content, calc(var(--beside) - 1.75rem)) minmax(0, 48rem) minmax(0, 1fr) auto; }
+.feedback { grid-column: 4; grid-row: 1; }
+.feedback.failed { border-color: var(--failed); color: var(--failed); }
 /* Whose the use is: salon's commands', or the rest of the machine's. */
 .machine { --salon-use: var(--accent); --other-use: color-mix(in srgb, var(--text) 38%, transparent); }
 .machine-bar { display: flex; position: relative; }
@@ -353,6 +358,40 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .modal .banner { margin: 0; }
 .modal-foot { align-items: center; display: flex; gap: 0.6rem; }
 .modal-foot .hint { flex: 1; font-size: 0.87rem; }
+/* The key opens it over the machine's panel too. */
+.modal-backdrop.feedback-backdrop { z-index: 23; }
+.feedback-kind { border: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; margin: 0; padding: 0; }
+.feedback-kind legend { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+.feedback-kind label { align-items: center; display: inline-flex; gap: 0.35rem; min-height: 2rem; }
+.feedback-form { overflow-y: auto; }
+.feedback-form h3 { margin: 0; }
+.feedback-recorded-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: space-between; }
+/* The list gives way, and scrolls, so that Send stays in the dialog. */
+.feedback-place { flex: 0 1 auto; font-size: 0.87rem; list-style: none; margin: 0; max-height: 30vh; min-height: 5rem; overflow-y: auto; padding: 0; }
+.feedback-place li { align-items: center; display: grid; gap: 0.5rem; grid-template-columns: 8rem minmax(0, 1fr) auto; min-height: 2rem; }
+.feedback-item-name { color: var(--muted); }
+.feedback-item-value { overflow-wrap: anywhere; white-space: pre-wrap; }
+.feedback-list { list-style: none; margin: 0; padding: 0; }
+.feedback-entry { border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; padding: 0.7rem 0; }
+.feedback-entry:first-child { border-top: 0; }
+.feedback-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+.feedback-head time { font-size: 0.85rem; font-variant-numeric: tabular-nums; margin-left: auto; }
+.feedback-number { font-variant-numeric: tabular-nums; font-weight: 600; }
+.feedback-version, .feedback-state { font-size: 0.85rem; }
+.feedback-state { color: var(--muted); margin-top: 0.15rem; }
+.feedback-words { margin-top: 0.35rem; white-space: pre-wrap; }
+.feedback-recorded { font-size: 0.87rem; margin-top: 0.4rem; }
+.feedback-recorded summary { color: var(--muted); cursor: pointer; }
+.feedback-recorded dl { display: grid; gap: 0.2rem 0.5rem; grid-template-columns: 8rem minmax(0, 1fr); margin: 0.35rem 0 0; }
+.feedback-recorded dt { color: var(--muted); }
+.feedback-recorded dd { margin: 0; white-space: pre-wrap; }
+.feedback-entry > .toolbar, .feedback-edit .toolbar { margin: 0.5rem 0 0; }
+.feedback-entry form.toolbar input[type="text"] { flex: 1 1 14rem; }
+.feedback-edit { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.6rem; }
+.feedback-entry textarea { resize: vertical; width: 100%; }
+.feedback-changed .banner { margin: 0; }
+/* Takes no gap while empty, and stays shown, so that it is still announced. */
+.feedback-changed:empty { margin-top: -0.4rem; }
 .grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
 .grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 .grant-comparison tr.waits td { font-weight: 600; }
@@ -904,6 +943,12 @@ button.link:hover { text-decoration: underline; }
     .top:has(> .machine) { grid-template-columns: minmax(0, 1fr) auto; }
     .top:has(> .machine) > .bar-wrap { grid-column: 1 / -1; grid-row: 2; }
     .machine { grid-column: 2; grid-row: 1; }
+    .top:has(> .feedback) { grid-template-columns: minmax(0, 1fr) auto; }
+    .top:has(> .feedback) > .bar-wrap { grid-column: 1 / -1; grid-row: 2; }
+    .feedback.icon-button { grid-column: 2; min-height: 2.5rem; min-width: 2.5rem; }
+    .top:has(> .machine):has(> .feedback) { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .top > .machine ~ .feedback.icon-button { grid-column: 3; }
+    body:has(.feedback-backdrop) :is(.bar-wrap .bar-panel, .machine-panel, .skins ul) { display: none; }
     .build { overflow: hidden; text-overflow: ellipsis; }
     .machine-panel { border-radius: 10px 10px 0 0; bottom: 0; left: 0; max-height: 75vh; max-height: 75dvh; position: fixed; right: 0; top: auto; width: auto; }
     .task-head { flex-direction: column; }

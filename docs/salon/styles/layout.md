@@ -5,7 +5,7 @@ thing goes. `visual.md` says how it looks and `language.md` how it is worded.
 
 The places are the command bar, the right-hand column, the plane, the list (also called the
 outline), the toolbar and, on a phone only, the strip. A task also has a page at full width,
-spending has the Usage page, and a phone that is not yet paired has the pairing page, which
+spending has the Usage page, feedback has its list, and a phone that is not yet paired has the pairing page, which
 has none of the places.
 
 ## The page
@@ -19,6 +19,14 @@ has none of the places.
   one line above a conversation, only where the person has something to decide: something open or
   a draft that waits there, a plan's gate that waits on the owner whose conversation it is, or a
   selected task at its gate.
+- The header ends with a button for feedback, an icon whose tip names its key, `Alt+Shift+F`.
+  The button and the key open one dialog, for the kind, the words, the list of what was recorded
+  about where the person was, each item with a button that removes it, and Send. Where it opens on
+  a draft, "Use this place" stands beside "Recorded" and "Discard draft" at the start of the
+  dialog's foot; asked to discard, the foot holds the question alone. The key works while the
+  person writes, and not while a dialog is open.
+- The pieces of feedback are listed on a page at full width, `/feedback`, reached from the
+  sidebar below Friction. Feedback is no sign that waits on the person: its link has no count.
 - Everything that waits on the person shows as a sign on a mark, a count on a repository
   and a group in the list. There is no separate inbox.
 - A view writes a plan's address once.
@@ -353,10 +361,11 @@ At 640 pixels and below:
 - The sidebar is a drawer, opened by a Menu button in the header. The button carries the
   number waiting on the person. The drawer is always labelled.
 - One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
-  the Add repository dialog or the View switch. The notice of a lost connection is the
-  exception: it lies over whatever else does, and nothing beneath it takes pointer or key.
-- With the machine shown, the header has two columns: the name and build, and the machine.
-  The bar takes a line of its own.
+  the Add repository dialog, the View switch or the feedback dialog, which hides an open panel
+  or switch until it closes. The notice of a lost connection is the exception: it lies over
+  whatever else does, and nothing beneath it takes pointer or key.
+- With the machine shown, the header's first line holds the name and build, the machine and
+  the feedback button. The bar takes a line of its own.
 - A sent question leaves the bar's panel open on the Desk, and only that lies over the page.
   Closing the panel shows what lay beneath, with the same selection and scroll: the column
   where it was open, else the skin. The evidence dialog opens over the panel, and closing it

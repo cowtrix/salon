@@ -210,6 +210,7 @@ public static class Scenes
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("planner-asks", "a planning task that waits on two choices, and one task under way", false), PlannerAsks),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
+        (new("feedback", "pieces of feedback in each state, one that cannot be read, and one task under way", false), WithFeedback),
         (new("rights", "one task whose author holds rights to search and to read the web", false), HeldRights),
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
@@ -1971,6 +1972,34 @@ public static class Scenes
         }
 
         world.AddUnchangedPass("demo", "test", MockOutput.RerunTests[0], Minutes(900));
+    }
+
+    /// <summary>A piece of feedback in each state, in long and awkward text, one that cannot be read, and one task under way.</summary>
+    private static void WithFeedback(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddFeedback(FeedbackKind.Friction, "I could not find where a task's budget is raised.", Minutes(4000), "demo", state: FeedbackState.Done);
+        world.AddFeedback(FeedbackKind.DesignIdea, "Let the list of tasks be sorted by what each has spent.", Minutes(2900), "demo",
+            state: FeedbackState.SetAside("The Usage page already shows it."));
+        world.AddFeedback(FeedbackKind.Friction, "The gate's quoted passage is cut off before the part I need to read.", Minutes(1500), "demo",
+            state: FeedbackState.TakenUp("SAL-TK-7"));
+        world.AddUnreadFeedback();
+        world.AddFeedback(FeedbackKind.DesignIdea,
+            "A wider column.\n\n# Not a heading\n[not a link](https://example.invalid) <script>alert(1)</script>\n```\n" + new string('x', 180),
+            Minutes(300));
+        world.AddFeedback(FeedbackKind.Friction, "On the phone the toolbar pushes the task's name out of sight, and I have to scroll back up to see which task I decide.", Minutes(20), "demo",
+            new FeedbackPlace
+            {
+                Address = "/plane?at=demo%2F20261125-0830-reviewed",
+                Node = "demo/20261125-0830-reviewed",
+                Selection = "Decline and archive",
+                Focus = new FeedbackElement { Tag = "button", Classes = "danger ends", Label = "Decline" },
+                ByButton = true,
+                Plane = new FeedbackPlaneView { X = 120, Y = -40, Scale = 0.8 },
+                Window = new FeedbackWindow { Width = 390, Height = 844 },
+                Scheme = "dark",
+            });
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
     /// <summary>One task approved and merged, and one approved whose merge is held because the checkout moved.</summary>

@@ -20,6 +20,7 @@ public sealed class OptionalParts(
     ISpecialistCommands? specialists = null,
     IPauseCommands? pauses = null,
     ISearchFiguresFeed? searchFigures = null,
+    IFeedback? feedback = null,
     bool paired = false)
 {
     /// <summary>
@@ -29,6 +30,8 @@ public sealed class OptionalParts(
     public bool Paired => paired;
 
     public ISearchFiguresFeed? SearchFigures => searchFigures;
+
+    public IFeedback? Feedback => feedback;
 
     public ISpecialistCommands? Specialists => specialists;
 

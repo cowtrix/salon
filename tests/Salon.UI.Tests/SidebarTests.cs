@@ -18,6 +18,7 @@ public class SidebarTests : BunitContext
     public SidebarTests()
     {
         Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton<IFeedback>(Scenes.Load("feedback")!);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -35,7 +36,7 @@ public class SidebarTests : BunitContext
     {
         var side = Render<Sidebar>();
 
-        Assert.Equal(["", "usage", "friction"], side.FindAll(".side-nav > a.side-link").Select(a => a.GetAttribute("href")));
+        Assert.Equal(["", "usage", "friction", "feedback"], side.FindAll(".side-nav > a.side-link").Select(a => a.GetAttribute("href")));
         Assert.Equal(["r/demo", "r/other"], Links(side).Select(l => l.GetAttribute("href")));
         Assert.Equal(["demo", "other"], Links(side).Select(l => l.QuerySelector(".name")!.TextContent));
         Assert.Equal([FakeFeed.DemoPath, OtherPath], Links(side).Select(l => l.GetAttribute("data-tip")));
@@ -143,7 +144,7 @@ public class SidebarTests : BunitContext
 
         void Parted()
         {
-            var separator = side.Find(".side-nav > a[href=friction] + hr");
+            var separator = side.Find(".side-nav > a[href=feedback] + hr");
             Assert.Single(side.FindAll(".side-nav > hr ~ .side-list"));
             Assert.All(hidden, selector => Assert.False(separator.Matches(selector), selector));
         }
@@ -154,15 +155,16 @@ public class SidebarTests : BunitContext
     }
 
     [Theory]
-    [InlineData("", new[] { false, false, false, false, false })]
-    [InlineData("plane", new[] { true, false, false, false, false })]
-    [InlineData("plane?at=demo", new[] { true, false, false, false, false })]
-    [InlineData("list", new[] { true, false, false, false, false })]
-    [InlineData("r/demo", new[] { false, false, false, true, false })]
-    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, false, false, true })]
-    [InlineData("r/demonstration", new[] { false, false, false, false, false })]
-    [InlineData("usage", new[] { false, true, false, false, false })]
-    [InlineData("friction", new[] { false, false, true, false, false })]
+    [InlineData("", new[] { false, false, false, false, false, false })]
+    [InlineData("plane", new[] { true, false, false, false, false, false })]
+    [InlineData("plane?at=demo", new[] { true, false, false, false, false, false })]
+    [InlineData("list", new[] { true, false, false, false, false, false })]
+    [InlineData("r/demo", new[] { false, false, false, false, true, false })]
+    [InlineData("r/other/tasks/20261125-0900-reviewed", new[] { false, false, false, false, false, true })]
+    [InlineData("r/demonstration", new[] { false, false, false, false, false, false })]
+    [InlineData("usage", new[] { false, true, false, false, false, false })]
+    [InlineData("friction", new[] { false, false, true, false, false, false })]
+    [InlineData("feedback", new[] { false, false, false, true, false, false })]
     public void The_link_to_the_place_being_shown_is_marked(string address, bool[] marked)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(address);
@@ -196,7 +198,7 @@ public class SidebarTests : BunitContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo("r/other");
 
-        side.WaitForAssertion(() => Assert.Equal([false, false, false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
+        side.WaitForAssertion(() => Assert.Equal([false, false, false, false, false, true], side.FindAll("a.side-link").Select(l => l.ClassList.Contains("active"))));
     }
 
     private WorldSession Session()

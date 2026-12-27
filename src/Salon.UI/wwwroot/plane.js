@@ -14,6 +14,18 @@ function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value));
 }
 
+/** The view last kept under the key, which stays in the session after the plane is left, or null. */
+export function keptView(key) {
+    try {
+        const kept = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+        return kept && [kept.x, kept.y, kept.zoom].every(Number.isFinite)
+            ? { scene: kept.scene, x: kept.x, y: kept.y, scale: kept.zoom }
+            : null;
+    } catch {
+        return null;
+    }
+}
+
 export function start(element, page, options) {
     const group = element.querySelector('.plane-view');
     const state = {

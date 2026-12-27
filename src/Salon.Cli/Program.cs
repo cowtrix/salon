@@ -936,6 +936,7 @@ public sealed class Program
             .AddSingleton<IFrictionFeed>(world)
             .AddSingleton<IUnchangedPassFeed>(world)
             .AddSingleton<IUsageFeed>(world)
+            .AddSingleton<IFeedback>(world)
             .AddSingleton<IMachineFeed>(new MockMachineFeed(world))
             .AddSingleton<IPageClock>(new SceneClock(world, time))
             .AddSingleton(new PageBuild(BuildLabel(Version, Revision)));

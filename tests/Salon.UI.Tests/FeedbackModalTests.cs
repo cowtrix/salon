@@ -1,0 +1,390 @@
+using System.Text;
+using System.Text.Json;
+using AngleSharp.Dom;
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
+using Salon.Core;
+using Salon.UI.Components;
+using Salon.UI.Layout;
+
+namespace Salon.UI.Tests;
+
+public class FeedbackModalTests : BunitContext
+{
+    private readonly RecordingFeedback _feedback = new();
+    private readonly WorldSession _session = new();
+    private readonly HeldDraft _draft = new();
+    private readonly BunitJSModuleInterop _script;
+
+    public FeedbackModalTests()
+    {
+        Services.AddSingleton(_session);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _script = JSInterop.SetupModule("./_content/Salon.UI/feedback.js");
+        _script.Mode = JSRuntimeMode.Loose;
+        _script.Setup<IJSStreamReference>("draft", _ => true).SetResult(_draft);
+    }
+
+    private IRenderedComponent<FeedbackModal> Open()
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        modal.Find("button.feedback").Click();
+        return modal;
+    }
+
+    // As feedback.js tells the component of words that fit in one message.
+    private static Task TypeAsync(IRenderedComponent<FeedbackModal> modal, string words) =>
+        modal.InvokeAsync(() => modal.Instance.Typed(words, true, true));
+
+    private static bool[] Kinds(IRenderedComponent<FeedbackModal> modal) =>
+        [.. modal.FindAll("[role=dialog] input[type=radio]").Select(r => r.HasAttribute("checked"))];
+
+    [Fact]
+    public async Task A_refused_piece_stays_as_written_with_the_reason_and_only_a_stored_one_clears_it()
+    {
+        _feedback.Answer = new CommandOutcome(false, "The disk is full.");
+        var modal = Open();
+        modal.FindAll("input[type=radio]")[1].Change("on");
+        await TypeAsync(modal, "A wider column");
+
+        modal.Find("form").Submit();
+
+        Assert.Equal("The disk is full.", modal.Find("[role=dialog] [role=alert]").TextContent);
+        Assert.Equal([false, true], Kinds(modal));
+
+        _feedback.Answer = new CommandOutcome(true, "");
+        modal.Find("form").Submit();
+
+        Assert.Equal((FeedbackKind.DesignIdea, "A wider column"), (_feedback.Given[^1].Kind, _feedback.Given[^1].Words));
+        Assert.Empty(modal.FindAll("[role=dialog]"));
+        modal.Find("button.feedback").Click();
+        Assert.Equal("", modal.Find("textarea").GetAttribute("value") ?? "");
+        Assert.Equal([true, false], Kinds(modal));
+        Assert.Empty(modal.FindAll("[role=alert]"));
+    }
+
+    [Fact]
+    public async Task A_piece_is_sent_with_the_page_s_path_and_query_and_the_open_repository()
+    {
+        _session.Show(new WorldView([new WorldNode { Id = "demo", Kind = NodeKind.Repository, Label = "demo" }], []));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("plane?at=demo%2F%40desk");
+        var modal = Open();
+        await TypeAsync(modal, "From here");
+
+        modal.Find("form").Submit();
+
+        var given = Assert.Single(_feedback.Given);
+        Assert.Equal(("/plane?at=demo%2F%40desk", "demo"), (given.Place.Address, given.Repository));
+    }
+
+    private static FeedbackPlace Read(string address) => new()
+    {
+        Address = address,
+        Selection = "a private line",
+        Focus = new FeedbackElement { Tag = "textarea", Label = "Notes" },
+        BarPanel = true,
+    };
+
+    // As feedback.js writes it in the browser.
+    private static string Stored(string kind, string words, FeedbackPlace place) =>
+        JsonSerializer.Serialize(new { kind, words, place }, JsonSerializerOptions.Web);
+
+    // Opens as the key does, with this draft in the browser.
+    private Task OpenByKeyAsync(IRenderedComponent<FeedbackModal> modal, FeedbackPlace read, string draft = "null")
+    {
+        _draft.Json = draft;
+        return modal.InvokeAsync(() => modal.Instance.OpenByKey(read));
+    }
+
+    private static IElement Button(IRenderedComponent<FeedbackModal> modal, string says) =>
+        modal.FindAll("[role=dialog] button").Single(b => b.TextContent.Trim() == says);
+
+    private static bool Offers(IRenderedComponent<FeedbackModal> modal, string says) =>
+        modal.FindAll("[role=dialog] button").Any(b => b.TextContent.Trim() == says);
+
+    // The place feedback.js was last given to keep, and the one it was told was read.
+    private (object? Kept, object? Read) Told() => _script.Invocations["keep"].Last() is var told ? (told.Arguments[1], told.Arguments[2]) : default;
+
+    [Fact]
+    public async Task What_the_person_removes_is_listed_no_longer_and_is_not_sent()
+    {
+        _script.Setup<FeedbackPlace?>("taken", _ => true).SetResult(Read("/plane"));
+        var modal = Open();
+        await TypeAsync(modal, "Slow here");
+        Assert.Contains("a private line", modal.Find("[role=dialog] ul").TextContent);
+
+        modal.Find("[aria-label='Remove selected text']").Click();
+        modal.Find("[aria-label='Remove address']").Click();
+
+        Assert.DoesNotContain("a private line", modal.Find("[role=dialog] ul").TextContent);
+        modal.Find("form").Submit();
+        Assert.Equal(Read("/plane") with { Address = null, Selection = null }, Assert.Single(_feedback.Given).Place);
+    }
+
+    // feedback.js drops from the drafted place what a press names, so a wrong name leaves a removed item in the draft.
+    [Fact]
+    public async Task What_a_press_names_to_feedback_js_is_what_the_component_removes()
+    {
+        var full = Read("/all") with
+        {
+            Node = "demo",
+            Pointer = new FeedbackElement { Tag = "button" },
+            Tip = "Run again",
+            ByButton = true,
+            MachinePanel = true,
+            Drawer = true,
+            Dialog = new FeedbackElement { Tag = "div" },
+            Plane = new FeedbackPlaneView { X = 1 },
+            ColumnScroll = 3,
+            Window = new FeedbackWindow { Width = 4, Height = 5 },
+            Scheme = "dark",
+        };
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        await OpenByKeyAsync(modal, full);
+        var held = JsonSerializer.SerializeToNode(full, JsonSerializerOptions.Web)!.AsObject();
+
+        while (modal.FindAll("[role=dialog] li button").FirstOrDefault() is { } remove)
+        {
+            held[remove.GetAttribute("data-change")!] = null;
+            remove.Click();
+        }
+
+        await TypeAsync(modal, "Nothing recorded");
+        modal.Find("form").Submit();
+        var sent = Assert.Single(_feedback.Given).Place;
+        Assert.Equal(sent, held.Deserialize<FeedbackPlace>(JsonSerializerOptions.Web));
+        Assert.Equal(new FeedbackPlace(), sent);
+    }
+
+    // The server did not hear the presses: after the return it is handed what feedback.js noted of them.
+    [Theory]
+    [InlineData("selection", "/first", null)]
+    [InlineData("here", "/second", "a private line")]
+    [InlineData("here selection", "/second", null)]
+    public async Task A_press_handed_over_after_a_lost_connection_is_done_to_what_is_listed_and_sent(string noted, string address, string? selection)
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        await OpenByKeyAsync(modal, Read("/second"), Stored("Friction", "Slow here", Read("/first")));
+
+        modal.Find("[data-changes]").Input(noted);
+
+        Assert.Equal(selection is not null, modal.Find("[role=dialog] ul").TextContent.Contains("a private line"));
+        modal.Find("form").Submit();
+        Assert.Equal(Read(address) with { Selection = selection }, Assert.Single(_feedback.Given).Place);
+    }
+
+    [Fact]
+    public async Task Where_the_draft_cannot_be_had_the_dialog_opens_with_what_the_component_still_holds()
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        await OpenByKeyAsync(modal, Read("/first"));
+        await TypeAsync(modal, "Still held");
+        Button(modal, "Cancel").Click();
+        _draft.Fails = new JSException("No stream.");
+
+        await OpenByKeyAsync(modal, Read("/second"));
+
+        Assert.Equal("Still held", modal.Find("textarea").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task A_second_opening_does_not_open_without_the_draft_the_first_is_waiting_for()
+    {
+        var arrives = new TaskCompletionSource();
+        _draft.Waits = arrives.Task;
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        var first = OpenByKeyAsync(modal, Read("/first"), Stored("Friction", "Slow here", Read("/first")));
+        _draft.Waits = null;
+
+        await modal.InvokeAsync(() => modal.Instance.OpenByKey(Read("/second")));
+        modal.Find("button.feedback").Click();
+        Assert.Empty(modal.FindAll("[role=dialog]"));
+
+        arrives.SetResult();
+        await first;
+
+        modal.WaitForAssertion(() => Assert.Equal("Slow here", modal.Find("textarea").GetAttribute("value")));
+    }
+
+    [Fact]
+    public async Task An_opening_closed_with_nothing_written_leaves_no_place_for_the_next()
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        await OpenByKeyAsync(modal, Read("/first"));
+        modal.Find("[aria-label='Remove focus']").Click();
+        Button(modal, "Cancel").Click();
+
+        await OpenByKeyAsync(modal, Read("/second"));
+        Assert.False(Offers(modal, "Use this place"));
+        Assert.False(Offers(modal, "Discard draft"));
+        await TypeAsync(modal, "Again");
+        modal.Find("form").Submit();
+
+        Assert.Equal(Read("/second"), Assert.Single(_feedback.Given).Place);
+    }
+
+    [Fact]
+    public async Task A_draft_opens_with_the_place_it_began_with_until_the_person_takes_this_one()
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        var first = Read("/first") with { Selection = null };
+
+        await OpenByKeyAsync(modal, Read("/second"), Stored("DesignIdea", "A wider column", first));
+
+        Assert.Equal("A wider column", modal.Find("textarea").GetAttribute("value"));
+        Assert.Equal([false, true], Kinds(modal));
+        Assert.Contains("/first", modal.Find("[role=dialog] ul").TextContent);
+        Assert.DoesNotContain("a private line", modal.Find("[role=dialog] ul").TextContent);
+        Assert.Equal((first, Read("/second")), Told());
+
+        Button(modal, "Use this place").Click();
+
+        modal.Find("form").Submit();
+        Assert.Equal(Read("/second"), Assert.Single(_feedback.Given).Place);
+    }
+
+    [Fact]
+    public async Task A_draft_is_discarded_only_once_the_person_says_so_again()
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        await OpenByKeyAsync(modal, Read("/second"), Stored("DesignIdea", "Old words", Read("/first")));
+
+        Button(modal, "Discard draft").Click();
+
+        JSInterop.VerifyFocusAsyncInvoke(calledTimes: 2).Last().Arguments[0].ShouldBeElementReferenceTo(Button(modal, "Keep draft"));
+        Button(modal, "Keep draft").Click();
+        Assert.Equal("Old words", modal.Find("textarea").GetAttribute("value"));
+        Assert.Empty(_script.Invocations["forget"]);
+
+        Button(modal, "Discard draft").Click();
+        Button(modal, "Discard").Click();
+
+        Assert.Single(_script.Invocations["forget"]);
+        Assert.Equal("", modal.Find("textarea").GetAttribute("value") ?? "");
+        Assert.Equal([true, false], Kinds(modal));
+        Assert.Contains("/second", modal.Find("[role=dialog] ul").TextContent);
+        Assert.False(Offers(modal, "Use this place"));
+        Assert.False(Offers(modal, "Discard draft"));
+    }
+
+    [Fact]
+    public async Task The_draft_is_dropped_only_when_the_piece_is_stored_also_after_the_dialog_was_closed()
+    {
+        var answer = new TaskCompletionSource<CommandOutcome>();
+        _feedback.Waits = answer.Task;
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+        // feedback.js drops the draft when this changes.
+        string? Told() => modal.Find("button.feedback").GetAttribute("data-stored");
+        var before = Told();
+        await OpenByKeyAsync(modal, Read("/first"));
+        await TypeAsync(modal, "Slow here");
+        modal.Find("form").Submit();
+        Button(modal, "Cancel").Click();
+        answer.SetResult(new CommandOutcome(false, "The disk is full."));
+        modal.WaitForAssertion(() => Assert.Contains("not sent", modal.Find("button.feedback").GetAttribute("aria-label")));
+        Assert.Equal(before, Told());
+
+        answer = new TaskCompletionSource<CommandOutcome>();
+        _feedback.Waits = answer.Task;
+        await OpenByKeyAsync(modal, Read("/first"), Stored("Friction", "Slow here", Read("/first")));
+        modal.Find("form").Submit();
+        Button(modal, "Cancel").Click();
+        answer.SetResult(new CommandOutcome(true, ""));
+
+        modal.WaitForAssertion(() => Assert.NotEqual(before, Told()));
+    }
+
+    // Storage may hold what another build, or a hand, put there.
+    [Theory]
+    [InlineData("5")]
+    [InlineData("""{"kind":"Praise","words":"w","place":{}}""")]
+    [InlineData("""{"kind":"Friction","words":"w","place":{"columnScroll":"far"}}""")]
+    [InlineData("""{"kind":"Friction","place":{}}""")]
+    public async Task What_cannot_be_read_as_a_draft_opens_the_dialog_as_a_first_time(string stored)
+    {
+        var modal = Render<FeedbackModal>(parameters => parameters.Add(m => m.Feedback, _feedback));
+
+        await OpenByKeyAsync(modal, Read("/here"), stored);
+
+        Assert.Equal("", modal.Find("textarea").GetAttribute("value") ?? "");
+        Assert.False(Offers(modal, "Discard draft"));
+        await TypeAsync(modal, "Still sends");
+        modal.Find("form").Submit();
+        Assert.Equal(Read("/here"), Assert.Single(_feedback.Given).Place);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_header_offers_feedback_only_where_the_page_is_given_somewhere_to_keep_it(bool kept)
+    {
+        Services.AddSingleton<ITaskFeed>(new ArchiveFeed());
+        if (kept)
+        {
+            Services.AddSingleton<IFeedback>(_feedback);
+        }
+
+        var layout = Render<MainLayout>(parameters => parameters.Add(p => p.Body, (RenderFragment)(builder => builder.AddContent(0, "page"))));
+
+        Assert.Equal(kept ? 1 : 0, layout.FindAll("header.top button.feedback").Count);
+    }
+
+    // Stands for the stream feedback.js answers a call for the draft with.
+    private sealed class HeldDraft : IJSStreamReference
+    {
+        public string Json { get; set; } = "null";
+
+        /// <summary>What reading it throws, where a test sets one.</summary>
+        public Exception? Fails { get; set; }
+
+        /// <summary>What a reading waits for, where a test sets one.</summary>
+        public Task? Waits { get; set; }
+
+        public long Length => Encoding.UTF8.GetByteCount(Json);
+
+        public async ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
+        {
+            var (json, waits) = (Json, Waits);
+            if (waits is not null)
+            {
+                await waits;
+            }
+
+            return Fails is null ? new MemoryStream(Encoding.UTF8.GetBytes(json)) : throw Fails;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class RecordingFeedback : IFeedback
+    {
+        public List<(FeedbackKind Kind, string Words, FeedbackPlace Place, string? Repository)> Given { get; } = [];
+
+        public CommandOutcome Answer { get; set; } = new(true, "");
+
+        /// <summary>An answer that is still to come, where a test sets one.</summary>
+        public Task<CommandOutcome>? Waits { get; set; }
+
+        public event Action? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public Task<FeedbackListing> ListAsync() => throw new NotSupportedException();
+
+        public Task<CommandOutcome> EditAsync(long number, FeedbackKind kind, string words) => throw new NotSupportedException();
+
+        public Task<CommandOutcome> SetStateAsync(long number, FeedbackState state) => throw new NotSupportedException();
+
+        public Task<CommandOutcome> DeleteAsync(long number) => throw new NotSupportedException();
+
+        public Task<CommandOutcome> GiveAsync(FeedbackKind kind, string words, FeedbackPlace place, string? repository)
+        {
+            Given.Add((kind, words, place, repository));
+            return Waits ?? Task.FromResult(Answer);
+        }
+    }
+}

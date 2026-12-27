@@ -36,6 +36,7 @@ internal static class PairedPage
         own.Specialists is { } specialists ? new PairedSpecialists(specialists) : null,
         own.Pauses is { } pauses ? new PairedPauses(pauses) : null,
         own.SearchFigures,
+        own.Feedback,
         paired: true);
 
     private static Task<CommandOutcome> Refused() => Task.FromResult(new CommandOutcome(false, Refusal));

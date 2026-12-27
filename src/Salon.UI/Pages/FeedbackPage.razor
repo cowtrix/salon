@@ -1,0 +1,445 @@
+@page "/feedback"
+@inherits SendingComponent
+@inject OptionalParts Parts
+@inject IJSRuntime Script
+@using System.Globalization
+@using Microsoft.JSInterop
+@using static Salon.UI.FeedbackMarkdown
+@using static Salon.UI.FeedbackRecorded
+
+<PageTitle>Feedback · salon</PageTitle>
+
+@{
+    // A piece that went while its words were being written here keeps its place, so that they are not lost.
+    var shown = _pieces
+        .Concat(_open.Values.Where(open => open.Writes && _pieces.All(p => p.Number != open.Number)).Select(open => open.Piece!))
+        .OrderByDescending(p => p.Number)
+        .ToList();
+    var rowless = _refused is { } refused && shown.All(p => p.Number != refused.Number) && !_unread.Contains(refused.Number);
+}
+
+<div class="page-head">
+    <h1>Feedback</h1>
+</div>
+
+@if (rowless)
+{
+    <div class="banner failed" role="alert">@_refused!.Value.Why</div>
+}
+
+@if (_problem is not null)
+{
+    <div class="empty" role="alert">
+        <p>Cannot be read.</p>
+        <p class="muted">@_problem</p>
+    </div>
+}
+
+@if (Parts.Feedback is null)
+{
+    <div class="empty"><p>No feedback is kept here.</p></div>
+}
+else
+{
+    @if (_unread.Count > 0)
+    {
+        <section class="panel feedback-unread" aria-labelledby="feedback-unread">
+            <header class="panel-head">
+                <h2 id="feedback-unread">Cannot be read</h2>
+                <span class="muted">@_unread.Count</span>
+            </header>
+            <ul class="feedback-list">
+                @foreach (var number in _unread.OrderDescending())
+                {
+                    <li @key="number" class="feedback-entry">
+                        <span class="feedback-number">Feedback @number</span>
+                        @if (_open.GetValueOrDefault(number) is { Act: Act.Delete } open)
+                        {
+                            @Asked(open)
+                        }
+                        else
+                        {
+                            <div class="toolbar">
+                                <button type="button" class="danger" disabled="@Busy(number)" @onclick="() => Open(number, Act.Delete, null)">Delete</button>
+                            </div>
+                        }
+                        @Refused(number)
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (shown.Count > 0)
+    {
+        <section class="panel feedback-all" aria-label="Pieces">
+            <ul class="feedback-list">
+                @foreach (var piece in shown)
+                {
+                    <li @key="piece.Number" class="feedback-entry">
+                        <div class="feedback-head">
+                            <span class="feedback-number">@piece.Number</span>
+                            <span class="feedback-kind-name">@Kind(piece.Kind)</span>
+                            @if (piece.Repository is { } repository)
+                            {
+                                <span class="feedback-repository">@repository</span>
+                            }
+                            <span class="muted feedback-version">@piece.Version</span>
+                            <time class="muted">@piece.At.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</time>
+                        </div>
+                        <div class="feedback-state">@State(piece.State)</div>
+                        @if (_open.GetValueOrDefault(piece.Number) is not { Act: Act.Edit })
+                        {
+                            <div class="feedback-words">@piece.Words</div>
+                        }
+                        @if (piece.Place is { } place && Recorded(place) is { Count: > 0 } recorded)
+                        {
+                            <details class="feedback-recorded">
+                                <summary>Recorded</summary>
+                                <dl>
+                                    @foreach (var item in recorded)
+                                    {
+                                        <dt>@item.Name</dt>
+                                        <dd>@item.Value</dd>
+                                    }
+                                </dl>
+                            </details>
+                        }
+
+                        @if (_open.GetValueOrDefault(piece.Number) is { } open)
+                        {
+                            @switch (open.Act)
+                            {
+                                case Act.Edit:
+                                    @Editor(open)
+                                    break;
+                                case Act.Delete:
+                                    @Asked(open)
+                                    break;
+                                default:
+                                    @Named(open)
+                                    break;
+                            }
+                        }
+                        else
+                        {
+                            var (number, status, busy) = (piece.Number, piece.State.Status, Busy(piece.Number));
+                            <div class="toolbar" role="group" aria-label="Acts on feedback @number">
+                                <button type="button" disabled="@busy" @onclick="() => Open(number, Act.Edit, piece)">Edit</button>
+                                <button type="button" @onclick="() => CopyAsync(piece)">Copy</button>
+                                @if (status != FeedbackStatus.Open)
+                                {
+                                    <button type="button" disabled="@busy" @onclick="() => SetAsync(number, FeedbackState.Open)">Reopen</button>
+                                }
+                                <button type="button" disabled="@busy" @onclick="() => Open(number, Act.TakeUp, piece)">Take up</button>
+                                @if (status != FeedbackStatus.Done)
+                                {
+                                    <button type="button" disabled="@busy" @onclick="() => SetAsync(number, FeedbackState.Done)">Done</button>
+                                }
+                                <button type="button" disabled="@busy" @onclick="() => Open(number, Act.SetAside, piece)">Set aside</button>
+                                <button type="button" class="danger" disabled="@busy" @onclick="() => Open(number, Act.Delete, piece)">Delete</button>
+                                @if (busy)
+                                {
+                                    <SentMark />
+                                }
+                            </div>
+                        }
+
+                        @Refused(piece.Number)
+
+                        @if (_copy is { } copy && copy.Number == piece.Number)
+                        {
+                            if (copy.Uncopied is null)
+                            {
+                                <div class="muted" role="status">Copied</div>
+                            }
+                            else
+                            {
+                                <div class="banner failed" role="alert">Could not copy. Select the text below.</div>
+                                <textarea class="feedback-markdown" rows="8" readonly aria-label="Markdown of feedback @piece.Number" value="@copy.Uncopied"></textarea>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    else if (_read && _unread.Count == 0 && _problem is null)
+    {
+        <div class="empty"><p>No feedback.</p></div>
+    }
+}
+
+@code {
+    private readonly Dictionary<long, Opened> _open = [];
+    private IReadOnlyList<Feedback> _pieces = [];
+    private IReadOnlyList<long> _unread = [];
+    private string? _problem;
+    private bool _read;
+    private int _reads;
+    private (long Number, string Why)? _refused;
+    private (long Number, string? Uncopied)? _copy;
+    private Opened? _focus;
+    private IFeedback? _feedback;
+
+    protected override Task OnInitializedAsync()
+    {
+        _feedback = Parts.Feedback;
+        if (_feedback is not null)
+        {
+            _feedback.Changed += OnFeedbackChanged;
+        }
+
+        return ReadAsync();
+    }
+
+    protected override void OnDisposed()
+    {
+        if (_feedback is not null)
+        {
+            _feedback.Changed -= OnFeedbackChanged;
+        }
+    }
+
+    private void OnFeedbackChanged() => _ = InvokeAsync(async () =>
+    {
+        if (!Left)
+        {
+            await ReadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private async Task ReadAsync()
+    {
+        if (_feedback is null)
+        {
+            return;
+        }
+
+        var read = ++_reads;
+        var listing = await _feedback.ListAsync();
+        // A later read has the newer list.
+        if (read != _reads)
+        {
+            return;
+        }
+
+        _read = true;
+        _problem = listing.Problem;
+        if (listing.Problem is null)
+        {
+            (_pieces, _unread) = (listing.Pieces, listing.Unread);
+            foreach (var piece in _pieces)
+            {
+                if (_open.TryGetValue(piece.Number, out var open))
+                {
+                    open.Piece = piece;
+                }
+            }
+        }
+    }
+
+    private static string Key(long number) => $"feedback {number}";
+
+    private bool Busy(long number) => Sent.Waits(Key(number));
+
+    private void Open(long number, Act act, Feedback? piece)
+    {
+        var open = new Opened(number, act)
+        {
+            Piece = piece,
+            From = piece,
+            Kind = piece?.Kind ?? default,
+            Text = act switch
+            {
+                Act.Edit => piece!.Words,
+                Act.TakeUp => piece!.State.Work ?? "",
+                Act.SetAside => piece!.State.Reason ?? "",
+                _ => "",
+            },
+        };
+        (_open[number], _focus, _refused, _copy) = (open, open, null, null);
+    }
+
+    private void Close(long number)
+    {
+        _open.Remove(number);
+        _refused = _refused?.Number == number ? null : _refused;
+    }
+
+    private Task SetAsync(long number, FeedbackState state) => MoveAsync(number, () => _feedback!.SetStateAsync(number, state));
+
+    private async Task SaveAsync(Opened open)
+    {
+        if (open.Saving)
+        {
+            return;
+        }
+
+        var (number, kind, text) = (open.Number, open.Kind, open.Text);
+        open.Saving = true;
+        await MoveAsync(number, () => _feedback!.EditAsync(number, kind, text));
+        open.Saving = false;
+    }
+
+    /// <summary>What was typed stays where the move is refused. The list is read again either way.</summary>
+    private async Task MoveAsync(long number, Func<Task<CommandOutcome>> move)
+    {
+        var from = _open.GetValueOrDefault(number);
+        (_refused, _copy) = (null, null);
+        if (await Sent.SendAsync(Key(number), move) is not { } outcome)
+        {
+            return;
+        }
+
+        Sent.Forget(Key(number));
+        if (!outcome.Done)
+        {
+            _refused = (number, outcome.Message);
+        }
+
+        if (from is not null && (outcome.Done || !from.Writes) && _open.GetValueOrDefault(number) == from)
+        {
+            _open.Remove(number);
+        }
+
+        await ReadAsync();
+    }
+
+    private async Task CopyAsync(Feedback piece)
+    {
+        var text = Of(piece);
+        try
+        {
+            await Script.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            _copy = (piece.Number, null);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException or OperationCanceledException)
+        {
+            _copy = (piece.Number, text);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus is { } open)
+        {
+            _focus = null;
+            try
+            {
+                await open.Field.FocusAsync();
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+    }
+
+    private RenderFragment Refused(long number) => __builder =>
+    {
+        if (_refused is { } refused && refused.Number == number)
+        {
+            <div class="banner failed" role="alert">@refused.Why</div>
+        }
+    };
+
+    private RenderFragment Editor(Opened open) => __builder =>
+    {
+        var busy = Busy(open.Number);
+        var (stored, from) = (open.Piece!, open.From!);
+        // The person's own save changes the stored words before its answer closes the editor.
+        var elsewhere = !open.Saving && (stored.Words != from.Words || stored.Kind != from.Kind);
+        <form class="feedback-edit" @onsubmit="() => SaveAsync(open)">
+            <fieldset class="feedback-kind" disabled="@busy">
+                <legend>Kind</legend>
+                <label><input type="radio" name="feedback-kind-@open.Number" checked="@(open.Kind == FeedbackKind.Friction)" @onchange="() => open.Kind = FeedbackKind.Friction" /> Friction</label>
+                <label><input type="radio" name="feedback-kind-@open.Number" checked="@(open.Kind == FeedbackKind.DesignIdea)" @onchange="() => open.Kind = FeedbackKind.DesignIdea" /> Design idea</label>
+            </fieldset>
+            <textarea rows="5" @ref="open.Field" @bind="open.Text" @bind:event="oninput" readonly="@busy" aria-label="Words"></textarea>
+            @* There before it has anything to say, so that a screen reader is told when the note appears. *@
+            <div class="feedback-changed" role="status">
+                @if (elsewhere)
+                {
+                    <div class="banner awaiting">
+                        <b>Changed elsewhere</b>
+                        @if (stored.Kind != from.Kind)
+                        {
+                            <div class="feedback-kind-name">@Kind(stored.Kind)</div>
+                        }
+                        <div class="feedback-words">@stored.Words</div>
+                    </div>
+                }
+            </div>
+            <div class="toolbar">
+                <button type="submit" class="primary" disabled="@busy">Save</button>
+                <button type="button" disabled="@busy" @onclick="() => Close(open.Number)">Cancel</button>
+                @if (busy)
+                {
+                    <SentMark />
+                }
+            </div>
+        </form>
+    };
+
+    /// <summary>The states that name something: what takes the piece up, or why it is set aside.</summary>
+    private RenderFragment Named(Opened open) => __builder =>
+    {
+        var (busy, takes) = (Busy(open.Number), open.Act == Act.TakeUp);
+        <form class="toolbar" @onsubmit="() => SetAsync(open.Number, takes ? FeedbackState.TakenUp(open.Text) : FeedbackState.SetAside(open.Text))">
+            <input type="text" @ref="open.Field" @bind="open.Text" @bind:event="oninput" readonly="@busy" aria-label="@(takes ? "Task or plan" : "Reason")" placeholder="@(takes ? "Task or plan, such as SAL-TK-7" : "Reason")" />
+            <button type="submit" class="primary" disabled="@busy">@(takes ? "Take up" : "Set aside")</button>
+            <button type="button" disabled="@busy" @onclick="() => Close(open.Number)">Cancel</button>
+            @if (busy)
+            {
+                <SentMark />
+            }
+        </form>
+    };
+
+    private RenderFragment Asked(Opened open) => __builder =>
+    {
+        var busy = Busy(open.Number);
+        <div class="toolbar" role="alertdialog" aria-label="Confirm deleting feedback @open.Number">
+            <b>Delete feedback @(open.Number)?</b>
+            <button type="button" class="danger" disabled="@busy" @onclick="() => MoveAsync(open.Number, () => _feedback!.DeleteAsync(open.Number))">Delete</button>
+            <button type="button" disabled="@busy" @ref="open.Field" @onclick="() => Close(open.Number)">Cancel</button>
+            @if (busy)
+            {
+                <SentMark />
+            }
+        </div>
+    };
+
+    private enum Act
+    {
+        Edit,
+        TakeUp,
+        SetAside,
+        Delete,
+    }
+
+    /// <summary>What is open on one piece, and what has been typed in it.</summary>
+    private sealed class Opened(long number, Act act)
+    {
+        public long Number => number;
+
+        public Act Act => act;
+
+        /// <summary>The piece as last listed; null where it cannot be read.</summary>
+        public Feedback? Piece { get; set; }
+
+        /// <summary>The piece as it was when this was opened.</summary>
+        public Feedback? From { get; init; }
+
+        public bool Saving { get; set; }
+
+        public FeedbackKind Kind { get; set; }
+
+        public string Text { get; set; } = "";
+
+        public ElementReference Field { get; set; }
+
+        public bool Writes => act != Act.Delete;
+    }
+}

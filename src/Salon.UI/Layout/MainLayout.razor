@@ -15,6 +15,10 @@
     </div>
     <CommandBar />
     <MachineBlock />
+    @if (Parts.Feedback is { } feedback)
+    {
+        <FeedbackModal Feedback="feedback" />
+    }
 </header>
 
 <div class="frame">

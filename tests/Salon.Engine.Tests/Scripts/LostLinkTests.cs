@@ -14,6 +14,12 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
 
     private const string Box = "document.querySelector('textarea.bar-input')";
     private const string Notice = "document.getElementById('components-reconnect-modal')";
+    private const string Words = "document.querySelector('.feedback-form textarea')";
+    private const string Send = "document.querySelector('.feedback-form [type=submit]')";
+    private const string Cancel = "[...document.querySelectorAll('.feedback-form button')].find(b => b.textContent.trim() === 'Cancel')";
+    private const string Draft = "localStorage.getItem('salon feedback draft')";
+    // Presses the key until the dialog is there: nothing shows when the script begins to hear it.
+    private const string Opened = "!!" + Words + " || (dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', altKey: true, shiftKey: true })), false)";
     private const string Ready = "!!document.querySelector('.plane.ready .mark') && !" + Box
         + ".dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))";
 
@@ -90,6 +96,219 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
                 await answered.WaitAsync(ServerWait);
                 await ReturnAsync();
                 await UntilAsync($"!{Approve}");
+            },
+            width: 1200, height: 800);
+    }
+
+    // Only a served page shows what the server holds: it refuses a send of the spaces, which are all it heard before.
+    [Fact]
+    public async Task Feedback_typed_while_the_connection_is_silent_is_sent_whole_after_the_return()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                Task TypeAsync(string words) => tab.EvaluateAsync($"{Words}.value = '{words}', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                await TypeAsync("  ");
+                await tab.EvaluateAsync(Unbroken);
+                link.Silence();
+                await TypeAsync("Said into the silence");
+                await tab.WaitUntilAsync($"{Notice}.open", "The silence is noticed", TimeSpan.FromMinutes(1.5));
+                link.Cut();
+                link.Restore();
+                await tab.WaitUntilAsync($"!{Notice}.open", "The connection is back", TimeSpan.FromMinutes(1));
+
+                await UntilAsync($"{Words}.value === 'Said into the silence'");
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"!{Words}");
+            },
+            width: 1200, height: 800);
+    }
+
+    // The draft is dropped by what the served page is drawn, which only a served page draws again after a return.
+    [Fact]
+    public async Task A_draft_outlives_a_server_started_again_and_goes_though_the_answer_that_stored_it_was_lost()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync($"{Words}.value = 'Kept in the browser', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                await UntilAsync($"{Draft} !== null");
+
+                // Started again, the server has none of the page's session: the page loads anew by itself.
+                await tab.EvaluateAsync(Unbroken);
+                await tab.EvaluateAsync("window.asItWas = true");
+                await server.StopAsync();
+                await UntilAsync($"{Notice}.open && window.asItWas");
+                await server.StartAsync();
+                await UntilAsync($"!window.asItWas && {Ready} && !{Notice}.open");
+                await UntilAsync(Opened);
+                await UntilAsync($"{Words}.value === 'Kept in the browser'");
+
+                // The server hears this press and stores the piece, and the page hears nothing of it.
+                await tab.EvaluateAsync(Unbroken);
+                var answered = link.SilenceAnswers();
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await answered.WaitAsync(ServerWait);
+                link.Cut();
+                await UntilAsync($"{Notice}.open");
+                link.Restore();
+                await UntilAsync($"!{Notice}.open && !{Words} && {Draft} === null");
+            },
+            width: 1200, height: 800);
+    }
+
+    // Only a served page has the limit on one message, which a stand-in for the server would not hold the draft to.
+    [Fact]
+    public async Task A_long_draft_opens_by_the_key_and_by_the_button_without_breaking_the_connection()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                const string Select = "document.getElementById('quote') || document.body.insertAdjacentHTML('beforeend', `<p id=\"quote\">${'話'.repeat(2000)}</p>`), getSelection().selectAllChildren(document.getElementById('quote')), ''";
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync($"{Cancel}.click(), ''");
+                await UntilAsync($"!{Words}");
+                await tab.EvaluateAsync(Unbroken);
+                await tab.EvaluateAsync($"new MutationObserver(() => {{ if ({Notice}.open) window.lost = true; }}).observe({Notice}, {{ attributes: true }}), ''");
+                await tab.EvaluateAsync("localStorage.setItem('salon feedback draft', JSON.stringify({ kind: 'Friction', words: '漢'.repeat(8000), place: { selection: '語'.repeat(2000) } })), ''");
+
+                foreach (var open in new[] { "dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', altKey: true, shiftKey: true }))", "document.querySelector('button.feedback').click()" })
+                {
+                    await tab.EvaluateAsync(Select);
+                    await tab.EvaluateAsync($"{open}, ''");
+                    await UntilAsync($"window.lost || {Words}?.value === '漢'.repeat(8000)");
+                    Assert.Equal("kept", (await tab.EvaluateAsync("window.lost ? 'lost' : 'kept'"))!.ToString());
+                    // A key pressed in the box and words changed in it each send them whole to the server.
+                    await tab.EvaluateAsync($"{Words}.focus(), ''");
+                    await tab.PressAsync("End");
+                    await tab.EvaluateAsync($"{Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                    await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                    Assert.Equal("kept", (await tab.EvaluateAsync("window.lost ? 'lost' : 'kept'"))!.ToString());
+                    await tab.EvaluateAsync($"{Cancel}.click(), ''");
+                    await UntilAsync($"!{Words}");
+                }
+
+                await tab.EvaluateAsync("document.querySelector('button.feedback').click(), ''");
+                await UntilAsync($"!!{Words}");
+                await tab.EvaluateAsync($"{Words}.value = '末'.repeat(8000), {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"window.lost || !{Words}");
+                Assert.Equal("kept", (await tab.EvaluateAsync("window.lost ? 'lost' : 'kept'"))!.ToString());
+
+                await tab.LoadAsync(link.Origin + "/feedback", ServerWait);
+                await UntilAsync("[...document.querySelectorAll('.feedback-words')].some(e => e.textContent === '末'.repeat(8000))");
+            },
+            width: 1200, height: 800);
+    }
+
+    [Fact]
+    public async Task A_kind_chosen_while_the_connection_is_silent_is_the_kind_sent_after_the_return()
+    {
+        await using var link = new LostLink(server.Port);
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await tab.EvaluateAsync($"{Words}.value = 'Kind chosen into the silence', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                await tab.EvaluateAsync(Unbroken);
+                link.Silence();
+                await tab.EvaluateAsync("document.querySelector('.feedback-form [value=DesignIdea]').click(), ''");
+                await tab.WaitUntilAsync($"{Notice}.open", "The silence is noticed", TimeSpan.FromMinutes(1.5));
+                link.Cut();
+                link.Restore();
+                await tab.WaitUntilAsync($"!{Notice}.open", "The connection is back", TimeSpan.FromMinutes(1));
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"!{Words}");
+
+                await tab.LoadAsync(link.Origin + "/feedback", ServerWait);
+                const string Piece = "[...document.querySelectorAll('.feedback-entry')].find(e => e.textContent.includes('Kind chosen into the silence'))";
+                await UntilAsync($"!!({Piece})");
+                Assert.Equal("Design idea", (await tab.EvaluateAsync($"({Piece}).querySelector('.feedback-kind-name').textContent"))!.ToString());
+            },
+            width: 1200, height: 800);
+    }
+
+    // What is pressed as the line drops: never heard by the server, or heard and its answer never heard by the page.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_is_removed_or_taken_as_the_connection_drops_stays_so_in_the_draft_and_in_what_is_sent(bool heard)
+    {
+        await using var link = new LostLink(server.Port);
+        var words = $"Pressed as it dropped, heard {heard}";
+        await scripts.VisitAsync(
+            link.Origin + "/plane",
+            async tab =>
+            {
+                Task UntilAsync(string condition) => tab.WaitUntilAsync(condition, condition, ServerWait);
+                Task TypeAsync(string typed) => tab.EvaluateAsync($"{Words}.value = '{typed}', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
+                const string Here = "[...document.querySelectorAll('.feedback-form button')].find(b => b.textContent.trim() === 'Use this place')";
+                const string Listed = "[...document.querySelectorAll('.feedback-item-name')].map(e => e.textContent)";
+                const string Place = "JSON.parse(" + Draft + ").place";
+
+                await UntilAsync(Ready);
+                await UntilAsync(Opened);
+                await TypeAsync(words);
+                await tab.EvaluateAsync($"{Cancel}.click(), ''");
+                await UntilAsync($"!{Words}");
+                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', '<p id=\"quote\">picked now</p>'), getSelection().selectAllChildren(document.getElementById('quote')), ''");
+                await UntilAsync(Opened);
+                await UntilAsync($"!!({Here}) && {Listed}.includes('Colours')");
+                await tab.EvaluateAsync("DotNet.invokeMethodAsync('Salon.UI', 'Salon.Heard')");
+                await tab.EvaluateAsync(Unbroken);
+
+                var answered = Task.CompletedTask;
+                if (heard)
+                {
+                    answered = link.SilenceAnswers();
+                }
+                else
+                {
+                    link.Silence();
+                }
+
+                await tab.EvaluateAsync($"{Here}.click(), document.querySelector('[aria-label=\"Remove colours\"]').click(), ''");
+                await answered.WaitAsync(ServerWait);
+                await tab.WaitUntilAsync($"{Notice}.open", "The silence is noticed", TimeSpan.FromMinutes(1.5));
+                link.Cut();
+                link.Restore();
+                await tab.WaitUntilAsync($"!{Notice}.open", "The connection is back", TimeSpan.FromMinutes(1));
+                await UntilAsync($"!!{Words}");
+                await TypeAsync(words + ", and after");
+
+                Assert.Equal("picked now|none", (await tab.EvaluateAsync($"`${{{Place}.selection}}|${{{Place}.scheme ?? 'none'}}`"))!.ToString());
+                await UntilAsync($"{Listed}.includes('Selected text') && !{Listed}.includes('Colours')");
+                await tab.EvaluateAsync($"{Send}.click(), ''");
+                await UntilAsync($"!{Words}");
+
+                await tab.LoadAsync(link.Origin + "/feedback", ServerWait);
+                var piece = $"[...document.querySelectorAll('.feedback-entry')].find(e => e.textContent.includes('{words}, and after'))";
+                await UntilAsync($"!!({piece})");
+                Assert.Equal("True False", (await tab.EvaluateAsync(
+                    $"(names => `${{names.includes('Selected text') ? 'True' : 'False'}} ${{names.includes('Colours') ? 'True' : 'False'}}`)([...({piece}).querySelectorAll('dt')].map(e => e.textContent))"))!.ToString());
             },
             width: 1200, height: 800);
     }

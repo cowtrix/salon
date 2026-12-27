@@ -761,6 +761,63 @@ What is typed in the command bar and not sent is kept in the browser over a relo
 ordinary line, words held for a Desk, which wait for the next hold on it, and questions about
 a landing, which wait behind "Question".
 
+## Give feedback
+
+Press the feedback button at the end of the header, or `Alt+Shift+F`, also while you write.
+Choose **Friction** or **Design idea**, write what you mean and press **Send**. salon keeps the
+piece on this machine with the time, its build, the open repository and the place you were.
+[Feedback list](#feedback-list) shows the pieces.
+
+The place is read as you press the key or the button, before the focus moves or a panel closes,
+and the dialog lists it under **Recorded**:
+
+- the page's address, the selected node and the text you had selected;
+- the focused element and the element under the pointer, each by its tag, id, role, label and
+  classes, never by what a box holds;
+- any open tip, bar panel or machine panel;
+- the plane's scene, pan and zoom, the column's scroll, the window's size and light or dark.
+
+The button cannot record the element under the pointer or a tip, because the pointer is on the
+button by then. The list says so. Use the key for those. While a dialog or the drawer is open
+the key does nothing, so to record what a drawer or dialog covers, close it first.
+
+To remove an item, press the **x** beside it. What you remove is not sent and not kept. A long
+text is cut, and ends with an ellipsis. Your own words stop at 8,000 characters.
+
+What you write is kept in the browser as a draft while you type, with its kind, the place and what
+you removed from it. Escape, a press outside, Cancel, a reload or a lost connection leaves the
+draft. So does a send that is refused, fails or is never answered; where it is refused or fails,
+the dialog says why. The draft is dropped once salon answers that the piece is stored. Where the
+browser's storage fails, the draft lasts until the page is reloaded.
+
+The browser holds one draft. Open the dialog anywhere and it shows the draft, with the place it
+was begun at:
+
+- **Use this place** puts the place read at this opening in its stead, whole, with nothing removed.
+- **Discard draft** asks once, then leaves the dialog as at a first opening.
+
+With nothing written there is no draft, and the next opening reads the place anew.
+
+## Feedback list
+
+**Feedback** in the sidebar opens `/feedback`, which lists every piece, newest first, with its
+number, time, the build it was given on, kind, repository, words and state. **Recorded** opens
+what was recorded about where you were.
+
+- **Edit** changes the words and the kind. No copy of the earlier words is kept. Where the stored
+  words or kind change while you edit, as from another tab or a paired device, the editor says
+  **Changed elsewhere** and shows the stored words, and the kind where it changed. What you typed
+  stays, and **Save** replaces what is stored with it. A change of state alone is not said.
+- **Take up** asks for the task or plan that takes the piece up, **Done** marks it done, **Set
+  aside** asks for a reason, and **Reopen** opens it again. salon does not check that the task or
+  plan exists, and changes no state by itself.
+- **Delete** asks once, then takes the piece off this machine.
+- **Copy** copies the piece as Markdown. Where the browser refuses, the page shows the text for
+  you to select.
+
+A piece that cannot be read is named by its number under **Cannot be read**, and can be deleted
+there. The `feedback` scene shows the list.
+
 ## Send a Desk's draft
 
 When the Desk drafts a send back, a retry with a note or a message, the draft is an item in the

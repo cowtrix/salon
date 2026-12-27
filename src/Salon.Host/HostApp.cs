@@ -102,7 +102,8 @@ public static class HostApp
                 desk: Registers<DataFolder>(program),
                 commanded: Registers<ServedCommands>(program),
                 plans: Registers<IPlanCommands>(program),
-                searchKeyed: Registers<SearchKey>(program));
+                searchKeyed: Registers<SearchKey>(program),
+                versioned: Registers<PageBuild>(program));
         });
         app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
         foreach (var held in app.Services.GetServices<HeldFeed>())
@@ -162,8 +163,15 @@ public static class HostApp
     }
 
     /// <summary>The server's own registrations, over the program's.</summary>
-    private static void AddServer(IServiceCollection services, bool desk, bool commanded, bool plans, bool searchKeyed)
+    private static void AddServer(IServiceCollection services, bool desk, bool commanded, bool plans, bool searchKeyed, bool versioned)
     {
+        // A piece says which build it was given in, so a program that names none takes no feedback.
+        if (desk && versioned)
+        {
+            services.AddSingleton<IFeedback>(provider => new PageFeedback(
+                new FeedbackStore(Data(provider)!, provider.GetRequiredService<TimeProvider>()), provider.GetRequiredService<PageBuild>()));
+        }
+
         if (searchKeyed)
         {
             // Not a HeldFeed: it asks only when the page of spending is opened.

@@ -119,7 +119,7 @@ What the reach port does:
   proposals; answer questions and choices; message agents, post to a board and use the Desk's
   drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
   earlier try left unmerged; mark a `human` step done or failed, or drop a failed one; run
-  failed checks again; and archive tasks.
+  failed checks again; archive tasks; and give, edit and delete feedback and set its state.
 - It may not add or remove a repository, browse folders, raise a budget or a spending limit,
   change a Specialist, or start a task from the form. So a plan is approved there only with the
   budget it has written, and a change that adds to a plan's budget can be declined there but is
@@ -590,6 +590,20 @@ and counts the posts of each attempt from them. A reviewing step has neither.
 `salon.json` may set two times in days under `board`: `maxActiveDays`, the longest a post is
 active (14), and `archiveDays`, when a post is archived, counted from posting (90). Each is at
 least 1, and `archiveDays` is not less than `maxActiveDays`.
+
+## Feedback's store
+
+The person's [feedback](../concepts/SAL-CN-19-feedback.md) is kept in `feedback/` in salon's
+data folder, one store for the machine. Each piece has a folder of its own, named by its number,
+with `piece.json` in it, and `last-number` beside them holds the last number given. Nothing of it
+is in git.
+
+Pieces are added, listed, edited, given a state and deleted under a lock on the folder. A file
+is written beside the one it replaces and moved over it, and nothing is appended, so no earlier
+words stay. A delete removes the piece's folder with all that is in it, and fails with a message
+where something is left. A list passes over a piece it cannot read and leaves it as it is, and
+the page names it by number; a delete removes such a piece too. Where `last-number` is lost, the next number follows the highest
+of the folders there.
 
 ## Specialist definitions
 

@@ -40,9 +40,13 @@ window.addEventListener('popstate', event => window.salonStep?.(event), true);
         }
 
         for (const box of document.querySelectorAll('[data-keep]')) {
-            const words = new Event('input', { bubbles: true });
-            words.handedOver = true;
-            box.dispatchEvent(words);
+            // A radio is heard by change, and only the chosen one says what was chosen.
+            const radio = box.type === 'radio';
+            if (!radio || box.checked) {
+                const words = new Event(radio ? 'change' : 'input', { bubbles: true });
+                words.handedOver = true;
+                box.dispatchEvent(words);
+            }
         }
 
         lost = false;
