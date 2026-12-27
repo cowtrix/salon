@@ -504,14 +504,14 @@ public sealed class PlanScheduler(
 
     /// <summary>
     /// The mend to start for a plan's branch in conflict, once for each commit of the repository's branch that
-    /// conflicts. None where a file in conflict is one no task of the plan may write: that merge is a person's.
+    /// conflicts. None where the conflict is not <see cref="Mendable"/>: that merge is a person's.
     /// </summary>
     private static IReadOnlyList<StepToStart> Mend(PlanState state)
     {
         if (state.Conflict is not { } conflict
             || Addresses.Parse(state.Plan) is not { } plan
             || state.Tasks.Any(task => task.Mend == conflict.From && !task.NeverBegan)
-            || conflict.Paths.Any(path => !Globs.MatchesAny(state.Territory, path) || PlanTasks.IsDocumentOf(plan, path)))
+            || !Mendable(state, plan, conflict))
         {
             return [];
         }
@@ -519,9 +519,13 @@ public sealed class PlanScheduler(
         return [new StepToStart(plan, plan.ToString(), Workflow, MendText(state, plan, conflict)) { Mend = true }];
     }
 
-    /// <summary>Whether a conflict is one a task of the plan may mend: every file in it is in the plan's territory and none is the plan's document.</summary>
+    /// <summary>
+    /// Whether a conflict is one a task of the plan may mend: every file in it is in the plan's territory, none is the
+    /// plan's document and none a submodule's pointer.
+    /// </summary>
     public static bool Mendable(PlanState state, Address plan, BranchConflict conflict) =>
-        conflict.Paths.All(path => Globs.MatchesAny(state.Territory, path) && !PlanTasks.IsDocumentOf(plan, path));
+        conflict.Pointers.Count == 0
+        && conflict.Paths.All(path => Globs.MatchesAny(state.Territory, path) && !PlanTasks.IsDocumentOf(plan, path));
 
     /// <summary>What the task that mends a conflict is told.</summary>
     public static string MendText(PlanState state, Address plan, BranchConflict conflict) => Texts.Fill("mend-conflict", new Dictionary<string, string>

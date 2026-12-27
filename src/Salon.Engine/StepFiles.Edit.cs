@@ -16,6 +16,22 @@ public sealed partial class StepFiles
         }
     }
 
+    /// <summary>Everything under <paramref name="folder"/> was replaced, so what was held of it is dropped and its files are taken again.</summary>
+    internal void Replaced(string folder)
+    {
+        var prefix = folder + "/";
+        bool Under(string path) => path.StartsWith(prefix, StringComparison.Ordinal);
+        foreach (var path in _texts.Keys.Where(Under).ToList())
+        {
+            Deleted(path);
+        }
+
+        _large.RemoveWhere(Under);
+        _unread.RemoveWhere(Under);
+        _cut.RemoveAll(Under);
+        Collect(Path.Combine(_working, folder), prefix, _privateEntry, CancellationToken.None);
+    }
+
     /// <summary>A file that was copied or moved to <paramref name="path"/> is listed as the others are: where it is text.</summary>
     internal void Written(string path)
     {

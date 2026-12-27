@@ -152,7 +152,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="description">The task's description, which says whose logs the step may read.</param>
     /// <param name="sourceSteps">The verified steps whose kept sources the step may read: <see cref="Rights.WebStepsVerified"/>.</param>
     /// <param name="definition">What landing's check says of the draft in the working copy. Null for a task that does not draft a definition.</param>
-    /// <param name="submodules">The submodules of the working copy, which no tool writes into. Null where it has none.</param>
+    /// <param name="submodules">The submodules of the working copy. No tool writes into one, and a step that writes may move its pointer. Null where it has none.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -229,7 +229,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _files = files;
         // Only a drafting task is given a definition to check.
         _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), definition is not null);
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0, submodules: _submodules.Count > 0);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
@@ -603,6 +603,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool is CopyFiles.Copy or CopyFiles.Move)
             {
                 return CopyOrMove(tool, select);
+            }
+
+            if (tool == MoveSubmodule.Tool)
+            {
+                return MovePointer(select);
             }
 
             if (tool == DescribeChange.Tool)
@@ -1708,6 +1713,70 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     }
 
     /// <summary>
+    /// Moves a submodule's pointer to another commit, which replaces the files in its folder. The path judged is the
+    /// submodule's own, as that is the one file git sees change.
+    /// </summary>
+    private ToolCallResult MovePointer(IReadOnlyList<string> given)
+    {
+        const string Nothing = " Nothing was moved.";
+        if (!Names.Contains(MoveSubmodule.Tool))
+        {
+            return Refuse(MoveSubmodule.Tool, given, $"This step is given no {MoveSubmodule.Tool}. It is for a step that writes files, in a repository with a submodule.");
+        }
+
+        var path = given.ElementAtOrDefault(0) ?? "";
+        var commit = given.ElementAtOrDefault(1) ?? "";
+        if (MoveSubmodule.Refusal(path, commit) is { } why)
+        {
+            return Refuse(MoveSubmodule.Tool, given, why + Nothing);
+        }
+
+        var resolved = Resolved(path);
+        // As `.gitmodules` spells it, which is how source control asks for it and how the write scope is matched.
+        path = _submodules.FirstOrDefault(submodule => submodule.Path.Equals(resolved, StringComparison.OrdinalIgnoreCase))?.Path ?? resolved;
+        if (_outsideScope([path]).Count > 0)
+        {
+            return Refuse(MoveSubmodule.Tool, given, $"'{path}' is outside where this step may write, or is protected.{Nothing}");
+        }
+
+        SubmoduleMove move;
+        try
+        {
+            move = _repository.MoveSubmodule(_worktree, path, commit.Trim());
+        }
+        catch (Exception e) when (IsOfFiles(e))
+        {
+            return Refuse(MoveSubmodule.Tool, given, e.Message + Nothing);
+        }
+
+        var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = MoveSubmodule.Tool, Select = Shown(given) });
+        Wrote(path);
+        _files?.Replaced(path);
+        var text = Told(path, move);
+        _append(Finished(started, 0, text, ToolCallFinished.Completed));
+        return new ToolCallResult(text, 0);
+    }
+
+    private static string Told(string path, SubmoduleMove move)
+    {
+        // Git counts this as forward with no commits between. A name such as origin/main that was not fetched of late ends here.
+        if (move.From == move.To)
+        {
+            return $"The pointer of '{path}' is already at commit {move.To}. Nothing was moved. What brings a newer commit of the library is 'git -C {path} fetch' in the main checkout.";
+        }
+
+        var (way, commits) = move.Way switch
+        {
+            PointerWay.Forward => ("forward", "Commits gained"),
+            PointerWay.Back => ("back", "Commits lost"),
+            _ => ("aside", "Commits that only one of the two ids has"),
+        };
+        var said = $"Moved the pointer of '{path}' {way}, from {move.From} to {move.To}.";
+        return move.Subjects.Count == 0 ? said
+            : $"{said}\n{commits}, newest first, at most 20:\n{string.Join("\n", move.Subjects.Select(subject => $"- {subject}"))}";
+    }
+
+    /// <summary>
     /// Copies or moves files of the worktree. Every path of every pair is checked first, and one that fails refuses the
     /// call whole. What it writes and removes is the agent's change, like a file it edits.
     /// </summary>
@@ -1842,7 +1911,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             // Moving a folder around one takes its files along, or removes the empty folder git holds its pointer by.
             if (moving && _submodules.FirstOrDefault(submodule => Within(submodule.Path, from)) is { } around)
             {
-                return $"'{from}' holds the submodule '{around.Path}', and a task cannot change a submodule.";
+                return $"'{from}' holds the submodule '{around.Path}'. {LibraryElsewhere}";
             }
 
             var source = Path.Combine(_worktree.Folder, from);
@@ -1936,10 +2005,12 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private static bool Within(string path, string folder) =>
         path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
 
+    private const string LibraryElsewhere = $"Change the library in the library's own repository, then move the pointer here with {MoveSubmodule.Tool}.";
+
     /// <summary>Why a path that is a submodule's, or in one, is not written. Git sees nothing written there, so it would be lost.</summary>
     private string? InSubmodule(string path) =>
         _submodules.FirstOrDefault(submodule => Within(path, submodule.Path)) is { } found
-            ? $"'{path}' is in the submodule '{found.Path}', and a task cannot change a submodule."
+            ? $"'{path}' is in the submodule '{found.Path}'. {LibraryElsewhere}"
             : null;
 
     /// <summary>

@@ -90,10 +90,28 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     }
 
     /// <summary>Writes a file into a checkout and commits everything changed there. Returns the commit.</summary>
-    public string CommitFile(string repositoryFolder, string path, string content)
+    public string CommitFile(string repositoryFolder, string path, string content, string message = "Next")
     {
         File.WriteAllText(Path.Combine(repositoryFolder, path), content);
         Git(repositoryFolder, null, "add", "--all");
+        return CommitStaged(repositoryFolder, message);
+    }
+
+    public string Head(string repositoryFolder) => Git(repositoryFolder, null, "rev-parse", "HEAD").Trim();
+
+    /// <summary>What git's status lists in a checkout, with no setting to hide what is changed in a submodule.</summary>
+    public string Status(string repositoryFolder) => Git(repositoryFolder, null, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none");
+
+    /// <summary>Fetches from the folder a submodule was cloned from, after which what was committed there is pushed.</summary>
+    public void Fetch(string repositoryFolder) => Git(repositoryFolder, null, "fetch", "--quiet", "--no-recurse-submodules", "origin");
+
+    public void RemoveRemote(string repositoryFolder) => Git(repositoryFolder, null, "remote", "remove", "origin");
+
+    /// <summary>Sets a value in a checkout's <c>.gitmodules</c> and commits it. Returns the commit.</summary>
+    public string ConfigureModules(string repositoryFolder, string name, string value)
+    {
+        Git(repositoryFolder, null, "config", "--file", ".gitmodules", name, value);
+        Git(repositoryFolder, null, "add", ".gitmodules");
         return CommitStaged(repositoryFolder);
     }
 
@@ -107,9 +125,9 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     /// <summary>Takes a submodule's files out of a checkout, which leaves its folder empty.</summary>
     public void Deinitialise(string repositoryFolder, string path) => Git(repositoryFolder, null, "submodule", "deinit", "--quiet", "--force", path);
 
-    private static string CommitStaged(string repositoryFolder)
+    private static string CommitStaged(string repositoryFolder, string message = "Next")
     {
-        Git(repositoryFolder, null, "commit", "--quiet", "--no-verify", "--message", "Next");
+        Git(repositoryFolder, null, "commit", "--quiet", "--no-verify", "--message", message);
         return Git(repositoryFolder, null, "rev-parse", "HEAD").Trim();
     }
 

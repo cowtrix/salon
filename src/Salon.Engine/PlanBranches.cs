@@ -266,7 +266,7 @@ public sealed partial class PlanBranches(
                 taken = new TakenIn(null, $"{into} conflicts with {branch} in {string.Join(", ", conflicts)}.", conflicts);
                 return plan.Conflict is { } known && known.Tip == at && known.From == from
                     ? null
-                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts };
+                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts, Pointers = PointersAmong(repository, at, from, conflicts) };
             }
             else if (repository.MergeCommits(at, from, CommitLines.Message(CommitKind.TakeIn, $"{into} at {from[..Math.Min(7, from.Length)]}") with { Plan = log.Plan }) is not { } merged)
             {
@@ -283,6 +283,15 @@ public sealed partial class PlanBranches(
         }, why => taken = new TakenIn(null, why, []));
 
         return taken;
+    }
+
+    /// <summary>The submodules' pointers among the files two commits conflict in, with what each commit holds there.</summary>
+    internal static IReadOnlyList<PointerConflict> PointersAmong(IRepository repository, string ours, string theirs, IReadOnlyList<string> conflicts)
+    {
+        var here = repository.SubmodulesAt(ours, conflicts).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
+        var there = repository.SubmodulesAt(theirs, conflicts).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
+        return [.. conflicts.Where(path => here.ContainsKey(path) || there.ContainsKey(path))
+            .Select(path => new PointerConflict(path, here.GetValueOrDefault(path), there.GetValueOrDefault(path)))];
     }
 
     /// <summary>

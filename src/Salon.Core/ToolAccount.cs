@@ -154,7 +154,9 @@ public sealed record ToolsToday(
             .Concat(cited is null ? [Rights.ReadLogTool] : [])
             .Concat(configured)
             .Concat(web is null || search is null ? [Rights.FetchTool] : [])
-            .Concat(search is null ? [Rights.SearchTool] : []);
+            .Concat(search is null ? [Rights.SearchTool] : [])
+            // The records do not say whether the repository had a submodule.
+            .Concat(Rights.Held(step, checks, naming: false).Contains(Rights.Write) ? [MoveSubmodule.Tool] : []);
         List<string> eligible = today.Transport == true ? least : [];
         return new(start?.Seq, conditions, eligible, today.Transport == false ? [] : [.. most.Except(eligible)]);
     }

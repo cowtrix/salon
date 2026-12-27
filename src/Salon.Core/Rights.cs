@@ -13,7 +13,7 @@ public sealed record Right(string Name, string Lets);
 /// </summary>
 public static class Rights
 {
-    /// <summary>Write under the step's territories (<see cref="Step.WriteScope"/>), delete files with <see cref="DeleteFiles.Tool"/>, and copy and move them with <see cref="CopyFiles.Copy"/> and <see cref="CopyFiles.Move"/>.</summary>
+    /// <summary>Write under the step's territories (<see cref="Step.WriteScope"/>), delete files with <see cref="DeleteFiles.Tool"/>, and copy and move them with <see cref="CopyFiles.Copy"/> and <see cref="CopyFiles.Move"/>. In a repository with a submodule, move its pointer with <see cref="MoveSubmodule.Tool"/>.</summary>
     public const string Write = "write";
 
     /// <summary>Run the project's build and test and ask for their reports: <c>build</c>, <c>test</c> and <c>report</c>.</summary>
@@ -277,7 +277,8 @@ public static class Rights
     /// <param name="fileTools">Whether salon serves the working copy for this attempt.</param>
     /// <param name="drafting">Whether the task's workflow is the Specialist drafting workflow: <see cref="SpecialistDrafting.Is"/>.</param>
     /// <param name="sources">Whether a step the reviewer verifies holds a web right: <see cref="WebStepsVerified"/>.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false)
+    /// <param name="submodules">Whether the step's folder has a submodule, whose pointer a step that writes may move.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false, bool submodules = false)
     {
         var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
@@ -294,6 +295,11 @@ public static class Rights
                     tools.Add(DeleteFiles.Tool);
                     tools.Add(CopyFiles.Copy);
                     tools.Add(CopyFiles.Move);
+                    if (submodules)
+                    {
+                        tools.Add(MoveSubmodule.Tool);
+                    }
+
                     break;
                 case Checks:
                     tools.AddRange(ToolCommands.Available(config));

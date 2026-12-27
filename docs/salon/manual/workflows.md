@@ -274,12 +274,71 @@ folder. Where the submodule's repository does not hold the recorded commit, no a
 check starts, and the message names the `git fetch` to run in the main checkout. The worktrees
 salon makes only to write a plan's document are not filled.
 
-A task cannot change a submodule. Git sees nothing written inside one, so the change would be
-lost. Salon's tools `edit_file`, `delete`, `copy` and `move` refuse such a write, and `move`
-also refuses a folder that holds a submodule. A step may read a submodule's folder and copy out
-of it. The step's prompt names each submodule as read-only, and each empty one as empty. An
-agent with file tools of its own, such as Claude Code's `Edit` and `Write`, does not pass
-through salon's tools. For such an agent the prompt is the only guard.
+Where salon merges or fast-forwards in the main checkout and a submodule's pointer changes, it
+checks out the new commit, detached, in the submodule there, and in the same way in the
+submodules within it. A submodule is left as it is where it was not at the old commit, holds an
+uncommitted change (an untracked file is one), or git refuses the checkout: its repository lacks
+the new commit, or an ignored file would be overwritten. It is also left where the merge adds or
+removes it, or where it is not initialised. The merge succeeds all the same, and `git status`
+shows a submodule left behind its pointer.
+
+A task cannot change the files of a submodule. Git sees nothing written inside one, so the
+change would be lost. Salon's tools `edit_file`, `delete`, `copy` and `move` refuse such a
+write, and `move` also refuses a folder that holds a submodule. A step may read a submodule's
+folder and copy out of it. The step's prompt names each submodule as read-only, and each empty
+one as empty. An agent with file tools of its own, such as Claude Code's `Edit` and `Write`,
+does not pass through salon's tools. For such an agent the prompt is the only guard.
+
+A task can move a submodule's pointer. So a library is changed in its own repository, and a
+second task brings the change here:
+
+1. Run a task in the library's repository that makes the change, and approve it there.
+2. Push the library's commit. Salon pushes nothing.
+3. In the main checkout of this repository, run `git -C <path> fetch`, where `<path>` is the
+   submodule's. Salon fetches nothing.
+4. Run a task here whose write scope covers the submodule's own path, such as `Modules/X`.
+   `Modules/X/**` covers what is under the folder and not the pointer. The built-in `direct`,
+   `light` and `reviewed` workflows write `src/**` and `tests/**`, so a submodule elsewhere
+   needs a scope that names it.
+5. The task's author calls `move_submodule` with the path and the commit: an id, a tag or a
+   branch such as `origin/main`, as the submodule of the main checkout names it.
+6. Checks and reviews see the new commit's files. Approve the task, and the main checkout
+   follows the pointer as above.
+
+`move_submodule` is given to a step that holds the `write` right, in a repository with a
+submodule. It puts the new commit's files in the submodule's folder, with those of the
+submodules within it, and stages the pointer. The answer and the log give the old id, the new
+id and the subjects of at most 20 commits: those gained going forward, those lost going back,
+and both going aside. Where the commit is the one that the pointer already names, they say
+that nothing was moved, and that `git -C <path> fetch` in the main checkout is what brings a
+newer commit of the library. A submodule within a submodule is moved in the library's
+repository, not here. The tool refuses these, and changes nothing:
+
+- a path that is no submodule, or a submodule the main checkout has not initialised;
+- a submodule's path outside where the step may write, or protected;
+- a commit that the submodule of the main checkout does not have;
+- where that submodule has a remote, a commit that no remote-tracking branch holds, as another
+  clone could not get it;
+- a commit that records, for a submodule within it, a commit that is not there.
+
+The Desk's answer on the repository's state names each submodule, and says that a change to a
+library is a task in the library's repository, then a task here that moves the pointer.
+
+Where two branches move one pointer and one commit holds the other, git takes the later one,
+and the merge goes on as any other. Git calls it a conflict where neither holds the other, and
+also where it cannot read both commits: the submodule of the main checkout lacks one, or was
+never initialised there. One side removing the submodule, or putting files at its path, while
+the other moves the pointer is a conflict too. Such a conflict is the person's: salon starts no
+resolving author and no mend for it. A task that meets one escalates, and so does a plan whose
+branch cannot take in the repository's branch. To merge one:
+
+1. In the library's repository, merge the two commits that the escalation names, and push.
+2. In the main checkout, fetch into the submodule.
+3. Merge the branches here by hand, with the pointer at the library's merge. For a task,
+   record the merge with `salon update <task>` and retry the task, as the escalation says. For
+   a plan, merge the repository's branch into the plan's branch, in one merge commit, and not
+   the other way round, which would land the plan's work without its gate. The server finds
+   the merge on the plan's branch.
 
 ## A step's title
 

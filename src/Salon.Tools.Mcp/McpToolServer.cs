@@ -393,6 +393,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         CallWithPairs(accessor, CopyFiles.Move, pairs, cancellationToken);
 
+    [McpServerTool(Name = MoveSubmodule.Tool)]
+    [Description("Moves a submodule's pointer to a commit of its library, and puts that commit's files in the submodule's folder. Refused are a submodule's path outside where this step may write, a commit that the main checkout does not have or that is not pushed, and a submodule that is not initialised. A refused call changes nothing. The answer gives the old id, the new id and the commits' subjects.")]
+    public static Task<string> MovePointer(
+        IHttpContextAccessor accessor,
+        [Description("The submodule's path, relative to the working directory, such as Modules/X.")] string path,
+        [Description("The commit to move the pointer to: an id, a tag or a branch such as origin/main.")] string commit,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, MoveSubmodule.Tool, [path, commit], cancellationToken);
+
     /// <summary>A call reaches the step's tools as a flat list of strings: each pair's from path, then its to path.</summary>
     private static Task<string> CallWithPairs(IHttpContextAccessor accessor, string tool, JsonElement? pairs, CancellationToken cancellationToken)
     {

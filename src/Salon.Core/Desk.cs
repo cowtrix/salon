@@ -493,7 +493,9 @@ public static class Desk
     /// <param name="made">When the last commit was made, said with the offset it has.</param>
     /// <param name="underWay">What the checkout is in the middle of, or null.</param>
     /// <param name="uncommitted">The uncommitted paths, sorted.</param>
-    public static string RepositoryStateText(string? branch, string? head, string subject, DateTimeOffset? made, string? underWay, IReadOnlyList<string> uncommitted)
+    /// <param name="submodules">The paths of the last commit's submodules. Null or empty says nothing.</param>
+    public static string RepositoryStateText(string? branch, string? head, string subject, DateTimeOffset? made, string? underWay, IReadOnlyList<string> uncommitted,
+        IReadOnlyList<string>? submodules = null)
     {
         var lines = new List<string>
         {
@@ -508,6 +510,13 @@ public static class Desk
         if (!string.IsNullOrWhiteSpace(underWay))
         {
             lines.Add($"The checkout is in the middle of: {underWay.Trim()}.");
+        }
+
+        if (submodules is { Count: > 0 })
+        {
+            lines.Add("Submodules, each a library that has a repository of its own:");
+            lines.AddRange(submodules.Select(path => $"- {path}"));
+            lines.Add("A change to a library is a task in the library's repository. A task here then moves the submodule's pointer.");
         }
 
         if (uncommitted.Count == 0)
@@ -526,6 +535,16 @@ public static class Desk
 
         return string.Join('\n', lines);
     }
+
+    /// <summary>
+    /// The paths a <c>.gitmodules</c> gives, as far as a plain reading finds them. Which of them are submodules is source
+    /// control's to say.
+    /// </summary>
+    public static IReadOnlyList<string> SubmodulePaths(string gitmodules) =>
+        [.. gitmodules.Split('\n')
+            .Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
+            .Where(parts => parts.Length == 2 && parts[0].Equals("path", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => parts[1].Trim('"'))];
 
     /// <summary>The most characters of a note a Desk may hand over to its later sessions.</summary>
     public const int HandoverLimit = 20_000;

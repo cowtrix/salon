@@ -499,6 +499,15 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     // A file tree of the simulation holds no pointer, so there is never a submodule.
     public IReadOnlyList<Submodule> FillSubmodules(string folder, string commit) => [];
 
+    public IReadOnlyList<SubmodulePointer> SubmodulesAt(string commit, IReadOnlyList<string> paths) => Locked<IReadOnlyList<SubmodulePointer>>(() =>
+    {
+        store.Find(commit);
+        return [];
+    });
+
+    public SubmoduleMove MoveSubmodule(WorkingCopy copy, string path, string commit) =>
+        throw new SourceControlException($"'{path}' is no submodule of this repository.");
+
     public WorkingCopy AddWorkingCopy(string folder, string commit) => Locked(() =>
     {
         var found = store.Find(commit);

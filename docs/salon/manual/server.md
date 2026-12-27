@@ -156,6 +156,13 @@ What the reach port does:
   committed as the author's work; `copy` takes it. Folders that a `move` empties are removed as
   those of a `delete` are. A rename that changes only the case of letters takes two moves,
   through another name.
+- In a repository with a git submodule, the right `write` also gives the tool `move_submodule`,
+  which moves a submodule's pointer to the commit it is given and puts that commit's files in
+  the submodule's folder. It refuses a path that is no submodule, a submodule's path outside
+  where the step may write or protected, a submodule that the main checkout has not initialised,
+  a commit that is not there, and, where the submodule has a remote, a commit that no
+  remote-tracking branch holds. A refused call changes nothing. See "Git submodules" in
+  [workflows.md](workflows.md).
 - `docs/salon/salon.json` may have a `rights` section naming what else a repository offers. A
   step is granted such a right only in its workflow or proposal, and approving the proposal is
   the grant. A grant is an event and is named in the task summary. A verifier holds none.

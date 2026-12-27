@@ -441,6 +441,9 @@ public sealed record BranchConflicted : PlanEvent
     public required string From { get; init; }
 
     public required IReadOnlyList<string> Paths { get; init; }
+
+    /// <summary>Those of <see cref="Paths"/> that are a submodule's pointer, which no mend can merge. A log written without them holds none.</summary>
+    public IReadOnlyList<PointerConflict> Pointers { get; init; } = [];
 }
 
 /// <summary>A check not run on a commit: it passed at an earlier one, and it ignores every path changed since.</summary>
@@ -1225,8 +1228,42 @@ public sealed record PlanChange(int Number, string Lines, IReadOnlyList<string>?
 /// <summary>What the person decided of a change.</summary>
 public sealed record ChangeDecision(int Number, bool Approved, string Reason);
 
-/// <summary>Why the plan's branch waits on a mend: the repository's branch conflicts with it.</summary>
-public sealed record BranchConflict(string Tip, string From, IReadOnlyList<string> Paths);
+/// <summary>
+/// Why the plan's branch waits on a mend, or on a merge by hand: the repository's branch conflicts with it.
+/// </summary>
+public sealed record BranchConflict(string Tip, string From, IReadOnlyList<string> Paths)
+{
+    /// <summary><see cref="BranchConflicted.Pointers"/>.</summary>
+    public IReadOnlyList<PointerConflict> Pointers { get; init; } = [];
+}
+
+/// <summary>
+/// A submodule's pointer among the files of a conflict, with the id it holds on each side: <see cref="Ours"/> on the
+/// branch merged into, <see cref="Theirs"/> on the one merged. Null where that side has no submodule at the path.
+/// </summary>
+public sealed record PointerConflict(string Path, string? Ours, string? Theirs)
+{
+    /// <summary>What is told of a conflict that holds pointers, which only a person merges.</summary>
+    public static string Told(IReadOnlyList<PointerConflict> pointers, string ours, string theirs)
+    {
+        static string On(string? commit, string branch) => commit is null ? $"no pointer on {branch}" : $"commit {commit} on {branch}";
+        var named = string.Join("; ", pointers.Select(p => $"`{p.Path}` has {On(p.Ours, ours)} and {On(p.Theirs, theirs)}"));
+        var two = pointers.Any(p => p is { Ours: not null, Theirs: not null });
+        var one = pointers.Any(p => p.Ours is null || p.Theirs is null);
+        var merge = two
+            ? "Merge the two commits in the library's repository, push, and fetch into the submodule here. Where one commit already holds the other, it is that merge. "
+                + "A submodule that was never initialised needs `git submodule update --init <path>` first. Then merge the branches here by hand, with the pointer at the library's merge."
+            : "Merge the branches here by hand.";
+        return $"git could not merge a submodule's pointer: {named}. {merge}{(one ? " Where a side has no pointer, choose in that merge what the path holds." : "")}";
+    }
+
+    /// <summary>
+    /// <see cref="Told"/> of a plan's conflict, with the direction of the merge by hand: the other way round lands the
+    /// plan's work without its gate. A task's escalation says its own direction.
+    /// </summary>
+    public static string ToldOfPlan(IReadOnlyList<PointerConflict> pointers, string branch, string into) =>
+        $"{Told(pointers, branch, into)} That merge is of {into} into {branch}, in one merge commit, and not of {branch} into {into}, which would land the plan's work without its gate.";
+}
 
 /// <summary>A landing whose gate is shown: the plan's branch as it stood, having passed the landing's checks.</summary>
 public sealed record PlanLanding(string Gate, string Commit);
@@ -1697,7 +1734,7 @@ public sealed record PlanState
             StepWritten x => this with { Marked = [.. Marked, new MarkedStep(x.Step, x.Commit) { Dropped = x is StepDropped }] },
             StepFailed x => this with { Failures = [.. Failures, new StepFailure(x.Step, x.Note, x.By, x.How, x.Seq, x.At)] },
             StepMended x => this with { StepMends = [.. StepMends, x] },
-            BranchConflicted x => this with { Landing = null, HeldGate = null,Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) },
+            BranchConflicted x => this with { Landing = null, HeldGate = null,Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) { Pointers = x.Pointers } },
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
             {

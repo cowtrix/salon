@@ -16,7 +16,7 @@ public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
 
-    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_feedback", "list_files", "list_friction", "list_tasks", "listeners", "look", "mark_feedback", "mend", "move", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_feedback", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "wait_on_task", "withdraw_change", "withdraw_draft"];
+    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_feedback", "list_files", "list_friction", "list_tasks", "listeners", "look", "mark_feedback", "mend", "move", "move_submodule", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_feedback", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "wait_on_task", "withdraw_change", "withdraw_draft"];
 
     private McpToolServer _server = null!;
     private readonly Recording _tools = new();
@@ -129,6 +129,7 @@ public sealed class ServerTests : IAsyncLifetime
         await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "a.md", ["line"] = 4, ["lines"] = 2 });
         await client.CallToolAsync("read_file", new Dictionary<string, object?> { ["path"] = "a.md", ["whole"] = true });
         await client.CallToolAsync("test", new Dictionary<string, object?> { ["select"] = new[] { "A.B" }, ["everyTier"] = true });
+        await client.CallToolAsync("move_submodule", new Dictionary<string, object?> { ["path"] = "Modules/X", ["commit"] = "origin/main" });
 
         Assert.Equal(EveryTool, tools.Select(t => t.Name).Order());
         Assert.Equal("ran build", Text(built));
@@ -136,7 +137,7 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal("ran test", Text(all));
         Assert.Equal(["build", "test A.B,C", "test", "list_files ", "edit_file src/new.txt,,abc", "read_file docs/rules.md,2", "search_files Dispatch,docs/",
             "search_files Desk,,1,2,3,True,*.md,Owner", "read_file a.md,after,# Desk,90", "read_file a.md,line,4,2", "read_file a.md,whole,1",
-            $"test A.B,{ToolCommands.EveryTier}"], _tools.Calls);
+            $"test A.B,{ToolCommands.EveryTier}", "move_submodule Modules/X,origin/main"], _tools.Calls);
     }
 
     [Theory]

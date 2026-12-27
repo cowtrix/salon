@@ -462,7 +462,20 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
         try
         {
             var at = repository.ResolveBranch(branch);
-            if (repository.Conflicts(at, conflict.From) is not { Count: > 0 } paths
+            var paths = repository.Conflicts(at, conflict.From);
+            // The branch may have moved since the record, so both are asked.
+            var pointers = paths is { Count: > 0 } ? PlanBranches.PointersAmong(repository, at, conflict.From, paths) : [];
+            if (pointers.Count == 0)
+            {
+                pointers = conflict.Pointers;
+            }
+
+            if (pointers.Count > 0)
+            {
+                throw Refused(PointerConflict.ToldOfPlan(pointers, branch, state.Into ?? ""));
+            }
+
+            if (paths is not { Count: > 0 }
                 || repository.MergeMarked(at, conflict.From, CommitLines.Message(CommitKind.BeginMerge, $"of {state.Into}") with { Plan = address }) is not { } marked)
             {
                 throw Refused($"{branch} as it now stands does not conflict with {state.Into} as it was, so there is nothing to mend.");

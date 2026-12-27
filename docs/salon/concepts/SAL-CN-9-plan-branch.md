@@ -50,6 +50,11 @@ does not count towards the two, and it needs no loop to an author. This holds be
 ends and again as salon merges the ended task. Where salon cannot write the document, the
 task escalates, or its merge is held.
 
+A submodule's pointer that git cannot merge is the person's (`workflows.md`, "Git
+submodules"). The task, of a plan or of none, escalates before anything is merged and before
+any author runs. The escalation names each submodule and its two commits, and then says how to
+merge by hand, record the merge and retry the task.
+
 ### The plan's branch and the repository's
 
 A merge that would conflict is not made. The conflict is recorded in the plan's log, the
@@ -61,3 +66,11 @@ any taking in. The server starts a mend once for a conflict; after that
 `salon task <workflow> --mend SAL-PL-1` starts one. It starts none where a file in conflict
 is outside the plan's territory or is the plan's document: that merge is made by hand into
 the plan's branch, and the server finds it there.
+
+A conflict that has a submodule's pointer among its files is made by hand too, wherever the
+submodule lies. The plan's log records each such pointer with its commit on the two branches,
+neither the server, the owner nor `--mend` starts a mend, and the plan's escalation says which
+commits to merge in the library's repository. It says too that the merge by hand is of the
+repository's branch into the plan's branch, in one merge commit: the other way round would land
+the plan's work without its gate. A conflict that git resolves by itself, a pointer's too, is
+no conflict here.

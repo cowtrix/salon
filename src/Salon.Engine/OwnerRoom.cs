@@ -376,7 +376,7 @@ public sealed class OwnerRoom
 
             if (state.Conflict is { } conflict && !PlanScheduler.Mendable(state, room.Plan, conflict))
             {
-                return Refused("The conflict is in a file no task of the plan may write, or in the plan's document. That merge is the user's to make by hand: pass it up.");
+                return Refused("The conflict is in a file no task of the plan may write, in the plan's document or in a submodule's pointer. That merge is the user's to make by hand: pass it up.");
             }
 
             var conversation = ConversationHost.Read(room.Settings.Directory);

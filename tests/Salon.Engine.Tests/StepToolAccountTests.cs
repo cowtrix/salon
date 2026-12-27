@@ -53,7 +53,8 @@ public sealed class StepToolAccountTests : IDisposable
         {
             var today = Assert.Single(Explain("t", request.StepId, request.Attempt, provider).ToolsToday);
             Assert.Equal(request.Tools?.Names ?? [], today.Eligible);
-            Assert.Empty(today.Undecided);
+            // Whether the repository had a submodule is not in the records, so a step that writes may have had the tool.
+            Assert.Equal(request is { Tools: not null, StepId: "write" } ? [MoveSubmodule.Tool] : [], today.Undecided);
         }
 
         // The names docs/salon/plugin-design.md lists in "A worked comparison", with copy and move beside delete.

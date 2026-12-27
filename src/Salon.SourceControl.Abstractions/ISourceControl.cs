@@ -163,7 +163,8 @@ public interface IRepository
 
     /// <summary>
     /// The paths in which merging two commits would conflict, empty when they would merge cleanly, null when
-    /// this repository cannot say. Changes nothing. Throws when a commit is not there.
+    /// this repository cannot say. Changes nothing. Throws when a commit is not there. A submodule's pointer is named
+    /// by the submodule's path, also where the other commit has files there.
     /// </summary>
     IReadOnlyList<string>? Conflicts(string ours, string theirs);
 
@@ -200,6 +201,10 @@ public interface IRepository
     /// checkout and the branch exactly as they were: a merge begun here and not finished is undone, and one that was
     /// under way before is refused and left alone (<see cref="UnderWay"/>). Never throws for a merge that cannot be made.
     /// Throws where the merge was made and the repository then fails to confirm it, and the merge stands.
+    /// Where the merge changed the pointer of a submodule, the submodule's checkout there is moved to the new commit,
+    /// detached, if it was at the old one and holds no uncommitted change, an untracked file included; so on into the
+    /// submodules within it. Otherwise it is left as it is, as is one that the merge adds or removes or that is not
+    /// initialised, and the merge is done all the same: nothing about a submodule refuses it or throws. Nothing is fetched.
     /// Every member that commits with a <see cref="CommitMessage"/>, but <see cref="CommitStaged"/>, checks it as
     /// salon's before anything is staged, written or merged, throws <see cref="CommitMessageException"/> where it does
     /// not hold together, and marks the first line as salon's.
@@ -260,6 +265,7 @@ public interface IRepository
     /// exactly as they were: the move is no fast-forward, it would overwrite a change that is not committed, or
     /// something is under way (<see cref="UnderWay"/>). Never throws for a move that cannot be made. Throws where the
     /// move was made and the repository then fails to confirm it, and the move stands.
+    /// The checkouts of submodules follow the pointers that the move changed, as after <see cref="Merge"/>.
     /// </summary>
     string? FastForward(string commit);
 
@@ -309,6 +315,7 @@ public interface IRepository
     /// is empty; a removed file that is new elsewhere unchanged is a rename, "rename from" and "rename to". Neither has
     /// content lines. A removed file that is new elsewhere and edited is a rename where the two are alike enough.
     /// No setting of the person's changes any of this. The order of the files is the implementation's own.
+    /// A moved pointer of a submodule shows its old and its new id.
     /// </para>
     /// </summary>
     void WriteDiff(string from, string to, string file);
@@ -338,6 +345,12 @@ public interface IRepository
     /// </summary>
     IReadOnlyList<Submodule> FillSubmodules(string folder, string commit);
 
+    /// <summary>
+    /// Of <paramref name="paths"/>, each that is a submodule in a commit, as <see cref="FillSubmodules"/> takes one, by
+    /// the <c>.gitmodules</c> of that commit, with the pointer there. Throws when the commit is not there.
+    /// </summary>
+    IReadOnlyList<SubmodulePointer> SubmodulesAt(string commit, IReadOnlyList<string> paths);
+
     // Working copies. Everything below only makes sense where a repository can have working copies of a commit
     // in folders of their own, apart from the main checkout, each changed and committed without touching it.
 
@@ -363,14 +376,32 @@ public interface IRepository
 
     /// <summary>
     /// Every path in the working copy that is changed, deleted or new, relative to its root, with forward slashes,
-    /// in no particular order. A rename is its two paths. Ignored files are not listed.
+    /// in no particular order. A rename is its two paths. Ignored files are not listed. A moved pointer of a submodule is
+    /// listed as the submodule's path, whatever the repository's settings say; files inside its folder are not listed.
     /// </summary>
     IReadOnlyList<string> ChangedPaths(WorkingCopy copy);
+
+    /// <summary>
+    /// Moves the pointer of the submodule at <paramref name="path"/> (from the copy's root, with forward slashes) to
+    /// <paramref name="commit"/>: an id, a tag or a branch of the repository at that path in the main checkout. A move
+    /// backwards is one too. The pointer is staged, so that <see cref="ChangedPaths"/> lists it and
+    /// <see cref="CommitAll"/> commits it. All that is in the submodule's folder, ignored files too, gives way to the
+    /// files of the new commit and of the submodules within it. Nothing is fetched, and the main checkout and its
+    /// submodules are only read.
+    /// Throws, with nothing changed, where the path is no submodule, the main checkout never initialised it, the name is
+    /// no commit there, the submodule's repository has a remote and no remote-tracking branch holds the commit, or a
+    /// submodule within it records a commit that its repository lacks.
+    /// </summary>
+    SubmoduleMove MoveSubmodule(WorkingCopy copy, string path, string commit);
 
     /// <summary>
     /// Puts paths, as <see cref="ChangedPaths"/> gives them, back as the copy's commit has them: a changed or deleted
     /// file is written again and a new one is removed. Every other path is left as it is. Throws when that cannot be done,
     /// and, with nothing put back, where a path runs through a folder that is a link.
+    /// <para>
+    /// A submodule's path puts back the pointer, and in place of all that is in its folder the files of the commit it
+    /// records, as <see cref="FillSubmodules"/> writes them.
+    /// </para>
     /// <para>
     /// Where the file system takes two cases of a name for one, the two paths of a rename of nothing but case are one
     /// file. Either of them given puts the whole rename back: the commit's content, under the commit's names of the file

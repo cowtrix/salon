@@ -383,9 +383,14 @@ public static class Owner
         if (state.Conflict is { } conflict)
         {
             var ended = state.Tasks.Count(task => task.Dropped && task.Mend == conflict.From);
-            events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. No step of the plan starts until a mend of it is merged.",
-                state.Mending is null && ended == 0 ? Core.Escalations.Conflict : null));
-            if (state.Mending is null && ended > 0)
+            // A mend that ended before the conflict was found to hold a pointer leaves nothing for another to do.
+            var byHand = conflict.Pointers.Count > 0;
+            var until = byHand
+                ? $"{PointerConflict.ToldOfPlan(conflict.Pointers, state.Branch ?? "", state.Into ?? "")} No step of the plan starts while the conflict stands."
+                : "No step of the plan starts until a mend of it is merged.";
+            events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. {until}",
+                state.Mending is null && (ended == 0 || byHand) ? Core.Escalations.Conflict : null));
+            if (state.Mending is null && ended > 0 && !byHand)
             {
                 events.Add(($"conflict:{conflict.From}:unmended:{ended}", $"The mend of the conflict between the repository's branch and the plan's branch ended and was not merged. Salon starts no other by itself, and no step of the plan starts while the conflict stands.{MayMend}", Core.Escalations.Conflict));
             }

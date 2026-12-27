@@ -889,7 +889,10 @@ public sealed class DeskRoom
                 var id = repository.Head();
                 var head = id.Length > 12 ? id[..12] : id;
                 var last = repository.Describe(id);
-                return new ToolCallResult(Desk.RepositoryStateText(branch, head, last.Subject, last.Time, repository.UnderWay(), repository.UncommittedPaths()), 0);
+                IReadOnlyList<string> submodules = repository.ReadFileAt(id, ".gitmodules") is { } named
+                    ? [.. repository.SubmodulesAt(id, Desk.SubmodulePaths(named)).Select(submodule => submodule.Path)]
+                    : [];
+                return new ToolCallResult(Desk.RepositoryStateText(branch, head, last.Subject, last.Time, repository.UnderWay(), repository.UncommittedPaths(), submodules), 0);
             }
             catch (Salon.SourceControl.SourceControlException e)
             {

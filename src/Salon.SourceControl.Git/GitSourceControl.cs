@@ -330,18 +330,35 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         return result.ExitCode switch
         {
             0 => [],
-            1 => [.. result.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).Distinct()],
+            1 => [.. result.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).Select(path => OwnName(path, a, b)).Distinct()],
             _ => null,
         };
+    }
+
+    // Where the other commit has files at a submodule's path, git names the pointer `path~commit`.
+    private string OwnName(string conflict, string a, string b)
+    {
+        foreach (var commit in new[] { a, b })
+        {
+            if (conflict.EndsWith($"~{commit}", StringComparison.Ordinal) && SubmodulesAt(commit, [conflict[..^(commit.Length + 1)]]) is [var pointer])
+            {
+                return pointer.Path;
+            }
+        }
+
+        return conflict;
     }
 
     public IReadOnlyList<string> PathsChanged(string from, string to)
     {
         var (a, b) = (Resolve(from), Resolve(to));
-        return [.. Must(_main, null, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--ignore-submodules=none", a, b, "--")
+        return Changed(_main, null, a, b);
+    }
+
+    private IReadOnlyList<string> Changed(string checkout, IReadOnlyDictionary<string, string>? environment, string from, string to) =>
+        [.. Must(checkout, environment, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--ignore-submodules=none", from, to, "--")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Order(StringComparer.Ordinal)];
-    }
 
     public string? UnderWay()
     {
@@ -384,6 +401,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return $"There is no commit '{commit}' to merge.";
         }
 
+        var before = HeadBeforeMove();
         // The options are spelled out so that none set for the branch in the person's configuration leaves the merge unmade.
         var result = git.Run(
             ["-c", "commit.gpgsign=false", "merge", "--strategy=ort", "--commit", "--no-squash", "--no-autostash", "--no-verify", "--no-edit", "--no-log", "--cleanup=verbatim", "-m", text, id],
@@ -391,6 +409,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             Identity());
         if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
         {
+            FollowPointers(before);
             return null;
         }
 
@@ -506,14 +525,81 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return $"There is no commit '{commit}' to move to.";
         }
 
+        var before = HeadBeforeMove();
         // --ff-only stands over merge.ff; the rest are spelled out for the same reason as in Merge.
         var result = git.Run(["merge", "--ff-only", "--no-squash", "--no-autostash", "--no-verify-signatures", id], _main);
         if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
         {
+            FollowPointers(before);
             return null;
         }
 
         return result.ExitCode == 0 ? "git said it moved, and the commit is not in what is checked out." : result.Output.Trim();
+    }
+
+    // Null where no submodule can follow the move. The file is looked for before git is started for one.
+    private string? HeadBeforeMove() => File.Exists(Path.Combine(_main, ".gitmodules")) ? TryResolve("HEAD") : null;
+
+    /// <summary>
+    /// Has the submodules' checkouts follow the pointers that the main checkout's move from <paramref name="before"/> changed.
+    /// The move is made, so nothing here fails it: a submodule that cannot follow is left, and git's status shows it.
+    /// </summary>
+    private void FollowPointers(string? before)
+    {
+        if (before is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Follow(_main, before, Head());
+        }
+        catch (SourceControlException)
+        {
+            // What changed cannot be told, so every submodule is left.
+        }
+    }
+
+    /// <summary>
+    /// Checks out, in each submodule of the repository checked out at <paramref name="checkout"/>, the pointer of
+    /// <paramref name="to"/>, where its checkout is at the pointer of <paramref name="from"/> and holds no uncommitted
+    /// change, and so on into those within it.
+    /// </summary>
+    private void Follow(string checkout, string from, string to)
+    {
+        var changed = Changed(checkout, NoFetch, from, to);
+        var now = Pointers(checkout, NoFetch, to, changed).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
+        foreach (var (path, old) in Pointers(checkout, NoFetch, from, changed))
+        {
+            var submodule = Path.Combine(checkout, path);
+            // One that the move removes is left, as is one that it adds, which is no pointer of the old commit.
+            if (!now.TryGetValue(path, out var moved) || !Initialised(submodule))
+            {
+                continue;
+            }
+
+            try
+            {
+                var head = git.Run(["rev-parse", "--verify", "--quiet", "HEAD"], submodule, NoFetch);
+                // An untracked file counts, as in HasUncommittedChanges, and no setting may hide a change further down.
+                if (head.Stdout.Trim() != old
+                    || Must(submodule, NoFetch, "status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=none").Trim().Length > 0)
+                {
+                    continue;
+                }
+
+                // Git would otherwise write over an ignored file that the new commit tracks, without a word.
+                if (git.Run(["checkout", "--quiet", "--detach", "--no-recurse-submodules", "--no-overwrite-ignore", moved], submodule, NoFetch).ExitCode == 0)
+                {
+                    Follow(submodule, old, moved);
+                }
+            }
+            catch (SourceControlException)
+            {
+                // This one is left; the others follow all the same.
+            }
+        }
     }
 
     // A submodule's entry names a commit this repository need not hold, so it is nothing that is there. No path at all
@@ -835,7 +921,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     private string Difference(string from, string to, string? file)
     {
         // Spelled out so that no setting of the person's has a say.
-        string[] diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-l0"];
+        string[] diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-l0", "--ignore-submodules=none", "--submodule=short"];
         string[] copying = [.. diff, "--find-copies=100%", "--find-copies-harder", "--no-rename-empty", "--diff-filter=CR"];
         string[] output = file is null ? [] : [$"--output={file}"];
 
@@ -956,7 +1042,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             return;
         }
 
-        var named = ModulePaths(modules);
+        var named = ModulePaths("--file", modules);
         foreach (var (held, path) in Entries(Must(checkout, NoFetch, "ls-tree", "-r", "-z", "--full-tree", commit)))
         {
             if (held[0] != "160000" || !named.Contains(path))
@@ -966,8 +1052,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
 
             var fromTop = above + path;
             var source = Path.Combine(checkout, path);
-            // Without a repository of its own, git would answer there from the one around it.
-            if (!Path.Exists(Path.Combine(source, ".git")))
+            if (!Initialised(source))
             {
                 answered.Add(new Submodule(fromTop, false));
                 continue;
@@ -992,11 +1077,159 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
     }
 
-    /// <summary>The paths a <c>.gitmodules</c> file names as submodules.</summary>
-    private HashSet<string> ModulePaths(string file)
+    // Without a repository of its own, git would answer in a submodule's folder from the one around it.
+    private static bool Initialised(string submodule) => Path.Exists(Path.Combine(submodule, ".git"));
+
+    public IReadOnlyList<SubmodulePointer> SubmodulesAt(string commit, IReadOnlyList<string> paths) => Pointers(_main, null, Resolve(commit), paths);
+
+    private IReadOnlyList<SubmodulePointer> Pointers(string checkout, IReadOnlyDictionary<string, string>? environment, string id, IReadOnlyList<string> paths)
     {
-        string[] arguments = ["config", "--file", file, "--null", "--get-regexp", @"^submodule\..*\.path$"];
-        var result = git.Run(arguments, _main);
+        var wanted = paths.ToHashSet(StringComparer.Ordinal);
+        var entries = Entries(Must(checkout, environment, "ls-tree", "-r", "-z", "--full-tree", id));
+        var pointers = entries.Where(entry => entry.Held[0] == "160000" && wanted.Contains(entry.Path)).ToList();
+        if (pointers.Count == 0 || !entries.Any(entry => entry.Path == ".gitmodules"))
+        {
+            return [];
+        }
+
+        var named = ModulePaths("--blob", $"{id}:.gitmodules", checkout, environment);
+        return [.. pointers.Where(entry => named.Contains(entry.Path)).Select(entry => new SubmodulePointer(entry.Path, entry.Held[2]))];
+    }
+
+    public SubmoduleMove MoveSubmodule(WorkingCopy copy, string path, string commit)
+    {
+        var modules = Path.Combine(copy.Folder, ".gitmodules");
+        var environment = InCopy(copy);
+        if (!File.Exists(modules) || !ModulePaths("--file", modules).Contains(path)
+            || Staged(copy.Folder, environment).Where(entry => entry.Path == path && entry.Held[0] == "160000").Select(entry => entry.Held[1]).FirstOrDefault() is not { } from)
+        {
+            throw new SourceControlException($"'{path}' is no submodule of this repository.");
+        }
+
+        var source = Path.Combine(_main, path);
+        if (!Initialised(source))
+        {
+            throw new SourceControlException($"The submodule '{path}' is not initialised. Run 'git submodule update --init -- {path}' in the main checkout.");
+        }
+
+        // To git a name that begins with a dash is an option, and one that begins with ^ is what to leave out: neither names a commit.
+        string[] arguments = ["rev-parse", "--verify", "--quiet", $"{commit}^{{commit}}"];
+        var found = commit.Length == 0 || commit[0] is '-' or '^' ? null : git.Run(arguments, source, NoFetch);
+        // 1 is git's own "no", and so is 128 with nothing said, which it gives for an entry a reflog does not hold.
+        if (found is null || found.ExitCode == 1 || (found.ExitCode == 128 && found.Output.Trim().Length == 0))
+        {
+            throw new SourceControlException($"The submodule '{path}' has no commit '{commit}'. Run 'git -C {path} fetch' in the main checkout.");
+        }
+
+        var to = found.ExitCode == 0 ? found.Stdout.Trim() : throw Failed(arguments, found);
+        if (Must(source, NoFetch, "remote").Trim().Length > 0
+            && Must(source, NoFetch, "for-each-ref", "--count=1", "--format=%(refname)", "--contains", to, "refs/remotes/").Trim().Length == 0)
+        {
+            throw new SourceControlException(
+                $"No remote-tracking branch of the submodule '{path}' holds commit {to}, so another clone could not get it. Push it; where it is pushed already, run 'git -C {path} fetch' in the main checkout.");
+        }
+
+        WorkingCopyFolders.RequireNoLink(copy.Folder, [path]);
+
+        // How many commits only the old one has, and how many only the new one.
+        var sides = Must(source, NoFetch, "rev-list", "--left-right", "--count", $"{from}...{to}", "--").Split('\t', StringSplitOptions.TrimEntries);
+        var way = sides[0] == "0" ? PointerWay.Forward : sides[1] == "0" ? PointerWay.Back : PointerWay.Aside;
+        // Each subject ends in a zero byte, so that an empty one is one too.
+        var subjects = Must(source, NoFetch, "log", "--max-count=20", "--no-show-signature", "-z", "--format=%s", $"{from}...{to}", "--").Split('\0')[..^1];
+
+        Refill(copy.Folder, path, to, () => Must(copy.Folder, environment, "update-index", "--add", "--cacheinfo", $"160000,{to},{path}"));
+        return new SubmoduleMove(from, to, way, subjects);
+    }
+
+    /// <summary>
+    /// Puts the files of a commit of a submodule, and of those within it, in place of all that is in its folder of a
+    /// working copy; the folder is left empty where the main checkout never initialised the submodule. All is written
+    /// beside the copy first, so that a commit that is not there leaves the folder as it was. <paramref name="then"/> runs
+    /// while what the folder held is still kept, and where it throws, the folder gets that back.
+    /// </summary>
+    private void Refill(string folder, string path, string recorded, Action? then = null)
+    {
+        var beside = $"{Path.TrimEndingDirectorySeparator(folder)}.{Guid.NewGuid().ToString("N")[..8]}";
+        var stranded = false;
+        var (fresh, old) = (Path.Combine(beside, "new"), Path.Combine(beside, "old"));
+        var source = Path.Combine(_main, path);
+        var target = Path.Combine(folder, path);
+        try
+        {
+            Directory.CreateDirectory(fresh);
+            if (Initialised(source))
+            {
+                WriteFiles(source, recorded, fresh, NoFetch);
+                Fill(source, recorded, fresh, path + "/", []);
+            }
+
+            // The folder is moved whole, so that a link left in it is never followed, and one that is held open stays whole.
+            if (Directory.Exists(target))
+            {
+                Directory.Move(target, old);
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Delete(target);
+            }
+
+            try
+            {
+                Directory.Move(fresh, target);
+            }
+            catch when (Directory.Exists(old))
+            {
+                Directory.Move(old, target);
+                throw;
+            }
+
+            try
+            {
+                then?.Invoke();
+            }
+            catch (Exception failed)
+            {
+                try
+                {
+                    Directory.Move(target, fresh);
+                    if (Directory.Exists(old))
+                    {
+                        Directory.Move(old, target);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // What the folder held may be nowhere else, so it is not discarded.
+                    stranded = true;
+                    throw new SourceControlException(
+                        $"{failed.Message.TrimEnd()}\nThe folder of the submodule '{path}' cannot be put back as it was: {e.Message} What it held is in '{old}'.");
+                }
+
+                throw;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SourceControlException($"The folder of the submodule '{path}' cannot be replaced: {e.Message}");
+        }
+        finally
+        {
+            if (!stranded)
+            {
+                Folders.Discard(beside);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The paths a <c>.gitmodules</c> names as submodules: one in a <c>--file</c>, or in a <c>--blob</c> of the repository,
+    /// which is the main checkout's unless another <paramref name="checkout"/> is given.
+    /// </summary>
+    private HashSet<string> ModulePaths(string kind, string modules, string? checkout = null, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        string[] arguments = ["config", kind, modules, "--null", "--get-regexp", @"^submodule\..*\.path$"];
+        var result = git.Run(arguments, checkout ?? _main, environment);
         // 1 says that it names none.
         if (result.ExitCode is not (0 or 1))
         {
@@ -1072,7 +1305,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
     public IReadOnlyList<string> ChangedPaths(WorkingCopy copy)
     {
         var environment = InCopy(copy);
-        var seen = Must(copy.Folder, environment, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+        var seen = Must(copy.Folder, environment, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Where(entry => entry.Length > 3)
             .Select(entry => entry[3..]);
@@ -1106,14 +1339,28 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
             }
         }
 
-        On(all, "reset", "--quiet", "HEAD");
+        // A submodule's folder holds no repository here, so git is told not to go into one, whatever the settings say.
+        On(all, "reset", "--quiet", "--no-recurse-submodules", "HEAD");
         // New files go first, as one may stand where a committed file or folder was. A new spelling is no new file,
         // though git takes it for one where it does not fold the case of its letters.
         On(all.Where(path => !committed.Contains(path) && !spelledAnew.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
         // Checkout writes into the file that is there, and leaves the name it has.
         var twice = CaseRenames.HeldTwice(committed);
         CaseRenames.Respell(copy.Folder, all.Where(path => committed.Contains(path) && !twice(path)));
-        On(all.Where(committed.Contains), "checkout", "--quiet", "HEAD");
+        On(all.Where(committed.Contains), "checkout", "--quiet", "--no-recurse-submodules", "HEAD");
+
+        // Git puts a pointer back and leaves the folder's files, which salon wrote and writes again.
+        var modules = Path.Combine(copy.Folder, ".gitmodules");
+        var put = all.ToHashSet(StringComparer.Ordinal);
+        var pointers = held.Where(entry => entry.Held[0] == "160000" && put.Contains(entry.Path)).ToList();
+        if (pointers.Count > 0 && File.Exists(modules))
+        {
+            var named = ModulePaths("--file", modules);
+            foreach (var (entry, path) in pointers.Where(pointer => named.Contains(pointer.Path)))
+            {
+                Refill(copy.Folder, path, entry[2]);
+            }
+        }
     }
 
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) =>
@@ -1157,7 +1404,7 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         var environment = InCopy(copy);
         StageCaseRenames(copy.Folder, environment);
         Must(copy.Folder, environment, "add", "--all");
-        if (git.Run(["diff", "--cached", "--quiet"], copy.Folder, environment).ExitCode == 0)
+        if (git.Run(["diff", "--cached", "--quiet", "--ignore-submodules=none"], copy.Folder, environment).ExitCode == 0)
         {
             return null;
         }

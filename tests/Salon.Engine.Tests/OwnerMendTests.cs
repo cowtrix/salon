@@ -296,6 +296,47 @@ public sealed class OwnerMendTests : IDisposable
         Assert.Equal(1, Conversation.Acts[Owner.MendSubject]);
     }
 
+    [Fact]
+    public async Task A_pointer_conflict_in_the_plans_territory_is_told_with_its_commits_and_no_mend_of_it_starts()
+    {
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Plan);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**"], TimeProvider.System);
+        var news = News(repo);
+        news.Due();
+        var log = new PlanLog(repo.Root, One);
+        var (branch, into) = (log.State().Branch!, log.State().Into!);
+        repo.MoveBranch(branch, repo.MakeCommit(repo.Rev(branch), new Dictionary<string, string?> { ["src/lib"] = "ours" }, "Ours"));
+        repo.Write("src/lib", "theirs");
+        repo.CommitPath("src/lib", "Theirs");
+        var conflicted = new BranchConflicted { Tip = repo.Rev(branch), From = repo.Rev(into), Paths = ["src/lib"], Pointers = [new("src/lib", "aaaa", "bbbb")] };
+        log.Append(TimeProvider.System, _ => conflicted);
+        var commands = new Starting();
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news);
+
+        await runner.RunOnceAsync();
+        news.Due();
+        await OwnerTurn(repo, "conflicts with the plan's branch", Mend("Keep both."));
+
+        Assert.DoesNotContain(commands.Started, step => step.Mend);
+        Assert.Contains("That merge is the user's to make by hand: pass it up.", Said(Owner.Mend)[^1]);
+        Assert.Empty(Conversation.Asks);
+        var told = PointerConflict.ToldOfPlan(conflicted.Pointers, branch, into);
+        Assert.All(["`src/lib`", "aaaa", "bbbb", $"of {into} into {branch}, in one merge commit, and not of {branch} into {into}"], part => Assert.Contains(part, told));
+        Assert.Contains(SaidBySalon, line => line.Contains(told, StringComparison.Ordinal));
+        // The branches here no longer show the pointer, and the record still does.
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        Assert.Equal(told, Assert.Throws<SalonSetupException>(() => PlanTasks.ForMend(repository, "TST-PL-1")).Message);
+
+        // The same conflict with no pointer in it is mended, so what held the mend back above was the pointer.
+        log.Append(TimeProvider.System, _ => conflicted with { Pointers = [] });
+        await runner.RunOnceAsync();
+
+        Assert.Single(commands.Started, step => step.Mend);
+    }
+
     private sealed class Starting : Salon.Host.IPlanCommands
     {
         public List<StepToStart> Started { get; } = [];

@@ -2226,6 +2226,12 @@ public sealed class Driver
                 bool Unresolved(string why) => Escalates(
                     $"Its work conflicts with {branch} in {string.Join(", ", conflicts)}. {why} It may be merged by hand: merge {branch} into {State.TaskBranch} in one merge commit, record that with 'salon update {State.Address ?? taskId}', then retry the task. {AfterHandMerge()}");
 
+                // No author can merge a library's commits, and a conflicted pointer shows no marks.
+                if (PlanBranches.PointersAmong(Repo, head, at, conflicts) is { Count: > 0 } pointers)
+                {
+                    return Unresolved(PointerConflict.Told(pointers, State.TaskBranch!, branch));
+                }
+
                 if (State.ConflictsBegun >= ConflictsResolved)
                 {
                     return Unresolved("It has set out to resolve its own conflict twice already, and does not a third time.");

@@ -885,6 +885,17 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Empty(repo.R.ChangedPaths(copy));
     }
 
+    [Fact]
+    public void A_commit_without_submodules_has_no_pointer_to_answer_or_move()
+    {
+        var repo = Make();
+        var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("wc"), repo.Base);
+
+        Assert.Empty(repo.R.SubmodulesAt(repo.Base, ["a.txt", "dir"]));
+        Assert.Throws<SourceControlException>(() => repo.R.MoveSubmodule(copy, "dir", repo.Base));
+        Assert.Empty(repo.R.ChangedPaths(copy));
+    }
+
     // ---- Diffs. The text is each implementation's own; the suite holds what any diff has to say.
 
     [Fact]

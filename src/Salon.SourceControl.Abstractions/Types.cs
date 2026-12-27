@@ -28,6 +28,33 @@ public sealed record LogEntry(string Commit, CommitInfo Info);
 public sealed record Submodule(string Path, bool Filled);
 
 /// <summary>
+/// A submodule of a commit as <see cref="IRepository.SubmodulesAt"/> answers it. <see cref="Commit"/> is the id its pointer
+/// holds there, of a commit of the submodule.
+/// </summary>
+public sealed record SubmodulePointer(string Path, string Commit);
+
+/// <summary>Which way a pointer went in the submodule's history.</summary>
+public enum PointerWay
+{
+    /// <summary>The old commit lies behind the new one, or is it.</summary>
+    Forward,
+
+    /// <summary>The new commit lies behind the old one.</summary>
+    Back,
+
+    /// <summary>Neither of the two lies behind the other.</summary>
+    Aside,
+}
+
+/// <summary>
+/// A moved pointer, as <see cref="IRepository.MoveSubmodule"/> answers it. <see cref="From"/> and <see cref="To"/> are ids
+/// of commits of the submodule. <see cref="Subjects"/> are those of the commits that one of the two has and the other has
+/// not, newest first, at most 20: what was gained going <see cref="PointerWay.Forward"/>, what was lost going
+/// <see cref="PointerWay.Back"/>, and both going <see cref="PointerWay.Aside"/>.
+/// </summary>
+public sealed record SubmoduleMove(string From, string To, PointerWay Way, IReadOnlyList<string> Subjects);
+
+/// <summary>
 /// A working copy of a commit in a folder of its own, made by <see cref="IRepository.AddWorkingCopy"/>.
 /// <see cref="Folder"/> is where it is. <see cref="Token"/> is what the implementation recorded when it was made, so that
 /// nothing written into the folder afterwards can redirect later operations; callers keep it and pass it back whole.
