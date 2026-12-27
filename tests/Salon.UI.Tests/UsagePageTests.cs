@@ -159,6 +159,27 @@ public class UsagePageTests : BunitContext
     }
 
     [Fact]
+    public void A_count_from_a_million_is_drawn_short_with_the_exact_figure_in_a_tip_a_key_can_open()
+    {
+        _usage.Configs[FakeFeed.Demo] = Config(weights: new() { ["strong"] = 4 });
+        _feed.Tasks = [Task(FakeFeed.Demo, "a", Spend(Now, "fake", "model-a", 12_478_532, 20), Spend(Now, "fake", "model-b", 10, 5))];
+
+        var cut = Open();
+
+        Assert.Equal(
+            [
+                ["fake", "model-a", "1", "12.4M", "20", "12.4M"],
+                ["fake", "model-b", "4", "10", "5", "60"],
+            ],
+            Rows(cut, "usage-models"));
+        Assert.Equal(["Total", "12.4M", "25", "12.4M"], Footer(cut, "usage-models"));
+        var row = cut.FindAll("section.usage-models tbody tr")[0];
+        var large = row.QuerySelector("[data-label=In] [data-tip]")!;
+        Assert.Equal(("12,478,532", "0"), (large.GetAttribute("data-tip"), large.GetAttribute("tabindex")));
+        Assert.Empty(row.QuerySelectorAll("[data-label=Out] [data-tip], [data-label=Out] [tabindex]"));
+    }
+
+    [Fact]
     public void A_model_given_more_than_one_weight_in_the_range_lists_them_all()
     {
         _usage.Configs[FakeFeed.Demo] = Config(weights: new() { ["strong"] = 3 });

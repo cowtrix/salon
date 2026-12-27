@@ -53,7 +53,7 @@ public sealed class UsageHostTests : IAsyncLifetime
         Assert.Contains("<h1>Usage</h1>", html);
         Assert.Contains("By model", html);
         Assert.Contains("1,234", html);
-        Assert.Contains("1,000,000", html);
+        Assert.Contains("1.0M", html);
         Assert.Contains("Allow more", html);
         Assert.DoesNotContain("No tokens reported yet.", html);
     }

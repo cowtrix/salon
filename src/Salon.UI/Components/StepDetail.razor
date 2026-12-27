@@ -92,7 +92,7 @@
                 }
                 @if (Step.Step.RunsOnProvider && !reported && attempt.HasUsage)
                 {
-                    <div><dt>Tokens</dt><dd>@Format.Tokens(attempt.InputTokens) in · @Format.Tokens(attempt.OutputTokens) out</dd></div>
+                    <div><dt>Tokens</dt><dd><TokenCount Count="attempt.InputTokens" /> in · <TokenCount Count="attempt.OutputTokens" /> out</dd></div>
                 }
                 @if (attempt.Commit is not null)
                 {
@@ -208,7 +208,7 @@
                 <ul class="files">
                     @foreach (var compression in attempt.Compressions)
                     {
-                        <li>@Format.Time(compression.At) · @compression.Trigger · @Format.Tokens(compression.TokensBefore) tokens before</li>
+                        <li>@Format.Time(compression.At) · @compression.Trigger · <TokenCount Count="compression.TokensBefore" /> tokens before</li>
                     }
                 </ul>
             }

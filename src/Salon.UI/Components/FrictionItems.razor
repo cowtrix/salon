@@ -33,7 +33,7 @@
                 }
                 @if (item.TokensByModel is { } byModel && Config is { } weights)
                 {
-                    <span class="muted">· @Format.Tokens(Spending.Weighted(byModel, weights)) weighted tokens</span>
+                    <span class="muted">· <TokenCount Count="Spending.Weighted(byModel, weights)" /> weighted tokens</span>
                 }
             </div>
             @if (tests.Count > 0)

@@ -21,8 +21,8 @@ public class WeightedBudgetUiTests : BunitContext
     }
 
     // The strong model used 500 in and 75 out, the verifier 200 in and 25 out.
-    private static TaskView TwoModels(SalonConfig? weights) =>
-        TaskView.Build("20261125-0900-reviewed", Samples.Reviewed, [.. Samples.ToTheGate("20261125-0900-reviewed", budget: 2000).Select((e, i) => e with { Seq = i + 1, At = Samples.Start.AddSeconds(i) })], weights: weights);
+    private static TaskView TwoModels(SalonConfig? weights, int budget = 2000) =>
+        TaskView.Build("20261125-0900-reviewed", Samples.Reviewed, [.. Samples.ToTheGate("20261125-0900-reviewed", budget: budget).Select((e, i) => e with { Seq = i + 1, At = Samples.Start.AddSeconds(i) })], weights: weights);
 
     private IRenderedComponent<BudgetPanel> Panel(TaskView task) => Render<BudgetPanel>(p => p.Add(x => x.Task, task));
 
@@ -43,6 +43,24 @@ public class WeightedBudgetUiTests : BunitContext
         Assert.Equal("width: 59.8%", cut.Find("section > .meter span").GetAttribute("style"));
         // The tip that says the unit of the budget shown.
         Assert.NotEmpty(cut.Find("section > p [data-tip]").GetAttribute("data-tip")!);
+    }
+
+    [Fact]
+    public void A_large_budget_is_drawn_short_and_its_tip_says_the_unit_and_the_exact_figure()
+    {
+        var cut = Panel(TwoModels(Weights, budget: 12_478_532));
+
+        Assert.Equal("1,195 tokens used of 12.4M", string.Join(' ', cut.Find("section > p").TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+        var budget = Assert.Single(cut.FindAll("section > p [tabindex]"));
+        Assert.Equal(("12.4M", "Weighted tokens: 12,478,532"), (budget.TextContent, budget.GetAttribute("data-tip")));
+    }
+
+    [Fact]
+    public void A_large_amount_a_budget_button_adds_stays_exact()
+    {
+        var cut = Render<Toolbar>(p => p.Add(x => x.Task, Samples.OverBudget() with { Budget = 12_000_000, WeightedTokens = 12_500_000 }));
+
+        Assert.NotNull(cut.Button("Add 12,000,000"));
     }
 
     [Fact]

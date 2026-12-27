@@ -26,6 +26,23 @@ internal static class Format
 
     public static string Tokens(long count) => count.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>Whether <see cref="ShortTokens"/> leaves digits out, so that the exact figure belongs in a tip.</summary>
+    public static bool Shortened(long count) => count >= 1_000_000;
+
+    /// <summary>A count as the page draws it: from a million in millions or billions, the one decimal cut and not rounded.</summary>
+    public static string ShortTokens(long count) => count switch
+    {
+        >= 1_000_000_000 => Tenths(count / 100_000_000, "B"),
+        >= 1_000_000 => Tenths(count / 100_000, "M"),
+        _ => Tokens(count),
+    };
+
+    /// <summary>The tip of an element that draws a count: <paramref name="tip"/>, with the exact figure where the count is shortened.</summary>
+    public static Tip? TokensTip(long count, string? tip = null) =>
+        !Shortened(count) ? tip : tip is null ? Tokens(count) : $"{tip}: {Tokens(count)}";
+
+    private static string Tenths(long tenths, string unit) => string.Create(CultureInfo.InvariantCulture, $"{tenths / 10:N0}.{tenths % 10}{unit}");
+
     /// <summary>What an assembled step is called: the library step it is of, or else its kind.</summary>
     public static string Called(Step step) =>
         step.Library is { } name && StepLibrary.Find(name) is { } library && library.Kind == step.Kind && library.Role == step.Role

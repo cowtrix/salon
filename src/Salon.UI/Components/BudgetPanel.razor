@@ -7,16 +7,16 @@
         @if (Task.WeightedTokens is { } spent)
         {
             <span @attributes='Tip.On("Weighted tokens")'>
-                <b>@Format.Tokens(spent)</b> tokens used
+                <b><TokenCount Count="spent" Note="Weighted tokens" /></b> tokens used
                 @if (Task.Budget > 0)
                 {
-                    <span> of <b>@Format.Tokens(Task.Budget)</b></span>
+                    <span> of <b><TokenCount Count="Task.Budget" Note="Weighted tokens" /></b></span>
                 }
             </span>
         }
         else if (Task.Budget > 0)
         {
-            <span @attributes='Tip.On("Weighted tokens")'>Budget <b>@Format.Tokens(Task.Budget)</b></span>
+            <span @attributes='Tip.On("Weighted tokens")'>Budget <b><TokenCount Count="Task.Budget" Note="Weighted tokens" /></b></span>
         }
         @if (Task.Budget <= 0)
         {
@@ -24,7 +24,7 @@
         }
         @if (Task.ExpectedCost is { } estimate)
         {
-            <span @attributes='Tip.On("Weighted tokens")'> · Estimate <b>@Format.Tokens(estimate)</b></span>
+            <span @attributes='Tip.On("Weighted tokens")'> · Estimate <b><TokenCount Count="estimate" Note="Weighted tokens" /></b></span>
         }
     </p>
     @if (Task.Budget > 0 && Task.WeightedTokens is { } used)
@@ -45,9 +45,9 @@
                 <tr>
                     <td>@step.Step.Id</td>
                     <td class="number">@step.Attempts.Count</td>
-                    <td class="number">@Format.Tokens(step.InputTokens)</td>
-                    <td class="number">@Format.Tokens(step.OutputTokens)</td>
-                    <td class="number">@Figure(step.WeightedTokens)</td>
+                    <td class="number"><TokenCount Count="step.InputTokens" /></td>
+                    <td class="number"><TokenCount Count="step.OutputTokens" /></td>
+                    <td class="number"><TokenCount Count="step.WeightedTokens" /></td>
                     <td class="share">
                         @if (step.WeightedTokens is { } part && Task.WeightedTokens is { } whole)
                         {
@@ -75,7 +75,7 @@
                 {
                     <tr>
                         <td>@(model.Length == 0 ? "Unnamed" : model)</td>
-                        <td class="number">@Figure(OfModel(model))</td>
+                        <td class="number"><TokenCount Count="OfModel(model)" /></td>
                         <td class="share">
                             @if (OfModel(model) is { } part && Task.WeightedTokens is { } whole)
                             {
@@ -94,6 +94,4 @@
     public TaskView Task { get; set; } = default!;
 
     private long? OfModel(string model) => Task.WeightedByModel?.GetValueOrDefault(model);
-
-    private static string Figure(long? tokens) => tokens is { } known ? Format.Tokens(known) : Format.NoValue;
 }

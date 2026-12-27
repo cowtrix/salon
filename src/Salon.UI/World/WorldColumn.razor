@@ -487,7 +487,7 @@
                 var stepTasks = Session.World.Children(node.Id).Where(n => n.Kind == NodeKind.Task).ToList();
                 @if (node.OverEstimate is { } overrun)
                 {
-                    <p class="over-estimate" @attributes='Tip.On("Weighted tokens")'><b>Over estimate</b> · @Format.Tokens(overrun) tokens</p>
+                    <p class="over-estimate" @attributes='Tip.On("Weighted tokens")'><b>Over estimate</b> · <TokenCount Count="overrun" Note="Weighted tokens" /> tokens</p>
                 }
 
                 <h3>Tasks <span class="count">@stepTasks.Count</span></h3>

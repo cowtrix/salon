@@ -176,7 +176,7 @@ public class SpecialistTests : PlaneContext
         Assert.Contains("Resumable export", column.Find("[role=tabpanel] .specialist-running").TextContent);
         Assert.Contains("is at its gate", status);
         Assert.Contains("180,000 of 500,000", status);
-        Assert.Contains("420,000 of 2,000,000", status);
+        Assert.Contains("420,000 of 2.0M", status);
         Assert.DoesNotContain("DEM-PL-1-exports-resume", status);
         Assert.DoesNotContain("Ask the Desk before changing", status);
         Assert.Empty(column.FindAll(".specialist-tasks li, .specialist-listeners li"));

@@ -12,7 +12,7 @@
     <p class="turn-figures muted">
         @if (ContextTokens is { } tokens)
         {
-            <span class="context" @attributes='Tip.On("Size at the last turn")'>Context @Format.Tokens(tokens) tokens</span>
+            <span class="context" @attributes='Tip.On("Size at the last turn")'>Context <TokenCount Count="tokens" Note="Size at the last turn" /> tokens</span>
         }
 
         @if (running is { } span)

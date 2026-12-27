@@ -114,7 +114,10 @@ the toolbar.
 ### Numbers and time
 
 22. **Counts agree in number**: "1 event", "2 events". Today "1 events" can be shown.
-23. **Tokens** have thousands separators: "12,345 tokens". (holds)
+23. **Tokens** below a million have thousands separators: "999,999 tokens". From a
+    million they read in millions with one decimal, "12.4M", and from a billion in billions,
+    "1.2B". The decimal is cut, not rounded. The exact figure of a shortened count is in its
+    tip. An amount that a button adds or a field takes is exact. (holds)
 24. **A duration** is "under 1s", "42s", "3m 5s", "2h 10m", with no space before the unit.
     Today tool calls show "4.2 s".
 25. **A time** is 24-hour local `HH:mm:ss` where seconds matter and `HH:mm` elsewhere; a

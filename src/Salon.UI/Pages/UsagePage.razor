@@ -65,8 +65,30 @@ else
                     <tr @key="repository.Key">
                         <td class="usage-name">@repository.Key</td>
                         <td data-label="Period">@(known ? Times(period, zone) : "")</td>
-                        <td class="num" data-label="Weighted tokens">@(known ? Number(spent) : "")</td>
-                        <td class="num" data-label="Limit">@(!known ? "" : limit is null ? "None" : may > limit.Tokens ? $"{Format.Tokens(limit.Tokens)} + {Format.Tokens(may - limit.Tokens)}" : Format.Tokens(limit.Tokens))</td>
+                        <td class="num" data-label="Weighted tokens">
+                            @if (known)
+                            {
+                                <TokenCount Count="Rounded(spent)" />
+                            }
+                        </td>
+                        <td class="num" data-label="Limit">
+                            @if (!known)
+                            {
+                            }
+                            else if (limit is null)
+                            {
+                                <text>None</text>
+                            }
+                            else if (may > limit.Tokens)
+                            {
+                                @* One element, so that a stacked row keeps the two together. *@
+                                <span><TokenCount Count="limit.Tokens" /> + <TokenCount Count="may - limit.Tokens" /></span>
+                            }
+                            else
+                            {
+                                <TokenCount Count="limit.Tokens" />
+                            }
+                        </td>
                         <td>
                             @if (limit is not null)
                             {
@@ -123,9 +145,9 @@ else
                             <td data-label="Provider">@Named(group.Key.Provider)</td>
                             <td class="usage-name" data-label="Model">@Named(group.Key.Model)</td>
                             <td class="num" data-label="Weight">@string.Join(" / ", group.Select(e => e.Weight).Distinct().Order().Select(w => w.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))</td>
-                            <td class="num" data-label="In">@Format.Tokens(total.Input)</td>
-                            <td class="num" data-label="Out">@Format.Tokens(total.Output)</td>
-                            <td class="num" data-label="Weighted tokens">@Number(total.Weighted)</td>
+                            <td class="num" data-label="In"><TokenCount Count="total.Input" /></td>
+                            <td class="num" data-label="Out"><TokenCount Count="total.Output" /></td>
+                            <td class="num" data-label="Weighted tokens"><TokenCount Count="Rounded(total.Weighted)" /></td>
                         </tr>
                     }
                 </tbody>
@@ -135,9 +157,9 @@ else
                     }
                     <tr>
                         <th colspan="3">Total</th>
-                        <td class="num" data-label="In">@Format.Tokens(sum.Input)</td>
-                        <td class="num" data-label="Out">@Format.Tokens(sum.Output)</td>
-                        <td class="num" data-label="Weighted tokens">@Number(sum.Weighted)</td>
+                        <td class="num" data-label="In"><TokenCount Count="sum.Input" /></td>
+                        <td class="num" data-label="Out"><TokenCount Count="sum.Output" /></td>
+                        <td class="num" data-label="Weighted tokens"><TokenCount Count="Rounded(sum.Weighted)" /></td>
                     </tr>
                 </tfoot>
             </table>
@@ -156,9 +178,9 @@ else
                     {
                         <tr>
                             <td>@group.Key</td>
-                            <td class="num">@Number(group.Where(e => e.TaskId is not null).Sum(e => e.Weighted))</td>
-                            <td class="num">@Number(group.Where(e => e.TaskId is null).Sum(e => e.Weighted))</td>
-                            <td class="num">@Number(group.Sum(e => e.Weighted))</td>
+                            <td class="num"><TokenCount Count="Rounded(group.Where(e => e.TaskId is not null).Sum(e => e.Weighted))" /></td>
+                            <td class="num"><TokenCount Count="Rounded(group.Where(e => e.TaskId is null).Sum(e => e.Weighted))" /></td>
+                            <td class="num"><TokenCount Count="Rounded(group.Sum(e => e.Weighted))" /></td>
                         </tr>
                     }
                 </tbody>
@@ -179,8 +201,8 @@ else
                         var total = Usage.Total(group);
                         <tr>
                             <td>@group.Key.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)</td>
-                            <td class="num">@Format.Tokens(total.Tokens)</td>
-                            <td class="num">@Number(total.Weighted)</td>
+                            <td class="num"><TokenCount Count="total.Tokens" /></td>
+                            <td class="num"><TokenCount Count="Rounded(total.Weighted)" /></td>
                         </tr>
                     }
                 </tbody>
@@ -394,7 +416,7 @@ else
         _tick?.Dispose();
     }
 
-    private static string Number(double weighted) => Format.Tokens((long)Math.Round(weighted));
+    private static long Rounded(double weighted) => (long)Math.Round(weighted);
 
     private static string Named(string name) => name.Length == 0 ? "Unnamed" : name;
 

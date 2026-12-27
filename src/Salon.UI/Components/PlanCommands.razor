@@ -131,12 +131,12 @@
                 @if (plan.Budget is { } budget)
                 {
                     <dt>Budget</dt>
-                    <dd tabindex="0" @attributes="Tip.On(WeightedTip)">@Number(budget)</dd>
+                    <dd tabindex="0" @attributes="Tip.On(Format.TokensTip(budget, WeightedTip))">@Format.ShortTokens(budget)</dd>
                 }
                 @if (plan.WorkedOut is { } worked)
                 {
                     <dt>Worked out</dt>
-                    <dd tabindex="0" @attributes="Tip.On(WeightedTip)">@(worked.Total is { } total ? Number(total) : "None")</dd>
+                    <dd tabindex="0" @attributes="Tip.On(worked.Total is { } figure ? Format.TokensTip(figure, WeightedTip) : WeightedTip)">@(worked.Total is { } total ? Format.ShortTokens(total) : "None")</dd>
                 }
                 @if (plan.SideBySide.Count > 0)
                 {
@@ -152,7 +152,7 @@
             @if (plan.WorkedOut is { } reckoned)
             {
                 <details class="about plan-account" open="@(reckoned.Total is null && plan.Budget is null)">
-                    <summary>How it is worked out <span class="count">@(reckoned.Total is { } sum ? Number(sum) : "None")</span></summary>
+                    <summary @attributes="Tip.On(reckoned.Total is { } figured ? Format.TokensTip(figured) : null)">How it is worked out <span class="count">@(reckoned.Total is { } sum ? Format.ShortTokens(sum) : "None")</span></summary>
                     <ul>
                         @foreach (var line in reckoned.Account())
                         {
@@ -302,7 +302,7 @@
             <ul>
                 @foreach (var over in Over)
                 {
-                    <li @key="over.Letter"><b>@over.Letter</b> @over.Title · <span @attributes="Tip.On(WeightedTip)">@Format.Tokens(over.OverEstimate ?? 0) tokens</span></li>
+                    <li @key="over.Letter"><b>@over.Letter</b> @over.Title · <span @attributes="Tip.On(WeightedTip)"><TokenCount Count="over.OverEstimate ?? 0" Note="@WeightedTip" /> tokens</span></li>
                 }
             </ul>
         </section>

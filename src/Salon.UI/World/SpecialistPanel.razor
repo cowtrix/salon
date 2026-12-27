@@ -102,10 +102,10 @@
             {
                 <h3>Spending</h3>
                 <dl class="facts specialist-spend">
-                    <div><dt>Its cap</dt><dd>@spend.Spent.ToString("N0") of @spend.Cap.ToString("N0") tokens</dd></div>
+                    <div><dt>Its cap</dt><dd><TokenCount Count="spend.Spent" /> of <TokenCount Count="spend.Cap" /> tokens</dd></div>
                     @if (spend.RepositoryLimit is { } limit)
                     {
-                        <div><dt>The repository</dt><dd>@((spend.RepositorySpent ?? 0).ToString("N0")) of @limit.ToString("N0") tokens</dd></div>
+                        <div><dt>The repository</dt><dd><TokenCount Count="spend.RepositorySpent ?? 0" /> of <TokenCount Count="limit" /> tokens</dd></div>
                     }
                 </dl>
             }

@@ -22,7 +22,7 @@
 @* Drawn also where the head is another's, which draws the rest of it. *@
 @if (task.PastExpectedCost is { } past)
 {
-    <p class="over-estimate" @attributes='Tip.On("Weighted tokens")'><b>Over estimate</b> · @Format.Tokens(past) tokens</p>
+    <p class="over-estimate" @attributes='Tip.On("Weighted tokens")'><b>Over estimate</b> · <TokenCount Count="past" Note="Weighted tokens" /> tokens</p>
 }
 
 @if (Head)
@@ -74,7 +74,7 @@ else if (task.GivenUp)
         }
         else if (task.BudgetStop is { } spent)
         {
-            <p class="muted note" @attributes='Tip.On("Weighted tokens")'>@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · @Format.Tokens(spent.Used) of @Format.Tokens(spent.Budget) tokens</p>
+            <p class="muted note" @attributes='Tip.On("Weighted tokens")'>@(spent.Until is not null ? "At limit" : spent.Plan is not null ? "Plan over budget" : "Over budget") · <TokenCount Count="spent.Used" Note="Weighted tokens" /> of <TokenCount Count="spent.Budget" Note="Weighted tokens" /> tokens</p>
         }
         else if (task.ProviderStop is not null)
         {
@@ -103,15 +103,15 @@ else if (!held && task.BudgetStop is { } stop)
     <div class="banner escalated">
         @if (stop.Until is { } until)
         {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:weighted tokens, @(stop.Specialist is { } capped ? $"the cap of Specialist {capped}, " : "")period to @Format.Day(until)
+            <b @attributes='Tip.On("Weighted tokens")'><TokenCount Count="stop.Used" Note="Weighted tokens" /> of <TokenCount Count="stop.Budget" Note="Weighted tokens" /></b> @:weighted tokens, @(stop.Specialist is { } capped ? $"the cap of Specialist {capped}, " : "")period to @Format.Day(until)
         }
         else if (stop.Plan is { } plan)
         {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens, the budget of plan @plan
+            <b @attributes='Tip.On("Weighted tokens")'><TokenCount Count="stop.Used" Note="Weighted tokens" /> of <TokenCount Count="stop.Budget" Note="Weighted tokens" /></b> @:tokens, the budget of plan @plan
         }
         else
         {
-            <b @attributes='Tip.On("Weighted tokens")'>@Format.Tokens(stop.Used) of @Format.Tokens(stop.Budget)</b> @:tokens
+            <b @attributes='Tip.On("Weighted tokens")'><TokenCount Count="stop.Used" Note="Weighted tokens" /> of <TokenCount Count="stop.Budget" Note="Weighted tokens" /></b> @:tokens
         }
     </div>
 }

@@ -1,0 +1,24 @@
+@* A token count. A shortened one has its exact figure in a tip, and takes the focus so that a key opens it.
+   Not for use inside a control, which would then be two stops. *@
+@if (Count is not { } count)
+{
+    @Format.NoValue
+}
+else if (Format.Shortened(count))
+{
+    <span tabindex="0" @attributes="Tip.On(Format.TokensTip(count, Note))">@Format.ShortTokens(count)</span>
+}
+else
+{
+    @Format.Tokens(count)
+}
+
+@code {
+    /// <summary>Null is drawn as no value.</summary>
+    [Parameter, EditorRequired]
+    public long? Count { get; set; }
+
+    /// <summary>The words of the tip round the count, which the count's own tip would hide.</summary>
+    [Parameter]
+    public string? Note { get; set; }
+}

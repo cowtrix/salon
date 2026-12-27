@@ -54,7 +54,19 @@
             {
                 <div><dt>Rewrites</dt><dd>@rewrites</dd></div>
             }
-            <div><dt>Budget</dt><dd @attributes='Tip.On("Weighted tokens")'>@(proposal.Budget > 0 ? $"{Format.Tokens(proposal.Budget)} tokens" : "Default")</dd></div>
+            <div>
+                <dt>Budget</dt>
+                <dd @attributes='Tip.On("Weighted tokens")'>
+                    @if (proposal.Budget > 0)
+                    {
+                        <TokenCount Count="proposal.Budget" Note="Weighted tokens" /><text> tokens</text>
+                    }
+                    else
+                    {
+                        <text>Default</text>
+                    }
+                </dd>
+            </div>
             <div><dt>Run location</dt><dd @attributes="Tip.On(WhereNote(proposal.Where))">@Where(proposal.Where)@if (proposal.Where == Desk.MainTree || proposal.Where.StartsWith(Desk.After, StringComparison.Ordinal)) { <span class="tag unavailable">Not available yet</span> }</dd></div>
         </dl>
         @if (!open && proposal.Assembled is { } workflow)

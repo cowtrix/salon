@@ -65,10 +65,10 @@
         <div>
             <dt>Tokens</dt>
             <dd @attributes='Tip.On("Weighted tokens")'>
-                @(task.WeightedTokens is { } used ? Format.Tokens(used) : Format.NoValue)
+                <TokenCount Count="task.WeightedTokens" Note="Weighted tokens" />
                 @if (task.Budget > 0)
                 {
-                    <span class="muted"> of @Format.Tokens(task.Budget)</span>
+                    <span class="muted"> of <TokenCount Count="task.Budget" Note="Weighted tokens" /></span>
                 }
             </dd>
         </div>

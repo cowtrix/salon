@@ -282,6 +282,8 @@
 - **Usage** (`/usage`) is read from the top. "This period" shows each repository's current
   limit period, the weighted tokens spent in it and its limit, or "None". The period names
   the offset from UTC in force, and the heading names the time zone where it is not UTC.
+  A token count from a million reads short, such as "12.4M" or "1.2B", here and elsewhere on
+  the page; its tip gives the exact figure, by pointer, keyboard focus or a long press.
   "Reported by Tavily" follows, on a server with `SALON_SEARCH_KEY` set, also where no tokens
   were reported. Its figures are Tavily's own: the credits used and the limit for this key,
   for the account's plan and, where Tavily reports pay-as-you-go use above 0 or a

@@ -36,7 +36,7 @@
 
     /// <summary>What salon knows of the work drawn, where that is more than this attempt.</summary>
     [Parameter]
-    public IReadOnlyList<(string Name, string Value)>? Figures { get; set; }
+    public IReadOnlyList<(string Name, string Value, string? Exact)>? Figures { get; set; }
 
     [Parameter]
     public EventCallback<bool> OnOpenChanged { get; set; }
@@ -59,7 +59,7 @@
     }
 
     /// <summary>What salon knows of an attempt, each only where there is something to say.</summary>
-    private static IReadOnlyList<(string Name, string Value)> Of(AttemptView attempt) => ReportFigures.Of(
+    private static IReadOnlyList<(string Name, string Value, string? Exact)> Of(AttemptView attempt) => ReportFigures.Of(
         attempt.LatestTests,
         attempt.FinishedAt is { } finished ? finished - attempt.StartedAt : null,
         attempt.Files.Count,
