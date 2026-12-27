@@ -15,6 +15,7 @@
   },
   "landing": ["build", "test", "process"],
   "scopes": {
+    "styles": { "paths": ["docs/salon/styles/**"] },
     "code": { "paths": ["src/**", "tests/**"] },
     "docs": {
       "paths": ["docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/plans/**", "docs/salon/design.md", "docs/salon/README.md"],
