@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -9,30 +8,15 @@ namespace Salon.Engine;
 /// what waits for its turn, its spending and what it passed up. It reads the committed definitions, the activations,
 /// the Specialist's own conversation and notes, and the repository's logs, and writes nothing.
 /// </summary>
-public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimeProvider time, SpendingLimitFactory spending)
+public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimeProvider time, SpendingLimitFactory spending, SpecialistObservations observations)
 {
-    /// <summary>
-    /// The definitions last loaded from each repository's folder, the head commit they are of, and git's records of what
-    /// that commit is, which <c>git replace</c> changes while its id stands.
-    /// </summary>
-    private readonly ConcurrentDictionary<string, (string Head, string Records, SpecialistSet Set)> _loaded = new(StringComparer.Ordinal);
-
     /// <summary>Every Specialist committed to the repository or activated on this machine, by name. One that cannot be read is left out.</summary>
     public IReadOnlyList<SpecialistPicture> Read(string dataFolder, string repositoryKey, string repositoryRoot)
     {
         var reader = readers.Reader();
         var repository = SourceRepositories.OpenOrThrow(reader, repositoryRoot);
-        var activations = new SpecialistActivations(dataFolder)
-        {
-            // Forgotten under the lock: what was asked before it may be older than what another has since judged.
-            Committed = held =>
-            {
-                reader.Forget();
-                return Loaded(repositoryRoot, held);
-            },
-        };
-        var standings = activations.Look(repository);
-        if (standings.Count == 0)
+        var observed = observations.Look(dataFolder, repository, reader.Forget).Specialists;
+        if (observed.Count == 0)
         {
             return [];
         }
@@ -51,28 +35,14 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         // The same for every Specialist, so counted once, and only where one needs it. A failure is kept too.
         var total = new Lazy<LimitState?>(() => config is null ? null : limit.Read(config));
         var plans = HeldPlans(repository);
-        return [.. standings.Select(standing => Picture(dataFolder, repositoryKey, repository, activations, standing, config, limit, total, plans))];
-    }
-
-    private SpecialistSet Loaded(string repositoryRoot, IRepository repository)
-    {
-        var head = repository.Head();
-        // Read before the definitions: records newer than what was loaded would keep it for good.
-        var records = repository.AncestryRecords();
-        if (_loaded.TryGetValue(repositoryRoot, out var kept) && (kept.Head, kept.Records) == (head, records))
-        {
-            return kept.Set;
-        }
-
-        var set = SpecialistLoader.Load(repository);
-        _loaded[repositoryRoot] = (head, records, set);
-        return set;
+        return [.. observed.Select(specialist => Picture(dataFolder, repositoryKey, repository, specialist, config, limit, total, plans))];
     }
 
     private SpecialistPicture Picture(
-        string dataFolder, string repositoryKey, IRepository repository, SpecialistActivations activations, SpecialistStanding standing,
+        string dataFolder, string repositoryKey, IRepository repository, ObservedSpecialist observed,
         SalonConfig? config, SpendingLimit limit, Lazy<LimitState?> total, IReadOnlyList<(string Name, string Text)> plans)
     {
+        var standing = observed.Standing;
         var name = standing.Name;
         var phase = standing.Archived ? SpecialistPhase.Archived
             : standing.Active ? (standing.Effective is null ? SpecialistPhase.NotHolding : standing.Paused ? SpecialistPhase.Paused : SpecialistPhase.Active)
@@ -105,8 +75,8 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         {
             picture = picture with
             {
-                Reasons = Reasons(repository, activations, name),
-                WaitsOn = WaitsOn(repository, activations, name),
+                Reasons = Reasons(observed.Record),
+                WaitsOn = [.. SpecialistEvents.OpenWaits(repository, observed.Record?.Inbox?.Waits ?? []).Select(w => new SpecialistTaskLink(w.Id, w.Address))],
                 Spend = config is null ? null : Spend(limit, config, standing, total),
             };
         }
@@ -158,20 +128,11 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
 
     /// <summary>The reasons its listeners heard that wait for a Specialist's turn, read as the page reads them, without taking any.</summary>
     public static IReadOnlyList<string> Heard(IRepository repository, string dataFolder, string name) =>
-        Reasons(repository, new SpecialistActivations(dataFolder), name);
+        Reasons(new SpecialistActivations(dataFolder).Holding(repository, name, (_, record, _) => ((SpecialistActivation?)null, record)));
 
-    private static IReadOnlyList<string> Reasons(IRepository repository, SpecialistActivations activations, string name)
-    {
-        var held = activations.Holding(repository, name, (_, record, _) => ((SpecialistActivation?)null, record?.Inbox?.Reasons ?? []));
-        return [.. held.Select(reason => string.Join("; ", reason.Matches.Select(m =>
+    private static IReadOnlyList<string> Reasons(SpecialistActivation? record) =>
+        [.. (record?.Inbox?.Reasons ?? []).Select(reason => string.Join("; ", reason.Matches.Select(m =>
             m.Assignment is { } assignment ? $"{assignment}{(m.Task is { } task ? $" ({task})" : "")}" : $"{m.Rule.Listener.Name}: {string.Join(", ", m.Paths)}")))];
-    }
-
-    private static IReadOnlyList<SpecialistTaskLink> WaitsOn(IRepository repository, SpecialistActivations activations, string name)
-    {
-        var held = activations.Holding(repository, name, (_, record, _) => ((SpecialistActivation?)null, record?.Inbox?.Waits ?? []));
-        return [.. SpecialistEvents.OpenWaits(repository, held).Select(w => new SpecialistTaskLink(w.Id, w.Address))];
-    }
 
     private static SpecialistSpend? Spend(SpendingLimit limit, SalonConfig config, SpecialistStanding standing, Lazy<LimitState?> total)
     {

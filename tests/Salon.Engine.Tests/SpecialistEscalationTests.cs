@@ -180,6 +180,43 @@ public sealed class SpecialistEscalationTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_matter_waiting_for_its_specialists_turn_costs_a_quiet_round_no_load_open_or_lock(bool planned)
+    {
+        var news = News();
+        await Escalated(planned, news);
+        news.Pass();
+        news.Pass();
+        List<SpecialistRead> counted = [];
+
+        SpecialistActivations.Counting.Value = counted.Add;
+        try
+        {
+            news.Pass();
+        }
+        finally
+        {
+            SpecialistActivations.Counting.Value = null;
+        }
+
+        Assert.Equal(Name, Assert.Single(news.SpecialistsDue).Name);
+        Assert.Empty(counted);
+    }
+
+    [Fact]
+    public async Task A_matter_waits_with_its_specialist_while_the_activations_cannot_be_read()
+    {
+        await Escalated(planned: false, News());
+        File.WriteAllText(Path.Combine(_data.Path, SpecialistActivations.FileName), "not json");
+
+        News().Pass();
+
+        Assert.Empty(Salon(Desk));
+        Assert.Single(Salon(Specialist));
+    }
+
     [Fact]
     public async Task A_specialist_raises_a_gap_of_its_own_and_the_desk_is_told_of_it_as_raised_by_that_specialist_and_given_a_turn()
     {

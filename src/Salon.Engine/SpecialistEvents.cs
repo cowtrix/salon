@@ -168,16 +168,16 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
 
             // Looked outside the lock, which a long history would hold too long; kept only if no other look came between.
             var found = Look(repository, held.Standing.Name, inbox, tellTasks: true);
-            var rules = SpecialistListening.Rules(held.Standing.Effective, held.Record.Edits);
-            var kept = _activations.Holding(repository, name, (_, record, _) =>
+            var kept = _activations.Holding(repository, name, (standing, record, _) =>
             {
-                if (record?.Inbox is not { } now || now.Cursor != inbox.Cursor || !SameTasks(now.Tasks, inbox.Tasks))
+                if (Unable(standing) is not null || record?.Inbox is not { } now || now.Cursor != inbox.Cursor || !SameTasks(now.Tasks, inbox.Tasks))
                 {
                     return ((SpecialistActivation?)null, (SpecialistScan?)null);
                 }
 
-                // By the waits held now: one recorded or dropped since the look changes neither the cursor nor a mark.
-                var next = AddHeard(repository, now, found, rules) with { Cursor = found.Cursor, Tasks = found.Tasks };
+                // By the grant, edits and waits held now: each may have moved since the look, and changes neither the
+                // cursor nor a mark.
+                var next = Scanned(repository, now, found, SpecialistListening.Rules(standing.Effective, record.Edits));
                 return (record with { Inbox = next }, new SpecialistScan(next.Reasons, next.Cursor, found.Lost));
             });
             if (kept is not null)
@@ -188,18 +188,56 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     }
 
     /// <summary>
+    /// <see cref="Rescan(IRepository, string)"/> as a background round makes it: looked from what was observed, and made
+    /// again under the lock only where there is something to keep. Where there is nothing, no definition is read and no
+    /// lock is taken.
+    /// </summary>
+    /// <param name="repository">Answers for the look that keeps, so it asks git each time.</param>
+    /// <param name="round">Answers for the look that keeps nothing; they may be as old as the round.</param>
+    /// <returns>What it found, and whether it went to the lock, after which what was observed may be out of date.</returns>
+    internal (SpecialistScan Scan, bool Locked) Rescan(IRepository repository, IRepository round, ObservedSpecialist observed)
+    {
+        var name = observed.Standing.Name;
+        if (Unable(observed.Standing) is null)
+        {
+            if (observed.Record!.Inbox is not { } inbox)
+            {
+                return (new([], null, NoBaseline(name)), false);
+            }
+
+            var found = Look(round, name, inbox, tellTasks: true);
+            var next = Scanned(round, inbox, found, SpecialistListening.Rules(observed.Standing.Effective, observed.Record.Edits));
+            if (SpecialistObservationRules.Came(inbox, next) == SpecialistScanOutcome.Unchanged)
+            {
+                return (new(next.Reasons, next.Cursor, found.Lost), false);
+            }
+        }
+
+        return (Rescan(repository, name), true);
+    }
+
+    /// <summary>The inbox as a look leaves it, to be kept.</summary>
+    private static SpecialistInbox Scanned(IRepository repository, SpecialistInbox inbox, Found found, IReadOnlyList<ListenerRule> rules) =>
+        AddHeard(repository, inbox, found, rules) with { Cursor = found.Cursor, Tasks = found.Tasks };
+
+    /// <summary>
     /// Keeps the new pieces of feedback as one reason, once the newest of them is <see cref="FeedbackSettles"/> old or
     /// the oldest <see cref="FeedbackWaits"/>: all of them, each once, whatever has become of its state or words. While
     /// an active Specialist cannot hear, new pieces are looked past for good. A store that cannot be read is left for
     /// the next look.
     /// </summary>
     /// <param name="repositoryKey">The repository's key on the machine's list.</param>
-    public void HearFeedback(IRepository repository, string name, string repositoryKey, DateTimeOffset now)
+    public void HearFeedback(IRepository repository, string name, string repositoryKey, DateTimeOffset now) =>
+        HearFeedback(repository, Read(repository, name), repositoryKey, now);
+
+    /// <summary><see cref="HearFeedback(IRepository, string, string, DateTimeOffset)"/>, looked from what was observed.</summary>
+    /// <returns>Whether it took the lock to keep something, after which what was observed may be out of date.</returns>
+    internal bool HearFeedback(IRepository repository, ObservedSpecialist observed, string repositoryKey, DateTimeOffset now)
     {
-        var held = Read(repository, name);
-        if (Unable(held.Standing) is not null || held.Record!.Inbox is not { } inbox)
+        var name = observed.Standing.Name;
+        if (Unable(observed.Standing) is not null || observed.Record!.Inbox is not { } inbox)
         {
-            return;
+            return false;
         }
 
         try
@@ -209,12 +247,16 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
             var highest = store.HighestNumber();
             if (inbox.FeedbackHeard >= highest)
             {
-                return;
+                return false;
             }
 
             var named = store.ReadingRepository() is { } reading
                 && RepositoryList.Same(reading, new ListedRepository(repositoryKey, repository.MainRootFolder));
-            var pieces = named && ListensToFeedback(held.Standing.Effective!, held.Record.Edits) ? store.ReadAll().Pieces : null;
+            var pieces = named && ListensToFeedback(observed.Standing.Effective!, observed.Record.Edits) ? store.ReadAll().Pieces : null;
+            if (Hearing(inbox, observed.Standing.Effective!, observed.Record.Edits, named, highest, pieces, now) is null)
+            {
+                return false;
+            }
 
             // Judged again by what is held now, so that two looks at once keep a piece once.
             _activations.Holding(repository, name, (standing, record, _) =>
@@ -224,9 +266,11 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
                     : null;
                 return (next is null ? null : record! with { Inbox = next }, true);
             });
+            return true;
         }
         catch (FeedbackException)
         {
+            return false;
         }
     }
 
@@ -338,8 +382,9 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         return activation with { Inbox = inbox.Add([SpecialistListening.Match(rules, happened)]) };
     }
 
-    private (SpecialistStanding Standing, SpecialistActivation? Record, Specialist? Committed) Read(IRepository repository, string name) =>
-        _activations.Holding(repository, name, (standing, record, committed) => ((SpecialistActivation?)null, (standing, record, committed)));
+    private ObservedSpecialist Read(IRepository repository, string name) =>
+        _activations.Holding(repository, name, (standing, record, committed) =>
+            ((SpecialistActivation?)null, new ObservedSpecialist(standing, record, committed)));
 
     private static string? Unable(SpecialistStanding standing) =>
         standing.Effective is not null ? null

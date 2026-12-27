@@ -6,6 +6,14 @@ namespace Salon.Engine;
 
 public sealed class SpecialistActivationException(string message) : Exception(message);
 
+/// <summary>What a look at the Specialists reads or takes.</summary>
+internal enum SpecialistRead
+{
+    Definitions,
+    File,
+    Lock,
+}
+
 /// <summary>
 /// The person's moves on a Specialist that is active on this machine, and why one cannot be made. Archive is
 /// confirmed by the person before <see cref="Archive"/> is called; not calling it changes nothing.
@@ -107,6 +115,12 @@ public sealed class SpecialistActivations(string dataFolder)
     private readonly string _path = Path.Combine(dataFolder, FileName);
 
     /// <summary>
+    /// Told of each load of the definitions, opening of the file and taking of its lock in the flow that sets it, so
+    /// that a test can count them. Nothing else sets it.
+    /// </summary>
+    internal static AsyncLocal<Action<SpecialistRead>?> Counting { get; } = new();
+
+    /// <summary>
     /// What gives the committed definitions. It is asked with the lock held, so one that reads through kept answers
     /// must have the head and the branch tips asked of git again then.
     /// </summary>
@@ -114,13 +128,29 @@ public sealed class SpecialistActivations(string dataFolder)
 
     /// <summary>Every Specialist that is committed or has been activated here.</summary>
     public IReadOnlyList<SpecialistStanding> Look(IRepository repository) =>
-        Under(repository, (committed, records) => committed.Loaded.Select(s => s.Definition.Name)
+        Under(repository, (committed, records) => Names(committed, records).Select(name => Standing(name, committed, records)).ToList());
+
+    /// <summary>Every one of them as one look finds it, and whether that look wrote the file.</summary>
+    internal (IReadOnlyList<ObservedSpecialist> Specialists, bool Wrote) Observe(IRepository repository)
+    {
+        var wrote = false;
+        var observed = Under(
+            repository,
+            (committed, records) => Names(committed, records)
+                .Select(name => new ObservedSpecialist(
+                    Standing(name, committed, records), records.FirstOrDefault(r => Named(r.Name, name)),
+                    committed.Loaded.FirstOrDefault(s => Named(s.Definition.Name, name))))
+                .ToList(),
+            () => wrote = true);
+        return (observed, wrote);
+    }
+
+    private static IEnumerable<string> Names(SpecialistSet committed, List<SpecialistActivation> records) =>
+        committed.Loaded.Select(s => s.Definition.Name)
             .Concat(committed.Broken.Select(b => Path.GetFileNameWithoutExtension(b.Path)))
             .Concat(records.Select(r => r.Name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(name => Standing(name, committed, records))
-            .ToList());
+            .Order(StringComparer.OrdinalIgnoreCase);
 
     public SpecialistStanding Look(IRepository repository, string name) =>
         Under(repository, (committed, records) => Standing(name, committed, records));
@@ -229,7 +259,7 @@ public sealed class SpecialistActivations(string dataFolder)
     /// changed, what was withdrawn together with the reason that tells of it. The definitions are read under the lock,
     /// so an older reading never replaces a newer one.
     /// </summary>
-    private T Under<T>(IRepository repository, Func<SpecialistSet, List<SpecialistActivation>, T> work)
+    private T Under<T>(IRepository repository, Func<SpecialistSet, List<SpecialistActivation>, T> work, Action? writing = null)
     {
         var root = Path.GetFullPath(repository.MainRootFolder);
         try
@@ -248,7 +278,9 @@ public sealed class SpecialistActivations(string dataFolder)
             if (JsonSerializer.Serialize(records, Json) != JsonSerializer.Serialize(before, Json))
             {
                 var document = new Document([.. others, .. records.Select(r => new Kept(root, r))]);
-                QueueFiles.Replace(_path, JsonSerializer.Serialize(document, Json) + "\n");
+                writing?.Invoke();
+                // Dated later than what it replaces: an observation is marked by the file's length and date.
+                QueueFiles.Replace(_path, JsonSerializer.Serialize(document, Json) + "\n", later: true);
             }
 
             return result;
@@ -261,6 +293,7 @@ public sealed class SpecialistActivations(string dataFolder)
 
     private IReadOnlyList<Kept> Read()
     {
+        Counting.Value?.Invoke(SpecialistRead.File);
         string text;
         try
         {
@@ -297,6 +330,7 @@ public sealed class SpecialistActivations(string dataFolder)
 
     private FileStream Hold()
     {
+        Counting.Value?.Invoke(SpecialistRead.Lock);
         var path = Path.Combine(dataFolder, "specialists.lock");
         for (var waited = TimeSpan.Zero; ; waited += TimeSpan.FromMilliseconds(50))
         {

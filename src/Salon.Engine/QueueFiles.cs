@@ -83,7 +83,11 @@ internal static class QueueFiles
     }
 
     /// <summary>Replaces a file whole, by writing beside it and moving, so a reader sees the old or the new.</summary>
-    public static void Replace(string path, string text)
+    /// <param name="later">
+    /// Dates the new file at least 100 ns after the one it replaces, though the clock has not moved. A file system
+    /// that rounds times more coarsely may still give both one date. The caller holds a lock against other writers.
+    /// </param>
+    public static void Replace(string path, string text, bool later = false)
     {
         var pending = path + "." + Guid.NewGuid().ToString("N")[..12];
         try
@@ -93,6 +97,11 @@ internal static class QueueFiles
             {
                 stream.Write(Encoding.UTF8.GetBytes(text));
                 stream.Flush(flushToDisk: true);
+            }
+
+            if (later && File.Exists(path) && File.GetLastWriteTimeUtc(path) is var replaced && File.GetLastWriteTimeUtc(pending) <= replaced)
+            {
+                File.SetLastWriteTimeUtc(pending, replaced.AddTicks(1));
             }
 
             for (var attempt = 0; ; attempt++)

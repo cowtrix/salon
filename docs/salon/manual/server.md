@@ -1475,17 +1475,25 @@ what a model does or what Nova holds.
   reads again.
 - **The Specialists.** Each repository's Specialists are read at most every 3 seconds, not by
   stamp. A reading that differs from the last is the only one the page is told of. A quiet
-  refresh between two readings asks git nothing. A reading keeps no head or branch tip from the
-  one before, and asks for them again under each lock it takes on the activations, so no older
-  answer is judged there. The committed definitions, with the workflows and the committed
-  `salon.json` they are checked against, are kept and loaded again only when head or git's records
-  of what commits hold differ. The unfinished plans at head are read through the kept answers. So
-  while head and those records stand, a reading asks git for no file or list. The `salon.json`
-  of the main checkout, which gives the weights, limit and period of spending, the
-  activations, notes, conversations and logs are read from their files at each reading. The
-  period's logs are counted once for the repository's total and once for each active or paused
+  refresh between two readings asks git nothing. Definitions and activations come from
+  [one observation](architecture.md#observing-specialists), which the page and the plan runner
+  share. A look that finds nothing changed asks git for head and its records of what commits
+  hold, and reads the stamp of `specialists.json`. It loads no definition, and neither opens that
+  file nor takes its lock, save once a minute, when the file is read again whatever its stamp says.
+  The unfinished plans at head are read through kept answers. The
+  `salon.json` of the main checkout, which gives the weights, limit and period of spending, the
+  notes, conversations and logs are still read from their files at each reading. The period's
+  logs are counted once for the repository's total and once for each active or paused
   Specialist. Each Specialist's conversation is read at every refresh, as a Desk's is, and held
   for the page.
+- **The plan runner and Specialists.** A round looks at the same observation. For each active
+  Specialist it still asks which branch is checked out and its tip, reads the logs of the
+  Specialist's own tasks and of the tasks it waits on, its conversation, and for one that hears
+  feedback the highest number in the feedback store. A matter put to a Specialist is judged by
+  the same observation. The lock is taken only to observe where something changed or a minute has
+  passed, to keep what a look found, or to hear feedback. Spending is counted only for a
+  Specialist that has something waiting. The person's acts, a driver and a turn still read under
+  the lock, so nothing is allowed on what was observed.
 - What a plan has used is counted from the record of each of its ended tasks and from the log
   of each open one, so an open plan task's log is opened a second time by that count. Sharing
   it needs `Salon.Engine` changed.

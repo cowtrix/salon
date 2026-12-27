@@ -284,7 +284,7 @@ public sealed class PlanRunner(
         try
         {
             // What a pause holds is asked for again after Resume, though it was asked for before.
-            foreach (var held in _specialistAsked.Keys.Where(k => k.Repository == repository.Path && Paused(repository, Core.PauseSubject.Specialist(k.Name))).ToList())
+            foreach (var held in _specialistAsked.Keys.Where(k => k.Repository == repository.Path && news.SpecialistHeld(k.Name)).ToList())
             {
                 _specialistAsked.Remove(held);
             }

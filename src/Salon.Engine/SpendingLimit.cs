@@ -237,7 +237,9 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     /// Specialist its cap. A task's own budget and its plan's are not looked at. Each agent step of a task is held
     /// to this.
     /// </summary>
-    public SpendingHold? Held(SalonConfig config, string? specialist)
+    public SpendingHold? Held(SalonConfig config, string? specialist) => Held(config, specialist, Standing);
+
+    private SpendingHold? Held(SalonConfig config, string? specialist, Func<string, (SpecialistStanding? Standing, string? Problem)> standingOf)
     {
         if (Read(config) is { Reached: true } state)
         {
@@ -250,7 +252,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
             return null;
         }
 
-        var (standing, problem) = Standing(specialist);
+        var (standing, problem) = standingOf(specialist);
         var cap = Cap(config, standing?.Name ?? specialist, standing);
         return cap.Reached
             ? new((long)Math.Round(cap.Spent), cap.Cap, cap.Period.To, cap.Specialist, problem
@@ -265,11 +267,10 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     public string? Refusal(SalonConfig config, string? specialist) => Held(config, specialist)?.Why;
 
     /// <summary>Why a Specialist may start nothing new whatever it has spent, or null: it is paused, or no grant is in effect.</summary>
-    public string? StandingRefusal(string specialist)
-    {
-        var (standing, problem) = Standing(specialist);
-        return problem ?? (standing!.Paused ? $"Specialist {standing.Name} is paused: it takes no turn and dispatches nothing." : null);
-    }
+    public string? StandingRefusal(string specialist) => StandingRefusal(Standing(specialist));
+
+    private static string? StandingRefusal((SpecialistStanding? Standing, string? Problem) at) =>
+        at.Problem ?? (at.Standing!.Paused ? $"Specialist {at.Standing.Name} is paused: it takes no turn and dispatches nothing." : null);
 
     /// <summary>Why no agent step is taken for an archived Specialist, or null for one that is not archived.</summary>
     public string? ArchivedRefusal(string specialist) =>
@@ -280,6 +281,16 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     /// this before they begin.
     /// </summary>
     public string? NewWorkRefusal(SalonConfig config, string specialist) => StandingRefusal(specialist) ?? Refusal(config, specialist);
+
+    /// <summary>
+    /// The same by how the Specialist stood when observed: no definition is read and no lock taken. It is no authority
+    /// to start: a turn asks again.
+    /// </summary>
+    internal string? NewWorkRefusal(SalonConfig config, SpecialistStanding standing)
+    {
+        (SpecialistStanding?, string?) observed = (standing, standing.Effective is null ? SpecialistRoom.NothingRuns(standing) : null);
+        return StandingRefusal(observed) ?? Held(config, standing.Name, _ => observed)?.Why;
+    }
 
     /// <summary>A Specialist's effective grant as it stands now, or why nothing may run on it. A paused one keeps its grant.</summary>
     internal (Specialist? Grant, string? Problem) Grant(string name)

@@ -289,6 +289,34 @@ more than, the median of up to 10 earlier runs, of which there must be at least 
 counted only where other work took at most a quarter of the processors while it ran. Salon reads
 that on Windows. A slow run is recorded with the check's result.
 
+## Observing Specialists
+
+`SpecialistObservations` lasts as long as the program and is the one component that observes
+Specialist definitions and activations for the loops that run in the background.
+
+- **Offers:** the Specialists of one repository as an immutable observation, one for each data
+  folder and repository. It says what was so at some time and is no authority.
+- **Inputs:** the commit checked out, git's records of what commits hold, the committed
+  definitions at them, `specialists.json`, marked by its length and last write, and the time.
+- **State:** in memory only, the definitions last loaded for each repository and the last
+  observation. A start reads the durable inputs again.
+- **Effects:** none of its own. Where a mark moved it looks through `SpecialistActivations`,
+  which stays the only writer of `specialists.json` and whose locked look may write a withdrawal
+  and the reason that tells of it. What a look that wrote found is not kept.
+- **Failures:** thrown as that look throws them, and nothing is kept of them.
+- **Consumers:** the page's readings (`SpecialistPictures`) and the plan runner's rounds
+  (`OwnerNews`).
+
+Whoever acts or writes asks `SpecialistActivations` under its lock, where the inputs of a
+decision are judged again.
+
+The mark can miss a write that keeps the file's length and date. Salon dates each write at least
+100 ns after the file it replaces, which tells the two apart on NTFS, ext4 and APFS. A file system
+that rounds times more coarsely, an older salon writing to the same folder or a hand edit that
+restores both can defeat it. So an observation is kept for a minute at most. A missed write is
+seen at the first look after that: by the plan runner at its next round, and by the page at its
+next reading.
+
 ## Explaining a step
 
 `salon explain` ([commands.md](commands.md#explaining-a-step)) says why a step was there and what

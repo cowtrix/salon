@@ -12,7 +12,10 @@ public static class SpecialistLoader
 {
     private const string WorkflowFolder = "docs/salon/workflows";
 
-    public static SpecialistSet Load(IRepository repository) => Load(repository, null);
+    public static SpecialistSet Load(IRepository repository) => Load(repository, repository.Head(), null);
+
+    /// <summary>The same at a commit that was asked for already.</summary>
+    internal static SpecialistSet Load(IRepository repository, string head) => Load(repository, head, null);
 
     /// <summary>
     /// Why the draft that <paramref name="tip"/> holds since <paramref name="from"/> may not be landed, or null. The
@@ -40,13 +43,13 @@ public static class SpecialistLoader
             return "A draft adds or changes exactly one definition file. This one does neither.";
         }
 
-        var broken = Load(repository, (path, text)).Broken.FirstOrDefault(b => b.Path == path);
+        var broken = Load(repository, repository.Head(), (path, text)).Broken.FirstOrDefault(b => b.Path == path);
         return broken is null ? null : $"The definition {path} cannot be landed: {string.Join(" ", broken.Problems)}";
     }
 
-    private static SpecialistSet Load(IRepository repository, (string Path, string? Text)? drafted)
+    private static SpecialistSet Load(IRepository repository, string head, (string Path, string? Text)? drafted)
     {
-        var head = repository.Head();
+        SpecialistActivations.Counting.Value?.Invoke(SpecialistRead.Definitions);
         var files = Json(SpecialistDefinition.Folder).Where(path => path != drafted?.Path).Select(path => (path, repository.ReadFileAt(head, path))).ToList();
         if (drafted is { } draft)
         {

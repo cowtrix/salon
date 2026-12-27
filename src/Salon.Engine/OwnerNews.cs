@@ -25,7 +25,7 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, RepositoryReader reader, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
-    PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits)
+    PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits, SpecialistObservations observations)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ProposalWaits _waits = waits.For(dataFolder, repository, repositoryRoot);
@@ -356,9 +356,12 @@ public sealed class OwnerNews(
             return due;
         }
 
+        Begin();
         var events = new SpecialistEvents(dataFolder, landedWork);
-        foreach (var standing in new SpecialistActivations(dataFolder).Look(Git))
+        var locked = false;
+        foreach (var observed in Observed().Specialists)
         {
+            var standing = observed.Standing;
             try
             {
                 if (standing is not { Active: true, Paused: false, Effective: not null })
@@ -366,8 +369,11 @@ public sealed class OwnerNews(
                     continue;
                 }
 
-                events.HearFeedback(Git, standing.Name, repository, _time.GetUtcNow());
-                var reasons = events.Rescan(Git, standing.Name).Reasons;
+                // What was just heard is not in the observation, so the look that follows reads under the lock.
+                var heard = events.HearFeedback(Git, observed, repository, _time.GetUtcNow());
+                var (scan, kept) = heard ? (events.Rescan(Git, standing.Name), true) : events.Rescan(Git, Reading(), observed);
+                var reasons = scan.Reasons;
+                locked |= kept;
                 var settings = SpecialistSettings(standing.Name);
                 if (TaskLock.Driver(settings.Directory) is not null)
                 {
@@ -377,8 +383,9 @@ public sealed class OwnerNews(
                 var conversation = ReadConversation(settings.Directory);
                 if (SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
                     || !SpecialistTurns.Waiting(conversation, reasons)
-                    || Config() is not { } config || Spending.NewWorkRefusal(config, standing.Name) is not null
-                    || _pauses.On(PauseSubject.Specialist(standing.Name)) is not null)
+                    || Config() is not { } config || Spending.NewWorkRefusal(config, standing) is not null
+                    // Its own pause is in what was observed, so only the repository's is asked for.
+                    || _pauses.On(PauseSubject.Repository) is not null)
                 {
                     continue;
                 }
@@ -392,8 +399,40 @@ public sealed class OwnerNews(
             }
         }
 
+        // What was kept moved the file's stamp: observed now, so that the next round finds nothing changed.
+        if (locked)
+        {
+            try
+            {
+                Observed();
+            }
+            catch (Exception e) when (e is SourceControlException or SalonSetupException or SpecialistActivationException)
+            {
+            }
+        }
+
         return due;
     }
+
+    /// <summary>
+    /// Whether the repository's pause or its own holds a Specialist, or nothing can say: as observed, so it is no
+    /// authority to start anything.
+    /// </summary>
+    public bool SpecialistHeld(string name)
+    {
+        Begin();
+        try
+        {
+            return _pauses.On(PauseSubject.Repository) is not null || Observed().Of(name).Standing.Paused;
+        }
+        catch (Exception e) when (e is SpecialistActivationException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+        {
+            return true;
+        }
+    }
+
+    // The observation forgets the reader under the lock, where its inputs have moved.
+    private SpecialistObservation Observed() => observations.Look(dataFolder, Reading(), _reader.Forget);
 
     /// <summary>
     /// What the owners of the repository's plans have asked for that is now to be done, the oldest first. One that
@@ -1098,7 +1137,9 @@ public sealed class OwnerNews(
         }
 
         // Held by the repository's pause, the matter waits with the Specialist. Its own pause passes it up.
-        if (GivesSpecialistTurns && _pauses.On(PauseSubject.Specialist(name)) is { Parent: true, Own: false })
+        var (standing, unread) = GivesSpecialistTurns ? AsObserved(name) : default;
+        if (GivesSpecialistTurns && (unread
+            || _pauses.On(PauseSubject.Repository) is { } pause && (pause.Parent || standing?.Paused != true)))
         {
             if (!conversation.Told.ContainsKey(key))
             {
@@ -1109,7 +1150,7 @@ public sealed class OwnerNews(
         }
 
         if (!GivesSpecialistTurns || SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
-            || Config() is not { } config || Spending.NewWorkRefusal(config, name) is not null)
+            || standing is null || Config() is not { } config || Spending.NewWorkRefusal(config, standing) is not null)
         {
             return ("", Escalations.Failed, null);
         }
@@ -1126,6 +1167,23 @@ public sealed class OwnerNews(
 
         due.Add(new SpecialistDue(name, conversation.Pending.Last().Seq, conversation.OpenTurn));
         return null;
+    }
+
+    /// <summary>A Specialist's standing as observed, null where none can be had, and whether its activations are why.</summary>
+    private (SpecialistStanding? Standing, bool Unread) AsObserved(string name)
+    {
+        try
+        {
+            return (Observed().Of(name).Standing, false);
+        }
+        catch (SpecialistActivationException)
+        {
+            return (null, true);
+        }
+        catch (Exception e) when (e is SourceControlException or GitException or SalonSetupException)
+        {
+            return (null, false);
+        }
     }
 
     /// <summary>

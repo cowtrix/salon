@@ -27,6 +27,7 @@ public static class EngineServices
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
         .AddSingleton<PausesMaker>(_ => dataFolder => new PauseFile(dataFolder))
         .AddSingleton<CommitHistoryReader>()
+        .AddSingleton<SpecialistObservations>()
         .AddSingleton<SpecialistPictures>()
         .AddSingleton<GateQuoting>()
         .AddSingleton<GateShowing>()
