@@ -114,6 +114,17 @@ public sealed class GateShowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_choice_added_at_a_gate_of_a_full_plan_takes_aa()
+    {
+        var rest = string.Concat(Enumerable.Range(5, Plans.MostSteps - 4).Select(i => $"- [ ] [[{StepLetters.At(i)}]] {{after b}} Side.\n"));
+        using var repo = await Held(Plan.Replace("- [ ] [[d]]", rest + "- [ ] [[d]]", StringComparison.Ordinal));
+
+        Assert.Null(Add(repo, Choice("c")));
+
+        Assert.Equal("aa", Added(repo));
+    }
+
+    [Fact]
     public async Task A_later_change_may_not_take_an_added_choices_letter()
     {
         using var repo = await Held();

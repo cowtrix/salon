@@ -100,7 +100,7 @@ Where the server gives a plan an owner, a gate whose checks passed is held for o
 owner before it is shown, and the repository's branch is not taken in meanwhile. The owner adds
 with `show_at_gate` (SAL-CN-12): references as `Read:` lines write them, findings, marked as
 the owner's, and choices. An added choice takes the next free letter and holds the steps it
-names. It is kept in the plan's log until the landing's commit writes it into the plan's
+names, and the limit on a plan's steps and choices (SAL-CN-11) holds for it. It is kept in the plan's log until the landing's commit writes it into the plan's
 document. A reverted landing drops it. `salon plan recheck` run from the command line holds
 no gate.
 

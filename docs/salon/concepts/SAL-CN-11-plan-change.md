@@ -9,6 +9,13 @@ and the user approves or declines it.
 
 ## Rules
 
+A plan that is not approved has at most 23 steps and choices, one for each letter from `a` to
+`z` but `i`, `l` and `o`, so that it does not take on the work of several plans. A change to an
+approved plan may take it to 31, lettered `aa` to `ah` past `z`, each taken in order and only
+where every letter before it is used: a dropped step still counts and keeps its letter, which
+tasks and other plans cite, so a full plan that runs would otherwise have no room even for a step
+in which the user tries the work.
+
 A Specialist may ask the plan's owner for a change, with `ask_change`. The request is kept in the
 plan's log and is not the user's instruction. The owner answers it with a change that names the
 request, or declines it with `decline_change` and a reason. Salon tells the Specialist what became

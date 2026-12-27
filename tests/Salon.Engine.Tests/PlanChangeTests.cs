@@ -62,11 +62,11 @@ public sealed class PlanChangeTests : IDisposable
     private static (PlanChange? Change, IReadOnlyList<string> Refusals) Propose(SimulatedTestRepo repo, string lines, IReadOnlyList<string>? territory = null, long budget = 0, string why = "It is needed.") =>
         PlanChanges.Propose(Source(repo), One, lines, territory, budget, why, TimeProvider.System);
 
-    private static SimulatedTestRepo Approved()
+    private static SimulatedTestRepo Approved(string text = Text)
     {
         var repo = new SimulatedTestRepo();
         repo.ConfigureUserName("test");
-        repo.Write(Document, Text);
+        repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
         return repo;
@@ -171,6 +171,21 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Equal(["TST-PL-1a", "TST-PL-1c"], Next(scheduler));
         Assert.Contains("No change to TST-PL-1 waits.", Assert.Throws<SalonSetupException>(() => PlanChanges.Approve(Source(repo), One, 2, TimeProvider.System)).Message);
         Assert.Equal(Program.Invalid, TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Change("TST-PL-1", true, "two", null));
+    }
+
+    [Fact]
+    public void A_change_to_a_full_plan_with_a_dropped_step_adds_a_step_that_starts_once_approved()
+    {
+        // Every single letter is used, y by a dropped step.
+        var done = string.Concat(Enumerable.Range(1, Plans.MostSteps - 2).Select(i => $"- [x] [[{StepLetters.At(i)}]] Done.\n"));
+        using var repo = Approved($"# A plan\n\n{done}- [ ] [[y]] {{dropped}} Gone.\n- [ ] [[z]] {{gate}} Land.\n");
+
+        var (change, refusals) = Propose(repo, "- [ ] [[aa]] Try it.\n- [ ] [[z]] {after aa; gate} Land.");
+        Assert.Empty(refusals);
+        PlanChanges.Approve(Source(repo), One, change!.Number, TimeProvider.System);
+
+        Assert.Contains("- [ ] [[aa]] Try it.", repo.Show("tst/pl-1", Document));
+        Assert.Equal(["TST-PL-1aa"], Next(Scheduler(repo)));
     }
 
     [Fact]

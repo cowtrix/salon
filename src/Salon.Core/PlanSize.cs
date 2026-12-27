@@ -2,26 +2,40 @@ namespace Salon.Core;
 
 public static partial class Plans
 {
-    /// <summary>The most steps and choices a plan has, parts not counted: one for each single letter salon gives.</summary>
+    /// <summary>The most steps and choices a plan that is not approved has, parts not counted: one for each single letter salon gives.</summary>
     public static int MostSteps => StepLetters.Alphabet.Length;
 
+    /// <summary>How many past <see cref="MostSteps"/> a change may take an approved plan: <c>aa</c> to <c>ah</c>.</summary>
+    public const int MostStepsPast = 8;
+
     /// <summary>
-    /// Why a new plan, or <paramref name="was"/> as changed, is more than one plan holds. Only what is added is
-    /// refused, so a plan already past the limit is kept. <see cref="Check"/> leaves this out for that reason.
+    /// Why a new plan, or <paramref name="was"/> as changed, is more than one plan holds. An approved
+    /// <paramref name="now"/> may hold <see cref="MostStepsPast"/> more. Only what is added is refused, so a plan
+    /// already past the limit is kept. <see cref="Check"/> leaves this out for that reason.
     /// </summary>
     public static IReadOnlyList<string> Oversize(PlanDocument? was, PlanDocument now)
     {
         var letters = Lettered(now);
         var stood = was is null ? [] : Lettered(was);
-        if (letters.Count > MostSteps && letters.Count > stood.Count)
+        var most = now.Approved ? MostSteps + MostStepsPast : MostSteps;
+        if (letters.Count > most && letters.Count > stood.Count)
         {
-            return [$"The plan has {letters.Count} steps and choices, and the most is {MostSteps}. Work of this size is more than one plan: propose several plans, each with its own address."];
+            return [now.Approved
+                ? $"The plan has {letters.Count} steps and choices, and the most for an approved plan is {most}. Further work is a new plan."
+                : $"The plan has {letters.Count} steps and choices, and the most is {most}. Work of this size is more than one plan: propose several plans, each with its own address."];
         }
 
-        static bool Single(string letter) => letter.Length == 1 && StepLetters.IsLetter(letter);
-        return stood.All(Single)
-            ? [.. letters.Where(l => !Single(l) && !stood.Contains(l)).Select(l => $"'{l}' is not a letter a new step or choice takes: it takes one letter from a to z, but not i, l or o.")]
-            : [];
+        // A plan that holds a label salon does not give, such as f2c, is not held to salon's letters.
+        if (!stood.All(StepLetters.IsLetter))
+        {
+            return [];
+        }
+
+        // Past the single letters, one is taken only where the plan uses every letter before it.
+        bool Takes(string letter) => StepLetters.Index(letter) is var at and > 0
+            && (at <= MostSteps || (now.Approved && Enumerable.Range(1, at - 1).All(i => letters.Contains(StepLetters.At(i)))));
+        var past = now.Approved ? ", or where all those are used aa, ab and on in order" : "";
+        return [.. letters.Where(l => !stood.Contains(l) && !Takes(l)).Select(l => $"'{l}' is not a letter a new step or choice takes: it takes one letter from a to z, but not i, l or o{past}.")];
     }
 
     /// <summary>

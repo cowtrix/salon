@@ -73,7 +73,7 @@ public static partial class Plans
         return text;
     }
 
-    /// <summary>The first letter no step or choice of the plan has. On a full plan it has two, which <see cref="Oversize"/> refuses.</summary>
+    /// <summary>The first letter no step or choice of the plan has. On a full plan it has two, which <see cref="Oversize"/> takes only on an approved plan.</summary>
     public static string FreeLetter(PlanDocument plan) =>
         Enumerable.Range(1, int.MaxValue - 1).Select(StepLetters.At).First(letter => !Marks.Contains(letter) && plan.Find(letter) is null);
 }

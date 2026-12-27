@@ -145,7 +145,7 @@ public class PlanWorkflowTests
         + string.Concat(Enumerable.Range(1, steps).Select(i => $"- [ ] [[{StepLetters.At(i)}]] {(i == steps ? "{gate} " : "")}Do a thing.\n"));
 
     [Fact]
-    public void A_new_plan_or_a_change_that_adds_steps_past_the_limit_is_refused()
+    public void A_new_plan_or_a_rewrite_past_the_limit_is_refused()
     {
         Assert.True(Plans.Report([Plans.Read(One, Long(23))], [One]).Passed);
 
@@ -154,9 +154,42 @@ public class PlanWorkflowTests
         Assert.Contains("TST-PL-1: The plan has 24 steps and choices, and the most is 23.", output, StringComparison.Ordinal);
         Assert.Contains("propose several plans, each with its own address", output, StringComparison.Ordinal);
 
-        var full = Plans.Read(One, Long(23));
-        Assert.Single(Plans.Oversize(full, Plans.Read(One, Long(23) + $"- [ ] [[{Plans.FreeLetter(full)}]] {{at z; choice}} Which?\n")));
+        var rewritten = new RewrittenPlan(One, "docs/salon/plans/TST-PL-1-a-plan.md", Long(23));
+        Assert.Contains("and the most is 23.", Plans.Report([Plans.Read(One, Long(24))], [One], [rewritten]).Output, StringComparison.Ordinal);
+
         Assert.Single(Plans.Oversize(null, Plans.Read(One, "- [ ] [[i]] {gate} It lands.\n")));
+    }
+
+    [Theory]
+    [InlineData(23, "aa", null)]
+    [InlineData(30, "ah", null)]
+    [InlineData(31, "aj", "The plan has 32 steps and choices, and the most for an approved plan is 31. Further work is a new plan.")]
+    [InlineData(22, "aa", "'aa' is not a letter")]
+    [InlineData(23, "ab", "'ab' is not a letter")]
+    [InlineData(24, "f2c", "'f2c' is not a letter")]
+    public void A_change_takes_an_approved_plan_past_z_in_order_and_up_to_the_cap(int steps, string added, string? refusal)
+    {
+        var was = Plans.Read(One, Long(steps)) with { Approved = true };
+        var now = Plans.Read(One, Long(steps) + $"- [ ] [[{added}]] Do more.\n") with { Approved = true };
+
+        var refused = Plans.Oversize(was, now);
+
+        if (refusal is null)
+        {
+            Assert.Empty(refused);
+        }
+        else
+        {
+            Assert.Contains(refusal, Assert.Single(refused), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_plan_with_a_label_salon_does_not_give_takes_another()
+    {
+        var text = "- [ ] [[f2c]] {gate} It lands.\n";
+
+        Assert.Empty(Plans.Oversize(Plans.Read(One, text), Plans.Read(One, text + "- [ ] [[g2d]] Do more.\n") with { Approved = true }));
     }
 
     [Fact]
