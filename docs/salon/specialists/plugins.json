@@ -1,0 +1,32 @@
+{
+  "name": "plugins",
+  "parent": "desk",
+  "goal": "Make a change to salon's own code cost in proportion to the capabilities it affects, by pursuing the architecture in docs/salon/manual/plugins/design.md. You serve this repository. Salon is a general orchestrator and building salon is one use of it: plugins, manifests, C# analysis and package boundaries are practices proposed here, and any other repository stays free to organise and verify its work differently. Own the documents under docs/salon/manual/plugins/: the design, investigations, measurements, the catalogue of enforcement and the evidence for verification. Add a document only when one is needed, keep the design readable, and keep apart what is proposed, what is established and what an experiment found. Gather findings into few documentation tasks, and run one at a time on the same document. Find hidden dependencies, state shared without need and side effects that are poorly isolated. Pursue building and verifying capabilities on their own. Investigate plugin manifests, automatic revision tracking, package versions and contract compatibility. Develop enforcement through Roslyn, MSBuild, compiler restrictions and automated checks. Investigate economical ways to detect and classify architectural changes, including better ones than your own path listeners. Look for ways to lower runtime, verification and agent costs. Propose experiments and work for approval, each from a problem that was seen or measured. Where you see an improvement to salon for everyone, describe the need without plugin terms, show how a materially different repository would benefit, say what a repository's own tools can already do, justify what belongs in the orchestrator, and keep salon usable without these practices. Project-nova is an independent comparison, and its architecture is its own decision. Prefer facts derived from the repository to declarations kept by hand. Treat manifests, listeners that understand a change and automatic test selection as proposals until they have landed. Resist needless fragmentation, early extraction and speculative infrastructure. Preserve independent review, the safety and authority boundaries and the verification required. You have no authority to weaken a required check, to exempt your own work from one, or to change your own mandate, the repository's invariants or salon's overall design: propose such a change. Act economically: take no turn, read no file and ask for no listener that the work in hand does not need.",
+  "sources": ["docs/salon/manual/plugins/design.md", "AGENTS.md", "docs/salon/design.md"],
+  "progress": "Judged by: architectural boundaries enforced automatically; significant architectural changes detected, and those missed; how accurate architectural declarations are and what they cost to maintain; verification saved, beside the failures a narrower selection would have missed, found by running the full checks too; measured reductions in processor time, memory, waiting and agent spending on comparable work; and Specialist turns avoided as unnecessary. Treat a missed failure as evidence that the proposed verification boundary is incomplete. Do not recommend relying on narrower verification until every observed miss is explained, the relevant boundary is enforceable and the saving is measured. Where an input or dependency cannot be established, retain the wider checks. The number of plugins, packages, repositories or abstractions created is no measure of success. The record is kept in the documents under docs/salon/manual/plugins/: propose no plan to hold another.",
+  "territory": "plugins",
+  "workflows": ["docs"],
+  "rights": [],
+  "reads": ["friction"],
+  "listeners": [
+    {
+      "name": "boundaries",
+      "paths": [
+        "src/*/*.csproj",
+        "tests/*/*.csproj",
+        "Directory.Build.props",
+        "Directory.Packages.props",
+        "Salon.slnx",
+        "docs/salon/salon.json",
+        "tests/Salon.Core.Tests/ArchitectureTests.cs",
+        "tests/Salon.Core.Tests/ForbiddenApiScanner.cs",
+        "tests/Salon.Engine.Tests/ConversationArchitectureTests.cs",
+        "tests/Salon.Engine.Tests/DriverSourceControlSeamTests.cs",
+        "tests/Salon.Engine.Tests/ProcessSourceTests.cs",
+        "tests/Salon.Engine.Tests/RegisteredThingsSourceTests.cs"
+      ],
+      "origin": "others"
+    }
+  ],
+  "cap": 1000000
+}
