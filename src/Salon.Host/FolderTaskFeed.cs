@@ -363,7 +363,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         lock (_gate)
         {
             // Closed with this block, before the listeners are told.
-            using var look = TaskListing.Open();
+            // It writes to no task's log, so its readers may share each record.
+            using var look = TaskListing.Open(sharingRecords: true);
             foreach (var repository in _watched.Values)
             {
                 if (repository.Tasks is null)
@@ -930,7 +931,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile, .. waits?.MendLogs(plan, state.Into) ?? []];
 
                 // Looked at before the files are read, so that what is written meanwhile is seen next time.
-                var stamps = SpendingLimit.Stamps(paths);
+                var stamps = SpendingLimit.StampsAsRead(paths);
                 PlanSpent? spent = null;
                 try
                 {
@@ -989,9 +990,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                             weighed = true;
                         }
 
-                        if (tasks.Records.Kept(task.TaskId) is { } record)
+                        if (tasks.Records.Kept(task.TaskId, out var before) is { } record)
                         {
-                            last = (stamp, record.ViewWith(weights));
+                            last = (before is { } shared ? SpendingLimit.Stamp(shared) : stamp, record.ViewWith(weights));
                         }
                         else if (tasks.TryShare(task.TaskId, log, stamp, out var flow, out var shared))
                         {
@@ -1422,10 +1423,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             // Looked at before the record is read, so that what is written meanwhile is seen next time.
             var stamp = StampOfLog(id);
-            if (records.Kept(id) is not { } record)
+            if (records.Kept(id, out var before) is not { } record)
             {
                 return false;
             }
+
+            // A record another reader of this look read first is older than the stamp just taken.
+            stamp = before is { } shared ? SpendingLimit.Stamp(shared) : stamp;
 
             var kept = files.Replies is null ? [] : Kept(id);
             var view = record.ViewWith(_weights) with { Repository = key, LastWords = archive.LastWords(id) };

@@ -1321,6 +1321,18 @@ what a model does or what Nova holds.
   about at each use. A listing taken within two seconds of the folder's last change is not kept,
   as a second change could leave the same time. A file removed from a listed folder, or made a
   link there, is seen by the next look.
+- **Records.** A record leaves out each attempt's closing words, the text of its report's
+  findings, the transcript, the output and reports of its checks, and each step's role. Of the
+  task's description and the reasons it escalated or was given up, it keeps the start, as much
+  as a list shows (202 and 122 characters). A list's view of an ended task read from its log
+  leaves out and cuts the same. A task that is opened shows all of it, read from its log, and the
+  command bar finds an ended task by the kept part of its description.
+- **Read once.** One refresh of the task feed, and so one run of `salon status`, reads each
+  record at most once, however many of its readers ask for it. It also checks once that the
+  tasks folder and those above it are no links, and once for each task's folder and record. A
+  record is not kept for the next refresh, and what is kept from it is stamped with the log as it
+  was before the record was read, so a line written meanwhile is seen by the next refresh. A plan
+  round and the Desk's feed share no record, as a round writes to logs and then asks about them.
 - **Squashes.** What a squash carried is read from the records of ended tasks, and from the logs
   of the other tasks and of plans. A look reads them
   once for each repository, however many waits it judges; outside a look each lookup reads them.
@@ -1394,7 +1406,9 @@ what a model does or what Nova holds.
   history is kept by the ids it was asked of, eight at most, only where all of them exist, and is
   used again only while they do. A new process has nothing kept and asks only these few
   questions. A missing commit is not known for its own task. A git that fails leaves what it was
-  still to judge not known, never "not in". Each task's log is read at each call.
+  still to judge not known, never "not in". Each call reads an ended task's record and an open
+  task's log. An ended task with no record has its log read, and its record written. `task_status`,
+  `task_changes` and the report of a task that has just ended read that one task's log too.
 - **A finished task.** A task that has ended (merged, given up, declined, or approved with
   nothing to merge), with no driver, is kept without its transcripts and check output. The feed
   takes such a task from its record, `record.json` in its folder, and opens no log of it, at a

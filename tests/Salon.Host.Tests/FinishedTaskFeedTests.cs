@@ -17,12 +17,15 @@ public class FinishedTaskFeedTests
         ],
     };
 
+    // Longer than any list shows.
+    private static readonly string Asked = $"{new string('d', 300)}, and test it.";
+
     /// <summary>A task with a transcript and a failed check, that ends as <paramref name="ending"/>, with <paramref name="then"/> appended after.</summary>
     private static void Task(SimulatedTestRepo repo, string id, TaskEvent? ending, params TaskEvent[] then)
     {
         List<TaskEvent> events =
         [
-            new TaskStarted { TaskId = id, WorkflowId = Flow.Id, BaseCommit = "c", TaskBranch = $"salon/{id}", Models = SimulatedTestRepo.DefaultConfig.Models },
+            new TaskStarted { TaskId = id, WorkflowId = Flow.Id, BaseCommit = "c", TaskBranch = $"salon/{id}", Models = SimulatedTestRepo.DefaultConfig.Models, Description = Asked },
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c", Model = "model-b" },
             new AgentOutput { StepId = "implement", Attempt = 1, Kind = "text", Text = "I wrote it" },
             new ToolCallStarted { StepId = "implement", Attempt = 1, Tool = "build" },
@@ -75,6 +78,103 @@ public class FinishedTaskFeedTests
         Assert.Equal("boom", Assert.Single(Attempts(whole!).SelectMany(a => a.Checks)).Output);
         Assert.Equal(listed.WeightedTokens, whole!.WeightedTokens);
         Assert.Equal(listed.EventCount, whole.EventCount);
+    }
+
+    [Fact]
+    public async Task A_merged_task_opened_shows_the_words_its_list_view_leaves_out_or_cuts()
+    {
+        using var repo = new SimulatedTestRepo();
+        Task(
+            repo, "one",
+            new ReportSent { StepId = "implement", Attempt = 1, Findings = [new Finding(FindingKind.FollowUp, "The docs", "They are old.")] },
+            new StepFinished { StepId = "implement", Attempt = 1, Succeeded = true, Result = "All done." },
+            Merged);
+        var feed = Fed(repo);
+
+        var listed = Assert.Single(feed.Tasks);
+        var whole = (await feed.WholeAsync(listed.Repository, "one"))!;
+
+        var cut = Attempts(listed).Single(a => a.Report is not null);
+        Assert.Empty(cut.Result);
+        Assert.Equal(new Finding(FindingKind.FollowUp, "", ""), Assert.Single(cut.Report!));
+        Assert.EndsWith("…", listed.Description);
+        var shown = Attempts(whole).Single(a => a.Report is not null);
+        Assert.Equal("All done.", shown.Result);
+        Assert.Equal("They are old.", Assert.Single(shown.Report!).Detail);
+        Assert.Equal(Asked, whole.Description);
+    }
+
+    [Fact]
+    public void A_line_written_after_a_record_was_shared_is_seen_at_the_next_look_by_those_who_keep_what_they_read()
+    {
+        using var repo = new SimulatedTestRepo();
+        Task(repo, "one", new TaskFinished { Outcome = TaskOutcome.Approved }, Merged);
+        // Writes the record.
+        var written = Assert.Single(Fed(repo).Tasks).EventCount;
+        var folder = Path.Combine(repo.TasksDirectory, "one");
+        var plan = PlanState.Initial with { Tasks = [new PlanTask("one", "", ["a"])] };
+        var spending = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null) { Remembers = true };
+        var unfinished = new UnfinishedTasks();
+        var used = new SpendingLimit(repo.Root, repo.Source, TimeProvider.System, null, null, null, null).Plan(SimulatedFeeds.Plan, plan).Used;
+
+        using (TaskListing.Open(sharingRecords: true))
+        {
+            Assert.NotNull(TaskRecords.KeptIn(folder));
+            var log = new EventStore(Path.Combine(folder, "events.jsonl"));
+            log.Append(new MergeReopened { Seq = written + 1 });
+            log.Append(new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 1000, OutputTokens = 100, Seq = written + 2 });
+
+            // Both still have the record as it was shared.
+            Assert.Empty(unfinished.Read(repo.Archive()));
+            Assert.Equal(used, spending.Plan(SimulatedFeeds.Plan, plan).Used);
+        }
+
+        Assert.Equal("one", Assert.Single(unfinished.Read(repo.Archive())).Name);
+        Assert.Equal(2 * used, spending.Plan(SimulatedFeeds.Plan, plan).Used);
+    }
+
+    [Fact]
+    public void A_line_written_between_a_refresh_reading_a_task_and_its_plan_reaches_the_plan_at_the_next_refresh()
+    {
+        using var repo = new SimulatedTestRepo();
+        SimulatedFeeds.Approved(repo);
+        new PlanLog(repo.Root, SimulatedFeeds.Plan).Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "one", Address = $"{SimulatedFeeds.Plan}-one", Steps = ["a"] });
+        Task(repo, "one", GivenUp);
+        // Writes the record.
+        var first = Fed(repo);
+        var written = Assert.Single(first.Tasks).EventCount;
+        var used = Assert.Single(first.Plans).Plan.Spent!.Used;
+
+        var folder = Path.Combine(repo.TasksDirectory, "one");
+        var opened = TaskRecords.Opened(folder);
+        var appended = false;
+        void Calling(string call)
+        {
+            // The first question of the repository after the task's record has been read: the plan's, not yet counted.
+            if (appended || TaskRecords.Opened(folder) == opened)
+            {
+                return;
+            }
+
+            appended = true;
+            var log = new EventStore(Path.Combine(folder, "events.jsonl"));
+            log.Append(new Retried { StepId = "implement", From = "implement", Seq = written + 1 });
+            log.Append(new UsageReported { StepId = "implement", Attempt = 1, InputTokens = 1000, OutputTokens = 100, Seq = written + 2 });
+            log.Append(new Escalated { StepId = "implement", Reason = "It broke.", Seq = written + 3 });
+        }
+
+        var feed = SimulatedFeeds.Feed(repo, CountingSource.Over(repo.Source, [], Calling));
+        feed.Open();
+
+        Assert.True(appended);
+        var before = Assert.Single(feed.Plans).Plan;
+        Assert.Equal(used, before.Spent!.Used);
+        Assert.DoesNotContain(before.Escalations, e => e.TaskId == "one");
+        feed.Refresh();
+
+        var after = Assert.Single(feed.Plans).Plan;
+        Assert.Equal(2 * used, after.Spent!.Used);
+        Assert.Single(after.Escalations, e => e.TaskId == "one");
     }
 
     [Fact]

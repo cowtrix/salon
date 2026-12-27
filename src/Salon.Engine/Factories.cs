@@ -197,10 +197,10 @@ public sealed class PlanSchedulerFactory(
         new(folder, sourceControl, rounds, forgets: false, states, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
 }
 
-public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaitsFactory waits, ReadingRepositoryFactory readers)
+public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaitsFactory waits, ReadingRepositoryFactory readers, TaskRecordsFactory records)
 {
     public DeskRoom For(string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, waits.For(dataFolder, repository, repositoryRoot), readers.Reader(), config);
+        new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, waits.For(dataFolder, repository, repositoryRoot), readers.Reader(), records, config);
 }
 
 public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)

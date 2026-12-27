@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
@@ -191,6 +192,87 @@ public class TaskRecordTests
         Assert.Equal(
             (state.Finished, state.EndedUnmerged, state.Merge, state.LastSeq),
             (record.Finished, record.EndedUnmerged, record.Merge, record.LastSeq));
+    }
+
+    [Theory]
+    [InlineData(200, 120)]
+    [InlineData(201, 121)]
+    [InlineData(300, 300)]
+    public void Lists_show_the_cut_words_of_an_ended_task_as_they_show_the_whole_ones(int description, int reason)
+    {
+        var seq = 0;
+        TaskEvent[] events =
+        [
+            new TaskStarted { TaskId = "t", WorkflowId = "direct", BaseCommit = "1111111111", TaskBranch = "salon/t", Description = new string('d', description) },
+            new GivenUp { By = "me", Reason = new string('r', reason) },
+        ];
+        var whole = TaskView.Build("t", Direct, [.. events.Select(e => e with { Seq = ++seq })]);
+
+        var cut = whole.WithoutLogs();
+
+        Assert.Equal(Salon.UI.Format.Title(whole), Salon.UI.Format.Title(cut));
+        Assert.Equal(StatusCommand.Line(whole, null, null), StatusCommand.Line(cut, null, null));
+        Assert.Equal(Desk.Line(whole), Desk.Line(cut));
+    }
+
+    [Fact]
+    public void A_record_is_small_and_does_not_grow_with_the_length_of_its_words()
+    {
+        using var repo = RepoWithIgnoreRules();
+
+        long RecordSize(string id, int length)
+        {
+            var folder = Path.Combine(repo.TasksDirectory, id);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Direct));
+            var words = new string('w', length);
+            var at = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
+            var seq = 0;
+            var log = new EventStore(Path.Combine(folder, "events.jsonl"));
+            void Append(TaskEvent e) => log.Append(e with { Seq = ++seq, At = at });
+
+            Append(new TaskStarted
+            {
+                TaskId = id, WorkflowId = "direct", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Description = $"{words}\n{words}",
+            });
+            for (var attempt = 1; attempt <= 5; attempt++)
+            {
+                Append(new StepStarted { StepId = "implement", Attempt = attempt, BaseCommit = "1111111111", Model = "model-a" });
+                Append(new ReportSent
+                {
+                    StepId = "implement",
+                    Attempt = attempt,
+                    Findings = [.. Enumerable.Range(0, 5).Select(_ => new Finding(FindingKind.FollowUp, words, words))],
+                });
+                Append(new StepFinished { StepId = "implement", Attempt = attempt, Succeeded = attempt == 5, Result = words });
+            }
+
+            Append(new TaskFinished { Outcome = TaskOutcome.Approved });
+            var record = Records(repo).Read(id)!;
+            Assert.All(record.View.Steps.SelectMany(step => step.Attempts), made => Assert.Equal(5, made.Report!.Count));
+            return new FileInfo(Path.Combine(folder, TaskRecords.FileName)).Length;
+        }
+
+        var size = RecordSize("long", 1_000);
+
+        Assert.InRange(size, 1, 16 * 1024 - 1);
+        Assert.Equal(size, RecordSize("more", 20_000));
+    }
+
+    [Fact]
+    public async Task A_record_of_the_version_before_is_written_again()
+    {
+        using var repo = RepoWithIgnoreRules();
+        var (driver, task) = await AtGate(repo);
+        await driver.DecideAsync(task.TaskId, approve: true);
+        var record = JsonNode.Parse(File.ReadAllText(RecordOf(task)))!.AsObject();
+        Assert.Equal(TaskRecord.CurrentVersion, (int)record["version"]!);
+        record["version"] = TaskRecord.CurrentVersion - 1;
+        File.WriteAllText(RecordOf(task), record.ToJsonString());
+
+        Assert.NotNull(Records(repo).Read(task.TaskId));
+
+        Assert.Equal(TaskRecord.CurrentVersion, (int)JsonNode.Parse(File.ReadAllText(RecordOf(task)))!["version"]!);
     }
 
     [Fact]

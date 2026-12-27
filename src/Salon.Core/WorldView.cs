@@ -84,7 +84,7 @@ public sealed record WorldNode
     /// <summary>For a task: the emoji its agent chose to stand for it. Null until one has.</summary>
     public string? Icon { get; init; }
 
-    /// <summary>For a task: what was asked for, in full, by which it can still be found once it has a name.</summary>
+    /// <summary>For a task: what was asked for, by which it can still be found once it has a name. Cut for an ended one.</summary>
     public string? Asked { get; init; }
 
     /// <summary>What an agent is there to do, or which checks a check runs: what its mark's icon says.</summary>

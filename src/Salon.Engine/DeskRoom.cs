@@ -16,6 +16,7 @@ public sealed class DeskRoom
     public const string FolderName = "desks";
 
     private readonly TaskArchive _archive;
+    private readonly TaskRecords _records;
     private readonly CatalogueFactory _catalogues;
     private readonly SpendingLimitFactory _spending;
     private readonly ArchivedTasks _archived;
@@ -33,7 +34,7 @@ public sealed class DeskRoom
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, RepositoryReader lastCommit, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, RepositoryReader lastCommit, TaskRecordsFactory records, SalonConfig? config)
     {
         _lastCommit = lastCommit;
         _waits = waits;
@@ -48,6 +49,7 @@ public sealed class DeskRoom
         Workflows = workflows;
         _sourceControl = sourceControl;
         _archive = archives.For(repositoryRoot);
+        _records = records.Over(_archive);
         _archived = new ArchivedTasks(dataFolder);
         var feedback = new FeedbackStore(dataFolder, time);
         _reading = new RoomReading(
@@ -165,8 +167,9 @@ public sealed class DeskRoom
     public static string Folder(string dataFolder, string repository) => Path.Combine(dataFolder, FolderName, repository);
 
     /// <summary>
-    /// The repository's tasks as their logs give them, newest first. A task whose log cannot be read to its
-    /// end is left out: half a log would show it at a place it has since left.
+    /// The repository's tasks, newest first: an ended one as its record gives it, without transcripts or check output
+    /// (<see cref="TaskView.Stripped"/>), and any other from its log. A task with no record whose log cannot be read to
+    /// its end is left out: half a log would show it at a place it has since left.
     /// </summary>
     public IReadOnlyList<TaskView> Tasks()
     {
@@ -177,10 +180,18 @@ public sealed class DeskRoom
         {
             try
             {
-                var read = _archive.Events(id).ReadFrom(0);
-                if (read.Problem is null)
+                if (_records.Kept(id) is { } record)
                 {
-                    views.Add(TaskView.Build(id, _archive.Workflow(id), read.Events, _config, weights) with { Repository = Repository, DrivenBy = _archive.DrivenBy(id) });
+                    views.Add(record.ViewWith(weights) with { Repository = Repository, DrivenBy = _archive.DrivenBy(id) });
+                }
+                else if (FromLog(id, weights) is { } view)
+                {
+                    views.Add(view);
+                    if (view.GivenUp || (view.Finished && !view.MergeWaits))
+                    {
+                        // So that the next reader need not open the log.
+                        _records.Keep(id);
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -189,6 +200,34 @@ public sealed class DeskRoom
         }
 
         return [.. views.OrderByDescending(v => v.StartedAt ?? DateTimeOffset.MinValue).ThenByDescending(v => v.TaskId, StringComparer.Ordinal)];
+    }
+
+    private TaskView? FromLog(string id, SalonConfig? weights)
+    {
+        var read = _archive.Events(id).ReadFrom(0);
+        return read.Problem is null
+            ? TaskView.Build(id, _archive.Workflow(id), read.Events, _config, weights) with { Repository = Repository, DrivenBy = _archive.DrivenBy(id) }
+            : null;
+    }
+
+    /// <summary>A listed task with what only its log holds; null where the log cannot be read to its end.</summary>
+    private TaskView? Whole(TaskView listed)
+    {
+        if (!listed.Stripped)
+        {
+            return listed;
+        }
+
+        try
+        {
+            return FromLog(listed.TaskId, ConfigLoader.TryWeights(_archive.Root)) is { } view
+                ? view with { PausedBy = listed.PausedBy, PauseProblem = listed.PauseProblem }
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     public Workflow? Workflow(string taskId)
@@ -253,10 +292,11 @@ public sealed class DeskRoom
         foreach (var task in Tasks().Where(t => t.DispatchedBy == Desk.Dispatcher).Reverse())
         {
             var attempts = Desk.Attempts(task);
-            if (Desk.StandingOf(task) is { } standing && !told.Contains((task.TaskId, standing, attempts)))
+            // A report that is due needs the whole log. Where that cannot be read, it waits for a later turn.
+            if (Desk.StandingOf(task) is { } standing && !told.Contains((task.TaskId, standing, attempts)) && Whole(task) is { } whole)
             {
                 host.Record(Settings, new TaskReported { TaskId = task.TaskId, Standing = standing, Attempts = attempts });
-                host.Say(Settings, ConversationState.Salon, Desk.Report(task, FrictionOf(task.TaskId)));
+                host.Say(Settings, ConversationState.Salon, Desk.Report(whole, FrictionOf(task.TaskId)));
             }
         }
 
@@ -928,9 +968,14 @@ public sealed class DeskRoom
             var apart = room.Apart();
             foreach (var archived in new[] { false, true })
             {
-                if (apart[archived].FirstOrDefault(t => t.Is(id.Trim())) is not { } task)
+                if (apart[archived].FirstOrDefault(t => t.Is(id.Trim())) is not { } listed)
                 {
                     continue;
+                }
+
+                if (room.Whole(listed) is not { } task)
+                {
+                    return Unread(listed);
                 }
 
                 if (step.Trim().Length == 0)
@@ -947,12 +992,20 @@ public sealed class DeskRoom
             return Refused($"There is no task '{Desk.Brief(id)}' in this repository.");
         }
 
+        private static ToolCallResult Unread(TaskView task) =>
+            Refused($"The log of task `{task.Reference}` could not be read just now, so nothing is known of what it holds. Ask again.");
+
         /// <param name="file">A file to be given whole as the task's last commit holds it, or empty for the task's diff.</param>
         private ToolCallResult Changes(string id, string file)
         {
-            if (room.Tasks().FirstOrDefault(t => t.Is(id.Trim())) is not { } task)
+            if (room.Tasks().FirstOrDefault(t => t.Is(id.Trim())) is not { } listed)
             {
                 return Refused($"There is no task '{Desk.Brief(id)}' in this repository.");
+            }
+
+            if (room.Whole(listed) is not { } task)
+            {
+                return Unread(listed);
             }
 
             if (task.BaseCommit is not { } from || (task.WorkHead ?? task.Head) is not { } to || from == to)

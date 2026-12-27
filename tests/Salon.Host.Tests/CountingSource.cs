@@ -8,9 +8,10 @@ using Salon.SourceControl;
 namespace Salon.Host.Tests;
 
 /// <summary>A source control whose repositories count each call made to them by name, in <c>calls</c>.</summary>
-internal sealed class CountingSource(ISourceControl inner, Dictionary<string, int> calls) : ISourceControl
+/// <param name="calling">Told the name of each call to a repository before it is made, for a test that acts between two.</param>
+internal sealed class CountingSource(ISourceControl inner, Dictionary<string, int> calls, Action<string>? calling) : ISourceControl
 {
-    public static ISourceControl Over(ISourceControl inner, Dictionary<string, int> calls) => new CountingSource(inner, calls);
+    public static ISourceControl Over(ISourceControl inner, Dictionary<string, int> calls, Action<string>? calling = null) => new CountingSource(inner, calls, calling);
 
     public IRepository Open(string folder, Signature author)
     {
@@ -20,7 +21,7 @@ internal sealed class CountingSource(ISourceControl inner, Dictionary<string, in
         }
 
         var proxy = DispatchProxy.Create<IRepository, CountingRepository>();
-        ((CountingRepository)(object)proxy).Set(inner.Open(folder, author), calls);
+        ((CountingRepository)(object)proxy).Set(inner.Open(folder, author), calls, calling);
         return proxy;
     }
 
@@ -33,13 +34,15 @@ public class CountingRepository : DispatchProxy
 {
     private IRepository _inner = null!;
     private Dictionary<string, int> _calls = null!;
+    private Action<string>? _calling;
 
-    internal void Set(IRepository inner, Dictionary<string, int> calls) => (_inner, _calls) = (inner, calls);
+    internal void Set(IRepository inner, Dictionary<string, int> calls, Action<string>? calling) => (_inner, _calls, _calling) = (inner, calls, calling);
 
     private void Count(string call) => _calls[call] = _calls.GetValueOrDefault(call) + 1;
 
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
+        _calling?.Invoke(method!.Name);
         lock (_calls)
         {
             Count(method!.Name);

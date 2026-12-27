@@ -32,9 +32,12 @@ public sealed record OpenTask(
     /// Null for a task that has finished, and for one whose log cannot be read. An ended task is taken from its record,
     /// which is only read here; a given-up one has not finished.
     /// </summary>
-    internal static OpenTask? Of(TaskArchive archive, string id)
+    internal static OpenTask? Of(TaskArchive archive, string id) => Of(archive, id, out _);
+
+    /// <param name="before">As <see cref="TaskListing.Record"/> gives it.</param>
+    internal static OpenTask? Of(TaskArchive archive, string id, out (long Length, DateTime Written)? before)
     {
-        if (new TaskRecords(archive, mayWrite: false).Kept(id) is { } record)
+        if (new TaskRecords(archive, mayWrite: false).Kept(id, out before) is { } record)
         {
             return record.Finished
                 ? null
@@ -67,7 +70,9 @@ public sealed class UnfinishedTasks
             var written = file.Exists ? file.LastWriteTimeUtc : default;
             if (!_read.TryGetValue(id, out var known) || known.Length != length || known.Written != written)
             {
-                known = (length, written, OpenTask.Of(archive, id));
+                var open = OpenTask.Of(archive, id, out var before);
+                (length, written) = before ?? (length, written);
+                known = (length, written, open);
                 _read[id] = known;
             }
 

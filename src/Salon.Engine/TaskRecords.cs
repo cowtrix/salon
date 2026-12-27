@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using Salon.Core;
@@ -23,6 +24,15 @@ public sealed class TaskRecordsFactory(TaskArchiveFactory archives, RecordsWrita
 public sealed class TaskRecords(TaskArchive archive, bool mayWrite)
 {
     public const string FileName = "record.json";
+
+    private static readonly ConcurrentDictionary<string, int> Openings = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How many times a record at or under a folder has been opened to be read.</summary>
+    internal static int Opened(string folder)
+    {
+        folder = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
+        return Openings.Where(record => record.Key.StartsWith(folder, StringComparison.OrdinalIgnoreCase)).Sum(record => record.Value);
+    }
 
     /// <summary>
     /// The task's record, or for a task that has none what its log gives in the same form. Null where the log cannot
@@ -64,7 +74,15 @@ public sealed class TaskRecords(TaskArchive archive, bool mayWrite)
     }
 
     /// <summary>The record kept of the task, with nothing read of its log and nothing written; null where there is none.</summary>
-    public TaskRecord? Kept(string taskId) => archive.PlainFolder(taskId) is { } folder ? KeptIn(folder) : null;
+    public TaskRecord? Kept(string taskId) => Kept(taskId, out _);
+
+    /// <summary>For one that keeps what it makes of the record by the log's stamp.</summary>
+    /// <param name="before">As <see cref="TaskListing.Record"/> gives it.</param>
+    internal TaskRecord? Kept(string taskId, out (long Length, DateTime Written)? before)
+    {
+        before = null;
+        return archive.PlainFolder(taskId) is { } folder ? KeptIn(folder, out before) : null;
+    }
 
     /// <summary>For a reader that has read an ended task's log itself: writes the record, where this one may write.</summary>
     public void Keep(string taskId)
@@ -104,7 +122,13 @@ public sealed class TaskRecords(TaskArchive archive, bool mayWrite)
         }
     }
 
-    internal static TaskRecord? KeptIn(string folder)
+    internal static TaskRecord? KeptIn(string folder) => KeptIn(folder, out _);
+
+    /// <param name="before">As <see cref="TaskListing.Record"/> gives it.</param>
+    internal static TaskRecord? KeptIn(string folder, out (long Length, DateTime Written)? before) =>
+        TaskListing.Record(folder, () => Open(folder), out before);
+
+    private static TaskRecord? Open(string folder)
     {
         var file = new FileInfo(Path.Combine(folder, FileName));
         try
@@ -116,6 +140,7 @@ public sealed class TaskRecords(TaskArchive archive, bool mayWrite)
 
             // Shared so that reading never stops an append from removing it.
             using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Openings.AddOrUpdate(file.FullName, 1, (_, count) => count + 1);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             return SalonJson.ParseRecord(reader.ReadToEnd());
         }
@@ -158,6 +183,7 @@ public sealed class TaskRecords(TaskArchive archive, bool mayWrite)
             }
 
             File.Move(temporary, path, overwrite: true);
+            TaskListing.Forget(folder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

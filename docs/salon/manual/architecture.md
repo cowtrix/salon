@@ -203,6 +203,11 @@ part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkou
   and a reader that finds none makes it from the log. Its tokens are unweighted, and each reader
   weighs them with its own weights. Nothing compares it with the log: one that is missing,
   unreadable or of another version counts as none. Inside a step salon writes none.
+- A record is kept small. It leaves out the long words that no list, `status`, line of the Desk or
+  graph shows, such as an attempt's closing words and the text of its findings, and keeps a
+  description or reason only as far as a list shows it. One refresh of the task feed, or one run
+  of `salon status`, reads each record once. [server.md](server.md), "How the feed reads", says
+  more.
 - A build from before records does not know `record.json`. Once salon is updated, restart the
   server, and do not use an older build to take an ended task further: lists and `status` would go
   on showing the task as ended until a newer build acts on it.

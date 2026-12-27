@@ -8,5 +8,7 @@
     <InternalsVisibleTo Include="Salon.UI.Tests" />
     <!-- salon status says a task's state in the page's words. -->
     <InternalsVisibleTo Include="salon" />
+    <!-- Its tests hold that a record's cut words are listed as the whole ones are. -->
+    <InternalsVisibleTo Include="Salon.Engine.Tests" />
   </ItemGroup>
 </Project>

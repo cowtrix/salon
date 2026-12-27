@@ -313,7 +313,7 @@ public sealed class TaskArchive
     internal static bool IsPlainFile(FileInfo file) => file.Exists && !IsLink(file);
 
     /// <summary>True when the tasks folder, or a folder between it and the repository root, is a link.</summary>
-    private bool TasksAreLinked()
+    private bool TasksAreLinked() => TaskListing.Linked(Driver.TasksDirectory(Root), () =>
     {
         for (var folder = Driver.TasksDirectory(Root); folder.Length > Root.Length; folder = Path.GetDirectoryName(folder)!)
         {
@@ -325,11 +325,11 @@ public sealed class TaskArchive
         }
 
         return false;
-    }
+    });
 
     /// <summary>The task's folder; null where it, the tasks folder or one between is a link.</summary>
     internal string? PlainFolder(string taskId) =>
-        Folder(taskId) is var folder && !TasksAreLinked() && !IsLink(new DirectoryInfo(folder)) ? folder : null;
+        Folder(taskId) is var folder && !TasksAreLinked() && !TaskListing.Linked(folder, () => IsLink(new DirectoryInfo(folder))) ? folder : null;
 
     private string Folder(string taskId) =>
         Validator.IsValidTaskId(taskId)

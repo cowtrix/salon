@@ -54,8 +54,18 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     public static string Stamps(IReadOnlyList<string> logs) => string.Join('|', logs.Select(log =>
     {
         var info = new FileInfo(log);
-        return info.Exists ? $"{info.Length}@{info.LastWriteTimeUtc.Ticks}" : "-";
+        return info.Exists ? Stamp((info.Length, info.LastWriteTimeUtc)) : "-";
     }));
+
+    /// <summary>
+    /// <see cref="Stamps"/> to keep what is read in a look by: a task's log whose record the look already shares is
+    /// stamped as it was before that record was read, so that a line written since is seen at the next look.
+    /// </summary>
+    internal static string StampsAsRead(IReadOnlyList<string> logs) => string.Join('|', logs.Select(log =>
+        TaskListing.SharedBefore(Path.GetDirectoryName(log)!) is { } before ? Stamp(before) : Stamps([log])));
+
+    /// <summary>One log's part of <see cref="Stamps"/>, from a size and last write taken already.</summary>
+    internal static string Stamp((long Length, DateTime Written) log) => $"{log.Length}@{log.Written.Ticks}";
 
     /// <summary>
     /// What a plan has used of its budget, in weighted tokens: every token its tasks reported, whenever and
@@ -67,7 +77,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     {
         var config = ConfigLoader.Weights(MainRoot);
         var tasks = TaskLogs(state).SelectMany(log => Used(log, Recorded)).ToList();
-        IEnumerable<KeyValuePair<string, long>> owner = OwnerLog(plan) is { } log ? Used(log, _ => null) : [];
+        IEnumerable<KeyValuePair<string, long>> owner = OwnerLog(plan) is { } log ? Used(log, _ => default) : [];
 
         // What is used is rounded up once, from the whole; the owner's part is what that adds to the tasks'.
         var byTasks = Spending.Weighted(tasks, config);
@@ -138,12 +148,13 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         plansFolder is null ? null : Path.Combine(plansFolder, plan.ToString(), ConversationHost.LogFile);
 
     /// <summary>An ended task is counted from its record, which is only read: whether this process may write one is not asked.</summary>
-    private static IReadOnlyDictionary<string, long>? Recorded(string log) =>
-        TaskRecords.KeptIn(Path.GetDirectoryName(log)!)?.CountedByModel;
+    private static (IReadOnlyDictionary<string, long>? ByModel, (long Length, DateTime Written)? Before) Recorded(string log) =>
+        (TaskRecords.KeptIn(Path.GetDirectoryName(log)!, out var before)?.CountedByModel, before);
 
     /// <summary>The unweighted tokens a log reports, by model.</summary>
     /// <param name="recorded">Gives them without the log being read, where something else holds them.</param>
-    private IReadOnlyDictionary<string, long> Used(string log, Func<string, IReadOnlyDictionary<string, long>?> recorded)
+    private IReadOnlyDictionary<string, long> Used(
+        string log, Func<string, (IReadOnlyDictionary<string, long>? ByModel, (long Length, DateTime Written)? Before)> recorded)
     {
         var info = new FileInfo(log);
         if (!info.Exists)
@@ -153,7 +164,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
 
         if (!Remembers)
         {
-            return recorded(log) ?? Spending.ByModel(Spent(log));
+            return recorded(log).ByModel ?? Spending.ByModel(Spent(log));
         }
 
         var (length, written) = (info.Length, info.LastWriteTimeUtc);
@@ -162,7 +173,8 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
             return kept.ByModel;
         }
 
-        var byModel = recorded(log);
+        var (byModel, before) = recorded(log);
+        (length, written) = before ?? (length, written);
         if (byModel is null)
         {
             // A log that cannot be read now counts as it last did, or nothing where it never has, and is tried again.

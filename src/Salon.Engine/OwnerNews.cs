@@ -718,7 +718,9 @@ public sealed class OwnerNews(
     private void Tell(ConversationSettings settings, string key, string text) =>
         _host.Record(settings, new OwnerTold { Key = key, Line = _host.Say(settings, ConversationState.Salon, text) });
 
-    private IReadOnlyList<TaskView> Waiting(PlanState state) => PlanEscalations.Waiting(Archive, state);
+    /// <summary>A declined task the plan has not yet let go may come from its record, which lacks the words the owner is told.</summary>
+    private IReadOnlyList<TaskView> Waiting(PlanState state) =>
+        [.. PlanEscalations.Waiting(Archive, state).Select(view => view is { Stripped: true, GivenUp: true } ? View(view.TaskId) ?? view : view)];
 
     /// <summary>A task as <see cref="Waiting"/> gave it, or, for one that has ended, as its log has it.</summary>
     private TaskView? Costed(IReadOnlyList<TaskView> waiting, PlanTask task) =>

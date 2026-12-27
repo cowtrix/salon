@@ -92,7 +92,10 @@ public static class Bar
         return [.. nodes.Take(limit - Math.Min(shelved.Count, limit / 4)).Concat(shelved).Take(limit)];
     }
 
-    /// <summary>The archived tasks whose name, description, id or address holds every word. No words give them all.</summary>
+    /// <summary>
+    /// The archived tasks whose name, description, id or address holds every word. No words give them all. An ended
+    /// task's description is searched only as far as its list view keeps it.
+    /// </summary>
     public static IEnumerable<Found> Archived(IEnumerable<TaskView> archived, string words)
     {
         var wanted = Wanted(words);

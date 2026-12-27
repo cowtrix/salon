@@ -401,21 +401,48 @@ public sealed record TaskView
     /// <summary>Set by the reader: the folder on this machine the task's steps work in while it is driven.</summary>
     public string? Worktree { get; init; }
 
-    /// <summary>The view was made by <see cref="WithoutLogs"/>: its attempts carry no transcript and no check output.</summary>
+    /// <summary>The view was made by <see cref="WithoutLogs"/>: it lacks the long words that only a view of one task shows.</summary>
     public bool Stripped { get; init; }
 
     /// <summary>
-    /// The view as lists need it. Transcripts and the output of checks, of calls and of reruns are left out, and
-    /// <see cref="AttemptView.HasQueuedCall"/> and <see cref="AttemptView.LatestTests"/>, which are kept apart for lists,
-    /// stand. What a view of one task needs of them is read from its log again.
+    /// How much of a description and of a reason is kept: two characters past what a list shows of a first line, which
+    /// is 200 of a title and 120 of a reason in <c>status</c>, so that a list still marks a longer one as cut.
+    /// </summary>
+    private const int DescriptionKept = 202, ReasonKept = 122;
+
+    private static string Kept(string text, int length)
+    {
+        var trimmed = text.Trim();
+        if (trimmed.Length <= length)
+        {
+            return text;
+        }
+
+        // A surrogate pair is kept whole. The mark leaves a cut text as it is when it is cut again.
+        var end = char.IsHighSurrogate(trimmed[length - 1]) ? length + 1 : length;
+        return trimmed.Length == end ? text : $"{trimmed[..end]}…";
+    }
+
+    /// <summary>
+    /// The view as lists need it. Left out are transcripts, the output of checks, of calls and of reruns, each attempt's
+    /// closing words, the words of its report's findings and each step's role instructions. The description, the reason
+    /// for an escalation and the reason for declining are kept cut. <see cref="AttemptView.HasQueuedCall"/> and
+    /// <see cref="AttemptView.LatestTests"/>, which are kept apart for lists, stand. What a view of one task needs of
+    /// the rest is read from its log again.
     /// </summary>
     public TaskView WithoutLogs() => this with
     {
         Stripped = true,
+        Description = Kept(Description, DescriptionKept),
+        EscalationReason = EscalationReason is { } reason ? Kept(reason, ReasonKept) : null,
+        GivenUpReason = Kept(GivenUpReason, ReasonKept),
         Steps = [.. Steps.Select(step => step with
         {
+            Step = step.Step with { Role = "" },
             Attempts = [.. step.Attempts.Select(attempt => attempt with
             {
+                Result = "",
+                Report = attempt.Report is { } findings ? [.. findings.Select(finding => finding with { Title = "", Detail = "" })] : null,
                 Transcript = [],
                 CheckReports = [],
                 Checks = [.. attempt.Checks.Select(check => check with

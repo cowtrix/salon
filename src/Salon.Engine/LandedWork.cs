@@ -113,7 +113,7 @@ public sealed class LandedWork
             if (Addresses.Parse(name!) is { Kind: Addresses.Plan } plan)
             {
                 var log = new PlanLog(repository.MainRootFolder, plan);
-                found.AddRange(Recorded(checkout, log.File, () => OfPlan(log)));
+                found.AddRange(Recorded(checkout, log.File, () => (OfPlan(log), null)));
             }
         }
 
@@ -121,7 +121,8 @@ public sealed class LandedWork
     }
 
     /// <summary>A log that cannot be read carries nothing: what it landed is then in a tip only by ancestry.</summary>
-    private IReadOnlyList<Squash> Recorded(string checkout, string file, Func<IReadOnlyList<Squash>> read)
+    /// <param name="read">The squashes, and the stamp they are kept by where it is older than the one taken here.</param>
+    private IReadOnlyList<Squash> Recorded(string checkout, string file, Func<(IReadOnlyList<Squash> Squashes, (long, DateTime)? Before)> read)
     {
         try
         {
@@ -138,8 +139,8 @@ public sealed class LandedWork
                 return kept.Squashes;
             }
 
-            var squashes = read();
-            _kept[file] = (stamp, squashes);
+            var (squashes, before) = read();
+            _kept[file] = (before ?? stamp, squashes);
             return squashes;
         }
         // Json gives NotSupportedException for a line that names no kind of event.
@@ -150,23 +151,23 @@ public sealed class LandedWork
     }
 
     /// <summary>An ended task's from its record, its log not opened.</summary>
-    private static IReadOnlyList<Squash> OfTask(EventStore log)
+    private static (IReadOnlyList<Squash> Squashes, (long, DateTime)? Before) OfTask(EventStore log)
     {
-        if (TaskRecords.KeptIn(Path.GetDirectoryName(log.Path)!) is { } record)
+        if (TaskRecords.KeptIn(Path.GetDirectoryName(log.Path)!, out var before) is { } record)
         {
-            return record.View.Head is { } carried ? [.. record.Squashes.Select(commit => new Squash(commit, carried, null))] : [];
+            return (record.View.Head is { } carried ? [.. record.Squashes.Select(commit => new Squash(commit, carried, null))] : [], before);
         }
 
         if (log.ReadFrom(0) is not { Problem: null, Events: var events } || TaskState.Fold(events).Head is not { } head)
         {
-            return [];
+            return ([], null);
         }
 
         // SquashMade is all there is of a squash cut off before Merged; a squash never moved to is behind no tip.
-        return [.. events.OfType<SquashMade>().Select(made => made.Commit)
+        return ([.. events.OfType<SquashMade>().Select(made => made.Commit)
             .Concat(events.OfType<Merged>().Where(merged => merged.Squashed).Select(merged => merged.Commit))
             .Distinct()
-            .Select(commit => new Squash(commit, head, null))];
+            .Select(commit => new Squash(commit, head, null))], null);
     }
 
     private static IReadOnlyList<Squash> OfPlan(PlanLog log)

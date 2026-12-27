@@ -50,7 +50,7 @@ else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
         {
             <b>By @by</b>
         }
-        @task.GivenUpReason
+        @Whole.GivenUpReason
         <p class="muted note">Approved, not merged · @task.Merge?.Problem</p>
     </div>
 }
@@ -67,10 +67,10 @@ else if (task.GivenUp)
         {
             <b>By @who</b>
         }
-        @task.GivenUpReason
+        @Whole.GivenUpReason
         @if (task.EscalatedStep is not null)
         {
-            <p class="muted note">Stopped at <code>@task.EscalatedStep</code> · @task.EscalationReason</p>
+            <p class="muted note">Stopped at <code>@task.EscalatedStep</code> · @Whole.EscalationReason</p>
         }
         else if (task.BudgetStop is { } spent)
         {
@@ -91,7 +91,7 @@ else if (!held && task.ProviderStop is { } refused)
 else if (task.Outcome == TaskOutcome.Escalated)
 {
     <div class="banner escalated">
-        <b>At <code>@task.EscalatedStep</code></b> @task.EscalationReason
+        <b>At <code>@task.EscalatedStep</code></b> @Whole.EscalationReason
         @if (!task.Finished && task.WaitsOn is { } awaited)
         {
             <p class="note waits-on">Waits for <code>@awaited</code></p>
@@ -169,6 +169,11 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                 <ChangeView @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Base="@task.BaseCommit" Head="@task.WorkHead" />
                 break;
             case "records":
+                @if (Unread)
+                {
+                    <p class="muted" role="status">@(_answered ? "The log cannot be read" : "Reading the log…")</p>
+                }
+
                 @if (account is var (author, attempted))
                 {
                     <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
@@ -275,10 +280,14 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
     private RenderFragment Brief(StepView? selected) => __builder =>
     {
         <section class="panel brief" aria-label="Brief">
-            @if (!string.IsNullOrWhiteSpace(Task.Description))
+            @if (Unread)
+            {
+                <p class="muted" role="status">@(_answered ? "The log cannot be read" : "Reading the log…")</p>
+            }
+            else if (!string.IsNullOrWhiteSpace(Whole.Description))
             {
                 <h3>Task description</h3>
-                <div class="task-description"><MarkdownText Text="@Task.Description" /></div>
+                <div class="task-description"><MarkdownText Text="@Whole.Description" /></div>
             }
 
             @foreach (var (source, text) in Instructions)
@@ -287,13 +296,14 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                 <div class="plan-instructions"><MarkdownText Text="@text" /></div>
             }
 
-            @if (selected is { Step.RunsOnProvider: true })
+            @if (!Unread && selected is { Step.RunsOnProvider: true })
             {
+                var role = WholeStep(selected).Step.Role;
                 <h3>Role instructions · <code>@selected.Step.Id</code></h3>
                 <p class="muted">The whole prompt is not recorded.</p>
-                @if (selected.Step.Role.Length > 0)
+                @if (role.Length > 0)
                 {
-                    <div class="role-instructions"><MarkdownText Text="@selected.Step.Role" /></div>
+                    <div class="role-instructions"><MarkdownText Text="@role" /></div>
                 }
                 else
                 {
@@ -384,6 +394,12 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
     /// <summary>The task's account: the last attempt an author began, once it has finished.</summary>
     private (StepView Step, AttemptView Attempt)? Account()
     {
+        // A list's task has no words to show of it.
+        if (Unread)
+        {
+            return null;
+        }
+
         var attempts = Whole.Steps.Where(s => s.Step.Kind == StepKind.Author).SelectMany(s => s.Attempts.Select(a => (Step: s, Attempt: a)));
         if (_readingReport is { } reading)
         {

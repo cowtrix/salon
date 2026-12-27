@@ -122,6 +122,8 @@ public class StatusCommandTests : IDisposable
 
     private static readonly string[] Ended = ["squashed", "rejected", "dropped", "nothing", "mended"];
 
+    private int[] RecordsOpened() => [.. Ended.Select(id => TaskRecords.Opened(Path.Combine(_repo.TasksDirectory, id)))];
+
     private FolderTaskFeed Feed(string key) => new(
         new FixedRepositories(new ListedRepository(key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
         TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), new HardeningTests.FixedTime(Now), _data.Path,
@@ -141,11 +143,14 @@ public class StatusCommandTests : IDisposable
         Assert.Equal(Program.Ok, exit);
         Assert.All(Ended, id => Assert.True(File.Exists(RecordOf(id)), id));
         var opened = Opened();
+        var read = RecordsOpened();
 
         var (_, second) = await Status();
 
         Assert.Equal(first, second);
         Assert.Equal(opened, Opened());
+        // The plan, its wait, its spending and the list each ask of these tasks, and share one reading.
+        Assert.Equal(read.Select(count => count + 1), RecordsOpened());
         Assert.Equal(fromLogs, spending.Plan(Pointing, plan));
 
         var unmet = false;
@@ -154,9 +159,12 @@ public class StatusCommandTests : IDisposable
         Assert.Equal(opened, Opened());
 
         using var feed = Feed(key);
-        Assert.True(SpinWait.SpinUntil(
-            () => { feed.Refresh(); return feed.Tasks.Count == Ended.Length && feed.Plans.Any(p => p.Plan.EscalationsRead); }, TimeSpan.FromSeconds(30)));
+        read = RecordsOpened();
+        feed.Refresh();
 
+        Assert.Equal(Ended.Length, feed.Tasks.Count);
+        Assert.Contains(feed.Plans, p => p.Plan.EscalationsRead);
+        Assert.Equal(read.Select(count => count + 1), RecordsOpened());
         Assert.Equal(opened, Opened());
 
         // A task whose record is there is retried: the append removes the record, and the running page sees it open.

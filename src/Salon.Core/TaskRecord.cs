@@ -7,7 +7,7 @@ namespace Salon.Core;
 /// </summary>
 public sealed record TaskRecord
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public required int Version { get; init; }
 

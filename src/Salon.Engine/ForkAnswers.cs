@@ -92,14 +92,21 @@ public static class ProposalAnswers
         host.RecordIf(settings, Stands, recorded, (ConversationState.Salon, $"Proposal {id} was started as task `{taskId}`; the process that started it ended before it was recorded."));
     }
 
-    /// <summary>The id of the task started for the proposal, which the task's own log records; null where there is none.</summary>
+    /// <summary>
+    /// The id of the task started for the proposal, which the record of an ended task and else the task's own log says;
+    /// null where there is none.
+    /// </summary>
     private static string? StartedTask(TaskArchive archive, string id)
     {
+        var records = new TaskRecords(archive, mayWrite: false);
         foreach (var taskId in archive.TaskIds())
         {
             try
             {
-                if (archive.Events(taskId).ReadFrom(0).Events.OfType<TaskStarted>().FirstOrDefault()?.Proposal == id)
+                var proposal = records.Kept(taskId) is { } record
+                    ? record.Proposal
+                    : archive.Events(taskId).ReadFrom(0).Events.OfType<TaskStarted>().FirstOrDefault()?.Proposal;
+                if (proposal == id)
                 {
                     return taskId;
                 }
