@@ -166,5 +166,5 @@ quality of an answer separately with small [eval cases](manual/evals.md).
 Keep each behaviour's manual and verification with the step that changes it.
 Put observations, cost and remaining friction in the task or plan summary.
 Stop expanding the design when the person can reliably reach a decision. A
-new agent, an automatic ranking system and [plugin adoption](plugin-design.md)
+new agent, an automatic ranking system and [plugin adoption](manual/plugins/design.md)
 are all outside this block.

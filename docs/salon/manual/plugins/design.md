@@ -273,7 +273,7 @@ where it takes two processes to establish what the lock protects.
 
 ## Which checks does a change need?
 
-Today [a check's ignores](manual/workflows.md#a-checks-ignores) let salon carry
+Today [a check's ignores](../workflows.md#a-checks-ignores) let salon carry
 a pass across changes to paths that check does not read. Try making the unit
 of reuse smaller. Start with an existing project or a separately runnable
 suite. Give each suite a known set of inputs and an owner.
@@ -311,8 +311,8 @@ receives the intended settings and handles a turn through the real connection
 between the driver and the adapter. Those are promises only the composition
 can make.
 
-[SAL-PL-92](plans/SAL-PL-92-git-submodules.md) gives us the
-[two tasks for a submodule change](manual/workflows.md#git-submodules).
+[SAL-PL-92](../../plans/SAL-PL-92-git-submodules.md) gives us the
+[two tasks for a submodule change](../workflows.md#git-submodules).
 Land the library change first. Once its commit has been pushed and fetched
 into the consumer's checkout, a second task moves the pointer. Salon neither
 pushes nor fetches. Today the consumer's checks see the pinned files.
@@ -397,12 +397,12 @@ The library's passing check alone cannot establish that.
 
 ### What we learnt from profiles
 
-- [SAL-PL-54](plan-runs/SAL-PL-54/summary.md) added
-  [explaining a step](manual/architecture.md#explaining-a-step). Keep it. It helps
+- [SAL-PL-54](../../plan-runs/SAL-PL-54/summary.md) added
+  [explaining a step](../architecture.md#explaining-a-step). Keep it. It helps
   the person and the Desk distinguish recorded events from what today's settings
   would allow. A workflow id alone cannot tell us where it came from.
-- [SAL-PL-55](plan-runs/SAL-PL-55/summary.md) added
-  [profile preview](manual/architecture.md#previewing-a-profile). A trial can change
+- [SAL-PL-55](../../plan-runs/SAL-PL-55/summary.md) added
+  [profile preview](../architecture.md#previewing-a-profile). A trial can change
   the model of one review and show why. The same choice is already possible when
   proposing a task. Preview has no effect on running work or the next task.
 
@@ -436,7 +436,7 @@ If we return to it, keep these constraints.
 ### When to reconsider profiles
 
 Try visual review with an ordinary workflow, an independent reviewer and
-[`look`](manual/workflows.md). Find out whether the pictures help someone decide
+[`look`](../workflows.md). Find out whether the pictures help someone decide
 and where the existing tools fall short. This trial can stand on its own.
 
 Reopen profile adoption when a second domain, perhaps Nova's art or game checks, exposes

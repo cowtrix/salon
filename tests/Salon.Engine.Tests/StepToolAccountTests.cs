@@ -57,7 +57,7 @@ public sealed class StepToolAccountTests : IDisposable
             Assert.Equal(request is { Tools: not null, StepId: "write" } ? [MoveSubmodule.Tool] : [], today.Undecided);
         }
 
-        // The names docs/salon/plugin-design.md lists in "A worked comparison", with copy and move beside delete.
+        // The names docs/salon/manual/plugins/design.md lists in "A worked comparison", with copy and move beside delete.
         if (capabilities == ProviderCapabilities.CallsTools)
         {
             string[] worked =

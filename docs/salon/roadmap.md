@@ -218,7 +218,7 @@ Purpose: Salon works with the models and tools a repository uses, and depends on
 - [integrations/third] {later; after integrations/neutral} A third provider is added without a change to the engine.
   - Met when: an adapter such as DeepSeek's lands with no change to `Salon.Core` or `Salon.Engine`.
 - [integrations/plugins] {later; after desk/attention} A repository takes on a practice in one decision.
-  - Why: deferred. `plugin-design.md` says what would reopen it: a second domain with a need that
+  - Why: deferred. `manual/plugins/design.md` says what would reopen it: a second domain with a need that
     roles, workflows and settings serve poorly.
   - Met when: not settled
   - Contributors: SAL-PL-55

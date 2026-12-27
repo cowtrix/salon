@@ -92,7 +92,7 @@ apply.
   to finish each.
 - [Deciding with the Desk](desk-design.md) proposes the next work on evidence,
   decisions in place and what needs the person's attention.
-- [Composing salon with plugins](plugin-design.md) proposes how to isolate side effects
+- [Composing salon with plugins](manual/plugins/design.md) proposes how to isolate side effects
   and decide which checks a change needs. Adopting profiles remains deferred.
 - `concepts/`: salon's terms, one a file, saying what each means and how salon treats it.
 - `manual/`: how the rest of salon behaves: commands, workflows, the server, the page,
