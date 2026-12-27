@@ -57,6 +57,57 @@ and processes. Check the registrations too. A declaration alone cannot keep
 code from reading a file. Where dependencies are hidden or discovered at run
 time, include every possible consumer until we can bound them.
 
+## How to enforce a boundary in C#
+
+For each rule, name the code it covers, the dependency it permits and the
+check that rejects a breach. Start with the invariants in `AGENTS.md`.
+Prefer the simplest check that can see the breach. An author should learn
+where the boundary is and which contract to use while building the change.
+
+| Question | Where to enforce it |
+|---|---|
+| Can another assembly use the implementation directly? | Keep it `internal`. Check grants of `InternalsVisibleTo` and the public types exposed by contracts |
+| Can a plugin add a reference to its consumer? | Check the evaluated MSBuild references against the permitted directions. Try `DisableTransitiveProjectReferences` to make project references explicit |
+| Can decision code read the clock? | For a whole project, try Microsoft's banned API analyser. For one part of an assembly, use a Roslyn analyser that checks the resolved member and its caller |
+| Can two plugins depend on each other through helpers? | Check the graph across components for forbidden paths and cycles. Compare the existing assembly metadata scanner with ArchUnitNET before adding a dependency |
+| Can a new package break its consumers? | Compare its public API with the accepted baseline using .NET package validation. Run the behavioural contract suite as well |
+
+Within one assembly, a namespace can identify the part a rule covers.
+The compiler lets neighbouring namespaces use each other's internal types.
+An analyser must check the references between them. Account for new files,
+partial types and generated code. If any code escapes classification, widen
+verification to the assembly.
+
+For decision code, list the value operations and verified helpers it may
+call. A helper that reads a clock still makes the decision depend on time.
+Follow calls through interfaces to the implementations the registrations
+allow. Check for shared mutable state as well as calls to outside services.
+Where reflection, native code or a choice made at run time hides a dependency,
+record the uncertainty. Keep the wider checks.
+
+### First trial with Roslyn
+
+`RegisteredThingsSourceTests` checks source text for construction outside
+the registrations. Its comment identifies a gap. A method returning a
+concrete command runner can write `return new(sourceControl);` without naming the
+type at the call. Try a Roslyn rule that inspects the constructor the
+compiler chose. Report the offending expression and tell the author to take
+the command runner as a dependency.
+
+Compile small examples with the rule. Reject direct and target-typed
+construction outside registration, allow construction in registration and
+allow an unrelated type with the same short name. Compare both checks on
+salon and measure the added processor time, peak memory and elapsed time on
+clean and incremental builds. Retire a source check only for the cases its
+replacement covers. Keep the rule's own tests independent of the server.
+
+Use the dependencies found by analysis to predict which suites to run.
+Combine them with the files, settings and other inputs the compiler cannot
+see. A clean build establishes only the rules checked. A change to a rule,
+its severity, its exceptions or the analyser itself puts any pass that relied
+on it in doubt. Check such changes against the previously accepted rules
+and run the wider suites before accepting a narrower selection.
+
 ## How far to separate a plugin
 
 Could we build and check the plugin in a checkout of its own, with access
