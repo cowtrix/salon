@@ -28,22 +28,13 @@ public class PlaneWaitingTests : PlaneContext
         cut.Find($".mark[id='{PlaneMark.ElementId(world.Find(WorldView.TaskNodeId(task.Repository, task.TaskId))!.Id)}']");
 
     [Fact]
-    public async Task A_task_that_waits_after_escalating_or_stopping_for_budget_has_the_waits_sign_and_one_that_was_given_up_does_not()
+    public async Task A_task_that_waits_after_escalating_or_stopping_for_budget_has_the_waits_sign_and_one_that_was_given_up_has_left_the_plane()
     {
         var (cut, world) = await Drawn(Waiting, Ended, Stopped, StoppedAndEnded);
 
         Assert.NotNull(Mark(cut, world, Waiting).QuerySelector(":scope > g.sign.waits"));
         Assert.NotNull(Mark(cut, world, Stopped).QuerySelector(":scope > g.sign.waits"));
-        Assert.Null(Mark(cut, world, Ended).QuerySelector(":scope > g.sign.waits"));
-        Assert.Null(Mark(cut, world, StoppedAndEnded).QuerySelector(":scope > g.sign.waits"));
-
-        // One that waits is drawn as a live task, and one that was given up as a finished one, which is the smaller.
-        double R(TaskView task) => double.Parse(Mark(cut, world, task).QuerySelector(":scope > circle.body")!.GetAttribute("r")!, System.Globalization.CultureInfo.InvariantCulture);
-
-        Assert.True(world.Find(WorldView.TaskNodeId(Waiting.Repository, Waiting.TaskId))!.Live);
-        Assert.False(world.Find(WorldView.TaskNodeId(Ended.Repository, Ended.TaskId))!.Live);
-        Assert.Equal(R(Waiting), R(Stopped));
-        Assert.Equal(R(Ended), R(StoppedAndEnded));
-        Assert.True(R(Waiting) > R(Ended), $"live {R(Waiting)} against finished {R(Ended)}");
+        Assert.All([Ended, StoppedAndEnded], task =>
+            Assert.Empty(cut.FindAll($".mark[id='{PlaneMark.ElementId(WorldView.TaskNodeId(task.Repository, task.TaskId))}']")));
     }
 }

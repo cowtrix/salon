@@ -338,6 +338,17 @@ public class WorldViewTests
     }
 
     [Fact]
+    public void Only_a_task_that_cannot_be_read_at_all_is_marked_unread()
+    {
+        var world = World(
+            new TaskView { TaskId = "unread", Repository = "demo", Problem = "line 1 cannot be read" },
+            In("demo", "mid-step") with { TaskId = "given-up", GivenUpBy = "the person", Finished = true },
+            In("demo", "mid-step") with { TaskId = "part-read", Problem = "line 9 cannot be read" });
+
+        Assert.Equal(["demo/unread"], world.Nodes.Where(n => n.Unread).Select(n => n.Id));
+    }
+
+    [Fact]
     public void A_task_read_only_part_way_keeps_its_state_and_says_what_is_wrong()
     {
         var task = World(In("demo", "mid-step") with { Problem = "line 9 cannot be read" }).Find("demo/r")!;

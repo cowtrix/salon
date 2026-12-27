@@ -118,6 +118,9 @@ public sealed record WorldNode
     /// <summary>For a task: the human ended it where it had stopped or while it ran.</summary>
     public bool GivenUp { get; init; }
 
+    /// <summary>For a task: its log could not be read at all. It is not <see cref="Live"/>, and its state is Failed, as that of one given up.</summary>
+    public bool Unread { get; init; }
+
     /// <summary>Under way with nothing driving it.</summary>
     public bool Stalled { get; init; }
 
@@ -259,6 +262,20 @@ public sealed class WorldView
 
     /// <summary>The nodes that a node comes after, or is handed work by, and that have not passed, in the order of the links.</summary>
     public IReadOnlyList<WorldNode> NotDoneBefore(string id) => _notDoneBefore.Value[id].ToList();
+
+    /// <summary>
+    /// Whether a task or a plan is still at hand: with work or an answer still to come, or with something wrong.
+    /// What does not stay has finished: a picture of the whole gives it no place, and puts it away with the rest
+    /// that is finished. A node of any other kind stays.
+    /// </summary>
+    public bool Stays(WorldNode node) => node.Kind switch
+    {
+        NodeKind.Task => node.Live || node.WaitsOnHuman || node.Unread,
+        // A plan's tasks are in its steps, but for a mend, which is in the plan itself.
+        NodeKind.Plan => node.Live || node.WaitsOnHuman || node.WaitsInside || node.Problem is not null
+            || Children(node.Id).SelectMany(inner => Children(inner.Id).Prepend(inner)).Any(inner => inner.Kind == NodeKind.Task && Stays(inner)),
+        _ => true,
+    };
 
     public static string TaskNodeId(string repository, string taskId) => $"{repository}/{taskId}";
 
@@ -803,6 +820,7 @@ public sealed class WorldView
             Parent = parent ?? task.Repository,
             WaitsOnHuman = waits,
             GivenUp = task.GivenUp,
+            Unread = unread,
             Stalled = stalled,
             Live = !unread && (waits || !task.Finished),
             Problem = task.Problem,

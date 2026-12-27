@@ -179,6 +179,8 @@ public static class Scenes
         (new("plan-among-finished", "one plan that runs, with a short title, among twenty finished tasks", false), PlanAmongFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
+        (new("crowded-repository", "one repository with ten Specialists, a board, many plans and many tasks of no plan", false), CrowdedRepository),
+        (new("repository-rows", "seven repositories, the lower row of them wider than the upper, and three tasks side by side that wait on the person", false), RepositoryRows),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
         (new("over-estimate", "a plan with a task under way past its step's estimate, and one stopped at twice its estimate", false), OverEstimate),
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
@@ -1623,6 +1625,62 @@ public static class Scenes
 
             return playing.Count > 0;
         });
+    }
+
+    private static void CrowdedRepository(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Looking after a full repository.", NodeState.Running);
+        string[] names = ["Billing", "Exports", "Imports", "Reports", "Search", "Alerts", "Ledger", "Mailer", "Backups", "Audits"];
+        for (var n = 0; n < names.Length; n++)
+        {
+            var phase = n == 7 ? SpecialistPhase.Paused : SpecialistPhase.Active;
+            AddOperated(world, new SpecialistPicture(names[n], phase) { Goal = $"{names[n]} are looked after.", Turning = n is 1 or 4 }, held => held.Paused = phase == SpecialistPhase.Paused);
+        }
+
+        world.AddBoard("demo", "notes");
+        for (var n = 0; n < 9; n++)
+        {
+            var finished = n < 2;
+            world.AddPlan("demo", $"{Want(n)}, in full", finished, budget: finished ? null : (1_200, 20_000),
+                Step("a", "**Built.** It is built and tested.", finished ? PlanStepState.Done : PlanStepState.Running));
+        }
+
+        Workflow[] workflows = [MockWorkflows.Direct, MockWorkflows.Light, MockWorkflows.Reviewed];
+        for (var n = 0; n < 16; n++)
+        {
+            var workflow = workflows[n % workflows.Length];
+            // Two are played to their gates.
+            world.AddTask("demo", workflow, Want(n), Scripts.Of(workflow), n is 3 or 7 ? 100 : 1 + (n % 4), Minutes(2 + n));
+        }
+
+        for (var n = 0; n < 3; n++)
+        {
+            Finished(world, "demo", MockWorkflows.Light, n + 3, Minutes(100 + (30 * n)), approve: n != 2);
+        }
+    }
+
+    private static void RepositoryRows(MockWorld world)
+    {
+        foreach (var repository in new[] { "website", "mobile", "handbook", "tooling" })
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+            world.AddTask(repository, MockWorkflows.Light, Want(0), Scripts.Of(MockWorkflows.Light), 2, Minutes(2));
+        }
+
+        // The second row of repositories: enough tasks in each for three rows of them, which makes it much the wider.
+        foreach (var repository in new[] { "payments-gateway", "ledger", "warehouse" })
+        {
+            world.AddRepository(repository);
+            world.AddDesk(repository, "Idle.");
+            for (var n = 0; n < 13; n++)
+            {
+                // The oldest takes the first place, so in the first of these the sixth to the eighth stand side by side.
+                var waits = repository == "payments-gateway" && n is >= 5 and <= 7;
+                world.AddTask(repository, MockWorkflows.Light, Want(n), Scripts.Of(MockWorkflows.Light), waits ? 100 : 1 + (n % 3), Minutes(60 - n));
+            }
+        }
     }
 
     private static void FiftyLive(MockWorld world)

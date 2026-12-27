@@ -33,7 +33,7 @@ public class PlaneFitTests : PlaneContext
         Choose(cut, repository);
 
         cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        Assert.Equal(cut.Instance.Layout.RegionOf(repository)!.Box, Script.Of("moveTo").Single()[1]);
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(cut.Instance.Layout.RegionOf(repository)!.Box), Script.Of("moveTo").Single()[1]);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class PlaneFitTests : PlaneContext
         Choose(cut, WorldView.DeskNodeId("atlas"));
 
         cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
-        Assert.Equal(cut.Instance.Layout.RegionOf("atlas")!.Box, Script.Of("moveTo").Single()[1]);
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(cut.Instance.Layout.RegionOf("atlas")!.Box), Script.Of("moveTo").Single()[1]);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class PlaneKeyboardFollowTests : PlaneContext
         page.WaitForAssertion(() => Assert.Equal(passages + 2, Passage(page).Number));
         Assert.Null(plane.Instance.Layout.Scope);
         Assert.Null(plane.Instance.Layout.Find(World.World.Children(b.Id).First().Id));
-        AssertSame(plane.Instance.Layout.RegionOf("demo")!.Box, Passage(page).To);
+        AssertSame(Salon.UI.Plane.Plane.Headed(plane.Instance.Layout.RegionOf("demo")!.Box), Passage(page).To);
         Assert.Equal(2, Script.Of("moveTo").Count());
     }
 }
@@ -333,8 +333,10 @@ public class PlaneFollowTests : PlaneContext
         Assert.DoesNotContain(marks["ok"].Children, c => c.ClassList.Contains("sign"));
     }
 
-    [Fact]
-    public async Task A_task_behind_earlier_that_has_focus_is_stood_for_by_its_region_and_gone_to_the_module_is_asked_to_go_there()
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public async Task A_finished_task_that_has_focus_is_stood_for_by_the_Archive_control_and_a_key_opens_the_list(string key)
     {
         var mock = Open("sixty-finished");
         var page = LivePage();
@@ -343,17 +345,16 @@ public class PlaneFollowTests : PlaneContext
 
         await page.InvokeAsync(() => Session.ClearTo(hidden.Id));
 
-        var region = plane.Layout.RegionOf("demo")!.Box;
-        page.WaitForAssertion(() => Assert.Equal("region:demo", page.Find(".plane").GetAttribute("aria-activedescendant")));
-        Assert.NotNull(page.Find("[id='region:demo']"));
+        page.WaitForAssertion(() => Assert.Equal("archive:demo", page.Find(".plane").GetAttribute("aria-activedescendant")));
+        Assert.Contains("focused", page.Find("[id='archive:demo']").ClassList);
 
-        await page.InvokeAsync(() => Session.GoTo(hidden.Id));
+        await page.InvokeAsync(() => page.Find(".plane").KeyDown(key));
 
-        page.WaitForAssertion(() => Assert.Contains(Script.Of("moveTo"), call => region.Equals(call[1])));
+        Assert.EndsWith("/r/demo", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
     [Fact]
-    public async Task A_task_behind_earlier_that_is_selected_is_shown_by_its_scene_and_the_plane_stands_on_the_bound()
+    public async Task A_finished_task_that_is_selected_is_shown_by_its_scene_and_the_plane_stands_on_the_bound()
     {
         var mock = Open("sixty-finished");
         var page = LivePage();
@@ -371,7 +372,7 @@ public class PlaneFollowTests : PlaneContext
     }
 
     [Fact]
-    public void An_address_naming_a_task_behind_earlier_opens_the_plane_on_its_scene()
+    public void An_address_naming_a_finished_task_opens_the_plane_on_its_scene()
     {
         var mock = Open("sixty-finished");
         var hidden = mock.World.Nodes.First(n => n.Kind == NodeKind.Task && PlaneLayout.Of(mock.World).Find(n.Id) is null && mock.World.Children(n.Id).Any());
@@ -445,7 +446,7 @@ public class PlaneFollowTests : PlaneContext
 
         page.WaitForAssertion(() => Assert.Equal(2, Passage(page).Number));
         Assert.Null(plane.Layout.Scope);
-        AssertSame(demo, Passage(page).To);
+        AssertSame(Salon.UI.Plane.Plane.Headed(demo), Passage(page).To);
 
         await page.InvokeAsync(() => Session.Select(task.Id));
 

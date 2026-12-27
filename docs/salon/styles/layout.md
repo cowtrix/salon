@@ -312,17 +312,41 @@ A report of a step's attempt is drawn in this order:
   first part of its flow and back from the last, in a plan's into each step that comes after
   none and out from each gate.
 - Every task ends in a Merge node after its gate.
-- There are no kept slots and no limit on live tasks. Tasks step out over as many rings as
+- Each kind has its own sector round the Desk, the same at every width: Specialists to the
+  left, boards to the right, plans in a fan above, tasks of no plan in a fan below.
+- A finished task and an ended plan have no mark at the top. A task stays while it is live,
+  waits on the person or cannot be read. A plan stays while it is live, waits on the person,
+  holds something that does, has a problem or holds a task that stays.
+- A side fills columns from the Desk outward. A fan fills level rows outward, the oldest
+  innermost, each from left to right. The rows stand far enough apart for a line of names
+  under every mark.
+- An Archive control stands at the very bottom of every region, outward of the tasks, and
+  opens the repository's list. Focus that would fall on finished work stands on it.
+- A Specialist takes a press well beyond its drawn circle: 24 pixels where a repository up to
+  3,250 units across is fitted to a window 390 wide.
+- There are no kept slots and no limit on live tasks. Tasks step out over as many rows as
   it takes, and a region is as large as what is in it.
 - The layout is worked out, never simulated, and keeps no history.
 - Zoom changes only the names. Which marks, links and detail are drawn follows the state and
   the selection.
 - A name is never smaller than 12 pixels on the screen. Where there is not room for all,
-  names go in this order: the selected thing, what waits on the person, what runs or is
-  checked, the Desk, other unfinished work, finished work.
-- A name goes under its mark, else over it, else is cut short, else is left out. It never
-  lies on a mark, another name or a control. Far out, finished work has no names. A mark's
+  names go in this order: the selected thing, what waits on the person, the Archive
+  control's word, Specialists, the Desk, what runs or is checked, other unfinished work,
+  finished work in a scene.
+- A name goes under its mark, else over it, else is cut short, else a task or plan is named
+  by its address and a plan's gate by its letter, else it is left out. It never lies on a
+  mark, another name or a control. Far out, finished work in a scene has no names. A mark's
   tip gives the whole name. A Specialist's tip also names the tasks it waits on.
+- At the top, the names of tasks and plans that wait on the person share the room of their
+  repository. Such a name may also run to one side, starting or ending at its mark's edge,
+  within the repository's square. Where not all have room, they are cut shorter or written
+  as addresses before one is left out. Of the places open to a name, it takes one that
+  leaves the Archive word, the Specialists and the Desk their names.
+- The room between two rows of repositories follows the widest row, as the room over the
+  top row does.
+- A repository's name over its circle is never smaller than 12 pixels either. It is cut
+  shorter, and then left out, rather than lie on anything. A view put on a repository holds
+  the name.
 - The plane has a key to its marks and signs.
 - Links between the same two marks each take their own path.
 - A link shows its direction by small still arrowheads along its path: one past what the

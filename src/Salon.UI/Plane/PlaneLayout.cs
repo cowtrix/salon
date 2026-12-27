@@ -25,10 +25,10 @@ public sealed record Bound(string Id, Box Box, bool Square);
 public sealed record Proxy(string Key, string Of, Mark Mark);
 
 /// <summary>
-/// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, and its mark
-/// for the finished tasks that have none of their own.
+/// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, and its Archive
+/// control, which stands for the finished work that has no mark.
 /// </summary>
-public sealed record Region(string Repository, Box Box, Mark? Earlier, int EarlierCount);
+public sealed record Region(string Repository, Box Box, Mark Archive);
 
 /// <summary>
 /// Where a scene of a world is drawn on the plane. With no scope it is the top: each repository a tree about its
@@ -39,17 +39,31 @@ public sealed class PlaneLayout
 {
     public const double RegionGap = 200;
     public const int RegionsAcross = 4;
-    public const int FinishedShown = 20;
-    public const int EndedPlansShown = 6;
     public const double CentreRadius = 100;
     public const double TaskRadius = 80;
-    public const double FinishedRadius = 28;
     public const double PartRadius = 38;
+
+    /// <summary>The Archive control's circle. Its press is taken by a circle as large as a Specialist's, <see cref="SpecialistTarget"/>.</summary>
+    public const double ArchiveRadius = 40;
 
     /// <summary>A step of a task's flow in the task's scene: large enough for its name inside it.</summary>
     public const double StepRadius = 68;
-    public const double FirstRing = 380;
-    public const double RingStep = 240;
+    /// <summary>
+    /// From a region's centre down to the first row of the tasks' fan, and from one row of a fan to the next. Between two
+    /// rows no mark stands, so there is a clear line under every mark for a name of 12 pixels, wherever a region up to
+    /// 3,300 units wide is fitted to a window 390 wide.
+    /// </summary>
+    public const double FirstRow = 450;
+    public const double RowStep = 320;
+
+    /// <summary>A Specialist at the top, near the size of a board.</summary>
+    public const double SpecialistRadius = 34;
+
+    /// <summary>
+    /// The radius of the unseen circle that takes a Specialist's press at the top: 24 screen pixels across wherever a
+    /// region up to 3,250 units wide is fitted to a window 390 wide. Specialists stand so that no two of these meet.
+    /// </summary>
+    public const double SpecialistTarget = 100;
 
     /// <summary>The room kept between a scene's bound and the edge of the picture.</summary>
     public const double BoundMargin = 150;
@@ -59,14 +73,35 @@ public sealed class PlaneLayout
 
     private const double SmallestRegion = 1200;
     private const double RegionMargin = 200;
-    private const double BoardRing = 190;
     private const double BoardRadius = 26;
-    private const double RestRadius = 34;
+
+    /// <summary>
+    /// How far a row of a fan reaches to each side of the middle: as far as it is from the centre, which keeps the first
+    /// rows within 45 degrees of up or down, and further out by less, so that a full region does not grow wide. The room
+    /// between two marks of a row holds their rings. A side rises from the level by about 28 degrees. The clear angle
+    /// between a fan and a side keeps their marks and press targets apart.
+    /// </summary>
+    private const double RowBase = 400;
+    private const double RowSpread = 0.4;
+    private const double FanPitch = (2 * TaskRadius) + 40;
+    private const double SideSlope = 0.52;
+
+    /// <summary>The first row of plans, further out than that of tasks so that it clears the press target of the inner Specialist.</summary>
+    private const double PlanRow = 500;
+
+    /// <summary>
+    /// The inner column of a side, the room to the next, and from one row to the next. The inner column's two marks are
+    /// within the fans' first row; a row holds a press target and, under its mark, a name as a phone's fitted view draws it.
+    /// </summary>
+    private const double SideColumn = 400;
+    private const double SideColumnStep = 420;
+    private const double SideRow = 200;
+
+    /// <summary>From the tasks' last row to the Archive control, clear of the names under that row.</summary>
+    private const double ArchiveGap = 270;
 
     /// <summary>The least distance between the centres of two tasks on one ring.</summary>
     private const double TaskPitch = (2 * TaskRadius) + 60;
-    private const double FinishedPitch = (2 * FinishedRadius) + 20;
-    private const double FinishedArcStep = 80;
     private const double PartPitch = (2 * PartRadius) + 70;
     private const double SmallestBound = 300;
 
@@ -99,9 +134,6 @@ public sealed class PlaneLayout
 
     /// <summary>The room kept between a scene's bound and the furthest lane of a link.</summary>
     private const double LanePad = 40;
-
-    /// <summary>The clear angle kept each side of the finished tasks' share of the circle.</summary>
-    private const double WedgeMargin = 0.35;
 
     private readonly Dictionary<string, Mark> _marks = [];
     private readonly List<Region> _regions = [];
@@ -213,9 +245,18 @@ public sealed class PlaneLayout
         ? new Box(box.X - BoundMargin, box.Y - BoundMargin - NameHeader, box.Width + (2 * BoundMargin), box.Height + (2 * BoundMargin) + NameHeader)
         : _regions.Count == 0
         ? new Box(0, 0, SmallestRegion, SmallestRegion)
-        : new Box(0, -NameHeader, _regions.Max(r => r.Box.X + r.Box.Width), NameHeader + _regions.Max(r => r.Box.Y + r.Box.Height));
+        : Headed(_regions.Max(r => r.Box.X + r.Box.Width), _regions.Max(r => r.Box.Y + r.Box.Height));
 
-    /// <summary>Null for a node that is not in the scene, and for a finished task behind "earlier".</summary>
+    /// <summary>The names over the circles are larger the wider the picture that must be fitted, and the room kept for them with it.</summary>
+    internal static double Headroom(double width) => Math.Ceiling(width / 24);
+
+    private static Box Headed(double width, double height)
+    {
+        var header = Math.Max(NameHeader, Headroom(width));
+        return new Box(0, -header, width, header + height);
+    }
+
+    /// <summary>Null for a node that is not in the scene, and at the top for a task or plan that does not <see cref="WorldView.Stays">stay</see>.</summary>
     public Mark? Find(string id) => _marks.GetValueOrDefault(id);
 
     public Region? RegionOf(string repository) => _regions.FirstOrDefault(r => r.Repository == repository);
@@ -257,25 +298,31 @@ public sealed class PlaneLayout
             return layout;
         }
 
-        var (x, y, rowHeight, index) = (0d, 0d, 0d, 0);
-        foreach (var repository in world.Children(null).Where(n => n.Kind == NodeKind.Repository))
+        var rows = world.Children(null).Where(n => n.Kind == NodeKind.Repository)
+            .Select(repository => (repository.Id, Local: Place(world, repository)))
+            .Chunk(RegionsAcross)
+            .ToList();
+        // With every repository in view the names are as large as the widest row makes them, over a lower row too.
+        var widest = rows.Select(row => row.Sum(cell => 2 * cell.Local.Half) + (RegionGap * (row.Length - 1))).DefaultIfEmpty().Max();
+        var gap = Math.Max(RegionGap, Headroom(widest));
+        var y = 0d;
+        foreach (var row in rows)
         {
-            if (index > 0 && index % RegionsAcross == 0)
+            var x = 0d;
+            foreach (var (repository, local) in row)
             {
-                (x, y, rowHeight) = (0, y + rowHeight + RegionGap, 0);
+                var size = 2 * local.Half;
+                var (cx, cy) = (x + local.Half, y + local.Half);
+                foreach (var mark in local.Marks)
+                {
+                    layout._marks[mark.Id] = Moved(mark, cx, cy);
+                }
+
+                layout._regions.Add(new Region(repository, new Box(x, y, size, size), Moved(local.Archive, cx, cy)));
+                x += size + RegionGap;
             }
 
-            var local = Place(world, repository);
-            var size = 2 * local.Half;
-            var (cx, cy) = (x + local.Half, y + local.Half);
-            foreach (var mark in local.Marks)
-            {
-                layout._marks[mark.Id] = Moved(mark, cx, cy);
-            }
-
-            layout._regions.Add(new Region(repository.Id, new Box(x, y, size, size), local.Earlier is null ? null : Moved(local.Earlier, cx, cy), local.EarlierCount));
-            (x, rowHeight) = (x + size + RegionGap, Math.Max(rowHeight, size));
-            index++;
+            y += row.Max(cell => 2 * cell.Local.Half) + gap;
         }
 
         return layout;
@@ -905,7 +952,7 @@ public sealed class PlaneLayout
     }
 
     /// <summary>One repository, drawn about (0, 0).</summary>
-    private sealed record Local(List<Mark> Marks, Mark? Earlier, int EarlierCount, double Half);
+    private sealed record Local(List<Mark> Marks, Mark Archive, double Half);
 
     private static Local Place(WorldView world, WorldNode repository)
     {
@@ -913,118 +960,72 @@ public sealed class PlaneLayout
         var marks = new List<Mark> { new(repository.Id, 0, 0, CentreRadius) };
         marks.AddRange(inside.Where(n => n.Kind == NodeKind.Desk).Select(desk => new Mark(desk.Id, 0, 0, CentreRadius)));
 
-        var boards = inside.Where(n => n.Kind == NodeKind.Board).ToList();
-        for (var i = 0; i < boards.Count; i++)
+        // Each kind has its own sector, so that none makes way for another: Specialists left, boards right, plans above, tasks below.
+        var held = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).ToList();
+        Side([.. held.Where(n => n.Kind == NodeKind.Specialist)], -1, SpecialistRadius, marks);
+        Side([.. inside.Where(n => n.Kind == NodeKind.Board)], 1, BoardRadius, marks);
+
+        var sides = marks.Max(m => m.Y + m.R);
+        var plans = held.Where(n => n.Kind == NodeKind.Plan && world.Stays(n)).OrderBy(p => Addresses.Parse(p.Address)?.Number ?? 0).ToList();
+        Fan(plans, -1, PlanRow, marks);
+
+        // The world gives the newest first; the oldest task takes the first slot.
+        var tasks = inside.Where(n => n.Kind == NodeKind.Task && world.Stays(n)).Reverse().ToList();
+        var outermost = Fan(tasks, 1, FirstRow, marks);
+
+        // The control is the lowest thing: under the tasks' last row, however full the fan is, and under the sides.
+        // With no task it stands where a region of the least size holds it.
+        var under = outermost == 0 ? (SmallestRegion / 2) - RegionMargin - ArchiveRadius : outermost + ArchiveGap;
+        var archive = new Mark($"{repository.Id}/@archive", 0, Math.Max(under, sides + ArchiveRadius), ArchiveRadius);
+
+        var extent = marks.Append(archive).Max(m => Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R);
+
+        return new Local(marks, archive, Math.Max(SmallestRegion / 2, Math.Ceiling(extent + RegionMargin)));
+    }
+
+    /// <summary>
+    /// Marks in the slots of a fan above (<paramref name="way"/> -1) or below (1) the centre: level row after row
+    /// outward, each from left to right. A slot's place follows from its number alone, so one more mark moves none. Gives
+    /// how far the last row used is from the centre, or nothing.
+    /// </summary>
+    private static double Fan(List<WorldNode> nodes, int way, double first, List<Mark> marks)
+    {
+        var outermost = 0d;
+        for (var (row, placed) = (0, 0); placed < nodes.Count; row++)
         {
-            var (x, y) = Polar(BoardRing, (-Math.PI / 2) + (i * 2 * Math.PI / Math.Max(boards.Count, 6)));
-            marks.Add(new Mark(boards[i].Id, x, y, BoardRadius));
-        }
-
-        // A plan sits inside the Desk. One that runs takes a place on a ring as a live task does; of those that have ended only the last few are drawn, small, before the finished tasks. The list has them all.
-        var plans = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).Where(n => n.Kind == NodeKind.Plan).ToList();
-        // A plan that has ended with a task of it still live stands with those that run, so that the task can be reached.
-        // Its tasks are in its steps, but for a mend, which is in the plan itself.
-        var running = plans.Where(p => p.Live || world.Children(p.Id).SelectMany(inner => world.Children(inner.Id).Prepend(inner)).Any(n => n is { Kind: NodeKind.Task, Live: true })).ToList();
-        var ended = plans.Except(running).OrderBy(p => Addresses.Parse(p.Address)?.Number ?? 0).TakeLast(EndedPlansShown).ToList();
-
-        // The world gives the newest first; the oldest live task comes first round the circle, after the plans.
-        var tasks = inside.Where(n => n.Kind == NodeKind.Task).ToList();
-        // A Specialist is inside the Desk like a plan, and as lasting: it comes first on the rings, whatever state it is in.
-        var specialists = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).Where(n => n.Kind == NodeKind.Specialist).ToList();
-        List<WorldNode> live = [.. specialists, .. running, .. tasks.Where(t => t.Live).Reverse()];
-        var finished = tasks.Where(t => !t.Live)
-            .OrderByDescending(t => t.ChangedAt ?? DateTimeOffset.MinValue).ThenBy(t => t.Id, StringComparer.Ordinal)
-            .ToList();
-        List<WorldNode> shown = [.. ended, .. finished.Take(FinishedShown)];
-        var earlierCount = finished.Count - (shown.Count - ended.Count);
-        var smallCount = shown.Count + (earlierCount > 0 ? 1 : 0);
-
-        var first = FirstRing;
-        var wedge = Wedge(smallCount, first);
-        var free = (2 * Math.PI) - wedge;
-        var whole = Rings(live.Count, free, first);
-        var start = (Math.PI / 2) + (wedge / 2);
-        var ringOf = 0;
-        var inRing = 0;
-        for (var i = 0; i < live.Count; i++)
-        {
-            while (inRing == whole[ringOf])
+            outermost = first + (row * RowStep);
+            var half = Math.Min(outermost, RowBase + (RowSpread * outermost));
+            var slots = (int)Math.Floor(2 * half / FanPitch);
+            for (var slot = 0; slot < slots && placed < nodes.Count; slot++, placed++)
             {
-                (ringOf, inRing) = (ringOf + 1, 0);
-            }
-
-            var (x, y) = Polar(first + (ringOf * RingStep), start + (free * (inRing + 0.5) / whole[ringOf]));
-            marks.Add(new Mark(live[i].Id, x, y, TaskRadius));
-            inRing++;
-        }
-
-        Mark? earlier = null;
-        if (smallCount > 0)
-        {
-            var inner = WedgeInner(smallCount, first);
-            var from = (Math.PI / 2) - (wedge / 2) + WedgeMargin;
-            var arcs = WedgeArcs(smallCount);
-            var placed = 0;
-            for (var arc = 0; arc < arcs && placed < smallCount; arc++)
-            {
-                var radius = WedgeRadius(first, arc);
-                var holds = Math.Min(smallCount - placed, Math.Max(1, (int)Math.Floor(inner * radius / FinishedPitch)));
-                for (var place = 0; place < holds; place++, placed++)
-                {
-                    var (x, y) = Polar(radius, from + (inner * (place + 0.5) / holds));
-                    if (placed < shown.Count)
-                    {
-                        marks.Add(new Mark(shown[placed].Id, x, y, FinishedRadius));
-                    }
-                    else
-                    {
-                        earlier = new Mark($"{repository.Id}/@earlier", x, y, RestRadius);
-                    }
-                }
+                var x = (2 * half * (slot + 0.5) / slots) - half;
+                marks.Add(new Mark(nodes[placed].Id, Math.Round(x, 2), way * outermost, TaskRadius));
             }
         }
 
-        var extent = marks.Append(earlier).OfType<Mark>().Max(m => Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R);
-
-        return new Local(marks, earlier, earlierCount, Math.Max(SmallestRegion / 2, Math.Ceiling(extent + RegionMargin)));
+        return outermost;
     }
 
-    /// <summary>How many live tasks stand on each ring, the oldest innermost: as few rings as hold them, filled evenly.</summary>
-    private static List<int> Rings(int count, double free, double first)
+    /// <summary>
+    /// Marks to the left (<paramref name="way"/> -1) or the right (1) of the centre, in columns: the inner column first,
+    /// each from its middle out. More than a column holds step outward. Every other column stands half a row off, so
+    /// that a name runs beside no name of the next column.
+    /// </summary>
+    private static void Side(List<WorldNode> nodes, int way, double r, List<Mark> marks)
     {
-        var holds = new List<int>();
-        for (var total = 0; total < count;)
+        for (var (column, placed) = (0, 0); placed < nodes.Count; column++)
         {
-            var room = Math.Max(holds.Count == 0 ? 1 : 0, (int)Math.Floor(free * (first + (holds.Count * RingStep)) / TaskPitch));
-            holds.Add(room);
-            total += room;
+            var x = SideColumn + (column * SideColumnStep);
+            var offset = column % 2 == 0 ? 0 : SideRow / 2;
+            var most = (int)(x * SideSlope / SideRow) + 1;
+            // The rows reach less far down than up: a name stands under its mark, and the tasks' fan begins below.
+            var rows = Enumerable.Range(-most - 1, (2 * most) + 2).Select(row => offset + (row * SideRow))
+                .Where(y => y >= -x * SideSlope && y <= (x * SideSlope) - (SideRow / 2)).OrderBy(Math.Abs).ThenBy(y => y);
+            foreach (var y in rows.Take(nodes.Count - placed))
+            {
+                marks.Add(new Mark(nodes[placed++].Id, way * x, y, r));
+            }
         }
-
-        var all = holds.Sum();
-        var left = count;
-        for (var ring = 0; ring < holds.Count; ring++)
-        {
-            var take = Math.Min(left, Math.Min(holds[ring], (int)Math.Ceiling((double)count * holds[ring] / all)));
-            holds[ring] = take;
-            left -= take;
-        }
-
-        return holds;
-    }
-
-    /// <summary>The whole angle of the finished tasks' share, with the clear angle at each side; nothing when there are none.</summary>
-    private static double Wedge(int count, double first) => count == 0 ? 0 : WedgeInner(count, first) + (2 * WedgeMargin);
-
-    private static int WedgeArcs(int count) => count <= 4 ? 1 : count <= 10 ? 2 : 3;
-
-    private static double WedgeRadius(double first, int arc) => first - 20 + (arc * FinishedArcStep);
-
-    /// <summary>The angle the finished tasks' marks are spread over: enough for all of them on their arcs.</summary>
-    private static double WedgeInner(int count, double first)
-    {
-        var arcs = WedgeArcs(count);
-        var length = Enumerable.Range(0, arcs).Sum(arc => WedgeRadius(first, arc));
-        return Math.Max(0.25, FinishedPitch * (count + arcs) / length);
     }
 
     private static (double X, double Y) Polar(double radius, double angle) =>

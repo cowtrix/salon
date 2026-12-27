@@ -207,7 +207,7 @@ internal static class InScene
         Assert.Null(layout.Bound);
         Assert.Null(layout.Scope);
         var marks = layout.Marks.Where(m => !(world.Find(m.Id) is { Kind: NodeKind.Repository } && world.Find(WorldView.DeskNodeId(m.Id)) is not null))
-            .Concat(layout.Regions.Select(r => r.Earlier).OfType<Mark>());
+            .Concat(layout.Regions.Select(r => r.Archive));
         AssertApart(marks, what);
         var again = PlaneLayout.Of(world);
         Assert.Equal(layout.Marks.OrderBy(m => m.Id, StringComparer.Ordinal), again.Marks.OrderBy(m => m.Id, StringComparer.Ordinal));
@@ -828,18 +828,18 @@ public class PlaneTopSceneTests
     }
 
     [Fact]
-    public void A_plan_that_runs_stands_on_the_ring_before_the_live_tasks()
+    public void A_plan_that_runs_stands_above_the_Desk_and_the_live_tasks_below_it_oldest_first()
     {
         var world = MadePlan.World(2, _ => [], loose: 3);
         var layout = PlaneLayout.Of(world);
         var centre = layout.Find("r")!;
-        double Turn(string id) => (Math.Atan2(layout.Find(id)!.Y - centre.Y, layout.Find(id)!.X - centre.X) - (Math.PI / 2) + (4 * Math.PI)) % (2 * Math.PI);
 
-        // Loose tasks are made newest first; the oldest comes first round the circle.
-        string[] round = [MadePlan.Plan, Made.TaskId("r", "loose02"), Made.TaskId("r", "loose01"), Made.TaskId("r", "loose00")];
+        // Loose tasks are made newest first; the oldest takes the first slot, at the left.
+        string[] below = [Made.TaskId("r", "loose02"), Made.TaskId("r", "loose01"), Made.TaskId("r", "loose00")];
 
-        Assert.Equal(round, round.OrderBy(Turn));
-        Assert.Single(round.Select(id => Math.Round(Made.Apart(centre, layout.Find(id)!))).Distinct());
+        Assert.True(layout.Find(MadePlan.Plan)!.Y < centre.Y);
+        Assert.All(below, id => Assert.True(layout.Find(id)!.Y > centre.Y));
+        Assert.Equal(below, below.OrderBy(id => layout.Find(id)!.X));
     }
 
     [Theory]

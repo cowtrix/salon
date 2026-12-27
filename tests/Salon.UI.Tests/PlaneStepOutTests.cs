@@ -317,7 +317,7 @@ public class PlaneStepOutTests : PlaneContext
         Assert.Equal("other", Session.Focus);
         Assert.Null(cut.Instance.Layout.Scope);
         cut.WaitForAssertion(() => Assert.Equal(passages + 1, Passage(cut).Number));
-        AssertSame(cut.Instance.Layout.RegionOf("other")!.Box, Passage(cut).To);
+        AssertSame(SkinPlane.Headed(cut.Instance.Layout.RegionOf("other")!.Box), Passage(cut).To);
 
         await Rest(cut, wide, 0.4, false);
 

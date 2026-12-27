@@ -154,13 +154,34 @@ public class PlaneFlowTests : PlaneContext
         var layout = PlaneLayout.Of(world);
         var bounds = layout.Bounds;
 
+        // Every repository in view on a phone, where their names are largest.
+        var size = SkinPlane.NameSize(Math.Min(390 / bounds.Width, 647 / bounds.Height));
         Assert.All(layout.Regions, region =>
         {
-            var top = region.Box.Y - SkinPlane.NameGap - 40;
+            var top = SkinPlane.NameRoom(region.Box, "repository", size).Min(letter => letter.Y);
             Assert.True(bounds.Y <= top, $"{region.Repository}: the name starts at {top}, above the bounds at {bounds.Y}");
         });
-        Assert.Equal(PlaneLayout.NameHeader, -bounds.Y);
+        Assert.True(-bounds.Y >= PlaneLayout.NameHeader);
         Assert.Equal(layout.Regions.Max(r => r.Box.Y + r.Box.Height), bounds.Y + bounds.Height);
         Assert.Equal(layout.Regions.Max(r => r.Box.X + r.Box.Width), bounds.X + bounds.Width);
+    }
+
+    [Theory]
+    [InlineData(390, 647)]
+    [InlineData(678, 606)]
+    public void The_names_over_a_lower_row_wider_than_the_one_above_reach_into_no_circle_above(double wide, double high)
+    {
+        // Four repositories of the smallest size, and under them three with three rows of tasks each.
+        var world = Made.World([.. Enumerable.Range(0, 4).Select(i => new Shape($"small{i}", 0, 0)), .. Enumerable.Range(0, 3).Select(i => new Shape($"large{i}", 13, 0))]);
+        var layout = PlaneLayout.Of(world);
+        var (above, below) = (layout.Regions.Take(4).ToList(), layout.Regions.Skip(4).ToList());
+        var size = SkinPlane.NameSize(Math.Min(wide / layout.Bounds.Width, high / layout.Bounds.Height));
+
+        Assert.All(below, region => Assert.All(SkinPlane.NameRoom(region.Box, "a-sixteen-letter", size), letter => Assert.All(above, over =>
+        {
+            var (dx, dy) = (Math.Clamp(over.Box.CentreX, letter.X, letter.X + letter.Width) - over.Box.CentreX,
+                Math.Clamp(over.Box.CentreY, letter.Y, letter.Y + letter.Height) - over.Box.CentreY);
+            Assert.True(Math.Sqrt((dx * dx) + (dy * dy)) >= over.Box.Width / 2, $"the name of {region.Repository} reaches into the circle of {over.Repository}");
+        })));
     }
 }

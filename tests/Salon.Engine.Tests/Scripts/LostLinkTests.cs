@@ -328,8 +328,7 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
                 await UntilAsync(Opened);
                 await tab.EvaluateAsync(Unbroken);
                 await tab.EvaluateAsync($"new MutationObserver(() => {{ if ({Notice}.open) window.lost = true; }}).observe({Notice}, {{ attributes: true }}), ''");
-                // Where the rectangle of the keys begins, in the middle of the window.
-                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', `<div style=\"position: fixed; left: 450px; top: 330px; width: 300px; height: 140px; z-index: 10; background: #fff\">${`<div style=\"height: 3px; font-size: 2px; overflow: hidden; white-space: nowrap\">${'漢'.repeat(200)}</div>`.repeat(45)}</div>`), ''");
+                await tab.EvaluateAsync(Board("${`<div style=\"height: 3px; font-size: 2px; overflow: hidden; white-space: nowrap\">${'漢'.repeat(200)}</div>`.repeat(45)}"));
                 await tab.EvaluateAsync($"{Words}.value = 'A full area', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
                 await tab.EvaluateAsync("document.querySelector('.feedback-form [data-mark]').click(), ''");
                 await tab.PressAsync("Enter");
@@ -408,7 +407,7 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
 
                 await UntilAsync(Ready);
                 await UntilAsync(Opened);
-                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', '<div id=\"board\" style=\"position: fixed; left: 450px; top: 330px; width: 300px; height: 140px; z-index: 10; background: #fff\"><p>First here</p><p>Second here</p></div>'), ''");
+                await tab.EvaluateAsync(Board("<p>First here</p><p>Second here</p>"));
                 await tab.EvaluateAsync($"{Words}.value = '{words}', {Words}.dispatchEvent(new Event('input', {{ bubbles: true }})), ''");
                 await MarkAsync();
                 await tab.PressAsync("Enter");
@@ -736,7 +735,7 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
 
                 await UntilAsync(Ready);
                 await UntilAsync(Opened);
-                await tab.EvaluateAsync("document.body.insertAdjacentHTML('beforeend', '<div style=\"position: fixed; left: 450px; top: 330px; width: 300px; height: 140px; z-index: 10; background: #fff\"><p>First here</p><p>Second here</p></div>'), ''");
+                await tab.EvaluateAsync(Board("<p>First here</p><p>Second here</p>"));
                 await tab.EvaluateAsync("document.querySelector('.feedback-form [data-mark]').click(), ''");
                 var before = (await tab.EvaluateAsync(Rect))!.ToString();
                 await tab.EvaluateAsync(Unbroken);
@@ -761,6 +760,11 @@ public sealed class LostLinkTests(ScriptFixture scripts, MockPageServer server) 
     // Selects words of the page's own, which the next opening records.
     private static string Picked(string words) =>
         $"document.getElementById('quote')?.remove(), document.body.insertAdjacentHTML('beforeend', '<p id=\"quote\">{words}</p>'), getSelection().selectAllChildren(document.getElementById('quote')), ''";
+
+    // A white board over the whole window, so that nothing of the page beneath is marked wherever it is drawn. What it
+    // holds is in the middle, within the rectangle the keys begin with.
+    private static string Board(string held) =>
+        $"document.body.insertAdjacentHTML('beforeend', `<div id=\"board\" style=\"position: fixed; inset: 0; z-index: 10; padding: 330px 450px 0; background: #fff\">{held}</div>`), ''";
 
     private static async Task ReturnAsync(BrowserTab tab, LostLink link)
     {

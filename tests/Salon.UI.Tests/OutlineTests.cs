@@ -447,14 +447,16 @@ public class OutlineTests : PlaneContext
         });
     }
 
-    [Fact]
-    public void The_earlier_mark_of_a_region_on_the_plane_opens_that_repositorys_outline()
+    [Theory]
+    [InlineData("sixty-finished")]
+    [InlineData("quiet-task")]
+    public void The_Archive_control_of_a_region_on_the_plane_opens_that_repositorys_outline(string scene)
     {
-        Open("sixty-finished");
+        Open(scene);
         var page = RenderPage();
         page.WaitForState(() => page.FindAll(".mark").Count > 0);
 
-        page.Find(".rest.earlier").Click();
+        page.Find(".archive").Click();
 
         Assert.EndsWith("/r/demo", Services.GetRequiredService<NavigationManager>().Uri);
     }

@@ -55,7 +55,7 @@ public class PlaneModuleTests() : PlaneContext(importOpen: false)
         Assert.Equal(100d, Option(start, "grid"));
         Assert.Equal("salon.plane.view", Option(start, "key"));
         Assert.Null(Option(start, "show"));
-        Assert.Equal(layout.RegionOf("demo")!.Box, Option(start, "first"));
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(layout.RegionOf("demo")!.Box), Option(start, "first"));
     }
 
     [Fact]
@@ -211,13 +211,13 @@ public class PlaneNavigationTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Single(Script.Of("moveTo")));
         var move = Script.Of("moveTo").Single();
         Assert.IsType<ElementReference>(move[0]);
-        Assert.Equal(cut.Instance.Layout.RegionOf("atlas")!.Box, move[1]);
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(cut.Instance.Layout.RegionOf("atlas")!.Box), move[1]);
         Assert.Equal("atlas", Session.Repository);
 
         Session.GoTo("garden");
 
         cut.WaitForAssertion(() => Assert.Equal(2, Script.Of("moveTo").Count()));
-        Assert.Equal(cut.Instance.Layout.RegionOf("garden")!.Box, Script.Of("moveTo").Last()[1]);
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(cut.Instance.Layout.RegionOf("garden")!.Box), Script.Of("moveTo").Last()[1]);
 
         // A task at the top is moved to with room about it.
         var task = FirstOf(World.World, NodeKind.Task, n => n.Live);
@@ -266,7 +266,7 @@ public class PlaneNavigationTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_task_that_finishes_keeps_its_element_and_is_given_its_new_place_by_a_style()
+    public async Task A_task_that_finishes_leaves_the_plane_and_what_moves_up_keeps_its_element_and_is_given_its_new_place_by_a_style()
     {
         Open("thirty-live");
         var cut = Page();
@@ -274,20 +274,22 @@ public class PlaneNavigationTests : PlaneContext
         var kept = FirstOf(World.World, NodeKind.Desk);
         await cut.InvokeAsync(() => Session.Select(kept.Id));
         cut.WaitForAssertion(() => Assert.Contains("selected", Marks(cut)[kept.Id].ClassList));
-        var element = cut.FindComponents<PlaneMark>().Single(m => m.Instance.Node.Id == waiting.Id).Instance;
-        var style = Marks(cut)[waiting.Id].GetAttribute("style");
+        PlaneMark Element(string id) => cut.FindComponents<PlaneMark>().Single(m => m.Instance.Node.Id == id).Instance;
+        var before = Marks(cut).ToDictionary(m => m.Key, m => (Element: Element(m.Key), Style: m.Value.GetAttribute("style")));
         var calls = Script.Calls.Count;
         var boundsBefore = Skin(cut).Layout.Bounds;
 
         var decided = await World.DecideAsync(waiting.Repository!, waiting.TaskId!, approve: true, "");
 
         Assert.True(decided.Done);
-        cut.WaitForAssertion(() => Assert.NotEqual(style, Marks(cut)[waiting.Id].GetAttribute("style")));
-        var mark = Marks(cut)[waiting.Id];
-        Assert.Equal($"mark:{waiting.Id}", mark.GetAttribute("id"));
-        Assert.Same(element, cut.FindComponents<PlaneMark>().Single(m => m.Instance.Node.Id == waiting.Id).Instance);
-        Assert.Contains(At(Skin(cut).Layout.Find(waiting.Id)!), mark.GetAttribute("style"));
-        Assert.False(Session.World.Find(waiting.Id)!.Live);
+        cut.WaitForAssertion(() => Assert.DoesNotContain(waiting.Id, Marks(cut).Keys));
+        var moved = Marks(cut).Where(m => before[m.Key].Style != m.Value.GetAttribute("style")).ToList();
+        Assert.NotEmpty(moved);
+        Assert.All(moved, m =>
+        {
+            Assert.Same(before[m.Key].Element, Element(m.Key));
+            Assert.Contains(At(Skin(cut).Layout.Find(m.Key)!), m.Value.GetAttribute("style"));
+        });
         Assert.Equal(kept.Id, Session.Selected);
         var since = Script.Calls.Skip(calls).ToList();
         // The plane is told of a new size only if the picture's changed, and of nothing else.
@@ -315,8 +317,8 @@ public class PlaneNavigationTests : PlaneContext
 
         var after = Marks(cut).ToDictionary(m => m.Key, m => m.Value.GetAttribute("style"));
         var moved = after.Where(m => before[m.Key] != m.Value).Select(m => m.Key).ToList();
-        Assert.Contains(waiting.Id, drawn);
-        Assert.Contains(waiting.Id, moved);
+        Assert.DoesNotContain(waiting.Id, after.Keys);
+        Assert.NotEmpty(moved);
         Assert.Equal(drawn.Count, drawn.Distinct().Count());
         Assert.All(moved, id => Assert.Contains(id, drawn));
         Assert.All(drawn, id =>
@@ -474,13 +476,13 @@ public class PlaneNavigationTests : PlaneContext
 
         Press(cut, "ArrowRight");
         Assert.Equal("atlas", Session.Focus);
-        Assert.Equal(cut.Instance.Layout.RegionOf("atlas")!.Box, Assert.Single(Script.Of("moveTo"))[1]);
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(cut.Instance.Layout.RegionOf("atlas")!.Box), Assert.Single(Script.Of("moveTo"))[1]);
 
         await Settle(cut, 0.05, "atlas");
         Press(cut, "ArrowLeft");
         Assert.Equal("demo", Session.Focus);
         Assert.Equal(2, Script.Of("moveTo").Count());
-        Assert.Equal(cut.Instance.Layout.RegionOf("demo")!.Box, Script.Of("moveTo").Last()[1]);
+        Assert.Equal(Salon.UI.Plane.Plane.Headed(cut.Instance.Layout.RegionOf("demo")!.Box), Script.Of("moveTo").Last()[1]);
     }
 
     [Fact]

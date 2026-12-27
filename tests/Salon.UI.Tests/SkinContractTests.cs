@@ -338,11 +338,14 @@ public class PlaneSkinContractTests : SkinContract
         ? mark.ClassList.Contains("selected")
         : BoundOf(_page!) == nodeId && _page!.FindAll(".mark.selected").Count == 0;
 
+    /// <summary>Focus on a finished task, which has no mark at the top, shows on its repository's Archive control.</summary>
     protected override bool IsFocused(string nodeId) =>
         Marks(_page!).TryGetValue(nodeId, out var mark)
             ? mark.ClassList.Contains("focused")
             : _page!.FindAll($"g.region[data-repository='{nodeId}'] circle.region-box.focused").Count > 0
-                || _page!.FindAll(".bound.focused").Any(b => b.GetAttribute("data-of") == nodeId);
+                || _page!.FindAll(".bound.focused").Any(b => b.GetAttribute("data-of") == nodeId)
+                || (Session.World.Find(nodeId) is { Kind: NodeKind.Task, Live: false, Repository: { } repository }
+                    && _page!.FindAll($"[id='{SkinPlane.ArchiveId(repository)}'].focused").Count > 0);
 
     protected override bool OnPage(string nodeId) => Marks(_page!).ContainsKey(nodeId);
 

@@ -253,7 +253,7 @@ public class PlaneScenePageTests : PlaneContext
         Assert.True(Number(name.GetAttribute("y")) < box.Y);
         Assert.True(Number(name.GetAttribute("y")) > cut.Instance.Layout.Bounds.Y);
         Assert.Empty(cut.FindAll(".region"));
-        Assert.Empty(cut.FindAll(".rest"));
+        Assert.Empty(cut.FindAll(".archive"));
         Assert.Equal(World.World.Children(within.Id).Select(n => n.Id).Order(StringComparer.Ordinal), Marks(cut).Keys.Order(StringComparer.Ordinal));
         Assert.All(Marks(cut), pair => Assert.Contains(At(cut.Instance.Layout.Find(pair.Key)!), pair.Value.GetAttribute("style")));
         AssertLines(cut, within.Id);
@@ -737,18 +737,12 @@ public class PlaneScenePageTests : PlaneContext
         AssertRing(marks[plan.Id], layout.Find(plan.Id)!.R, 7, "rect");
 
         var tasks = marks.Keys.Select(id => world.Find(id)!).Where(n => n.Kind == NodeKind.Task).ToList();
-        var large = tasks.Where(t => layout.Find(t.Id)!.R >= PlaneLayout.PartRadius).ToList();
-        var small = tasks.Except(large).ToList();
-        Assert.NotEmpty(large);
-        Assert.NotEmpty(small);
-        Assert.Contains(small, t => world.Children(t.Id).Any());
-        Assert.All(large, t => Assert.Equal(States(world.Children(t.Id).Where(PlaneLayout.IsFlow)), Ring(marks[t.Id])));
-        Assert.Contains(large, t => Ring(marks[t.Id]).Count > 1);
-        Assert.All(large.Where(t => Ring(marks[t.Id]).Count > 0), t => AssertRing(marks[t.Id], layout.Find(t.Id)!.R, Ring(marks[t.Id]).Count, "circle"));
-        Assert.All(small, t => Assert.Empty(Ring(marks[t.Id])));
+        Assert.NotEmpty(tasks);
+        Assert.All(tasks, t => Assert.Equal(States(world.Children(t.Id).Where(PlaneLayout.IsFlow)), Ring(marks[t.Id])));
+        Assert.Contains(tasks, t => Ring(marks[t.Id]).Count > 1);
+        Assert.All(tasks.Where(t => Ring(marks[t.Id]).Count > 0), t => AssertRing(marks[t.Id], layout.Find(t.Id)!.R, Ring(marks[t.Id]).Count, "circle"));
 
-        Assert.Equal(PlaneLayout.FinishedRadius, layout.Find(Plan(live: false).Id)!.R);
-        Assert.Empty(Ring(marks[Plan(live: false).Id]));
+        Assert.Null(layout.Find(Plan(live: false).Id));
         Assert.Empty(Ring(marks[WorldView.DeskNodeId("demo")]));
     }
 
@@ -879,18 +873,9 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task What_is_drawn_in_a_mark_with_a_ring_stands_where_it_does_in_a_mark_without_and_only_the_label_under_a_ring_is_lower()
+    public async Task A_letter_stands_where_it_does_with_a_ring_or_without_and_only_the_label_under_a_ring_is_lower()
     {
         var cut = await Drawn("plans");
-        var marks = Marks(cut);
-        var plan = marks[Plan().Id];
-        var ended = marks[Plan(live: false).Id];
-
-        Assert.NotEmpty(Ring(plan));
-        Assert.Empty(Ring(ended));
-        Assert.StartsWith("scale(", plan.QuerySelector("path.glyph")!.GetAttribute("transform")!.TrimStart());
-        Assert.StartsWith("scale(", ended.QuerySelector("path.glyph")!.GetAttribute("transform")!.TrimStart());
-
         Enter(cut, Plan().Id);
         var steps = Marks(cut).Where(m => m.Value.QuerySelector("text.letter") is not null).ToList();
 
@@ -1168,6 +1153,41 @@ public class PlaneScenePageTests : PlaneContext
         AssertPassed(top, Square(top.Find(plan.Id)!), cut.Instance.Layout.Bound!.Box);
         Assert.Equal(8, number);
         Assert.Empty(Script.Of("show"));
+    }
+
+    [Fact]
+    public async Task Leaving_the_scene_of_a_finished_task_of_another_repository_than_the_top_was_left_on_ends_on_its_Archive_control()
+    {
+        var cut = await Drawn("three-repositories");
+        var task = World.World.Nodes.First(n => n.Kind == NodeKind.Task && n.Repository == "atlas" && n.Parent == "atlas" && !World.World.Stays(n) && World.World.Children(n.Id).Any());
+        var control = cut.Instance.Layout.RegionOf("atlas")!.Archive;
+
+        Enter(cut, task.Id);
+        var scene = cut.Instance.Layout.Bound!.Box;
+        Enter(cut, null);
+
+        var to = Assert.NotNull(Passage(cut).To);
+        Assert.True(to.Holds(control.X, control.Y), "the view does not show the control the focus stands on");
+        AssertSame(scene, Passage(cut).Was);
+        AssertSame(Square(control), Passage(cut).Now);
+    }
+
+    [Fact]
+    public async Task A_finished_task_of_a_plan_on_the_plane_comes_out_of_and_goes_into_its_plans_mark_and_its_focus_is_not_on_the_Archive_control()
+    {
+        var cut = await Drawn("plans");
+        var world = World.World;
+        var plan = Plan();
+        var task = world.Children(plan.Id).SelectMany(s => world.Children(s.Id)).First(t => !world.Stays(t) && world.Children(t.Id).Any());
+        var mark = Square(cut.Instance.Layout.Find(plan.Id)!);
+
+        Enter(cut, task.Id);
+        AssertSame(mark, Passage(cut).Was);
+        Enter(cut, null);
+        AssertSame(mark, Passage(cut).Now);
+
+        Assert.Equal(task.Id, Session.Focus);
+        cut.WaitForAssertion(() => Assert.Equal(SkinPlane.RegionId(plan.Repository!), cut.Find(".plane").GetAttribute("aria-activedescendant")));
     }
 
     [Fact]
