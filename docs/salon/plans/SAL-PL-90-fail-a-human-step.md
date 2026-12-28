@@ -249,7 +249,7 @@ Nothing is open.
   - Read: account of SAL-PL-90e
   - Read: account of SAL-PL-90f
   - Read: account of SAL-PL-90g
-- [ ] [[j]] {after h; human} **Try failing a step on your phone.** Install the build and start the server
+- [x] [[j]] {after h; human} **Try failing a step on your phone.** Install the build and start the server
   again. On the next `human` step you try from your phone, press Fail step when something is wrong, and
   see that the Desk answers, that the Desk's proposal names the step and that the step comes back after
   the merge. Where no step is waiting, fail this step with a note that says it is a test, then mark this
