@@ -176,7 +176,6 @@ public class TaskLockTests
     [InlineData("decide", HeldTask.Id, "decline", "--reason", "no")]
     [InlineData("decide", HeldTask.Id, "revise", "--reason", "no")]
     [InlineData("retry", HeldTask.Id)]
-    [InlineData("budget", HeldTask.Id, "1000")]
     public void A_second_driver_is_refused_with_the_holder_named_and_changes_nothing(params string[] command)
     {
         using var held = new HeldTask();

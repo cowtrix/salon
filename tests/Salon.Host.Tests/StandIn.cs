@@ -141,7 +141,8 @@ internal sealed class StandIn : IDisposable
         var again = Directory.CreateDirectory(Path.Combine(_folder, $"again-{_run++}")).FullName;
         var arguments = launch.Arguments.Select(argument =>
         {
-            if (!launch.Files.TryGetValue(argument, out var text))
+            // A file still there was not the launcher's to remove, and may be a program, which is no text.
+            if (!launch.Files.TryGetValue(argument, out var text) || File.Exists(argument))
             {
                 return argument;
             }
