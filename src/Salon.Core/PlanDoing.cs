@@ -272,9 +272,10 @@ public static class PlanActivity
 
         // What ran them is gone, or they have not begun. They hold no step, so where something does hold what is next,
         // that is said instead.
-        if (state.Owed is { } owed && !(next.Count > 0 && (held.SpentOut || held.CheckedOut || held.Full is not null || next.All(step => held.Unbriefed.Contains(step.Letter)))))
+        if ((state.Owed ?? state.HeldChecks.LastOrDefault()?.Commit) is { } owed && !(next.Count > 0 && (held.SpentOut || held.CheckedOut || held.Full is not null || next.All(step => held.Unbriefed.Contains(step.Letter)))))
         {
-            return Starting(Waits($"Checks due after {into} moved") with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(owed)}" });
+            var due = state.Owed is null ? "Checks due after a task's merge" : $"Checks due after {into} moved";
+            return Starting(Waits(due) with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(owed)}" });
         }
 
         if (view.Landing is { } landing)

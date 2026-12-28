@@ -865,7 +865,11 @@ public sealed class PlanCheck
                 : $"The checks passed at {Short(ran.Commit)}.{(ran.Gate is { } gate ? $" A landing waits at gate {gate}." : "")}");
         }
 
-        if (recorded.Count < recheck.Failed.Count)
+        if (recheck.Paused)
+        {
+            output.WriteLine($"Plan {plan} is paused, so what had not run was not run. A resume does not run it: run this again then.");
+        }
+        else if (recorded.Count < recheck.Failed.Count)
         {
             output.WriteLine("Not every run was recorded: it was aborted, or what it was for no longer stands.");
         }

@@ -11,8 +11,10 @@ wait in one queue for the whole machine.
 
 A build, test, `run_check` or look an agent calls, and each check, claims memory and processors
 before it begins. A `run_check` call claims as the check it names and shares that check's measured
-runs. Each such command waits in one queue with every salon process on the machine until it is first and its
-claim fits, and shows "waiting for resources". The queue puts short commands first: a waiter's
+runs. Each such command waits in one queue with every salon process on the machine until it is
+first and its claim fits, and shows "waiting for resources". A pause that holds a task gives up
+the places of its agent's calls and of its check step, and one that holds a plan those of the
+checks of its branch and landing (SAL-CN-15). The queue puts short commands first: a waiter's
 turn is when it asked plus four times the time its command is expected to take, at most ten
 minutes, and ten minutes where that was never measured. Lowest goes first, ties in the order
 asked. The first in that order that does not fit still holds the rest, however small they are.

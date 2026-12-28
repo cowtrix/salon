@@ -144,6 +144,22 @@ internal sealed class WaitingPlaces : IDisposable
         _ = LetGoUntakenAsync(kind, place);
     }
 
+    /// <summary>Gives up every place kept now, as a pause does. Whether there was one.</summary>
+    public bool GiveUp()
+    {
+        lock (_kept)
+        {
+            var any = _kept.Count > 0;
+            foreach (var place in _kept.Values)
+            {
+                place.Abandon();
+            }
+
+            _kept.Clear();
+            return any;
+        }
+    }
+
     public void Dispose()
     {
         List<WaitingPlace> left;

@@ -229,6 +229,7 @@ public class FrictionTests
         [
             Finished("implement", 2, commit: "b"),
             Finished("implement", 2, succeeded: false, commit: "b") with { TimedOut = true },
+            new StepHeld { StepId = "implement", Attempt = 2, Commit = "b" },
             new BroughtUpToDate { Base = "b", Head = "h" },
             new ConflictBegun { StepId = "implement", With = "p", Base = "b", Head = "h", Files = [], Marked = [] },
         ];

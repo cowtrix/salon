@@ -46,6 +46,12 @@
 
     private (string Word, string Icon, string Css) Judged()
     {
+        // Not judged, whatever its agent had said before the pause.
+        if (Attempt.Held)
+        {
+            return (Format.Label(Attempt), "pause", Format.Css(Attempt));
+        }
+
         // An attempt salon failed is not drawn as done on its author's word.
         if (Attempt.Verdict is { } said && (Attempt.Succeeded != false || said == ReportVerdict.NeedsYou))
         {

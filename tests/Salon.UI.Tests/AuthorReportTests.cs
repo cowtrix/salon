@@ -37,4 +37,26 @@ public class AuthorReportTests : BunitContext
         Assert.Equal("Partly done", detail.Find(".agent-report h3").TextContent);
         Assert.Equal("A full disk was not tried", detail.Find(".finding-title").TextContent);
     }
+
+    [Theory]
+    [InlineData("implement")]
+    [InlineData("review")]
+    public void A_report_of_an_attempt_a_pause_stopped_says_Paused_and_stands_after_the_transcript(string step)
+    {
+        TaskEvent[] events =
+        [
+            new TaskStarted { TaskId = "a", WorkflowId = "reviewed", BaseCommit = "c0", TaskBranch = "salon/a" },
+            new StepStarted { StepId = step, Attempt = 1, BaseCommit = "c0", Model = "m" },
+            new AgentOutput { StepId = step, Attempt = 1, Kind = "text", Text = "Reading." },
+            new StepHeld { StepId = step, Attempt = 1 },
+        ];
+        var task = TaskView.Build("a", Samples.Reviewed, [.. events.Select((e, i) => e with { Seq = i + 1 })]);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var detail = Render<StepDetail>(parameters => parameters.Add(p => p.Step, task.FindStep(step)!));
+
+        Assert.Equal("Paused", detail.Find(".agent-report h3").TextContent);
+        // A report stands before the transcript only where it asks something of the person.
+        Assert.Equal(["transcript", "result"], detail.FindAll(".attempt .transcript, .attempt .result").Select(e => e.ClassList.First()));
+    }
 }

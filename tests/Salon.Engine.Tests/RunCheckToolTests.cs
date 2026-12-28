@@ -201,9 +201,9 @@ public class RunCheckToolTests
         }
     }
 
-    private static StepTools Tools(
+    internal static StepTools Tools(
         SimulatedTestRepo repo, SalonConfig config, ICommandRunner runner, IResourceQueue? queue = null,
-        IReadOnlyList<string>? runnable = null, string? data = null, TimeSpan? callWait = null)
+        IReadOnlyList<string>? runnable = null, string? data = null, TimeSpan? callWait = null, Action<TaskEvent>? appended = null)
     {
         var (repository, copy) = repo.AddCopy();
         var step = new Step { Id = "implement", Kind = StepKind.Author, WriteScope = ["src/**"] };
@@ -211,7 +211,12 @@ public class RunCheckToolTests
         return new StepTools(
             config, step, 1, copy, repository, TimeSpan.FromMinutes(1),
             paths => WriteDecision.OutsideScope(step, Policy.ProtectedPaths(config), paths),
-            e => e with { Seq = ++seq },
+            e =>
+            {
+                var stamped = e with { Seq = ++seq };
+                appended?.Invoke(stamped);
+                return stamped;
+            },
             new Salon.SourceControl.Simulated.SimulatedSourceControl(),
             runner,
             TimeProvider.System,

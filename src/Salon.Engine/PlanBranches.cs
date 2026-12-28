@@ -5,6 +5,9 @@ using Salon.SourceControl;
 
 namespace Salon.Engine;
 
+/// <summary>A pause ended a run of checks of a plan's branch before a check of it began.</summary>
+internal sealed class ChecksPausedException() : Exception("A pause ended a run of checks of a plan's branch.");
+
 /// <summary>Runs one of a repository's checks in a folder, in its turn where it takes turns, with its claim on the machine where it has one.</summary>
 internal static class CheckRuns
 {
@@ -20,6 +23,8 @@ internal static class CheckRuns
     /// <param name="selected">A command line that runs some of the check's tests, run in its place and not measured as a run of it.</param>
     /// <param name="asked">The address of the task that writes the plan and what it asked, which the plan's document is held to.</param>
     /// <param name="turn">Taken before the claim where the check takes turns, and left to the caller to let go, so that a rerun keeps it.</param>
+    /// <param name="starting">Called once the waits are over, as the command is about to run.</param>
+    /// <param name="waiting">Cancels the wait for the turn or for the claim, and nothing after them: a command runs under <paramref name="cancellationToken"/>, which the waits take too where this is left out.</param>
     public static async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunAsync(
         SalonConfig config,
         string name,
@@ -40,7 +45,9 @@ internal static class CheckRuns
         string? selected = null,
         (Address Task, IReadOnlyList<QuestionThread> Threads)? asked = null,
         CheckTurn? turn = null,
-        Func<TaskArchive>? tasks = null)
+        Func<TaskArchive>? tasks = null,
+        Action? starting = null,
+        CancellationToken? waiting = null)
     {
         if (name == Plans.CheckName)
         {
@@ -66,7 +73,7 @@ internal static class CheckRuns
         // Before the claim is estimated and asked for: a run that waits its turn has no place in the resource queue.
         if (turn is not null && config.TakesTurns(name))
         {
-            await turn.TakeAsync(repositoryRoot, name, cancellationToken);
+            await turn.TakeAsync(repositoryRoot, name, waiting ?? cancellationToken);
         }
 
         var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
@@ -88,7 +95,7 @@ internal static class CheckRuns
                 var told = false;
                 held = await queue.ClaimAsync(
                     new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim, MeasuredClaims.Takes(resources, repositoryRoot, estimated, selection: null), selected ?? config.Checks[name]),
-                    cancellationToken,
+                    waiting ?? cancellationToken,
                     queued is null ? null : place =>
                     {
                         if (!told)
@@ -106,6 +113,7 @@ internal static class CheckRuns
                 held?.Attach(command);
             };
             var begun = selected is null ? timing?.Begin() : null;
+            starting?.Invoke();
             var result = await commands.RunAsync(
                 new CommandRequest(selected ?? config.Checks[name], folder, timeout, int.MaxValue, started, held is null ? null : CommandMeasure.NameFor(held.Id)),
                 cancellationToken);
@@ -357,6 +365,10 @@ public sealed partial class PlanBranches(
                 RecordStopped(log, null, commit, true);
             }
         }
+        catch (ChecksPausedException)
+        {
+            // Nothing is recorded but that the run was cut off, so the checks are still owed and what passed is kept.
+        }
         finally
         {
             RunningChecks.End(log, _time, commit);
@@ -415,6 +427,10 @@ public sealed partial class PlanBranches(
             {
                 PlanLandings.WriteDiff(repository, log);
             }
+        }
+        catch (ChecksPausedException)
+        {
+            // As after a taking in: the landing is still due.
         }
         finally
         {
@@ -548,9 +564,21 @@ public sealed partial class PlanBranches(
                 }
             },
             null, WatchEvery, WatchEvery);
+        // An abort pauses too, and is what cancels the run, so it is looked for before the run is ended as paused.
+        void EndPaused()
+        {
+            if (Aborted())
+            {
+                aborted.Cancel();
+            }
+
+            running.Token.ThrowIfCancellationRequested();
+            throw new ChecksPausedException();
+        }
+
         try
         {
-            return await RunChecksAsync(log, config, checks, begun, running.Token, failedBefore, taskId);
+            return await RunChecksAsync(log, config, checks, begun, running.Token, EndPaused, failedBefore, taskId);
         }
         catch (OperationCanceledException) when (aborted.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -571,7 +599,51 @@ public sealed partial class PlanBranches(
         }
     }
 
-    private async Task<Ran> RunChecksAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Func<string, IEnumerable<string>>? failedBefore, string? taskId)
+    /// <summary>What holds the checks of a plan's branch: the plan's own pause or the repository's. Null when nothing does.</summary>
+    private PauseHold? PausedPlan(Address plan) => pauses is null ? null : PauseHold.At(pauses, repository, PauseSubject.Plan(plan.ToString()));
+
+    /// <summary>
+    /// Runs a check whose wait for a turn or a place a pause ends, by <paramref name="end"/>, which throws. Once
+    /// <c>starting</c> is called the check runs, and no pause ends it.
+    /// </summary>
+    private async Task<T> PausableAsync<T>(Address plan, Func<Action, CancellationToken, Task<T>> run, Action end, CancellationToken cancellationToken)
+    {
+        using var release = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var watched = new CancellationTokenSource();
+        var watching = WatchPauseAsync(plan, release, watched.Token);
+        try
+        {
+            return await run(watched.Cancel, release.Token);
+        }
+        catch (OperationCanceledException) when (release.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            end();
+            throw;
+        }
+        finally
+        {
+            await watched.CancelAsync();
+            await watching;
+        }
+    }
+
+    private async Task WatchPauseAsync(Address plan, CancellationTokenSource release, CancellationToken waiting)
+    {
+        try
+        {
+            while (PausedPlan(plan) is null)
+            {
+                await Task.Delay(WatchEvery, _time, waiting);
+            }
+
+            await release.CancelAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task<Ran> RunChecksAsync(PlanLog log, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, CancellationToken cancellationToken, Action endPaused, Func<string, IEnumerable<string>>? failedBefore, string? taskId)
     {
         var plan = log.Plan;
         var commit = begun.Commit;
@@ -584,6 +656,20 @@ public sealed partial class PlanBranches(
         var marks = Marks(config, checks);
         IReadOnlyList<AdvisedCheck>? Advised() => advised.Count > 0 ? [.. advised] : null;
         void Begin(bool waits = false) => RunningChecks.Begin(log, _time, begun with { Checks = checks, Marks = marks, Passed = [.. passed], Advised = Advised(), Took = [.. took], AwaitsTurn = waits });
+        void EndIfPaused()
+        {
+            if (PausedPlan(plan) is not null)
+            {
+                endPaused();
+            }
+        }
+
+        // Looked at before the run is recorded as begun, so that one that starts nothing records nothing.
+        if (toRun.Count > 0)
+        {
+            EndIfPaused();
+        }
+
         Begin();
         var worktree = toRun.Count == 0 ? null : repository.AddWorkingCopy(Path.Combine(worktrees, $"plan-{Guid.NewGuid():N}"[..13]), commit);
         try
@@ -594,10 +680,13 @@ public sealed partial class PlanBranches(
             }
             foreach (var name in toRun)
             {
+                // Recorded before the look, so that what the check before it passed is in the log to be kept.
                 if (name != toRun[0])
                 {
                     Begin();
                 }
+
+                EndIfPaused();
 
                 // An advisory check's own limit, given to the command so that no wait before it counts.
                 var advisory = config.Advisory.TryGetValue(name, out var minutes);
@@ -607,10 +696,14 @@ public sealed partial class PlanBranches(
                 var wait = new CheckWait(_time);
                 using (var turn = new CheckTurn(DataFolder, () => Begin(true), () => Begin()))
                 {
+                    var runs = 0;
                     outcome = await CheckReruns.RunAsync(
                         config,
                         name,
-                        selected => CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
+                        // The second run of a check's failed tests is part of the running check, which no pause ends.
+                        selected => runs++ == 0
+                            ? PausableAsync(plan, (starting, waiting) => CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn, starting: starting, waiting: waiting), endPaused, cancellationToken)
+                            : CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 

@@ -12,7 +12,25 @@ is a pause that does not wait.
 
 Pause starts nothing new under the node, stops what is under way at its next safe point and
 keeps all work. The safe point is before each step of a workflow, an agent step or a check
-step, and before the checks of a plan's branch or landing. A step under way runs to its end.
+step, and before each of the checks of a plan's branch or landing, where a wait for a turn or
+a place ends too. A step under way runs to its end,
+save that an agent's job that waits stops, and that a check step stops between its checks.
+
+An agent's job waits where it asks for a place among the machine's commands (SAL-CN-6), or for a
+check's turn, and its command has not run. A pause gives up every such wait and place of the
+step, and queues no new one. A command already running finishes and is answered. Once a job has
+been given up or refused and no command of the step runs, the agent's run is ended. What an
+author wrote is committed to the task's branch, and the attempt is neither passed nor failed: it
+runs again under the same number once the pause is lifted. An agent with nothing waiting goes on.
+
+A check step gives up a wait for a check's turn or for a place before any check of an attempt,
+and before the run of a failed check on the base commit. Under a pause no further check or run
+on the base starts, whether or not it would wait. What is running finishes and is recorded, a
+failed check's second run with it. Where a run is left to do, the attempt is neither passed nor
+failed and runs again under the same number. It takes each result recorded before the pause as
+it stands where the commit and the check's command and settings are the same, and runs the
+rest. Salon's own check of the plans runs again. An attempt cut off any other way runs every
+check again.
 
 Resume brings everything back as it was.
 
@@ -43,4 +61,5 @@ parent. A child paused by itself stays paused when its parent is resumed.
 
 A Specialist's pause is the Pause of its activation on this machine. The other pauses are
 kept in `pauses.json` in salon's data folder. Where either file cannot be understood, that is
-an error that says to mend it, and is never read as nothing paused.
+an error that says to mend it, and is never read as nothing paused. Where it cannot be read
+while an agent runs, the agent's waiting job stops as under a pause.

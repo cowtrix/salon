@@ -880,12 +880,13 @@ public sealed class WorldView
                         State = attempt switch
                         {
                             { Asked: true } => NodeState.AwaitingHuman,
+                            { Held: true } => NodeState.Paused,
                             { Succeeded: true } => NodeState.Passed,
                             { Succeeded: false } => NodeState.Failed,
                             { Interrupted: true } => NodeState.Waiting,
                             _ => NodeState.Running,
                         },
-                        Stalled = stalled && step.Status == StepStatus.Running && attempt is { Asked: false, Succeeded: null, Interrupted: false },
+                        Stalled = stalled && step.Status == StepStatus.Running && attempt is { Asked: false, Succeeded: null, Interrupted: false, Held: false },
                         Parent = stepId,
                         ChangedAt = attempt.FinishedAt ?? attempt.StartedAt,
                         Repository = task.Repository,
@@ -903,7 +904,7 @@ public sealed class WorldView
             var to = task.Steps[i];
             var state = to.Status switch
             {
-                StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Waiting or StepStatus.Paused => LinkState.Waiting,
                 StepStatus.Running when stalled => LinkState.Waiting,
                 StepStatus.Running or StepStatus.AwaitingDecision or StepStatus.Asking or StepStatus.AtLimit => LinkState.Live,
                 _ => LinkState.Done,
@@ -922,7 +923,7 @@ public sealed class WorldView
         {
             var state = step.Status switch
             {
-                StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Waiting or StepStatus.Paused => LinkState.Waiting,
                 StepStatus.Running => stalled ? LinkState.Waiting : LinkState.Live,
                 StepStatus.Failed or StepStatus.Escalated => LinkState.Refused,
                 _ => LinkState.Done,
@@ -1025,6 +1026,7 @@ public sealed class WorldView
         StepStatus.Passed => NodeState.Passed,
         StepStatus.Failed => NodeState.Failed,
         StepStatus.Escalated => NodeState.Escalated,
+        StepStatus.Paused => NodeState.Paused,
         _ => NodeState.Waiting,
     };
 

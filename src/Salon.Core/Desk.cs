@@ -1415,7 +1415,7 @@ public static class Desk
         var told = new HashSet<int>();
         foreach (var attempt in step.Attempts.Reverse())
         {
-            sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Asked ? "asked" : attempt.Interrupted ? "interrupted" : task.Stalled ? "stalled" : "under way" }}\n");
+            sb.Append($"\nAttempt {attempt.Number}: {attempt.Succeeded switch { true => "passed", false => "failed", null => attempt.Asked ? "asked" : attempt.Interrupted ? "interrupted" : attempt.Held ? "stopped by a pause" : task.Stalled ? "stalled" : "under way" }}\n");
             // A resumed attempt keeps its number and is listed twice: its compressions are said once, on the later.
             if (compressions[attempt.Number] is { Count: > 0 } squeezed && told.Add(attempt.Number))
             {
@@ -1520,7 +1520,10 @@ public static class Desk
     private static string? LeftByFailed(TaskView task, int most)
     {
         var left = task.Steps
-            .SelectMany(s => s.Attempts.Where(a => a.Commit is not null && a.Succeeded != true).Select(a => (s.Step.Id, Attempt: a)))
+            // What a pause committed was not judged; it counts only where the run that carried it on did not pass.
+            .SelectMany(s => s.Attempts.Where(a => a.Commit is not null && a.Succeeded != true
+                    && (!a.Held || s.Attempts.Any(later => later.Number == a.Number && later.Succeeded == false)))
+                .Select(a => (s.Step.Id, Attempt: a)))
             .OrderBy(l => l.Attempt.StartedAt)
             .ToList();
         if (left.Count == 0)

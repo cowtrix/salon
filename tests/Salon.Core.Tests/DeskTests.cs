@@ -340,6 +340,29 @@ public class DeskReportTests
         Assert.DoesNotContain("src/lost.cs", report + status);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_pause_committed_is_left_by_a_failed_attempt_only_where_the_run_after_it_failed(bool? passed)
+    {
+        TaskEvent[] after = passed is { } succeeded
+            ?
+            [
+                new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "0123456789abcdef", Model = "model-s" },
+                new StepFinished { StepId = "implement", Attempt = 1, Succeeded = succeeded },
+            ]
+            : [];
+        var view = Weighed([
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new StepHeld { StepId = "implement", Attempt = 1, Commit = "0123456789abcdef", Files = ["src/kept.cs"] },
+            .. after]);
+
+        var status = Desk.Status(view, null);
+
+        Assert.Equal(passed == false, status.Contains("did not pass: `implement` attempt 1 in commit `0123456789ab`"));
+    }
+
     [Fact]
     public void A_task_whose_attempts_reported_no_tokens_has_unknown_use_and_not_none()
     {

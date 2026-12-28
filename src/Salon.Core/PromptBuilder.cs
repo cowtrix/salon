@@ -171,7 +171,12 @@ public static class PromptBuilder
                 SentBack(sb, attempt, from, state, config);
             }
 
-            if (attempt > 1 && state.TimeOuts.ContainsKey(step.Id))
+            if (state.StoppedByPause.Contains(step.Id))
+            {
+                sb.Append("\n## Your last attempt\n\n");
+                sb.Append("A pause stopped your last attempt. What it wrote is in your working copy: go on from it.\n");
+            }
+            else if (attempt > 1 && state.TimeOuts.ContainsKey(step.Id))
             {
                 sb.Append("\n## Your last attempt\n\n");
                 sb.Append("Your last attempt was stopped at its time. What it wrote is in your working copy: go on from it.\n");

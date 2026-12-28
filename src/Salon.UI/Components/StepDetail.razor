@@ -319,9 +319,9 @@
         <AttemptReport @key="(Step.Step.Id, attempt.Number)" Kind="Step.Step.Kind" Attempt="attempt" Task="@(attempt.Number == Step.Attempts[^1].Number ? Task : null)" Message="@Message" OnMessage="OnMessage" OnOpenChanged="Reading" />
     };
 
-    private static bool Urgent(AttemptView attempt) =>
-        attempt.Succeeded != true || attempt.NoVerdict || attempt.Verdict == ReportVerdict.NeedsYou || attempt.Suggestion is not null
-        || attempt.Report?.Any(f => f.Kind == FindingKind.ToFix) == true;
+    private static bool Urgent(AttemptView attempt) => !attempt.Held
+        && (attempt.Succeeded != true || attempt.NoVerdict || attempt.Verdict == ReportVerdict.NeedsYou || attempt.Suggestion is not null
+            || attempt.Report?.Any(f => f.Kind == FindingKind.ToFix) == true);
 
     /// <summary>What the agent said, with each call folded to its line among it, in a view of its own.</summary>
     private RenderFragment Transcript(AttemptView attempt) => __builder =>
@@ -564,7 +564,7 @@
     private string Css(AttemptView attempt) => Step.Step.Kind switch
     {
         StepKind.HumanGate when attempt is { Decision: null, Interrupted: false } => "awaiting",
-        StepKind.Verify when Unjudged(attempt) => "waiting",
+        StepKind.Verify when Unjudged(attempt) && !attempt.Held => "waiting",
         _ => Format.Css(attempt, Stalled, Paused),
     };
 
@@ -577,7 +577,7 @@
         (StepKind.HumanGate, { Approved: true }) => "Approved",
         (StepKind.HumanGate, { SentBack: true }) => "Sent back",
         (StepKind.HumanGate, _) => "Declined",
-        (StepKind.Verify, _) when Unjudged(attempt) => "No verdict",
+        (StepKind.Verify, _) when Unjudged(attempt) && !attempt.Held => "No verdict",
         _ => Format.Label(attempt, Stalled, Paused),
     };
 

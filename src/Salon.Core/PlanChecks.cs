@@ -80,6 +80,19 @@ public sealed record ChecksCutOff : PlanEvent
     public required string Commit { get; init; }
 }
 
+/// <summary>
+/// A pause held the checks of a task's merge, before the first or between two. They are to be run once no pause holds
+/// the task.
+/// </summary>
+public sealed record ChecksHeld : PlanEvent
+{
+    public required string Commit { get; init; }
+    public required string TaskId { get; init; }
+}
+
+/// <summary>A task's merge whose checks a pause held (<see cref="ChecksHeld"/>) and that has had no result yet.</summary>
+public sealed record TaskChecksHeld(string Commit, string TaskId);
+
 public enum LandingRestartCause
 {
     TookIn,

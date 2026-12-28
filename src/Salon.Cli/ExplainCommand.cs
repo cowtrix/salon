@@ -246,7 +246,9 @@ internal sealed class ExplainCommand(
         Line($"  Began from commit: {start.BaseCommit}");
         Line(start.Finished is { } finished
             ? $"  Finished: {(finished.Succeeded ? "succeeded" : "failed")} {From(new("events.jsonl", nameof(StepFinished), finished.Seq, attempt))}"
-            : "  UNFINISHED: the log holds no finish of this start.");
+            : start.Events.OfType<StepHeld>().LastOrDefault() is { } held
+                ? $"  Stopped by a pause, not judged {From(new("events.jsonl", nameof(StepHeld), held.Seq, attempt))}"
+                : "  UNFINISHED: the log holds no finish of this start.");
         if (step.RunsOnProvider)
         {
             Line(start.Delivery == Delivery.Shown

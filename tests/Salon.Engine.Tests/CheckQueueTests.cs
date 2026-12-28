@@ -69,6 +69,9 @@ public class CheckQueueTests
 
         public readonly SemaphoreSlim Waiting = new(0);
 
+        /// <summary>Run between a claim's being granted and its being given back, with the token that ends the wait for it.</summary>
+        public Func<CancellationToken, Task>? Granting;
+
         public async Task<IResourceClaim> ClaimAsync(ResourceRequest request, CancellationToken cancel = default, Action<QueuePlace>? queued = null)
         {
             lock (Requests)
@@ -95,6 +98,11 @@ public class CheckQueueTests
             }
 
             Granted.Release();
+            if (Granting is { } granting)
+            {
+                await granting(cancel);
+            }
+
             return claim;
         }
     }

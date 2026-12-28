@@ -113,7 +113,17 @@ any of these commands while `pauses.json` cannot be read.
 
 `pause` records the pause, so that nothing new starts under it, then records as paused each task
 under it that no process is driving though it should be running. A task being driven stops at its
-next safe point, and the command names it. A task that waits on you is left as it is. One that
+next safe point, and the command names it. A step under way runs to its end, save a check step,
+as below, and that an agent
+whose `build`, `test`, `run_check` or `look` waits for the machine, or for a check's turn, is
+stopped: the wait is given up, a command already running finishes first, what an author wrote is
+committed with ` (paused)`, and the attempt runs again under the same number after the resume. A
+check step lets the check that is running finish, its second run with it, and starts no other:
+a wait for the machine or for a check's turn is given up, and with a check, or a run on the base
+commit, left to do, the attempt runs again under the same number after the resume, keeping the
+results it had (see [workflows](workflows.md#what-a-run-keeps-over-a-restart)). The checks of a
+held plan's branch and landing stop the same way, and are run after the resume (see the same
+part). A task that waits on you is left as it is. One that
 cannot be recorded, as where its plan's log cannot be read, is named, and the others are still
 seen to. So is a task whose own log cannot be read, by `pause repository` and `resume repository`
 only, since its plan and Specialist are not known. Pausing the Desk or an owner touches no task.
@@ -717,6 +727,11 @@ salon plan change <address> decline <number> [--reason <text>] declines it, and 
 salon plan decline <address> [--reason <text>] [--yes]        where a task of it runs, needs --yes, else says what it would stop, declines nothing and exits 6; ends an approved plan and each of its tasks under way; declines a plan not approved by moving its document to docs/salon/plans/declined/ and ending its tasks
 salon plan owner <address> [<text>]                           says something to an approved plan's owner, and prints what it answers
 ```
+
+`salon plan recheck` is refused while a pause holds the plan, and says that the plan is paused.
+One that waits for a check's turn or for a place when the pause comes gives it up, starts no
+further check and says so, and a resume does not run it. A check that is running finishes, and
+where it fails or is the last, the recheck records its result.
 
 `salon plan check` refuses a document in `docs/salon/plans/` (its top level) that has no address in its file name, holds a step line and is not on the main branch, the branch checked out in the main checkout, and tells the author to run `salon plan address <file>`. A document already on the main branch is not refused, and one with no step line is not read. The refusal runs where `salon plan check` runs: the `check` step of the `plan` workflow, and by hand. A hand commit is not checked until `salon plan check` is run.
 

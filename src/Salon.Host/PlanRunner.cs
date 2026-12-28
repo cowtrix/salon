@@ -40,6 +40,12 @@ public interface IPlanCommands
     Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) =>
         Task.FromResult(new CommandOutcome(false, "No task can be resumed here."));
 
+    /// <summary>
+    /// Runs the branch checks of a merged task of the listed repository of that key, as <c>salon merge</c> does.
+    /// </summary>
+    Task<CommandOutcome> MergeTaskAsync(string repository, string taskId) =>
+        Task.FromResult(new CommandOutcome(false, "No task's merge can be checked here."));
+
     /// <summary>Gives the Desk of the listed repository of that key its turns on what was said to it, in a process of its own.</summary>
     Task<CommandOutcome> DeskTurnAsync(string repository) =>
         Task.FromResult(new CommandOutcome(false, "No Desk can be given a turn here."));
@@ -70,6 +76,7 @@ public interface IPlanCommands
 /// repository's spending limit is not reached.
 /// Under a pause none of this is started, resumed, done or checked for what it holds, and nothing is recorded as
 /// refused or failed for it: it is done at a look after Resume. A landing the person approved is still merged.
+/// The checks a pause held of a task's merge are run then too, as <c>salon merge</c> runs them.
 /// </summary>
 /// <param name="owners">What tells the owners of a repository's plans. Null, or null for a repository, where plans have none.</param>
 public sealed class PlanRunner(
@@ -115,6 +122,7 @@ public sealed class PlanRunner(
     private readonly Dictionary<string, ForkNews> _forks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
+    private readonly Dictionary<(string Repository, string Commit), DateTimeOffset> _mergeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<string>> _raised = new(StringComparer.OrdinalIgnoreCase);
     private CancellationToken _stopping;
@@ -222,6 +230,11 @@ public sealed class PlanRunner(
                     // The checks outlive the round, and its look.
                     _checking[(repository.Path, plan)] = TaskListing.Apart(() => CheckAsync(scheduler, repository.Key, plan));
                 }
+            }
+
+            foreach (var (_, checks) in next is null ? [] : scheduler.Held)
+            {
+                await RunHeldAsync(repository, checks);
             }
 
             foreach (var step in next ?? [])
@@ -506,6 +519,41 @@ public sealed class PlanRunner(
             {
                 logger?.LogWarning("Proposal {Proposal} of {Repository} was not held: {Why}", hold.Id, repository.Key, outcome.Message);
             }
+        }
+    }
+
+    /// <summary>
+    /// Has the branch checks of a task's merge run once no pause holds the task. The record of the hold stands until
+    /// they have a result, so one that is still there a while later is asked for again.
+    /// </summary>
+    private async Task RunHeldAsync(ListedRepository repository, Core.TaskChecksHeld checks)
+    {
+        var key = (repository.Path, checks.Commit);
+        if (PausedTask(repository, checks.TaskId))
+        {
+            _mergeAsked.Remove(key);
+            return;
+        }
+
+        if (_mergeAsked.TryGetValue(key, out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+        {
+            return;
+        }
+
+        CommandOutcome outcome;
+        try
+        {
+            outcome = await ActAsync(() => commands.MergeTaskAsync(repository.Key, checks.TaskId));
+        }
+        catch (Exception e)
+        {
+            outcome = new CommandOutcome(false, e.Message);
+        }
+
+        _mergeAsked[key] = time.GetUtcNow();
+        if (!outcome.Done && !PausedTask(repository, checks.TaskId))
+        {
+            logger?.LogWarning("The checks of task {Task}'s merge in {Repository} were not run: {Why}", checks.TaskId, repository.Key, outcome.Message);
         }
     }
 

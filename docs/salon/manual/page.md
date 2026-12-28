@@ -275,8 +275,8 @@
   `CheckDetails`, `CheckRuns`): one that ended with its exit code and time, a failed one open
   with its report, errors, output and both runs; the one that runs with how long it has run,
   renewed as the plan's line is; one that waits its turn, one left to run, and a carried one
-  marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. A check that passed before the server was restarted, and was not run
-  again, says "kept from before the restart" beside its time. An advisory check that ended is drawn where it ran,
+  marked as carried with where it passed: the commit, and the id of the task whose check step passed it where a task did. A check that passed before the server was restarted, or before a
+  pause stopped the run, and was not run again, says "kept from before the restart" beside its time. An advisory check that ended is drawn where it ran,
   as any check, with "passed", "failed" or "timed out", its time and "does not hold the gate",
   and with no exit code where it timed out. A landing names the advisory checks not run on its
   commit. The `landing-checks` scene shows a landing part
@@ -689,7 +689,11 @@
 - **A pause is shown on what is paused and on what it holds.** The repository, the Desk, a
   plan, a task and a Specialist show "Paused", by colour and a square sign (`NodeState.Paused`,
   `WorldNode.PausedBy`). One held whose work still runs to its safe point shows "Pausing"
-  (`NodeState.Pausing`). The tip names what holds it. A held task is not shown as stalled, out
+  (`NodeState.Pausing`). An attempt that a pause stopped, because its agent's job waited or with
+  checks left to run, reads "Paused", as does its step, and is neither passed nor failed. The
+  attempt that runs again shows the check results it kept among its others. A run of a plan's
+  checks that a pause stopped is drawn as a cut run is, and a recheck asked for on a paused plan
+  is refused below the toolbar, as every move on a plan is. The tip names what holds it. A held task is not shown as stalled, out
   of budget or waiting to start, in the list or in its column, and one at a gate or escalated
   still shows what waits on you. A held repository or plan also shows "Pausing" while a turn
   of an agent under it is running: under a repository its Desk, plan owners and Specialists,

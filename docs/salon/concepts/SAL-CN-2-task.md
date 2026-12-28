@@ -47,6 +47,9 @@ the kind.
 A task that a pause holds (SAL-CN-15) stops before its next agent step or check step, or while
 it waits to start, and is **Paused**: nothing drives it, it does not count as running
 (SAL-CN-5), and its branch and worktree are kept. It goes on once it is resumed.
+A pause also ends an agent's attempt whose job waits. That attempt is not finished: it counts
+against no loop, its author's work is committed, and it runs again under the same number.
+So does a check step that a pause stops with a run left to do, keeping the results it had.
 
 A task that a Specialist delegated can write and do only what every bound on it allows
 together. A step writes a path only where the step's own scope, the territory of the

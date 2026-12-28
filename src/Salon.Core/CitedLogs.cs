@@ -78,6 +78,9 @@ public static partial class CitedLogs
                 case StepFinished s:
                     Say(s, s.StepId, $"attempt {s.Attempt}: ended, {Outcome(s)}", s.Result);
                     break;
+                case StepHeld s:
+                    Say(s, s.StepId, $"attempt {s.Attempt}: stopped by a pause, not judged");
+                    break;
                 case ToolCallStarted s:
                     Say(s, s.StepId, $"attempt {s.Attempt}: called {s.Tool}: {(finished.TryGetValue(s.Seq, out var end) ? Took(s, end) : "no end recorded")}");
                     break;
@@ -95,6 +98,10 @@ public static partial class CitedLogs
                     break;
                 case StartAdmitted s:
                     Say(s, null, $"the task's turn came after {Seconds(s.WaitedMs)}");
+                    break;
+                // The run's own record, with its output, comes before this one.
+                case CheckResult { Kept: true } s:
+                    Say(s, s.StepId, $"attempt {s.Attempt}: check {s.Name} kept from before a pause and not run again, exit code {s.ExitCode}");
                     break;
                 case CheckResult s:
                     var again = s.Rerun is null ? "" : $", run once more ({s.Rerun.Again()}); the first run said first below";

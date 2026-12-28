@@ -45,18 +45,21 @@ public sealed record FailedChecks(BranchFailure Of, string Commit, IReadOnlyList
 public sealed class PlanRecheck : IDisposable
 {
     private readonly IDisposable _running;
-    private readonly Func<CancellationToken, Task<IReadOnlyList<BranchRechecked>>> _run;
+    private readonly Func<Action, CancellationToken, Task<IReadOnlyList<BranchRechecked>>> _run;
 
-    internal PlanRecheck(IReadOnlyList<FailedChecks> failed, IDisposable running, Func<CancellationToken, Task<IReadOnlyList<BranchRechecked>>> run) =>
+    internal PlanRecheck(IReadOnlyList<FailedChecks> failed, IDisposable running, Func<Action, CancellationToken, Task<IReadOnlyList<BranchRechecked>>> run) =>
         (Failed, _running, _run) = (failed, running, run);
 
     public IReadOnlyList<FailedChecks> Failed { get; }
 
+    /// <summary>A pause ended the run before all of it was run. A resume does not run it.</summary>
+    public bool Paused { get; private set; }
+
     /// <summary>
     /// Runs them and records what each said. Gives what was recorded: nothing is for a failure that another has
-    /// taken the place of meanwhile, or of a plan since declined.
+    /// taken the place of meanwhile, of a plan since declined, or from where a pause ended the run.
     /// </summary>
-    public Task<IReadOnlyList<BranchRechecked>> RunAsync(CancellationToken cancellationToken = default) => _run(cancellationToken);
+    public Task<IReadOnlyList<BranchRechecked>> RunAsync(CancellationToken cancellationToken = default) => _run(() => Paused = true, cancellationToken);
 
     public void Dispose() => _running.Dispose();
 }
@@ -72,6 +75,7 @@ public sealed partial class PlanBranches
     {
         var aborts = AbortStamp(log.Plan);
         Failing(log);
+        RefuseWherePaused(log.Plan);
         var running = TakeChecks(log) ?? throw Refused($"The checks of plan {log.Plan} are running already.");
         try
         {
@@ -89,7 +93,7 @@ public sealed partial class PlanBranches
                 }
             }
 
-            return new PlanRecheck(failed, running, cancellationToken => RecheckAsync(log, config, failed, aborts, cancellationToken));
+            return new PlanRecheck(failed, running, (paused, cancellationToken) => RecheckAsync(log, config, failed, aborts, paused, cancellationToken));
         }
         catch
         {
@@ -110,6 +114,7 @@ public sealed partial class PlanBranches
     {
         var aborts = AbortStamp(log.Plan);
         Approved(log, "no check of it can be run");
+        RefuseWherePaused(log.Plan);
         var running = TakeChecks(log) ?? throw Refused($"The checks of plan {log.Plan} are running already.");
         try
         {
@@ -137,12 +142,20 @@ public sealed partial class PlanBranches
                 throw Refused($"The repository has no check '{unknown}' any more, so it cannot be run.");
             }
 
-            return new PlanRecheck([run], running, cancellationToken => RecheckAsync(log, config, [run], aborts, cancellationToken, all: true));
+            return new PlanRecheck([run], running, (paused, cancellationToken) => RecheckAsync(log, config, [run], aborts, paused, cancellationToken, all: true));
         }
         catch
         {
             running.Dispose();
             throw;
+        }
+    }
+
+    private void RefuseWherePaused(Address plan)
+    {
+        if (PausedPlan(plan) is { } hold)
+        {
+            throw Refused($"{hold.Why} No check of it is run until it is resumed.");
         }
     }
 
@@ -209,7 +222,7 @@ public sealed partial class PlanBranches
         }
     }
 
-    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, string? aborts, CancellationToken cancellationToken, bool all = false)
+    private async Task<IReadOnlyList<BranchRechecked>> RecheckAsync(PlanLog log, SalonConfig config, IReadOnlyList<FailedChecks> failures, string? aborts, Action paused, CancellationToken cancellationToken, bool all = false)
     {
         List<BranchRechecked> recorded = [];
         foreach (var failure in failures)
@@ -226,10 +239,20 @@ public sealed partial class PlanBranches
             var gate = all ? failure.Gate : of == BranchFailure.ForLanding ? log.Read().OfType<LandingChecked>().LastOrDefault(e => e.Commit == commit)?.Gate : null;
             using var ending = new Ending(() => RunningChecks.End(log, _time, commit));
             var taskId = all ? failure.TaskId : log.State().FailureOf(of)?.TaskId;
-            var run = await RunInWorktreeAsync(
-                log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate, Rechecked = true }, aborts, cancellationToken,
-                name => FailedBefore(log, of, commit, name),
-                string.IsNullOrEmpty(taskId) ? null : taskId);
+            Ran? run;
+            try
+            {
+                run = await RunInWorktreeAsync(
+                    log, config, checks, new ChecksBegun { Commit = commit, Checks = checks, Why = of, Gate = gate, Rechecked = true }, aborts, cancellationToken,
+                    name => FailedBefore(log, of, commit, name),
+                    string.IsNullOrEmpty(taskId) ? null : taskId);
+            }
+            catch (ChecksPausedException)
+            {
+                paused();
+                break;
+            }
+
             if (run is null)
             {
                 break;

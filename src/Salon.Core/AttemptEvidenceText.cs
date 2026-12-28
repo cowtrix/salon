@@ -277,7 +277,10 @@ public static class AttemptEvidenceText
     }
 
     /// <summary>How a check came out, in words.</summary>
-    public static string Result(EvidenceCheck check)
+    public static string Result(EvidenceCheck check) =>
+        check.Kept ? $"{Outcome(check)}; kept from before a pause, not run again" : Outcome(check);
+
+    private static string Outcome(EvidenceCheck check)
     {
         if (check.ExitCode is not { } code)
         {
@@ -307,7 +310,8 @@ public static class AttemptEvidenceText
     {
         if (start.End is not { } end)
         {
-            return start.ProviderLimit ? "no end is recorded; the provider's usage limit stopped it" : "no end is recorded";
+            return start.Held ? "held by a pause; neither passed nor failed"
+                : start.ProviderLimit ? "no end is recorded; the provider's usage limit stopped it" : "no end is recorded";
         }
 
         var how = end.Asking ? "ended with a question to the user, neither passed nor failed" : end.Succeeded ? "passed" : "failed";

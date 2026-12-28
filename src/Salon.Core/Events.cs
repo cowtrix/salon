@@ -58,6 +58,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
 [JsonDerivedType(typeof(ProviderLimitReached), "providerLimitReached")]
+[JsonDerivedType(typeof(StepHeld), "stepHeld")]
 [JsonDerivedType(typeof(ProviderLimitResumed), "providerLimitResumed")]
 [JsonDerivedType(typeof(TaskPaused), "taskPaused")]
 [JsonDerivedType(typeof(TaskResumed), "taskResumed")]
@@ -647,6 +648,24 @@ public sealed record CheckResult : TaskEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SlowCheck? Slower { get; init; }
 
+    /// <summary>
+    /// The mark of the check's command and settings as it was run. A result with none, as in a log from before, is not
+    /// kept over a pause.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mark { get; init; }
+
+    /// <summary>Of a failure, the folder the check ran in, which its output names and a base's run is compared without.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Folder { get; init; }
+
+    /// <summary>
+    /// The record repeats a result from before a pause, which this start of the attempt takes as it stands: nothing was
+    /// run for it, so what counts runs passes it over.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Kept { get; init; }
+
     [JsonIgnore]
     public bool PassedUnchanged => ExitCode == 0 && Rerun is not null;
 }
@@ -921,6 +940,23 @@ public sealed record ProviderLimitReached : TaskEvent
 
     /// <summary>What the provider said.</summary>
     public string Said { get; init; } = "";
+}
+
+/// <summary>
+/// A pause gave up a job the step's agent waited for, or was refused, and the driver ended the agent's run; or a pause
+/// left a check step with checks to run. Recorded in place of <see cref="StepFinished"/>: the attempt is not judged,
+/// and runs again under the same number from the new head.
+/// </summary>
+public sealed record StepHeld : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+
+    /// <summary>What an author had written by then, committed to the task's branch; null where there was nothing.</summary>
+    public string? Commit { get; init; }
+
+    /// <summary>The files of that commit; null where there is none.</summary>
+    public IReadOnlyList<string>? Files { get; init; }
 }
 
 /// <summary>A task stopped at the provider's limit was resumed: by the human, or by the server once the reset had passed.</summary>

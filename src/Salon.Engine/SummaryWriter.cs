@@ -76,7 +76,7 @@ public static class SummaryWriter
             s => $"- {s.StepId} attempt {s.Attempt}: role `{s.RoleMark}`, templates `{s.TextsMark}`");
         Section(sb, "Rights granted", events.OfType<RightsGranted>(),
             r => $"- {r.StepId} attempt {r.Attempt}: {string.Join(", ", r.Rights.Select(Right))}");
-        Section(sb, "Checks", events.Where(e => e is CheckResult or CheckSkipped), e => e switch
+        Section(sb, "Checks", events.Where(e => e is CheckResult { Kept: false } or CheckSkipped), e => e switch
         {
             CheckResult c => $"- {c.StepId} attempt {c.Attempt}: `{c.Name}` exited {c.ExitCode}"
                 + (ReportText.Of(config, c.Name, c.Output) is { } report ? $": {ReportText.Line(report)}" : "")
@@ -202,7 +202,9 @@ public static class SummaryWriter
 
             var next = events.Skip(i + 1).FirstOrDefault(e =>
                 e is StepStarted again && again.StepId == started.StepId && again.Attempt == started.Attempt
-                || e is StepFinished end && end.StepId == started.StepId && end.Attempt == started.Attempt);
+                || e is StepFinished end && end.StepId == started.StepId && end.Attempt == started.Attempt
+                || e is StepHeld held && held.StepId == started.StepId && held.Attempt == started.Attempt);
+            // One a pause held is left out: its author's work was committed, and it did not begin anew from where it began.
             if (next is null or StepStarted or StepFinished { Declined: true })
             {
                 yield return $"- {started.StepId} attempt {started.Attempt}: {(next is StepStarted ? "began anew" : "no later attempt came")}";

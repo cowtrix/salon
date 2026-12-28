@@ -14,6 +14,9 @@ public enum StepStatus
 
     /// <summary>The provider's usage limit ended the step's agent, and it runs again once the task is resumed.</summary>
     AtLimit,
+
+    /// <summary>A pause stopped the step's attempt, and it runs again once the pause is lifted.</summary>
+    Paused,
 }
 
 /// <summary>Waiting in the line for the machine's resources: the place when it began to wait (1 is first), how many waited, and since when.</summary>
@@ -83,6 +86,9 @@ public sealed record AttemptView
 
     /// <summary>True when the step was started again before this attempt finished.</summary>
     public bool Interrupted { get; init; }
+
+    /// <summary>A pause stopped the attempt: neither passed nor failed, and run again under the same number.</summary>
+    public bool Held { get; init; }
 
     public string Result { get; init; } = "";
 
@@ -683,6 +689,24 @@ public sealed record TaskView
                     workHead = x.Commit ?? workHead;
                     step.Status = x.Asking ? StepStatus.Asking : x.Succeeded ? StepStatus.Passed : StepStatus.Failed;
                     break;
+                case StepHeld x when Find(x.StepId) is { Latest: { } attempt } step:
+                    attempt.FinishedAt = x.At;
+                    attempt.Held = true;
+                    attempt.Result = "A pause stopped this attempt. It was not judged, and runs again once the pause is lifted.";
+                    attempt.Commit = x.Commit;
+                    // What was found before the cut does not count, as with one begun again.
+                    attempt.Report = null;
+                    attempt.Verdict = null;
+                    attempt.Suggestion = null;
+                    if (x.Files is { } written)
+                    {
+                        attempt.Files.Clear();
+                        attempt.Files.AddRange(written);
+                    }
+
+                    workHead = x.Commit ?? workHead;
+                    step.Status = StepStatus.Paused;
+                    break;
                 case GateOpened x when Find(x.StepId) is { } step:
                     gateRecord = x.Seq;
                     step.Start(new AttemptBuilder { Number = step.Attempts.Count + 1, StartedAt = x.At });
@@ -945,6 +969,7 @@ public sealed record TaskView
         public bool? Succeeded;
         public bool Asked;
         public bool Interrupted;
+        public bool Held;
         public string Result = "";
         public IReadOnlyList<Finding>? Report;
         public ReportVerdict? Verdict;
@@ -994,6 +1019,7 @@ public sealed record TaskView
             Succeeded = Succeeded,
             Asked = Asked,
             Interrupted = Interrupted,
+            Held = Held,
             Result = Result,
             Report = Report,
             Verdict = Verdict,

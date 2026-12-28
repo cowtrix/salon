@@ -134,6 +134,9 @@ internal enum DriverPoint
 
 internal sealed class DriverInterruptedException() : Exception("The driver was interrupted by a test probe.");
 
+/// <summary>A pause ended a check step's wait for the machine, so that the check was not run.</summary>
+internal sealed class WaitReleasedException() : Exception("A pause ended a wait for the machine.");
+
 public sealed class Driver
 {
     private readonly IRepository _repo;
@@ -2873,11 +2876,17 @@ public sealed class Driver
             }
 
             var names = workflow.Steps.Where(s => s.Kind == StepKind.Check).SelectMany(s => s.Checks).Distinct(StringComparer.Ordinal).ToList();
-            // Left unrecorded, as checks not yet run, for whatever next finds the branch unchecked.
-            if (names.Count == 0 || PausedBy() is not null)
+            if (names.Count == 0)
             {
                 return;
             }
+
+            // Once a commit, and only where a result could end it: a landing sent back has undone the merge.
+            void Hold() => log.Append(driver._time, plan =>
+                plan.Checked.Contains(commit) || plan.HeldChecks.Any(held => held.Commit == commit)
+                || plan.Rejected is not null || plan.Declined is not null || plan.Tasks.Any(task => task.TaskId == taskId && task.Discarded)
+                    ? null
+                    : new ChecksHeld { Commit = commit, TaskId = taskId });
 
             try
             {
@@ -2901,11 +2910,20 @@ public sealed class Driver
                 List<CheckTook> took = [.. begun.Took ?? []];
                 var toRun = remaining.Where(name => !passed.Contains(name)).ToList();
                 void Begin(bool waits = false) => RunningChecks.Begin(log, driver._time, begun with { Passed = [.. passed], Took = [.. took], AwaitsTurn = waits });
+                // Looked at before the run is recorded as begun, so that one that starts nothing records no beginning.
+                if (toRun.Count > 0 && HoldsNow())
+                {
+                    Hold();
+                    return;
+                }
+
                 // With all of them kept none begins, and the record says what the result stands on.
                 if (toRun.Count == 0 && remaining.Count > 0)
                 {
                     Begin();
                 }
+
+                var held = false;
 
                 var worktree = toRun.Count == 0 ? null : Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"plan-{Guid.NewGuid():N}"[..13]), commit);
                 try
@@ -2917,18 +2935,36 @@ public sealed class Driver
 
                     foreach (var name in toRun)
                     {
+                        // An abort pauses too, and cancels rather than holds.
+                        cancellationToken.ThrowIfCancellationRequested();
+                        // Recorded before the look, so that what the check before it passed is in the log to be kept.
                         Begin();
+                        if (HoldsNow())
+                        {
+                            held = true;
+                            break;
+                        }
+
                         CheckOutcome outcome;
                         var started = driver._time.GetTimestamp();
                         var wait = new CheckWait(driver._time);
                         var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
                         using (var turn = new CheckTurn(driver.DataFolder, () => Begin(true), () => Begin()))
                         {
-                            outcome = await CheckReruns.RunAsync(
-                                config,
-                                name,
-                                selected => RunCheckAsync(name, worktree!.Folder, null, turn, timing, cancellationToken, selected, wait: wait),
-                                () => CheckReruns.Changed(Repo, log.State(), commit));
+                            try
+                            {
+                                var runs = 0;
+                                outcome = await CheckReruns.RunAsync(
+                                    config,
+                                    name,
+                                    selected => RunCheckAsync(name, worktree!.Folder, null, turn, timing, cancellationToken, selected, pausable: runs++ == 0, wait: wait),
+                                    () => CheckReruns.Changed(Repo, log.State(), commit));
+                            }
+                            catch (WaitReleasedException)
+                            {
+                                held = true;
+                                break;
+                            }
                         }
 
                         took.Add(wait.Took(name, outcome.ExitCode, started));
@@ -2955,6 +2991,12 @@ public sealed class Driver
                     {
                         Repo.RemoveWorkingCopy(worktree.Folder);
                     }
+                }
+
+                if (held)
+                {
+                    Hold();
+                    return;
                 }
 
                 // Checks of two merges may end in either order: what a later commit's checks said is not undone by an earlier commit's.
@@ -3346,15 +3388,18 @@ public sealed class Driver
         /// <summary>
         /// Runs one check in a folder, in <paramref name="turn"/> where it takes turns, with its claim on the machine
         /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
-        /// with none, nothing is recorded. With <paramref name="release"/>, a pause that comes while the claim is
-        /// waited for cancels it, which ends the wait.
+        /// with none, nothing is recorded. With <paramref name="pausable"/>, a pause that comes while the turn or the
+        /// claim is waited for ends the wait, and <see cref="WaitReleasedException"/> says so; a command under way is
+        /// never cancelled by it.
         /// </summary>
         private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null,
-            CancellationTokenSource? release = null, CheckWait? wait = null)
+            bool pausable = false, CheckWait? wait = null)
         {
             var waitingSince = 0L;
-            using var waiting = new CancellationTokenSource();
-            var watch = Task.CompletedTask;
+            // For the waits alone: the command runs under the caller's token.
+            using var release = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var watched = new CancellationTokenSource();
+            var watch = pausable ? WatchWaitAsync(release, watched.Token) : Task.CompletedTask;
             try
             {
                 return await CheckRuns.RunAsync(
@@ -3367,15 +3412,9 @@ public sealed class Driver
                         {
                             Append(new ResourceQueued { StepId = step.StepId, Attempt = step.Attempt, Check = name, Claim = claim, Place = place.Place, Total = place.Total });
                         }
-
-                        if (release is not null)
-                        {
-                            watch = WatchWaitAsync(release, waiting.Token);
-                        }
                     },
                     (claim, shares) =>
                     {
-                        waiting.Cancel();
                         wait?.Granted(claim, shares);
                         if (waitingSince != 0 && of is { } waited)
                         {
@@ -3390,7 +3429,7 @@ public sealed class Driver
                             });
                         }
                     },
-                    release?.Token ?? cancellationToken,
+                    cancellationToken,
                     State.RewrittenPlans.Count > 0 ? [.. State.RewrittenPlans.Select(p => Addresses.Parse(p.Plan)!.Value)]
                         : Addresses.Parse(State.WritesPlan) is { } written ? [written] : null,
                     State.RewrittenPlans.Count > 0
@@ -3399,12 +3438,18 @@ public sealed class Driver
                     selected,
                     Addresses.Parse(State.Address) is { } own ? (own, State.ThreadsSeen) : null,
                     turn,
-                    () => driver._archives.For(Repo.MainRootFolder));
+                    () => driver._archives.For(Repo.MainRootFolder),
+                    watched.Cancel,
+                    release.Token);
+            }
+            catch (OperationCanceledException) when (release.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new WaitReleasedException();
             }
             finally
             {
-                // A wait can end with no grant; the watch must not outlive the call, whose caller disposes release.
-                waiting.Cancel();
+                // A wait can end with no command; the watch must not outlive the call, which disposes release.
+                watched.Cancel();
                 await watch;
             }
         }
@@ -3417,75 +3462,104 @@ public sealed class Driver
             var faulted = false;
             var baseFailed = false;
             var changed = ChangedFromBase(head);
-            var ran = false;
+            bool Skips(string name) => changed is not null && config.CheckIgnores.TryGetValue(name, out var ignores) && ignores.Count > 0
+                && changed.All(path => Globs.MatchesAny(ignores, path));
             List<string> skipped = [];
+            // All recorded again before anything is run or waited for, so that another pause keeps them too.
+            var kept = KeptOverPause(step, attempt, head).Where(before => !Skips(before.Name)).ToList();
+            kept.ForEach(before => Append(before with { Kept = true }));
+            // Not judged: a resume runs the attempt again, which takes what is recorded and runs the rest.
+            void Hold() => Append(new StepHeld { StepId = step.Id, Attempt = attempt });
             foreach (var name in step.Checks)
             {
                 // Before its turn is taken, so that a check not run waits for nothing.
-                if (changed is not null && config.CheckIgnores.TryGetValue(name, out var ignores) && ignores.Count > 0
-                    && changed.All(path => Globs.MatchesAny(ignores, path)))
+                if (Skips(name))
                 {
                     Append(new CheckSkipped { StepId = step.Id, Attempt = attempt, Name = name });
                     skipped.Add(name);
                     continue;
                 }
 
-                CheckOutcome outcome;
-                var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
-                // Until a check of this attempt has run, a wait for the machine is one a pause may end.
-                using var release = ran ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                try
+                var ended = kept.FirstOrDefault(before => before.Name == name);
+                if (ended is null)
                 {
-                    using var turn = new CheckTurn(driver.DataFolder);
-                    outcome = await CheckReruns.RunAsync(
-                        config,
-                        name,
-                        selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected, release),
-                        () => ChangedUpTo(head));
-                    ran = true;
-                }
-                catch (OperationCanceledException) when (release is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
-                {
-                    // Left in progress, as an interrupted attempt: the loop records the pause, and a resume runs the step again.
-                    return;
-                }
-                catch (ResourceQueueException e)
-                {
-                    // Not the work's fault, and unrecorded it would end the driver with the step still running.
-                    succeeded = false;
-                    faulted = true;
-                    result = $"check {name} could not be run: {e.Message}";
-                    break;
+                    // No check starts under a pause, whether or not it would wait for anything.
+                    if (HoldsNow())
+                    {
+                        Hold();
+                        return;
+                    }
+
+                    CheckOutcome outcome;
+                    var timing = CheckTiming.In(driver.DataFolder, driver.Readings);
+                    try
+                    {
+                        using var turn = new CheckTurn(driver.DataFolder);
+                        var runs = 0;
+                        outcome = await CheckReruns.RunAsync(
+                            config,
+                            name,
+                            // A second run belongs to a check that is running, so no pause ends its wait.
+                            selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected, pausable: runs++ == 0),
+                            () => ChangedUpTo(head));
+                    }
+                    catch (WaitReleasedException)
+                    {
+                        Hold();
+                        return;
+                    }
+                    catch (ResourceQueueException e)
+                    {
+                        // Not the work's fault, and unrecorded it would end the driver with the step still running.
+                        succeeded = false;
+                        faulted = true;
+                        result = $"check {name} could not be run: {e.Message}";
+                        break;
+                    }
+
+                    // What a run of named tests used is not what the check uses.
+                    var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
+                    ended = new CheckResult
+                    {
+                        StepId = step.Id,
+                        Attempt = attempt,
+                        Name = name,
+                        ExitCode = outcome.ExitCode,
+                        Output = outcome.Output,
+                        PeakMemoryMb = usage?.PeakMemoryMb,
+                        ProcessorMs = usage?.ProcessorMs,
+                        Rerun = outcome.Rerun,
+                        Commit = head,
+                        Slower = timing?.Slower,
+                        Mark = PlanBranches.Mark(config, name),
+                        Folder = outcome.ExitCode != 0 ? worktree : null,
+                    };
+                    Append(ended);
+                    if (outcome.PassedUnchanged)
+                    {
+                        KeepPasses(name, outcome, head);
+                    }
                 }
 
-                // What a run of named tests used is not what the check uses.
-                var usage = outcome.Rerun is { Tests.Count: > 0 } ? null : outcome.Usage;
-                Append(new CheckResult
-                {
-                    StepId = step.Id,
-                    Attempt = attempt,
-                    Name = name,
-                    ExitCode = outcome.ExitCode,
-                    Output = outcome.Output,
-                    PeakMemoryMb = usage?.PeakMemoryMb,
-                    ProcessorMs = usage?.ProcessorMs,
-                    Rerun = outcome.Rerun,
-                    Commit = head,
-                    Slower = timing?.Slower,
-                });
-                if (outcome.PassedUnchanged)
-                {
-                    KeepPasses(name, outcome, head);
-                }
-
-                if (outcome.ExitCode != 0)
+                if (ended.ExitCode != 0)
                 {
                     succeeded = false;
-                    faulted = outcome.Rerun is { FaultAgain: not null };
+                    faulted = ended.Rerun is { FaultAgain: not null };
                     result = faulted
-                        ? FailedCheckText.Faulted(outcome.Rerun!)
-                        : $"check failed: {name}{(ReportText.Of(config, name, outcome.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
-                    if (!faulted && await SharedWithBaseAsync(name, outcome.Output, worktree, (step.Id, attempt), cancellationToken) is { } shared)
+                        ? FailedCheckText.Faulted(ended.Rerun!)
+                        : $"check failed: {name}{(ReportText.Of(config, name, ended.Output) is { } report ? $": {ReportText.Line(report)}" : "")}";
+                    SharedFailures? shared = null;
+                    try
+                    {
+                        shared = faulted ? null : await SharedWithBaseAsync(name, ended.Output, ended.Folder ?? worktree, (step.Id, attempt), cancellationToken);
+                    }
+                    catch (WaitReleasedException)
+                    {
+                        Hold();
+                        return;
+                    }
+
+                    if (shared is not null)
                     {
                         baseFailed = shared.All;
                         result = shared.All
@@ -3514,6 +3588,38 @@ public sealed class Driver
             });
         }
 
+        /// <summary>
+        /// The results this start of a check step's attempt takes as they stand: those recorded by the start before it,
+        /// where a pause held that one, of the same attempt, on the same commit and with the check as it is now. Salon's
+        /// own check of the plans is run again: its rule is part of salon's build and reads other plans' branches. This is
+        /// the one place the rule lives.
+        /// </summary>
+        private List<CheckResult> KeptOverPause(Step step, int attempt, string head)
+        {
+            List<CheckResult> before = [];
+            var held = false;
+            foreach (var e in _store.ReadAll().TakeWhile(e => e.Seq < State.BeganAt(step.Id)))
+            {
+                switch (e)
+                {
+                    case StepStarted x when x.StepId == step.Id:
+                        before.Clear();
+                        held = false;
+                        break;
+                    case CheckResult x when x.StepId == step.Id && x.Attempt == attempt:
+                        before.Add(x);
+                        break;
+                    case StepHeld x when x.StepId == step.Id && x.Attempt == attempt:
+                        held = true;
+                        break;
+                }
+            }
+
+            return held
+                ? [.. before.Where(x => x.Name != Plans.CheckName && step.Checks.Contains(x.Name) && x.Commit == head && x.Mark == PlanBranches.Mark(config, x.Name))]
+                : [];
+        }
+
         // The files the task's branch changed from its base; null where that cannot be told, so that every check runs.
         private IReadOnlyList<string>? ChangedFromBase(string head)
         {
@@ -3530,8 +3636,10 @@ public sealed class Driver
         /// <summary>
         /// The failures of a failed check that the same check has on the commit of the base the task last took in, run
         /// there where no result of the last hour is kept. Null where it has none, or nothing can be told: the run names
-        /// no failure, or the base's run is a fault or cannot be made.
+        /// no failure, or the base's run is a fault or cannot be made. Where a pause keeps the base's run from starting,
+        /// <see cref="WaitReleasedException"/> says so.
         /// </summary>
+        /// <param name="worktree">The folder the failed check ran in.</param>
         private async Task<SharedFailures?> SharedWithBaseAsync(string name, string output, string worktree, (string StepId, int Attempt) of, CancellationToken cancellationToken)
         {
             if (BaseFailures.Of(config, name, output, worktree) is not { } failed)
@@ -3545,6 +3653,11 @@ public sealed class Driver
             var bases = store?.Of(Repo.MainRootFolder, name, command, commit);
             if (bases is null)
             {
+                if (HoldsNow())
+                {
+                    throw new WaitReleasedException();
+                }
+
                 bases = await RunOnBaseAsync(name, commit, of, cancellationToken);
                 if (bases is null)
                 {
@@ -3567,7 +3680,7 @@ public sealed class Driver
                 {
                     Repo.FillSubmodules(copy.Folder, commit);
                     using var turn = new CheckTurn(driver.DataFolder);
-                    var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, of, turn, null, cancellationToken);
+                    var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, of, turn, null, cancellationToken, pausable: true);
                     return exitCode == 0 ? [] : BaseFailures.Of(config, name, output, copy.Folder)?.Named;
                 }
                 finally
@@ -3668,6 +3781,9 @@ public sealed class Driver
             var board = step.Kind == StepKind.Author ? new StepBoard(driver.DataFolder, config, Repo, driver._sourceControl, driver._time) : null;
             tools.Board = board;
             tools.Posted = State.BoardPosts.GetValueOrDefault((step.Id, action.Attempt));
+            tools.WatchPause(HoldsNow, driver.RunningPoll);
+            // Cut also by a pause that a waiting job has given way to, which is not the driver's own cancellation.
+            using var run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, tools.EndedByPause);
             var capabilities = provider.Capabilities;
             ToolEndpoint? endpoint = null;
             var result = "the provider ended without a result";
@@ -3708,7 +3824,7 @@ public sealed class Driver
                     Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
                 };
 
-                await foreach (var e in provider.RunStepAsync(request, cancellationToken))
+                await foreach (var e in provider.RunStepAsync(request, run.Token))
                 {
                     switch (e)
                     {
@@ -3750,6 +3866,9 @@ public sealed class Driver
                     }
                 }
             }
+            catch (OperationCanceledException) when (tools.EndedByPause.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+            }
             catch (Exception e) when (e is not (OperationCanceledException or DriverInterruptedException))
             {
                 result = $"the provider failed: {e.Message}";
@@ -3768,7 +3887,14 @@ public sealed class Driver
             }
 
             Check(DriverPoint.AfterProvider, action);
-            var ranOut = timedOut && !succeeded;
+            // Decided before the tools were disposed. However the agent's run then ended, the attempt is not judged.
+            var held = tools.EndedByPause.IsCancellationRequested;
+            if (held)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var ranOut = !held && timedOut && !succeeded;
 
             // A reviewer's findings are what it reported, where it answered at all. An author's result is its own account.
             if (step.Kind == StepKind.Verify && !noAnswer && State.ReportOf(step.Id, action.Attempt) is { } findings)
@@ -3784,7 +3910,7 @@ public sealed class Driver
 
             // Nothing is judged and the attempt is not finished, so it uses no loop count and cannot escalate. Resumed,
             // it is run again from its base: what it had written goes with its working copy, and what it asked stays.
-            if (limit is not null)
+            if (limit is not null && !held)
             {
                 Append(new ProviderLimitReached { StepId = step.Id, Attempt = action.Attempt, Provider = provider.Name, Until = limit.ResetsAt, Said = result });
                 return;
@@ -3885,10 +4011,10 @@ public sealed class Driver
 
             string? commit = null;
             var asking = succeeded && State.AsksStill(step.Id);
-            var stopped = timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
-            if (stopped)
+            var stopped = !held && timedOut && !succeeded && step is { Kind: StepKind.Author, WriteScope.Count: > 0 };
+            if (stopped || (held && step.Kind == StepKind.Author))
             {
-                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt, " (stopped at its time)"));
+                commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt, held ? " (paused)" : " (stopped at its time)"));
                 if (commit is not null && Reaches(commit))
                 {
                     return;
@@ -3900,7 +4026,7 @@ public sealed class Driver
                     Check(DriverPoint.AfterCommit, action);
                 }
             }
-            else if (succeeded)
+            else if (!held && succeeded)
             {
                 commit = Repo.CommitAll(worktree, AuthorMessage(step, action.Attempt));
                 if (commit is not null && Reaches(commit))
@@ -3930,7 +4056,26 @@ public sealed class Driver
                 ? []
                 : changedPaths.Select(path => path.Replace('\\', '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
+            if (held)
+            {
+                Append(new StepHeld { StepId = step.Id, Attempt = action.Attempt, Commit = commit, Files = commit is null ? null : files });
+                return;
+            }
+
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
+        }
+
+        private bool HoldsNow()
+        {
+            try
+            {
+                return PausedBy() is not null;
+            }
+            catch (SalonSetupException)
+            {
+                // Unreadable pauses hold, so that nothing new starts. The loop reads them again, and stops with the reason.
+                return true;
+            }
         }
 
         /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>

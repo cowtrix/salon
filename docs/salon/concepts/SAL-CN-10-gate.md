@@ -110,6 +110,10 @@ gate's `Read:` lines are. The plan's own document is not counted. No step is ref
 
 ## Rules
 
+A landing's checks wait, as they do for checks owed after a taking in, while the checks of a
+task's merge that a [pause](SAL-CN-15-pause.md) held have no result, so no gate is shown before
+those have run.
+
 A gate asks only what the user can judge from what the gate shows: checks, reviews, quoted text
 and choices. It never asks the user to try, run or use the work, which has not landed. A proof
 that needs the user to use the work goes in a `human` step (SAL-CN-8) after the gate that lands

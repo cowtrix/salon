@@ -595,11 +595,30 @@ from the main checkout, so a change to it there counts, committed or not.
 Run again are the check that was running, whole, and one that failed, timed out or gave no
 result; salon's own check of the plans, always; and every check after a change to its command
 or those settings, on another commit, or where the log was written before salon recorded them.
-A recheck a person asks for keeps nothing. A task's own check step keeps nothing either.
+A recheck a person asks for keeps nothing.
 
-The result says which checks were kept from before the restart. Their output is not in the new
-worktree, and none is made where every check is kept. **Each check must therefore stand alone**:
-one that needs the build before it has to build for itself.
+A [pause](../concepts/SAL-CN-15-pause.md) of the plan or its repository keeps the same results.
+The check that is running finishes, no next one starts, and a wait for a check's turn or for a
+place ends. Where a check is left, the run records no result and nobody is told of a failure.
+Where the check that was running failed or was the last, the run records its result as ever.
+After a resume the server runs what is left: after a taking in and at a gate by itself, and
+after a task's merge as `salon merge` does, with nothing from you. Checks of a task's merge that
+a pause held are recorded in the plan's log as held until a run of that commit has a result or
+the landing is rejected, and no gate is put to you meanwhile. A resume runs no recheck.
+
+The result says which checks were kept, as "from before the restart" also where a pause
+stopped the run. Their output is not in the new worktree, and none is made where every check is
+kept. **Each check must therefore stand alone**: one that needs the build before it has to build
+for itself.
+
+A task's own check step keeps nothing over a restart, an abort or a process that died: the
+next attempt runs every check. It keeps results over a pause only. Where a pause stops it with
+a check, or a failed check's run on the base commit, left to do, the resumed attempt takes each
+result recorded before the pause, passed or failed, as it stands where the commit, the check's
+command and those settings are the same. It runs the other checks, and salon's own check of the
+plans in any case. A kept failure is still compared with the base commit. The step's tab shows
+kept results with the others, and the task's summary lists each run once. A log written before
+salon recorded the settings keeps nothing.
 
 ### Where there is no report
 

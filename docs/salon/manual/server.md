@@ -917,8 +917,9 @@ listeners' inspection, edits, promotion and preview, from a Specialist's column.
 a Specialist available, and there is no lifetime setting.
 
 - **Pause** stops new turns and dispatch, including a repeated dispatch that would resume an
-  interrupted task. Its tasks already running stop at their next safe point, and
-  [`salon abort`](commands.md) does not wait for one. What its listeners
+  interrupted task. Its tasks already running stop at their next safe point, an agent's job
+  that waits for the machine is given up at once, a check step stops after the check that is
+  running, and [`salon abort`](commands.md) does not wait for one. What its listeners
   hear is kept for after **Resume**, and a matter that would wait on it passes up meanwhile.
 - **Rescan** looks at once for what its [listeners](#listeners) hear, also while it is paused.
 - **Archive** is refused while the Specialist has running work, and says what runs: a turn of
@@ -943,7 +944,10 @@ themselves.
   task and none whose provider limit has reset, does nothing an owner or the Desk asked for,
   runs no checks of the plan's branch or landing, and gives no owner or Specialist a turn. A
   paused repository gives no Desk turn either. A landing the person approved still merges. A
-  paused task is not resumed, followed or acted on.
+  paused task is not resumed, followed or acted on. A run of a plan's checks under way finishes
+  its running check and starts no other, and after Resume the server runs what is left, the
+  checks of a task's merge too once that task is not held (see
+  [workflows](workflows.md#what-a-run-keeps-over-a-restart)).
 - **A held turn** is not a refused one. `salon desk turn` and `say`, `salon plan owner` and
   `salon specialist turn` and `say` keep what was said, say why no turn is given and record
   nothing as failed. After Resume the server gives the turn.
@@ -1408,7 +1412,8 @@ what a model does or what Nova holds.
 **How to stop**
 
 - **Pause** stops new turns and dispatch at once. Its tasks stop at their next safe point,
-  before their next step, and what it hears is kept for **Resume**.
+  before their next step, or sooner where an agent's job waits for the machine or a check step
+  has checks left, and what it hears is kept for **Resume**.
 - **Archive** is refused while a turn or a running task of its own runs; the page names what.
   Confirm it with the Specialist named. It cannot be undone, and a gate it left stays yours.
 - **A grant is withdrawn** at once when its definition is committed with less: a narrower

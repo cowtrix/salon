@@ -105,6 +105,13 @@ public class TaskViewTests
             new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
             new ProviderLimitReached { StepId = "implement", Attempt = 1, Until = Start.AddHours(2), Said = "at the limit" },
         ],
+        ["held by a pause"] =
+        [
+            Started,
+            new StepStarted { StepId = "implement", Attempt = 1, BaseCommit = "c0", Model = "model-s" },
+            new StepHeld { StepId = "implement", Attempt = 1, Commit = "c1", Files = ["src/a.txt"] },
+            new TaskPaused { Held = [] },
+        ],
     };
 
     private static TaskEvent[] Stamped(string name) =>
@@ -475,6 +482,18 @@ public class TaskViewTests
 
         Assert.Equal(TaskOutcome.Running, resumed.Outcome);
         Assert.Null(resumed.ProviderStop);
+    }
+
+    [Fact]
+    public void An_attempt_a_pause_stopped_is_neither_running_nor_judged()
+    {
+        var step = View("held by a pause").Steps[0];
+
+        Assert.Equal(StepStatus.Paused, step.Status);
+        var attempt = Assert.Single(step.Attempts);
+        Assert.True(attempt.Held);
+        Assert.Null(attempt.Succeeded);
+        Assert.NotNull(attempt.FinishedAt);
     }
 
     [Fact]

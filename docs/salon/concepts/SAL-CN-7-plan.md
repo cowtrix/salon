@@ -138,7 +138,12 @@ A choice of ticks is answered with the letters of what is done, or `none` (SAL-C
 
 Under a [pause](SAL-CN-15-pause.md) of the plan or its repository no task is started for a
 ready step, no stalled or limited task is resumed and no checks of the plan's branch or landing
-are run. All of it happens after Resume. A landing the person approved still merges.
+are run. A run of those checks under way finishes its running check and starts no next one;
+it records no result, and after Resume what had passed is kept and the rest is run. Checks of a
+task's merge that a pause holds are recorded as held, no landing is due while they are, and the
+server runs them after Resume as `salon merge` does. All of it happens after Resume. A recheck
+is refused under a pause, one waiting gives up its place, and Resume does not run it. A landing
+the person approved still merges.
 
 ## Human steps and landing
 

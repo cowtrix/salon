@@ -143,6 +143,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly WaitingPlaces _places;
     private readonly TimeProvider _time;
     private readonly object _waits = new();
+
+    // What a pause does to the step: under this lock a wait is given up, or passes into a command.
+    private readonly object _hold = new();
+    private readonly CancellationTokenSource _heldUp = new();
+    private Func<bool>? _paused;
+    private CancellationTokenSource? _waiting;
+    private bool _commandRuns;
+    private bool _gaveUp;
     private TimeSpan _waited;
     private long? _waitingSince;
 
@@ -550,7 +558,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         try
         {
-            if (_closed || stop.IsCancellationRequested)
+            // After a pause has ended the step no call starts anything, as the agent's run is being ended.
+            if (_closed || stop.IsCancellationRequested || _heldUp.IsCancellationRequested)
             {
                 return NotCarriedOut();
             }
@@ -743,6 +752,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Refuse(tool, select, tooBig);
             }
 
+            var waits = queued || (check is not null && _config.TakesTurns(check));
+            if (waits && Paused())
+            {
+                var barred = Refuse(tool, select, $"A pause holds the task, so {called} was not queued. Nothing ran.");
+                Hold(refused: true);
+                return barred;
+            }
+
             var agentWrites = AgentWrites();
             var before = _repository.ChangedPaths(_worktree);
             var ignoredBefore = Ignored();
@@ -817,11 +834,22 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             }
 
             using var turn = check is not null && _config.TakesTurns(check) ? new CheckTurn(_runChecks!.DataFolder) : null;
+            // Ends this call's waiting and never its command, which is why it is not `stop`.
+            using var pause = new CancellationTokenSource();
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, pause.Token);
             try
             {
+                if (waits)
+                {
+                    lock (_hold)
+                    {
+                        _waiting = pause;
+                    }
+                }
+
                 _afterStarted?.Invoke();
                 // Before the claim is asked for: a run that waits its turn has no place in the machine's line.
-                if (turn is not null && !await TakeTurnAsync(turn, check!, stop.Token))
+                if (turn is not null && !await TakeTurnAsync(turn, check!, waiting.Token))
                 {
                     var busy = $"{called} has not started: another run of `{check}` is under way, and this check runs one at a time. Nothing ran. Call {called} again to try again.";
                     _append(Finished(started, -1, busy, ToolCallFinished.Waiting));
@@ -835,7 +863,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     // What is held is what the place asked for, which an earlier call may have done.
                     claim = place.Asked.Claim;
                     place.TellOnce(at => _append(new ResourceQueued { StepId = _step.Id, Attempt = _attempt, Call = started.Seq, Claim = claim, Place = at.Place, Total = at.Total }));
-                    using (var waited = CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
+                    using (var waited = CancellationTokenSource.CreateLinkedTokenSource(waiting.Token))
                     {
                         Waiting(!place.Claim.IsCompleted);
                         var first = await Task.WhenAny(place.Claim, Task.Delay(_callWait, _time, waited.Token));
@@ -844,15 +872,30 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         place.TellOnce(null);
                         if (first != place.Claim && !stop.IsCancellationRequested)
                         {
-                            _places.Keep(kind, place);
                             var still = StillWaiting(called, place);
-                            place = null;
-                            _append(Finished(started, -1, still, ToolCallFinished.Waiting));
-                            return new ToolCallResult(Joined(PutBackNote(putBack), still), null);
+                            var kept = false;
+                            lock (_hold)
+                            {
+                                // Under the lock, so that no place is kept after a pause has given the places up.
+                                if (!pause.IsCancellationRequested)
+                                {
+                                    _places.Keep(kind, place);
+                                    _waiting = null;
+                                    kept = true;
+                                }
+                            }
+
+                            if (kept)
+                            {
+                                place = null;
+                                _append(Finished(started, -1, still, ToolCallFinished.Waiting));
+                                return new ToolCallResult(Joined(PutBackNote(putBack), still), null);
+                            }
                         }
                     }
 
                     stop.Token.ThrowIfCancellationRequested();
+                    pause.Token.ThrowIfCancellationRequested();
                     var since = place.WaitingSince;
                     held = await place.Claim;
                     place = null;
@@ -872,6 +915,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 }
 
                 string? uncounted = null;
+                if (!Begins(waits ? pause : null))
+                {
+                    return HeldBack(started, tool, putBack);
+                }
+
                 began = true;
                 if (plan.Listing is { } listing && plan.Limit is { } limit)
                 {
@@ -942,6 +990,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 var answer = Describe(called, result, changed, report, number, note.Length > 0 ? note : null);
                 return new ToolCallResult(Answered(answer), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
+            catch (OperationCanceledException) when (!began && pause.IsCancellationRequested && !stop.IsCancellationRequested)
+            {
+                return HeldBack(started, tool, putBack);
+            }
             catch (OperationCanceledException) when (!began && stop.IsCancellationRequested)
             {
                 // Stopped while waiting in the line: the command never began.
@@ -958,12 +1010,114 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             {
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 place?.Abandon();
+                // The call is recorded by now, so a step a pause has ended may be let go.
+                lock (_hold)
+                {
+                    _waiting = null;
+                    _commandRuns = false;
+                    EndWhereHeld();
+                }
             }
         }
         finally
         {
             _turn.Release();
         }
+    }
+
+    /// <summary>
+    /// Asks <paramref name="paused"/> every <paramref name="poll"/> until the tools are disposed. While it says so,
+    /// every wait and place whose command has not run is given up, and no call that needs one is queued.
+    /// </summary>
+    public void WatchPause(Func<bool> paused, TimeSpan poll)
+    {
+        _paused = paused;
+        _ = WatchAsync(poll, _closing.Token);
+    }
+
+    /// <summary>
+    /// Cancelled once a pause has made a call or a place of the step give up, or a call be refused, and no command of
+    /// the step runs: the agent's run is then to be ended.
+    /// </summary>
+    public CancellationToken EndedByPause => _heldUp.Token;
+
+    private async Task WatchAsync(TimeSpan poll, CancellationToken closing)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(poll, closing);
+                if (Paused())
+                {
+                    Hold(refused: false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private bool Paused() => _paused?.Invoke() == true;
+
+    private void Hold(bool refused)
+    {
+        lock (_hold)
+        {
+            if (_places.GiveUp() || refused)
+            {
+                _gaveUp = true;
+            }
+
+            if (_waiting is { } wait)
+            {
+                _gaveUp = true;
+                // Not Cancel: what waits on it would go on here, inside the lock.
+                _ = wait.CancelAsync();
+            }
+
+            EndWhereHeld();
+        }
+    }
+
+    private void EndWhereHeld()
+    {
+        if (_gaveUp && _waiting is null && !_commandRuns)
+        {
+            _ = _heldUp.CancelAsync();
+        }
+    }
+
+    /// <summary>
+    /// The line between waiting and running, drawn under the lock a pause gives waits up under. False where a pause
+    /// stops the command from starting. <paramref name="wait"/> is null for a call that asks for no place.
+    /// </summary>
+    private bool Begins(CancellationTokenSource? wait)
+    {
+        // Asked once more: a place or a turn may be had before the next look for a pause.
+        if (wait is not null && Paused())
+        {
+            Hold(refused: false);
+        }
+
+        lock (_hold)
+        {
+            if (_heldUp.IsCancellationRequested || wait?.IsCancellationRequested == true)
+            {
+                return false;
+            }
+
+            _waiting = null;
+            _commandRuns = true;
+            return true;
+        }
+    }
+
+    private ToolCallResult HeldBack(TaskEvent started, string tool, IReadOnlyList<string> putBack)
+    {
+        _append(Finished(started, -1, "Stopped before it started: a pause holds the task.", ToolCallFinished.Stopped));
+        return new ToolCallResult(Joined(PutBackNote(putBack), $"{tool} was stopped before it started: a pause holds the task."), null);
     }
 
     /// <summary>Stops a running call with everything it started, waits for it, and refuses every later one.</summary>

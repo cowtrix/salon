@@ -87,7 +87,7 @@ public static class TaskScore
             KnownAnswer = knownAnswer,
             Reviews = [.. events.OfType<StepFinished>().Where(f => verifying.Contains(f.StepId))
                 .Select(f => $"{f.StepId} {(f.NoAnswer ? "no answer" : f.Succeeded ? "pass" : "fail")}")],
-            Checks = [.. events.OfType<CheckResult>().Select(c => $"{c.Name} {(c.ExitCode == 0 ? "pass" : "fail")}")],
+            Checks = [.. events.OfType<CheckResult>().Where(c => !c.Kept).Select(c => $"{c.Name} {(c.ExitCode == 0 ? "pass" : "fail")}")],
             CannotDo = events.OfType<StepFinished>().Any(f => f.Blocked),
             Steps = events.OfType<StepStarted>().Count(),
         };

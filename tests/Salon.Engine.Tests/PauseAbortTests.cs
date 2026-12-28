@@ -395,7 +395,7 @@ public sealed class PauseAbortTests : IDisposable
         Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(events).Outcome);
     }
 
-    private sealed class FakeEnder : IProcessEnder
+    internal sealed class FakeEnder : IProcessEnder
     {
         public List<TaskLock> Held { get; } = [];
         public List<IReadOnlyList<TaskOwner>> Spared { get; } = [];

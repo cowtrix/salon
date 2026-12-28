@@ -334,6 +334,8 @@ public static class Friction
         reading.Log.OfType<StepFinished>()
             // A failed attempt that committed nothing was kept from changing anything, and says nothing of what it would.
             .Where(f => f is { Succeeded: true, Commit: null, Attempt: > 1 } && reading.Workflow.FindStep(f.StepId) is { Kind: StepKind.Author })
+            // What it wrote before a pause stopped it was committed then, under the same number.
+            .Where(f => !reading.Log.OfType<StepHeld>().Any(h => h.Commit is not null && h.StepId == f.StepId && h.Attempt == f.Attempt))
             .Select(f => reading.Item(FrictionKind.NothingNew, f, f.StepId, f.Attempt, "changed no file",
                 item => item with { TokensByModel = reading.Tokens(f.StepId, attempt => attempt == f.Attempt) }));
 
@@ -345,8 +347,10 @@ public static class Friction
         {
             switch (e)
             {
-                case StepFinished { Commit: not null } or BroughtUpToDate or ConflictBegun:
+                case StepFinished { Commit: not null } or StepHeld { Commit: not null } or BroughtUpToDate or ConflictBegun:
                     failed.Clear();
+                    break;
+                case CheckResult { Kept: true }:
                     break;
                 case CheckResult { ExitCode: not 0 } check:
                     failed[check.Name] = check;
@@ -433,7 +437,7 @@ public static class Friction
             {
                 yield return reading.Item(FrictionKind.Stopped, e, finished.StepId, finished.Attempt, "stopped at the step's time");
             }
-            else if (e is CheckResult check && CheckStop.Stopped(check))
+            else if (e is CheckResult { Kept: false } check && CheckStop.Stopped(check))
             {
                 yield return reading.Item(FrictionKind.Stopped, e, check.StepId, check.Attempt, $"`{check.Name}` stopped at a check's time",
                     item => item with { Check = check.Name });

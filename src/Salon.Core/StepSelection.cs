@@ -74,7 +74,7 @@ public sealed record StepSelection(Step Step, StepRecord Record)
 
             // A naming says no step: only the first agent's first attempt is offered it, and while that attempt runs.
             var names = number.Value == 1 && task.Workflow.Steps.FirstOrDefault(s => s.RunsOnProvider)?.Id == stepId;
-            var end = window.FirstOrDefault(e => e is StepFinished && AttemptOf(e) == (stepId, number.Value));
+            var end = window.FirstOrDefault(e => e is StepFinished or StepHeld && AttemptOf(e) == (stepId, number.Value));
             TaskEvent[] events =
             [
                 .. window.Where(e => AttemptOf(e) == (stepId, number.Value)
@@ -111,6 +111,7 @@ public sealed record StepSelection(Step Step, StepRecord Record)
         FrictionReported x => (x.StepId, x.Attempt),
         QuestionPut x => (x.StepId, x.Attempt),
         StepFinished x => (x.StepId, x.Attempt),
+        StepHeld x => (x.StepId, x.Attempt),
         _ => null,
     };
 }
@@ -174,7 +175,7 @@ public sealed record StartRecord
     {
         var finished = events.OfType<StepFinished>().LastOrDefault();
         var reached = events.Any(e => e is AgentOutput or FileChanged or ModelsReported or ProviderVersionReported or UsageReported or SessionCompressed
-                or ProviderLimitReached or ToolCallStarted or ToolCallRefused or ConceptAddressed or ChangeDescribed
+                or ProviderLimitReached or StepHeld or ToolCallStarted or ToolCallRefused or ConceptAddressed or ChangeDescribed
                 or ReportSent or FrictionReported or QuestionPut or TaskNamed)
             || (step.RunsOnProvider && finished is { Succeeded: true });
         return new StartRecord

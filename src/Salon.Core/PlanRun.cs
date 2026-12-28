@@ -22,6 +22,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(ChecksStopped), "checksStopped")]
 [JsonDerivedType(typeof(ChecksBegun), "checksBegun")]
 [JsonDerivedType(typeof(ChecksCutOff), "checksCutOff")]
+[JsonDerivedType(typeof(ChecksHeld), "checksHeld")]
 [JsonDerivedType(typeof(LandingApproved), "landingApproved")]
 [JsonDerivedType(typeof(LandingSquashed), "landingSquashed")]
 [JsonDerivedType(typeof(LandingMerged), "landingMerged")]
@@ -1557,6 +1558,7 @@ public sealed record PlanState
     /// </summary>
     public bool LandingDue(string gate, string tip) =>
         Approved && Declined is null && Revising is null && Rejected is null && Owed is null && Conflict is null && TookInEscalation is null && TaskEscalation is null
+        && HeldChecks.Count == 0
         && Tasks.All(task => task.Dropped || task.Merged is not null)
         && Change?.Touches.Contains(gate) != true
         && Landing != new PlanLanding(gate, tip) && HeldGate != new PlanLanding(gate, tip) && LandingEscalation?.Commit != tip;
@@ -1582,6 +1584,9 @@ public sealed record PlanState
     /// because the branch left the commit, it is the commit the branch moved to.
     /// </summary>
     public string? Owed { get; init; }
+
+    /// <summary>The tasks' merges whose checks a pause held, by commit, in the order held.</summary>
+    public IReadOnlyList<TaskChecksHeld> HeldChecks { get; init; } = [];
     public long Budget { get; init; }
 
     /// <summary>What the repository's Desk has added to the budget. Zero while it has added nothing.</summary>
@@ -1706,9 +1711,11 @@ public sealed record PlanState
             TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
             // The commit a task's checks were run on is one a rejected landing's branch has left.
             BranchChecked { TaskId.Length: > 0 } when Rejected is not null => this,
+            ChecksHeld x when HeldChecks.All(held => held.Commit != x.Commit) => this with { HeldChecks = [.. HeldChecks, new TaskChecksHeld(x.Commit, x.TaskId)] },
             BranchChecked { TaskId.Length: > 0 } x => this with
             {
                 Checked = [.. Checked, x.Commit],
+                HeldChecks = [.. HeldChecks.Where(held => held.Commit != x.Commit)],
                 TaskCarried = WithRun(TaskCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 TaskEscalation = x.Overtaken ? TaskEscalation : x.Failed is null ? null : new BranchEscalation(x.Commit, x.TaskId, x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
                 Landing = x.Overtaken || x.Failed is null ? Landing : null,
@@ -1720,6 +1727,7 @@ public sealed record PlanState
             BranchChecked x => this with
             {
                 Checked = [.. Checked, x.Commit],
+                HeldChecks = [.. HeldChecks.Where(held => held.Commit != x.Commit)],
                 TookInCarried = WithRun(TookInCarried, x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }),
                 Owed = Owed == x.Commit ? null : Owed,
                 TookInEscalation = x.Failed is null ? null : new BranchEscalation(x.Commit, "", x.Failed, x.Output) { Report = x.Report, Errors = x.Errors, Rerun = x.Rerun },
@@ -1794,6 +1802,7 @@ public sealed record PlanState
                 Mended = null,
                 Conflict = null,
                 Checked = [],
+                HeldChecks = [],
                 TaskEscalation = null,
                 TookInEscalation = null,
                 LandingEscalation = null,

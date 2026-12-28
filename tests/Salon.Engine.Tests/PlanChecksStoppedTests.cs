@@ -199,6 +199,11 @@ public class PlanChecksStoppedTests
             Assert.False(run.IsCompleted);
             held.Release();
             await run.WaitAsync(Soon);
+
+            // The running check finished and no next one started.
+            Assert.Empty(Log(repo).Read().OfType<LandingChecked>());
+            pauses.Resume(opened, PauseNode.Repository);
+            await branches.CheckLandingAsync(Log(repo), "b", was).WaitAsync(Soon);
         }
 
         Assert.Null(Assert.Single(Log(repo).Read().OfType<LandingChecked>()).Failed);

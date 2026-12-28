@@ -158,7 +158,10 @@ public sealed record AttemptEvidence
             reviews,
             claims,
             ToolUse(start),
-            doubts);
+            doubts)
+        {
+            Held = start.Events.OfType<StepHeld>().Any(),
+        };
     }
 
     /// <summary>The closing words kept for a start, where they are the agent's own.</summary>
@@ -180,7 +183,7 @@ public sealed record AttemptEvidence
                 var report = ReportText.Of(config, result.Name, result.Output);
                 // The names of the tests run again and a fault's reason come from the output, so neither is carried.
                 var rerun = result.Rerun is { } twice ? new EvidenceRerun(twice.Fault is not null, twice.FaultAgain is not null, twice.Tests.Count) : null;
-                checks.Add(new EvidenceCheck(result.Seq, result.Name, result.ExitCode, rerun, report is null ? null : ReportText.Tally(report)));
+                checks.Add(new EvidenceCheck(result.Seq, result.Name, result.ExitCode, rerun, report is null ? null : ReportText.Tally(report)) { Kept = result.Kept });
                 if (report is { End: ReportEnd.Passed } && result.ExitCode != 0 || report is { End: ReportEnd.Failed } && result.ExitCode == 0)
                 {
                     doubts.Add($"The records of check `{result.Name}` ({Cite(result.Seq)}) disagree: exit code {result.ExitCode}, and its report reads as {(report.End == ReportEnd.Passed ? "passed" : "failed")}.");
@@ -249,7 +252,11 @@ public sealed record EvidenceStart(
     IReadOnlyList<EvidenceReview> Reviews,
     EvidenceClaims? Claims,
     IReadOnlyList<EvidenceToolUse> Tools,
-    IReadOnlyList<string> Doubts);
+    IReadOnlyList<string> Doubts)
+{
+    /// <summary>A pause stopped this start: the attempt was neither passed nor failed.</summary>
+    public bool Held { get; init; }
+}
 
 /// <summary>
 /// How a start ended. The finish's result is not part of it: a check step's repeats what its checks printed, so an
@@ -303,6 +310,9 @@ public sealed record EvidenceRun(
 /// <param name="Report">The report's counts in a line; it repeats no text of the output.</param>
 public sealed record EvidenceCheck(long Seq, string Name, int? ExitCode, EvidenceRerun? Rerun, string? Report)
 {
+    /// <summary>The result is of a run before a pause, told of by an earlier start too: this start ran nothing for it.</summary>
+    public bool Kept { get; init; }
+
     /// <summary>A failure of tests run again alone keeps the first run's output; any other rerun keeps the second's.</summary>
     public bool ReportOfFirstRun => Rerun is { Tests: > 0 } && ExitCode != 0;
 }

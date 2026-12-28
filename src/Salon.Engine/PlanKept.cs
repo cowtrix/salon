@@ -60,7 +60,7 @@ public sealed partial class PlanBranches
         checks.Distinct(StringComparer.Ordinal).ToDictionary(name => name, name => Mark(config, name), StringComparer.Ordinal);
 
     // The configuration is read from the main checkout's disk, so one commit does not prove one command.
-    private static string Mark(SalonConfig config, string name)
+    internal static string Mark(SalonConfig config, string name)
     {
         var advisory = config.Advisory.TryGetValue(name, out var minutes);
         return TextMarks.Of(JsonSerializer.Serialize(new object?[]

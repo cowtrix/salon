@@ -143,6 +143,9 @@ public sealed record TaskState
     /// <summary>Per step, where in the log its latest attempt began.</summary>
     private ImmutableDictionary<string, long> Began { get; init; } = ImmutableDictionary<string, long>.Empty;
 
+    /// <summary>The seq of the latest StepStarted of a step; 0 where it has not started.</summary>
+    public long BeganAt(string step) => Began.GetValueOrDefault(step);
+
     /// <summary>Per step, where in the log the latest of its attempts that succeeded began.</summary>
     private ImmutableDictionary<string, long> PassedFrom { get; init; } = ImmutableDictionary<string, long>.Empty;
 
@@ -286,6 +289,9 @@ public sealed record TaskState
     /// finished; null where anything else sent the work back. Lives and ends with <see cref="SentBackBy"/>.
     /// </summary>
     public string? SentBackUnfinished { get; init; }
+
+    /// <summary>The steps whose latest attempt a pause stopped, until one finishes.</summary>
+    public ImmutableHashSet<string> StoppedByPause { get; init; } = [];
 
     /// <summary>The reason of the latest escalation, where the step last finished had passed; a stop before a step ran leaves it as it was.</summary>
     private string? UnfinishedReason { get; init; }
@@ -471,8 +477,20 @@ public sealed record TaskState
                 Results = Results.SetItem(x.StepId, x.Result),
                 AttemptHistory = AttemptHistory.SetItem(x.StepId, AttemptHistory.GetValueOrDefault(x.StepId, []).Add(Ended(x))),
                 Violating = false,
+                StoppedByPause = StoppedByPause.Remove(x.StepId),
                 Notes = Notes.Remove(x.StepId),
                 PassedFrom = x.Succeeded && !x.Asking && Began.TryGetValue(x.StepId, out var began) ? PassedFrom.SetItem(x.StepId, began) : PassedFrom,
+            },
+            // Not finished, so nothing a finish settles changes; it waits to start from what was committed.
+            StepHeld x => this with
+            {
+                DiedSinceStep = false,
+                CurrentStep = x.StepId,
+                Phase = StepPhase.Ready,
+                CurrentBaseCommit = null,
+                Head = x.Commit ?? Head,
+                Violating = false,
+                StoppedByPause = StoppedByPause.Add(x.StepId),
             },
             LoopIteration x => this with
             {

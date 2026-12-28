@@ -173,6 +173,7 @@ internal static class Format
         StepStatus.Passed => "passed",
         StepStatus.Failed => "failed",
         StepStatus.Escalated => "escalated",
+        StepStatus.Paused => "paused",
         _ => "waiting",
     };
 
@@ -203,7 +204,7 @@ internal static class Format
 
     private static bool Rests(StepView step, bool stalled) => step.Status == StepStatus.AtLimit || (stalled && step.Status == StepStatus.Running);
 
-    private static bool Unended(AttemptView attempt) => attempt is { Asked: false, Succeeded: null, Interrupted: false };
+    private static bool Unended(AttemptView attempt) => attempt is { Asked: false, Succeeded: null, Interrupted: false, Held: false };
 
     public static string Label(ChangeKind kind) => kind.ToString();
 
@@ -223,6 +224,7 @@ internal static class Format
     public static string Label(AttemptView attempt) => attempt switch
     {
         { Interrupted: true } => "Interrupted",
+        { Held: true } => "Paused",
         { Succeeded: true } => "Passed",
         { Succeeded: false } => "Failed",
         _ => "Running",
@@ -231,6 +233,7 @@ internal static class Format
     public static string Css(AttemptView attempt) => attempt switch
     {
         { Interrupted: true } => "waiting",
+        { Held: true } => "paused",
         { Succeeded: true } => "passed",
         { Succeeded: false } => "failed",
         _ => "running",

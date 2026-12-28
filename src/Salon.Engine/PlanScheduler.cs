@@ -47,6 +47,7 @@ public sealed class PlanScheduler(
     private readonly Dictionary<Address, Reading> _read = [];
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = [];
     private IReadOnlyList<Address> _owed = [];
+    private IReadOnlyList<(Address Plan, TaskChecksHeld Checks)> _held = [];
     private IReadOnlyDictionary<Address, (string Gate, string Commit)> _landings = new Dictionary<Address, (string, string)>();
     // Asks git, for what writes and for CheckAsync, which runs after the round and so must never touch the reader.
     private IRepository? _repository;
@@ -142,6 +143,12 @@ public sealed class PlanScheduler(
         [.. _owed.Where(plan => !_failed.TryGetValue(ChecksOf(plan), out var at) || now - at >= Patience)];
 
     /// <summary>
+    /// The tasks' merges whose checks a pause held and that no living process is at, as the last <see cref="Next"/>
+    /// found them. Whether a pause holds them still is for the caller to ask.
+    /// </summary>
+    public IReadOnlyList<(Address Plan, TaskChecksHeld Checks)> Held => _held;
+
+    /// <summary>
     /// Runs the checks a plan's branch is owed, or those of the landing it is at, and records what they said.
     /// Returns why they could not be run, and then they are left for a while; null when they were run, were
     /// stopped as the branch moved past them, or none were owed.
@@ -206,6 +213,7 @@ public sealed class PlanScheduler(
 
         var plans = new List<(DateTimeOffset Approved, Address Plan, IReadOnlyList<StepToStart> Ready)>();
         var owed = new List<Address>();
+        var held = new List<(Address Plan, TaskChecksHeld Checks)>();
         var landings = new Dictionary<Address, (string Gate, string Commit)>();
         foreach (var name in Directory.GetDirectories(runs).Select(Path.GetFileName))
         {
@@ -264,10 +272,15 @@ public sealed class PlanScheduler(
                     landings[plan] = (read.Gate, tip);
                 }
 
-                if (read.Gate is not null || state.Owed is not null)
+                if (read.Gate is not null || state.Owed is not null || state.HeldChecks.Count > 0)
                 {
                     owed.Add(plan);
                 }
+
+                // Those a living process is at are not to be started again.
+                held.AddRange(state.HeldChecks
+                    .Where(checks => !(state.Checking is { } begun && begun.Commit == checks.Commit && RunningChecks.Lives(begun)))
+                    .Select(checks => (plan, checks)));
 
                 plans.Add((state.ApprovedAt!.Value, plan, read.Ready.Count == 0 || spentOut.Value ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
@@ -278,6 +291,7 @@ public sealed class PlanScheduler(
 
         _landings = landings;
         _owed = owed;
+        _held = held;
         return [.. plans.OrderBy(p => p.Approved).ThenBy(p => p.Plan.Number).SelectMany(p => p.Ready)];
     }
 
