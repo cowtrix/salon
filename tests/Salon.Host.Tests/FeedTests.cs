@@ -65,6 +65,22 @@ public class FolderTaskFeedTests
         repo.WriteConfig(config with { Weights = config.Models.Keys.ToDictionary(level => level, _ => weight) });
 
     [Fact]
+    public async Task A_raise_of_the_budget_that_is_kept_shows_at_the_next_look()
+    {
+        using var repo = new SimulatedTestRepo();
+        var task = await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 1000 });
+        var feed = Feed(repo);
+        feed.Open();
+        Assert.Equal(1000, feed.Find("r")!.Budget);
+
+        new KeptReplies(task.TaskDirectory).Keep(new BudgetAdded { Tokens = 500, By = "sean", KeptAs = "a" });
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(1500, feed.Find("r")!.Budget);
+        Assert.Equal(500, feed.Find("r")!.BudgetNotRecorded);
+    }
+
+    [Fact]
     public async Task A_changed_weight_changes_a_tasks_view_with_nothing_else_changed()
     {
         using var repo = new SimulatedTestRepo();

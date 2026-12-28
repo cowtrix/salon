@@ -79,6 +79,20 @@ public class InterveneLauncherTests
     }
 
     [Fact]
+    public async Task Raising_the_budget_of_a_task_at_its_gate_adds_to_it_and_the_gate_stays_open()
+    {
+        using var launch = new SimulatedLaunch();
+        var taskId = await launch.TaskAsync(budget: 1_000_000);
+
+        var (exitCode, output) = await Move(launch, taskId, Intervention.RaiseBudget, "", 500, "budget", taskId, "500");
+
+        Assert.True(exitCode == 0, output);
+        Assert.Equal(500, Assert.Single(launch.Repo.Events(taskId).OfType<BudgetAdded>()).Tokens);
+        Assert.Equal(TaskOutcome.AwaitingGate, TaskState.Fold(launch.Repo.Events(taskId)).Outcome);
+        Assert.Single(launch.Repo.Events(taskId).OfType<GateOpened>());
+    }
+
+    [Fact]
     public async Task Sending_back_reaches_the_log_with_the_note_and_the_gate_opens_again()
     {
         using var launch = new SimulatedLaunch();
@@ -231,9 +245,9 @@ public class InterveneLauncherTests
     }
 
     [Theory]
-    [InlineData(Intervention.Retry)]
-    [InlineData(Intervention.RaiseBudget)]
-    public async Task A_move_on_a_task_at_its_gate_is_refused_with_the_reason_and_changes_nothing(Intervention what)
+    [InlineData(Intervention.Retry, "is not waiting after")]
+    [InlineData(Intervention.RaiseBudget, "has no budget to add to")]
+    public async Task A_move_on_a_task_at_its_gate_is_refused_with_the_reason_and_changes_nothing(Intervention what, string reason)
     {
         using var launch = new SimulatedLaunch();
         var taskId = await launch.TaskAsync();
@@ -243,7 +257,7 @@ public class InterveneLauncherTests
             launch, taskId, what, "x", 1_000_000, what == Intervention.Retry ? ["retry", taskId, "--note", "x"] : ["budget", taskId, "1000000"]);
 
         Assert.NotEqual(0, exitCode);
-        Assert.True(output.Contains("is not waiting after", StringComparison.Ordinal), output);
+        Assert.True(output.Contains(reason, StringComparison.Ordinal), output);
         StandIn.NeverDriving(output);
         Assert.Equal(before, launch.Repo.Events(taskId).Count);
     }

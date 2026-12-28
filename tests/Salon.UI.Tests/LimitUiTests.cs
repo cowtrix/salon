@@ -47,7 +47,7 @@ public class LimitUiTests : BunitContext
 
         var cut = Open(task);
 
-        Assert.Equal(["Resume", "Archive", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
+        Assert.Equal(["Resume", "Add budget", "Archive", "Decline"], cut.FindAll("button").Select(b => b.TextContent));
         Assert.Empty(cut.FindAll("input"));
 
         cut.FindAll("button").Single(b => b.TextContent == "Resume").Click();

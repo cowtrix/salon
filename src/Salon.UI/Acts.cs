@@ -146,6 +146,9 @@ public sealed record ActState(Stands Stands)
     /// <summary>The budget offered to be added, as shown.</summary>
     public string Amount { get; init; } = "";
 
+    /// <summary>It is open and has a budget, so more may be added whatever it waits for.</summary>
+    public bool MayAdd { get; init; }
+
     /// <summary>What holds the thing; null where it is offered no pause act.</summary>
     public PauseHolds? Pause { get; init; }
 }
@@ -211,6 +214,12 @@ public static class Acts
         if (state.Message is { } message)
         {
             acts.Add(new Act(ActKind.Message, message, Main: acts.Count == 0));
+        }
+
+        // At a stop for the task's own budget the adding is above, and takes the main place. Elsewhere it never does.
+        if (state.MayAdd && !state.Paired && state.Stands is not (Stands.OverBudget or Stands.Finished or Stands.Archived or Stands.HeldMerge))
+        {
+            acts.Add(new Act(ActKind.OtherAmount, "Add budget", "Weighted tokens"));
         }
 
         AddPauses(acts, state.Pause);

@@ -201,6 +201,19 @@ public sealed class PauseMovesTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_data.Path, PauseFile.FileName)));
     }
 
+    /// <summary>One who raises while the pause holds the task is told it is kept for the holder to record.</summary>
+    [Fact]
+    public async Task A_raise_kept_while_a_pause_is_recorded_is_recorded_by_the_pause()
+    {
+        var folder = Task("t", ofPlan: false);
+        new KeptReplies(folder).Keep(new BudgetAdded { Tokens = 100, By = "test", At = DateTimeOffset.UnixEpoch, KeptAs = "kept" });
+
+        var (exit, output) = await Salon("pause", "t");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal(100, Assert.Single(_repo.Events("t").OfType<BudgetAdded>()).Tokens);
+    }
+
     [Fact]
     public async Task A_declined_plan_is_refused()
     {

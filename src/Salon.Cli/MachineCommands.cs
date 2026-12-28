@@ -185,7 +185,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
     public Task<CommandOutcome> AddBudgetAsync(string repository, string taskId, long tokens) =>
         Launcher(repository, out var why) is { } launcher
-            ? launcher.InterveneAsync(taskId, Intervention.RaiseBudget, "", tokens)
+            ? launcher.InterveneAsync(taskId, Intervention.RaiseBudget, "", tokens, stoppedOnly: true)
             : Task.FromResult(new CommandOutcome(false, why));
 
     public Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) =>

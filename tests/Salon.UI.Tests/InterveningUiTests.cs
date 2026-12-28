@@ -156,6 +156,63 @@ public class InterveneCommandsTests : BunitContext
     }
 
     [Fact]
+    public void Before_a_stop_budget_is_added_beside_the_gates_acts_which_stay()
+    {
+        var task = Task(Samples.AtGate());
+        var cut = Open(task);
+        Assert.Contains("primary", cut.Button("Approve").ClassList);
+        Assert.DoesNotContain("primary", cut.Button("Add budget").ClassList);
+
+        cut.Button("Add budget").Click();
+        cut.Find("input[type=number]").Change("750");
+        cut.Button("Add").Click();
+
+        Assert.Equal([("other", task.TaskId, Intervention.RaiseBudget, "", 750L)], _commands.Intervened);
+        Assert.Empty(cut.FindAll("input[type=number]"));
+        Assert.Contains("Budget raised", cut.Markup);
+        Assert.Contains("Approve", cut.Labels());
+        Assert.DoesNotContain("resume", cut.Markup);
+    }
+
+    [Fact]
+    public void A_decision_sent_after_a_raise_takes_the_gates_acts_away()
+    {
+        var cut = Open(Task(Samples.AtGate()));
+        cut.Button("Add budget").Click();
+        cut.Button("Add").Click();
+
+        cut.Button("Approve").Click();
+
+        Assert.Contains("Decision sent", cut.Markup);
+        Assert.DoesNotContain("Approve", cut.Labels());
+        Assert.DoesNotContain("Send back", cut.Labels());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Budget_is_not_offered_for_a_task_with_none_or_one_that_has_ended(bool ended)
+    {
+        var task = ended ? Samples.Approved() : Samples.AtGate() with { Budget = 0 };
+
+        var cut = Open(Task(task));
+
+        Assert.DoesNotContain("Add budget", cut.Labels());
+    }
+
+    [Fact]
+    public void A_raise_that_is_kept_shows_the_new_bound_and_says_it_is_not_yet_recorded()
+    {
+        var task = Task(Samples.Running() with { DrivenBy = 4242, Budget = 1000 })
+            .WithKept([new BudgetAdded { Tokens = 750, By = "Sean", KeptAs = "kept" }]);
+
+        var cut = Open(task);
+
+        Assert.Equal(1750, task.Budget);
+        Assert.Contains("Raise kept until the task records it", cut.Markup);
+    }
+
+    [Fact]
     public void Declining_a_task_over_budget_sends_no_tokens()
     {
         var cut = Open(Task(Samples.OverBudget()));
@@ -228,10 +285,10 @@ public class InterveneWithoutCommandsTests : BunitContext
 
     // The person types these at the salon command line, which reads them word for word.
     [Theory]
-    [InlineData("escalated", "salon retry {task} --note \"<what to do differently>\"", "salon decline {task}")]
+    [InlineData("escalated", "salon retry {task} --note \"<what to do differently>\"", "salon budget {task} <tokens to add>", "salon decline {task}")]
     [InlineData("over its budget", "salon budget {task} <tokens to add>", "salon decline {task}")]
     [InlineData("stalled", "salon resume {task}", "salon decline {task}")]
-    [InlineData("at the limit", "salon resume {task}", "salon allow <tokens>", "salon decline {task}")]
+    [InlineData("at the limit", "salon resume {task}", "salon allow <tokens>", "salon budget {task} <tokens to add>", "salon decline {task}")]
     public void A_task_that_stopped_says_what_to_type_where_nothing_can_be_pressed(string state, params string[] commands)
     {
         var task = state switch

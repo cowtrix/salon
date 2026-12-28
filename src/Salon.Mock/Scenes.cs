@@ -211,6 +211,7 @@ public static class Scenes
         }),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),
+        (new("budgets", "four tasks with a budget: at its gate, waiting to start, under way, and under way with a raise kept", false), Budgets),
         (new("answer-not-in-plan", "a planning task at its gate with an answer that is not in its plan, and one task under way", false), AnswerNotInPlan),
         (new("planner-asks", "a planning task that waits on two choices, and one task under way", false), PlannerAsks),
         (new("friction", "two tasks with friction of several kinds, one under way with none, and one whose log is not read", false), WithFriction),
@@ -2292,6 +2293,23 @@ public static class Scenes
 
         // A second task is under way, so that the scene moves as the others do.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
+    /// <summary>
+    /// Four tasks with a budget, each of which may be added to: at its gate, waiting to start, under way, and under way
+    /// with a raise that is not yet recorded.
+    /// </summary>
+    private static void Budgets(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        world.AddTask("demo", workflow, Want(1), Scripts.Of(workflow), 100, Minutes(40), budget: 2_000_000);
+        var queued = world.AddTask("demo", workflow, Want(2), Scripts.Of(workflow), 1, Minutes(3), budget: 2_000_000);
+        queued.Record(new StartQueued { Running = 2, Limit = 2 });
+        world.Play(world.AddTask("demo", workflow, Want(3), Scripts.Of(workflow), 2, Minutes(2), budget: 2_000_000));
+        var held = world.AddTask("demo", workflow, Want(4), Scripts.Of(workflow), 2, Minutes(1), budget: 2_000_000);
+        held.KeepRaise(500_000, "you");
+        world.Play(held);
     }
 
     private static void KeptReply(MockWorld world)

@@ -22,6 +22,10 @@
         {
             <span class="muted"> · No budget</span>
         }
+        @if (Task is { BudgetNotRecorded: > 0, Finished: false, GivenUp: false })
+        {
+            <span class="muted" @attributes='Tip.On("Weighted tokens")'> · <TokenCount Count="Task.BudgetNotRecorded" Note="Weighted tokens" /> added, not yet recorded</span>
+        }
         @if (Task.ExpectedCost is { } estimate)
         {
             <span @attributes='Tip.On("Weighted tokens")'> · Estimate <b><TokenCount Count="estimate" Note="Weighted tokens" /></b></span>

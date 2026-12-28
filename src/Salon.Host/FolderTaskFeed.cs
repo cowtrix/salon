@@ -1340,7 +1340,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 // Listed before the files are read, so that what is written meanwhile is seen next time.
                 reads.CountFolderListing();
                 var files = archive.Files(id);
-                task.Replies = files.Replies;
+                (task.Replies, task.RaisesListed) = (files.Replies, files.Raises);
                 task.DrivenBy = files.Owned ? DrivenBy(id) : null;
                 var drivenAt = Stopwatch.GetTimestamp();
                 // With nothing driving it, a task not read before is taken from its record, and its log is not opened.
@@ -1417,9 +1417,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                 var keptAt = Stopwatch.GetTimestamp();
                 var kept = files.Replies is null ? [] : Kept(id);
+                var raises = files.Raises is null ? [] : Raises(id);
                 _clock.Kept += Stopwatch.GetTimestamp() - keptAt;
-                replaced |= kept.Count != task.Kept.Count;
-                task.Kept = kept;
+                replaced |= kept.Count != task.Kept.Count || raises.Count != task.Raises.Count;
+                (task.Kept, task.Raises) = (kept, raises);
             }
             catch (Exception e)
             {
@@ -1434,7 +1435,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             var buildAt = Stopwatch.GetTimestamp();
             try
             {
-                task.View = Make(id, task.Workflow, task.Events, task.ReadProblem, task.DrivenBy, task.Kept);
+                task.View = Make(id, task.Workflow, task.Events, task.ReadProblem, task.DrivenBy, task.Kept, task.Raises);
                 if (task.ReadProblem is null && task.LogStamp is not null && task.DrivenBy is null && Ended(task.View))
                 {
                     // So that the next reader need not open the log.
@@ -1469,9 +1470,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             stamp = before is { } shared ? SpendingLimit.Stamp(shared) : stamp;
 
             var kept = files.Replies is null ? [] : Kept(id);
+            var raises = files.Raises is null ? [] : Raises(id);
             var view = record.ViewWith(_weights) with { Repository = key, LastWords = archive.LastWords(id) };
-            task.View = view.WithKept(kept);
-            (task.Stripped, task.Seen, task.LogStamp, task.ReadProblem, task.Kept, task.Events, task.Workflow) = (true, true, stamp, null, kept, [], null);
+            task.View = view.WithKept(kept).WithKept(raises);
+            (task.Stripped, task.Seen, task.LogStamp, task.ReadProblem, task.Kept, task.Raises, task.Events, task.Workflow) = (true, true, stamp, null, kept, raises, [], null);
             return true;
         }
 
@@ -1497,7 +1499,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     return false;
                 }
 
-                return files.RepliesLinked ? Kept(id).Count == task.Kept.Count : files.Replies == task.Replies;
+                return files.RepliesLinked
+                    ? Kept(id).Count == task.Kept.Count && Raises(id).Count == task.Raises.Count
+                    : files.Replies == task.Replies && files.Raises == task.RaisesListed;
             }
             catch (Exception)
             {
@@ -1523,10 +1527,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             return archive.Kept(id);
         }
 
-        private TaskView Make(string id, Workflow? workflow, IReadOnlyList<TaskEvent> events, string? problem, int? drivenBy, IReadOnlyList<QuestionMove> kept)
+        private IReadOnlyList<BudgetAdded> Raises(string id)
+        {
+            reads.CountKept();
+            return archive.KeptRaises(id);
+        }
+
+        private TaskView Make(string id, Workflow? workflow, IReadOnlyList<TaskEvent> events, string? problem, int? drivenBy, IReadOnlyList<QuestionMove> kept, IReadOnlyList<BudgetAdded> raises)
         {
             var view = TaskView.Build(id, workflow ?? new Workflow { Id = "" }, events, _readers, _weights) with { Repository = key, Problem = problem, DrivenBy = drivenBy, Worktree = drivenBy is null ? null : archive.Worktree(id), LastWords = drivenBy is null ? archive.LastWords(id) : null };
-            return view.WithKept(kept);
+            return view.WithKept(kept).WithKept(raises);
         }
 
         /// <summary>
@@ -1558,7 +1568,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 return null;
             }
 
-            var view = Make(id, archive.Workflow(id), read.Events, null, null, archive.Kept(id));
+            var view = Make(id, archive.Workflow(id), read.Events, null, null, archive.Kept(id), archive.KeptRaises(id));
             lock (_readBack)
             {
                 _wholes.RemoveAll(held => held.Id == id);
@@ -1603,6 +1613,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         /// <summary><see cref="TaskFiles.Replies"/> as listed just before <see cref="Kept"/> was last read.</summary>
         public (long Length, DateTime Written)? Replies;
+
+        /// <summary>The same of the kept raises of the budget.</summary>
+        public IReadOnlyList<BudgetAdded> Raises = [];
+        public (long Length, DateTime Written)? RaisesListed;
         public TaskView? View;
     }
 }

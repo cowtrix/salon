@@ -626,7 +626,8 @@ public class InterveningTests
             {
                 "send back" => driver.SendBackAsync("r", "n"),
                 "retry" => driver.RetryAsync("r"),
-                "raise" => driver.RaiseBudgetAsync("r", 1_000_000),
+                // An owner's raise, which is not kept as the person's is.
+                "raise" => driver.RaiseStoppedBudgetAsync("r", 1_000_000),
                 _ => driver.GiveUpAsync("r"),
             });
 

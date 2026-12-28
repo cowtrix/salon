@@ -13,6 +13,9 @@ namespace Salon.Cli;
 internal sealed class TaskLauncher(string repositoryRoot, string fileName, IReadOnlyList<string> leading)
 {
     public const string Detached = "--detached";
+
+    /// <summary>For <c>budget</c>: only of a task that stopped at its own budget, and that nothing holds.</summary>
+    public const string StoppedOnly = "--stopped";
     public const string DrivingPrefix = "driving ";
     public const string DescriptionFolderPrefix = "salon-start-";
 
@@ -429,7 +432,7 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     }
 
     /// <summary>One of the human's moves on a task that waits, or resuming one that stalled.</summary>
-    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null, Action<int, DateTimeOffset?>? started = null, long? gate = null)
+    public async Task<CommandOutcome> InterveneAsync(string taskId, Intervention what, string note, long tokens, DraftActs.Send? draft = null, Action<int, DateTimeOffset?>? started = null, long? gate = null, bool stoppedOnly = false)
     {
         if (!Validator.IsValidTaskId(taskId))
         {
@@ -467,8 +470,20 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
             NameGate(arguments, gate);
         }
 
+        if (what == Intervention.RaiseBudget && stoppedOnly)
+        {
+            arguments.Add(StoppedOnly);
+        }
+
         // A merge that drives nothing is done where it merged, and where it was held again, which the task's log says.
-        return (await LaunchAsync(arguments, ends: what == Intervention.Merge ? [Program.Ok, Program.SetupFailed] : null, started: started)).Outcome;
+        // A raise that drives nothing is done: it was added, or kept for the process that holds the task.
+        IReadOnlyList<int>? ends = what switch
+        {
+            Intervention.Merge => [Program.Ok, Program.SetupFailed],
+            Intervention.RaiseBudget => [Program.Ok],
+            _ => null,
+        };
+        return (await LaunchAsync(arguments, ends: ends, started: started)).Outcome;
     }
 
     /// <summary>

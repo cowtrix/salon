@@ -92,6 +92,25 @@ public class PlanExpectedCostTests
         Assert.Equal((350L, 400L), (state.Budget, state.StepBound));
     }
 
+    [Fact]
+    public async Task Before_any_stop_a_raise_goes_to_the_lower_of_the_two_bounds()
+    {
+        using var repo = Approved();
+        // The review fails, so the task waits escalated and is not at a stop for either bound.
+        var driver = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
+        await driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "new", Steps = ["TST-PL-1a"], Budget = 250 });
+
+        await driver.RaiseBudgetAsync("new", 100);
+
+        var state = TaskState.Fold(repo.Events("new"));
+        Assert.Equal((250L, 300L), (state.Budget, state.StepBound));
+
+        await driver.RaiseBudgetAsync("new", 10);
+
+        state = TaskState.Fold(repo.Events("new"));
+        Assert.Equal((260L, 300L, TaskOutcome.Escalated), (state.Budget, state.StepBound, state.Outcome));
+    }
+
     [Theory]
     [InlineData("TST-PL-1c.1", 300L)]
     [InlineData("TST-PL-1c.1 TST-PL-1c.2", 300L)]

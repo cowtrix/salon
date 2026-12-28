@@ -111,7 +111,7 @@ public static class SummaryWriter
         });
         Section(sb, "Waits ended without a retry", events.OfType<WaitEnded>(), w => $"- {OneLine(w.Reason)}");
         Section(sb, "Gate decisions", events.OfType<GateDecided>(), g => $"- {g.StepId}: {(g.Approved ? "approved" : "declined")}");
-        Section(sb, "What the human did", events.Where(e => e is GateSentBack or Retried or WaitSet or BudgetRaised or GivenUp), e => e switch
+        Section(sb, "What the human did", events.Where(e => e is GateSentBack or Retried or WaitSet or BudgetRaised or BudgetAdded or GivenUp), e => e switch
         {
             WaitSet x => $"- had the task wait for {x.Address} to be merged before it is retried{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             GateSentBack x => $"- at gate {x.StepId}, sent the work back to {x.BackTo}: {OneLine(x.Note)}",
@@ -119,6 +119,7 @@ public static class SummaryWriter
             Retried { FinishOnly: true } x => $"- after {x.From} escalated, had the task's finish tried again",
             Retried x => $"- after {x.From} escalated, had {x.StepId} run again{(x.Note.Length > 0 ? $": {OneLine(x.Note)}" : "")}",
             BudgetRaised { Tokens: 0 } => "- had the task go on after it stopped at the repository's limit, a Specialist's cap or its plan's budget",
+            BudgetAdded x => $"- raised the budget by {x.Tokens} weighted tokens",
             BudgetRaised x => $"- raised the budget by {x.Tokens} weighted tokens",
             GivenUp x => $"- declined the task{(x.Reason.Length > 0 ? $": {OneLine(x.Reason)}" : "")}",
             _ => "",

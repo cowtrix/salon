@@ -36,13 +36,17 @@
         sent = null;
     }
 
+    // Outside a stop for the task's own budget a raise changes nothing else, so what may be done stays offered.
+    var added = decide is not { Answer.Done: true } && intervene is { What: Move { Intervention: Intervention.RaiseBudget } } && stands != Stands.OverBudget;
+    var unrecorded = task is { BudgetNotRecorded: > 0, Finished: false, GivenUp: false };
+
     ActKind? pressed = decision?.Button ?? move?.Button;
     var refusal = Only is null ? _message ?? decide?.Refusal ?? intervene?.Refusal ?? archive?.Refusal : _message;
     // A decision's refusal may be held over an opening of the gate, so it does not stand for a later move's.
     var later = Only is null && _message is null && decide?.Refusal is not null ? intervene?.Refusal ?? archive?.Refusal : null;
 
     var acts = Acts.For(State(task, stands, archiving, move?.Intervention))
-        .Where(a => sent is null || a.Kind is ActKind.Message or ActKind.Archive or ActKind.Unarchive)
+        .Where(a => sent is null || added || a.Kind is ActKind.Message or ActKind.Archive or ActKind.Unarchive)
         .ToList();
     // A suggested act is the toolbar's own button, drawn only where the toolbar offers it now and the person may press it.
     if (Only is { } only)
@@ -95,13 +99,13 @@ else if (_asking is { } asking)
         <button type="button" @ref="_keep" @onclick="Close">Cancel</button>
     </div>
 }
-else if (_open is { } open && sent is null)
+else if (_open is { } open && (sent is null || added))
 {
-    <div class="toolbar" role="group" aria-label="@(open == ActKind.SendBack ? "Send back" : open == ActKind.RetryWithNote ? "Retry with a note" : "Other amount")">
+    <div class="toolbar" role="group" aria-label="@(open == ActKind.SendBack ? "Send back" : open == ActKind.RetryWithNote ? "Retry with a note" : stands == Stands.OverBudget ? "Other amount" : "Add budget")">
         @if (open == ActKind.OtherAmount)
         {
             <input type="number" min="1" step="1000" aria-label="Tokens to add to the budget" @attributes='Tip.On("Weighted tokens")' disabled="@busy" @ref="_field" @bind="_tokens" />
-            <button type="button" class="primary" disabled="@busy" @onclick="() => InterveneAsync(commands, Intervention.RaiseBudget, ActKind.OtherAmount, _tokens)">Add and resume</button>
+            <button type="button" class="primary" disabled="@busy" @onclick="() => InterveneAsync(commands, Intervention.RaiseBudget, ActKind.OtherAmount, _tokens)">@(stands == Stands.OverBudget ? "Add and resume" : "Add")</button>
         }
         else
         {
@@ -126,11 +130,15 @@ else if (_open is { } open && sent is null)
         <button type="button" disabled="@busy" @onclick="Close">Cancel</button>
     </div>
 }
-else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is not null || pressed is not null || archiving)))
+else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is not null || pressed is not null || archiving || unrecorded)))
 {
     var linked = FullWidth is null;
     <div class="@(Only is null ? "toolbar" : "toolbar suggested")" role="group" aria-label="@(Only is null ? "Acts" : "Suggested act")">
-        @if (sent is not null && Only is null)
+        @if (unrecorded && Only is null)
+        {
+            <span class="muted">Raise kept until the task records it</span>
+        }
+        else if (sent is not null && Only is null)
         {
             <span class="muted">@sent</span>
         }
@@ -689,6 +697,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     /// <summary>Offered at first: as much again as the task was given, and at least what brings it clear of what it used, where that is known.</summary>
     private static long Offered(TaskView task) => Math.Max(task.Budget, (task.WeightedTokens ?? 0) - task.Budget + 1);
 
+    private static bool MayAdd(TaskView task) => task is { Budget: > 0, Finished: false, GivenUp: false } && task.Outcome != TaskOutcome.Rejected;
+
     internal static string? Css(Act act) => act.Kind == ActKind.Message
         ? act.Main ? "message primary" : "message"
         : act.Main ? "primary" : act.Ends ? "danger ends" : null;
@@ -790,6 +800,12 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             {
                 (_open, _note, _after) = (null, "", "");
             }
+
+            // A raise that changes nothing else leaves the task standing as it did, so the field is closed here.
+            if (what.Intervention == Intervention.RaiseBudget && _open == ActKind.OtherAmount && _tokens == what.Tokens)
+            {
+                _open = null;
+            }
         }
         else if (_note.Length == 0 && _after.Length == 0)
         {
@@ -835,6 +851,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             ArchiveTip = waits ? "Declines the task first" : "Hide it; /find still finds it",
             Unapproved = Unapproved(task),
             Amount = Format.Tokens(Amount ?? Offered(task)),
+            MayAdd = MayAdd(task),
             Pause = task is { Finished: false, GivenUp: false } && stands != Stands.Archived
                 ? Holds(task.Repository, PauseSubject.Task(task.TaskId, task.Plan, task.Specialist))
                 : null,
@@ -1008,6 +1025,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 }
                 <code>salon decide @id decline --reason "&lt;why&gt;"</code>
                 <code>salon decide @id revise --reason "&lt;what to change&gt;"</code>
+                @if (MayAdd(task) && !Parts.Paired)
+                {
+                    <code @attributes='Tip.On("Weighted tokens")'>salon budget @id &lt;tokens to add&gt;</code>
+                }
                 @if (FullWidth is not null)
                 {
                     @FullWidthLink()
@@ -1050,6 +1071,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 else if (task is { DrivenBy: null, WaitsOnAnswers: false })
                 {
                     <code>salon resume @id</code>
+                }
+                @if (stands is not (Stands.OverBudget or Stands.HeldMerge) && MayAdd(task) && !Parts.Paired)
+                {
+                    <code @attributes='Tip.On("Weighted tokens")'>salon budget @id &lt;tokens to add&gt;</code>
                 }
                 <code>salon decline @id</code>
                 @if (FullWidth is not null)

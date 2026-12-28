@@ -135,7 +135,7 @@ public sealed class PlanBudgetTests : IDisposable
         Assert.Contains("Plan TST-PL-1 has used 1100 weighted tokens of its budget of 1000.", held.Message);
         Assert.Contains("salon plan budget TST-PL-1 <weighted tokens>", held.Message);
         var own = await Assert.ThrowsAsync<SalonSetupException>(() => driver.RaiseBudgetAsync("u", 5000));
-        Assert.Contains("not at a budget of its own", own.Message);
+        Assert.Contains("has no budget to add to", own.Message);
 
         Assert.Equal("TST-PL-1: 50 weighted tokens added. Budget: 1100 of 1050 weighted tokens used.\nThe budget is still used up.\n", Budget(repo, "50"));
         await Assert.ThrowsAsync<SalonSetupException>(() => driver.ResumeAsync("u"));

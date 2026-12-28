@@ -10,6 +10,7 @@ public class InterveningEventTests
         { new Retried { StepId = "implement", From = "check", Note = "use the other way", By = "sean" }, "retried" },
         { new BudgetRaised { Tokens = 5000, By = "sean" }, "budgetRaised" },
         { new GivenUp { By = "sean", Reason = "not worth it" }, "givenUp" },
+        { new BudgetAdded { Tokens = 5000, Step = true, By = "sean", KeptAs = "a" }, "budgetAdded" },
     };
 
     [Theory]
@@ -39,6 +40,27 @@ public class InterveningPlannerTests
     }
 
     private static StepFinished Done(string step, int attempt, bool ok) => new() { StepId = step, Attempt = attempt, Succeeded = ok, Result = "" };
+
+    public static TheoryData<TaskEvent> Waits() =>
+    [
+        new GateOpened { StepId = "approve" },
+        new Escalated { StepId = "check", Reason = "r" },
+        new TaskPaused { Held = ["paused"] },
+        new BudgetExceeded { Used = 120, Budget = 200, Until = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero) },
+        new BudgetExceeded { Used = 120, Budget = 200, Plan = "SAL-PL-1" },
+        new ProviderLimitReached { StepId = "implement", Attempt = 1 },
+    ];
+
+    [Theory]
+    [MemberData(nameof(Waits))]
+    public void An_addition_to_the_budget_raises_the_bound_and_leaves_what_the_task_waits_for(TaskEvent why)
+    {
+        var before = After(why);
+
+        var after = before.Apply(new BudgetAdded { Seq = before.LastSeq + 1, Tokens = 50 });
+
+        Assert.Equal(before with { Budget = 150 }, after with { LastSeq = before.LastSeq });
+    }
 
     [Fact]
     public void An_escalated_task_that_is_not_finished_waits_for_the_human()

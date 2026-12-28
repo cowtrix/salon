@@ -512,6 +512,7 @@ public sealed class PauseMoves(
         {
             using var held = TaskLock.Take(folder, id);
             var log = _tasks.Archive.Events(id);
+            using var raises = new LettingGo(() => LetGo(folder, log, held));
             var state = TaskState.Fold(log.ReadFrom(0).Events);
             if (state is not { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false })
             {
@@ -549,6 +550,33 @@ public sealed class PauseMoves(
         {
             return Driven;
         }
+    }
+
+    /// <summary>
+    /// Records the raises kept while the task was held, and lets it go under the gate so that none is kept in between.
+    /// A task stopped at its bound keeps them for a holder that drives it on.
+    /// </summary>
+    private void LetGo(string folder, EventStore log, TaskLock held)
+    {
+        var kept = new KeptReplies(folder);
+        using (kept.Gate())
+        {
+            var state = TaskState.Fold(log.ReadFrom(0).Events);
+            var seq = Math.Max(state.LastSeq, log.HighestSkippedSeq());
+            foreach (var raise in state.StoppedAtBound ? [] : kept.PendingRaises(state))
+            {
+                var record = state.Raise(raise.Tokens, raise.By, raise.KeptAs) with { Seq = ++seq, At = time.GetLocalNow() };
+                log.Append(record);
+                state = state.Apply(record);
+            }
+
+            held.Dispose();
+        }
+    }
+
+    private sealed class LettingGo(Action letGo) : IDisposable
+    {
+        public void Dispose() => letGo();
     }
 
     /// <summary>

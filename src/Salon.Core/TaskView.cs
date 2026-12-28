@@ -251,6 +251,37 @@ public sealed record TaskView
     /// <summary><see cref="TaskState.BoundingBudget"/>.</summary>
     public long Budget { get; init; }
 
+    /// <summary>The bound the task has beside <see cref="Budget"/>, where it has two.</summary>
+    public long? OtherBudget { get; init; }
+
+    /// <summary>The weighted tokens of <see cref="Budget"/> that are kept and not yet recorded in the task's log.</summary>
+    public long BudgetNotRecorded { get; init; }
+
+    /// <summary><see cref="TaskState.RaisesRecorded"/>.</summary>
+    public IReadOnlyList<string> RaisesRecorded { get; init; } = [];
+
+    /// <summary>The view with the kept raises its log does not hold yet counted in the bound shown.</summary>
+    public TaskView WithKept(IReadOnlyList<BudgetAdded> kept)
+    {
+        var pending = kept.Where(raise => !RaisesRecorded.Contains(raise.KeptAs ?? "")).ToList();
+        if (pending.Count == 0 || Budget <= 0)
+        {
+            return this;
+        }
+
+        var (shown, other) = (Budget, OtherBudget);
+        foreach (var raise in pending)
+        {
+            shown += raise.Tokens;
+            if (other < shown)
+            {
+                (shown, other) = (other.Value, shown);
+            }
+        }
+
+        return this with { Budget = shown, OtherBudget = other, BudgetNotRecorded = pending.Sum(raise => raise.Tokens) };
+    }
+
     /// <summary>What the task has used of its budget, in weighted tokens. Null where the view was given no weights.</summary>
     public long? WeightedTokens { get; init; }
 
@@ -806,6 +837,8 @@ public sealed record TaskView
             Outcome = state.Outcome,
             Finished = state.Finished,
             Budget = state.BoundingBudget,
+            OtherBudget = state is { Budget: > 0, StepBound: { } stepBound } ? state.BoundingBudget == stepBound ? state.Budget : stepBound : null,
+            RaisesRecorded = [.. state.RaisesRecorded],
             ExpectedCost = state.ExpectedCost,
             StartedAt = events.Count > 0 ? events[0].At : null,
             LastEventAt = events.Count > 0 ? events[^1].At : null,

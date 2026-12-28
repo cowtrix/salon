@@ -7,8 +7,9 @@ namespace Salon.Engine;
 /// <summary>A task's folder as <see cref="TaskArchive.Files"/> found it.</summary>
 /// <param name="Owned">A driver is written down, which may have ended since.</param>
 /// <param name="Replies">The length and last write of the kept moves; null where none are kept.</param>
-/// <param name="RepliesLinked">The kept moves are a link, so <paramref name="Replies"/> is the link's and not what it holds.</param>
-public sealed record TaskFiles(bool Owned, (long Length, DateTime Written)? Replies, bool RepliesLinked);
+/// <param name="RepliesLinked">The kept moves or raises are a link, so what is said of that file is the link's and not what it holds.</param>
+/// <param name="Raises">The same of the kept raises of the budget.</param>
+public sealed record TaskFiles(bool Owned, (long Length, DateTime Written)? Replies, bool RepliesLinked, (long Length, DateTime Written)? Raises);
 
 /// <summary>The tasks of a repository, for reading only. Nothing here creates a file, a ref or a worktree.</summary>
 public sealed class TaskArchive
@@ -195,6 +196,9 @@ public sealed class TaskArchive
     /// <summary>The replies and withdrawals kept for a task, recorded in its log or not yet.</summary>
     public IReadOnlyList<QuestionMove> Kept(string taskId) => new KeptReplies(Folder(taskId)).All();
 
+    /// <summary>The raises of its budget kept for a task, recorded in its log or not yet.</summary>
+    public IReadOnlyList<BudgetAdded> KeptRaises(string taskId) => new KeptReplies(Folder(taskId)).Raises();
+
     /// <summary>The id of the process driving the task at this moment, or null when none is.</summary>
     public int? DrivenBy(string taskId) => TaskLock.Driver(Folder(taskId))?.ProcessId;
 
@@ -206,6 +210,7 @@ public sealed class TaskArchive
     {
         var owner = false;
         (long Length, DateTime Written)? replies = null;
+        (long Length, DateTime Written)? raises = null;
         var linked = false;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach (var file in new DirectoryInfo(Folder(taskId)).EnumerateFiles())
@@ -216,11 +221,17 @@ public sealed class TaskArchive
             }
             else if (file.Name.Equals(KeptReplies.File, comparison))
             {
-                (replies, linked) = ((file.Length, file.LastWriteTimeUtc), IsLink(file));
+                replies = (file.Length, file.LastWriteTimeUtc);
+                linked |= IsLink(file);
+            }
+            else if (file.Name.Equals(KeptReplies.RaisesFile, comparison))
+            {
+                raises = (file.Length, file.LastWriteTimeUtc);
+                linked |= IsLink(file);
             }
         }
 
-        return new TaskFiles(owner, replies, linked);
+        return new TaskFiles(owner, replies, linked, raises);
     }
 
     /// <summary>The last line the task's process wrote of its own before it stopped, cut to 300 characters; null when it wrote none.</summary>

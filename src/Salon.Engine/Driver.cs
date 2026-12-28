@@ -96,8 +96,11 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>The task branch commit that holds the summary, when it was committed there.</summary>
     public string? SummaryCommit { get; init; }
 
-    /// <summary>Set where a reply was kept and not yet recorded, another process holding the task: who holds it.</summary>
+    /// <summary>Set where a reply or a raise was kept and not yet recorded, another process holding the task: who holds it.</summary>
     public string? KeptFor { get; init; }
+
+    /// <summary>Set where a raise added to the budget and drove nothing: the bound the task has now.</summary>
+    public long? BoundNow { get; init; }
 
     /// <summary>The checks not run, since nothing they read changed.</summary>
     public IReadOnlyList<string> SkippedChecks { get; init; } = [];
@@ -977,8 +980,64 @@ public sealed class Driver
         });
     }
 
-    /// <summary>Adds to the budget of a task that stopped for it, and has it go on.</summary>
-    public Task<TaskResult> RaiseBudgetAsync(string taskId, long tokens, CancellationToken cancellationToken = default) =>
+    /// <summary>
+    /// Adds to the budget shown of a task that is open, whatever it waits for. One that stopped at a bound of its own
+    /// goes on; of any other nothing else changes and nothing is driven, which <see cref="TaskResult.BoundNow"/> says.
+    /// While a process holds the task the raise is kept for that process to record, as a reply is, which
+    /// <see cref="TaskResult.KeptFor"/> says.
+    /// </summary>
+    public async Task<TaskResult> RaiseBudgetAsync(string taskId, long tokens, CancellationToken cancellationToken = default)
+    {
+        var directory = Folder(taskId);
+        TaskReading.Require(directory, taskId);
+        var log = new EventStore(Path.Combine(directory, "events.jsonl"));
+        var kept = new KeptReplies(directory);
+        TaskLock? taken = null;
+        using (kept.Gate())
+        {
+            var recorded = TaskState.Fold(log.ReadFrom(0).Events);
+            var state = recorded.WithKept(kept.Raises());
+            RequireRaise(taskId, state, tokens);
+            var raise = new BudgetAdded { Tokens = tokens, By = _repo.UserName(), At = _time.GetLocalNow() };
+            try
+            {
+                taken = TaskLock.Take(directory, taskId);
+            }
+            catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy)
+            {
+                // Kept under the gate: whoever holds the task has yet to take its last look, and will find this.
+                kept.Keep(raise with { KeptAs = Guid.NewGuid().ToString("N") });
+                return new TaskResult(taskId, state.Outcome, directory, state.TaskBranch ?? "") { KeptFor = e.Message };
+            }
+
+            // Recorded here, with no driver opened: the task's marks and everything it waits for stay as they are.
+            if (!recorded.StoppedAtBound)
+            {
+                using var recording = taken;
+                var now = RecordRaises(directory, raise);
+                return new TaskResult(taskId, now.Outcome, directory, now.TaskBranch ?? "") { BoundNow = now.BoundingBudget };
+            }
+        }
+
+        using var held = taken!;
+        return await OnAsync(taskId, held, async task =>
+        {
+            _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
+            while (!task.AppendPastKept(task.State.Raise(tokens, _repo.UserName())))
+            {
+                task.TakeIn();
+            }
+
+            Driving?.Invoke(taskId, task.Directory);
+            return await task.LoopAsync(cancellationToken);
+        });
+    }
+
+    /// <summary>
+    /// <see cref="RaiseBudgetAsync"/> for a plan's owner and the Desk, who add only to a task that stopped at a budget
+    /// of its own and that nothing holds.
+    /// </summary>
+    public Task<TaskResult> RaiseStoppedBudgetAsync(string taskId, long tokens, CancellationToken cancellationToken = default) =>
         ActAsync(taskId, atGate: false, cancellationToken, task =>
         {
             if (task.State is not { Outcome: TaskOutcome.BudgetExceeded, Finished: false, GivenUp: false })
@@ -998,19 +1057,58 @@ public sealed class Driver
                     $"Task '{taskId}' stopped because plan {task.State.Plan} has used its budget, not at a budget of its own. Add to the plan's with 'salon plan budget {task.State.Plan} <weighted tokens>', then resume the task.");
             }
 
-            // What the task has used now, under the weights now, whatever the log's stop recorded.
-            var used = task.State.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
-            var bound = task.State.BoundingBudget;
-            // A sum past the largest number wraps below what is used, and is refused with the rest.
-            if (tokens <= 0 || bound + tokens <= used)
-            {
-                var of = task.State.StepStop ? $"and stopped at twice its step's estimate, now {bound}" : $"of a budget of {bound}";
-                throw new SalonSetupException(SetupError.NothingToActOn,
-                    $"Task '{taskId}' has used {used} weighted tokens {of}. Raise it by more than {Math.Max(0, used - bound)} weighted tokens.");
-            }
-
+            RequireRaise(taskId, task.State, tokens);
             return new BudgetRaised { Tokens = tokens, By = _repo.UserName() };
         });
+
+    /// <summary>Refuses a raise the task, standing as <paramref name="state"/> says, cannot take.</summary>
+    private void RequireRaise(string taskId, TaskState state, long tokens)
+    {
+        if (state.GivenUp)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' was given up, so nothing is added to its budget.");
+        }
+
+        if (state.Finished || state.Outcome == TaskOutcome.Rejected)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has ended, so nothing is added to its budget.");
+        }
+
+        var bound = state.BoundingBudget;
+        if (bound <= 0)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' has no budget to add to.");
+        }
+
+        // What the task has used now, under the weights now, whatever the log's stop recorded.
+        var used = state.WeightedTokens(ConfigLoader.Weights(Limit.MainRoot));
+        // A sum past the largest number wraps below what is used, and is refused with the rest.
+        if (tokens <= 0 || bound + tokens <= used)
+        {
+            var of = state.StepStop ? $"and stopped at twice its step's estimate, now {bound}" : $"of a budget of {bound}";
+            throw new SalonSetupException(SetupError.NothingToActOn,
+                $"Task '{taskId}' has used {used} weighted tokens {of}. Raise it by more than {Math.Max(0, used - bound)} weighted tokens.");
+        }
+    }
+
+    /// <summary>
+    /// Records in a task's log the raises kept for it and not there, then <paramref name="more"/>. Only the holder of
+    /// the task's lock may.
+    /// </summary>
+    private TaskState RecordRaises(string directory, params BudgetAdded[] more)
+    {
+        var log = new EventStore(Path.Combine(directory, "events.jsonl"));
+        var state = TaskState.Fold(log.ReadAll());
+        state = state with { LastSeq = Math.Max(state.LastSeq, log.HighestSkippedSeq()) };
+        foreach (var raise in new KeptReplies(directory).PendingRaises(state).Concat(more))
+        {
+            var stamped = state.Raise(raise.Tokens, raise.By, raise.KeptAs) with { Seq = state.LastSeq + 1, At = _time.GetLocalNow() };
+            log.Append(stamped);
+            state = state.Apply(stamped);
+        }
+
+        return state;
+    }
 
     /// <summary>
     /// Ends a task that waits after escalating or stopping for budget, with the outcome it waited with. A task
@@ -1215,9 +1313,17 @@ public sealed class Driver
         var log = new EventStore(Path.Combine(directory, "events.jsonl"));
         var state = TaskState.Fold(log.ReadAll());
         state = state with { LastSeq = Math.Max(state.LastSeq, log.HighestSkippedSeq()) };
-        foreach (var move in new KeptReplies(directory).Pending(state))
+        var kept = new KeptReplies(directory);
+        foreach (var move in kept.Pending(state))
         {
             var stamped = move with { Seq = state.LastSeq + 1 };
+            log.Append(stamped);
+            state = state.Apply(stamped);
+        }
+
+        foreach (var raise in kept.PendingRaises(state))
+        {
+            var stamped = state.Raise(raise.Tokens, raise.By, raise.KeptAs) with { Seq = state.LastSeq + 1, At = raise.At };
             log.Append(stamped);
             state = state.Apply(stamped);
         }
@@ -1342,6 +1448,9 @@ public sealed class Driver
         private bool _took;
         private bool _answered;
 
+        /// <summary>A kept raise was recorded after the task had stopped at its bound, so the task is to go on.</summary>
+        private bool _resumed;
+
         public void Holding(TaskLock held) => _held = held;
 
         public void Failed() => _failed = true;
@@ -1359,6 +1468,12 @@ public sealed class Driver
                 }
 
                 _answered |= waited && !State.WaitsOnAnswers;
+                foreach (var raise in _kept.PendingRaises(State))
+                {
+                    var record = State.Raise(raise.Tokens, raise.By, raise.KeptAs);
+                    _resumed |= record is BudgetRaised;
+                    Append(record);
+                }
             }
         }
 
@@ -1367,7 +1482,7 @@ public sealed class Driver
         {
             using (_kept.Gate())
             {
-                if (_kept.Pending(State).Count > 0)
+                if (_kept.AnyPending(State))
                 {
                     return false;
                 }
@@ -1399,7 +1514,7 @@ public sealed class Driver
         {
             using (_kept.Gate())
             {
-                if (_kept.Pending(State).Count > 0)
+                if (_kept.AnyPending(State))
                 {
                     return false;
                 }
@@ -1435,7 +1550,7 @@ public sealed class Driver
         {
             while (true)
             {
-                if (_answered || (_took && State.Outcome == TaskOutcome.AwaitingGate && DueBack(State.CurrentStep!) is not null))
+                if (_answered || _resumed || (_took && State.Outcome == TaskOutcome.AwaitingGate && DueBack(State.CurrentStep!) is not null))
                 {
                     Repo.RemoveWorkingCopiesUnder(WorktreeRoot);
                     driver.Driving?.Invoke(taskId, Directory);
@@ -1646,7 +1761,7 @@ public sealed class Driver
 
         private async Task<TaskResult> DriveAsync(CancellationToken cancellationToken)
         {
-            _answered = false;
+            _answered = _resumed = false;
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1703,7 +1818,8 @@ public sealed class Driver
                         Append(new Escalated { StepId = escalate.StepId, Reason = escalate.Reason + resolving });
                         break;
                     case StopForBudget stop:
-                        Append(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
+                        // Not past a kept raise: it is taken in and the bound looked at again.
+                        AppendPastKept(new BudgetExceeded { Used = stop.Used, Budget = stop.Budget, Step = stop.Step });
                         break;
                     case Finish { Outcome: TaskOutcome.Approved } when MarksLeft() is { } marks:
                         // Not OfFinish: a retry that finds the marks still left, by asking again, is to run an author.

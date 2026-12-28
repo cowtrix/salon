@@ -54,6 +54,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(WaitSet), "waitSet")]
 [JsonDerivedType(typeof(WaitEnded), "waitEnded")]
 [JsonDerivedType(typeof(BudgetRaised), "budgetRaised")]
+[JsonDerivedType(typeof(BudgetAdded), "budgetAdded")]
 [JsonDerivedType(typeof(GivenUp), "givenUp")]
 [JsonDerivedType(typeof(BudgetExceeded), "budgetExceeded")]
 [JsonDerivedType(typeof(ProviderLimitReached), "providerLimitReached")]
@@ -839,11 +840,31 @@ public sealed record WaitEnded : TaskEvent
     public required string Reason { get; init; }
 }
 
-/// <summary>The human added to the budget of a task that had stopped for it.</summary>
+/// <summary>The human added to the budget of a task that had stopped for it, and the task goes on.</summary>
 public sealed record BudgetRaised : TaskEvent
 {
     public required long Tokens { get; init; }
     public string By { get; init; } = "";
+
+    /// <summary>What names the raise where it was kept for the process that held the task; null otherwise.</summary>
+    public string? KeptAs { get; init; }
+}
+
+/// <summary>
+/// The human added to a bound of a task that had not stopped at it. Nothing else changes. It is a type of its own, so
+/// that a salon that reads <see cref="BudgetRaised"/> as resuming the task refuses the log rather than misreads it.
+/// </summary>
+public sealed record BudgetAdded : TaskEvent
+{
+    public required long Tokens { get; init; }
+
+    /// <summary>The tokens went to the step's bound, not to the task's budget.</summary>
+    public bool Step { get; init; }
+
+    public string By { get; init; } = "";
+
+    /// <inheritdoc cref="BudgetRaised.KeptAs"/>
+    public string? KeptAs { get; init; }
 }
 
 /// <summary>The human ended a task that was waiting on them after it escalated or stopped for budget.</summary>

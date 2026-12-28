@@ -1522,9 +1522,9 @@ what a model does or what Nova holds.
   and last write time, and lists its folder once. The log's are asked of the file, not taken from the
   listing. No `task.owner` in the listing means no driver. One may be there, left by a driver
   that died or held by one that runs: then the refresh also asks whether that process lives,
-  since no file says it. No `replies.jsonl` in the listing means no kept moves. Where there is
-  one, its length and time in the listing stand in for reading it. They are right once a write
-  to it has ended. A link is read, as the listing tells nothing of what it holds. The task is
+  since no file says it. No `replies.jsonl` in the listing means no kept moves, and no
+  `raises.jsonl` no kept raises. Where there is one, its length and time in the listing stand in
+  for reading it. They are right once a write to it has ended. A link is read, as the listing tells nothing of what it holds. The task is
   read again where any of this has changed, or `salon.json` has. Two other readers still ask of
   each task for themselves: listing the tasks folder, that its folder, `workflow.json` and log
   are there and are no links, and the list of unfinished tasks, its log's length and time. A

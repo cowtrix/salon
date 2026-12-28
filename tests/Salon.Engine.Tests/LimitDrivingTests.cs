@@ -68,6 +68,22 @@ public sealed class LimitDrivingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_raise_of_a_tasks_budget_does_not_lift_a_stop_at_the_repositorys_limit()
+    {
+        using var repo = new SimulatedTestRepo(WithLimit(100));
+        var provider = new FakeProvider(Script(Spends(100)));
+        var driver = DriverOn(repo, provider);
+        await driver.StartAsync(Direct, new TaskOptions { TaskId = "r", Budget = 1000 });
+
+        var result = await driver.RaiseBudgetAsync("r", 500);
+
+        Assert.Equal(TaskOutcome.BudgetExceeded, result.Outcome);
+        var state = TaskState.Fold(repo.Events("r"));
+        Assert.Equal((1500L, TaskOutcome.BudgetExceeded, PeriodEnd), (state.Budget, state.Outcome, state.LimitUntil));
+        Assert.Equal(["implement"], provider.Requests.Select(r => r.StepId));
+    }
+
+    [Fact]
     public async Task A_resumed_task_is_stopped_at_a_limit_used_up_while_it_was_paused()
     {
         using var repo = new SimulatedTestRepo(WithLimit(100));

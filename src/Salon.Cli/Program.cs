@@ -397,7 +397,9 @@ public sealed class Program
                 ["retry", var taskId, "--note", var note, "--after", var after] => await RetryAfterAsync(taskId, after, note),
                 // What the server runs once the wait of a task of no plan is over.
                 ["retry", var taskId, "--waited", var after] => await FollowWaitAsync(taskId, after),
-                ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, more)),
+                ["budget", var taskId, var tokens] when long.TryParse(tokens, out var more) => await BudgetAsync(taskId, more),
+                // What the server runs for a plan's owner and the Desk.
+                ["budget", var taskId, var tokens, TaskLauncher.StoppedOnly] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseStoppedBudgetAsync(taskId, more)),
                 ["update", var taskId] => await UpdateAsync(taskId),
                 ["decline", var taskId, .. var rest] when DeclineOptions(rest) is var (reason, yes) => await DeclineAsync(taskId, reason, yes),
                 ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true)),
@@ -1389,6 +1391,24 @@ public sealed class Program
         if (result.KeptFor is { } holder)
         {
             Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
+            return Ok;
+        }
+
+        return Report(result);
+    }
+
+    private async Task<int> BudgetAsync(string taskId, long tokens)
+    {
+        var result = await (await DriverFor(taskId)).RaiseBudgetAsync(taskId, tokens);
+        if (result.KeptFor is { } holder)
+        {
+            Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
+            return Ok;
+        }
+
+        if (result.BoundNow is { } bound)
+        {
+            Out.WriteLine($"task {result.TaskId}: its budget is now {bound} weighted tokens");
             return Ok;
         }
 

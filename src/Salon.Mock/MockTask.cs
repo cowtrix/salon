@@ -182,6 +182,15 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     public void KeepTaken(long question, string option, string by) =>
         _kept.Add(new QuestionReplied { Question = question, Option = option, By = by, At = _now, KeptAs = $"kept-{_kept.Count + 1}" });
 
+    private readonly List<BudgetAdded> _raises = [];
+
+    /// <summary>A raise of the budget that is kept and not yet recorded in the log.</summary>
+    public void KeepRaise(long tokens, string by)
+    {
+        _raises.Add(new BudgetAdded { Tokens = tokens, By = by, At = _now, KeptAs = $"kept-{_raises.Count + 1}" });
+        _view = null;
+    }
+
     public void Escalate(Step step, string reason) => Add(new Escalated { StepId = step.Id, Reason = reason });
 
     public void GoOverBudget() => Add(new BudgetExceeded { Used = View.WeightedTokens ?? 0, Budget = View.Budget });
@@ -237,14 +246,14 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
                 Add(new GateSentBack { StepId = gate, BackTo = author.Id, Note = note, By = by });
                 Start(author);
                 return null;
-            case Intervention.RaiseBudget when waits && view.Outcome == TaskOutcome.BudgetExceeded:
+            case Intervention.RaiseBudget when view is { Finished: false, GivenUp: false, Budget: > 0 }:
                 var used = view.WeightedTokens ?? 0;
                 if (tokens <= 0 || view.Budget + tokens <= used)
                 {
-                    return $"Raise it by more than {used - view.Budget}.";
+                    return $"Raise it by more than {Math.Max(0, used - view.Budget)}.";
                 }
 
-                Add(new BudgetRaised { Tokens = tokens, By = by });
+                Add(TaskState.Fold(_events).Raise(tokens, by));
                 return null;
             case Intervention.Merge when view.MergeWaits:
                 Add(new Merged { Into = view.Merge!.Into ?? "main", Commit = Commit(_events.Count) });
@@ -350,7 +359,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     private TaskView Fold()
     {
         var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository, Plan = OfPlan };
-        return view.WithKept(_kept) with { DrivenBy = Driven && !view.Finished ? 1 : null };
+        return view.WithKept(_kept).WithKept(_raises) with { DrivenBy = Driven && !view.Finished ? 1 : null };
     }
 
     /// <summary>A commit hash that says which task and which point of its log it stands for.</summary>

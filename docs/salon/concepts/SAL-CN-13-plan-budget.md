@@ -51,8 +51,10 @@ reach twice that figure. This is its step's bound, and it stands beside the budg
 owner cannot, and the stop is not passed up, as [SAL-CN-3](SAL-CN-3-escalation.md) says.
 A task with no expected cost, or one of nothing, has no such bound.
 
-- The two bounds are added to apart. An addition goes to the bound the task stopped at and
-  to no other: raising the step's gives a task with no `salon.json` budget none, and raising
+- The person may also add before a stop, at any time while the task is open. The task
+  then goes on as it was: the bound changes and nothing else does.
+- The two bounds are added to apart. An addition goes to the bound the task stopped at, or
+  before a stop to the one it shows, the lower of the two, and to no other: raising the step's gives a task with no `salon.json` budget none, and raising
   the `salon.json` budget leaves the step's bound where it was.
 - Where both are reached, the stop is the step's. Once that is added to, the task stops at
   the `salon.json` budget if that is still reached.

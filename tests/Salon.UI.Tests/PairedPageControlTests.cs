@@ -21,6 +21,14 @@ public class PairedPageControlTests : BunitContext
     }
 
     [Fact]
+    public void A_task_at_its_gate_is_offered_no_adding_to_its_budget()
+    {
+        var acts = Acts.For(new ActState(Stands.Gate) { MayAdd = true, Paired = true });
+
+        Assert.DoesNotContain(acts, a => a.Kind == ActKind.OtherAmount);
+    }
+
+    [Fact]
     public void A_plan_is_approved_as_written_and_given_no_budget_and_no_check_of_everything()
     {
         var unapproved = Acts.For(new PlanActState { Unapproved = true, Budgeted = true, Paired = true });

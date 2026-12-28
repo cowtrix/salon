@@ -188,6 +188,26 @@ public sealed record TaskState
         : StepBound is { } bound && (Budget <= 0 || bound < Budget) ? bound
         : Budget;
 
+    /// <summary>The task waits because it reached a bound of its own, so a raise has it go on.</summary>
+    public bool StoppedAtBound => Outcome == TaskOutcome.BudgetExceeded && LimitUntil is null && !PlanStop && !Finished && !GivenUp;
+
+    /// <summary>What recording a raise of <paramref name="tokens"/> writes, the task standing as it does: to the bound shown.</summary>
+    public TaskEvent Raise(long tokens, string by, string? keptAs = null) =>
+        StoppedAtBound
+            ? new BudgetRaised { Tokens = tokens, By = by, KeptAs = keptAs }
+            : new BudgetAdded { Tokens = tokens, Step = StepBound is { } bound && (Budget <= 0 || bound < Budget), By = by, KeptAs = keptAs };
+
+    /// <summary>The names of the kept raises the log holds.</summary>
+    public ImmutableHashSet<string> RaisesRecorded { get; init; } = [];
+
+    /// <summary>The raises among <paramref name="kept"/> that the log does not hold.</summary>
+    public IReadOnlyList<BudgetAdded> NotRecordedOf(IEnumerable<BudgetAdded> kept) =>
+        [.. kept.Where(raise => raise.KeptAs is { } name && !RaisesRecorded.Contains(name))];
+
+    /// <summary>The state as it will be once <paramref name="kept"/> is recorded, for what a further raise is held to.</summary>
+    public TaskState WithKept(IEnumerable<BudgetAdded> kept) =>
+        NotRecordedOf(kept).Aggregate(this, (state, raise) => state.Apply(state.Raise(raise.Tokens, raise.By, raise.KeptAs) with { Seq = state.LastSeq }));
+
     /// <summary>Set while the task waits because its repository reached its limit for a period: when that period ends.</summary>
     public DateTimeOffset? LimitUntil { get; init; }
 
@@ -549,7 +569,9 @@ public sealed record TaskState
             },
             UpToDateHeld x => this with { NotUpToDate = x.Reason },
             // An addition goes to the bound the task stopped at, and to no other.
-            BudgetRaised x => this with { Budget = StepStop ? Budget : Budget + x.Tokens, StepBound = StepStop ? StepBound + x.Tokens : StepBound, StepStop = false, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null },
+            BudgetRaised x => this with { Budget = StepStop ? Budget : Budget + x.Tokens, StepBound = StepStop ? StepBound + x.Tokens : StepBound, StepStop = false, Outcome = TaskOutcome.Running, GivenUp = false, LimitUntil = null, PlanStop = false, WaitsOn = null, WaitEndReason = null, RaisesRecorded = x.KeptAs is { } raise ? RaisesRecorded.Add(raise) : RaisesRecorded },
+            // Outside a stop at the task's own bound, a raise is to the bound and to nothing else.
+            BudgetAdded x => this with { Budget = x.Step ? Budget : Budget + x.Tokens, StepBound = x.Step ? StepBound + x.Tokens : StepBound, RaisesRecorded = x.KeptAs is { } raise ? RaisesRecorded.Add(raise) : RaisesRecorded },
             // A summary written before the task was declined does not say so, and is committed where nothing merges it.
             Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false },
             TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false },

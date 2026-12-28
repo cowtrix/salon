@@ -203,7 +203,7 @@ salon decide <proposal> approve [--description-file <file>]   a Desk's proposal:
 salon decide <proposal> decline [--reason <text>]             a Desk's proposal: turn it down
 salon decide <proposal> start-now|drop-wait                   a proposal that waits: start it now, or end the wait
 salon retry <task-id> [--note <text>]                         after an escalation: run the failed work again, from its author where a review or check failed it
-salon budget <task-id> <tokens>                               after a budget stop: add to the budget it stopped at, its step's too, and go on
+salon budget <task-id> <tokens>                               adds to an open task's budget; after a stop at it, the task goes on
 salon update <task-id>                                        after an escalation: brings the task up to date with its plan's branch, or the repository's
 salon decline <task-id> [--reason <text>] [--yes]             declines a task that waits or runs: ends it; one that runs only with --yes, else it says what it would stop and exits 6
 salon pause <target>                                          holds what the target names (below)
@@ -215,6 +215,18 @@ salon answer <task-id> <question> --option <letter> [<text>]  takes an option of
 salon answer <task-id> <question> --withdraw                  withdraws an open question
 salon allow <tokens>                                          lets this repository spend more than its limit, this period only
 ```
+
+`salon budget` adds weighted tokens to a task's budget in any state in which the task is open:
+under way, waiting to start, at a gate, escalated, waiting on answers, paused, or stopped at a
+limit or at its plan's budget. After a stop at the task's own budget, or at twice its step's
+estimate, the task goes on. Otherwise only the budget changes: nothing is resumed, approved or
+started. Where a task has both bounds, the amount goes to the one shown: the one that stopped it,
+or else the lower. While a process holds the task, one waiting to start included, the raise is
+kept in the task's folder, the command says so, and that process records it before the task next
+checks its budget. A raise already kept counts when the next is judged. It is refused for a task
+with no budget, one that has ended or was declined, an amount of zero or less, and one that leaves
+the budget at or below what is used. A plan's owner and the Desk still add only to a task stopped
+at its own budget that no process holds (salon gives theirs `--stopped`, an internal option).
 
 `salon merge` lands a task of no plan as one commit (SAL-CN-2). Where an earlier squash reached
 the branch but was not recorded as merged, it records it and makes no other. Where the branch was
