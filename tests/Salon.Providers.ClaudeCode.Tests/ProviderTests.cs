@@ -52,6 +52,23 @@ public sealed class ProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_compression_resumes_the_session_with_compact_and_the_words_on_one_line()
+    {
+        var first = Author("session") with { Session = new StepSession(Turns.Id, First: true), Prompt = $"Do the work.\n[stub:session]\n[out:{Scratch}]\n" };
+        await RunAsync(first);
+
+        var events = new List<AgentEvent>();
+        var words = $"Keep the decisions.\nLeave the files out.\n[stub:session]\n[out:{Scratch}]\n";
+        var resumed = first with { Session = new StepSession(Turns.Id, First: false) };
+        await foreach (var e in new ClaudeCodeProvider(TimeProvider.System, StubPath()).CompressAsync(resumed, words, CancellationToken.None))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal(new AgentSessionCompressed(CompressionTrigger.Requested, 150_000, 900), Assert.Single(events.OfType<AgentSessionCompressed>()));
+    }
+
+    [Fact]
     public async Task A_step_with_tools_is_pointed_at_them_and_the_token_file_is_kept_out_of_reach_and_removed()
     {
         var endpoint = new ToolEndpoint(new Uri("http://127.0.0.1:5999/mcp"), "token-123");

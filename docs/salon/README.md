@@ -58,6 +58,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/evals.md` | `salon eval`: cases, calibration, results, the baseline |
 | `manual/compression-baseline.md` | what `salon measure` gave before the compression note, which later measurements are compared with |
 | `manual/turn-cost-baseline.md` | what `salon measure --turns` gave before a new session after a long break, which later measurements are compared with |
+| `manual/session-trial.md` | the trial of fresh, kept and compressed author sessions: its arms, how they are measured and what it showed |
 
 The concepts and the manual say what is built, and change with the code; `design.md` maps what
 salon intends.

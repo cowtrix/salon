@@ -249,6 +249,11 @@ public static class SalonJson
                 $"stepTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}, and compressAt greater than zero.");
         }
 
+        if (config.AuthorSessions is not (null or "fresh" or "kept" or "compressed" or "trial"))
+        {
+            throw Bad("authorSessions", "authorSessions must be fresh, kept, compressed or trial.");
+        }
+
         if (config.ToolTimeoutMinutes is <= 0 or > SalonConfig.LongestStepTimeoutMinutes)
         {
             throw Bad("toolTimeoutMinutes", $"toolTimeoutMinutes must be from 1 to {SalonConfig.LongestStepTimeoutMinutes}.");

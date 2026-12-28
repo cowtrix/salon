@@ -95,7 +95,10 @@ public static class ClaudeCommand
         session is null ? ["--no-session-persistence"] : [session.First ? "--session-id" : "--resume", session.SessionId];
 
     /// <param name="mcpConfigPath">A file holding <see cref="McpConfig"/>, when the step has tools to reach.</param>
-    public static IReadOnlyList<string> Arguments(StepRequest request, string? mcpConfigPath = null)
+    /// <param name="compression">
+    /// Whether the run compresses the step's session: <c>/compact</c> is a slash command, and the harness refuses it with them off.
+    /// </param>
+    public static IReadOnlyList<string> Arguments(StepRequest request, string? mcpConfigPath = null, bool compression = false)
     {
         List<string> arguments =
         [
@@ -106,7 +109,8 @@ public static class ClaudeCommand
             "--permission-prompts", "none",
             "--tools", "",
             "--add-dir", request.ScratchDirectory,
-            "--strict-mcp-config", "--disable-slash-commands",
+            "--strict-mcp-config",
+            .. compression ? Array.Empty<string>() : ["--disable-slash-commands"],
             .. SessionArguments(request.Session),
         ];
 
@@ -115,7 +119,7 @@ public static class ClaudeCommand
             arguments.AddRange(["--mcp-config", mcpConfigPath, "--allowedTools", string.Join(',', tools.Names.Select(name => SalonToolPrefix + name))]);
         }
 
-        if (request.CompressAt is { } compressAt)
+        if (!compression && request.CompressAt is { } compressAt)
         {
             arguments.AddRange(["--autocompact", Math.Max(compressAt, CompressFloor).ToString(CultureInfo.InvariantCulture)]);
         }

@@ -142,6 +142,23 @@ public sealed record SalonConfig
     /// <summary>Session size in tokens at which a provider is asked to compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }
 
+    /// <summary>
+    /// Whether an author run again goes on in its session: <c>kept</c>, <c>compressed</c>, which compresses a large one first,
+    /// <c>fresh</c>, which null is too, or <c>trial</c>, which gives each task one of the three.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? AuthorSessions { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool KeepsAuthorSessions => AuthorSessions is "kept" or "compressed";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CompressesAuthorSessions => AuthorSessions == "compressed";
+
+    /// <summary>The two above then answer no: they are asked of <see cref="StepSessions.For"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TrialsAuthorSessions => AuthorSessions == "trial";
+
     /// <summary>How long posts on the repository's board are active, and when they are archived.</summary>
     public BoardConfig Board { get; init; } = new();
 

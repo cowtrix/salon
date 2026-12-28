@@ -89,6 +89,24 @@ directly in `<user profile>/.claude/projects`, and leaves the folders they were 
 id that is not a whole UUID before it touches the disk. `SessionRemovalTests`, its own tests, hold
 this.
 
+A provider that can compress a session on request declares
+`ProviderCapabilities.CompressesSessions` and implements `ISessionCompressor`.
+`CompressAsync(request, words)` must do all of the following:
+
+- Resume the session of `request.Session`, in the folder, model and effort of the request.
+- Ask the provider to compress the session and to keep what `words` asks for.
+- Report `AgentSessionCompressed` with the trigger `Requested` only where the session was
+  compressed, with the size before and, where known, the size after.
+- Report `AgentUsage` with the session's `Totals`, also where the compression failed.
+- End with `AgentFinished`. That closing event is not the step's.
+- Stop at `request.Timeout`, and send `AgentSessionLost` where the session is no longer held.
+
+The Claude Code adapter sends `/compact` and the words as one line on standard input. The run
+keeps the flags of the author's run, but leaves out `--disable-slash-commands` and
+`--autocompact`, and no other run has slash commands. A `/compact` that is refused ends with exit
+code 0 and no error. A compression is therefore done only where the run printed a
+`compact_boundary` line with the trigger `manual`. The size after is `post_tokens` of that line.
+
 A step's adapter also reports in `AgentUsage`, where it can say:
 
 - the tokens the session held at its last model call (`SessionTokens`), which is zero where it
@@ -97,7 +115,9 @@ A step's adapter also reports in `AgentUsage`, where it can say:
   model call (`FirstCallFresh`), as [for a conversation](#the-duties-of-a-conversation);
 - the tokens written to the cache to be kept five minutes (`FiveMinuteWriteTokens`) and an hour
   (`HourWriteTokens`). They are part of `InputTokens` and cover the same calls, a subagent's
-  among them, as they price what was spent.
+  among them, as they price what was spent;
+- the tokens of the whole session since it began (`Totals`): input, cache written, cache read and
+  output, each summed over every model. The Claude Code adapter takes them from `modelUsage`.
 
 Null means the adapter cannot say, and zero that the provider said zero. The Claude Code adapter
 takes the two write counts from `cache_creation`. Where a run wrote to its cache and gave no

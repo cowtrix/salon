@@ -304,7 +304,55 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Line();
         Line($"Share of weighted tokens that repeats took: {Share(f.RepeatShare)} ({f.RepeatWeighted} of {f.FirstWeighted + f.RepeatWeighted}; "
             + $"{f.Repeat.Recorded} repeat and {f.First.Recorded} first attempts with recorded usage).");
+
+        Line();
+        var armed = f.Arms.Values.Sum(a => a.Attempts);
+        if (armed == 0)
+        {
+            Line("Trial arms: no attempt records one.");
+            return;
+        }
+
+        Line($"Trial arms. In no arm, as they record none: {attempts.Count - armed} attempts.");
+        foreach (var (arm, figures) in f.Arms)
+        {
+            Arm(arm, figures, [.. attempts.Where(a => a.Arm == arm)]);
+        }
     }
+
+    private void Arm(TrialArm arm, ArmFigures f, IReadOnlyList<MeasuredStepAttempt> attempts)
+    {
+        Line();
+        Line($"{arm} arm: {f.Attempts} attempts.");
+        if (f.Attempts == 0)
+        {
+            return;
+        }
+
+        var back = f.SentBack;
+        Line($"  Builds: {BuildsOf(attempts)}.");
+        Line($"  Sent-back attempts: {back.Attempts}. With recorded usage: {back.Recorded}.");
+        Line($"  Went on in a session: {f.WentOn} of {back.Attempts}.");
+        var sized = back.Attempts == 0 || f.SizeUnknown < back.Attempts;
+        Line($"  Over the line of {StepSessions.CompressionLine} tokens: {Known(f.OverLine, sized)} of {back.Attempts}. Size before unknown: {f.SizeUnknown}.");
+        Cost(back);
+        Line(back.Recorded == 0
+            ? "  Weighted tokens: unknown (0 attempts)."
+            : $"  Weighted tokens: {f.Weighted} in total, median {Typical(f.WeightedMedian)} ({back.Recorded} attempts).");
+        Line($"  Compression calls: {f.CompressionCalls} ({back.Attempts} attempts).");
+        Line($"  Median minutes: {Typical(back.Minutes)} ({back.Recorded} attempts).");
+        Line($"  Next review passed: {Share(f.PassShare)} ({f.Passed} of {f.Reviewed}). Left out for no review: {back.Attempts - f.Reviewed}.");
+        Line($"  Steps that reached their loop's limit: {f.ReachedLimit} of {f.Steps}.");
+        Line($"  Findings with a title of the review before: {f.RepeatedFindings} of {f.Findings}.");
+    }
+
+    private static string BuildsOf(IEnumerable<MeasuredStepAttempt> attempts) => string.Join(
+        "; ", attempts.GroupBy(Built).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} ({g.Count()})"));
+
+    private void Cost(AttemptGroupFigures f) => Line(f.Recorded == 0
+        ? "  Cost in fresh input tokens: unknown (0 attempts)."
+        : $"  Cost in fresh input tokens: {f.Cost.ToString("0", CultureInfo.InvariantCulture)} in total, median {Typical(f.CostMedian)} ({f.Recorded} attempts)."
+            + (f.CostTooLow > 0 ? $" TOO LOW: {f.CostTooLow} of them have no record of cache writes, or only a lower bound of their use." : ""));
 
     private void Group(string label, AttemptGroupFigures f, IReadOnlyList<MeasuredStepAttempt> attempts)
     {
@@ -314,16 +362,12 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
             return;
         }
 
-        var builds = attempts.GroupBy(Built).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} ({g.Count()})");
-        Line($"  Builds: {string.Join("; ", builds)}.");
+        Line($"  Builds: {BuildsOf(attempts)}.");
         Line($"  Median fresh input tokens: {Typical(f.FreshInput)} ({f.Recorded} attempts).");
         Line($"  Median tool calls: {Typical(f.ToolCalls)} ({f.Recorded} attempts).");
         Line($"  Median minutes: {Typical(f.Minutes)} ({f.Recorded} attempts).");
         Line($"  Median session size at the end: {Typical(f.SessionAtEnd)} ({f.Sized} attempts).");
-        Line(f.Recorded == 0
-            ? "  Cost in fresh input tokens: unknown (0 attempts)."
-            : $"  Cost in fresh input tokens: {f.Cost.ToString("0", CultureInfo.InvariantCulture)} in total, median {Typical(f.CostMedian)} ({f.Recorded} attempts)."
-                + (f.CostTooLow > 0 ? $" TOO LOW: {f.CostTooLow} of them have no record of cache writes, or only a lower bound of their use." : ""));
+        Cost(f);
     }
 
     private void AttemptDefinitions()
@@ -339,6 +383,12 @@ internal sealed class MeasureCommand(TaskArchive archive, ISourceControl sourceC
         Line("Attempt before ended at a size or over: of the repeats whose attempt before has a known size, whether or not their own usage was recorded.");
         Line("Read file: a distinct path of a successful textual read. Earlier step: another agent step of the task, before the attempt started.");
         Line("The median of an even number is the mean of the middle two; unknown where a median has no attempts.");
+        Line("Trial arm: the one the attempt's start records, whether or not the attempt began fresh. An arm's figures are of its finished attempts.");
+        Line("Sent back: by a loop or at a gate, since the attempt before. Not salon's own send-back, a question, a time-out, a retry or a conflict.");
+        Line("Over the line: the attempt before ended at that size or over. Compression calls: those salon asked for, their tokens and time included.");
+        Line("Next review: the first of the step to give a verdict after the attempt and before the step's next one.");
+        Line("Loop's limit: the task escalated as a loop back to the step was used up. A step is counted once.");
+        Line("Findings: of a review whose step's attempt before sent a report, those with a title of that report. Reworded ones are missed.");
         Line("These figures show association. They do not show that one thing causes another.");
     }
 

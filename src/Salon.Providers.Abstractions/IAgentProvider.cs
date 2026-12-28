@@ -1,3 +1,5 @@
+using Salon.Core;
+
 namespace Salon.Providers;
 
 [Flags]
@@ -174,7 +176,11 @@ public sealed record AgentFileChanged(string Path) : AgentEvent;
 /// it. Null where the provider cannot say, and zero where it said none.
 /// </param>
 /// <param name="HourWriteTokens">As <paramref name="FiveMinuteWriteTokens"/>, of what is kept an hour.</param>
-public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null, long? FiveMinuteWriteTokens = null, long? HourWriteTokens = null) : AgentEvent;
+/// <param name="Totals">What the session has used since it began, this run with it. Null where the provider cannot say.</param>
+public sealed record AgentUsage(long InputTokens, long OutputTokens, long CachedInputTokens = 0, long SessionTokens = 0, bool AtLeast = false, TimeSpan? KeptFor = null, long? FirstCallFresh = null, long? FiveMinuteWriteTokens = null, long? HourWriteTokens = null, AgentSessionTotals? Totals = null) : AgentEvent;
+
+/// <summary>The tokens a session has used since it began, over every model, each count apart.</summary>
+public sealed record AgentSessionTotals(long Input, long CacheWritten, long CacheRead, long Output);
 
 /// <summary>
 /// The models the provider itself reports running, which need not be the one asked for. A provider that reports
@@ -195,7 +201,8 @@ public enum CompressionTrigger
 }
 
 /// <summary>The session was compressed: earlier turns were replaced by a summary of them.</summary>
-public sealed record AgentSessionCompressed(CompressionTrigger Trigger, long TokensBefore) : AgentEvent;
+/// <param name="TokensAfter">The tokens it held after. Null where the provider cannot say.</param>
+public sealed record AgentSessionCompressed(CompressionTrigger Trigger, long TokensBefore, long? TokensAfter = null) : AgentEvent;
 
 /// <summary>The last event of a step. For a Verify step, <see cref="Succeeded"/> is the verdict.</summary>
 /// <param name="TimedOut">The agent was stopped at the step's time, what it wrote standing as it was.</param>
@@ -240,5 +247,11 @@ public interface ISessionRemover
 /// <summary>Implemented by a provider that can compress a session it still holds, when asked.</summary>
 public interface ISessionCompressor
 {
-    Task CompressAsync(string sessionId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Compresses the session of <paramref name="request"/>, asking for <paramref name="words"/> to be followed, and gives the
+    /// run's events: an <see cref="AgentSessionCompressed"/> of <see cref="CompressionTrigger.Requested"/> only where it was done,
+    /// the run's <see cref="AgentUsage"/>, and an <see cref="AgentFinished"/> that ends the run and not the step.
+    /// </summary>
+    /// <param name="request">The step's run as it is about to be made, whose <see cref="StepRequest.Prompt"/> is not sent.</param>
+    IAsyncEnumerable<AgentEvent> CompressAsync(StepRequest request, string words, CancellationToken cancellationToken);
 }

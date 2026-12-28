@@ -359,6 +359,12 @@ public sealed record TaskState
     /// <summary>Per step, the last size its session was reported to hold. A step whose provider never said is not in it.</summary>
     public ImmutableDictionary<string, SessionSize> SessionSizes { get; init; } = ImmutableDictionary<string, SessionSize>.Empty;
 
+    /// <summary>Per step, the session of its last attempt, where one is kept. Empty once the task is over.</summary>
+    public ImmutableDictionary<string, AuthorSession> AuthorSessions { get; init; } = ImmutableDictionary<string, AuthorSession>.Empty;
+
+    /// <summary>Every session kept by an attempt of the task, given up or not: what there is to remove once it is over.</summary>
+    public ImmutableList<BegunSession> BegunSessions { get; init; } = [];
+
     /// <summary>What the task has used of its budget, in weighted tokens, under the weights given.</summary>
     public long WeightedTokens(SalonConfig weights) => Spending.Weighted(TokensByModel, weights);
 
@@ -447,7 +453,13 @@ public sealed record TaskState
                 Violating = false,
                 // Findings sent before the attempt was cut off are not those of the agent that now begins.
                 ReportsSent = ReportsSent.Remove(x.StepId),
+                // An attempt that keeps none leaves none to go on in: an older one missed what this one did.
+                AuthorSessions = x.Session is { } s
+                    ? AuthorSessions.SetItem(x.StepId, new AuthorSession(s.Id, s.Provider, x.Model ?? "") { Elsewhere = s.Elsewhere, WentOn = s.WentOn })
+                    : AuthorSessions.Remove(x.StepId),
+                BegunSessions = x.Session is { WentOn: false } begun ? BegunSessions.Add(new(begun.Id, begun.Provider)) : BegunSessions,
             },
+            StepSessionLost x => Losing(x),
             ScopeViolation =>this with { Violating = true },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
@@ -476,6 +488,7 @@ public sealed record TaskState
                 TimeOuts = x.TimedOut ? TimeOuts.SetItem(x.StepId, TimeOuts.GetValueOrDefault(x.StepId) + 1) : TimeOuts.Remove(x.StepId),
                 Results = Results.SetItem(x.StepId, x.Result),
                 AttemptHistory = AttemptHistory.SetItem(x.StepId, AttemptHistory.GetValueOrDefault(x.StepId, []).Add(Ended(x))),
+                AuthorSessions = Kept(x.StepId, s => s with { Left = new(x.At, x.Commit ?? Head!, StepSessions.Keeps(x)) }),
                 Violating = false,
                 StoppedByPause = StoppedByPause.Remove(x.StepId),
                 Notes = Notes.Remove(x.StepId),
@@ -499,6 +512,7 @@ public sealed record TaskState
                 LoopCounts = LoopCounts.SetItem(x.From, x.Count),
                 SentBackBy = x.From,
                 SentBackUnfinished = null,
+                AuthorSessions = Kept(x.BackTo, s => s with { SentBack = true }),
             },
             CheckResult x => this with { Checks = Checks.SetItem(x.Name, x), SkippedChecks = SkippedChecks.Remove(x.Name) },
             CheckSkipped x => this with { Checks = Checks.Remove(x.Name), SkippedChecks = SkippedChecks.Add(x.Name) },
@@ -539,6 +553,8 @@ public sealed record TaskState
                 WaitsOn = null,
                 SentBackBy = x.StepId,
                 SentBackUnfinished = null,
+                // Salon's own send-back keeps the session as an answered question does: the author is not stuck.
+                AuthorSessions = x.ForReplies ? AuthorSessions : Kept(x.BackTo, s => s with { SentBack = true }),
                 Notes = Noted(x.BackTo, x.Note, x.At),
                 RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.BackTo, new StepNote(x.Note, x.At))),
                 SummaryRecorded = false,
@@ -555,6 +571,7 @@ public sealed record TaskState
                 TimeOuts = TimeOuts.Where(t => t.Key == x.StepId).ToImmutableDictionary(),
                 SentBackBy = x.BeforeRun ? SentBackBy : x.From,
                 SentBackUnfinished = x.BeforeRun ? SentBackUnfinished : UnfinishedReason,
+                AuthorSessions = Kept(x.StepId, s => s with { Retried = true }),
                 Notes = x.BeforeRun && x.Note.Length == 0 ? Notes : Noted(x.StepId, x.Note, x.At),
                 RetryNotes = x.Note.Length == 0 ? RetryNotes : RetryNotes.Add(new RetryNote(x.StepId, new StepNote(x.Note, x.At))),
                 GivenUp = false,
@@ -591,8 +608,8 @@ public sealed record TaskState
             // Outside a stop at the task's own bound, a raise is to the bound and to nothing else.
             BudgetAdded x => this with { Budget = x.Step ? Budget : Budget + x.Tokens, StepBound = x.Step ? StepBound + x.Tokens : StepBound, RaisesRecorded = x.KeptAs is { } raise ? RaisesRecorded.Add(raise) : RaisesRecorded },
             // A summary written before the task was declined does not say so, and is committed where nothing merges it.
-            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false },
-            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false },
+            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false, AuthorSessions = AuthorSessions.Clear() },
+            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false, AuthorSessions = AuthorSessions.Clear() },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
             Merged x => this with { Merge = new MergeStanding(x.Into, x.Commit, null) },
@@ -605,12 +622,33 @@ public sealed record TaskState
         return next with { LastSeq = e.Seq };
     }
 
+    private ImmutableDictionary<string, AuthorSession> Kept(string stepId, Func<AuthorSession, AuthorSession> change) =>
+        AuthorSessions.TryGetValue(stepId, out var session) ? AuthorSessions.SetItem(stepId, change(session)) : AuthorSessions;
+
+    private TaskState Losing(StepSessionLost x)
+    {
+        if (!AuthorSessions.TryGetValue(x.StepId, out var lost))
+        {
+            return this;
+        }
+
+        return this with
+        {
+            AuthorSessions = AuthorSessions.SetItem(x.StepId, lost with { Id = x.SessionId, WentOn = false, KeptFor = null, Size = null, Totals = null }),
+            BegunSessions = BegunSessions.Add(new(x.SessionId, lost.Provider)),
+        };
+    }
+
     private TaskState Counting(UsageReported x)
     {
         var model = AttemptModels.GetValueOrDefault((x.StepId, x.Attempt), "");
         var used = Spending.Uncached(x.InputTokens, x.CachedInputTokens) + x.OutputTokens;
         return this with
         {
+            // A compression's figures are not the run's: only its tokens count.
+            AuthorSessions = x.Compression
+                ? AuthorSessions
+                : Kept(x.StepId, s => s with { KeptFor = x.KeptFor ?? s.KeptFor, Size = x.SessionTokens, Totals = x.Totals }),
             TokensByModel = TokensByModel.SetItem(model, TokensByModel.GetValueOrDefault(model) + used),
             SessionSizes = x.SessionTokens is { } size ? SessionSizes.SetItem(x.StepId, new SessionSize(size, x.At)) : SessionSizes,
         };

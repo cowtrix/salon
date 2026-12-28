@@ -11,7 +11,7 @@ namespace Salon.Providers.ClaudeCode;
 /// </summary>
 /// <param name="userProfile">The folder the harness keeps its sessions under; null for the user's profile.</param>
 public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "claude", string? userProfile = null)
-    : IAgentProvider, IConversationProvider, ISessionRemover
+    : IAgentProvider, IConversationProvider, ISessionRemover, ISessionCompressor
 {
     public const string ProviderName = "claude-code";
 
@@ -28,6 +28,19 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             request.WorkingDirectory,
             mcpConfig => ClaudeCommand.Arguments(request, mcpConfig),
             request.Prompt,
+            request.Tools is null ? null : request.ToolEndpoint,
+            request.ToolTimeout,
+            request.Timeout,
+            request.Waits,
+            new ClaudeStream(request, time),
+            cancellationToken);
+
+    // Only a single line of standard input was probed as a /compact with words.
+    public IAsyncEnumerable<AgentEvent> CompressAsync(StepRequest request, string words, CancellationToken cancellationToken) =>
+        RunAsync(
+            request.WorkingDirectory,
+            mcpConfig => ClaudeCommand.Arguments(request, mcpConfig, compression: true),
+            "/compact " + words.ReplaceLineEndings(" ").Trim(),
             request.Tools is null ? null : request.ToolEndpoint,
             request.ToolTimeout,
             request.Timeout,

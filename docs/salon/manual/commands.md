@@ -455,9 +455,10 @@ for repeat attempts apart, it gives: their number, the builds their starts recor
 fresh input tokens, tool calls, minutes and session size, and the cost in total and as a median.
 For first attempts it gives the share of read files that an earlier step had read. For repeats it
 gives how many began within an hour of the attempt before, and how many followed a session at or
-over 50,000, 75,000, 100,000 and 150,000 tokens. Last come the share of weighted tokens that
-repeats took and the definitions. Each figure is given with the number of attempts behind it. A
-median of nothing is `unknown`, and a share with nothing to divide by is `n/a`.
+over 50,000, 75,000, 100,000 and 150,000 tokens. Then come the share of weighted tokens that
+repeats took, [the trial arms](#the-trial-arms) and the definitions. Each figure is given with the
+number of attempts behind it. A median of nothing is `unknown`, and a share with nothing to divide
+by is `n/a`.
 
 - **Implementer:** an author step titled `Implementer`, or taken from the step `implement` or
   `implement-contained`. A step of an older workflow with neither a title nor such a source
@@ -492,6 +493,34 @@ median of nothing is `unknown`, and a share with nothing to divide by is `n/a`.
   together, and only attempts of one known build are counted. The others are listed.
 - **Dates:** `--since` is inclusive and `--until` is exclusive. A date is read as UTC. They
   choose attempts by their first start. The attempt before is found also outside the range.
+
+### The trial arms
+
+The figures of [the session trial](session-trial.md) are given for the `fresh`, `kept` and
+`compressed` arms apart. An attempt is in the arm that its start records, also where it began
+fresh. The measure never draws an arm again. An attempt that records none is in no arm, and the
+number of those is printed. Where no attempt records one, the output says only that. For each arm
+it gives its finished attempts and their builds, and then:
+
+- **Sent-back attempts:** those sent back by a loop or at a gate since the attempt before, and
+  how many of them have a recorded usage. Salon's own send-back, an answered question, a time-out,
+  a retry and a conflict send nothing back.
+- **Went on in a session:** the sent-back attempts that did, and did not lose the session.
+- **Over the line:** the sent-back attempts whose attempt before ended at 150,000 tokens or more.
+  They are counted in every arm. Those whose attempt before has no known size are counted apart.
+- **Cost and weighted tokens:** of the sent-back attempts, counted as above, in total and as a
+  median.
+- **Compression calls:** those salon asked for in the sent-back attempts. A provider's own
+  compression is none. The tokens of a call are in the cost and its time is in the minutes.
+- **Median minutes:** of the sent-back attempts.
+- **Next review passed:** for a sent-back attempt, the first review of the step that gave a
+  verdict after the attempt and before the step's next one. An attempt with none, such as one a
+  check sent back, is left out of the share, and the number of those is printed.
+- **Steps that reached their loop's limit:** of the steps of the arm's attempts, those whose task
+  escalated because a loop back to the step was used up. A step is counted once.
+- **Findings with a title of the review before:** over all the arm's attempts, the findings of
+  each review whose step's attempt before sent a report, and those of them with a title of that
+  report. A finding given again in other words is missed, so repeats are undercounted.
 
 ```
 salon measure --attempts --since 2026-12-18

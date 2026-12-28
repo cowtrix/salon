@@ -59,6 +59,30 @@ public sealed record MeasuredStepAttempt
     /// <summary>Of <see cref="ReadFiles"/>, those an earlier step had read.</summary>
     public required int ReadEarlier { get; init; }
 
+    /// <summary>The arm a start records; null where none does, and the attempt is in no arm. Never drawn here.</summary>
+    public required TrialArm? Arm { get; init; }
+
+    /// <summary>A loop or a person at a gate sent the step back to this attempt. Salon's own send-back does not count.</summary>
+    public required bool SentBack { get; init; }
+
+    /// <summary>A start of it went on in a session that the provider still had.</summary>
+    public required bool WentOn { get; init; }
+
+    /// <summary>The reports of a compression salon asked for. Their tokens are in <see cref="Usage"/>.</summary>
+    public required int CompressionCalls { get; init; }
+
+    /// <summary>The verdict of the first review of it, before the step's next attempt; null where there is none.</summary>
+    public required bool? PassedReview { get; init; }
+
+    /// <summary>The task escalated after it, the loop back to its step used up.</summary>
+    public required bool ReachedLimit { get; init; }
+
+    /// <summary>The findings of its reviews whose review step's attempt before sent a report too.</summary>
+    public required int Findings { get; init; }
+
+    /// <summary>Of <see cref="Findings"/>, those whose title that report before has.</summary>
+    public required int RepeatedFindings { get; init; }
+
     public bool Repeat => Number > 1;
 
     public bool Recorded => Usage.Count > 0;
@@ -125,6 +149,64 @@ public sealed record AttemptGroupFigures
     }
 }
 
+/// <summary>
+/// What the finished attempts of one arm of the trial show. The tokens, minutes, verdicts and compression calls are
+/// those of its sent-back attempts.
+/// </summary>
+public sealed record ArmFigures
+{
+    public required int Attempts { get; init; }
+    public required AttemptGroupFigures SentBack { get; init; }
+
+    /// <summary>Weighted tokens as budgets count them.</summary>
+    public required long Weighted { get; init; }
+
+    public required double? WeightedMedian { get; init; }
+    public required int WentOn { get; init; }
+
+    /// <summary>Those whose attempt before ended at <see cref="StepSessions.CompressionLine"/> or over.</summary>
+    public required int OverLine { get; init; }
+
+    /// <summary>Those whose attempt before has no known size, so that it is not known whether it was over the line.</summary>
+    public required int SizeUnknown { get; init; }
+
+    public required int CompressionCalls { get; init; }
+    public required int Reviewed { get; init; }
+    public required int Passed { get; init; }
+
+    /// <summary>The steps its attempts are of.</summary>
+    public required int Steps { get; init; }
+
+    public required int ReachedLimit { get; init; }
+    public required int Findings { get; init; }
+    public required int RepeatedFindings { get; init; }
+
+    public double? PassShare => AttemptFigures.Share(Passed, Reviewed);
+
+    internal static ArmFigures Of(IReadOnlyList<MeasuredStepAttempt> attempts, SalonConfig weights, CostShares shares)
+    {
+        var back = attempts.Where(a => a.SentBack).ToList();
+        long Weighed(IEnumerable<MeasuredStepAttempt> of) => Spending.Weighted(of.SelectMany(a => a.Usage).Select(u => u.Spent), weights);
+        return new()
+        {
+            Attempts = attempts.Count,
+            SentBack = AttemptGroupFigures.Of(back, weights, shares),
+            Weighted = Weighed(back),
+            WeightedMedian = AttemptMeasure.Median(back.Where(a => a.Recorded).Select(a => (double)Weighed([a]))),
+            WentOn = back.Count(a => a.WentOn),
+            OverLine = back.Count(a => a.SessionBefore >= StepSessions.CompressionLine),
+            SizeUnknown = back.Count(a => a.SessionBefore is null),
+            CompressionCalls = back.Sum(a => a.CompressionCalls),
+            Reviewed = back.Count(a => a.PassedReview is not null),
+            Passed = back.Count(a => a.PassedReview == true),
+            Steps = attempts.Select(a => (a.TaskId, a.StepId)).Distinct().Count(),
+            ReachedLimit = attempts.Where(a => a.ReachedLimit).Select(a => (a.TaskId, a.StepId)).Distinct().Count(),
+            Findings = attempts.Sum(a => a.Findings),
+            RepeatedFindings = attempts.Sum(a => a.RepeatedFindings),
+        };
+    }
+}
+
 /// <summary>What a set of attempts shows. A share is null where its divisor is nothing.</summary>
 public sealed record AttemptFigures
 {
@@ -159,13 +241,16 @@ public sealed record AttemptFigures
 
     public required int NoEarlierStep { get; init; }
 
+    /// <summary>Every arm, one with no attempts too.</summary>
+    public required IReadOnlyDictionary<TrialArm, ArmFigures> Arms { get; init; }
+
     public double? RepeatShare => Share(RepeatWeighted, FirstWeighted + RepeatWeighted);
 
     public double? ReadEarlierShare => Share(ReadEarlier, ReadFiles);
 
     public double? AtOrOverShare(long size) => Share(AtOrOver[size], SizedBefore);
 
-    private static double? Share(long part, long all) => all == 0 ? null : (double)part / all;
+    internal static double? Share(long part, long all) => all == 0 ? null : (double)part / all;
 
     /// <summary>The figures of any set of attempts. Those that never finished are in none of them.</summary>
     public static AttemptFigures Of(IEnumerable<MeasuredStepAttempt> attempts, SalonConfig weights, CostShares shares)
@@ -191,6 +276,7 @@ public sealed record AttemptFigures
             ReadEarlier = shared.Sum(a => a.ReadEarlier),
             ReadShareAttempts = shared.Count,
             NoEarlierStep = first.Count(a => !a.HasEarlierStep),
+            Arms = Enum.GetValues<TrialArm>().ToDictionary(arm => arm, arm => ArmFigures.Of([.. finished.Where(a => a.Arm == arm)], weights, shares)),
         };
     }
 }
@@ -234,12 +320,13 @@ public static class AttemptMeasure
                 .ToDictionary(a => a.Attempt);
             foreach (var attempt in attempts.Values)
             {
-                yield return Measure(task, step, attempt, attempts.GetValueOrDefault(attempt.Attempt - 1));
+                yield return Measure(
+                    task, step, attempt, attempts.GetValueOrDefault(attempt.Attempt - 1), attempts.GetValueOrDefault(attempt.Attempt + 1));
             }
         }
     }
 
-    private static MeasuredStepAttempt Measure(SavedTask task, Step step, AttemptRecord attempt, AttemptRecord? before)
+    private static MeasuredStepAttempt Measure(SavedTask task, Step step, AttemptRecord attempt, AttemptRecord? before, AttemptRecord? next)
     {
         var starts = attempt.Starts;
         var first = starts[0];
@@ -253,6 +340,27 @@ public static class AttemptMeasure
 
         var finishedBefore = before?.Starts.Select(s => s.Finished).LastOrDefault(f => f is not null);
         var builds = starts.Select(s => s.BuildVersion).Distinct(StringComparer.Ordinal).ToList();
+
+        var started = task.Events.OfType<StepStarted>().Where(s => s.StepId == step.Id && s.Attempt == attempt.Attempt).ToList();
+        var sentBack = before is not null && task.Events.Any(e =>
+            e.Seq > before.Starts[^1].Seq && e.Seq < first.Seq
+            && (e is LoopIteration loop && loop.BackTo == step.Id || e is GateSentBack { ForReplies: false } gate && gate.BackTo == step.Id));
+
+        // What followed the attempt, up to the step's next one.
+        var after = task.Events.Where(e => e.Seq > first.Seq && (next is null || e.Seq < next.Starts[0].Seq)).ToList();
+        var reviewers = task.Workflow.Steps
+            .Where(s => s.Kind == StepKind.Verify && (s.Verifies.Count == 0 || s.Verifies.Contains(step.Id)))
+            .Select(s => s.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var review = after.OfType<StepFinished>().FirstOrDefault(f => reviewers.Contains(f.StepId) && GaveVerdict(task, f));
+        var reports = task.Events.OfType<ReportSent>()
+            .Where(r => reviewers.Contains(r.StepId))
+            .GroupBy(r => (r.StepId, r.Attempt))
+            .ToDictionary(g => g.Key, g => g.Last());
+        var compared = reports.Values
+            .Where(r => after.Contains(r) && reports.ContainsKey((r.StepId, r.Attempt - 1)))
+            .SelectMany(r => r.Findings.Select(f => reports[(r.StepId, r.Attempt - 1)].Findings.Any(b => b.Title == f.Title)))
+            .ToList();
 
         return new MeasuredStepAttempt
         {
@@ -280,8 +388,22 @@ public static class AttemptMeasure
             HasEarlierStep = task.Events.OfType<StepStarted>().Any(s => s.Seq < first.Seq && agents.Contains(s.StepId)),
             ReadFiles = read.Count,
             ReadEarlier = read.Count(earlier.Contains),
+            Arm = started.Select(s => s.Arm).FirstOrDefault(a => a is not null),
+            SentBack = sentBack,
+            WentOn = starts.Zip(started).Any(s => s.Second.Session is { WentOn: true } && !s.First.Events.OfType<StepSessionLost>().Any()),
+            CompressionCalls = starts.Sum(s => s.Events.OfType<UsageReported>().Count(u => u.Compression)),
+            PassedReview = review?.Succeeded,
+            ReachedLimit = after.OfType<Escalated>().Any(e => e.Reason.StartsWith(Planner.LoopLimitReason, StringComparison.Ordinal)
+                && task.Workflow.Loops.Any(l => l.From == e.StepId && l.BackTo == step.Id)),
+            Findings = compared.Count,
+            RepeatedFindings = compared.Count(repeated => repeated),
         };
     }
+
+    /// <summary>Whether a finish of a Verify step is a review, as <see cref="TaskState.ReviewsBy"/> counts one.</summary>
+    private static bool GaveVerdict(SavedTask task, StepFinished f) =>
+        !(f.Blocked || f.Asking || f.TimedOut || f.StoppedAtTime || f.NoAnswer)
+        && !task.Events.OfType<ScopeViolation>().Any(v => v.StepId == f.StepId && v.Attempt == f.Attempt);
 
     private static HashSet<string> Paths(IEnumerable<ToolCall> calls) =>
         CompressionMeasure.TextReads(calls).Select(r => r.Passage.Path).ToHashSet(StringComparer.Ordinal);

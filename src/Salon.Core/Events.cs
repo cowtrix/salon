@@ -25,6 +25,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
 [JsonDerivedType(typeof(FrictionReported), "frictionReported")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
+[JsonDerivedType(typeof(StepSessionLost), "stepSessionLost")]
 [JsonDerivedType(typeof(RightsGranted), "rightsGranted")]
 [JsonDerivedType(typeof(AgentOutput), "agentOutput")]
 [JsonDerivedType(typeof(FileChanged), "fileChanged")]
@@ -33,6 +34,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ProviderVersionReported), "providerVersionReported")]
 [JsonDerivedType(typeof(TurnModelsReported), "turnModelsReported")]
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
+[JsonDerivedType(typeof(SessionCompressionFailed), "sessionCompressionFailed")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
@@ -375,6 +377,47 @@ public sealed record StepStarted : TaskEvent
 
     /// <summary>The version of the build that ran the attempt; empty where it knew none, and in a log from before this was recorded.</summary>
     public string BuildVersion { get; init; } = "";
+
+    /// <summary>The session that is kept after the attempt; null where none is, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AttemptSession? Session { get; init; }
+
+    /// <summary>The task's arm, of an author's attempt under <c>trial</c>; null of any other, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialArm? Arm { get; init; }
+}
+
+public sealed record AttemptSession
+{
+    public required string Id { get; init; }
+
+    /// <summary>The provider that runs it, by name, the task's own too.</summary>
+    public required string Provider { get; init; }
+
+    /// <summary>Whether the attempt goes on in the session of the attempt before it.</summary>
+    public required bool WentOn { get; init; }
+
+    /// <summary>Why it does not; null where it does.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FreshBecause? Fresh { get; init; }
+
+    /// <summary>The attempt's working copy is not in the folder that the step's sessions are gone on in.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Elsewhere { get; init; }
+}
+
+/// <summary>
+/// The provider no longer had the session an attempt was to go on in, so nothing was said to its agent. The attempt
+/// is run again, under its own number, in a new session.
+/// </summary>
+public sealed record StepSessionLost : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Lost { get; init; }
+
+    /// <summary>The session begun in its place.</summary>
+    public required string SessionId { get; init; }
 }
 
 /// <summary>
@@ -466,6 +509,14 @@ public sealed record UsageReported : TaskEvent
     /// <summary>The fresh tokens of the attempt's first model call. Null where the provider did not say.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? FirstCallFresh { get; init; }
+
+    /// <summary>What the session had used in all when the run ended. Null where the provider did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionTotals? Totals { get; init; }
+
+    /// <summary>The figures are those of a compression of the session, not of the step's own run.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Compression { get; init; }
 }
 
 /// <summary>An agent called one of salon's tools. The event's sequence number names the call.</summary>
@@ -795,6 +846,10 @@ public sealed record GateSentBack : TaskEvent
     public required string BackTo { get; init; }
     public string Note { get; init; } = "";
     public string By { get; init; } = "";
+
+    /// <summary>Salon sent the work back by itself, as a person's reply is not yet in the plan: the work was not found wanting.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ForReplies { get; init; }
 
     /// <summary>The id of the Desk's draft this was sent from; null where the person sent it from the toolbar.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1135,6 +1190,18 @@ public sealed record SessionCompressed : TaskEvent
 
     public long TokensBefore { get; init; }
 
-    /// <summary>Only shown: a compression follows a request that reached the model, which the log holds other output of.</summary>
+    /// <summary>The tokens the session held after it. Null where the provider did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? TokensAfter { get; init; }
+
+    /// <summary>Only shown: no fold acts on it. What a requested compression changes is in the prompt the driver builds.</summary>
     public override bool Passable => true;
+}
+
+/// <summary>A session could not be compressed before an attempt, so its author went on in it as it was.</summary>
+public sealed record SessionCompressionFailed : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Reason { get; init; }
 }

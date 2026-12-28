@@ -175,6 +175,7 @@ public class QuestionAnswerTests
         Assert.Equal(before + 1, AuthorRuns(provider));
         var back = Assert.Single(repo.Events(result.TaskId).OfType<GateSentBack>());
         Assert.Equal(("implement", repo.UserName()), (back.BackTo, back.By));
+        Assert.True(back.ForReplies);
         Assert.Contains($"- Choice {questions[0]}: Which\n  Took option b, \"Two\".", back.Note, StringComparison.Ordinal);
     }
 

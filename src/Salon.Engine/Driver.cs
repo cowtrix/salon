@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -1276,7 +1277,7 @@ public sealed class Driver
         file.Write(Encoding.UTF8.GetBytes($"\n[{removed} more bytes removed]\n"));
     }
 
-    /// <summary>The folder a task's worktrees are made under, one for each attempt of a step. Task ids are only unique within a repository, so it is keyed by repository too.</summary>
+    /// <summary>The folder a task's worktrees are made under: one for each attempt of a step, but one for all attempts of a step whose session is kept. Task ids are only unique within a repository, so it is keyed by repository too.</summary>
     public static string WorktreeRootOf(string repositoryRoot, string taskId) =>
         Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(repositoryRoot), taskId);
 
@@ -1841,6 +1842,17 @@ public sealed class Driver
                         AppendPastKept(new TaskFinished { Outcome = finish.Outcome });
                         break;
                     default:
+                        // A task that only waits keeps its sessions. All of them are removed, each time a finished
+                        // one is reached here: that finishes a removal a crash cut off, and one reopened for a
+                        // conflict begins fresh in any case.
+                        if (State.Finished)
+                        {
+                            foreach (var begun in State.BegunSessions)
+                            {
+                                await RemoveSessionAsync(begun);
+                            }
+                        }
+
                         Settle();
                         if (ReopenForConflict())
                         {
@@ -2013,7 +2025,7 @@ public sealed class Driver
                 return null;
             }
 
-            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = Questions.SendBackNote(State, left), By = left[^1].By };
+            return new GateSentBack { StepId = gate, BackTo = back.Id, Note = Questions.SendBackNote(State, left), By = left[^1].By, ForReplies = true };
         }
 
         private bool SendBackForReplies(string gate)
@@ -3311,31 +3323,42 @@ public sealed class Driver
             }
 
             var model = step.RunsOnProvider ? State.Models[step.SelectedModel] : null;
-            Append(new StepStarted
-            {
-                StepId = step.Id,
-                Attempt = action.Attempt,
-                BaseCommit = head,
-                Model = model,
-                Provider = step.Assignment?.Provider,
-                Effort = step.Assignment?.Effort,
-                RoleMark = step.RunsOnProvider ? TextMarks.OfRole(step.Role) : "",
-                TextsMark = TextMarks.OfBuiltInTemplates,
-                BuildVersion = driver.BuildVersion,
-            });
-            if (Rights.HeldBy(step) is { Count: > 0 } rights)
-            {
-                // Only what the approved workflow's step carries; a right is never added here.
-                Append(new RightsGranted { StepId = step.Id, Attempt = action.Attempt, Rights = rights });
-            }
-
-            Check(DriverPoint.AfterStepStarted, action);
-
-            var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"{step.Id}-{action.Attempt}-{Guid.NewGuid():N}"[..^24]), head);
-            var scratch = $"{worktree.Folder}-scratch";
+            var before = State.AuthorSessions.GetValueOrDefault(step.Id);
+            WorkingCopy? worktree = null;
+            var session = step.Kind == StepKind.Author ? NextSession(step, model!, head, out worktree) : null;
+            var scratch = "";
             var crashed = false;
             try
             {
+                Append(new StepStarted
+                {
+                    StepId = step.Id,
+                    Attempt = action.Attempt,
+                    BaseCommit = head,
+                    Model = model,
+                    Provider = step.Assignment?.Provider,
+                    Effort = step.Assignment?.Effort,
+                    RoleMark = step.RunsOnProvider ? TextMarks.OfRole(step.Role) : "",
+                    TextsMark = TextMarks.OfBuiltInTemplates,
+                    BuildVersion = driver.BuildVersion,
+                    Session = session,
+                    Arm = step.Kind == StepKind.Author && config.TrialsAuthorSessions ? StepSessions.Arm(taskId) : null,
+                });
+                if (before is not null && before.Id != session?.Id)
+                {
+                    await RemoveSessionAsync(new(before.Id, before.Provider));
+                }
+
+                if (Rights.HeldBy(step) is { Count: > 0 } rights)
+                {
+                    // Only what the approved workflow's step carries; a right is never added here.
+                    Append(new RightsGranted { StepId = step.Id, Attempt = action.Attempt, Rights = rights });
+                }
+
+                Check(DriverPoint.AfterStepStarted, action);
+
+                worktree ??= Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"{step.Id}-{action.Attempt}-{Guid.NewGuid():N}"[..^24]), head);
+                scratch = $"{worktree.Folder}-scratch";
                 // Before anything reads the folder: an agent without file tools of its own is given its text as it is now.
                 var submodules = Repo.FillSubmodules(worktree.Folder, head);
                 if (step.Kind == StepKind.Check)
@@ -3344,8 +3367,13 @@ public sealed class Driver
                 }
                 else
                 {
+                    // A kept session's attempts share the folder's name, so one cut off may have left its scratch here.
+                    Folders.Discard(scratch);
                     System.IO.Directory.CreateDirectory(scratch);
-                    await RunOnProviderAsync(action, model!, head, worktree, submodules, scratch, cancellationToken);
+                    // What the session holds ends at the commit its last attempt left.
+                    var heldTo = session is { WentOn: true } ? before!.Left!.Commit : null;
+                    var compressing = heldTo is not null && StepSessions.Compresses(before!, StepSessions.For(taskId, config)) ? before : null;
+                    await RunOnProviderAsync(action, model!, head, heldTo, compressing, worktree, submodules, scratch, cancellationToken);
                 }
             }
             catch (DriverInterruptedException)
@@ -3355,11 +3383,76 @@ public sealed class Driver
             }
             finally
             {
-                if (!crashed)
+                if (!crashed && worktree is not null)
                 {
                     Repo.RemoveWorkingCopy(worktree.Folder);
-                    Folders.Discard(scratch);
+                    if (scratch.Length > 0)
+                    {
+                        Folders.Discard(scratch);
+                    }
                 }
+            }
+        }
+
+        /// <summary>
+        /// The session an author's attempt is to keep, or null where it keeps none. Where it keeps one,
+        /// <paramref name="worktree"/> is made here, in the step's one folder, so that the start can say truly whether
+        /// the session is gone on in.
+        /// </summary>
+        private AttemptSession? NextSession(Step step, string model, string head, out WorkingCopy? worktree)
+        {
+            worktree = null;
+            // Asked for first, so that without the setting nothing here can fail or is logged otherwise than before.
+            var settings = StepSessions.For(taskId, config);
+            if (!settings.KeepsAuthorSessions)
+            {
+                return null;
+            }
+
+            var provider = driver.ProviderFor(step);
+            if (!StepSessions.Keeps(step, settings, provider.Capabilities.HasFlag(ProviderCapabilities.Resume)))
+            {
+                return null;
+            }
+
+            var fresh = StepSessions.Decide(State, step.Id, provider.Name, model, driver._time.GetLocalNow());
+            try
+            {
+                worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"{step.Id}-session"), head);
+            }
+            catch (SourceControlException)
+            {
+                // Taken: the attempt has another folder, and what it begins there cannot be gone on in from this one.
+                fresh ??= FreshBecause.FolderTaken;
+            }
+
+            var wentOn = fresh is null;
+            return new()
+            {
+                Id = wentOn ? State.AuthorSessions[step.Id].Id : Guid.NewGuid().ToString(),
+                Provider = provider.Name,
+                WentOn = wentOn,
+                Fresh = fresh,
+                Elsewhere = worktree is null,
+            };
+        }
+
+        /// <summary>Removes a session through the provider that made it. One that cannot be removed stays, and the task goes on.</summary>
+        private async Task RemoveSessionAsync(BegunSession session)
+        {
+            var maker = session.Provider == driver._provider.Name ? driver._provider : driver._others.GetValueOrDefault(session.Provider);
+            if (maker is not ISessionRemover remover)
+            {
+                return;
+            }
+
+            try
+            {
+                await remover.RemoveSessionAsync(session.Id, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                // What is left behind costs disk and nothing else.
             }
         }
 
@@ -3712,7 +3805,109 @@ public sealed class Driver
             }
         }
 
-        private async Task RunOnProviderAsync(RunStep action, string model, string head, WorkingCopy worktree, IReadOnlyList<Submodule> submodules, string scratch, CancellationToken cancellationToken)
+        /// <summary>How long one compression may take, apart from the step's own time.</summary>
+        private static readonly TimeSpan CompressionTime = TimeSpan.FromMinutes(10);
+
+        private static SessionCompressed Recorded(string stepId, int attempt, AgentSessionCompressed compressed) => new()
+        {
+            StepId = stepId,
+            Attempt = attempt,
+            Trigger = compressed.Trigger == CompressionTrigger.Auto ? "auto" : "requested",
+            TokensBefore = compressed.TokensBefore,
+            TokensAfter = compressed.TokensAfter,
+        };
+
+        /// <summary>
+        /// Has the session of <paramref name="request"/> compressed, and records what the call used and, where it failed, why.
+        /// Nothing the call gives is the step's own: how it ended finishes no attempt.
+        /// </summary>
+        /// <param name="before">What the session had used in all when its run before ended; null where that is not known.</param>
+        /// <returns>Whether the session now holds a summary of itself, however the run then ended.</returns>
+        private async Task<bool> CompressAsync(ISessionCompressor compressor, StepRequest request, SessionTotals? before, CancellationToken cancellationToken)
+        {
+            var done = false;
+            AgentUsage? used = null;
+            string? said = null;
+            try
+            {
+                var words = Texts.Fill("keep-on-compression", new Dictionary<string, string>());
+                await foreach (var e in compressor.CompressAsync(request, words, cancellationToken))
+                {
+                    switch (e)
+                    {
+                        case AgentSessionCompressed compressed:
+                            done |= compressed.Trigger == CompressionTrigger.Requested;
+                            Append(Recorded(request.StepId, request.Attempt, compressed));
+                            break;
+                        case AgentUsage usage:
+                            used = usage;
+                            break;
+                        case AgentFinished finished:
+                            said = finished.Result;
+                            break;
+                    }
+                }
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or DriverInterruptedException))
+            {
+                said = $"the provider failed: {e.Message}";
+            }
+
+            // A run cut off before it could count may still have used tokens, so it is recorded whatever it gave.
+            Append(CompressionUsage(request.StepId, request.Attempt, used ?? new AgentUsage(0, 0), before));
+
+            if (!done)
+            {
+                Append(new SessionCompressionFailed
+                {
+                    StepId = request.StepId,
+                    Attempt = request.Attempt,
+                    Reason = string.IsNullOrWhiteSpace(said) ? "the run compressed nothing" : $"the run compressed nothing: {said}",
+                });
+            }
+
+            return done;
+        }
+
+        private static SessionTotals? Totalled(AgentSessionTotals? said) =>
+            said is null ? null : new(said.Input, said.CacheWritten, said.CacheRead, said.Output);
+
+        /// <summary>
+        /// A compression's own line counts no tokens, so its use is what the session's totals grew by. Where either end is
+        /// not known, only what the run itself counted is given, as a lower bound: never the totals.
+        /// </summary>
+        private static UsageReported CompressionUsage(string stepId, int attempt, AgentUsage used, SessionTotals? before)
+        {
+            var report = new UsageReported { StepId = stepId, Attempt = attempt, Compression = true, Totals = Totalled(used.Totals) };
+            if (before is { } from && report.Totals is { } to
+                && to.Input >= from.Input && to.CacheWritten >= from.CacheWritten && to.CacheRead >= from.CacheRead && to.Output >= from.Output)
+            {
+                var written = to.CacheWritten - from.CacheWritten;
+                var read = to.CacheRead - from.CacheRead;
+                return report with
+                {
+                    InputTokens = to.Input - from.Input + written + read,
+                    CachedInputTokens = read,
+                    OutputTokens = to.Output - from.Output,
+                    FiveMinuteWriteTokens = written,
+                    HourWriteTokens = 0,
+                };
+            }
+
+            return report with
+            {
+                InputTokens = used.InputTokens,
+                CachedInputTokens = used.CachedInputTokens,
+                OutputTokens = used.OutputTokens,
+                AtLeast = true,
+                FiveMinuteWriteTokens = used.FiveMinuteWriteTokens,
+                HourWriteTokens = used.HourWriteTokens,
+            };
+        }
+
+        /// <param name="heldTo">Where the attempt goes on in its session, the commit that the attempt before left; otherwise null.</param>
+        /// <param name="compressing">The session as the attempt before left it, where it is to be compressed first; otherwise null.</param>
+        private async Task RunOnProviderAsync(RunStep action, string model, string head, string? heldTo, AuthorSession? compressing, WorkingCopy worktree, IReadOnlyList<Submodule> submodules, string scratch, CancellationToken cancellationToken)
         {
             var step = action.Step;
             var provider = driver.ProviderFor(step);
@@ -3797,9 +3992,16 @@ public sealed class Driver
                     ? driver._toolServer!.Register(tools)
                     : null;
                 IReadOnlyList<string> offered = ToolTransport.Carries(capabilities, endpoint is not null) ? tools.Names : [];
+                var kept = State.AuthorSessions.GetValueOrDefault(step.Id);
+                // The task's own records are left out: salon commits them, and they are no change to the work.
+                var records = RecordPath(taskId, "");
+                IReadOnlyList<string>? differing = heldTo is null
+                    ? null
+                    : Repo.PathsChanged(heldTo, head).Where(path => !path.StartsWith(records, StringComparison.Ordinal)).ToList();
                 var request = new StepRequest
                 {
                     TaskId = taskId,
+                    Session = kept is null ? null : new StepSession(kept.Id, First: heldTo is null),
                     Tools = offered.Count > 0 ? tools : null,
                     ToolEndpoint = endpoint,
                     // A call may wait in the machine's line before its command is given the tool's time, and before that for a
@@ -3810,8 +4012,8 @@ public sealed class Driver
                     Attempt = action.Attempt,
                     Role = step.Role,
                     // Every step runs in a working copy made for it.
-                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
-                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id)), ListedFiles(worktree), submodules),
+                    // Built below, as a compression changes what the author is to be told.
+                    Prompt = "",
                     Model = model,
                     Effort = step.Assignment?.Effort,
                     Kind = step.Kind == StepKind.Verify ? AgentStepKind.Verify : AgentStepKind.Author,
@@ -3824,7 +4026,16 @@ public sealed class Driver
                     Inputs = step.Inputs.Where(State.Results.ContainsKey).ToDictionary(id => id, id => State.Results[id]),
                 };
 
-                await foreach (var e in provider.RunStepAsync(request, run.Token))
+                var compressed = compressing is not null && provider is ISessionCompressor compressor
+                    && await CompressAsync(compressor, request with { Timeout = CompressionTime }, compressing.Totals, cancellationToken);
+                request = request with
+                {
+                    Prompt = Prompted(step, action.Attempt, context, diffPath, offered, since,
+                        board?.Unread(BoardAgent.TaskStep(taskId, step.Id)), ListedFiles(worktree), submodules, differing, compressed),
+                };
+
+                await foreach (var e in RunningAsync(provider, request, () => Prompted(step, action.Attempt, context, diffPath, offered, since,
+                    board?.Unread(BoardAgent.TaskStep(taskId, step.Id)), ListedFiles(worktree), submodules, differing: null, compressed: false), run.Token))
                 {
                     switch (e)
                     {
@@ -3845,16 +4056,10 @@ public sealed class Driver
                             Append(new ProviderVersionReported { StepId = step.Id, Attempt = action.Attempt, Version = version.Version });
                             break;
                         case AgentUsage usage:
-                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast, FiveMinuteWriteTokens = usage.FiveMinuteWriteTokens, HourWriteTokens = usage.HourWriteTokens, SessionTokens = usage.SessionTokens > 0 ? usage.SessionTokens : null, KeptFor = usage.KeptFor, FirstCallFresh = usage.FirstCallFresh });
+                            Append(new UsageReported { StepId = step.Id, Attempt = action.Attempt, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens, CachedInputTokens = usage.CachedInputTokens, AtLeast = usage.AtLeast, FiveMinuteWriteTokens = usage.FiveMinuteWriteTokens, HourWriteTokens = usage.HourWriteTokens, SessionTokens = usage.SessionTokens > 0 ? usage.SessionTokens : null, KeptFor = usage.KeptFor, FirstCallFresh = usage.FirstCallFresh, Totals = Totalled(usage.Totals) });
                             break;
-                        case AgentSessionCompressed compressed:
-                            Append(new SessionCompressed
-                            {
-                                StepId = step.Id,
-                                Attempt = action.Attempt,
-                                Trigger = compressed.Trigger == CompressionTrigger.Auto ? "auto" : "requested",
-                                TokensBefore = compressed.TokensBefore,
-                            });
+                        case AgentSessionCompressed shortened:
+                            Append(Recorded(step.Id, action.Attempt, shortened));
                             break;
                         case AgentFinished finished:
                             result = finished.Result;
@@ -4065,6 +4270,39 @@ public sealed class Driver
             Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = succeeded && !asking, Asking = asking, NoAnswer = noAnswer, TimedOut = stopped && commit is not null, StoppedAtTime = ranOut, Commit = commit, Result = result, Files = files });
         }
 
+        /// <summary>
+        /// What the provider says of an attempt's run. Where it no longer had the session, so that its agent was told
+        /// nothing, that is recorded and the attempt is run once more in a new session, with the whole prompt: what is
+        /// said of that run follows, and nothing of the lost one is judged.
+        /// </summary>
+        private async IAsyncEnumerable<AgentEvent> RunningAsync(
+            IAgentProvider provider, StepRequest request, Func<string> whole, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var lost = false;
+            await foreach (var e in provider.RunStepAsync(request, cancellationToken))
+            {
+                lost |= e is AgentSessionLost && request.Session is not null;
+                if (!lost)
+                {
+                    yield return e;
+                }
+            }
+
+            if (!lost)
+            {
+                yield break;
+            }
+
+            var gone = request.Session!.SessionId;
+            var begun = Guid.NewGuid().ToString();
+            Append(new StepSessionLost { StepId = request.StepId, Attempt = request.Attempt, Lost = gone, SessionId = begun });
+            await RemoveSessionAsync(new(gone, provider.Name));
+            await foreach (var e in provider.RunStepAsync(request with { Session = new StepSession(begun, First: true), Prompt = whole() }, cancellationToken))
+            {
+                yield return e;
+            }
+        }
+
         private bool HoldsNow()
         {
             try
@@ -4079,12 +4317,16 @@ public sealed class Driver
         }
 
         /// <summary>A step's prompt. A delegated task's says what bounds its writing besides the step's scope.</summary>
-        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listed, IReadOnlyList<Submodule> submodules)
+        /// <param name="differing">For an author that goes on in its session, the files that differ from what it left; otherwise null.</param>
+        private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listed, IReadOnlyList<Submodule> submodules, IReadOnlyList<string>? differing, bool compressed)
         {
             var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
             // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
             var state = authority is null ? State : State with { Territory = null };
-            var prompt = PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board, listed, submodules.Select(s => new PromptSubmodule(s.Path, s.Filled)).ToList());
+            var inFolder = submodules.Select(s => new PromptSubmodule(s.Path, s.Filled)).ToList();
+            var prompt = differing is null
+                ? PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board, listed, inFolder)
+                : PromptBuilder.BuildContinued(step, attempt, state, context, differing, compressed, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, board, listed, inFolder);
             return authority is null ? prompt : $"{prompt}\n\n{authority.Told()}";
         }
 

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Salon.Core;
 
 namespace Salon.Providers.Fake;
 
@@ -44,6 +45,9 @@ public sealed record FakeAttempt
     /// <summary>The tokens the attempt says it wrote to be kept an hour; null says nothing.</summary>
     public long? HourWriteTokens { get; init; }
 
+    /// <summary>What the attempt says its session has used in all; null says nothing.</summary>
+    public AgentSessionTotals? Totals { get; init; }
+
     public string Result { get; init; } = "done";
     public bool Succeeded { get; init; } = true;
 
@@ -58,6 +62,22 @@ public sealed record FakeAttempt
 
     /// <summary>When set, the attempt ends at the provider's usage limit, its files written and its tools called.</summary>
     public FakeLimit? Limit { get; init; }
+}
+
+/// <summary>What the fake does when asked to compress a session. As it stands, the compression works.</summary>
+public sealed record FakeCompression
+{
+    /// <summary>The run ends well and compresses nothing, as a refused <c>/compact</c> does.</summary>
+    public bool Refused { get; init; }
+
+    /// <summary>When set, the run throws this message, after it has said the session was compressed where it was.</summary>
+    public string? Throw { get; init; }
+
+    public long TokensBefore { get; init; } = 150_000;
+    public long? TokensAfter { get; init; }
+
+    /// <summary>What the run says its session has used in all; null says nothing.</summary>
+    public AgentSessionTotals? Totals { get; init; }
 }
 
 /// <summary>The usage limit the fake ends at.</summary>
@@ -117,6 +137,9 @@ public sealed record FakeScript
     /// <summary>The first whose <see cref="FakeReply.When"/> the message holds is said. With none, the fake says what it heard.</summary>
     public List<FakeReply> Replies { get; init; } = [];
 
+    /// <summary>One entry per compression asked for. Those past the end reuse the last entry.</summary>
+    public List<FakeCompression> Compressions { get; init; } = [];
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -131,8 +154,9 @@ public sealed record FakeScript
 }
 
 /// <summary>A provider that replays a script. No model is involved.</summary>
-public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversationProvider, ISessionRemover
+public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversationProvider, ISessionRemover, ISessionCompressor
 {
+    private readonly List<(StepRequest Request, string Words)> _compressions = [];
     private readonly List<StepRequest> _requests = [];
     private readonly List<TurnRequest> _turns = [];
 
@@ -141,7 +165,45 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
 
     public string Name => "fake";
 
-    public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools | ProviderCapabilities.Resume;
+    public ProviderCapabilities Capabilities => ProviderCapabilities.CallsTools | ProviderCapabilities.Resume | ProviderCapabilities.CompressesSessions;
+
+    public IReadOnlyList<(StepRequest Request, string Words)> Compressions => _compressions;
+
+    public async IAsyncEnumerable<AgentEvent> CompressAsync(
+        StepRequest request,
+        string words,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        _compressions.Add((request, words));
+        var scripted = script.Compressions.Count == 0 ? new FakeCompression() : script.Compressions[Math.Min(_compressions.Count, script.Compressions.Count) - 1];
+        var (_, refused) = await KeepAsync(request.Session!.SessionId, first: false, "/compact " + words, cancellationToken);
+        if (refused.Count > 0)
+        {
+            foreach (var e in refused)
+            {
+                yield return e;
+            }
+
+            yield break;
+        }
+
+        if (!scripted.Refused)
+        {
+            yield return new AgentSessionCompressed(CompressionTrigger.Requested, scripted.TokensBefore, scripted.TokensAfter);
+        }
+
+        if (scripted.Throw is not null)
+        {
+            throw new InvalidOperationException(scripted.Throw);
+        }
+
+        if (scripted.Totals is not null)
+        {
+            yield return new AgentUsage(0, 0, Totals: scripted.Totals);
+        }
+
+        yield return new AgentFinished(scripted.Refused ? "/compact isn't available in this environment." : "", Succeeded: true);
+    }
 
     public IReadOnlyList<StepRequest> Requests => _requests;
 
@@ -331,10 +393,10 @@ public sealed class FakeProvider(FakeScript script) : IAgentProvider, IConversat
             yield return new AgentModels(attempt.Models);
         }
 
-        if (attempt is { InputTokens: > 0 } or { OutputTokens: > 0 } or { SessionTokens: > 0 } or { KeptFor: not null } or { FirstCallFresh: not null } or { FiveMinuteWriteTokens: not null } or { HourWriteTokens: not null })
+        if (attempt is { InputTokens: > 0 } or { OutputTokens: > 0 } or { SessionTokens: > 0 } or { KeptFor: not null } or { FirstCallFresh: not null } or { FiveMinuteWriteTokens: not null } or { HourWriteTokens: not null } or { Totals: not null })
         {
             yield return new AgentUsage(attempt.InputTokens, attempt.OutputTokens, SessionTokens: attempt.SessionTokens, KeptFor: attempt.KeptFor, FirstCallFresh: attempt.FirstCallFresh,
-                FiveMinuteWriteTokens: attempt.FiveMinuteWriteTokens, HourWriteTokens: attempt.HourWriteTokens);
+                FiveMinuteWriteTokens: attempt.FiveMinuteWriteTokens, HourWriteTokens: attempt.HourWriteTokens, Totals: attempt.Totals);
         }
 
         if (attempt.Throw is not null)

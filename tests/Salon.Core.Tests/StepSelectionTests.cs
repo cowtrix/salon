@@ -61,6 +61,17 @@ public class StepSelectionTests
     }
 
     [Fact]
+    public void A_compression_alone_does_not_show_that_the_starts_request_reached_the_model()
+    {
+        var task = Task(
+            Start("implement", 1),
+            new SessionCompressed { StepId = "implement", Attempt = 1, Trigger = "requested", TokensBefore = 150_000 },
+            new UsageReported { StepId = "implement", Attempt = 1, Compression = true });
+
+        Assert.Equal(Delivery.Unknown, Assert.Single(Attempt(task, "implement", null).Starts).Delivery);
+    }
+
+    [Fact]
     public void A_gate_gives_its_openings_and_decisions_in_order_and_takes_no_attempt()
     {
         var task = Task(

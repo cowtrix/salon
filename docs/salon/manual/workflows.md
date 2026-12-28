@@ -749,9 +749,12 @@ budget, Merge, Resume, Archive or Message, with a reason of at most 120 characte
 Revert are never suggested. Only Add budget takes an amount, above zero and no more than the
 budget.
 
-An author run again, on its second attempt or later, is given its own result under "Your
-account last time", and is told that its last message takes the place of that one. The result
-is that of its last attempt that gave an account. An attempt gave none if it gave no answer,
-was stopped at its time, said the work cannot be done, or failed for writing outside where it
-may. An attempt that ended with a question gave one. Where the author sent itself back and the
-prompt holds that result already, it is not printed again.
+An author run again, on its second attempt or later, is told that its last message takes the
+place of the one before. One that starts fresh is given its own result under "Your account last
+time". One that goes on in its session
+([architecture.md](architecture.md#an-author-that-goes-on)) is not given that result again, as
+the session holds it. An author whose session
+salon compressed is given its own result again. The result is that of its last attempt that gave an account. An attempt
+gave none if it gave no answer, was stopped at its time, said the work cannot be done, or failed
+for writing outside where it may. An attempt that ended with a question gave one. Where the
+author sent itself back and the prompt holds that result already, it is not printed again.

@@ -32,6 +32,9 @@ public sealed record Done : DriverAction;
 /// <summary>Decides what the driver does next. A pure function of the state and the workflow.</summary>
 public static class Planner
 {
+    /// <summary>How the reason of an escalation for a used-up loop begins: <see cref="AttemptMeasure"/> knows one by it.</summary>
+    internal const string LoopLimitReason = "Loop limit of ";
+
     /// <param name="weights">What the task's use is weighed with to hold it to its budget. When null, as where they cannot be read, no task is stopped for its budget.</param>
     public static DriverAction Next(TaskState state, Workflow workflow, SalonConfig? weights = null)
     {
@@ -109,7 +112,7 @@ public static class Planner
 
                 return new Escalate(state.CurrentStep!, loop is null
                     ? "The workflow does not send the work back by itself"
-                    : $"Loop limit of {loop.Limit} used up");
+                    : $"{LoopLimitReason}{loop.Limit} used up");
         }
     }
 

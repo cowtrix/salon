@@ -13,8 +13,10 @@ public class AttemptMeasureTests
         [
             new Step { Id = "research", Kind = StepKind.Author },
             new Step { Id = "implement", Kind = StepKind.Author, Library = "implement" },
-            new Step { Id = "review", Kind = StepKind.Verify },
+            new Step { Id = "check", Kind = StepKind.Check },
+            new Step { Id = "review", Kind = StepKind.Verify, Verifies = ["implement"] },
         ],
+        Loops = [new("check", "implement", 2), new("review", "implement", 2)],
     };
 
     /// <summary>The log of one task, built an event at a time. Each event is at a minute after noon.</summary>
@@ -31,10 +33,42 @@ public class AttemptMeasureTests
             return (T)_events[^1];
         }
 
-        public Log Start(int minute, int attempt = 1, string step = "implement", string build = "b1")
+        public Log Start(int minute, int attempt = 1, string step = "implement", string build = "b1", TrialArm? arm = null, bool? wentOn = null)
         {
             (_attempt, _step) = (attempt, step);
-            Add(new StepStarted { StepId = step, Attempt = attempt, BaseCommit = "c", BuildVersion = build, Model = "m" }, minute);
+            var session = wentOn is { } on ? new AttemptSession { Id = "s", Provider = "fake", WentOn = on } : null;
+            Add(new StepStarted { StepId = step, Attempt = attempt, BaseCommit = "c", BuildVersion = build, Model = "m", Arm = arm, Session = session }, minute);
+            return this;
+        }
+
+        public Log LoopBack(int minute, string from = "review")
+        {
+            Add(new LoopIteration { From = from, BackTo = "implement", Count = 1 }, minute);
+            return this;
+        }
+
+        public Log SendBack(int minute, bool forReplies = false)
+        {
+            Add(new GateSentBack { StepId = "approve", BackTo = "implement", ForReplies = forReplies }, minute);
+            return this;
+        }
+
+        public Log Review(int minute, int attempt, bool passed, params string[] findings)
+        {
+            Add(new ReportSent { StepId = "review", Attempt = attempt, Findings = [.. findings.Select(t => new Finding(FindingKind.ToFix, t, ""))] }, minute);
+            Add(new StepFinished { StepId = "review", Attempt = attempt, Succeeded = passed }, minute);
+            return this;
+        }
+
+        public Log Escalate(int minute, string from, string reason)
+        {
+            Add(new Escalated { StepId = from, Reason = reason }, minute);
+            return this;
+        }
+
+        public Log Compression(int minute, long input, long output)
+        {
+            Add(new UsageReported { StepId = _step, Attempt = _attempt, InputTokens = input, OutputTokens = output, Compression = true }, minute);
             return this;
         }
 
@@ -174,6 +208,117 @@ public class AttemptMeasureTests
             new Log("alone").Start(0).Read(1, "c.cs").Use(2, 10).Finish(3));
 
         Assert.Equal((1, 2, 1, 1), (figures.ReadEarlier, figures.ReadFiles, figures.ReadShareAttempts, figures.NoEarlierStep));
+    }
+
+    [Fact]
+    public void An_attempt_is_in_the_arm_its_start_records_though_it_began_fresh_and_in_none_where_it_records_none()
+    {
+        var figures = Figures(
+            new Log("a").Start(0, arm: TrialArm.Kept, wentOn: false).Finish(1).LoopBack(2).Start(3, attempt: 2, arm: TrialArm.Kept, wentOn: false).Finish(4),
+            new Log("b").Start(0, arm: TrialArm.Compressed).Finish(1),
+            new Log("c").Start(0).Finish(1));
+
+        Assert.Equal(
+            [(TrialArm.Fresh, 0, 0, 0), (TrialArm.Kept, 2, 1, 0), (TrialArm.Compressed, 1, 0, 0)],
+            figures.Arms.OrderBy(a => a.Key).Select(a => (a.Key, a.Value.Attempts, a.Value.SentBack.Attempts, a.Value.WentOn)));
+    }
+
+    [Theory]
+    [InlineData("loop", 1)]
+    [InlineData("gate", 1)]
+    [InlineData("salon's own", 0)]
+    [InlineData("a question or a time-out", 0)]
+    public void An_attempt_is_sent_back_by_a_loop_or_a_person_at_a_gate_alone(string how, int sentBack)
+    {
+        var log = new Log().Start(0, arm: TrialArm.Fresh).Finish(1);
+        log = how switch
+        {
+            "loop" => log.LoopBack(2),
+            "gate" => log.SendBack(2),
+            "salon's own" => log.SendBack(2, forReplies: true),
+            _ => log,
+        };
+
+        var figures = Figures(log.Start(3, attempt: 2, arm: TrialArm.Fresh).Finish(4));
+
+        Assert.Equal(sentBack, figures.Arms[TrialArm.Fresh].SentBack.Attempts);
+    }
+
+    [Fact]
+    public void An_arms_cost_and_minutes_are_those_of_its_sent_back_attempts_with_their_compression_calls()
+    {
+        var arm = Figures(new Log()
+            .Start(0, arm: TrialArm.Compressed).Use(1, 5000, size: StepSessions.CompressionLine).Finish(2)
+            .LoopBack(3)
+            .Start(10, attempt: 2, arm: TrialArm.Compressed, wentOn: true).Compression(12, 100, 10).Squeeze(12).Use(13, 200, output: 20).Finish(16))
+            .Arms[TrialArm.Compressed];
+
+        Assert.Equal((1, 1, 1, 0, 1), (arm.SentBack.Attempts, arm.WentOn, arm.OverLine, arm.SizeUnknown, arm.CompressionCalls));
+        // 300 fresh and 30 of output at five each, and no part of the first attempt.
+        Assert.Equal((450d, 330L, 6d), (arm.SentBack.Cost, arm.Weighted, arm.SentBack.Minutes));
+    }
+
+    [Theory]
+    [InlineData(149_999L, 0, 0)]
+    [InlineData(null, 0, 1)]
+    public void A_sent_back_attempt_is_over_the_line_only_where_the_size_before_is_known_to_be(long? size, int over, int unknown)
+    {
+        var arm = Figures(new Log()
+            .Start(0, arm: TrialArm.Fresh).Use(1, 10, size: size).Finish(2)
+            .LoopBack(3).Start(4, attempt: 2, arm: TrialArm.Fresh).Finish(5)).Arms[TrialArm.Fresh];
+
+        Assert.Equal((over, unknown), (arm.OverLine, arm.SizeUnknown));
+    }
+
+    [Fact]
+    public void The_next_review_is_the_first_before_the_next_attempt_and_one_a_check_sent_back_has_none()
+    {
+        var arm = Figures(new Log()
+            .Start(0, arm: TrialArm.Kept).Finish(1).Review(2, 1, passed: false).LoopBack(3)
+            // A check fails, so no review judges this one.
+            .Start(4, attempt: 2, arm: TrialArm.Kept).Finish(5).LoopBack(6, from: "check")
+            .Start(7, attempt: 3, arm: TrialArm.Kept).Finish(8).Review(9, 2, passed: true))
+            .Arms[TrialArm.Kept];
+
+        Assert.Equal((2, 1, 1), (arm.SentBack.Attempts, arm.Reviewed, arm.Passed));
+    }
+
+    [Fact]
+    public void A_finding_repeats_one_of_the_review_before_by_its_title()
+    {
+        var arm = Figures(new Log()
+            .Start(0, arm: TrialArm.Kept).Finish(1).Review(2, 1, passed: false, "No test", "Wrong name").LoopBack(3)
+            .Start(4, attempt: 2, arm: TrialArm.Kept).Finish(5).Review(6, 2, passed: false, "No test", "No manual").LoopBack(7)
+            .Start(8, attempt: 3, arm: TrialArm.Kept).Finish(9).Review(10, 3, passed: false, "Wrong name"))
+            .Arms[TrialArm.Kept];
+
+        // Of the second review's two and the third's one; "Wrong name" was not in the second.
+        Assert.Equal((3, 1), (arm.Findings, arm.RepeatedFindings));
+    }
+
+    [Theory]
+    [InlineData("review", "Loop limit of 2 used up", 1)]
+    [InlineData("check", "Loop limit of 2 used up. This was while resolving its conflict.", 1)]
+    [InlineData("review", "Cannot be done as asked: no", 0)]
+    [InlineData("check", "The check could not be run", 0)]
+    [InlineData("implement", "Stopped at its time 2 times in a row", 0)]
+    [InlineData("approve", "Declined at the gate.", 0)]
+    public void A_step_reached_its_loops_limit_only_where_the_loop_back_to_it_was_used_up(string from, string reason, int reached)
+    {
+        var arm = Figures(new Log().Start(0, arm: TrialArm.Fresh).Finish(1).Escalate(2, from, reason)).Arms[TrialArm.Fresh];
+
+        Assert.Equal((reached, 1), (arm.ReachedLimit, arm.Steps));
+    }
+
+    [Fact]
+    public void A_step_that_reached_its_loops_limit_twice_is_counted_once()
+    {
+        var arm = Figures(new Log()
+            .Start(0, arm: TrialArm.Fresh).Finish(1).Escalate(2, "review", "Loop limit of 2 used up")
+            .Start(3, attempt: 2, arm: TrialArm.Fresh).Finish(4).Escalate(5, "review", "Loop limit of 2 used up"))
+            .Arms[TrialArm.Fresh];
+
+        Assert.Equal((1, 1), (arm.ReachedLimit, arm.Steps));
     }
 
     [Theory]

@@ -280,6 +280,32 @@ public sealed class MeasureCommandTests : IDisposable
         Assert.DoesNotContain("Build b3", output);
     }
 
+    [Fact]
+    public async Task Measuring_attempts_prints_each_arm_apart_and_says_unknown_where_a_figure_has_nothing_behind_it()
+    {
+        await Attempt("tried", "b1", Day, size: StepSessions.CompressionLine);
+        SendBack("tried", "b2", Day.AddHours(1));
+        var log = Path.Combine(_repo.TasksDirectory, "tried", "events.jsonl");
+        var events = File.ReadAllLines(log).Select(SalonJson.ParseEvent)
+            .Select(e => e is StepStarted { StepId: "implement" } start ? start with { Arm = TrialArm.Kept } : e)
+            .ToList();
+        var last = events[^2];
+        events.Insert(events.Count - 2, new LoopIteration { From = "review", BackTo = "implement", Count = 1, At = last.At, Seq = last.Seq });
+        File.WriteAllLines(log, events.Select((e, i) => SalonJson.SerializeEvent(e with { Seq = i + 1 })).ToList());
+
+        var all = Section(await Measured("--attempts"), "All builds");
+
+        var kept = all[all.IndexOf("Kept arm: 2 attempts.", StringComparison.Ordinal)..all.IndexOf("Compressed arm: 0 attempts.", StringComparison.Ordinal)];
+        Assert.Contains("Builds: build b1 (1); build b2 (1).", kept);
+        Assert.Contains("Sent-back attempts: 1. With recorded usage: 0.", kept);
+        Assert.Contains("Over the line of 150000 tokens: 1 of 1.", kept);
+        Assert.Contains("Cost in fresh input tokens: unknown (0 attempts).", kept);
+        Assert.Contains("Weighted tokens: unknown (0 attempts).", kept);
+        Assert.Contains("Median minutes: unknown (0 attempts).", kept);
+        Assert.Contains("Next review passed: n/a (0 of 0). Left out for no review: 1.", kept);
+        Assert.Contains("Fresh arm: 0 attempts.", all);
+    }
+
     [Theory]
     [InlineData("--turns", "--attempts", "--turns")]
     [InlineData("--output-share", "5", "--attempts")]

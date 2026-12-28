@@ -57,23 +57,32 @@ that implements `IAgentProvider` from `Salon.Providers.Abstractions` and declare
   tools, and Codex with its sub-agents and shell off. No step can be granted the right to
   start one.
 - An agent gets no skills or plugins of the project's or the person's. Claude Code runs with
-  its slash commands off and only salon's tool server. Codex runs with plugins off and the
-  user's configuration and rules ignored.
+  its slash commands off and only salon's tool server. The one exception is the run that
+  compresses [an author's session](#an-author-that-goes-on): that run has slash commands on, as
+  `/compact` is one. Codex runs with plugins off and the user's configuration and rules ignored.
 
 ## What a step is given
 
-Every attempt starts a session of its own, with no memory of another. Salon builds its prompt,
-and every provider is given the same text:
+An attempt starts a session of its own, with no memory of another, unless it is
+[an author that goes on](#an-author-that-goes-on). Salon builds its prompt, and every provider is
+given the same text:
 
 1. salon's standing text on the step's place
 2. the step's role
 3. the files that `contextFiles` in `salon.json` names
 4. the task's description, quoted
-5. a new plan's or concept's address, and any note on why the step runs again
-6. where the step may write; for a reviewer, the change, each rename or deletion an author's
+5. a new plan's or concept's address
+6. any note on why the step runs again
+7. where the step may write; for a reviewer, the change, each rename or deletion an author's
    account claims that the recorded changed paths do not bear out, the check results and earlier
    reviews
-7. what else the step needs: what sent the work back, its own last account, answers, commits
+8. what else the step needs: what sent the work back, its own last account, answers, commits
+
+An author that goes on is not given again what its session holds: items 1 to 5, how to use its
+tools and send its report, and its own last account. It is given the rest as it now stands, and
+then the files that differ from what its last attempt left. An author whose session salon
+[compressed](#an-author-that-goes-on) is given the whole prompt, as the summary may have dropped
+any part, and then the same files.
 
 Salon's standing texts are the files under `src/Salon.Core/Texts/`.
 
@@ -93,7 +102,72 @@ call (`SessionTokens`), how long the provider keeps what it wrote (`KeptFor`), t
 of its first call (`FirstCallFresh`), and the tokens written to the cache to be kept five minutes
 (`FiveMinuteWriteTokens`) and an hour (`HourWriteTokens`). One that the provider did not say is
 left out, as all are in an older log, and is unknown, not zero. A task's state holds each step's
-last size and when it was reported. Nothing acts on these yet.
+last size and when it was reported. Salon acts on two of these figures for
+[an author that goes on](#an-author-that-goes-on): the time the session is kept, and the size that
+the last attempt reported.
+
+## An author that goes on
+
+`authorSessions` in `salon.json` says whether an author's step that runs again goes on in its
+session: `fresh`, the default, `kept`, `compressed` or `trial`. With `kept` or `compressed`, on a
+provider that can go on in a session, `StepStarted` records the session's id, whether the attempt
+went on, and where it did not, why. A reviewer's session is never kept.
+
+With `trial`, each task is drawn one of the other three values, its arm, a third of tasks to each.
+The first four bytes of the SHA-256 of the task's id, read as a number with the highest byte first,
+are divided by three: a remainder of 0 is `fresh`, 1 `kept` and 2 `compressed`. So every author
+step and attempt of a task has one arm, in every process and build, and runs as that value does.
+`StepStarted` records the arm of every author attempt, in the `fresh` arm too and on a provider
+that cannot go on in a session. Under any other value it records none.
+[The session trial](session-trial.md) says how the arms are measured.
+
+The session is that of the step's last attempt. It is gone on in after an attempt whose work salon
+kept: one that succeeded, asked a question, or was stopped at its time with its work committed.
+The next attempt begins fresh:
+
+- after an attempt that was interrupted, stopped by a pause or stopped at the provider's limit,
+  and after one that failed, gave no answer, wrote outside where it may or said the work cannot be
+  done
+- when the person retries the step after an escalation
+- when an attempt that had gone on was sent back again, by a loop or at a gate. A question
+  answered, a time-out and a conflict do not send back. Where a reply of the person is not yet in
+  the plan, salon sends the author back by itself, and that does not count either
+- when the time the provider said it keeps the session has passed since the attempt before ended.
+  Where it said none, the session has not expired
+- on another provider or model. Another effort keeps the session
+- where the step's folder cannot be made again, and in the attempt after that one, as its session
+  was begun in another folder
+
+Every attempt of the step uses one folder, made from the task and the step, so that the provider
+finds its session. The continued prompt names the files that differ between the commit the last
+attempt left and the one this attempt begins from, less the task's own records under
+`docs/salon/tasks/`, which salon commits. Where the provider no longer has the session,
+salon records `StepSessionLost` and runs the attempt once more, under the same number, in a new
+session with the whole prompt. The lost run is not judged and uses no attempt.
+
+Salon removes a session that is given up for a fresh one, and all of a task's sessions when the
+task is approved, rejected, declined or abandoned. A task that waits keeps them. A task reopened
+for a conflict begins fresh. A removal that fails does not fail the task.
+
+With `compressed`, salon has a session compressed before the author goes on, where all of these
+hold:
+
+- the author was sent back, by a loop or at a gate. Salon's own send-back does not count
+- the last attempt reported a session size of 150,000 tokens or more. A session of unknown size
+  is not compressed
+- the provider can compress a session
+
+The compression runs after `StepStarted`, in the step's folder, with a time limit of ten minutes,
+and is part of the attempt. The template `keep-on-compression.md` says what the summary must keep.
+Where the provider did not compress, salon records `SessionCompressionFailed` with the reason, and
+the author goes on uncompressed. A refusal, a hang, an error, the provider's usage limit and a lost
+session are all such failures.
+
+The tokens of a compression count on the task. They are the difference between the session's
+totals after the compression and the totals after the attempt before, which `UsageReported`
+records. Where either figure is unknown, salon records what the run itself reported and marks the
+usage as a lower bound (`AtLeast`). The cache that a compression writes is priced as a five-minute
+one, and does not change how long the session is kept.
 
 ## The provider's usage limit
 

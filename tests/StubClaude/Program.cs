@@ -314,6 +314,18 @@ int SessionMode()
         }
     }
 
+    // As the real one: /compact is refused, with no error, where slash commands are off.
+    if (prompt.StartsWith("/compact ", StringComparison.Ordinal) && !prompt.Contains('\n'))
+    {
+        if (args.Contains("--disable-slash-commands"))
+        {
+            Result(isError: false, "/compact isn't available in this environment.", structured: null);
+            return 0;
+        }
+
+        Line(new { type = "system", subtype = "compact_boundary", compact_metadata = new { trigger = "manual", pre_tokens = 150000, post_tokens = 900 } });
+    }
+
     Result(isError: false, "done", structured: null);
     return 0;
 }

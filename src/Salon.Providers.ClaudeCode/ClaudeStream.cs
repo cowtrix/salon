@@ -80,7 +80,8 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 var metadata = root.TryGetProperty("compact_metadata", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
                 var trigger = Text(metadata, "trigger") == "manual" ? CompressionTrigger.Requested : CompressionTrigger.Auto;
                 _sessionTokens = 0;
-                return [new AgentSessionCompressed(trigger, Number(metadata, "pre_tokens"))];
+                long? after = metadata.ValueKind == JsonValueKind.Object && metadata.TryGetProperty("post_tokens", out _) ? Number(metadata, "post_tokens") : null;
+                return [new AgentSessionCompressed(trigger, Number(metadata, "pre_tokens"), after)];
             case "system" when Text(root, "subtype") == "init":
                 Ran(Text(root, "model"));
                 return Text(root, "claude_code_version") is { Length: > 0 } version ? [new AgentProviderVersion(version)] : [];
@@ -132,7 +133,8 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
                 KeptFor: _keptFor,
                 FirstCallFresh: _firstCallFresh,
                 FiveMinuteWriteTokens: writes?.FiveMinutes,
-                HourWriteTokens: writes?.Hour));
+                HourWriteTokens: writes?.Hour,
+                Totals: Totals(result)));
         }
         else if (_calls.Count > 0)
         {
@@ -160,6 +162,24 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
 
         events.Add(Outcome(end));
         return events;
+    }
+
+    // modelUsage adds up over the whole session, unlike the line's usage, which is this run's alone.
+    private static AgentSessionTotals? Totals(JsonElement result)
+    {
+        if (!result.TryGetProperty("modelUsage", out var used) || used.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var models = used.EnumerateObject().Select(m => m.Value).Where(m => m.ValueKind == JsonValueKind.Object).ToArray();
+        return models.Length == 0
+            ? null
+            : new AgentSessionTotals(
+                models.Sum(m => Number(m, "inputTokens")),
+                models.Sum(m => Number(m, "cacheCreationInputTokens")),
+                models.Sum(m => Number(m, "cacheReadInputTokens")),
+                models.Sum(m => Number(m, "outputTokens")));
     }
 
     private AgentFinished Outcome(ProcessEnd end)

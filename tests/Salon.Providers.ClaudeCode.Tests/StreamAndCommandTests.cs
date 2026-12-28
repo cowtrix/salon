@@ -47,7 +47,7 @@ public class StreamTests
                 new AgentToolCall("Write", """{"file_path":"C:\\work\\repo\\b.txt","content":"ok\n"}"""),
                 new AgentFileChanged("b.txt"),
                 new AgentText("done"),
-                new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110, SessionTokens: 36377, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 36112, FiveMinuteWriteTokens: 36375, HourWriteTokens: 0),
+                new AgentUsage(4 + 36375 + 36110, 144, CachedInputTokens: 36110, SessionTokens: 36377, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 36112, FiveMinuteWriteTokens: 36375, HourWriteTokens: 0, Totals: new(4, 36375, 36110, 144)),
                 new AgentFinished("done", Succeeded: true),
             ],
             events.Where(e => e is not (AgentModels or AgentProviderVersion)));
@@ -90,7 +90,7 @@ public class StreamTests
         var events = Replay("verdict.jsonl", Requests.Verify());
 
         Assert.Equal(["Read", "Write", "StructuredOutput"], events.OfType<AgentToolCall>().Select(c => c.Name));
-        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770, SessionTokens: 8156, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 7772, FiveMinuteWriteTokens: 8154, HourWriteTokens: 0), events[^2]);
+        Assert.Equal(new AgentUsage(4 + 8154 + 7770, 480, CachedInputTokens: 7770, SessionTokens: 8156, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 7772, FiveMinuteWriteTokens: 8154, HourWriteTokens: 0, Totals: new(4, 8154, 7770, 480)), events[^2]);
         var finished = Assert.IsType<AgentFinished>(events[^1]);
         Assert.Equal((true, false), (finished.Succeeded, finished.NoAnswer));
         Assert.Equal("pass", finished.Result);
@@ -179,7 +179,7 @@ public class StreamTests
             [72880L, 68983, 74154, 69489, 74465],
             events.OfType<AgentSessionCompressed>().Select(c => c.TokensBefore));
         Assert.All(events.OfType<AgentSessionCompressed>(), c => Assert.Equal(CompressionTrigger.Auto, c.Trigger));
-        Assert.Equal(new AgentUsage(38 + 337873 + 456168, 5173, CachedInputTokens: 456168, SessionTokens: 56897, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 1057, FiveMinuteWriteTokens: 337873, HourWriteTokens: 0), events[^2]);
+        Assert.Equal(new AgentUsage(38 + 337873 + 456168, 5173, CachedInputTokens: 456168, SessionTokens: 56897, KeptFor: TimeSpan.FromMinutes(5), FirstCallFresh: 1057, FiveMinuteWriteTokens: 337873, HourWriteTokens: 0, Totals: new(103362, 339466, 674194, 15819)), events[^2]);
         Assert.True(Assert.IsType<AgentFinished>(events[^1]).Succeeded);
     }
 
@@ -205,6 +205,19 @@ public class StreamTests
     public void A_compaction_marker_becomes_a_compression_event(string line, CompressionTrigger trigger, long tokens)
     {
         Assert.Equal([new AgentSessionCompressed(trigger, tokens)], new ClaudeStream(Requests.Author(), TimeProvider.System).Read(line));
+    }
+
+    [Fact]
+    public void A_requested_compression_gives_the_size_after_it_and_the_sessions_totals_over_every_model()
+    {
+        var stream = new ClaudeStream(Requests.Author(), TimeProvider.System);
+        var compressed = stream.Read("""{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"manual","pre_tokens":150000,"post_tokens":900}}""");
+        stream.Read("""{"type":"result","is_error":false,"result":"","usage":{"input_tokens":0,"output_tokens":0},"modelUsage":{"model-a":{"inputTokens":1,"cacheCreationInputTokens":2,"cacheReadInputTokens":3,"outputTokens":4},"model-b":{"inputTokens":10,"cacheCreationInputTokens":20,"cacheReadInputTokens":30,"outputTokens":40}}}""");
+
+        var usage = Assert.Single(stream.Finish(new ProcessEnd(0)).OfType<AgentUsage>());
+
+        Assert.Equal([new AgentSessionCompressed(CompressionTrigger.Requested, 150_000, 900)], compressed);
+        Assert.Equal(new AgentSessionTotals(11, 22, 33, 44), usage.Totals);
     }
 
     private static AgentFinished End(StepRequest request, ProcessEnd end, params string[] lines)
@@ -438,6 +451,15 @@ public class CommandTests
 
         // All of a step's command line but its last argument, which keeps no session.
         Assert.Equal([.. Common, .. Tail[..^1], flag, Turns.Id], ClaudeCommand.Arguments(request));
+    }
+
+    [Fact]
+    public void Only_the_run_that_compresses_a_session_has_slash_commands()
+    {
+        var request = Requests.Author() with { Session = new StepSession(Turns.Id, First: false), CompressAt = 200_000 };
+
+        Assert.Equal([.. Common, .. Tail[..^2], "--resume", Turns.Id], ClaudeCommand.Arguments(request, compression: true));
+        Assert.Contains("--disable-slash-commands", ClaudeCommand.Arguments(request));
     }
 
     [Fact]
