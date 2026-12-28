@@ -301,7 +301,7 @@ public class OutlineTests : PlaneContext
         Assert.Equal(["atlas"], cut.FindAll(".outline > .branch > .row").Select(r => r.GetAttribute("id")!["row:".Length..]));
         Assert.All(rows, id => Assert.Equal("atlas", mock.World.Find(id)!.Repository ?? id));
         Assert.Contains("atlas/@desk", rows);
-        Assert.Equal(mock.World.Nodes.Count(n => n.Repository == "atlas" && n.Kind is NodeKind.Task or NodeKind.Desk) + 1, rows.Count);
+        Assert.Equal(mock.World.Nodes.Count(n => n.Repository == "atlas" && n.Kind is NodeKind.Task or NodeKind.Desk or NodeKind.Board) + 1, rows.Count);
     }
 
     [Fact]
@@ -445,20 +445,6 @@ public class OutlineTests : PlaneContext
             var node = mock.World.Find(row.GetAttribute("id")!["row:".Length..])!;
             Assert.Equal(Format.Address(node.Repository!, node.TaskId!), row.QuerySelector("a.open")!.GetAttribute("href"));
         });
-    }
-
-    [Theory]
-    [InlineData("sixty-finished")]
-    [InlineData("quiet-task")]
-    public void The_Archive_control_of_a_region_on_the_plane_opens_that_repositorys_outline(string scene)
-    {
-        Open(scene);
-        var page = RenderPage();
-        page.WaitForState(() => page.FindAll(".mark").Count > 0);
-
-        page.Find(".archive").Click();
-
-        Assert.EndsWith("/r/demo", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
     [Fact]

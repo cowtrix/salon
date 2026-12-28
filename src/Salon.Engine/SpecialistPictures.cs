@@ -4,9 +4,9 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>
-/// What this machine shows of each Specialist of a repository: how it stands, its goal, plans, local notes,
+/// What this machine shows of each Specialist of a repository: how it stands, its goal, plans, icon, local notes,
 /// what waits for its turn, its spending and what it passed up. It reads the committed definitions, the activations,
-/// the Specialist's own conversation and notes, and the repository's logs, and writes nothing.
+/// the Specialist's own conversation, notes and icon, and the repository's logs, and writes nothing.
 /// </summary>
 public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimeProvider time, SpendingLimitFactory spending, SpecialistObservations observations)
 {
@@ -106,6 +106,8 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         {
             picture = picture with { Problem = $"The conversation could not be read: {e.Message}" };
         }
+
+        picture = picture with { Icon = SpecialistIcon.Read(folder) };
 
         try
         {

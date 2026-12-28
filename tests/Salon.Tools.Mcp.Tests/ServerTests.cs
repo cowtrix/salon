@@ -16,7 +16,7 @@ public sealed class ServerTests : IAsyncLifetime
 {
     private const string ListTools = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
 
-    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_feedback", "list_files", "list_friction", "list_tasks", "listeners", "look", "mark_feedback", "mend", "move", "move_submodule", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_feedback", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "wait_on_task", "withdraw_change", "withdraw_draft"];
+    private static readonly string[] EveryTool = ["add_budget", "add_plan_budget", "ask", "ask_change", "brief", "build", "cannot_do", "choose", "copy", "decline_change", "delete", "describe_change", "edit_file", "fetch", "hand_over", "list_feedback", "list_files", "list_friction", "list_tasks", "listeners", "look", "mark_feedback", "mend", "move", "move_submodule", "name_task", "note", "pass_up", "plan_changes", "plan_note", "plan_step", "propose_change", "propose_task", "read_feedback", "read_file", "read_log", "read_sources", "report", "report_friction", "repository_state", "retry_task", "search_files", "send_report", "set_icon", "show_at_gate", "step_evidence", "task_changes", "task_status", "test", "update_task", "wait_on_task", "withdraw_change", "withdraw_draft"];
 
     private McpToolServer _server = null!;
     private readonly Recording _tools = new();
@@ -272,6 +272,16 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal("ran report_friction The look tool.", Text(said));
         var tool = Assert.Single(tools, t => t.Name == "report_friction");
         Assert.Equal(["text"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+    }
+
+    [Fact]
+    public async Task The_icon_tool_passes_on_the_emoji_it_is_given()
+    {
+        await using var client = await Connect(_endpoint);
+
+        var said = await client.CallToolAsync("set_icon", new Dictionary<string, object?> { ["icon"] = "📤" });
+
+        Assert.Equal("ran set_icon 📤", Text(said));
     }
 
     [Fact]

@@ -166,6 +166,106 @@ public sealed class SpecialistRoomTests : IDisposable
         Assert.DoesNotContain("Desk", noSection.Text + noEntry.Text);
     }
 
+    private static async Task<ToolCallResult> SetIcon(SpecialistRoom room, string icon) =>
+        await room.Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.SetIcon, [icon], CancellationToken.None);
+
+    private SpecialistPicture Shown(string name) =>
+        TestEngine.Of<SpecialistPictures>(_repo.Source).Read(_data.Path, Key, _repo.Root).Single(p => p.Name == name);
+
+    [Fact]
+    public async Task A_specialist_is_shown_with_the_icon_it_set_last_and_its_sibling_with_its_own()
+    {
+        Define("migration");
+        Define("audit");
+        Activate("migration");
+        Activate("audit");
+
+        Assert.False((await SetIcon(Room("migration"), "🚚")).Refused);
+        Assert.False((await SetIcon(Room("audit"), "🔎")).Refused);
+        Assert.False((await SetIcon(Room("migration"), "📦")).Refused);
+
+        Assert.Equal(("📦", "🔎"), (Shown("migration").Icon, Shown("audit").Icon));
+    }
+
+    [Theory]
+    [InlineData("🚚📦")]
+    [InlineData("truck")]
+    public async Task Anything_but_one_emoji_is_refused_as_an_icon_and_the_one_before_stays(string given)
+    {
+        Define("migration");
+        Activate("migration");
+        var room = Room("migration");
+        await SetIcon(room, "📦");
+
+        var refused = await SetIcon(room, given);
+
+        Assert.True(refused.Refused);
+        Assert.Contains("exactly one emoji", refused.Text);
+        Assert.Equal("📦", Shown("migration").Icon);
+    }
+
+    [Fact]
+    public async Task An_icon_file_that_holds_no_emoji_gives_no_icon_and_leaves_the_rest_of_the_picture()
+    {
+        Define("migration");
+        Activate("migration");
+        var room = Room("migration");
+        await Note(room, "add", "facts", "Kept.");
+        File.WriteAllText(Path.Combine(room.Settings.Directory, "icon.txt"), "truck");
+
+        var shown = Shown("migration");
+
+        Assert.Null(shown.Icon);
+        Assert.Equal("Kept.", Assert.Single(shown.Notes).Text);
+    }
+
+    [Fact]
+    public async Task A_session_that_begins_again_is_told_the_icon_the_specialist_set_last()
+    {
+        Define("migration");
+        Activate("migration");
+        var provider = Provider();
+        await Say(Room("migration").Settings, provider, "hello");
+        await SetIcon(Room("migration"), "🚚");
+        await SetIcon(Room("migration"), "📦");
+        foreach (var kept in Directory.GetFiles(_sessions.Path))
+        {
+            File.Delete(kept);
+        }
+
+        await Say(Room("migration").Settings, provider, "where are we");
+
+        var again = provider.Turns[^1];
+        Assert.True(again.First);
+        Assert.Contains("📦", again.Message);
+        Assert.DoesNotContain("🚚", again.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("truck")]
+    public async Task A_specialist_with_no_icon_is_told_that_it_has_set_none(string? kept)
+    {
+        Define("migration");
+        Define("audit");
+        Activate("migration");
+        Activate("audit");
+        await SetIcon(Room("audit"), "🔎");
+        var room = Room("migration");
+        if (kept is not null)
+        {
+            Directory.CreateDirectory(room.Settings.Directory);
+            File.WriteAllText(Path.Combine(room.Settings.Directory, "icon.txt"), kept);
+        }
+
+        var provider = Provider();
+        await Say(Room("migration").Settings, provider, "hello");
+
+        var told = provider.Turns[^1].Message;
+        Assert.Contains("You have set no icon", told);
+        Assert.DoesNotContain("🔎", told);
+    }
+
     [Fact]
     public void A_specialist_that_is_not_active_has_no_room_and_leaves_nothing_on_the_machine()
     {

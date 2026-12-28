@@ -2,7 +2,6 @@
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
 @inject IJSRuntime Script
-@inject NavigationManager Navigation
 @inject IWorldFeed Feed
 
 @* The module moves .plane-view, draws the grid and marks .plane ready; no element's class or style here is written from the page. *@
@@ -21,7 +20,7 @@
                 {
                     <g class="region" @key="@((region.Repository, "region"))" data-repository="@region.Repository"
                        id="@RegionId(region.Repository)" role="group" aria-label="@(world.Find(region.Repository) is { } named ? Session.SpokenNameOf(named) : region.Repository)">
-                        <circle class="region-box @(world.Find(region.Repository) is { State: NodeState.Failed } ? "missing" : "") @(Session.Repository == region.Repository ? "current" : "") @(Session.Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
+                        <circle class="region-box @(world.Find(region.Repository) is { State: NodeState.Failed } ? "missing" : "") @(Session.Repository == region.Repository ? "current" : "") @(Focus == region.Repository ? "focused" : "")" cx="@PlaneIcons.N(region.Box.CentreX)" cy="@PlaneIcons.N(region.Box.CentreY)" r="@PlaneIcons.N(region.Box.Width / 2)" />
                         @{
                             var name = labels.GetValueOrDefault(NameKey(region.Repository));
                             var nameSize = name?.Size ?? NameSize(0);
@@ -33,17 +32,20 @@
                         }
                         @{
                             var archive = region.Archive;
+                            var door = layout.SegmentOf(archive.Id)!;
                             var word = labels.GetValueOrDefault(ArchiveId(region.Repository));
+                            var doorArc = PlaneText.IdOf("archive-arc-", region.Repository);
                         }
                         <g class="archive @(Archived() == region.Repository ? "focused" : "")" id="@ArchiveId(region.Repository)" style="transform: translate(@(PlaneIcons.N(archive.X))px, @(PlaneIcons.N(archive.Y))px)"
-                           role="link" aria-label="Archive of @region.Repository, in the list" @onclick="() => OpenList(region.Repository)" @onclick:stopPropagation="true">
-                            <circle class="target" r="@PlaneIcons.N(PlaneLayout.SpecialistTarget)" />
-                            <circle class="body" r="@PlaneIcons.N(archive.R)" />
+                           role="button" aria-haspopup="dialog" aria-label="Archive of @region.Repository" @onclick="() => OpenArchive(region.Repository)" @onclick:stopPropagation="true">
+                            <title>@ArchiveWord</title>
+                            <path class="target" d="@door.Band(door.Inner, door.Outer, archive.X, archive.Y)" />
+                            <path class="body" d="@door.Band(door.Edge, door.Outer, archive.X, archive.Y)" />
                             <use class="glyph" href="@($"{Assets[IconSheet]}#archive")" x="@PlaneIcons.N(-archive.R / 2)" y="@PlaneIcons.N(-archive.R / 2)" width="@PlaneIcons.N(archive.R)" height="@PlaneIcons.N(archive.R)" aria-hidden="true" />
+                            <path class="name-arc" id="@doorArc" d="@door.LabelArc(word?.Size ?? SegmentText, archive.X, archive.Y)" aria-hidden="true" />
                             @if (word is not { Text: null })
                             {
-                                <PlaneText Class="@(word?.Size is null ? "label" : "label sized")" Y="@PlaneIcons.N(word?.Y ?? (archive.R + ArchiveDrop))"
-                                           Style="@(word?.Size is { } size ? $"font-size: {PlaneIcons.N(size)}px" : null)" Text="@(word?.Text ?? ArchiveWord)" />
+                                <PlaneText Class="@(word?.Size is null ? "label" : "label sized")" Along="@doorArc" Style="@($"font-size: {PlaneIcons.N(word?.Size ?? SegmentText)}px")" Text="@(word?.Text ?? ArchiveWord)" />
                             }
                         </g>
                     </g>
@@ -51,7 +53,7 @@
 
                 @if (layout.Bound is { } bound && world.Find(bound.Id) is { } within)
                 {
-                    <g class="bound @within.Kind.ToString().ToLowerInvariant() @(Session.Focus == bound.Id ? "focused" : "")" @key="@((bound.Id, "bound"))" id="@BoundId" data-of="@bound.Id"
+                    <g class="bound @within.Kind.ToString().ToLowerInvariant() @(Focus == bound.Id ? "focused" : "")" @key="@((bound.Id, "bound"))" id="@BoundId" data-of="@bound.Id"
                        role="group" aria-label="@Session.SpokenNameOf(within)" @onclick="() => Session.SelectInPlace(bound.Id)" @onclick:stopPropagation="true">
                         @if (bound.Square)
                         {
@@ -108,8 +110,8 @@
                 @foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
                 {
                     var words = labels.GetValueOrDefault(PlaneMark.ElementId(node.Id));
-                    <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Session.Focus == node.Id)"
-                               Label="@(words is null ? Label(node, layout) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" LabelAside="words?.Aside ?? Aside.None" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
+                    <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Focus == node.Id)"
+                               Label="@(words is null ? Label(node, layout) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" Segment="layout.SegmentOf(node.Id)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
                                After="@NodeTips.After(world, node)" OnSelect="Pressed" Drawn="OnMarkDrawn" />
                 }
 
@@ -135,10 +137,17 @@
     <PlaneKey />
 </div>
 
+@* Beside the plane, not in it, so that no key or press of the dialog's is the plane's. *@
+@if (_archive is { } shelf)
+{
+    <ArchiveDialog World="World" Session="Session" Repository="@shelf" OnClosed="ArchiveClosed" />
+}
+
 @code {
     /// <summary>A Desk's mark opens the bar to talk to it; any other mark selects its node.</summary>
     private void Pressed(string id)
     {
+        _returned = null;
         if (Session.World.Find(id) is { Kind: NodeKind.Desk or NodeKind.Specialist or NodeKind.Board })
         {
             Session.SelectToTalk(id);
@@ -152,8 +161,8 @@
     private const string IconSheet = "_content/Salon.UI/icons/lucide.svg";
     private const string ArchiveWord = "Archive";
 
-    /// <summary>From the Archive control's circle down to its word, as under another mark.</summary>
-    private const double ArchiveDrop = 8;
+    /// <summary>The size of the words along the doughnut, where that is not too small for the zoom.</summary>
+    internal const double SegmentText = 40;
 
     private ElementReference _element;
     private IJSObjectReference? _module;
@@ -174,6 +183,14 @@
     private bool _live;
     private bool _disposed;
 
+    // The repository whose Archive dialog is open.
+    private string? _archive;
+
+    // The Archive control the dialog was closed onto, and the focus and selection at that time: the control keeps the
+    // focus until either changes, as the session has no id for it to hold.
+    private (string Repository, string? Focus, string? Selected)? _returned;
+    private bool _takeFocus;
+
     [Parameter, EditorRequired]
     public WorldView World { get; set; } = default!;
 
@@ -190,6 +207,11 @@
 
     protected override void OnParametersSet()
     {
+        if (Returned() is null)
+        {
+            _returned = null;
+        }
+
         var scope = Session.Scope;
         if (ReferenceEquals(World, _laidOut) && scope == _scope)
         {
@@ -218,6 +240,13 @@
     {
         if (!firstRender)
         {
+            if (_takeFocus)
+            {
+                _takeFocus = false;
+                // Not where something else took the focus, as a narrow window's column does for its Back.
+                await Script.GiveBackAsync(FocusPlaneAsync);
+            }
+
             if (_live && _refit)
             {
                 // The module moves the view for another scene, from what is written with it.
@@ -454,6 +483,7 @@
         var drawn = new List<(WorldLink Link, string Path, string Style)>();
         var between = new Dictionary<(string, string), int>();
         var waits = new Dictionary<(string, string), int>();
+        var pushed = new Dictionary<(string, string), List<double>>();
         foreach (var link in world.Links)
         {
             if (layout.AcrossOf(link.Id) is { } across)
@@ -507,7 +537,16 @@
             }
 
             var curve = layout.RouteOf(link.Id)?.Path;
-            if (curve is null)
+            if (curve is null && layout.Scope is null)
+            {
+                // A push is kept as it is from the lesser id to the greater, so that the two directions compare.
+                var forward = string.CompareOrdinal(from.Id, to.Id) < 0 ? 1 : -1;
+                var pair = forward > 0 ? (from.Id, to.Id) : (to.Id, from.Id);
+                var taken = pushed.TryGetValue(pair, out var known) ? known : pushed[pair] = [];
+                (curve, var push) = layout.Around(from, to, ArrivalAt(world, layout, to), [.. taken.Select(p => forward * p)]);
+                taken.Add(forward * push);
+            }
+            else if (curve is null)
             {
                 var nth = between.GetValueOrDefault((from.Id, to.Id));
                 between[(from.Id, to.Id)] = nth + 1;
@@ -547,7 +586,8 @@
     private static double Covered(WorldView world, PlaneLayout layout, HashSet<string> shown, WorldLink link, string path)
     {
         var mark = Stand(world, shown, link.From) is { } at ? layout.Find(at) : layout.ProxyFor(world, link.From)?.Mark;
-        if (mark is null || world.Find(mark.Id) is not { } node)
+        // A link leaves a segment from its edge, so nothing of the segment is over its start.
+        if (mark is null || layout.SegmentOf(mark.Id) is not null || world.Find(mark.Id) is not { } node)
         {
             return 0;
         }
@@ -627,7 +667,7 @@
     }
 
     /// <summary>The repository whose Archive control the focus stands on, if any.</summary>
-    private string? Archived() => Session.Focus is { } focus ? ArchiveFor(_layout, focus)?.Repository : null;
+    private string? Archived() => Returned() ?? (Session.Focus is { } focus ? ArchiveFor(_layout, focus)?.Repository : null);
 
     internal static string ArchiveId(string repository) => $"archive:{repository}";
 
@@ -777,22 +817,20 @@
 
     private static bool Centre(WorldNode node) => node.Kind is NodeKind.Repository or NodeKind.Desk;
 
-    /// <summary>The words of a mark. A task's or plan's mark drawn small has none; its name is in its title.</summary>
+    /// <summary>The words of a mark. A task or plan is named by its address without the project's tag, and one with none by its title; drawn small it has none, as its name is in its tip.</summary>
     private static string? Label(WorldNode node, PlaneLayout layout) => node.Kind switch
     {
         // A step's mark cuts its name to what its arc holds.
         _ when layout.IsStep(node.Id) => node.WaitingFor is null ? node.Label : $"{node.Label} (waiting)",
         NodeKind.Repository => node.Id,
         NodeKind.Desk => "Desk",
-        NodeKind.Task => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius } ? Format.Cut(node.Label, 20) : null,
-        // A plan's address does not count against its title.
-        NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius }
-            ? Format.Cut(node.Label, 28 + (node.Address is { } address ? address.Length + 1 : 0)) + (node.Wait is { } wait ? $" ({wait.State})" : "")
+        NodeKind.Task or NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius }
+            ? Addresses.Parse(node.Address) is { } address ? $"{address.Kind}-{address.Number}" : node.Label
             : null,
         // A gate draws its shape where another step draws its letter.
         NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? node.Label : StepTitles.Of(node.Text ?? ""), 22),
         _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
-        _ => Format.Cut(node.Label, 14),
+        _ => layout.Scope is null ? node.Label : Format.Cut(node.Label, 14),
     };
 
     /// <summary>The words that the zoom and the room about them change, by the mark's element id; none before the view has a zoom.</summary>
@@ -805,8 +843,18 @@
 
         var wanted = new List<Wanted>();
         var taken = new List<(string? Key, Box Box)>();
+        // What stands along the doughnut: its words are set on it, not sought a place under or over.
+        var along = new List<(string Key, Segment Segment, string Text, LabelRank Rank)>();
         foreach (var node in world.Nodes.Where(n => shown.Contains(n.Id)))
         {
+            if (layout.SegmentOf(node.Id) is { } segment)
+            {
+                var key = PlaneMark.ElementId(node.Id);
+                taken.AddRange(segment.Cover().Select(box => ((string?)key, box)));
+                along.Add((key, segment, Label(node, layout) ?? node.Label, PlaneLabels.Rank(node, Session.Selected == node.Id)));
+                continue;
+            }
+
             var held = Held(world, node, layout).Length > 0;
             Add(PlaneMark.ElementId(node.Id), node, layout.Find(node.Id)!, layout.IsStep(node.Id) ? null : Label(node, layout), held);
         }
@@ -842,9 +890,9 @@
 
         foreach (var region in layout.Regions)
         {
-            var (archive, key) = (region.Archive, ArchiveId(region.Repository));
-            taken.Add((key, new Box(archive.X - archive.R, archive.Y - archive.R, 2 * archive.R, 2 * archive.R)));
-            wanted.Add(new Wanted(key, archive, ArchiveWord, LabelRank.Control, PlaneLabels.SizeOf(NodeKind.Task, _zoom), archive.R + ArchiveDrop));
+            var (key, door) = (ArchiveId(region.Repository), layout.SegmentOf(region.Archive.Id)!);
+            taken.AddRange(door.Cover().Select(box => ((string?)key, box)));
+            along.Add((key, door, ArchiveWord, LabelRank.Specialist));
         }
 
         if (_view.Width > 0)
@@ -871,13 +919,58 @@
             names[NameKey(region.Repository)] = placed;
         }
 
-        var labels = PlaneLabels.Of(wanted, taken, _zoom);
-        foreach (var (key, name) in names)
+        // In order: the selected thing, what waits on the person, the other names along the doughnut, the rest. A
+        // segment's name has one place only, so within a rank it goes before a mark's, and a mark's name rather takes
+        // a place that leaves the segments still to be written theirs.
+        const string segmentWords = "@segment-words";
+        var segmentSize = Math.Max(SegmentText, Math.Ceiling(PlaneLabels.Legible / _zoom));
+        var written = new Dictionary<string, Placed>(StringComparer.Ordinal);
+        var labels = new Dictionary<string, Placed>(StringComparer.Ordinal);
+        foreach (var rank in new[] { LabelRank.Selected, LabelRank.WaitsOnYou })
+        {
+            Write(along.Where(one => one.Rank == rank));
+            var spare = along.Where(one => !written.ContainsKey(one.Key)).SelectMany(one => Fitting(one.Key, one.Segment, one.Text).Room).ToList();
+            foreach (var (key, name) in PlaneLabels.Of(wanted.Where(w => w.Rank == rank), taken, _zoom, spare))
+            {
+                labels[key] = name;
+            }
+        }
+
+        Write(along.Where(one => one.Rank > LabelRank.WaitsOnYou));
+
+        foreach (var (key, name) in PlaneLabels.Of(wanted.Where(w => w.Rank > LabelRank.WaitsOnYou), taken, _zoom).Concat(names).Concat(written))
         {
             labels[key] = name;
         }
 
         return labels;
+
+        // Cut to its segment, and shorter until it lies on no mark, control or name placed before it; nothing where
+        // not even its start fits. Two segments' words keep apart by their segments, so they are not held against one another.
+        (string? Text, List<Box> Room) Fitting(string key, Segment segment, string text)
+        {
+            for (var length = Math.Min(text.Length, segment.Letters(segmentSize)); length >= Math.Min(3, text.Length) && length > 0; length--)
+            {
+                var cut = Format.Cut(text, length);
+                var room = segment.LabelRoom(cut, segmentSize).ToList();
+                if (!room.Any(box => taken.Any(t => t.Key != key && t.Key != segmentWords && PlaneLabels.Overlap(t.Box, box))))
+                {
+                    return (cut, room);
+                }
+            }
+
+            return (null, []);
+        }
+
+        void Write(IEnumerable<(string Key, Segment Segment, string Text, LabelRank Rank)> segments)
+        {
+            foreach (var (key, segment, text, _) in segments)
+            {
+                var (cut, room) = Fitting(key, segment, text);
+                written[key] = new Placed(cut, segmentSize);
+                taken.AddRange(room.Select(box => ((string?)segmentWords, box)));
+            }
+        }
 
         void Add(string key, WorldNode node, Mark mark, string? text, bool held)
         {
@@ -887,13 +980,8 @@
             if (text is { Length: > 0 })
             {
                 var below = held ? mark.R + PlaneShape.HeldWidth(mark.R) + 14 : mark.R + 8;
-                // The least a name comes to: a task's or plan's address, and a gate's letter, which its mark does not draw.
-                var least = node.Kind switch
-                {
-                    NodeKind.Task or NodeKind.Plan => node.Address,
-                    NodeKind.PlanStep when node.Marks.Contains("gate") && layout.Find(node.Id) is not null => node.Letter,
-                    _ => null,
-                };
+                // The least a gate's name comes to is its letter, which its mark does not draw.
+                var least = node.Kind == NodeKind.PlanStep && node.Marks.Contains("gate") && layout.Find(node.Id) is not null ? node.Letter : null;
                 var rank = PlaneLabels.Rank(node, Session.Selected == node.Id);
                 // At the top a task or plan is drawn only while something of it is unfinished, so it is not finished work.
                 if (rank == LabelRank.Finished && layout.Scope is null && node.Kind is NodeKind.Task or NodeKind.Plan)
@@ -901,11 +989,7 @@
                     rank = LabelRank.NotFinished;
                 }
 
-                // At the top what waits stands close in its rows, so those names share the room of their repository.
-                var shares = rank == LabelRank.WaitsOnYou && layout.Scope is null && node.Kind is NodeKind.Task or NodeKind.Plan
-                    ? layout.RegionAt(mark.X, mark.Y)?.Box
-                    : null;
-                wanted.Add(new Wanted(key, mark, text, rank, PlaneLabels.SizeOf(node.Kind, _zoom), below) { Least = least, Shares = shares });
+                wanted.Add(new Wanted(key, mark, text, rank, PlaneLabels.SizeOf(node.Kind, _zoom), below) { Least = least, Cuts = node.Kind == NodeKind.PlanStep });
             }
         }
     }
@@ -922,7 +1006,35 @@
     private static int Waiting(WorldView world, WorldNode centre) =>
         world.Nodes.Count(n => WaitRule.Counted(n) && n.Repository == (centre.Kind == NodeKind.Repository ? centre.Id : centre.Repository));
 
-    private void OpenList(string repository) => Navigation.NavigateTo($"r/{repository}");
+    private void OpenArchive(string repository) => (_archive, _returned) = (repository, null);
+
+    private void ArchiveClosed(bool toControl)
+    {
+        if (toControl && _archive is { } repository)
+        {
+            _returned = (repository, Session.Focus, Session.Selected);
+        }
+
+        // Where a row was pressed the control leaves the view, and the plane itself stands in its place.
+        (_archive, _takeFocus) = (null, true);
+    }
+
+    private async Task FocusPlaneAsync()
+    {
+        try
+        {
+            await _element.FocusAsync(preventScroll: true);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    /// <summary>The repository whose Archive control has the focus for its dialog having closed onto it.</summary>
+    private string? Returned() => _returned is { } was && was.Focus == Session.Focus && was.Selected == Session.Selected ? was.Repository : null;
+
+    /// <summary>What is drawn as focused: nothing of the session's while the Archive control has the focus by itself.</summary>
+    private string? Focus => Returned() is null ? Session.Focus : null;
 
     /// <summary>
     /// A bent line between two marks, leaving and arriving on the side it bends to. A link back bends the other
@@ -962,7 +1074,10 @@
                 Session.Leave();
                 break;
             case "Enter" or " " when Archived() is { } behind:
-                OpenList(behind);
+                OpenArchive(behind);
+                break;
+            case "ArrowRight" or "ArrowDown" when scope is null && PassControl(forward: true):
+            case "ArrowLeft" or "ArrowUp" when scope is null && PassControl(forward: false):
                 break;
             case "Enter" when Session.Focus is { } at && at != scope && Session.HoldsScene(at):
                 Session.SelectInPlace(at);
@@ -978,6 +1093,48 @@
                 Session.PressInPlace(e.Key);
                 break;
         }
+
+        // A key that moved the focus or the selection has taken it off the control for good.
+        if (Returned() is null)
+        {
+            _returned = null;
+        }
+    }
+
+    /// <summary>
+    /// The Archive control is no node. In the row of a repository's things the arrows pass it after its Board, as it
+    /// stands beside it, or after the last of them where there is no Board. True where the key was taken for that.
+    /// </summary>
+    private bool PassControl(bool forward)
+    {
+        var on = Returned();
+        var repository = on ?? (Session.Focus is { } at ? World.Find(at)?.Repository : null);
+        if (repository is null)
+        {
+            return false;
+        }
+
+        var row = Session.Children(repository);
+        var before = row.LastOrDefault(n => n.Kind == NodeKind.Board) ?? row.LastOrDefault();
+        var after = row.SkipWhile(n => n.Id != before?.Id).Skip(1).FirstOrDefault();
+        if (on is not null)
+        {
+            if ((forward ? after : before) is { } to)
+            {
+                _returned = null;
+                Session.FocusOn(to.Id);
+            }
+
+            return true;
+        }
+
+        if (before is null || Session.Focus != (forward ? before : after)?.Id)
+        {
+            return false;
+        }
+
+        _returned = (repository, Session.Focus, Session.Selected);
+        return true;
     }
 
     private void OnWanted(string id) => _ = InvokeAsync(() =>
@@ -1001,6 +1158,11 @@
     /// </summary>
     private string? Standing()
     {
+        if (_live && Returned() is { } closed)
+        {
+            return ArchiveId(closed);
+        }
+
         if (!_live || Session.Focus is not { } focus || World.Find(focus) is not { } node)
         {
             return null;

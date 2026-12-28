@@ -1078,13 +1078,15 @@ alone.
 
 Each Specialist has a folder of its own, `specialists/<repository key>/<name in lower case>/` in
 the data folder, apart from its siblings' and the Desk's. It holds the conversation's log
-(`conversation.jsonl`), its notes (`notes.json`) and their log (`notes.log.jsonl`). None of it
-is committed. The repository and the name are the whole identity, so a restart or a changed
-definition keeps the history and the notes.
+(`conversation.jsonl`), its notes (`notes.json`), their log (`notes.log.jsonl`) and, once it has
+set one, its icon (`icon.txt`). None of it is committed. The repository and the name are the whole
+identity, so a restart or a changed definition keeps the history, the notes and the icon.
 
 The notes work as the [Desk's](#the-server) do, with the `note` tool and the same bounds, and
 `notes.json` may be edited by hand. The only tools salon gives a Specialist are `note`,
 [`listeners`](#listeners), `start_task` and `own_tasks` for its [tasks](#a-specialists-tasks),
+`set_icon` for the emoji that stands for it [on the page](page.md), in place of any set before and
+with nothing to merge or confirm (anything but one emoji is refused),
 `wait_on_task` for [a task it waits on](#what-a-specialist-hears),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
@@ -1099,7 +1101,7 @@ A plan holds a Specialist's work where a line of it, starting at the left margin
 plans of `docs/salon/plans/` that are in neither `done/` nor `declined/`.
 
 A session is told the Specialist's name, its accepted objective, what it may do now, the paths
-of those plans, its listeners in effect, its notes and its standing instructions: to survey a
+of those plans, its listeners in effect, its notes, its icon or that it has none, and its standing instructions: to survey a
 source's claims before dispatching work on them and not dispatch on titles alone, to size a task so
 that one gate can judge it, to give a cited question's words in a brief and have no committed
 document cite an unanswered question, to compare what landed with its objective before sending out

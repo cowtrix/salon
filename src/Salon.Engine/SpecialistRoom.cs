@@ -110,7 +110,7 @@ public sealed class SpecialistRoom
         string? Told(ConversationState state) =>
             DeskRoom.Joined(sources.Told(state), _board.Told(state), CurrentPlans.Progress(checkout, () => _repository, own: null));
         Settings = new ConversationSettings(
-            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
+            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), SpecialistIcon.Read(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
             config?.CompressAt, Aside: Told, Opening: Told)
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "specialist")?.Effort,
@@ -414,8 +414,9 @@ public sealed class SpecialistRoom
                     DeskRoom.KeepNote(room.Notes(room.Settings.Directory), select[0], select[1], select.Count == 3 ? select[2] : "", _ => null),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
                 SpecialistAgent.WaitOnTask when select.Count == 2 => WaitOn(select[0], drop: select[1].Length > 0),
+                SpecialistAgent.SetIcon when select.Count == 1 => KeepIcon(select[0]),
                 Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or SpecialistAgent.WaitOnTask or Escalations.Tool or Owner.RetryTask
-                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask =>
+                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask or SpecialistAgent.SetIcon =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
             };
@@ -698,6 +699,26 @@ public sealed class SpecialistRoom
             var (done, message) = await launching.Retry(task.TaskId, note, cancellationToken);
             host.Record(room.Settings, new OwnerAskSettled { Ask = asked.Seq, Done = done, Message = message });
             return done ? new($"Task {task.TaskId} is retried.", null) : Refused(message);
+        }
+
+        private ToolCallResult KeepIcon(string icon)
+        {
+            icon = icon.Trim();
+            if (!TaskNames.IsOneEmoji(icon))
+            {
+                return Refused("The icon must be exactly one emoji.");
+            }
+
+            try
+            {
+                SpecialistIcon.Write(room.Settings.Directory, icon);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Refused($"The icon could not be kept: {e.Message}");
+            }
+
+            return new($"Your icon is now {icon}.", null);
         }
 
         private ToolCallResult WaitOn(string task, bool drop)

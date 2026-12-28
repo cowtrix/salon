@@ -1,9 +1,10 @@
 // At 640 pixels and below the column is the whole page while it is open over a selection (salon.css). This keeps the
 // focus and scroll of each selection for the way back, and lets Back leave a chat or a dialog before the selection.
 //
-// A chat has a history entry of its own over the screen's, so that Back has something of the page to leave, whatever
-// is selected. The entry is a copy of the screen's, its place in the router's count included: the router must never
-// hear of a step between the two, or it would take it for one that goes nowhere and load the page again.
+// A chat and the Archive dialog have a history entry of their own over the screen's, so that Back has something of the
+// page to leave, whatever is selected. The entry is a copy of the screen's, its place in the router's count included:
+// the router must never hear of a step between the two, or it would take it for one that goes nowhere and load the
+// page again.
 const narrow = window.matchMedia('(max-width: 640px)');
 const places = new Map();
 let owner = null;
@@ -85,6 +86,7 @@ function moved() {
 
 const chat = () => document.querySelector('.bar-wrap[data-open], .bar-wrap.pinned');
 const closeChat = () => document.querySelector('.bar-wrap [data-bar-close]')?.click();
+const archive = () => document.querySelector('.archive-backdrop');
 
 /** What closes the thing lying over the page, the topmost first; null when nothing does. */
 function over() {
@@ -112,44 +114,50 @@ function over() {
 
 const push = history.pushState.bind(history);
 const replace = history.replaceState.bind(history);
-const marked = () => !!history.state?.salonChat;
+const marked = () => !!(history.state?.salonChat || history.state?.salonArchive);
+// The mark of an entry says whose it is, as Forward onto a left one opens the chat again and never the dialog.
+const mark = () => archive() ? { salonArchive: true } : { salonChat: true };
 // An entry's place in the router's count. The entry a page was opened at has no state, which the router counts as 0
 // and writes so when it replaces it.
 const counted = state => state?._index ?? 0;
-// Whether the current entry is a chat's, and the screen beneath it as last written.
-let onChat = false;
+// Whether the current entry is a chat's or the dialog's, and the screen beneath it as last written.
+let onEntry = false;
 let beneath = null;
-// The script's own step off a chat's entry: waited for, then under way. And the screen written while it is under way.
+// The script's own step off such an entry: waited for, then under way. And the screen written while it is under way.
 let leaving = 0;
 let left = false;
 let overtaking = null;
-// Back has closed a chat that the server has yet to unpin.
+// Back has closed a chat or a dialog that the server has yet to take away.
 let closing = false;
 
 const screen = () => {
-    const { salonChat, ...state } = history.state ?? {};
+    const { salonChat, salonArchive, ...state } = history.state ?? {};
     return { state, url: location.href };
 };
 
-/** Gives an open chat its entry, and takes the entry of a closed one away. */
+// A chat lies over a column or a skin only; the dialog is drawn by a skin and no other page.
+const wanted = () => narrow.matches && (!!archive() || (!!document.querySelector('.world') && !!chat()));
+
+/** Gives an open chat or dialog its entry, and takes the entry of a closed one away. */
 function sync() {
-    const open = !!chat();
-    closing &&= open;
-    const wanted = () => narrow.matches && !!document.querySelector('.world') && !!chat();
+    closing &&= !!(chat() || archive());
     if (wanted()) {
         clearTimeout(leaving);
         leaving = 0;
-        if (!onChat && !left && !closing) {
+        if (!onEntry && !left && !closing) {
             beneath = screen();
-            push({ ...history.state, salonChat: true }, '');
-            onChat = true;
+            push({ ...history.state, ...mark() }, '');
+            onEntry = true;
+        } else if (onEntry && !left && marked() && !!history.state.salonArchive !== !!archive()) {
+            // A chat's entry passes to the dialog that opens as the chat closes, and back.
+            replace({ ...screen().state, ...mark() }, '', location.href);
         }
-    } else if (onChat && !leaving && !left) {
-        // The press that closed the chat may also move the page, whose new entry then takes the chat's place. So it
-        // is waited for, as a step back under way could undo it.
+    } else if (onEntry && !leaving && !left) {
+        // The press that closed it may also move the page, whose new entry then takes its place. So it is waited
+        // for, as a step back under way could undo it.
         leaving = setTimeout(() => {
             leaving = 0;
-            if (onChat && !wanted()) {
+            if (onEntry && !wanted()) {
                 left = true;
                 history.back();
             }
@@ -162,22 +170,24 @@ function stepBetween(event) {
     const written = overtaking;
     left = false;
     overtaking = null;
-    if (marked() === onChat) {
+    if (marked() === onEntry) {
         return;
     }
 
     // A step further than to the screen beneath, as from the list a long press on Back shows, is the router's.
-    if (onChat && counted(history.state) !== counted(beneath.state)) {
-        onChat = false;
+    if (onEntry && counted(history.state) !== counted(beneath.state)) {
+        onEntry = false;
         return;
     }
 
     event.stopImmediatePropagation();
-    onChat = !onChat;
-    if (onChat) {
-        // Forward to a chat that was left.
+    onEntry = !onEntry;
+    if (onEntry) {
+        // Forward to what was left. A chat is opened again; the dialog is not, so its entry is taken away.
         beneath = screen();
-        if (!chat()) {
+        if (history.state.salonArchive) {
+            sync();
+        } else if (!chat()) {
             document.querySelector('.bar-wrap [data-bar-open]')?.click();
             sync();
         }
@@ -196,21 +206,24 @@ function stepBetween(event) {
     }
 
     const close = over();
-    // The chat was closed already and its entry not yet taken away: the step is for the screen before.
+    // It was closed already and its entry not yet taken away: the step is for the screen before.
     if (!close) {
         history.back();
         return;
     }
 
-    closing = close === closeChat;
+    // What keeps the entry: a chat or the dialog that is still there when what lay topmost is closed.
+    const dialog = archive();
+    const dialogStays = !!dialog && [...document.querySelectorAll('.modal-backdrop')].at(-1) !== dialog;
+    const kept = close !== closeChat && (dialogStays || !!chat());
+    closing = !kept;
     close();
-    // What lay over the chat is closed, and the chat keeps its entry.
-    if (!closing && chat()) {
+    if (kept) {
         history.forward();
     }
 }
 
-/** Has the router's writes to the history go by a chat's entry. */
+/** Has the router's writes to the history go by a chat's or the dialog's entry. */
 function guard() {
     history.pushState = (state, title, url) => {
         if (left) {
@@ -218,8 +231,8 @@ function guard() {
             replace(state, title, url);
             overtaking = screen();
         } else if (marked()) {
-            // The page has moved on from beneath the chat: the chat's entry becomes the new screen's.
-            onChat = false;
+            // The page has moved on from beneath: the entry becomes the new screen's.
+            onEntry = false;
             replace(state, title, url);
         } else {
             push(state, title, url);
@@ -234,14 +247,15 @@ function guard() {
             return;
         }
 
-        replace({ ...state, salonChat: true }, title, url);
+        const whose = history.state.salonArchive ? { salonArchive: true } : { salonChat: true };
+        replace({ ...state, ...whose }, title, url);
         beneath = screen();
     };
     // Called by lost.js, whose listener is ahead of the router's.
     window.salonStep = stepBetween;
-    // A page loaded again on a chat's entry has no chat open.
+    // A page loaded again on a chat's or the dialog's entry has neither open.
     if (marked()) {
-        onChat = true;
+        onEntry = true;
         beneath = screen();
     }
 }

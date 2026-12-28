@@ -94,6 +94,11 @@ You act with `retry_task`, whose `note` carries your evidence to the task. You p
 repository's Desk and then to the person. After that, or after the person has acted on the task, you cannot act
 on it. If your turn ends and you have done nothing, salon passes it to the Desk without your line.
 
+## Your icon
+
+An icon is one emoji that stands for you on the page. {{icon}}
+Set an icon with `{{iconTool}}`. You can set an icon on your first turn. Change a set icon only where you have a reason.
+
 ## Your listeners
 
 A listener says which events you are told of. These listeners are in effect:

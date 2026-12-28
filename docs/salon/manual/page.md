@@ -50,10 +50,16 @@
   is a proxy beside the bound (`PlaneLayout.Proxies`). On a change of scene the page writes
   `data-passage` and `plane.js` moves the view from the mark to its scene or back.
   `plans/done/plane_scenes_plan.md` and `plans/done/plane_passage_plan.md` have the rest.
-- **An agent that lasts is a circle with a second ring inside it and no glyph.** The Desk,
-  a plan's owner and a Specialist are drawn so (`PersistentMark`), on the plane, in its key and in the
-  header of their conversation. A task's agents keep one ring and a glyph for their role.
-  The signs of state (running, waiting on you) stay as they were.
+- **An agent that lasts is a circle with a second ring inside it.** The Desk, a plan's owner
+  and a Specialist are drawn so (`PersistentMark`), on the plane, in its key and in the header of
+  their conversation. Within the rings every Desk has the same lamp (`lamp-desk` of the icon
+  sheet), a Specialist the emoji of its node, or the first letter of its name, as a capital,
+  while the node has none, and a plan's owner nothing. A Specialist sets its emoji with its tool
+  `set_icon`. The machine keeps it, not the repository, so it may differ between machines.
+  A Desk's and a Specialist's mark also stands beside its name in the rows of the list and the
+  headings of the column, where the emoji is not written again before the name. A screen reader
+  does not read what is in the mark: the name says who it is. A task's agents keep one ring and
+  a glyph for their role. The signs of state (running, waiting on you) stay as they were.
 - **A plan's square holds its icon where it has one, as a task's circle does, and the document sign
   where it has none.** The plan's name on the plane then leaves the icon out, as a task's does.
 - **A Specialist is a child of its repository's Desk, on the plane and in the list.** Each one
@@ -187,7 +193,11 @@
   top, a link whose state is complete is not drawn; in a scene it is drawn dimmed. An
   external link of a plan's scene, from the proxy of a step of another plan, is a bezier
   that keeps clear of the marks it would pass (`PlaneLayout.Bent`); between neighbours it
-  is straight. The mock scenes `complete-link` and `external-links` show them.
+  is straight. A link at the top is a bezier bent as little as passes the other marks and
+  goes round the doughnut and its names (`PlaneLayout.Around`); a link of a segment ends at
+  its edge, and one of the Desk crosses the doughnut to get out. It may still cross a label,
+  and in a full repository may not find a way clear of every mark. The mock scenes
+  `complete-link`, `external-links` and `waiting-plans` show them.
 - **A reached gate shows what it holds.** While a plan's gate is reached (its landing being
   checked, shown, or approved and not yet merged, or held up on the way there), each step or
   part that only the gate keeps from starting is "held by a gate". The plan's tree has a
@@ -419,38 +429,57 @@
   only to the scene it was kept in; any other scene opens fitted.
 - **Fingers zoom and pan the plane.** On a touch screen two fingers zoom it within the wheel's
   limits, and the point between them stays between them. One finger pans.
+- **A repository is circles round its Desk.** Closest is one segmented doughnut, a segment
+  of equal angle for each Specialist, the Board and the Archive control (`PlaneLayout`,
+  `Segment`). A Specialist is filled; the other two are fixtures, a thinner grey outline with
+  a line icon. With a Specialist the fixtures stand side by side at the bottom, Board left;
+  with none they are two half rings, Board above. The doughnut grows with the number of
+  segments and never with the zoom. A name runs along its segment's outer edge and is cut to
+  fit. The arrows reach the Archive control after the Board. The circles outside hold the plans and the tasks of no plan
+  together, each circle spread evenly, the oldest innermost: a task by the date and time its
+  id begins with, a plan by the oldest task inside it, and a plan with none yet as the newest.
+  Plans that wait on one another, directly or through others, stand together where the oldest
+  of them would, each after those it waits on; a group too long for what is left of a circle
+  goes on at the nearest places of the next. A new or ended plan or task, or a new wait, may
+  move others on the outer circles. Zoom and selection move nothing (`PlaneLayout`).
 - **Finished work leaves the plane.** At the top a task stays while it is live, waits on you
   or cannot be read. A plan stays while it is live, waits on you, holds something that does,
   has a problem or holds a task that stays (`WorldView.Stays`). Every region has an Archive
-  control at its foot, also where nothing is finished, which opens the repository's list. The
+  control at the bottom of its doughnut, also where nothing is finished, which opens the Archive dialog. The
   arrows still reach what has left; focus then stands on that control, where Enter or Space
-  opens the list. A finished task or ended plan opened from the list or by its address keeps
+  opens the dialog. The dialog holds that repository's ended plans and every finished task
+  that does not stay, newest first, with a search by name, address and what was asked. "Put
+  away" shows its archived tasks instead, each with Unarchive where the server takes commands.
+  Each list draws 50 rows and a button for more. A row opens the thing's column, or an
+  archived task's page. A finished task or ended plan opened so or by its address keeps
   its column and its scene, and the view passes to that scene and back by the control. A
   finished task of a plan that stays has not left: the view passes by its plan's mark. Inside
   a scene, finished tasks are drawn as before.
 - **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
   the screen. Where there is not room for all, the selected thing gets it first, then what
-  waits on you, then the Archive control, then Specialists, then the Desk, then what runs or
-  is checked, and finished work in a scene last. A name goes under its mark, else over it,
-  else is cut short, else a task or plan is named by its address, else it is left out; it
-  never lies on a mark, another name or a control. A repository's name over its circle
+  waits on you, then the names along the doughnut, then the Desk, then what runs or
+  is checked, and finished work in a scene last. A plan or a task is named by its address
+  without the project tag, such as `PL-96` or `TK-1067`, never cut; one with no address keeps
+  its title. The Desk keeps its whole name. A Specialist's, the Board's and the Archive
+  control's names run along the doughnut, cut to their segments. A name
+  goes under its mark, else over it (over it too, if it is selected or waits on you and under
+  it would take a segment's name), else it is left out until the zoom gives it room; only a
+  step's name in a plan's scene is cut short first, and a gate's then written as its letter.
+  It never lies on a mark, another name or a control. A repository's name over its circle
   follows the same rule of 12 pixels. Far out, finished work in a scene has no names. A
-  mark's tip, on hover or keyboard focus, gives the whole name (`PlaneLabels`; the
-  `plan-among-finished` scene shows it). On a phone the names of waiting tasks that do not
-  stand close together hold while a repository's circle is up to about 3,300 units across,
-  which is three rows of tasks. Waiting tasks or plans close together in a row share the
-  room: a name may run to one side of its mark, still reaching over it, and where not all
-  have room for their names, some are cut or written as their addresses. In a repository of
-  up to three rows of tasks, fitted to the window, three waiting side by side each have a
-  name or an address. Of four or more side by side some may have none, and past three rows,
-  or with several rows of repositories in view, any name may be left out.
+  mark's tip, on hover or keyboard focus, and the column of the selected thing give the full
+  name (`PlaneLabels`; the `plan-among-finished` scene shows it). In a full repository on a
+  phone some names are cut or left out: in the fitted `crowded-repository` scene two tasks'
+  and two Specialists' are left out, and most other segment names are cut to three or four
+  letters (seen at 390 by 844).
 - **At 640 pixels and below, the sidebar is a drawer** (`drawer.js`), opened by the Menu button
   in the header, which carries the number of tasks waiting on you. It holds the whole labelled
   sidebar, also when the desktop one is collapsed, and the collapse preference is kept. Choosing
   a route, pressing outside, Escape or Close shuts it, and the focus goes back to Menu; a
   window made wider shuts it too. While it is open the focus stays in it. Only one of the
   drawer, the bar's panel, the machine panel (a sheet at the foot of the window), the Add
-  repository dialog and the View switch is over the page at a time. The closed bar gives the
+  repository dialog, the Archive dialog and the View switch is over the page at a time. The
+  browser's Back closes the Archive dialog and stays on the page. The closed bar gives the
   recipient a line of its own, and the open panel shows the names above the recipient in full.
 - **When a dialog or form closes, the keyboard focus goes back to the control that opened it**, or,
   where that is gone, to the nearest that stands in its place; it is not moved if the person has
@@ -679,8 +708,8 @@
   that can be; while `specialists.json` is damaged the Specialists shown are those last read,
   none where the server started so.
   The page only reads pauses. The `paused` scene shows it.
-- **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list, count and
-  skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
+- **Archived tasks** are left out of `ITaskFeed.Tasks`, and so of every list but the Archive
+  dialog, and of every count and skin, and given apart in `ITaskFeed.Archived`. The machine keeps which in `archived.json`
   in its data folder (`ArchivedTasks`); nothing in a repository is written. A Desk's list of
   tasks leaves them out and says how many, and `task_status` opens one by its id and says it
   is archived.
@@ -776,7 +805,7 @@
   `passed-up` (a Desk's conversation with a passed matter in each standing), `questions`,
   `crowded-repository`, `repository-rows` (seven repositories, the lower row of them wider
   than the upper, and three tasks side by side that wait on the person),
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions; `DEM-TK-1`, `DEM-TK-2`, `DEM-TK-3` and `ATL-TK-1` searched the web, today, within seven days and before; made-up figures of Tavily's, 3 minutes old, for the key, the account's plan and pay-as-you-go), `sixty-finished`, `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `change-refused` (a plan whose waiting change can no longer be approved), `change-decided` (a plan that runs, whose owner's conversation holds a change replaced, one declined and one approved), `change-paired` (a paired device's page of a plan whose waiting change adds tokens to the budget), `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it), `half-held`, `fully-held`, `message-reports`, `waiting-proposals`, `desk-drafts`, `stalled-plan`, `plan-waits-on-you`, `kept-reply`, `budgets` (four tasks with a budget: at its gate, waiting to start, under way, and under way with a raise kept), `answer-not-in-plan`, `planner-asks`, `friction`, `rights`, `provider-limit`, `waiting-check`, `quiet-plans`, `plan-tree`, `large-plans`, `plan-pair`, `complete-link`, `external-links`, `long-text`, `plan-task-at-gate`, `plan-task-asks`, `landing-checks` (two of its rows kept from before a restart), `change-taken-back` (a waiting change its owner took back), `behind-main` (a step that started without `main`), `landing-failed`, `landing-refused`, `plan-groups`, `finished-plans`, `specialist-asks`, `specialist-states`, `specialist-operations`, `specialist-paired` (`specialist-operations` as a paired device is given it, with the same moves refused and no device signed in), `specialist-failed`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions; `DEM-TK-1`, `DEM-TK-2`, `DEM-TK-3` and `ATL-TK-1` searched the web, today, within seven days and before; made-up figures of Tavily's, 3 minutes old, for the key, the account's plan and pay-as-you-go), `sixty-finished` (with a few archived tasks), `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `change-refused` (a plan whose waiting change can no longer be approved), `change-decided` (a plan that runs, whose owner's conversation holds a change replaced, one declined and one approved), `change-paired` (a paired device's page of a plan whose waiting change adds tokens to the budget), `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it), `half-held`, `fully-held`, `message-reports`, `waiting-proposals`, `desk-drafts`, `stalled-plan`, `plan-waits-on-you`, `kept-reply`, `budgets` (four tasks with a budget: at its gate, waiting to start, under way, and under way with a raise kept), `answer-not-in-plan`, `planner-asks`, `friction`, `rights`, `provider-limit`, `waiting-check`, `quiet-plans`, `plan-tree`, `large-plans`, `plan-pair`, `complete-link`, `external-links`, `waiting-plans` (plans that wait on one another, among loose tasks, Specialists and a board), `long-text`, `plan-task-at-gate`, `plan-task-asks`, `landing-checks` (two of its rows kept from before a restart), `change-taken-back` (a waiting change its owner took back), `behind-main` (a step that started without `main`), `landing-failed`, `landing-refused`, `plan-groups`, `finished-plans`, `specialist-asks`, `specialist-states`, `specialist-operations`, `specialist-paired` (`specialist-operations` as a paired device is given it, with the same moves refused and no device signed in), `specialist-failed`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
 

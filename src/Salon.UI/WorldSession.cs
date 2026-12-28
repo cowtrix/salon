@@ -646,6 +646,19 @@ public sealed class WorldSession
         return true;
     }
 
+    /// <summary>Puts the focus on a node, the selection left as it is: for a skin that steps off a control of its own.</summary>
+    public void FocusOn(string id)
+    {
+        if (World.Find(id) is not { } to)
+        {
+            return;
+        }
+
+        Focus = id;
+        Repository = RepositoryOf(to) ?? Repository;
+        Tell();
+    }
+
     /// <summary>The group a plan is listed in: null for what is no plan. A plan that asks for something is never history.</summary>
     public PlanGroup? GroupOf(WorldNode node) => node.Kind != NodeKind.Plan ? null
         : NeedsAttention(node) ? PlanGroup.Attention

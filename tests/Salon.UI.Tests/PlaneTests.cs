@@ -22,7 +22,7 @@ public class PlaneByStateNotZoomTests : PlaneContext
         var cut = RenderPlane();
 
         // A name's words, size and place suit the zoom; all else drawn follows the state and the selection.
-        string Unnamed() => System.Text.RegularExpressions.Regex.Replace(cut.Find(".plane-view").InnerHtml, "<text class=\"label( sized)?\"[^>]*>[^<]*</text>|<text class=\"region-name\"[^>]*><textPath[^>]*>[^<]*</textPath></text>|<path class=\"region-arc\"[^>]*>(</path>)?| blazor:on\\w+=\"\\d+\"", "");
+        string Unnamed() => System.Text.RegularExpressions.Regex.Replace(cut.Find(".plane-view").InnerHtml, "<text class=\"label( sized)?\"[^>]*>[^<]*</text>|<text class=\"region-name\"[^>]*><textPath[^>]*>[^<]*</textPath></text>|<path class=\"region-arc\"[^>]*>(</path>)?|<text class=\"label( sized)?\"[^>]*><textPath[^>]*>[^<]*</textPath></text>|<path class=\"name-arc\"[^>]*>(</path>)?| blazor:on\\w+=\"\\d+\"", "");
 
         foreach (var selected in new[] { null, FirstOf(World.World, NodeKind.Task, n => n.Live).Id })
         {

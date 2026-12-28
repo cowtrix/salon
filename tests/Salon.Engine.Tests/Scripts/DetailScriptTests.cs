@@ -38,6 +38,13 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
             };
             window.shut = () => document.querySelector('[data-bar-close]').click();
             window.talking = () => !!document.querySelector('.bar-wrap[data-open]');
+            // The Archive dialog as the server draws and takes it away: its backdrop closes it.
+            window.shelve = () => {
+              document.body.insertAdjacentHTML('beforeend', '<div class="modal-backdrop archive-backdrop"></div>');
+              document.querySelector('.archive-backdrop').onclick = event => event.target.remove();
+            };
+            window.unshelve = () => document.querySelector('.archive-backdrop').click();
+            window.shelved = () => !!document.querySelector('.archive-backdrop');
             document.querySelector('.back').onclick = () => detail.back();
             detail.watch({ invokeMethodAsync: (_, narrow) => { window.narrow = narrow; return Promise.resolve(); } });
             window.seen = () => `${world.dataset.at ?? '-'} ${document.activeElement.id || document.activeElement.classList[0] || document.activeElement.localName}`;
@@ -193,6 +200,39 @@ public sealed class DetailScriptTests(ScriptFixture scripts)
         await tab.WaitUntilAsync("!talking() && !history.state?.salonChat", "the chat closed and its entry is left");
         await tab.EvaluateAsync("new Promise(done => setTimeout(done, 500))");
         await BecomesSelectedAsync(tab, "two");
+    });
+
+    [Theory]
+    [InlineData("one")]
+    [InlineData(null)]
+    public Task A_step_back_closes_the_Archive_dialog_and_keeps_the_screen_beneath(string? selected) => RunAsync(async tab =>
+    {
+        if (selected is not null)
+        {
+            await tab.EvaluateAsync($"open_('{selected}')");
+        }
+
+        await tab.EvaluateAsync("window.stays = true; shelve()");
+        await tab.WaitUntilAsync("history.state?.salonArchive", "the dialog has its entry");
+
+        await tab.EvaluateAsync("history.back()");
+
+        await tab.WaitUntilAsync($"!shelved() && window.stays && seen().startsWith('{selected ?? "-"} ')", "the dialog closed over the same screen");
+    });
+
+    [Fact]
+    public Task A_step_forward_opens_neither_the_dialog_a_step_back_closed_nor_the_chat() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("open_('one'); talk(); shut(); shelve()");
+        await tab.WaitUntilAsync("history.state?.salonArchive", "the dialog has its entry");
+        await tab.EvaluateAsync("history.back()");
+        await tab.WaitUntilAsync("!shelved() && !history.state.salonArchive", "the dialog closed");
+
+        await tab.EvaluateAsync("history.forward()");
+
+        // Forward lands on the left entry, which is then taken away.
+        await tab.EvaluateAsync("new Promise(done => setTimeout(done, 700))");
+        await tab.WaitUntilAsync("!talking() && !shelved() && !history.state.salonArchive && seen().startsWith('one ')", "the screen and nothing over it");
     });
 
     [Fact]

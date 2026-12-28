@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using Salon.Core;
 using Salon.UI.Plane;
@@ -8,10 +9,10 @@ public class PersistentMarkTests : BunitContext
 {
     private static readonly Mark Place = new("m", 10, 10, 30);
 
-    private IRenderedComponent<PlaneMark> Draw(NodeKind kind, string role = "")
+    private IRenderedComponent<PlaneMark> Draw(NodeKind kind, string role = "", string label = "n", string? icon = null)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        var node = new WorldNode { Id = "demo/n", Kind = kind, Role = role, Label = "n", Repository = "demo", State = NodeState.Waiting };
+        var node = new WorldNode { Id = "demo/n", Kind = kind, Role = role, Label = label, Icon = icon, Repository = "demo", State = NodeState.Waiting };
         return Render<PlaneMark>(p => p.Add(x => x.Node, node).Add(x => x.Place, Place));
     }
 
@@ -27,13 +28,31 @@ public class PersistentMarkTests : BunitContext
     }
 
     [Fact]
-    public void The_desk_has_no_glyph_and_its_inner_ring_lies_within_the_outer()
+    public void The_desk_is_drawn_with_a_lamp_and_its_inner_ring_lies_within_the_outer()
     {
         var mark = Draw(NodeKind.Desk);
 
-        Assert.Empty(mark.FindAll("g.mark .glyph"));
+        Assert.Equal("lamp-desk", Within(mark.Find("g.mark")));
         Assert.True(double.Parse(mark.Find("circle.persistent-ring").GetAttribute("r")!, System.Globalization.CultureInfo.InvariantCulture) < Place.R);
     }
+
+    [Theory]
+    [InlineData("Exports", null, "E")]
+    [InlineData("reports", "", "R")]
+    // Each first character here is two UTF-16 units: a letter and its accent, and a surrogate pair.
+    [InlineData("e\u0301tudes", null, "E\u0301")]
+    [InlineData("\U0001D504rchive", null, "\U0001D504")]
+    [InlineData("Exports", "\U0001F4E6", "\U0001F4E6")]
+    public void A_specialist_is_drawn_with_its_emoji_and_without_one_with_the_initial_of_its_name(string name, string? icon, string shown)
+    {
+        var mark = Draw(NodeKind.Specialist, label: name, icon: icon);
+
+        Assert.Equal(shown, Within(mark.Find("g.mark")));
+    }
+
+    // What stands within the rings: the name of a symbol, or the text, or nothing.
+    private static string Within(IElement mark) =>
+        mark.QuerySelector("use")?.GetAttribute("href")!.Split('#')[1] ?? mark.QuerySelector(".persistent-text")?.TextContent ?? "";
 
     [Fact]
     public void A_plans_owner_is_drawn_with_two_rings_and_no_glyph()
@@ -56,10 +75,12 @@ public class PersistentMarkTests : BunitContext
     }
 
     [Fact]
-    public void The_key_shows_the_double_ring_for_what_lasts()
+    public void The_key_shows_each_agent_that_lasts_as_it_is_drawn()
     {
-        var key = Render<PlaneKey>();
+        var lines = Render<PlaneKey>().FindAll("li.persistent");
 
-        Assert.Single(key.FindAll("li.persistent circle.persistent-ring"));
+        Assert.All(lines, line => Assert.Single(line.QuerySelectorAll("circle.persistent-ring")));
+        // The Desk and a plan's owner; a Specialist is a segment.
+        Assert.Equal(["lamp-desk", ""], lines.Select(Within));
     }
 }

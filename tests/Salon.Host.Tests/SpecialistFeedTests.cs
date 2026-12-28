@@ -86,6 +86,28 @@ public sealed class SpecialistFeedTests : IDisposable
     }
 
     [Fact]
+    public async Task An_icon_set_during_a_turn_is_shown_while_the_turn_runs_and_after_a_restart()
+    {
+        Log(Settings(Migration), (0, Turn(1)));
+        using var held = TaskLock.Take(Settings(Migration).Directory, "conversation");
+        Look();
+        Assert.Null(_feed.World.Find(IdOf(Migration))!.Icon);
+
+        var room = TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Migration, "m", _repo.Source);
+        var set = await room.Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.SetIcon, ["📦"], CancellationToken.None);
+        Assert.False(set.Refused);
+        Look();
+
+        var node = _feed.World.Find(IdOf(Migration))!;
+        Assert.Equal(("📦", NodeState.Running), (node.Icon, node.State));
+
+        var restarted = new DeskFeed(_tasks, _data.Path, NullLogger<DeskFeed>.Instance, _clock, TestEngine.Of<CommitHistoryReader>(_repo.Source), specialists: TestEngine.Of<SpecialistPictures>(_repo.Source));
+        restarted.Refresh();
+
+        Assert.Equal("📦", restarted.World.Find(IdOf(Migration))!.Icon);
+    }
+
+    [Fact]
     public void A_specialists_conversation_is_in_rows_and_an_act_it_made_with_no_message_says_who_asked()
     {
         Directory.CreateDirectory(Settings(Migration).Directory);

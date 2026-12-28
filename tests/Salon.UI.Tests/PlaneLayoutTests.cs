@@ -125,6 +125,79 @@ public class PlanePhoneTests : PlaneContext
             Assert.False(string.IsNullOrWhiteSpace(cut.Find($"[id='{PlaneMark.ElementId(n.Id)}']").QuerySelector("text.label")?.TextContent), $"{n.Id} has no name at {wide}"));
     }
 
+    /// <summary>The names along the doughnut reach the first outer circle, where this task stands, and give way to it.</summary>
+    [Fact]
+    public async Task A_waiting_task_beside_the_doughnut_keeps_its_name_on_a_small_phone()
+    {
+        Open("crowded-repository");
+        const string id = "demo/20261125-0846-direct";
+        var world = new WorldView(World.World.Nodes.Select(n => n.Id == id ? n with { WaitsOnHuman = true } : n), World.World.Links);
+        Session.Show(world);
+        var cut = Render<Salon.UI.Plane.Plane>(p => p.Add(x => x.World, world).Add(x => x.Session, Session));
+
+        await Fit(cut, cut.Instance.Layout.Regions.Single(), 320, 480);
+
+        Assert.Equal("TK-13", cut.Find($"[id='{PlaneMark.ElementId(id)}'] > text.label").TextContent.Trim());
+    }
+
+    /// <summary>A segment's name has one place and a task's two: the task's goes over its mark to leave the segment its own.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_waiting_task_over_the_doughnut_and_the_Board_under_it_are_both_named(bool selected)
+    {
+        Open("three-repositories");
+        var board = World.World.Nodes.Single(n => n is { Kind: NodeKind.Board, Repository: "demo" });
+        var task = World.World.Nodes.Single(n => n is { Kind: NodeKind.Task, Repository: "demo" } && PlaneLabels.Rank(n, false) == LabelRank.WaitsOnYou);
+        if (selected)
+        {
+            Session.Select(board.Id);
+        }
+
+        var cut = RenderPlane();
+
+        await Fit(cut, cut.Instance.Layout.Regions.Single(r => r.Repository == "demo"), Wide, High);
+
+        Assert.Equal("Board", NameOf(cut, board.Id));
+        Assert.NotEqual("", NameOf(cut, task.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_segment_that_gives_way_to_waiting_tasks_has_its_name_when_selected_or_waiting_itself(bool selected)
+    {
+        Open("crowded-repository");
+        var tasks = World.World.Nodes.Where(n => n.Kind is NodeKind.Task or NodeKind.Plan).Select(n => n.Id).ToArray();
+        WorldView Waiting(params string?[] nodes) => new(
+            World.World.Nodes.Select(n => nodes.Contains(n.Id) ? n with { WaitsOnHuman = true } : n), World.World.Links);
+        var cut = Render<Salon.UI.Plane.Plane>(p => p.Add(x => x.World, World.World).Add(x => x.Session, Session));
+        var region = cut.Instance.Layout.Regions.Single();
+        var segments = World.World.Nodes.Where(n => n.Kind is NodeKind.Specialist or NodeKind.Board).Select(n => n.Id).ToList();
+
+        async Task<List<string>> Named(WorldView world)
+        {
+            Session.Show(world);
+            cut.Render(p => p.Add(x => x.World, world));
+            await Fit(cut, region, 320, 480);
+            return segments.Where(segment => NameOf(cut, segment) != "").ToList();
+        }
+
+        var before = await Named(World.World);
+        var lost = before.Except(await Named(Waiting(tasks))).ToList();
+        Assert.NotEmpty(lost);
+
+        foreach (var segment in lost)
+        {
+            Session.Select(selected ? segment : null);
+
+            Assert.Contains(segment, await Named(Waiting([.. tasks, selected ? null : segment])));
+        }
+    }
+
+    private static string NameOf(IRenderedComponent<Salon.UI.Plane.Plane> cut, string node) =>
+        cut.Find($"[id='{PlaneMark.ElementId(node)}']").QuerySelector("text.label")?.TextContent.Trim() ?? "";
+
     [Theory]
     [InlineData("crowded-repository", Wide, High)]
     [InlineData("crowded-repository", 678, 606)]
@@ -203,8 +276,9 @@ public class PlanePhoneTests : PlaneContext
         var things = layout.Marks.Concat(layout.Regions.Select(r => r.Archive))
             .Select(m => new Box(m.X - m.R, m.Y - m.R, 2 * m.R, 2 * m.R))
             .Concat(PlaneLabels.Controls(view, zoom))
+            .Concat(layout.Marks.Select(m => layout.SegmentOf(m.Id)).OfType<Segment>().SelectMany(s => s.Cover()))
             .ToList();
-        foreach (var node in World.World.Nodes.Where(n => layout.Find(n.Id) is not null))
+        foreach (var node in World.World.Nodes.Where(n => layout.Find(n.Id) is not null && layout.SegmentOf(n.Id) is null))
         {
             var label = cut.FindAll($"[id='{PlaneMark.ElementId(node.Id)}'] > text.label").SingleOrDefault();
             // Far out the stylesheet hides a name that has no size of its own.
@@ -230,81 +304,61 @@ public class PlanePhoneTests : PlaneContext
         }
     }
 
-    /// <summary>The box a mark's drawn words take: about their x, or from it to the side they are anchored on.</summary>
-    private static Box Words(AngleSharp.Dom.IElement label, Mark mark, double size)
-    {
-        double Number(string name) => double.Parse(label.GetAttribute(name) ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-        var box = PlaneLabels.BoxOf(mark, label.TextContent.Trim(), size, Number("y"));
-        var left = label.ClassList.Contains("ends") ? mark.X + Number("x") - box.Width
-            : label.ClassList.Contains("starts") ? mark.X + Number("x")
-            : box.X + Number("x");
-        return box with { X = left };
-    }
-
-    /// <summary>
-    /// Three rows of tasks hold four, seven and eight: where each run of three neighbours of them begins, at the
-    /// plane's room in a window 390 by 844 and in one 1280 by 720.
-    /// </summary>
-    public static TheoryData<int, double, double> Neighbours()
-    {
-        var data = new TheoryData<int, double, double>();
-        foreach (var first in new[] { 0, 1, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16 })
-        {
-            data.Add(first, Wide, High);
-            data.Add(first, 678, 606);
-        }
-
-        return data;
-    }
-
-    private static readonly string[] SpecialistNames = ["Billing", "Exports", "Imports", "Reports", "Search", "Alerts", "Ledger", "Mailer", "Backups", "Audits"];
+    /// <summary>The box a mark's drawn words take.</summary>
+    private static Box Words(AngleSharp.Dom.IElement label, Mark mark, double size) =>
+        PlaneLabels.BoxOf(mark, label.TextContent.Trim(), size, double.Parse(label.GetAttribute("y")!, System.Globalization.CultureInfo.InvariantCulture));
 
     [Theory]
-    [MemberData(nameof(Neighbours))]
-    public async Task Three_waiting_neighbours_in_a_row_are_each_named_wherever_in_the_rows_they_stand(int first, double wide, double high)
+    [InlineData(Wide, High)]
+    [InlineData(678, 606)]
+    public async Task A_plan_or_task_is_named_by_its_whole_address_without_the_projects_tag(double wide, double high)
     {
-        var made = Made.World(new Shape("r", 19, 0, Specialists: 10));
-        var waiting = Enumerable.Range(first, 3).Select(i => Made.TaskId("r", $"L{i:00}")).ToList();
+        var made = Made.World(new Shape("r", 9, 0, Plans: 5, Specialists: 3));
         var world = new WorldView(made.Nodes.Select(n => n.Kind switch
         {
-            // An address of 11 letters, as a repository past its thousandth task has.
-            NodeKind.Task => n with { Address = $"SAL-TK-10{n.TaskId![1..]}", Label = $"A long name for {n.TaskId}", WaitsOnHuman = waiting.Contains(n.Id) },
-            // Names as long as a Specialist's usually are.
-            NodeKind.Specialist => n with { Label = SpecialistNames[int.Parse(n.Label[1..], System.Globalization.CultureInfo.InvariantCulture)] },
+            // As long as the address of a repository past its thousandth task.
+            NodeKind.Task => n with { Address = $"SAL-TK-10{n.TaskId![1..]}", WaitsOnHuman = true },
+            NodeKind.Plan => n with { Address = $"SAL-PL-{Addresses.Parse(n.Address)?.Number ?? 96}", WaitsOnHuman = true },
             _ => n,
         }), []);
         var (cut, region) = Draw(world);
-        var layout = cut.Instance.Layout;
-        var marks = waiting.Select(id => layout.Find(id)!).ToList();
-        Assert.Single(marks.Select(m => m.Y).Distinct());
-        Assert.True(marks[2].X - marks[0].X < 500, "the three are not neighbours");
 
         var (view, zoom) = await Fit(cut, region, wide, high);
-        Assert.All(waiting.Zip(marks), one =>
-        {
-            var node = world.Find(one.First)!;
-            var label = cut.Find($"[id='{PlaneMark.ElementId(node.Id)}'] > text.label");
-            Assert.Contains(label.TextContent, new[] { node.Label, Format.Cut(node.Label, 14), node.Address });
-            var words = Words(label, one.Second, Pixels(label));
-            Assert.True(words.X < one.Second.X + one.Second.R && words.X + words.Width > one.Second.X - one.Second.R, $"{node.Address}: the name is beside its mark");
-            Assert.True(words.X >= view.X && words.X + words.Width <= view.X + view.Width, $"{node.Address}: the name leaves the view");
-        });
+
+        var named = world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.Task)
+            .Select(n => (Node: n, Label: cut.FindAll($"[id='{PlaneMark.ElementId(n.Id)}'] > text.label").SingleOrDefault()))
+            .Where(one => one.Label is not null).ToList();
+        Assert.NotEmpty(named);
+        Assert.All(named, one => Assert.Equal(one.Node.Address!["SAL-".Length..], one.Label!.TextContent.Trim()));
         AssertKeepTheirNames(cut, world);
         AssertNamesAreClear(cut, world, view, zoom);
     }
 
     [Fact]
-    public async Task Three_waiting_plans_side_by_side_are_each_named_on_a_phone()
+    public void No_link_runs_under_a_mark_among_plans_that_wait_on_one_another()
     {
-        var made = Made.World(new Shape("r", 1, 0, Plans: 5));
-        var waiting = Enumerable.Range(2, 3).Select(n => Made.PlanId("r", n)).ToList();
-        var world = new WorldView(made.Nodes.Select(n => n.Kind == NodeKind.Plan ? n with { Label = $"A long title of {n.Address}", WaitsOnHuman = waiting.Contains(n.Id) } : n), []);
-        var (cut, region) = Draw(world);
+        Open("waiting-plans");
+        var cut = RenderPlane();
+        var layout = cut.Instance.Layout;
+        var links = cut.FindAll("path.link").Select(p => p.GetAttribute("d")!).ToList();
 
-        var (view, zoom) = await Fit(cut, region, Wide, High);
-
-        Assert.All(waiting, id => Assert.NotEmpty(cut.Find($"[id='{PlaneMark.ElementId(id)}'] > text.label").TextContent));
-        AssertNamesAreClear(cut, world, view, zoom);
+        Assert.Equal(6, links.Count);
+        var marks = layout.Marks.Concat(layout.Regions.Select(r => r.Archive)).ToList();
+        var segments = marks.Select(m => layout.SegmentOf(m.Id)).OfType<Segment>().ToList();
+        Assert.NotEmpty(segments);
+        var words = segments.SelectMany(s => s.LabelRoom(new string('m', s.Letters(Salon.UI.Plane.Plane.SegmentText)), Salon.UI.Plane.Plane.SegmentText)).ToList();
+        Assert.All(links, d => Assert.All(PlaneChevrons.Flatten(d), p =>
+        {
+            Assert.All(segments, s => Assert.True(Math.Sqrt(Math.Pow(p.X - s.X, 2) + Math.Pow(p.Y - s.Y, 2)) > s.Outer, $"a link runs into the doughnut at {p.X:0}, {p.Y:0}"));
+            Assert.False(words.Any(word => word.Holds(p.X, p.Y)), $"a link runs through the words at {p.X:0}, {p.Y:0}");
+        }));
+        Assert.All(links, d =>
+        {
+            var points = PlaneChevrons.Flatten(d);
+            var (start, end) = (points[0], points[^1]);
+            var own = marks.Where(m => new[] { start, end }.Any(p => Math.Sqrt(Math.Pow(p.X - m.X, 2) + Math.Pow(p.Y - m.Y, 2)) < m.R + 4)).ToList();
+            Assert.All(marks.Except(own), m => Assert.DoesNotContain(points, p => Math.Sqrt(Math.Pow(p.X - m.X, 2) + Math.Pow(p.Y - m.Y, 2)) < m.R));
+        });
     }
 
     private (IRenderedComponent<Salon.UI.Plane.Plane> Cut, Region Region) Draw(WorldView world)
@@ -316,7 +370,7 @@ public class PlanePhoneTests : PlaneContext
     }
 
     private static void AssertKeepTheirNames(IRenderedComponent<Salon.UI.Plane.Plane> cut, WorldView world) =>
-        Assert.All(world.Nodes.Where(n => n.Kind is NodeKind.Desk or NodeKind.Specialist), n =>
+        Assert.All(world.Nodes.Where(n => n.Kind == NodeKind.Desk), n =>
             Assert.Equal(n.Label, cut.Find($"[id='{PlaneMark.ElementId(n.Id)}'] > text.label").TextContent.Trim()));
 
     /// <summary>No name of a mark lies on another, or on any mark.</summary>
@@ -326,8 +380,11 @@ public class PlanePhoneTests : PlaneContext
         var things = layout.Marks.Concat(layout.Regions.Select(r => r.Archive))
             .Select(m => (Of: m.Id, Box: new Box(m.X - m.R, m.Y - m.R, 2 * m.R, 2 * m.R)))
             .Concat(PlaneLabels.Controls(view, zoom).Select(box => (Of: "a control", Box: box)))
+            .Concat(layout.Marks.Select(m => layout.SegmentOf(m.Id)).Append(layout.SegmentOf(layout.Regions[0].Archive.Id))
+                .OfType<Segment>().SelectMany(s => s.Cover().Select(box => (Of: s.Id, Box: box))))
             .ToList();
-        foreach (var node in world.Nodes.Where(n => layout.Find(n.Id) is not null))
+        // What stands along the doughnut has its words on its segment, which no straight name may lie on.
+        foreach (var node in world.Nodes.Where(n => layout.Find(n.Id) is not null && layout.SegmentOf(n.Id) is null))
         {
             if (cut.FindAll($"[id='{PlaneMark.ElementId(node.Id)}'] > text.label.sized").SingleOrDefault() is not { } label)
             {
@@ -357,23 +414,28 @@ public class PlanePhoneTests : PlaneContext
     [InlineData("fifty-live")]
     [InlineData("specialist-states")]
     [InlineData("crowded-repository")]
-    public async Task Every_Specialist_keeps_its_name_and_a_press_target_of_24_pixels(string scene)
+    public async Task Every_segment_is_drawn_with_a_press_of_24_pixels_every_way_on_a_phone(string scene)
     {
         Open(scene);
         var cut = RenderPlane();
+        var layout = cut.Instance.Layout;
 
-        foreach (var region in cut.Instance.Layout.Regions.ToList())
+        foreach (var region in layout.Regions.ToList())
         {
-            var specialists = World.World.Nodes.Where(n => n.Kind == NodeKind.Specialist && n.Repository == region.Repository).ToList();
             var (box, zoom) = (region.Box, Wide / region.Box.Width);
             await cut.InvokeAsync(() => cut.Instance.ViewSettled(box.X, box.CentreY - (High / zoom / 2), box.Width, High / zoom, zoom));
 
-            Assert.All(specialists, s =>
+            var things = World.World.Nodes.Where(n => n.Kind is NodeKind.Specialist or NodeKind.Board && n.Repository == region.Repository)
+                .Select(n => (Id: n.Id, Element: PlaneMark.ElementId(n.Id)))
+                .Append((Id: region.Archive.Id, Element: Salon.UI.Plane.Plane.ArchiveId(region.Repository)));
+            Assert.All(things, thing =>
             {
-                var mark = cut.Find($"[id='{PlaneMark.ElementId(s.Id)}']");
-                Assert.Equal(s.Label, mark.QuerySelector("text.label")?.TextContent.Trim());
-                var across = 2 * double.Parse(mark.QuerySelector("circle.target")!.GetAttribute("r")!, System.Globalization.CultureInfo.InvariantCulture) * zoom;
-                Assert.True(across >= 24, $"{scene}: the target of {s.Label} is {across:0.0} pixels across");
+                var segment = layout.SegmentOf(thing.Id)!;
+                Assert.NotNull(cut.Find($"[id='{thing.Element}'] > path.target"));
+                // The widest circle that fits in the segment at the middle of its thickness.
+                var middle = (segment.Inner + segment.Outer) / 2;
+                var across = 2 * Math.Min((segment.Outer - segment.Inner) / 2, middle * Math.Sin(segment.Sweep / 2)) * zoom;
+                Assert.True(across >= 24, $"{scene}: the press of {thing.Id} is {across:0.0} pixels across");
             });
         }
     }
@@ -487,14 +549,12 @@ public class PlaneLayoutTests
 
     /// <summary>
     /// A mark as far as it takes room: a plan is a square of half side R and any other a circle of radius R. A plan or
-    /// task of the fans reaches to the ring of what it holds, and a Specialist to the circle that takes its press.
+    /// task of the fans reaches to the ring of what it holds, and what is a segment is taken as the circle in its middle.
     /// </summary>
-    private static (Mark Mark, bool Square) Taking(WorldView world, Mark m)
+    private static (Mark Mark, bool Square) Taking(WorldView world, PlaneLayout layout, Mark m)
     {
         var kind = world.Find(m.Id)?.Kind;
-        var r = kind == NodeKind.Specialist || m.Id.EndsWith("/@archive", StringComparison.Ordinal) ? PlaneLayout.SpecialistTarget
-            : kind is NodeKind.Plan or NodeKind.Task && m.R == PlaneLayout.TaskRadius ? PlaneShape.HeldReach(m.R)
-            : m.R;
+        var r = kind is NodeKind.Plan or NodeKind.Task && m.R == PlaneLayout.TaskRadius ? PlaneShape.HeldReach(m.R) : m.R;
         return (m with { R = r }, kind == NodeKind.Plan);
     }
 
@@ -522,7 +582,7 @@ public class PlaneLayoutTests
         Assert.Null(layout.Bound);
         foreach (var region in layout.Regions)
         {
-            var taking = Drawn(world, layout, region).Select(m => Taking(world, m)).ToList();
+            var taking = Drawn(world, layout, region).Select(m => Taking(world, layout, m)).ToList();
             var marks = taking.Select(t => t.Mark).ToList();
             Assert.All(marks, m => Assert.True(Inside(region.Box, m), $"{what}: {m.Id} leaves its region"));
             for (var i = 0; i < taking.Count; i++)
@@ -610,27 +670,15 @@ public class PlaneLayoutTests
     [InlineData(0, 0)]
     [InlineData(30, 25)]
     [InlineData(1, 1)]
-    public void Every_live_task_has_a_place_no_finished_one_does_and_the_Archive_control_is_the_lowest_thing(int live, int finished)
+    public void Every_live_task_has_a_place_and_no_finished_one_does(int live, int finished)
     {
-        var world = Made.World(new Shape("r", live, finished, Boards: 2, Specialists: 12));
+        var world = Made.World(new Shape("r", live, finished, Boards: 1, Specialists: 12));
 
         var layout = PlaneLayout.Of(world);
 
-        var archive = Assert.Single(layout.Regions).Archive;
         Assert.All(Enumerable.Range(0, live), i => Assert.Equal(PlaneLayout.TaskRadius, layout.Find(Made.TaskId("r", $"L{i:00}"))!.R));
         Assert.All(Enumerable.Range(0, finished), i => Assert.Null(layout.Find(Made.TaskId("r", $"F{i:00}"))));
-        Assert.All(layout.Marks, m => Assert.True(m.Y + m.R < archive.Y + archive.R, $"{m.Id} reaches below the control"));
         AssertSeparate(world, layout, $"{live} live, {finished} finished");
-    }
-
-    [Fact]
-    public void The_Archive_control_steps_out_only_when_the_tasks_fan_opens_an_arc()
-    {
-        static double Down(int live) => Assert.Single(PlaneLayout.Of(Made.World(new Shape("r", live, 0))).Regions).Archive.Y;
-
-        // The first row holds four.
-        Assert.Equal(Down(1), Down(4));
-        Assert.True(Down(5) > Down(4));
     }
 
     [Theory]
@@ -647,70 +695,13 @@ public class PlaneLayoutTests
         AssertSeparate(world, layout, $"{live} live");
     }
 
-    [Fact]
-    public void Tasks_step_out_over_more_rows_when_one_row_is_too_tight_for_all()
-    {
-        var few = Made.World(new Shape("r", 4, 0));
-        var many = Made.World(new Shape("r", 50, 0));
-
-        int Rings(WorldView world)
-        {
-            var layout = PlaneLayout.Of(world);
-            var centre = layout.Find("r")!;
-            return Tasks(world).Select(t => layout.Find(t.Id)!.Y - centre.Y).Distinct().Count();
-        }
-
-        Assert.Equal(1, Rings(few));
-        Assert.True(Rings(many) > 1);
-    }
-
-    /// <summary>The marks as a fan fills: the innermost arc first, each from left to right.</summary>
-    private static List<string> Filled(PlaneLayout layout, IEnumerable<string> ids)
-    {
-        var centre = layout.Find("r")!;
-        return [.. ids.OrderBy(id => Math.Abs(layout.Find(id)!.Y - centre.Y)).ThenBy(id => layout.Find(id)!.X)];
-    }
-
-    /// <summary>The directions of the sectors, in degrees clockwise from the right as the screen has them.</summary>
-    private const double Right = 0, Below = 90, Left = 180, Above = 270;
-
-    /// <summary>How far a side's sector and a fan's reach to each side of their direction, in degrees: they never meet.</summary>
-    private const double SideReach = 30, FanReach = 55;
-
-    private static double Off(Mark centre, Mark m, double facing) =>
-        Math.Abs(Math.IEEERemainder((Math.Atan2(m.Y - centre.Y, m.X - centre.X) * 180 / Math.PI) - facing, 360));
-
-    private static void AssertSectors(WorldView world, PlaneLayout layout, string what)
-    {
-        foreach (var region in layout.Regions)
-        {
-            var centre = layout.Find(region.Repository)!;
-            var live = Tasks(world).Where(t => t.Live && t.Parent == region.Repository).Select(t => layout.Find(t.Id)!.Y - centre.Y).DefaultIfEmpty(0).Max();
-            foreach (var m in Drawn(world, layout, region))
-            {
-                var node = world.Find(m.Id);
-                var finished = node is null || node is { Kind: NodeKind.Task, Live: false };
-                var (facing, reach) = node?.Kind switch
-                {
-                    NodeKind.Desk or NodeKind.Repository => (Right, 360d),
-                    NodeKind.Specialist => (Left, SideReach),
-                    NodeKind.Board => (Right, SideReach),
-                    NodeKind.Plan => (Above, FanReach),
-                    _ => (Below, FanReach),
-                };
-
-                Assert.True(Off(centre, m, facing) <= reach, $"{what}: {m.Id} is out of its sector at {m.X - centre.X:0}, {m.Y - centre.Y:0}");
-                Assert.True(!finished || live == 0 || m.Y - centre.Y > live, $"{what}: {m.Id}, finished, is among the live tasks");
-            }
-        }
-    }
-
     public static TheoryData<int, int, int, int> Kinds()
     {
         var data = new TheoryData<int, int, int, int>();
-        foreach (var specialists in new[] { 0, 1, 12 })
+        foreach (var specialists in new[] { 0, 1, 3, 10 })
         {
-            foreach (var boards in new[] { 0, 1, 7 })
+            // A repository has one Board, or none where its folder is missing.
+            foreach (var boards in new[] { 0, 1 })
             {
                 foreach (var plans in new[] { 0, 1, 14 })
                 {
@@ -727,7 +718,7 @@ public class PlaneLayoutTests
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void Each_kind_keeps_its_own_sector_round_the_Desk_and_nothing_overlaps(int specialists, int boards, int plans, int live)
+    public void The_doughnut_has_equal_parted_segments_clear_of_the_Desk_and_every_plan_and_task_stands_outside_it(int specialists, int boards, int plans, int live)
     {
         var world = Made.World(new Shape("r", live, 25, Boards: boards, Plans: plans, Specialists: specialists), new Shape("s", 3, 0, Boards: 1, Plans: 2, Specialists: 2));
         var what = $"{specialists} Specialists, {boards} boards, {plans} plans, {live} live";
@@ -735,42 +726,139 @@ public class PlaneLayoutTests
         var layout = PlaneLayout.Of(world);
 
         Assert.Equal(specialists + boards + plans + live, world.Nodes.Count(n => n.Repository == "r" && n.Kind is NodeKind.Specialist or NodeKind.Board or NodeKind.Plan or NodeKind.Task && n.State != NodeState.Passed && layout.Find(n.Id) is not null));
-        AssertSectors(world, layout, what);
         AssertSeparate(world, layout, what);
+
+        foreach (var region in layout.Regions)
+        {
+            var centre = layout.Find(region.Repository)!;
+            var own = world.Nodes.Where(n => n.Repository == region.Repository).ToList();
+            var fixed_ = own.Where(n => n.Kind == NodeKind.Board).Select(n => layout.SegmentOf(n.Id)!).ToList();
+            var door = layout.SegmentOf(region.Archive.Id)!;
+            var agents = own.Where(n => n.Kind == NodeKind.Specialist).Select(n => layout.SegmentOf(n.Id)!).ToList();
+            var all = agents.Concat(fixed_).Append(door).ToList();
+
+            Assert.All(agents, s => Assert.False(s.Fixture, $"{what}: {s.Id} is drawn as a fixture"));
+            Assert.All(fixed_.Append(door), s => Assert.True(s.Fixture, $"{what}: {s.Id} is drawn as a Specialist"));
+            Assert.All(all, s => Assert.Equal(all[0].Sweep, s.Sweep, 6));
+            Assert.All(all, s => Assert.True(s.Inner >= PlaneLayout.CentreRadius + 40, $"{what}: {s.Id} is against the Desk"));
+            var turned = all.OrderBy(s => (s.From + (4 * Math.Tau)) % Math.Tau).ToList();
+            Assert.All(turned.Select((s, i) => (s, next: turned[(i + 1) % turned.Count])), pair =>
+            {
+                var gap = (pair.next.From - pair.s.To + (4 * Math.Tau)) % Math.Tau;
+                Assert.InRange(gap, 0.02, Math.Tau);
+            });
+            Assert.All(own.Where(n => n.Kind is NodeKind.Plan or NodeKind.Task && layout.Find(n.Id) is not null),
+                n => Assert.True(Apart(centre, layout.Find(n.Id)!) - PlaneLayout.TaskRadius > door.Outer + 60, $"{what}: {n.Id} is not outside the doughnut and its words"));
+
+            (double X, double Y) Place(Segment s) => (Math.Cos(s.Middle), Math.Sin(s.Middle));
+            if (agents.Count == 0 && fixed_.Count == 1)
+            {
+                // Two half rings, the Board above the Desk and the Archive control below.
+                Assert.Equal((0, -1), (Math.Round(Place(fixed_[0]).X, 6), Math.Round(Place(fixed_[0]).Y, 6)));
+                Assert.Equal((0, 1), (Math.Round(Place(door).X, 6), Math.Round(Place(door).Y, 6)));
+                Assert.InRange(door.Sweep, 2.8, Math.PI);
+            }
+            else if (fixed_.Count == 1)
+            {
+                var board = fixed_[0];
+                Assert.True(Place(board).X < 0 && Place(door).X > 0 && Place(board).Y > 0, $"{what}: the Board and the Archive control are out of their places");
+                Assert.Equal(Place(board).Y, Place(door).Y, 6);
+                Assert.All(agents, s => Assert.True(Place(s).Y < Place(door).Y, $"{what}: {s.Id} is as low as the fixtures"));
+                var between = board.From - door.To;
+                Assert.All(agents, s => Assert.All(new[] { s.From - board.To, door.From - s.To }.Select(g => (g + (4 * Math.Tau)) % Math.Tau),
+                    gap => Assert.True(gap > between + 0.05, $"{what}: {s.Id} is as near a fixture as the fixtures are to each other")));
+            }
+            else if (fixed_.Count == 0)
+            {
+                Assert.True(Math.Abs(Place(door).X) < 1e-6 && Place(door).Y > 0, $"{what}: the Archive control is not at the bottom");
+            }
+        }
     }
 
     [Theory]
     [InlineData(9)]
-    [InlineData(30)]
     [InlineData(50)]
-    public void Plans_and_tasks_fill_their_fans_row_by_row_oldest_innermost_and_a_plan_that_ended_over_a_live_task_keeps_its_turn(int count)
+    public void Plans_and_tasks_share_the_outer_circles_oldest_innermost(int count)
     {
-        var made = Made.World(new Shape("r", count, 5, Plans: count));
-        var first = Made.PlanId("r", 1);
-        var mend = new WorldNode { Id = $"{first}/mend", Kind = NodeKind.Task, Label = "Mend", Parent = first, Repository = "r", Live = true, State = NodeState.Running };
-        var world = new WorldView(made.Nodes.Select(n => n.Id == first ? n with { Live = false, State = NodeState.Passed } : n).Append(mend), []);
-        var layout = PlaneLayout.Of(world);
-        var plans = Enumerable.Range(1, count).Select(n => Made.PlanId("r", n)).ToList();
-        var live = Enumerable.Range(0, count).Select(i => Made.TaskId("r", $"L{i:00}")).ToList();
-
-        Assert.Equal(plans, Filled(layout, plans));
-        Assert.Equal(live, Filled(layout, live));
-        AssertSectors(world, layout, $"{count} of each");
-    }
-
-    [Fact]
-    public void A_board_stands_to_the_right_of_the_Desk_nearer_than_the_fans_and_overlaps_nothing()
-    {
-        var world = Made.World(new Shape("r", 9, 3, Boards: 2));
+        var world = Made.World(new Shape("r", count, 5, Plans: count));
         var layout = PlaneLayout.Of(world);
         var centre = layout.Find("r")!;
 
-        var boards = world.Nodes.Where(n => n.Kind == NodeKind.Board).Select(n => layout.Find(n.Id)!).ToList();
+        // Tasks have their age from their ids; a plan with no task yet is newer than any of them, by its address.
+        var byAge = Enumerable.Range(0, count).Select(i => Made.TaskId("r", $"L{i:00}"))
+            .Concat(Enumerable.Range(1, count).Select(n => Made.PlanId("r", n))).ToList();
 
-        Assert.Equal(2, boards.Count);
-        Assert.All(boards, b => Assert.True(Apart(centre, b) > centre.R + b.R));
-        Assert.All(boards, b => Assert.True(Apart(centre, b) < PlaneLayout.FirstRow && Off(centre, b, Right) <= SideReach));
-        AssertSeparate(world, layout, "boards");
+        var out_ = byAge.Select(id => Math.Round(Apart(centre, layout.Find(id)!))).ToList();
+        Assert.Equal(out_.Order(), out_);
+        Assert.Equal(byAge, InPlaces(layout, byAge));
+    }
+
+    [Theory]
+    [InlineData("3>1,5>3")]
+    [InlineData("5>1,5>3")]
+    [InlineData("3>1,5>1")]
+    [InlineData("3>1,1>3,5>3")]
+    public void Plans_that_wait_on_one_another_stand_together_each_after_what_it_waits_on(string waits)
+    {
+        var world = Waiting(Made.World(new Shape("r", 3, 0, Plans: 7)), waits);
+
+        var layout = PlaneLayout.Of(world);
+
+        var places = InPlaces(layout, Enumerable.Range(1, 7).Select(n => Made.PlanId("r", n)).Concat(Tasks(world).Select(t => t.Id)));
+        var group = new[] { 1, 3, 5 }.Select(n => Made.PlanId("r", n)).ToList();
+        Assert.Equal(group, places.SkipWhile(id => id != group[0]).Take(3));
+        AssertSeparate(world, layout, waits);
+
+        var turned = PlaneLayout.Of(new WorldView(world.Nodes.Where(n => n.Kind is NodeKind.Repository or NodeKind.Desk or NodeKind.PlanStep)
+            .Concat(world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.Task).Reverse()), world.Links.Reverse()));
+        Assert.All(places, id => Assert.Equal(layout.Find(id), turned.Find(id)));
+    }
+
+    [Fact]
+    public void A_group_too_long_for_what_is_left_of_a_circle_goes_on_at_the_nearest_places_of_the_next()
+    {
+        const int plans = 14;
+        var made = Waiting(Made.World(new Shape("r", 20, 0, Plans: plans)), string.Join(',', Enumerable.Range(2, plans - 1).Select(n => $"{n}>{n - 1}")));
+        // A task inside the first plan, older than every other, makes the group the oldest.
+        var mend = new WorldNode { Id = "r/mend", Kind = NodeKind.Task, TaskId = "0", Label = "Mend", Parent = Made.PlanId("r", 1), Repository = "r", Live = true };
+        var world = new WorldView(made.Nodes.Append(mend), made.Links);
+
+        var layout = PlaneLayout.Of(world);
+
+        var centre = layout.Find("r")!;
+        var group = Enumerable.Range(1, plans).Select(n => layout.Find(Made.PlanId("r", n))!).ToList();
+        var circles = group.GroupBy(m => Math.Round(Apart(centre, m))).Select(g => g.ToList()).ToList();
+        Assert.Equal(2, circles.Count);
+        Assert.Equal(group.Select(m => m.Id), InPlaces(layout, group.Select(m => m.Id).Concat(Enumerable.Range(0, 20).Select(i => Made.TaskId("r", $"L{i:00}")))).Take(plans));
+        var (last, next) = (circles[0][^1], circles[1][0]);
+        Assert.True(Apart(last, next) < 500, $"the group goes on {Apart(last, next):0} units off");
+    }
+
+    /// <summary>The plans given a step each, and the waits between them, written "waiting&gt;waited" by number.</summary>
+    private static WorldView Waiting(WorldView world, string waits)
+    {
+        static string Step(string plan) => $"{plan}/a";
+        var steps = world.Nodes.Where(n => n.Kind == NodeKind.Plan)
+            .Select(n => new WorldNode { Id = Step(n.Id), Kind = NodeKind.PlanStep, Label = "a", Letter = "a", Parent = n.Id, Repository = n.Repository, State = NodeState.Waiting });
+        var links = waits.Split(',').Select(wait => wait.Split('>').Select(n => Step(Made.PlanId("r", int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)))).ToList())
+            .Select(ends => new WorldLink(ends[1], ends[0], LinkKind.ComesBefore, LinkState.Waiting));
+        return new WorldView(world.Nodes.Concat(steps), links);
+    }
+
+    /// <summary>The marks of the outer circles place by place: each circle clockwise from where the one inside it ended, the first from the top.</summary>
+    private static List<string> InPlaces(PlaneLayout layout, IEnumerable<string> ids)
+    {
+        var centre = layout.Find("r")!;
+        double Angle(Mark m) => Math.Atan2(m.Y - centre.Y, m.X - centre.X);
+        var (places, start) = (new List<string>(), -Math.PI / 2);
+        foreach (var circle in ids.Select(id => layout.Find(id)!).GroupBy(m => Math.Round(Apart(centre, m))).OrderBy(g => g.Key))
+        {
+            var round = circle.OrderBy(m => (Angle(m) - start + (2 * Math.Tau) + 0.001) % Math.Tau).ToList();
+            places.AddRange(round.Select(m => m.Id));
+            start = Angle(round[^1]);
+        }
+
+        return places;
     }
 
     [Fact]

@@ -180,6 +180,7 @@ public static class Scenes
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("crowded-repository", "one repository with ten Specialists, a board, many plans and many tasks of no plan", false), CrowdedRepository),
+        (new("waiting-plans", "plans that wait on one another in a chain, on two and by two, among loose tasks, Specialists and a board", false), WaitingPlans),
         (new("repository-rows", "seven repositories, the lower row of them wider than the upper, and three tasks side by side that wait on the person", false), RepositoryRows),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
         (new("over-estimate", "a plan with a task under way past its step's estimate, and one stopped at twice its estimate", false), OverEstimate),
@@ -523,6 +524,7 @@ public static class Scenes
     {
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Watching the exports.");
+        world.AddBoard("demo", "Board");
         var resumable = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
         var retry = world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
         world.Play(retry);
@@ -531,6 +533,7 @@ public static class Scenes
         SpecialistTaskLink Link(MockTask task, int n) => new(WorldView.TaskNodeId("demo", task.TaskId), Named[Want(n)].Name);
         var exports = new SpecialistPicture("Exports", SpecialistPhase.Active)
         {
+            Icon = "📤",
             Goal = "Exports finish, and one that breaks is taken up where it stopped.",
             Progress = "Resuming works for invoices. Statements and the yearly archive are left.",
             Plans = ["DEM-PL-1-exports-resume"],
@@ -1016,6 +1019,7 @@ public static class Scenes
     {
         world.AddRepository("demo");
         world.AddDesk("demo", "Idle.");
+        world.AddBoard("demo", "Board");
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
         AddOperated(world, new SpecialistPicture("Dormant", SpecialistPhase.Inactive)
         {
@@ -1431,6 +1435,7 @@ public static class Scenes
         {
             world.AddRepository(repository);
             world.AddDesk(repository, "Idle.");
+            world.AddBoard(repository, "Board");
         }
 
         var gate = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
@@ -1586,6 +1591,11 @@ public static class Scenes
         }
 
         world.Play(world.AddTask("demo", MockWorkflows.Light, Want(5), Scripts.Of(MockWorkflows.Light), 2, Minutes(1)));
+        // Older than the rest, and added last so that the others keep their addresses.
+        for (var n = 60; n < 64; n++)
+        {
+            world.PutAway(Finished(world, "demo", MockWorkflows.Light, n, Minutes(60 + (45 * n)), approve: true));
+        }
     }
 
     private static void PlanAmongFinished(MockWorld world)
@@ -1650,6 +1660,34 @@ public static class Scenes
         });
     }
 
+    /// <summary>A chain of plans, a plan that waits on two and a plan two wait on, among loose tasks, Specialists and a board.</summary>
+    private static void WaitingPlans(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Keeping the plans in order.", NodeState.Running);
+        foreach (var name in (string[])["Billing", "Exports", "Search"])
+        {
+            AddOperated(world, new SpecialistPicture(name, SpecialistPhase.Active) { Goal = $"{name} are looked after." });
+        }
+
+        world.AddBoard("demo", "notes");
+        for (var n = 0; n < 4; n++)
+        {
+            world.Play(world.AddTask("demo", MockWorkflows.Light, Want(n), Scripts.Of(MockWorkflows.Light), 2, Minutes(40 - n)));
+        }
+
+        // 1, 2 and 3 are a chain, 6 waits on 4 and 5, and both 8 and 9 wait on 7.
+        int[][] after = [[], [1], [2], [], [], [4, 5], [], [7], [7]];
+        for (var n = 0; n < after.Length; n++)
+        {
+            world.AddPlan("demo", Want(n), finished: false, budget: (1_200, 20_000),
+                Step("a", "**Built.** It is built and tested.", after[n].Length == 0 ? PlanStepState.Running : PlanStepState.Waiting) with
+                {
+                    AfterElsewhere = [.. after[n].Select(on => StepOfPlan(on, "a"))],
+                });
+        }
+    }
+
     private static void CrowdedRepository(MockWorld world)
     {
         world.AddRepository("demo");
@@ -1692,14 +1730,14 @@ public static class Scenes
             world.AddTask(repository, MockWorkflows.Light, Want(0), Scripts.Of(MockWorkflows.Light), 2, Minutes(2));
         }
 
-        // The second row of repositories: enough tasks in each for three rows of them, which makes it much the wider.
+        // The second row of repositories: enough tasks in each for two circles of them, which makes it the wider.
         foreach (var repository in new[] { "payments-gateway", "ledger", "warehouse" })
         {
             world.AddRepository(repository);
             world.AddDesk(repository, "Idle.");
             for (var n = 0; n < 13; n++)
             {
-                // The oldest takes the first place, so in the first of these the sixth to the eighth stand side by side.
+                // Places go by age, so in the first of these the sixth to the eighth are neighbours on the outer circle.
                 var waits = repository == "payments-gateway" && n is >= 5 and <= 7;
                 world.AddTask(repository, MockWorkflows.Light, Want(n), Scripts.Of(MockWorkflows.Light), waits ? 100 : 1 + (n % 3), Minutes(60 - n));
             }
@@ -3040,7 +3078,10 @@ public static class Scenes
     private static MockTask Six(MockWorld world, string repository, int n, int played, TimeSpan age) =>
         world.AddTask(repository, MockWorkflows.Six, Want(n), Scripts.Together(MockWorkflows.Six, MockWorkflows.FirstWorker, MockWorkflows.LastWorker(MockWorkflows.Six)), played, age);
 
-    private static void Finished(MockWorld world, string repository, Workflow workflow, int n, TimeSpan age, bool approve) =>
-        world.AddTask(repository, workflow, Want(n), Scripts.Of(workflow), 100, age)
-            .Decide(approve, "you", approve ? "Looks right." : "Not wanted after all.", MockWorld.Start - age + Minutes(20));
+    private static MockTask Finished(MockWorld world, string repository, Workflow workflow, int n, TimeSpan age, bool approve)
+    {
+        var task = world.AddTask(repository, workflow, Want(n), Scripts.Of(workflow), 100, age);
+        task.Decide(approve, "you", approve ? "Looks right." : "Not wanted after all.", MockWorld.Start - age + Minutes(20));
+        return task;
+    }
 }

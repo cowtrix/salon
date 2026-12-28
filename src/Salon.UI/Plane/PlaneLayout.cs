@@ -31,8 +31,88 @@ public sealed record Proxy(string Key, string Of, Mark Mark);
 public sealed record Region(string Repository, Box Box, Mark Archive);
 
 /// <summary>
-/// Where a scene of a world is drawn on the plane. With no scope it is the top: each repository a tree about its
-/// centre, as large as what is in it. With a scope it is the inside of that one thing, within its bound, and nothing
+/// A part of the doughnut round a Desk, about (<paramref name="X"/>, <paramref name="Y"/>): a Specialist's, or that of
+/// a fixture of the repository. Angles are radians clockwise from the right. A press is taken from
+/// <paramref name="Inner"/> to <paramref name="Outer"/>; what is drawn begins at <paramref name="Edge"/>, further out
+/// than <paramref name="Inner"/> for a fixture, which is thinner.
+/// </summary>
+public sealed record Segment(string Id, double X, double Y, double From, double To, double Inner, double Edge, double Outer)
+{
+    /// <summary>From the outer edge to the words along it.</summary>
+    internal const double LabelGap = 14;
+
+    /// <summary>How far a tail, as of a p or a g, hangs below the line of the letters, as a share of their size.</summary>
+    private const double Tail = 0.25;
+
+    public bool Fixture => Edge > Inner;
+
+    public double Middle => (From + To) / 2;
+
+    public double Sweep => To - From;
+
+    /// <summary>Whether the words are turned to read from left to right below the Desk. Exactly left or right counts as above.</summary>
+    public bool Under => Math.Sin(Middle) > 1e-6;
+
+    public (double X, double Y) At(double radius, double angle) => (X + (radius * Math.Cos(angle)), Y + (radius * Math.Sin(angle)));
+
+    /// <summary>The outline between two radii, as a path about (<paramref name="ox"/>, <paramref name="oy"/>).</summary>
+    public string Band(double inner, double outer, double ox, double oy)
+    {
+        var large = Sweep > Math.PI ? 1 : 0;
+        return $"M{Point(outer, From)} A{PlaneIcons.N(outer)} {PlaneIcons.N(outer)} 0 {large} 1 {Point(outer, To)} L{Point(inner, To)} A{PlaneIcons.N(inner)} {PlaneIcons.N(inner)} 0 {large} 0 {Point(inner, From)} Z";
+
+        string Point(double radius, double angle)
+        {
+            var (x, y) = At(radius, angle);
+            return $"{PlaneIcons.N(x - ox)} {PlaneIcons.N(y - oy)}";
+        }
+    }
+
+    /// <summary>The line the words are set along, just outside the outer edge, from their first letter to their last.</summary>
+    public string LabelArc(double size, double ox, double oy)
+    {
+        // Above, the tails hang towards the edge from the line. Below, the words hang inwards from it, which is so set a letter further out.
+        var radius = Outer + LabelGap + ((Under ? 0.8 : Tail) * size);
+        var (x1, y1) = At(radius, Under ? To : From);
+        var (x2, y2) = At(radius, Under ? From : To);
+        return $"M{PlaneIcons.N(x1 - ox)} {PlaneIcons.N(y1 - oy)} A{PlaneIcons.N(radius)} {PlaneIcons.N(radius)} 0 {(Sweep > Math.PI ? 1 : 0)} {(Under ? 0 : 1)} {PlaneIcons.N(x2 - ox)} {PlaneIcons.N(y2 - oy)}";
+    }
+
+    /// <summary>The most letters of this size the words may run to, short of the ends, where links arrive.</summary>
+    public int Letters(double size) => (int)(0.8 * Sweep * (Outer + LabelGap) / (0.6 * size));
+
+    /// <summary>The room words take along the edge, a box to a letter.</summary>
+    public IEnumerable<Box> LabelRoom(string text, double size)
+    {
+        var radius = Outer + LabelGap + (size / 2);
+        var letter = 0.6 * size;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var angle = Middle + ((i + 0.5 - (text.Length / 2d)) * letter / radius);
+            var (x, y) = At(radius, angle);
+            var (sin, cos) = (Math.Abs(Math.Sin(angle)), Math.Abs(Math.Cos(angle)));
+            var (width, height) = ((letter * sin) + (size * cos), (letter * cos) + (size * sin));
+            yield return new Box(x - (width / 2), y - (height / 2), width, height);
+        }
+    }
+
+    /// <summary>Boxes that together cover what is drawn, short arc by short arc.</summary>
+    public IEnumerable<Box> Cover()
+    {
+        var pieces = (int)Math.Ceiling(Sweep / 0.12);
+        for (var i = 0; i < pieces; i++)
+        {
+            var (a, b) = (From + (Sweep * i / pieces), From + (Sweep * (i + 1) / pieces));
+            (double X, double Y)[] corners = [At(Edge, a), At(Edge, b), At(Outer, a), At(Outer, b)];
+            var (left, top) = (corners.Min(c => c.X), corners.Min(c => c.Y));
+            yield return new Box(left, top, corners.Max(c => c.X) - left, corners.Max(c => c.Y) - top);
+        }
+    }
+}
+
+/// <summary>
+/// Where a scene of a world is drawn on the plane. With no scope it is the top: each repository concentric circles
+/// round its Desk, as large as what is in it. With a scope it is the inside of that one thing, within its bound, and nothing
 /// else. Worked out, never simulated: the same world and the same scope are always drawn the same.
 /// </summary>
 public sealed class PlaneLayout
@@ -43,27 +123,30 @@ public sealed class PlaneLayout
     public const double TaskRadius = 80;
     public const double PartRadius = 38;
 
-    /// <summary>The Archive control's circle. Its press is taken by a circle as large as a Specialist's, <see cref="SpecialistTarget"/>.</summary>
-    public const double ArchiveRadius = 40;
-
     /// <summary>A step of a task's flow in the task's scene: large enough for its name inside it.</summary>
     public const double StepRadius = 68;
-    /// <summary>
-    /// From a region's centre down to the first row of the tasks' fan, and from one row of a fan to the next. Between two
-    /// rows no mark stands, so there is a clear line under every mark for a name of 12 pixels, wherever a region up to
-    /// 3,300 units wide is fitted to a window 390 wide.
-    /// </summary>
-    public const double FirstRow = 450;
-    public const double RowStep = 320;
-
-    /// <summary>A Specialist at the top, near the size of a board.</summary>
-    public const double SpecialistRadius = 34;
 
     /// <summary>
-    /// The radius of the unseen circle that takes a Specialist's press at the top: 24 screen pixels across wherever a
-    /// region up to 3,250 units wide is fitted to a window 390 wide. Specialists stand so that no two of these meet.
+    /// The thickness of the doughnut round a Desk: 24 screen pixels in a region up to 5,800 units wide fitted to a window
+    /// 390 wide. Every segment is at least as wide as this across its middle.
     /// </summary>
-    public const double SpecialistTarget = 100;
+    public const double DoughnutThickness = 360;
+
+    /// <summary>The least radius of the doughnut's inner edge, clear of the Desk and its signs.</summary>
+    private const double LeastHole = 200;
+    private const double FixtureThickness = 160;
+
+    /// <summary>The angle between two segments, and the wider one that parts the fixtures from the Specialists.</summary>
+    private const double SegmentGap = 0.04;
+    private const double FixtureGap = 0.14;
+
+    /// <summary>How far the words along the doughnut reach beyond it, and the room from there to the first outer circle.</summary>
+    private const double SegmentLabelRoom = 70;
+    private const double FirstStep = 180;
+    private const double MostClearance = 130;
+
+    /// <summary>The height of the plane in a window 1280 x 720.</summary>
+    private const double FittedHeight = 606;
 
     /// <summary>The room kept between a scene's bound and the edge of the picture.</summary>
     public const double BoundMargin = 150;
@@ -76,29 +159,11 @@ public sealed class PlaneLayout
     private const double BoardRadius = 26;
 
     /// <summary>
-    /// How far a row of a fan reaches to each side of the middle: as far as it is from the centre, which keeps the first
-    /// rows within 45 degrees of up or down, and further out by less, so that a full region does not grow wide. The room
-    /// between two marks of a row holds their rings. A side rises from the level by about 28 degrees. The clear angle
-    /// between a fan and a side keeps their marks and press targets apart.
+    /// From one outer circle to the next, and the least distance round a circle from one mark to the next: room for a
+    /// link between them, and under each mark for its address at 12 pixels.
     /// </summary>
-    private const double RowBase = 400;
-    private const double RowSpread = 0.4;
-    private const double FanPitch = (2 * TaskRadius) + 40;
-    private const double SideSlope = 0.52;
-
-    /// <summary>The first row of plans, further out than that of tasks so that it clears the press target of the inner Specialist.</summary>
-    private const double PlanRow = 500;
-
-    /// <summary>
-    /// The inner column of a side, the room to the next, and from one row to the next. The inner column's two marks are
-    /// within the fans' first row; a row holds a press target and, under its mark, a name as a phone's fitted view draws it.
-    /// </summary>
-    private const double SideColumn = 400;
-    private const double SideColumnStep = 420;
-    private const double SideRow = 200;
-
-    /// <summary>From the tasks' last row to the Archive control, clear of the names under that row.</summary>
-    private const double ArchiveGap = 270;
+    private const double CircleStep = 420;
+    private const double CirclePitch = 440;
 
     /// <summary>The least distance between the centres of two tasks on one ring.</summary>
     private const double TaskPitch = (2 * TaskRadius) + 60;
@@ -137,6 +202,10 @@ public sealed class PlaneLayout
 
     private readonly Dictionary<string, Mark> _marks = [];
     private readonly List<Region> _regions = [];
+    // Each repository's centre, its radius the reach of the doughnut and its words.
+    private readonly Dictionary<string, Mark> _inner = [];
+    private readonly Dictionary<string, Segment> _segments = [];
+    private readonly Dictionary<(string, string, double, string), (string, double)> _around = [];
     private readonly List<Proxy> _proxies = [];
     private readonly Dictionary<string, Proxy> _flowOut = [];
     private readonly HashSet<string> _steps = [];
@@ -261,6 +330,9 @@ public sealed class PlaneLayout
 
     public Region? RegionOf(string repository) => _regions.FirstOrDefault(r => r.Repository == repository);
 
+    /// <summary>The segment of a Specialist, a Board or an Archive control at the top, by the id of its mark; null for any other.</summary>
+    public Segment? SegmentOf(string id) => _segments.GetValueOrDefault(id);
+
     /// <summary>The region a point of the plane is in, or the nearest when it is in none.</summary>
     public Region? RegionAt(double x, double y) =>
         _regions.FirstOrDefault(r => r.Box.Holds(x, y)) ?? _regions.MinBy(r => Math.Pow(r.Box.CentreX - x, 2) + Math.Pow(r.Box.CentreY - y, 2));
@@ -319,6 +391,11 @@ public sealed class PlaneLayout
                 }
 
                 layout._regions.Add(new Region(repository, new Box(x, y, size, size), Moved(local.Archive, cx, cy)));
+                layout._inner[repository] = new Mark(repository, cx, cy, local.Segments[0].Outer + Clearance(local.Half));
+                foreach (var segment in local.Segments)
+                {
+                    layout._segments[segment.Id] = segment with { X = cx, Y = cy };
+                }
                 x += size + RegionGap;
             }
 
@@ -951,79 +1028,539 @@ public sealed class PlaneLayout
         return $"M{PlaneIcons.N(x1)} {PlaneIcons.N(y1)} C{PlaneIcons.N(x1 + (cx / 3) + nx)} {PlaneIcons.N(y1 + (cy / 3) + ny)} {PlaneIcons.N(x1 + (2 * cx / 3) + nx)} {PlaneIcons.N(y1 + (2 * cy / 3) + ny)} {PlaneIcons.N(x2)} {PlaneIcons.N(y2)}";
     }
 
+    /// <summary>
+    /// A link at the top: a cubic bent no more than it needs to pass every other mark, to go round the doughnut
+    /// and, where that is cheap, to keep off the names of plans and tasks. Where no bend takes it clear and out of the
+    /// doughnut, it may instead go round it (see <see cref="Skirt"/>). It ends <paramref name="arrival"/> from the
+    /// middle of <paramref name="to"/>. A link of a segment ends at its edge (see <see cref="Docked"/>).
+    /// <paramref name="taken"/> is how far the other links between the same two are pushed, so that none lies on
+    /// another. A positive push is along (-uy, ux), u being the way from one mark to the other.
+    /// </summary>
+    internal (string Path, double Push) Around(Mark from, Mark to, double arrival, IReadOnlyList<double> taken)
+    {
+        var key = (from.Id, to.Id, arrival, string.Join(' ', taken));
+        if (_around.TryGetValue(key, out var drawn))
+        {
+            return drawn;
+        }
+
+        if (_segments.ContainsKey(from.Id) || _segments.ContainsKey(to.Id))
+        {
+            return _around[key] = Docked(from, to, arrival, taken.Count);
+        }
+
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
+        var (ux, uy) = (dx / length, dy / length);
+        var region = RegionAt(from.X, from.Y);
+
+        // The disc the doughnut and its words take. A link of the Desk, which is inside it, must cross it, and then
+        // passes the segments as it can.
+        var disc = region is not null && _inner.TryGetValue(region.Repository, out var inner) ? inner : null;
+        if (disc is not null && (Within(from.X, from.Y, disc, disc.R) || Within(to.X, to.Y, disc, disc.R)))
+        {
+            disc = null;
+        }
+
+        var marks = _marks.Values.Concat(_regions.Select(r => r.Archive))
+            .Where(m => m.Id != from.Id && m.Id != to.Id && (disc is null || !_segments.ContainsKey(m.Id))).ToList();
+        var words = Words(from.Id, to.Id);
+        var least = Math.Min(length * 0.1, BowMost);
+        var best = default((double X1, double Y1, double Ax, double Ay, double Bx, double By, double X2, double Y2, double Push, (double X, double Y)[] Points));
+        var cost = (Hit: int.MaxValue, Crossed: int.MaxValue, Named: int.MaxValue, Push: double.MaxValue);
+        // The best of the bends that stay out of the doughnut.
+        var (clear, clearCost) = (best, cost);
+        // Past the first clear way, a few more bends are tried for one that keeps off the names too.
+        for (var far = 0; far <= 60 && (cost.Hit > 0 || cost.Crossed > 0 || (cost.Named > 0 && far <= 8)); far++)
+        {
+            foreach (var push in (double[])[least + (far * 40), -least - (far * 40)])
+            {
+                if (taken.Any(one => Math.Abs(push - one) < 2 * BowMost))
+                {
+                    continue;
+                }
+
+                var (nx, ny) = (-uy * push, ux * push);
+                var (ax, ay) = (from.X + (dx / 3) + nx, from.Y + (dy / 3) + ny);
+                var (bx, by) = (from.X + (2 * dx / 3) + nx, from.Y + (2 * dy / 3) + ny);
+                var (x1, y1) = Toward(from, ax, ay, from.R);
+                var (x2, y2) = Toward(to, bx, by, arrival);
+                var points = Enumerable.Range(1, 95).Select(i =>
+                {
+                    var t = i / 96d;
+                    var (a, b, c, d) = (Math.Pow(1 - t, 3), 3 * t * (1 - t) * (1 - t), 3 * t * t * (1 - t), t * t * t);
+                    return (X: (a * x1) + (b * ax) + (c * bx) + (d * x2), Y: (a * y1) + (b * ay) + (c * by) + (d * y2));
+                }).ToArray();
+                // Through the doughnut is worse than out of the region.
+                var crossed = disc is not null && points.Any(p => Within(p.X, p.Y, disc, disc.R)) ? 2 : points.Any(p => region?.Box.Holds(p.X, p.Y) == false) ? 1 : 0;
+                var named = words.Count(box => points.Any(p => box.Holds(p.X, p.Y)));
+                var price = (Hit: marks.Count(m => points.Any(p => Within(p.X, p.Y, m, (m.R * 1.2) + BendClearance))), Crossed: crossed, Named: named, Push: Math.Abs(push));
+                if (price.CompareTo(cost) < 0)
+                {
+                    (best, cost) = ((x1, y1, ax, ay, bx, by, x2, y2, push, points), price);
+                }
+
+                if (price.Crossed < 2 && price.CompareTo(clearCost) < 0)
+                {
+                    (clear, clearCost) = ((x1, y1, ax, ay, bx, by, x2, y2, push, points), price);
+                }
+            }
+        }
+
+        // A link that has the doughnut between its ends and meets a mark, or whose best bend crosses it, may go round
+        // instead. Whichever way round meets less is drawn.
+        if (disc is not null && (cost.Crossed == 2 || (cost.Hit > 0 && Between(from, to, disc))))
+        {
+            var obstacles = new Obstacles(marks, words);
+            var (path, met) = Skirt(from, to, disc, arrival, taken.Count, obstacles);
+            if (clear.Points is null || met.CompareTo(obstacles.Price(obstacles.Met(clear.Points))) <= 0)
+            {
+                return _around[key] = (path, taken.Count);
+            }
+
+            best = clear;
+        }
+
+        return _around[key] = ($"M{PlaneIcons.N(best.X1)} {PlaneIcons.N(best.Y1)} C{PlaneIcons.N(best.Ax)} {PlaneIcons.N(best.Ay)} {PlaneIcons.N(best.Bx)} {PlaneIcons.N(best.By)} {PlaneIcons.N(best.X2)} {PlaneIcons.N(best.Y2)}", best.Push);
+
+        static bool Between(Mark from, Mark to, Mark disc)
+        {
+            var (x, y) = (to.X - from.X, to.Y - from.Y);
+            var t = Math.Clamp((((disc.X - from.X) * x) + ((disc.Y - from.Y) * y)) / Math.Max(1, (x * x) + (y * y)), 0, 1);
+            return Within(from.X + (x * t), from.Y + (y * t), disc, disc.R);
+        }
+
+        static bool Within(double x, double y, Mark mark, double r) => Math.Pow(x - mark.X, 2) + Math.Pow(y - mark.Y, 2) < r * r;
+
+        static (double X, double Y) Toward(Mark mark, double x, double y, double by)
+        {
+            var (tx, ty) = (x - mark.X, y - mark.Y);
+            var apart = Math.Max(1, Math.Sqrt((tx * tx) + (ty * ty)));
+            return (mark.X + (tx / apart * by), mark.Y + (ty / apart * by));
+        }
+    }
+
+    /// <summary>
+    /// What a way between two marks can meet, by number: first every mark, for a way that passes under it; then every
+    /// mark again, for one that passes close, as by the corner of a plan's square; then every name under a mark.
+    /// </summary>
+    private sealed record Obstacles(IReadOnlyList<Mark> Marks, IReadOnlyList<Box> Names)
+    {
+        public int Count => (2 * Marks.Count) + Names.Count;
+
+        /// <summary>0 for a mark passed under, 1 for one passed close and 2 for a name.</summary>
+        public int Kind(int i) => i < Marks.Count ? 0 : i < 2 * Marks.Count ? 1 : 2;
+
+        public bool Meets(int i, (double X, double Y) p)
+        {
+            if (Kind(i) == 2)
+            {
+                return Names[i - (2 * Marks.Count)].Holds(p.X, p.Y);
+            }
+
+            var mark = Marks[i % Marks.Count];
+            var r = (Kind(i) == 0 ? mark.R : mark.R * 1.2) + BendClearance;
+            return Math.Pow(p.X - mark.X, 2) + Math.Pow(p.Y - mark.Y, 2) < r * r;
+        }
+
+        public int[] Met(IReadOnlyCollection<(double X, double Y)> line) => [.. Enumerable.Range(0, Count).Where(i => line.Any(p => Meets(i, p)))];
+
+        public (int Hit, int Near, int Named) Price(int[] met) => (met.Count(i => Kind(i) == 0), met.Count(i => Kind(i) == 1), met.Count(i => Kind(i) == 2));
+    }
+
+    /// <summary>The straight part of a way round, from a mark to the circle it goes round on, which it reaches at <paramref name="Angle"/>.</summary>
+    private sealed record Run(double Angle, (double X, double Y) Start, int[] Met, int Dips, double Length);
+
+    /// <summary>
+    /// A link between two things outside the doughnut, round it: straight in to a circle just beyond it, along that,
+    /// and straight out. Both ways round are tried, and for each end the angle at which its straight run reaches the
+    /// circle. The way that meets the fewest marks is taken, then the fewest names, then one whose runs stay outside
+    /// the circle, then the shortest.
+    /// </summary>
+    private static (string Path, (int Hit, int Near, int Named) Met) Skirt(Mark from, Mark to, Mark disc, double arrival, int nth, Obstacles obstacles)
+    {
+        var round = disc.R + 20 + (nth * 30);
+        (double X, double Y) At(double angle) => (disc.X + (round * Math.Cos(angle)), disc.Y + (round * Math.Sin(angle)));
+        var (ins, outs) = (Runs(from, from.R), Runs(to, arrival));
+        // What the whole circle meets, and at which angles.
+        var circle = Enumerable.Range(0, 126).Select(i => i * Math.Tau / 126).ToList();
+        var along = Enumerable.Range(0, obstacles.Count)
+            .Select(i => (Item: i, Angles: circle.Where(a => obstacles.Meets(i, At(a))).ToArray()))
+            .Where(one => one.Angles.Length > 0).ToList();
+
+        // Each thing met counts once for a way, however many of its three parts meet it.
+        var (seen, met, way) = (new int[obstacles.Count], new int[3], 0);
+        var best = (In: ins[0], Out: outs[0], Sweep: 0d);
+        var cost = (Hit: int.MaxValue, Near: int.MaxValue, Named: int.MaxValue, Dips: int.MaxValue, Length: double.MaxValue);
+        foreach (var a in ins)
+        {
+            foreach (var b in outs)
+            {
+                var ahead = Turned(b.Angle - a.Angle);
+                foreach (var sweep in (double[])[ahead, ahead - Math.Tau])
+                {
+                    way++;
+                    Array.Clear(met);
+                    foreach (var i in a.Met)
+                    {
+                        Count(i);
+                    }
+
+                    foreach (var i in b.Met)
+                    {
+                        Count(i);
+                    }
+
+                    foreach (var (i, angles) in along)
+                    {
+                        if (angles.Any(angle => Turned(sweep < 0 ? a.Angle - angle : angle - a.Angle) <= Math.Abs(sweep)))
+                        {
+                            Count(i);
+                        }
+                    }
+
+                    var price = (Hit: met[0], Near: met[1], Named: met[2], Dips: a.Dips + b.Dips, Length: a.Length + b.Length + (round * Math.Abs(sweep)));
+                    if (price.CompareTo(cost) < 0)
+                    {
+                        (best, cost) = ((a, b, sweep), price);
+                    }
+                }
+            }
+        }
+
+        var path = new System.Text.StringBuilder($"M{Point(best.In.Start)} L{Point(At(best.In.Angle))}");
+        foreach (var (c1, c2, end) in Arc(disc.X, disc.Y, round, best.In.Angle, best.Sweep))
+        {
+            path.Append($" C{Point(c1)} {Point(c2)} {Point(end)}");
+        }
+
+        return (path.Append($" L{Point(best.Out.Start)}").ToString(), (cost.Hit, cost.Near, cost.Named));
+
+        static double Turned(double angle) => ((angle % Math.Tau) + Math.Tau) % Math.Tau;
+
+        void Count(int i)
+        {
+            if (seen[i] != way)
+            {
+                seen[i] = way;
+                met[obstacles.Kind(i)]++;
+            }
+        }
+
+        // The runs from a mark, each starting <paramref name="by"/> from its middle. The one along the radius is always among them.
+        List<Run> Runs(Mark mark, double by)
+        {
+            var runs = new List<Run>();
+            var own = Math.Atan2(mark.Y - disc.Y, mark.X - disc.X);
+            for (var step = -63; step <= 63; step++)
+            {
+                var angle = own + (step * 0.05);
+                var q = At(angle);
+                var length = Math.Max(1, Math.Sqrt(Math.Pow(q.X - mark.X, 2) + Math.Pow(q.Y - mark.Y, 2)));
+                var start = (X: mark.X + ((q.X - mark.X) / length * by), Y: mark.Y + ((q.Y - mark.Y) / length * by));
+                var line = Enumerable.Range(0, 61).Select(i => (X: start.X + ((q.X - start.X) * i / 60d), Y: start.Y + ((q.Y - start.Y) * i / 60d))).ToList();
+                var (nearest, begins) = (line.Min(Out), Out(start));
+                // A run may cut inside the circle it goes to, but not into the doughnut and its words.
+                if (nearest >= Math.Min(disc.R, begins) - 1)
+                {
+                    runs.Add(new Run(angle, start, obstacles.Met(line), nearest < Math.Min(round, begins) - 1 ? 1 : 0, length - by));
+                }
+            }
+
+            return runs;
+        }
+
+        double Out((double X, double Y) p) => Math.Sqrt(Math.Pow(p.X - disc.X, 2) + Math.Pow(p.Y - disc.Y, 2));
+    }
+
+    /// <summary>The cubics that follow a circle from the angle <paramref name="start"/> through <paramref name="sweep"/>.</summary>
+    private static IEnumerable<((double X, double Y) C1, (double X, double Y) C2, (double X, double Y) End)> Arc(double cx, double cy, double radius, double start, double sweep)
+    {
+        var parts = (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 4));
+        for (var i = 0; i < parts; i++)
+        {
+            var (a, b) = (start + (sweep * i / parts), start + (sweep * (i + 1) / parts));
+            var handle = 4d / 3 * Math.Tan((b - a) / 4) * radius;
+            var (p, q) = ((X: cx + (radius * Math.Cos(a)), Y: cy + (radius * Math.Sin(a))), (X: cx + (radius * Math.Cos(b)), Y: cy + (radius * Math.Sin(b))));
+            yield return ((p.X - (handle * Math.Sin(a)), p.Y + (handle * Math.Cos(a))), (q.X + (handle * Math.Sin(b)), q.Y - (handle * Math.Cos(b))), q);
+        }
+    }
+
+    private static string Point((double X, double Y) p) => $"{PlaneIcons.N(p.X)} {PlaneIcons.N(p.Y)}";
+
+    /// <summary>About where the addresses of the plans and tasks are written, under their marks.</summary>
+    private List<Box> Words(params string[] but) => [.. _marks.Values
+        .Where(m => m.R == TaskRadius && !but.Contains(m.Id))
+        .Select(m => new Box(m.X - 100, m.Y + m.R + 8, 200, 40))];
+
+    /// <summary>
+    /// A link with a segment at an end. From the Desk it runs straight to the segment's inner side. From outside it
+    /// reaches the outer edge near an end of the segment, clear of the words, and goes round the doughnut and its words
+    /// as far as it must before it runs straight to the other end. <paramref name="nth"/> links between the two are
+    /// already drawn, and this one keeps further out.
+    /// </summary>
+    private (string Path, double Push) Docked(Mark from, Mark to, double arrival, int nth)
+    {
+        var back = !_segments.ContainsKey(from.Id);
+        var (near, far) = back ? (to, from) : (from, to);
+        var segment = _segments[near.Id];
+        var other = _segments.GetValueOrDefault(far.Id);
+        var (cx, cy) = (segment.X, segment.Y);
+        var reach = _inner.Values.First(m => m.X == cx && m.Y == cy).R;
+
+        if (other is null && Math.Sqrt(Math.Pow(far.X - cx, 2) + Math.Pow(far.Y - cy, 2)) < segment.Inner)
+        {
+            var side = segment.Middle + (nth * 0.05);
+            var (ex, ey) = segment.At(segment.Edge - 3, side);
+            var end = back ? far.R : arrival;
+            var (fx, fy) = (far.X + (end * Math.Cos(side)), far.Y + (end * Math.Sin(side)));
+            var (a, b) = back ? ((fx, fy), (ex, ey)) : ((ex, ey), (fx, fy));
+            return ($"M{PlaneIcons.N(a.Item1)} {PlaneIcons.N(a.Item2)} L{PlaneIcons.N(b.Item1)} {PlaneIcons.N(b.Item2)}", nth);
+        }
+
+        var round = reach + 20 + (nth * 30);
+        // The end of a segment a link arrives at is the one that faces where the link comes from.
+        double Dock(Segment of, double x, double y) => new[] { of.Middle - (0.45 * of.Sweep), of.Middle + (0.45 * of.Sweep) }
+            .MinBy(a => Math.Pow(of.At(of.Outer, a).X - x, 2) + Math.Pow(of.At(of.Outer, a).Y - y, 2));
+        var start = Dock(segment, far.X, far.Y);
+        var target = other is null ? (far.X, far.Y) : other.At(round, Dock(other, near.X, near.Y));
+        var goal = Math.Atan2(target.Item2 - cy, target.Item1 - cx);
+        var turn = Math.IEEERemainder(goal - start, Math.Tau);
+
+        var stop = turn;
+        if (other is null)
+        {
+            var marks = _marks.Values.Concat(_regions.Select(r => r.Archive)).Where(m => m.Id != near.Id && m.Id != far.Id && !_segments.ContainsKey(m.Id)).ToList();
+            var words = Words(near.Id, far.Id);
+            var cost = (Hit: int.MaxValue, Named: int.MaxValue, Turn: double.MaxValue);
+            for (var step = -63; step <= 63; step++)
+            {
+                var swept = step * 0.05;
+                var (qx, qy) = segment.At(round, start + swept);
+                var line = Enumerable.Range(0, 61).Select(i => (X: qx + ((far.X - qx) * i / 60d), Y: qy + ((far.Y - qy) * i / 60d))).ToList();
+                if (line.Any(p => Math.Pow(p.X - cx, 2) + Math.Pow(p.Y - cy, 2) < reach * reach))
+                {
+                    continue;
+                }
+
+                var price = (Hit: marks.Count(m => line.Any(p => Math.Pow(p.X - m.X, 2) + Math.Pow(p.Y - m.Y, 2) < Math.Pow(m.R + BendClearance, 2))),
+                    Named: words.Count(box => line.Any(p => box.Holds(p.X, p.Y))), Turn: Math.Abs(swept));
+                if (price.CompareTo(cost) < 0)
+                {
+                    (cost, stop) = (price, swept);
+                }
+            }
+        }
+
+        var first = segment.At(segment.Outer + 3, start);
+        var pieces = new List<((double X, double Y)? C1, (double X, double Y)? C2, (double X, double Y) End)> { (null, null, segment.At(round, start)) };
+        foreach (var (c1, c2, end) in Arc(cx, cy, round, start, stop))
+        {
+            pieces.Add((c1, c2, end));
+        }
+
+        if (other is null)
+        {
+            var (qx, qy) = segment.At(round, start + stop);
+            var apart = Math.Max(1, Math.Sqrt(Math.Pow(qx - far.X, 2) + Math.Pow(qy - far.Y, 2)));
+            var end = back ? far.R : arrival;
+            pieces.Add((null, null, (far.X + ((qx - far.X) / apart * end), far.Y + ((qy - far.Y) / apart * end))));
+        }
+        else
+        {
+            pieces.Add((null, null, other.At(other.Outer + 3, start + stop)));
+        }
+
+        // Written from the end the link leaves.
+        if (back)
+        {
+            var ends = pieces.Select(p => p.End).Prepend(first).ToList();
+            first = ends[^1];
+            pieces = [.. pieces.Select((p, i) => (p.C2, p.C1, ends[i])).Reverse()];
+        }
+
+        var path = new System.Text.StringBuilder($"M{Point(first)}");
+        foreach (var (c1, c2, end) in pieces)
+        {
+            path.Append(c1 is { } one && c2 is { } two ? $" C{Point(one)} {Point(two)} {Point(end)}" : $" L{Point(end)}");
+        }
+
+        return (path.ToString(), nth);
+    }
+
+    /// <summary>
+    /// How far beyond the doughnut a link keeps: past the words as large as they are where a region of this half width is
+    /// fitted to the plane of a 1280 x 720 window, and no further than leaves links a way inside the first outer circle.
+    /// </summary>
+    private static double Clearance(double half)
+    {
+        var words = Math.Max(Plane.SegmentText, Math.Ceiling(PlaneLabels.Legible * (Headroom(2 * half) + (2 * half)) / FittedHeight));
+        // The room of a letter set on a slant reaches further than the letter is high.
+        return Math.Clamp(Segment.LabelGap + (1.3 * words) + 8, SegmentLabelRoom, MostClearance);
+    }
+
     /// <summary>One repository, drawn about (0, 0).</summary>
-    private sealed record Local(List<Mark> Marks, Mark Archive, double Half);
+    private sealed record Local(List<Mark> Marks, Mark Archive, IReadOnlyList<Segment> Segments, double Half);
+
+    /// <summary>
+    /// The doughnut round a Desk, its size from the number of segments alone. With a Specialist the boards and the
+    /// Archive control stand side by side at the bottom, the control on the right, and the Specialists fill the rest
+    /// from the left round over the top. With none the fixtures are spread evenly, the control at the bottom.
+    /// </summary>
+    private static List<Segment> Doughnut(IReadOnlyList<string> specialists, IReadOnlyList<string> boards, string archive)
+    {
+        List<string> fixtures = [.. boards, archive];
+        var count = specialists.Count + fixtures.Count;
+        var sweep = specialists.Count == 0
+            ? Math.Min(Math.PI, Math.Tau / count) - FixtureGap
+            : (Math.Tau - ((count - 2) * SegmentGap) - (2 * FixtureGap)) / count;
+        var middle = Math.Max(LeastHole + (DoughnutThickness / 2), DoughnutThickness / 2 / Math.Sin(sweep / 2));
+        var (inner, outer) = (middle - (DoughnutThickness / 2), middle + (DoughnutThickness / 2));
+        Segment At(string id, double from, bool fixture) => new(id, 0, 0, from, from + sweep, inner, fixture ? outer - FixtureThickness : inner, outer);
+
+        if (specialists.Count == 0)
+        {
+            return [.. fixtures.Select((id, i) => At(id, (Math.PI / 2) + (Math.Tau * ((i + 1) % count) / count) - (sweep / 2), fixture: true))];
+        }
+
+        // Angles grow clockwise, so the left end of the fixtures at the bottom is their greatest.
+        var left = (Math.PI / 2) + (((fixtures.Count * sweep) + ((fixtures.Count - 1) * SegmentGap)) / 2);
+        return
+        [
+            .. fixtures.Select((id, i) => At(id, left - sweep - (i * (sweep + SegmentGap)), fixture: true)),
+            .. specialists.Select((id, i) => At(id, left + FixtureGap + (i * (sweep + SegmentGap)), fixture: false)),
+        ];
+    }
 
     private static Local Place(WorldView world, WorldNode repository)
     {
         var inside = world.Children(repository.Id).ToList();
         var marks = new List<Mark> { new(repository.Id, 0, 0, CentreRadius) };
         marks.AddRange(inside.Where(n => n.Kind == NodeKind.Desk).Select(desk => new Mark(desk.Id, 0, 0, CentreRadius)));
-
-        // Each kind has its own sector, so that none makes way for another: Specialists left, boards right, plans above, tasks below.
         var held = inside.Where(n => n.Kind == NodeKind.Desk).SelectMany(desk => world.Children(desk.Id)).ToList();
-        Side([.. held.Where(n => n.Kind == NodeKind.Specialist)], -1, SpecialistRadius, marks);
-        Side([.. inside.Where(n => n.Kind == NodeKind.Board)], 1, BoardRadius, marks);
 
-        var sides = marks.Max(m => m.Y + m.R);
-        var plans = held.Where(n => n.Kind == NodeKind.Plan && world.Stays(n)).OrderBy(p => Addresses.Parse(p.Address)?.Number ?? 0).ToList();
-        Fan(plans, -1, PlanRow, marks);
+        var control = $"{repository.Id}/@archive";
+        var segments = Doughnut(
+            [.. held.Where(n => n.Kind == NodeKind.Specialist).Select(n => n.Id)],
+            [.. inside.Where(n => n.Kind == NodeKind.Board).Select(n => n.Id)],
+            control);
+        // A segment's mark is the circle in the middle of what is drawn of it, for what asks where it is.
+        var standing = segments.Select(s =>
+        {
+            var (x, y) = Polar((s.Edge + s.Outer) / 2, s.Middle);
+            return new Mark(s.Id, x, y, (s.Outer - s.Edge) / 2);
+        }).ToList();
+        var archive = standing.Single(m => m.Id == control);
+        marks.AddRange(standing.Where(m => m.Id != control));
+        var reach = segments[0].Outer + SegmentLabelRoom;
 
-        // The world gives the newest first; the oldest task takes the first slot.
-        var tasks = inside.Where(n => n.Kind == NodeKind.Task && world.Stays(n)).Reverse().ToList();
-        var outermost = Fan(tasks, 1, FirstRow, marks);
+        var placed = InOrder(world, repository.Id, [.. held.Where(n => n.Kind == NodeKind.Plan && world.Stays(n)), .. inside.Where(n => n.Kind == NodeKind.Task && world.Stays(n))]);
+        Circles(placed, reach + FirstStep, marks);
 
-        // The control is the lowest thing: under the tasks' last row, however full the fan is, and under the sides.
-        // With no task it stands where a region of the least size holds it.
-        var under = outermost == 0 ? (SmallestRegion / 2) - RegionMargin - ArchiveRadius : outermost + ArchiveGap;
-        var archive = new Mark($"{repository.Id}/@archive", 0, Math.Max(under, sides + ArchiveRadius), ArchiveRadius);
-
-        var extent = marks.Append(archive).Max(m => Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R);
-
-        return new Local(marks, archive, Math.Max(SmallestRegion / 2, Math.Ceiling(extent + RegionMargin)));
+        var extent = marks.Max(m => Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R);
+        var half = Math.Ceiling(Math.Max(extent + RegionMargin, reach + (RegionMargin / 2)));
+        return new Local(marks, archive, segments, Math.Max(SmallestRegion / 2, half));
     }
 
     /// <summary>
-    /// Marks in the slots of a fan above (<paramref name="way"/> -1) or below (1) the centre: level row after row
-    /// outward, each from left to right. A slot's place follows from its number alone, so one more mark moves none. Gives
-    /// how far the last row used is from the centre, or nothing.
+    /// The plans and the tasks of no plan in the order they take their places. The order of age is total, so that one
+    /// world gives one picture: by the date and time a task's id begins with, a plan taking the earliest among the tasks
+    /// inside it and one with none yet counting as the newest; then by the number of the address; then by id. Plans that
+    /// wait on one another, directly or through others, stand together where the oldest of them would, each after those it
+    /// waits on. In a cycle of waits the oldest of it goes first.
     /// </summary>
-    private static double Fan(List<WorldNode> nodes, int way, double first, List<Mark> marks)
+    private static List<WorldNode> InOrder(WorldView world, string repository, List<WorldNode> nodes)
     {
-        var outermost = 0d;
-        for (var (row, placed) = (0, 0); placed < nodes.Count; row++)
+        var age = nodes.ToDictionary(n => n.Id, n => (Made: Made(world, n), Number: Addresses.Parse(n.Address)?.Number ?? 0, n.Id));
+        var oldestFirst = nodes.OrderBy(n => age[n.Id].Made, StringComparer.Ordinal).ThenBy(n => age[n.Id].Number).ThenBy(n => n.Id, StringComparer.Ordinal).ToList();
+
+        // The waits the drawn lines are chosen from, so that a group and its links agree.
+        var waitsOn = oldestFirst.ToDictionary(n => n.Id, _ => new HashSet<string>(StringComparer.Ordinal));
+        var waitedOnBy = oldestFirst.ToDictionary(n => n.Id, _ => new HashSet<string>(StringComparer.Ordinal));
+        foreach (var link in world.Links.Where(l => l.State != LinkState.Done && BetweenSteps(world, l)))
         {
-            outermost = first + (row * RowStep);
-            var half = Math.Min(outermost, RowBase + (RowSpread * outermost));
-            var slots = (int)Math.Floor(2 * half / FanPitch);
-            for (var slot = 0; slot < slots && placed < nodes.Count; slot++, placed++)
+            var (from, to) = (world.Find(link.From)!.Parent, world.Find(link.To)!.Parent);
+            if (from is not null && to is not null && from != to && waitsOn.ContainsKey(from) && waitsOn.ContainsKey(to))
             {
-                var x = (2 * half * (slot + 0.5) / slots) - half;
-                marks.Add(new Mark(nodes[placed].Id, Math.Round(x, 2), way * outermost, TaskRadius));
+                waitsOn[to].Add(from);
+                waitedOnBy[from].Add(to);
             }
         }
 
-        return outermost;
+        static HashSet<string> Reached(string start, Dictionary<string, HashSet<string>> next, HashSet<string> among)
+        {
+            var reached = new HashSet<string>(StringComparer.Ordinal) { start };
+            var pending = new Stack<string>([start]);
+            while (pending.TryPop(out var id))
+            {
+                foreach (var to in next[id].Where(to => among.Contains(to) && reached.Add(to)))
+                {
+                    pending.Push(to);
+                }
+            }
+
+            return reached;
+        }
+
+        var both = oldestFirst.ToDictionary(n => n.Id, n => waitsOn[n.Id].Union(waitedOnBy[n.Id]).ToHashSet(StringComparer.Ordinal));
+        var all = both.Keys.ToHashSet(StringComparer.Ordinal);
+        var ordered = new List<WorldNode>();
+        var done = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var oldest in oldestFirst.Where(n => !done.Contains(n.Id)))
+        {
+            var group = Reached(oldest.Id, both, all);
+            done.UnionWith(group);
+            while (group.Count > 0)
+            {
+                // The oldest of those that wait on nothing left which does not also wait on them.
+                var next = oldestFirst.First(n => group.Contains(n.Id) && Reached(n.Id, waitsOn, group).IsSubsetOf(Reached(n.Id, waitedOnBy, group)));
+                ordered.Add(next);
+                group.Remove(next.Id);
+            }
+        }
+
+        return ordered;
+
+        static string Made(WorldView world, WorldNode node)
+        {
+            static string Stamp(string taskId) => taskId.Length > 13 ? taskId[..13] : taskId;
+            if (node.Kind == NodeKind.Task)
+            {
+                return Stamp(node.TaskId ?? "");
+            }
+
+            var inside = world.Children(node.Id).SelectMany(child => world.Children(child.Id).Prepend(child));
+            return inside.Where(n => n is { Kind: NodeKind.Task, TaskId: not null }).Select(n => Stamp(n.TaskId!)).Min(StringComparer.Ordinal) ?? "~";
+        }
     }
 
     /// <summary>
-    /// Marks to the left (<paramref name="way"/> -1) or the right (1) of the centre, in columns: the inner column first,
-    /// each from its middle out. More than a column holds step outward. Every other column stands half a row off, so
-    /// that a name runs beside no name of the next column.
+    /// Marks on as few circles round the doughnut as hold them, the first innermost, of radius
+    /// <paramref name="nearest"/>, each circle filled in proportion to what it holds and spread evenly. A circle begins at
+    /// the place nearest the last of the one inside it, the first at the top, and goes round clockwise, so that neighbours
+    /// in the order are neighbours on the picture.
     /// </summary>
-    private static void Side(List<WorldNode> nodes, int way, double r, List<Mark> marks)
+    private static void Circles(List<WorldNode> nodes, double nearest, List<Mark> marks)
     {
-        for (var (column, placed) = (0, 0); placed < nodes.Count; column++)
+        var capacities = new List<int>();
+        while (capacities.Sum() < nodes.Count)
         {
-            var x = SideColumn + (column * SideColumnStep);
-            var offset = column % 2 == 0 ? 0 : SideRow / 2;
-            var most = (int)(x * SideSlope / SideRow) + 1;
-            // The rows reach less far down than up: a name stands under its mark, and the tasks' fan begins below.
-            var rows = Enumerable.Range(-most - 1, (2 * most) + 2).Select(row => offset + (row * SideRow))
-                .Where(y => y >= -x * SideSlope && y <= (x * SideSlope) - (SideRow / 2)).OrderBy(Math.Abs).ThenBy(y => y);
-            foreach (var y in rows.Take(nodes.Count - placed))
+            capacities.Add((int)Math.Floor(Math.Tau * (nearest + (capacities.Count * CircleStep)) / CirclePitch));
+        }
+
+        var total = capacities.Sum();
+        var (placed, room, last) = (0, 0, -Math.PI / 2);
+        for (var circle = 0; circle < capacities.Count; circle++)
+        {
+            room += capacities[circle];
+            var here = (int)Math.Round((double)nodes.Count * room / total, MidpointRounding.AwayFromZero) - placed;
+            var step = Math.Tau / Math.Max(1, here);
+            var start = circle == 0 ? -Math.PI / 2 : last;
+            for (var place = 0; place < here; place++)
             {
-                marks.Add(new Mark(nodes[placed++].Id, way * x, y, r));
+                last = start + (step * place);
+                var (x, y) = Polar(nearest + (circle * CircleStep), last);
+                marks.Add(new Mark(nodes[placed++].Id, x, y, TaskRadius));
             }
         }
     }

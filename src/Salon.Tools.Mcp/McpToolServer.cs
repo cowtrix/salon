@@ -779,6 +779,14 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, SpecialistAgent.WaitOnTask, [task, drop ? "drop" : ""], cancellationToken);
 
+    [McpServerTool(Name = SpecialistAgent.SetIcon)]
+    [Description("For a Specialist: sets the emoji that stands for you on the page, in place of any set before. Refused from anything else.")]
+    public static Task<string> SetIcon(
+        IHttpContextAccessor accessor,
+        [Description("One emoji that stands for you.")] string icon,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.SetIcon, [icon], cancellationToken);
+
     [McpServerTool(Name = SpecialistAgent.OwnTasks)]
     [Description("For a Specialist: lists the tasks you started and how each stands. Refused from anything else.")]
     public static Task<string> OwnTasks(IHttpContextAccessor accessor, CancellationToken cancellationToken = default) =>

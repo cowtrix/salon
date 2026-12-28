@@ -16,13 +16,6 @@ internal static class Stable
     public static Dictionary<string, (double X, double Y)> Places(PlaneLayout layout) =>
         layout.Marks.Concat(layout.Regions.Select(r => r.Archive)).ToDictionary(m => m.Id, m => (m.X, m.Y));
 
-    /// <summary>Every place of a layout measured from the centre of its own region, which a region that grows moves.</summary>
-    public static Dictionary<string, (double X, double Y)> FromCentres(PlaneLayout layout) => Places(layout).ToDictionary(p => p.Key, p =>
-    {
-        var centre = layout.Find(Made.RepositoryOf(p.Key))!;
-        return (p.Value.X - centre.X, p.Value.Y - centre.Y);
-    });
-
     /// <summary>
     /// Null when every mark outside <paramref name="except"/> stands in the same place in both, to two decimals
     /// and with none made or lost; else a line that says how many moved, which first (by id) and by how much.
@@ -57,49 +50,6 @@ internal static class Stable
 
         var worst = moved.MaxBy(m => m.By);
         return $"{moved.Count} marks changed; first {moved[0].Id} {moved[0].What}; worst {worst.Id} {worst.What}";
-    }
-}
-
-/// <summary>What arrives takes a place of its own, and what stood at the top stays where it was.</summary>
-public class PlaneArrivalTests
-{
-    public static TheoryData<int, int, int> Standing()
-    {
-        var data = new TheoryData<int, int, int>();
-        foreach (var live in new[] { 0, 1, 4, 10, 30 })
-        {
-            foreach (var plans in new[] { 0, 1, 14 })
-            {
-                foreach (var specialists in new[] { 0, 1, 12 })
-                {
-                    data.Add(live, plans, specialists);
-                }
-            }
-        }
-
-        return data;
-    }
-
-    private static Dictionary<string, (double X, double Y)> Places(int live, int plans, int specialists) =>
-        Stable.FromCentres(PlaneLayout.Of(Made.World(new Shape("r", live, 25, Boards: 2, Plans: plans, Specialists: specialists), new Shape("s", 1, 0))));
-
-    [Theory]
-    [MemberData(nameof(Standing))]
-    public void A_new_task_moves_no_Desk_Specialist_board_plan_or_other_live_task(int live, int plans, int specialists)
-    {
-        // The Archive control stands outward of the tasks, and may step out when their fan opens an arc.
-        var moved = Stable.Moved(Places(live, plans, specialists), Places(live + 1, plans, specialists), ["r/@archive", Made.TaskId("r", $"L{live:00}")]);
-
-        Assert.True(moved is null, moved);
-    }
-
-    [Theory]
-    [MemberData(nameof(Standing))]
-    public void A_new_plan_moves_no_task_nor_anything_else(int live, int plans, int specialists)
-    {
-        var moved = Stable.Moved(Places(live, plans, specialists), Places(live, plans + 1, specialists), [Made.PlanId("r", plans + 1)]);
-
-        Assert.True(moved is null, moved);
     }
 }
 

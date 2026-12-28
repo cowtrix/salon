@@ -81,7 +81,7 @@ public sealed record WorldNode
     /// <summary>On a plan whose label has a display title: the heading of its document. Null otherwise.</summary>
     public string? Heading { get; init; }
 
-    /// <summary>For a task: the emoji its agent chose to stand for it. Null until one has.</summary>
+    /// <summary>For a task, a plan or a Specialist: the emoji that stands for it, chosen by its agent or given by the plan's document. Null where there is none.</summary>
     public string? Icon { get; init; }
 
     /// <summary>For a task: what was asked for, by which it can still be found once it has a name. Cut for an ended one.</summary>
@@ -315,6 +315,7 @@ public sealed class WorldView
         Id = SpecialistNodeId(repository, picture.Name),
         Kind = NodeKind.Specialist,
         Label = picture.Name,
+        Icon = picture.Icon,
         State = picture.Turning ? NodeState.Running : NodeState.Waiting,
         Phase = picture.Phase,
         Live = picture.Phase is SpecialistPhase.Active or SpecialistPhase.Paused,

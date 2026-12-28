@@ -123,8 +123,9 @@ public class SpecialistTests : PlaneContext
         plane.WaitForState(() => plane.FindAll(".mark").Count > 0);
 
         var mark = plane.Find($"[id='mark:{Exports}']");
-        Assert.Single(mark.QuerySelectorAll(":scope > circle.persistent-ring"));
+        Assert.Single(mark.QuerySelectorAll(":scope > path.body"));
         Assert.Empty(mark.QuerySelectorAll(".glyph, .icon"));
+        Assert.Equal("\U0001F4E4", mark.QuerySelector(".persistent-text")!.TextContent);
 
         mark.Click();
         await Task.Yield();
@@ -133,9 +134,43 @@ public class SpecialistTests : PlaneContext
         Assert.Equal(Exports, Session.Listener?.Id);
         var bar = Render<CommandBar>();
         Assert.Contains("To Exports", bar.Find(".bar-to").TextContent);
+        Assert.Equal("\U0001F4E4", bar.Find(".speaker .agent-mark .persistent-text").TextContent);
         var column = plane.Find("aside.column");
         Assert.Contains("Exports", column.QuerySelector("h2")!.TextContent);
         Assert.Empty(column.QuerySelectorAll("textarea"));
+    }
+
+    [Theory]
+    [InlineData(null, "E")]
+    [InlineData("\U0001F4E6", "\U0001F4E6")]
+    public void A_specialists_row_and_heading_show_its_emoji_or_initial_once_beside_its_name(string? icon, string shown)
+    {
+        Scene();
+        var world = new WorldView([.. World.World.Nodes.Select(n => n.Id == Exports ? n with { Icon = icon } : n)], World.World.Links);
+        Session.Show(world);
+        Session.Open(Desk);
+        Session.Select(Exports);
+
+        var row = Render<Outline>(p => p.Add(x => x.World, world).Add(x => x.Session, Session)).Find($"[id='row:{Exports}']");
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        Assert.Equal(shown, row.QuerySelector(".agent-mark .persistent-text")!.TextContent);
+        Assert.Equal("Exports", row.QuerySelector(".what")!.TextContent);
+        Assert.Equal(shown, column.Find(".column-head .agent-mark .persistent-text").TextContent);
+        Assert.Equal("Exports", column.Find(".column-head h2").TextContent.Trim());
+    }
+
+    [Fact]
+    public void The_desks_row_and_heading_show_its_lamp()
+    {
+        Scene();
+        Session.Select(Desk);
+
+        var row = Render<Outline>(p => p.Add(x => x.World, World.World).Add(x => x.Session, Session)).Find($"[id='row:{Desk}']");
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        Assert.EndsWith("#lamp-desk", row.QuerySelector(".agent-mark use")!.GetAttribute("href"));
+        Assert.EndsWith("#lamp-desk", column.Find(".column-head .agent-mark use").GetAttribute("href"));
     }
 
     [Fact]

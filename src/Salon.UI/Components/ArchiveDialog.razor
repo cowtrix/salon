@@ -1,0 +1,211 @@
+@using Microsoft.JSInterop
+@inherits SendingComponent
+@inject ITaskFeed Tasks
+@inject OptionalParts Parts
+@inject NavigationManager Navigation
+@inject IJSRuntime Script
+
+@* One repository's finished work that the plane leaves out, and apart from it the tasks put away. Nothing pressed or
+   clicked here reaches what holds the dialog. The empty spans turn Tab back inside. *@
+<div class="modal-backdrop archive-backdrop" @onclick="() => CloseAsync(toControl: true)" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
+    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
+    <div class="modal archive-modal" role="dialog" aria-modal="true" aria-label="Archive of @Repository" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
+        <h2>Archive of @Repository</h2>
+        <div class="archive-find">
+            <input type="search" aria-label="Search the archive" placeholder="Search" @ref="_search" @bind="_words" @bind:event="oninput" />
+            <button type="button" class="put-away" aria-pressed="@(_putAway ? "true" : "false")" @onclick="() => _putAway = !_putAway">Put away</button>
+        </div>
+        <div class="archive-body" tabindex="0" @ref="_body">
+            @foreach (var group in Groups())
+            {
+                var drawn = _drawn[(int)group.Holds];
+                <section class="archive-group" @key="group.Holds" aria-label="@group.Name">
+                    <h3>@group.Name</h3>
+                    @if (group.Rows.Count == 0)
+                    {
+                        <p class="archive-none">@group.None</p>
+                    }
+                    else
+                    {
+                        <ul>
+                            @foreach (var row in group.Rows.Take(drawn))
+                            {
+                                <li @key="row.Key">
+                                    <button type="button" class="archive-row" @onclick="() => OpenAsync(row)">
+                                        <span class="archive-name">@row.Title</span>
+                                        @if (row.Address is not null)
+                                        {
+                                            <span class="archive-address">@row.Address</span>
+                                        }
+                                    </button>
+                                    @if (row.Task is { } task)
+                                    {
+                                        var sent = Sent.On(Toolbar.ArchiveKey(task));
+                                        @if (Parts.Commands is { } commands && Unarchive is { } act)
+                                        {
+                                            <button type="button" class="unarchive" aria-label="@($"{act.Label} {row.Title}")" aria-disabled="@(sent is { Waiting: true } ? "true" : null)" @onclick="() => UnarchiveAsync(commands, task)">@act.Label</button>
+                                        }
+                                        @if (sent?.Refusal is { } refusal)
+                                        {
+                                            <p class="banner failed" role="alert">@refusal</p>
+                                        }
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        @if (group.Rows.Count > drawn)
+                        {
+                            <button type="button" class="archive-more" aria-label="Show more @group.Name.ToLowerInvariant()" @onclick="() => More(group)">Show more</button>
+                        }
+                    }
+                </section>
+            }
+        </div>
+        <div class="modal-foot">
+            <span class="hint"></span>
+            <button type="button" class="archive-close" @ref="_close" @onclick="() => CloseAsync(toControl: true)">Close</button>
+        </div>
+    </div>
+    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_search)"></span>
+</div>
+
+@code {
+    /// <summary>The rows a group draws at first, and how many more each press of its button adds.</summary>
+    internal const int Page = 50;
+
+    private enum Holding { Plans, Finished, PutAway }
+
+    private sealed record Group(Holding Holds, string Name, string None, IReadOnlyList<Row> Rows);
+
+    // A thing of the world by its id, or else a task put away, which is in no world.
+    private sealed record Row(string Key, string Title, string? Address, string? NodeId, TaskView? Task);
+
+    private static readonly Act? Unarchive = Acts.For(new ActState(Stands.Archived)).FirstOrDefault(a => a.Kind == ActKind.Unarchive);
+
+    private readonly int[] _drawn = [Page, Page, Page];
+    private ElementReference _dialog;
+    private ElementReference _search;
+    private ElementReference _body;
+    private ElementReference _close;
+    private string _words = "";
+    private bool _putAway;
+    private bool _toBody;
+
+    // The task being brought back, whose row takes the focus with it when it goes.
+    private string? _leaving;
+
+    [Parameter, EditorRequired]
+    public WorldView World { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    /// <summary>Told when the dialog is to go; true where the focus is to return to what opened it.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<bool> OnClosed { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Tasks.Changed += OnTasks;
+    }
+
+    protected override void OnDisposed() => Tasks.Changed -= OnTasks;
+
+    private void OnTasks() => _ = InvokeAsync(StateHasChanged);
+
+    private IEnumerable<Group> Groups()
+    {
+        var searching = !string.IsNullOrWhiteSpace(_words);
+        if (_putAway)
+        {
+            var mine = Tasks.Archived.Where(t => t.Repository == Repository).ToList();
+            var matched = Bar.Archived(mine, _words).Select(found => found.TaskId).ToHashSet();
+            yield return new(Holding.PutAway, "Put away", searching ? "No task put away matches." : "No task is put away.",
+                [.. mine.Where(t => matched.Contains(t.TaskId)).Select(t => new Row(t.TaskId, Format.Cut(Format.Title(t), 80), t.Reference, null, t))]);
+            yield break;
+        }
+
+        var left = Bar.Nodes(World.Nodes.Where(n => n.Repository == Repository && n.Kind is NodeKind.Plan or NodeKind.Task && !World.Stays(n)), _words).ToList();
+        yield return new(Holding.Plans, "Ended plans", searching ? "No ended plan matches." : "No ended plans.",
+            [.. left.Where(n => n.Kind == NodeKind.Plan)
+                .OrderByDescending(n => Addresses.Parse(n.Address ?? "")?.Number ?? 0)
+                .Select(n => new Row(n.Id, Format.Cut(Format.Title(n), 80), null, n.Id, null))]);
+        // The world holds tasks in the feed's order, newest first.
+        yield return new(Holding.Finished, "Finished tasks", searching ? "No finished task matches." : "No finished tasks.",
+            [.. left.Where(n => n.Kind == NodeKind.Task).Select(n => new Row(n.Id, Format.Cut(Format.Title(n), 80), n.Address, n.Id, null))]);
+    }
+
+    private void More(Group group)
+    {
+        _drawn[(int)group.Holds] += Page;
+        // The button goes with the last rows, and the focus with it.
+        _toBody = _drawn[(int)group.Holds] >= group.Rows.Count;
+    }
+
+    private async Task OpenAsync(Row row)
+    {
+        await CloseAsync(toControl: false);
+        if (row.NodeId is { } id)
+        {
+            Session.Select(id, open: true);
+        }
+        else
+        {
+            Navigation.NavigateTo(Format.Address(Repository, row.Task!.TaskId));
+        }
+    }
+
+    private async Task UnarchiveAsync(ITaskCommands commands, TaskView task)
+    {
+        var (feed, repository, taskId) = (Tasks, task.Repository, task.TaskId);
+        bool PutAway() => feed.Archived.Any(t => t.Repository == repository && t.TaskId == taskId);
+        _leaving = taskId;
+        var answer = await Sent.SendAsync(Toolbar.ArchiveKey(task), () => commands.ArchiveAsync(repository, taskId, false), standing: () => PutAway());
+        if (answer is { Done: false })
+        {
+            _leaving = null;
+        }
+    }
+
+    private Task CloseAsync(bool toControl) => OnClosed.InvokeAsync(toControl);
+
+    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync(toControl: true) : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Not the search field, which would bring up a keyboard over the list on a phone.
+            await FocusAsync(_dialog);
+            return;
+        }
+
+        if (_leaving is { } leaving && !Tasks.Archived.Any(t => t.Repository == Repository && t.TaskId == leaving))
+        {
+            _leaving = null;
+            _toBody = true;
+        }
+
+        if (_toBody)
+        {
+            _toBody = false;
+            // Not out of the search field, where the person may have gone on to type.
+            await Script.GiveBackAsync(_body);
+        }
+    }
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+}

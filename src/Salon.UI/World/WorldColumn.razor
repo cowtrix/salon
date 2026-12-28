@@ -115,24 +115,37 @@
                     : null;
                 var untitled = planTitle is { Length: 0 };
             }
-            <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">
-                @if (node.Kind == NodeKind.PlanStep)
+            @* Held together, so that a long name does not wrap away from its mark. *@
+            <div class="named">
+                @if (node.Kind is NodeKind.Desk or NodeKind.Specialist)
                 {
-                    <b class="step-letter">@node.Letter</b>@(" ")@StepTitles.Of(node.Text ?? "")
+                    <AgentMark Node="node" />
                 }
-                else if (untitled)
-                {
-                    <AddressBadge Address="node.Address!" Session="Session" Repository="@(node.Repository ?? "")" />
-                }
-                else if (planTitle is not null)
-                {
-                    @((node.Icon is { Length: > 0 } icon ? $"{icon} " : "") + planTitle)
-                }
-                else
-                {
-                    @Format.Title(node)
-                }
-            </h2>
+
+                <h2 aria-label="@WorldSession.SpokenTitle(node, Session.World)">
+                    @if (node.Kind == NodeKind.PlanStep)
+                    {
+                        <b class="step-letter">@node.Letter</b>@(" ")@StepTitles.Of(node.Text ?? "")
+                    }
+                    else if (untitled)
+                    {
+                        <AddressBadge Address="node.Address!" Session="Session" Repository="@(node.Repository ?? "")" />
+                    }
+                    else if (planTitle is not null)
+                    {
+                        @((node.Icon is { Length: > 0 } icon ? $"{icon} " : "") + planTitle)
+                    }
+                    else if (node.Kind is NodeKind.Desk or NodeKind.Specialist)
+                    {
+                        @* The mark shows the icon. *@
+                        @node.Label
+                    }
+                    else
+                    {
+                        @Format.Title(node)
+                    }
+                </h2>
+            </div>
             @if (node.Kind == NodeKind.Desk)
             {
                 <button type="button" class="about" aria-label="About" @attributes="Tip.On(AboutDesk)"><Icon Name="info" /></button>

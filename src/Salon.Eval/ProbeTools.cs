@@ -15,13 +15,14 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
 
     /// <summary>
     /// Salon's tools that only tell the agent something. An agent that reads before it acts has not yet chosen, so these
-    /// are recorded and not scored. So is a step's report, which says how the step went and chooses nothing.
+    /// are recorded and not scored. So are a step's report, which says how the step went, and a Specialist's icon,
+    /// which it may set on any first turn: neither chooses anything.
     /// </summary>
     public static IReadOnlyList<string> Reading { get; } =
     [
         Desk.ListTasks, Desk.TaskStatus, Desk.StepEvidence, Desk.TaskChanges, Desk.ListFriction, Desk.ListFeedback, Desk.ReadFeedback, Desk.RepositoryState, Desk.ReadPlanChanges,
         ToolCommands.Build, ToolCommands.Test, ToolCommands.RunCheck, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool, Rights.SearchTool, Rights.ReadLogTool,
-        Rights.ReadSourcesTool, AgentReports.Tool, SpecialistAgent.OwnTasks, .. ToolCommands.FileReaders, ToolCommands.EditFile, .. BranchTools.All,
+        Rights.ReadSourcesTool, AgentReports.Tool, SpecialistAgent.OwnTasks, SpecialistAgent.SetIcon, .. ToolCommands.FileReaders, ToolCommands.EditFile, .. BranchTools.All,
     ];
 
     private readonly List<string> _calls = [];

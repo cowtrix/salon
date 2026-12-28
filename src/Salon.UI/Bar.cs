@@ -78,18 +78,23 @@ public static class Bar
     /// </summary>
     public static IReadOnlyList<Found> Find(WorldView world, IEnumerable<TaskView> archived, string words, int limit = 12)
     {
-        var wanted = Wanted(words);
-        if (wanted.Length == 0)
+        if (Wanted(words).Length == 0)
         {
             return [];
         }
 
-        var nodes = world.Nodes
-            .Where(n => Holds(wanted, n.Label, n.Address, n.Id, n.Asked, n.Heading))
+        var nodes = Nodes(world.Nodes, words)
             .Select(n => new Found(n.Label.Length > 0 ? n.Label : n.Id, WorldSession.KindName(n.Kind), n.Repository ?? "", n.Id));
         // A common word must not fill the list with nodes and hide every archived task that matches.
         var shelved = Archived(archived, words).Take(limit).ToList();
         return [.. nodes.Take(limit - Math.Min(shelved.Count, limit / 4)).Concat(shelved).Take(limit)];
+    }
+
+    /// <summary>The nodes whose label, address, id, heading or what was asked holds every word. No words give them all.</summary>
+    public static IEnumerable<WorldNode> Nodes(IEnumerable<WorldNode> nodes, string words)
+    {
+        var wanted = Wanted(words);
+        return nodes.Where(n => Holds(wanted, n.Label, n.Address, n.Id, n.Asked, n.Heading));
     }
 
     /// <summary>

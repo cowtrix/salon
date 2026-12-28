@@ -221,7 +221,10 @@ public class DirectionTests : PlaneContext
     [Fact]
     public async Task On_the_plane_the_name_is_drawn_inside_an_isolating_element()
     {
-        var cut = Render<SkinPlane>(p => p.Add(x => x.World, _named).Add(x => x.Session, Session));
+        // A task with an address is named by it on the plane; one with none is named by its title.
+        var unaddressed = new WorldView([.. _named.Nodes.Select(n => n.Kind == NodeKind.Task ? n with { Address = null } : n)], _named.Links);
+        Session.Show(unaddressed);
+        var cut = Render<SkinPlane>(p => p.Add(x => x.World, unaddressed).Add(x => x.Session, Session));
         await Settle(cut, 1, World.Repositories[0].Key);
 
         AssertEveryPlaceIsolated(cut.Nodes, 1);

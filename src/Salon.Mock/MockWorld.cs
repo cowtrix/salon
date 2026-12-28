@@ -653,6 +653,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return new CommandOutcome(true, "");
     });
 
+    /// <summary>Has a task of the scene begin put away.</summary>
+    internal void PutAway(MockTask task) => _archived.Add((task.Repository, task.TaskId));
+
     /// <summary>How long, in the scene's own time, a message waits to be answered and listed; nothing where it is answered at once.</summary>
     internal TimeSpan SendsAnswerAfter { get; set; }
 

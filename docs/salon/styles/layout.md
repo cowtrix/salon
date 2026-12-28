@@ -38,7 +38,7 @@ has none of the places.
 - A plan is called by its short title where it has one. Its full heading is in its details.
 - A task's name and icon stand wherever it is named. A plan's icon stands in its square on the
   plane, in place of the document sign, and before its title elsewhere.
-- An archived task is in no list, count or skin.
+- An archived task is in no list but the Archive dialog, and in no count or skin.
 
 ## Where each thing is read and answered
 
@@ -309,7 +309,14 @@ A report of a step's attempt is drawn in this order:
   round it.
 - State is told by colour, icon and a progress ring.
 - The Desk's mark is labelled. An agent that lasts (a Desk, a plan's owner, a Specialist) is
-  a circle with a second ring, also in the key and in the header of its conversation.
+  a circle with a second ring, also in the header of its conversation. At the top a Specialist
+  is a segment of the doughnut instead, and the key shows it so.
+- Within those rings a Desk has a lamp, the same for every Desk and fixed by salon, a
+  Specialist its emoji, or its name's initial while it has none, and a plan's owner nothing.
+  A Desk's and a Specialist's mark is drawn so wherever its mark or name heads something: on
+  the plane, in the key, in the header of its conversation, in the rows of the list and in the
+  headings of the column. The icon is never all that names the agent, and a screen reader does
+  not read it.
 - A Specialist is a child of its repository's Desk, on the plane and in the list.
 - At the top no line runs from a repository's centre to what belongs to it. A line there
   links one thing to another.
@@ -321,36 +328,64 @@ A report of a step's attempt is drawn in this order:
   first part of its flow and back from the last, in a plan's into each step that comes after
   none and out from each gate.
 - Every task ends in a Merge node after its gate.
-- Each kind has its own sector round the Desk, the same at every width: Specialists to the
-  left, boards to the right, plans in a fan above, tasks of no plan in a fan below.
+- A repository is concentric circles round its Desk, the same at every width.
+- One segmented doughnut stands close round the Desk, a clear gap between them: a segment for
+  each Specialist, the Board and the Archive control, all of one angle, with small even gaps.
+  A Specialist's segment is filled, with its emoji or initial and a bold name. The Board and
+  the Archive control are fixtures: thinner, a grey outline, no fill, a line icon and a muted
+  name in normal weight. No colour tells the two kinds apart.
+- With a Specialist, the Board and then the Archive control stand side by side at the bottom,
+  parted from the Specialists by wider gaps. The Specialists fill the rest from the left over
+  the top. With none the two are half rings, the Board above the Desk and the control below. A
+  repository whose folder is missing has no Board.
+- A segment carries its state on its outline, fill and signs. Selection, hover and focus show
+  on the whole segment. The doughnut's size follows from the number of segments alone.
+- A name runs along a segment's outer edge, turned to read left to right on the lower half;
+  exactly left or right counts as upper. It is cut to fit, the whole name in the tip.
+- The outer circles hold the plans and the tasks of no plan together, spread evenly round each
+  circle, the oldest innermost. No more circles are used than hold them.
+- A task's age is the date and time its id begins with. A plan's is that of the oldest task
+  inside it, and a plan with none yet counts as the newest. Equal ages go by the number of the
+  address.
+- Plans that wait on one another, directly or through others, form a group. It takes its
+  place by its oldest member and stands together on neighbouring places of one circle, each
+  plan after those it waits on. A group too long for what is left of a circle goes on at the
+  nearest places of the next.
 - A finished task and an ended plan have no mark at the top. A task stays while it is live,
   waits on the person or cannot be read. A plan stays while it is live, waits on the person,
   holds something that does, has a problem or holds a task that stays.
-- A side fills columns from the Desk outward. A fan fills level rows outward, the oldest
-  innermost, each from left to right. The rows stand far enough apart for a line of names
-  under every mark.
-- An Archive control stands at the very bottom of every region, outward of the tasks, and
-  opens the repository's list. Focus that would fall on finished work stands on it.
-- A Specialist takes a press well beyond its drawn circle: 24 pixels where a repository up to
-  3,250 units across is fitted to a window 390 wide.
-- There are no kept slots and no limit on live tasks. Tasks step out over as many rows as
-  it takes, and a region is as large as what is in it.
+- Every repository's doughnut has an Archive control, which opens that repository's Archive
+  dialog: its ended plans and the finished tasks that do not
+  stay, newest first, and behind "Put away" its archived tasks. Focus that would fall on
+  finished work stands on the control, and has it again when the dialog closes.
+- A segment takes a press over its whole angle and the doughnut's full thickness, also where a
+  fixture is drawn thinner: at least 24 pixels every way where a repository up to 5,800 units
+  across is fitted to a window 390 wide.
+- The arrows reach the Archive control after the Board, or at the end of the row where there is
+  no Board.
+- A link ends at a segment's edge and goes round the doughnut and its names. A link of the Desk
+  runs straight out to a segment; one from the Desk to anything outside crosses the doughnut. At
+  the top a link also keeps off the names of plans and tasks where a clear way is cheap to find.
+  Links go as far round as a segment's name reaches in a window 1280 x 720; where the names are
+  drawn larger, on a phone or in a very large repository, a link may cross one.
+- There are no kept places and no limit on live tasks. A new or ended plan or task, or a new
+  wait, may move others in the outer circles. A region is as large as what is in it.
 - The layout is worked out, never simulated, and keeps no history.
-- Zoom changes only the names. Which marks, links and detail are drawn follows the state and
+- Zoom and selection move no mark; zoom changes only the names. Which marks, links and detail are drawn follows the state and
   the selection.
 - A name is never smaller than 12 pixels on the screen. Where there is not room for all,
-  names go in this order: the selected thing, what waits on the person, the Archive
-  control's word, Specialists, the Desk, what runs or is checked, other unfinished work,
-  finished work in a scene.
-- A name goes under its mark, else over it, else is cut short, else a task or plan is named
-  by its address and a plan's gate by its letter, else it is left out. It never lies on a
-  mark, another name or a control. Far out, finished work in a scene has no names. A mark's
-  tip gives the whole name. A Specialist's tip also names the tasks it waits on.
-- At the top, the names of tasks and plans that wait on the person share the room of their
-  repository. Such a name may also run to one side, starting or ending at its mark's edge,
-  within the repository's square. Where not all have room, they are cut shorter or written
-  as addresses before one is left out. Of the places open to a name, it takes one that
-  leaves the Archive word, the Specialists and the Desk their names.
+  names go in this order: the selected thing, what waits on the person, the names along the
+  doughnut, the Desk, what runs or is checked, other unfinished work, finished work in a
+  scene. Among what is selected or waits, a segment's name, which has one place, goes first,
+  and a mark's label stands over it where under it would take a segment's name.
+- A plan or a task is labelled with its address without the project tag, such as `PL-96` or
+  `TK-1067`, never cut; one with no address keeps its title. The full name is in the mark's
+  tip, and in the column when it is selected. The Desk keeps its whole name. A segment's name
+  may be cut on a small window, or left out until the zoom gives it room.
+- A label goes under its mark, else over it, else is left out until the zoom gives it room.
+  Only a step's name in a plan's scene is cut short first, and a gate's then written as its
+  letter. A label never lies on a mark, another label or a control. Far out, finished work in
+  a scene has no names. A Specialist's tip also names the tasks it waits on.
 - The room between two rows of repositories follows the widest row, as the room over the
   top row does.
 - A repository's name over its circle is never smaller than 12 pixels either. It is cut
@@ -361,6 +396,8 @@ A report of a step's attempt is drawn in this order:
 - A link shows its direction by small still arrowheads along its path: one past what the
   first mark draws, one at the end, others spaced widely between.
 - At the top a complete link is not drawn. In a scene it is dimmed and keeps its arrowheads.
+- At the top a link is a curve that bends round the marks it would pass, and round the
+  doughnut.
 - In a plan's scene a link from another plan's step is a curve that bends away from the
   marks it would pass, and is straight where none is near.
 - A change of size fits the view again while the page chose the view. After the person has
@@ -418,8 +455,8 @@ At 640 pixels and below:
 - The sidebar is a drawer, opened by a Menu button in the header. The button carries the
   number waiting on the person. The drawer is always labelled.
 - One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
-  the Add repository dialog, the View switch or the feedback dialog, which hides an open panel
-  or switch until it closes. The notice of a lost connection is the exception: it lies over
+  the Add repository dialog, the Archive dialog, the View switch or the feedback dialog, which
+  hides an open panel or switch until it closes. The notice of a lost connection is the exception: it lies over
   whatever else does, and nothing beneath it takes pointer or key.
 - With the machine shown, the header's first line holds the name and build, the machine and
   the feedback button. The bar takes a line of its own.
@@ -441,6 +478,10 @@ At 640 pixels and below:
 - On a page with a column, a chat has a place of its own in the history: the browser's Back
   closes it and keeps the screen beneath, and so does the strip's Back and the column's. A
   chat closed any other way leaves no press of Back that does nothing.
+- The Archive dialog has a place in the history too, also with nothing selected: Back closes
+  it and keeps the screen beneath, and Forward does not open it again. A dialog closed any
+  other way leaves no press of Back that does nothing, and the screen a row opens is one Back
+  from the screen before.
 - While something is selected and the column is closed, a strip under the skin holds Back,
   the name of what is selected, its state, what waits ("waiting on you", "waiting inside" or
   what is waited for) and "Details". A link is named by its kind, with its state. The strip

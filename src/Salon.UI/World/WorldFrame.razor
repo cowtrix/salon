@@ -78,6 +78,7 @@
     private bool _following;
     private bool _disposed;
     private bool _wide;
+    private string? _path;
     private string? _addressed;
     private bool _addressedClosed;
     // The session's scope at its last change, which is not the parameter of that name.
@@ -242,6 +243,7 @@
     /// </summary>
     protected override void OnParametersSet()
     {
+        _path = Path;
         var closed = ClosedInAddress;
         if (At == _at && closed == _atClosed)
         {
@@ -265,6 +267,8 @@
         Feed.Changed -= OnFeedChanged;
         Session.Changed -= OnSessionChanged;
     }
+
+    private string Path => new Uri(Navigation.Uri).AbsolutePath;
 
     private bool ClosedInAddress => HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["column"] == "closed";
 
@@ -304,7 +308,8 @@
     {
         var (scene, before, closed) = (Session.Scope, _scene, Closed);
         _scene = scene;
-        if (Session.Selected == _addressed && closed == _addressedClosed)
+        // A page being left still hears what the next one selects, and the address is the next one's by then.
+        if (Path != _path || (Session.Selected == _addressed && closed == _addressedClosed))
         {
             return;
         }

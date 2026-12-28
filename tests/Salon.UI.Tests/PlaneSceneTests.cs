@@ -827,21 +827,6 @@ public class PlaneTopSceneTests
         Assert.Equal(["r", WorldView.DeskNodeId("r"), MadePlan.Plan], layout.Marks.Select(m => m.Id).Where(id => !id.Contains("loose", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void A_plan_that_runs_stands_above_the_Desk_and_the_live_tasks_below_it_oldest_first()
-    {
-        var world = MadePlan.World(2, _ => [], loose: 3);
-        var layout = PlaneLayout.Of(world);
-        var centre = layout.Find("r")!;
-
-        // Loose tasks are made newest first; the oldest takes the first slot, at the left.
-        string[] below = [Made.TaskId("r", "loose02"), Made.TaskId("r", "loose01"), Made.TaskId("r", "loose00")];
-
-        Assert.True(layout.Find(MadePlan.Plan)!.Y < centre.Y);
-        Assert.All(below, id => Assert.True(layout.Find(id)!.Y > centre.Y));
-        Assert.Equal(below, below.OrderBy(id => layout.Find(id)!.X));
-    }
-
     [Theory]
     [InlineData(0, 0)]
     [InlineData(3, 0)]

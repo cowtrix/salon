@@ -336,7 +336,7 @@ public class PlaneFollowTests : PlaneContext
     [Theory]
     [InlineData("Enter")]
     [InlineData(" ")]
-    public async Task A_finished_task_that_has_focus_is_stood_for_by_the_Archive_control_and_a_key_opens_the_list(string key)
+    public async Task A_finished_task_that_has_focus_is_stood_for_by_the_Archive_control_and_a_key_opens_the_dialog(string key)
     {
         var mock = Open("sixty-finished");
         var page = LivePage();
@@ -350,7 +350,7 @@ public class PlaneFollowTests : PlaneContext
 
         await page.InvokeAsync(() => page.Find(".plane").KeyDown(key));
 
-        Assert.EndsWith("/r/demo", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Equal("Archive of demo", page.Find(".archive-modal").GetAttribute("aria-label"));
     }
 
     [Fact]

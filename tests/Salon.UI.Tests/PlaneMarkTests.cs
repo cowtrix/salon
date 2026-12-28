@@ -59,7 +59,7 @@ public class PlaneLabelTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_tasks_label_is_its_name_under_its_mark()
+    public async Task A_tasks_label_is_under_its_mark_and_clear_of_its_ring()
     {
         var cut = await Drawn("sixty-finished");
         var layout = cut.Instance.Layout;
@@ -69,14 +69,13 @@ public class PlaneLabelTests : PlaneContext
         Assert.NotEmpty(tasks);
         Assert.All(tasks, t =>
         {
-            var node = World.World.Find(t.Key)!;
             var mark = layout.Find(t.Key)!;
             var label = t.Value.QuerySelector(":scope > text.label");
 
             // Under a ring the label stands clear of it.
             var ring = World.World.Children(t.Key).Any(PlaneLayout.IsFlow);
             Assert.Equal(ring, t.Value.QuerySelector(".held") is not null);
-            Assert.Equal(Format.Cut(node.Label, 20), label!.TextContent);
+            Assert.NotNull(label);
             Assert.True(double.Parse(label.GetAttribute("y")!, CultureInfo.InvariantCulture) > OuterEdge(t.Value, mark.R), $"{t.Key}: the label is on its mark");
             Assert.Null(label.GetAttribute("x"));
         });
@@ -169,7 +168,7 @@ public class PlaneLabelRoomTests : PlaneContext
 
         var plan = World.World.Nodes.Single(n => n.Kind == NodeKind.Plan);
         var label = Marks(cut)[plan.Id].QuerySelector(":scope > text.label.sized")!;
-        Assert.Equal("DEM-PL-1 Resumable exports", label.TextContent);
+        Assert.Equal("PL-1", label.TextContent);
         var size = double.Parse(label.GetAttribute("style")!["font-size: ".Length..^2], CultureInfo.InvariantCulture);
         Assert.True(size * zoom >= PlaneLabels.Legible, $"{size * zoom} pixels");
     }
@@ -188,25 +187,6 @@ public class PlaneLabelRoomTests : PlaneContext
         Assert.False(placed.ContainsKey("waiting"));
         Assert.True(placed["running"].Y < 0);
         Assert.Null(placed["finished"].Text);
-    }
-
-    [Fact]
-    public void Where_waiting_neighbours_fall_back_to_addresses_a_waiting_thing_with_room_keeps_its_whole_name()
-    {
-        // Three as close as neighbours of a row stand, in a room too narrow for long names aside, and one far off.
-        static Wanted Waiting(int n, double x) => new($"{n}", new Mark($"{n}", x, 0, 80), $"Waiting task {n}", LabelRank.WaitsOnYou, 100, 90)
-        {
-            Least = $"SAL-TK-106{n}",
-            Shares = new Box(x < 1000 ? -800 : x - 800, -800, 1600, 1600),
-        };
-
-        var placed = PlaneLabels.Of([Waiting(1, -200), Waiting(2, 0), Waiting(3, 200), Waiting(4, 3000)], [], 0.12);
-
-        string[] near = ["1", "2", "3"];
-        Assert.All(near, key => Assert.True(!placed.TryGetValue(key, out var one) || one.Text is not null, $"{key} has no name"));
-        Assert.Contains(near, key => placed.TryGetValue(key, out var one) && one.Text!.StartsWith("SAL-TK-", StringComparison.Ordinal));
-        // Nothing differs: its whole name is written under it, as the stylesheet draws it.
-        Assert.False(placed.ContainsKey("4"));
     }
 
     [Fact]

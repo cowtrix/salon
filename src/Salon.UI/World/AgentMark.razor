@@ -1,0 +1,9 @@
+@namespace Salon.UI.World
+
+@* The mark of an agent that lasts, small, beside its name. The name says who it is, so the mark is not read. *@
+<svg class="agent-mark" viewBox="-12 -12 24 24" aria-hidden="true"><Salon.UI.Plane.PersistentMark R="10" Node="Node" /></svg>
+
+@code {
+    [Parameter, EditorRequired]
+    public WorldNode? Node { get; set; }
+}

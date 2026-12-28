@@ -43,6 +43,9 @@ public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
 
     public string Goal { get; init; } = "";
 
+    /// <summary>The emoji it set to stand for it on this machine; null until it sets one.</summary>
+    public string? Icon { get; init; }
+
     /// <summary>How its progress is judged, as its definition says.</summary>
     public string Progress { get; init; } = "";
 

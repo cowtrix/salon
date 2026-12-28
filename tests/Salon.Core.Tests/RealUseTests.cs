@@ -57,6 +57,7 @@ public class RealUseTests
     private static readonly string[] StartingSalon =
     [
         // The pages' scripts, which a browser runs against a served page.
+        "Salon.Engine.Tests/ArchivePageTests",
         "Salon.Engine.Tests/ChatPageTests",
         "Salon.Engine.Tests/LostLinkTests",
         "Salon.Engine.Tests/MockPageTests",

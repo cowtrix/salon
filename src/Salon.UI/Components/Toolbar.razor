@@ -689,7 +689,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 
     private static string InterveneKey(TaskView task) => $"intervene {task.Repository} {task.TaskId}";
 
-    private static string ArchiveKey(TaskView task) => $"archive {task.Repository} {task.TaskId}";
+    /// <summary>The key under which a task is archived or brought back, wherever that is pressed.</summary>
+    internal static string ArchiveKey(TaskView task) => $"archive {task.Repository} {task.TaskId}";
 
     private static bool IsArchived(ITaskFeed feed, string repository, string taskId) =>
         feed.Archived.Any(t => t.Repository == repository && t.TaskId == taskId);

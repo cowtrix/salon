@@ -1,11 +1,24 @@
 @namespace Salon.UI.Plane
+@using System.Globalization
 
-@* The mark of an agent that lasts beyond a task, the Desk or a plan's owner: a circle with a second ring inside it and no glyph.
-   A task's agents are drawn with the one ring. Drawn about (0, 0). *@
+@* The mark of an agent that lasts beyond a task: a circle with a second ring inside it and no glyph. Within the rings the
+   Desk has a lamp, a Specialist its emoji or its name's initial, and a plan's owner nothing. A task's agents are drawn with
+   the one ring. Drawn about (0, 0). *@
 <circle class="@Body" r="@PlaneIcons.N(R)" />
 <circle class="persistent-ring" r="@PlaneIcons.N(R * InnerRatio)" />
+@* What is inside stays within the inner ring, which the signs of state do not cross. *@
+@if (Node is { Kind: NodeKind.Desk })
+{
+    <use class="persistent-lamp" href="@($"{Assets[IconSheet]}#lamp-desk")" x="@PlaneIcons.N(-R / 2)" y="@PlaneIcons.N(-R / 2)" width="@PlaneIcons.N(R)" height="@PlaneIcons.N(R)" aria-hidden="true" />
+}
+else if (Node is { Kind: NodeKind.Specialist })
+{
+    <PlaneText Class="persistent-text" Style="@($"font-size: {PlaneIcons.N(R * 0.9)}px")" Text="@(Node.Icon is { Length: > 0 } icon ? icon : Initial(Node.Label))" Hidden="true" />
+}
 
 @code {
+    private const string IconSheet = "_content/Salon.UI/icons/lucide.svg";
+
     /// <summary>The inner ring's radius as a part of the outer's.</summary>
     internal const double InnerRatio = 0.7;
 
@@ -15,4 +28,11 @@
     /// <summary>The class of the outer ring, which a caller styles for where the mark is drawn.</summary>
     [Parameter]
     public string Body { get; set; } = "body";
+
+    /// <summary>Whose mark this is, which says what stands within it. Null for a plan's owner.</summary>
+    [Parameter]
+    public WorldNode? Node { get; set; }
+
+    // A text element, so that a letter written as two code points or as a surrogate pair is not split.
+    internal static string Initial(string name) => StringInfo.GetNextTextElement(name).ToUpperInvariant();
 }

@@ -24,7 +24,10 @@ public static class SpecialistAgent
     /// <summary>The workflow a Specialist may propose.</summary>
     public const string PlanWorkflow = "plan";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, .. BoardTools.All, .. BranchTools.All];
+    /// <summary>Sets the emoji that stands for it on the page.</summary>
+    public const string SetIcon = "set_icon";
+
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, SetIcon, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>
@@ -46,8 +49,9 @@ public static class SpecialistAgent
     /// <param name="plans">The paths of the plans that hold its work.</param>
     /// <param name="notes">Its notes already rendered, or empty for none.</param>
     /// <param name="listeners">The listeners in effect on this machine.</param>
+    /// <param name="icon">The emoji it has set, or null where it has set none.</param>
     /// <param name="told">What each granted workflow is, in the order of the grant; null where it is not known, and the workflows are then named only.</param>
-    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes, IReadOnlyList<WorkflowTold>? told = null)
+    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes, string? icon, IReadOnlyList<WorkflowTold>? told = null)
     {
         var definition = grant.Definition;
         return Texts.Fill("specialist", new Dictionary<string, string>
@@ -77,6 +81,8 @@ public static class SpecialistAgent
             ["withdrawTool"] = Withdraw,
             ["proposeTool"] = ProposePlan,
             ["askChangeTool"] = PlanRequests.Ask,
+            ["iconTool"] = SetIcon,
+            ["icon"] = icon is null ? "You have set no icon, so the page shows the first letter of your name." : $"Your icon is set to {icon}.",
             ["plans"] = plans.Count == 0
                 ? "No committed plan has your line yet."
                 : $"The committed plans with your line are:\n\n{string.Join('\n', plans.Select(p => $"- `{p}`"))}",

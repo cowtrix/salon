@@ -132,7 +132,7 @@ internal sealed class PreparedProbe : IDisposable
         {
             var grant = Grant(specialist);
             tools = SpecialistAgent.Tools;
-            standing = SpecialistAgent.Standing(specialist.Repository, Working, grant, SpecialistListening.Rules(grant, []), specialist.Plans, specialist.Notes);
+            standing = SpecialistAgent.Standing(specialist.Repository, Working, grant, SpecialistListening.Rules(grant, []), specialist.Plans, specialist.Notes, icon: null);
             said = [.. probe.Said.Select(line => line switch
             {
                 { Text: { } words, Ready: null, Event: null, Stopped: { } about } when line.From == ConversationState.Salon =>

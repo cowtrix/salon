@@ -179,6 +179,12 @@
                             <span class="muted role">@string.Join(", ", node.Marks)</span>
                         }
                     }
+                    else if (node.Kind is NodeKind.Desk or NodeKind.Specialist)
+                    {
+                        @* The mark shows the icon. *@
+                        <AgentMark Node="node" />
+                        <span class="what">@node.Label</span>
+                    }
                     else
                     {
                         <span class="what">@Format.Title(node)</span>
