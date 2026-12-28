@@ -3654,6 +3654,7 @@ public sealed class Driver
                 searchKey: driver._searchKey,
                 found: State.FoundUrls.GetValueOrDefault(step.Id, []),
                 sourceSteps: Rights.WebStepsVerified(step, workflow),
+                runChecks: new StepChecks(ToolCommands.Runnable(config, workflow), driver.DataFolder),
                 budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),
@@ -3681,8 +3682,10 @@ public sealed class Driver
                     TaskId = taskId,
                     Tools = offered.Count > 0 ? tools : null,
                     ToolEndpoint = endpoint,
-                    // A call may wait in the machine's line before its command is given the tool's time.
-                    ToolTimeout = toolTimeout + (driver.Resources is null ? TimeSpan.Zero : ResourceQueue.CallWait),
+                    // A call may wait in the machine's line before its command is given the tool's time, and before that for a
+                    // check's turn.
+                    ToolTimeout = toolTimeout + (driver.Resources is null ? TimeSpan.Zero : ResourceQueue.CallWait)
+                        + (tools.Names.Contains(ToolCommands.RunCheck) && ToolCommands.Runnable(config, workflow).Any(config.TakesTurns) ? ResourceQueue.CallWait : TimeSpan.Zero),
                     StepId = step.Id,
                     Attempt = action.Attempt,
                     Role = step.Role,

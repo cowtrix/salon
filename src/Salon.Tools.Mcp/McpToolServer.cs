@@ -265,12 +265,20 @@ internal sealed class StepToolCalls
         return Call(accessor, "test", everyTier ? [.. names, ToolCommands.EveryTier] : names, cancellationToken);
     }
 
+    [McpServerTool(Name = ToolCommands.RunCheck)]
+    [Description("Runs one of the repository's checks in your working directory and returns the exit code and a report of what failed when one can be made from the output, otherwise the whole output. Your instructions list the checks it takes. A slow check may not finish in a call: it is stopped at the tool's time, and the check step still runs it. Ask `report` for more about a failed test.")]
+    public static Task<string> RunCheck(
+        IHttpContextAccessor accessor,
+        [Description("The name of the check, as your instructions list it.")] string check,
+        CancellationToken cancellationToken) =>
+        Call(accessor, ToolCommands.RunCheck, [check ?? ""], cancellationToken);
+
     [McpServerTool(Name = ToolCommands.Report)]
-    [Description("Gives more about a call you made to build or test: one failed test's whole message, whole stack trace and what it wrote to output, or the tail of the call's log. Runs nothing.")]
+    [Description("Gives more about a call you made to build, test or run_check: one failed test's whole message, whole stack trace and what it wrote to output, or the tail of the call's log. Runs nothing.")]
     public static Task<string> Report(
         IHttpContextAccessor accessor,
         [Description("The name of a failed test, as the report of the call lists it. Leave out when asking for the log.")] string? test = null,
-        [Description("The number of the build or test call in this attempt, counting from 1 (the number the call's result gives). Leave out for the latest call that has a report, or for the latest call when asking for the log.")] int? call = null,
+        [Description("The number of the build, test or run_check call in this attempt, counting from 1 (the number the call's result gives). Leave out for the latest call that has a report, or for the latest call when asking for the log.")] int? call = null,
         [Description("True for the tail of the call's log instead of a test's detail: the way to see a run that has no report or broke off.")] bool log = false,
         CancellationToken cancellationToken = default) =>
         Call(accessor, ToolCommands.Report, [test ?? "", call?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", log ? "true" : ""], cancellationToken);

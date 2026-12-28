@@ -316,11 +316,12 @@ public class ReportToolTests
     }
 
     [Fact]
-    public async Task Report_is_offered_when_build_or_test_is_and_not_otherwise()
+    public async Task Report_is_offered_when_a_tool_that_runs_a_check_is_and_not_otherwise()
     {
         using var repo = Repo();
         using var none = new SimulatedTestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["lint"] = "echo ok" } });
-        var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = ["lint"] } : s)] };
+        // The workflow names only salon's own check of the plans, so there is nothing for run_check to run either.
+        var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = [Plans.CheckName] } : s)] };
 
         var (_, _, request) = await Run(repo, Printing(Failed));
         var provider = new Probe(_ => Task.CompletedTask);

@@ -580,7 +580,7 @@ public sealed record TaskView
                             DurationMs = x.DurationMs,
                             Output = x.Output,
                             ChangedPaths = x.ChangedPaths,
-                            Report = config is null ? null : CallReport(config, open.Call.Tool, x),
+                            Report = config is null ? null : CallReport(config, open.Call.Tool, open.Call.Select, x),
                         },
                     };
                     break;
@@ -910,18 +910,18 @@ public sealed record TaskView
     }
 
     /// <summary>
-    /// A completed build or test call is read with its check's reader. One that failed has no report where the report
+    /// A completed call of a check is read with its check's reader. One that failed has no report where the report
     /// reads as passed, since that says nothing true of the failure. A call that timed out, was stopped or failed to
     /// start has a report only when the reader says the run was broken off.
     /// </summary>
-    private static CommandReport? CallReport(SalonConfig config, string tool, ToolCallFinished finished)
+    private static CommandReport? CallReport(SalonConfig config, string tool, IReadOnlyList<string> select, ToolCallFinished finished)
     {
-        if (tool is not (ToolCommands.Build or ToolCommands.Test) || !config.Checks.ContainsKey(tool))
+        if (ToolCommands.CheckOf(tool, select) is not { } check || !config.Checks.ContainsKey(check))
         {
             return null;
         }
 
-        var report = Read(config.ReaderOf(tool), finished.Output);
+        var report = Read(config.ReaderOf(check), finished.Output);
         if (finished.End != ToolCallFinished.Completed)
         {
             return report?.End == ReportEnd.BrokenOff ? report : null;

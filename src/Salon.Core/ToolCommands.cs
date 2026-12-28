@@ -113,7 +113,10 @@ public static class ToolCommands
     public const string Build = "build";
     public const string Test = "test";
 
-    /// <summary>Asks for more about a call to <c>build</c> or <c>test</c>. It runs nothing.</summary>
+    /// <summary>Runs the command of one of the checks <see cref="Runnable"/> names.</summary>
+    public const string RunCheck = "run_check";
+
+    /// <summary>Asks for more about a call to <c>build</c>, <c>test</c> or <c>run_check</c>. It runs nothing.</summary>
     public const string Report = "report";
 
     /// <summary>Takes pictures of pages the project serves.</summary>
@@ -146,10 +149,40 @@ public static class ToolCommands
     /// <summary>Nothing here means anything to cmd or sh once the selection is quoted.</summary>
     private const string TemplatePunctuation = " ._~=|&!(),-";
 
+    /// <summary>
+    /// The checks <see cref="RunCheck"/> may run in a task of the workflow: those its check steps name, but for
+    /// <c>build</c> and <c>test</c>, which have tools of their own, checks for landings only and salon's check of the plans.
+    /// </summary>
+    public static IReadOnlyList<string> Runnable(SalonConfig config, Workflow workflow) =>
+        [.. Named(workflow).Where(name => config.Checks.ContainsKey(name) && !config.LandingOnly.Contains(name))];
+
+    /// <summary>As <see cref="Runnable"/>, before the configuration is read.</summary>
+    internal static IEnumerable<string> Named(Workflow workflow) =>
+        workflow.Steps.Where(step => step.Kind == StepKind.Check).SelectMany(step => step.Checks)
+            .Where(name => name is not (Build or Test or Plans.CheckName))
+            .Distinct(StringComparer.Ordinal);
+
+    /// <summary>A call to <c>run_check</c>: the check's own command, or the reason it is refused.</summary>
+    /// <param name="runnable">The checks the call may name: <see cref="Runnable"/>.</param>
+    public static ToolPlan Running(SalonConfig config, IReadOnlyList<string> runnable, string check) =>
+        runnable.Contains(check, StringComparer.Ordinal)
+            ? new ToolPlan(config.Checks[check], null)
+            : Refuse($"'{Shown(check)}' is not a check that {RunCheck} runs. It takes: {string.Join(", ", runnable.Select(name => $"`{name}`"))}.");
+
+    /// <summary>The check whose reader reads what a call printed; null where the call is of no check.</summary>
+    public static string? CheckOf(string tool, IReadOnlyList<string> select) =>
+        tool is Build or Test ? tool : tool == RunCheck ? select.FirstOrDefault() : null;
+
     /// <summary>The tools this project can carry out, in a fixed order.</summary>
-    public static IReadOnlyList<string> Available(SalonConfig config)
+    /// <param name="runsChecks">Whether there is a check for <see cref="RunCheck"/> to run.</param>
+    public static IReadOnlyList<string> Available(SalonConfig config, bool runsChecks = false)
     {
         var tools = new[] { Build, Test }.Where(tool => Command(config, tool) is not null).ToList();
+        if (runsChecks)
+        {
+            tools.Add(RunCheck);
+        }
+
         if (tools.Count > 0)
         {
             tools.Add(Report);

@@ -62,7 +62,7 @@ public static class Rights
     public static IReadOnlyList<Right> All { get; } =
     [
         new(Write, "Write files under the territories the step is given, delete them with `delete`, and copy and move them with `copy` and `move`."),
-        new(Checks, "Run the project's build and test, and ask for the report of a failed test."),
+        new(Checks, "Run the project's build, test and other checks, and ask for the report of a failed test."),
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
         new(Describe, "Say what the step's change does, for its commit message."),
@@ -278,7 +278,8 @@ public static class Rights
     /// <param name="drafting">Whether the task's workflow is the Specialist drafting workflow: <see cref="SpecialistDrafting.Is"/>.</param>
     /// <param name="sources">Whether a step the reviewer verifies holds a web right: <see cref="WebStepsVerified"/>.</param>
     /// <param name="submodules">Whether the step's folder has a submodule, whose pointer a step that writes may move.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false, bool submodules = false)
+    /// <param name="runnable">The checks of the task's workflow that <c>run_check</c> may run: <see cref="ToolCommands.Runnable"/>.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false, bool submodules = false, IReadOnlyList<string>? runnable = null)
     {
         var held = Held(step, checks, naming, asking, planSteps);
         var tools = new List<string>();
@@ -302,7 +303,7 @@ public static class Rights
 
                     break;
                 case Checks:
-                    tools.AddRange(ToolCommands.Available(config));
+                    tools.AddRange(ToolCommands.Available(config, step.Kind == StepKind.Author && runnable is { Count: > 0 }));
                     break;
                 case Name:
                     tools.Add(TaskNames.Tool);

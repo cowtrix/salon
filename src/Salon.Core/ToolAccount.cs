@@ -109,7 +109,8 @@ public sealed record ToolsToday(
             : Rights.HeldBy(step).Any(r => r.Name == Rights.WebRead) ? null : false;
         bool? search = config is not null ? Rights.SearchGrant(config, step) is not null
             : Rights.HeldBy(step).Any(r => r.Name == Rights.Search) ? null : false;
-        bool? commands = config is null ? null : ToolCommands.Available(config).Count > 0;
+        var runnable = config is null ? [] : ToolCommands.Runnable(config, workflow);
+        bool? commands = config is null ? null : ToolCommands.Available(config, runnable.Count > 0).Count > 0;
         bool? addresses = config is not null ? AddressRequests.OfferedTo(step, config)
             : step.Kind == StepKind.Author && step.WriteScope.Count > 0 ? null : false;
 
@@ -143,16 +144,18 @@ public sealed record ToolsToday(
         // Each condition only ever adds tools, so the least and the most come from taking the unknown ones as false and as true.
         IReadOnlyList<string> Offered(bool otherwise) => Rights.ToolsOf(
             config ?? new SalonConfig { Registered = today.Registered }, step, checks, naming ?? otherwise, asking, planSteps ?? otherwise, state?.Description ?? "",
-            fileTools: today.FileTools ?? otherwise, drafting: drafting, sources: sources);
+            fileTools: today.FileTools ?? otherwise, drafting: drafting, sources: sources, runnable: runnable);
 
         var least = Offered(false).Where(tool => config is not null || tool != AddressRequests.Tool).ToList();
         // An empty configuration names none of these, and one that was not read may name any.
         string[] configured = config is null && checks
             ? [ToolCommands.Build, ToolCommands.Test, ToolCommands.Report, ToolCommands.Look]
             : [];
+        var mayRunChecks = config is null && checks && step.Kind == StepKind.Author && ToolCommands.Named(workflow).Any();
         var most = Offered(true)
             .Concat(cited is null ? [Rights.ReadLogTool] : [])
             .Concat(configured)
+            .Concat(mayRunChecks ? [ToolCommands.RunCheck] : [])
             .Concat(web is null || search is null ? [Rights.FetchTool] : [])
             .Concat(search is null ? [Rights.SearchTool] : [])
             // The records do not say whether the repository had a submodule.

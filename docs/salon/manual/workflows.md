@@ -145,13 +145,34 @@ The built-in workflows `direct`, `light` and `reviewed` write `src/**` and `test
 `docs` writes `docs/salon/concepts/**`, `docs/salon/plans/**`, `docs/salon/manual/**` and
 `docs/salon/README.md`, and has no check: an author that writes only under `docs/` needs
 none before its review. Such an author, and the reviewer of nothing but such authors, is
-offered no `build`, `test` or `report`. That is so of a task of no plan: in a task of an
+offered no `build`, `test`, `run_check` or `report`. That is so of a task of no plan: in a task of an
 approved plan the author writes the plan's territory instead, and what it is offered is judged
 by that territory. A task a Specialist delegated is different: each step writes only what its
 own scope, the Specialist's grant and any plan's territory all allow, the grant must permit
 the workflow, and both are checked again at review, retry, resume, merge and a plan's landing
 ([SAL-CN-2](../concepts/SAL-CN-2-task.md)). A concept ticket is
 `docs/salon/concepts/<address>-<term>.md`, as `SAL-CN-10-gate.md`.
+
+An author that is offered `build` and `test` is also offered `run_check`, where a check step of
+its workflow names a check that the tool may run. `run_check` takes one argument, `check`, the
+name of a check, and runs that check's own command from `salon.json` in the author's working
+directory. It may run the checks that the check steps of the task's own workflow name, except
+`build`, `test`, a check marked `landing: true`, a check that is not in `salon.json` and salon's
+own check of the plans. It refuses any other name, and the refusal lists the names it takes. A
+repository with no `build` or `test` command is offered it too, with `report`, where there is
+such a check. A reviewer is not offered it: reviewers are told the results of the check step.
+
+A `run_check` call answers as a `build` or `test` call does, with these differences.
+
+- It claims what the check's `claims` says, or else the estimate from the check's runs, those of
+  the check step and those of the tool.
+- A check marked `alone` never runs beside another run of itself. A call waits for its turn no
+  longer than a call waits in the machine's queue. Past that, it answers that another run of the
+  check is under way and that nothing ran, and the author may call again.
+- It has the time limit of `build` and `test`. A slow check may not finish in one call.
+- Its answer gives the number of the call also where there is no report.
+
+The check step still decides whether the check passes, and runs it whatever the author ran.
 
 A step that may write a new concept file is offered `request_address`, which gives the new
 concept's `CN` address. No role or setting grants or removes it beyond the step's territory.
@@ -400,8 +421,8 @@ A check of a plan's branch and a check at landing are not compared with a base.
 
 ## Check reports
 
-A report is what salon reads from the output of a check, or of a `build` or `test` call
-(`CommandReport`). A reader makes the report from the text of one tool, and the rest of salon
+A report is what salon reads from the output of a check, or of a `build`, `test` or
+`run_check` call (`CommandReport`). A reader makes the report from the text of one tool, and the rest of salon
 knows only the report. Salon derives the report from the output again each time. A task's
 log keeps the output and no report. Where a check fails on a plan's branch, salon also records
 the report's text, since the plan's log may keep only the start and the end of the output.
@@ -427,7 +448,7 @@ projects, 15 failed tests, 20 errors and 10 warnings, and says how many more the
 
 ### A run stopped at its time
 
-Where salon stops a check, or a `build` or `test` call, at its time, salon keeps the whole
+Where salon stops a check, or a `build`, `test` or `run_check` call, at its time, salon keeps the whole
 output until it has read what had finished. It then adds lines at the end of the output: each
 test project that gave a result, with how many tests passed, failed and were skipped, the name
 of each failed test, and last the time the run was stopped after. A check also says how long
@@ -478,7 +499,8 @@ The case of the name counts. The refusal of an unknown name lists the readers.
 
 A `build` call is read by the reader of the check `build`, and a `test` call by the reader of
 the check `test`. That holds for a `test` call with `select`, and where `tools` gives the call
-a command of its own. A call has no report where `checks` has no check of its name.
+a command of its own. A call has no report where `checks` has no check of its name. A
+`run_check` call is read by the reader of the check it names.
 
 `tools.test.within` filters every selection of tests: the selection is put where the filter
 says `{selection}`, so only tests that also match the filter run, and the answer says so. A call
@@ -583,14 +605,14 @@ one that needs the build before it has to build for itself.
 
 There is no report where no reader is named, or where the reader does not know the output.
 
-A `build` or `test` call answers with how it ended, how long it took, and the files it left
-changed. With a report, the report follows, and the answer gives the number of the call. The
+A `build`, `test` or `run_check` call answers with how it ended, how long it took, and the files
+it left changed. With a report, the report follows, and the answer gives the number of the call. The
 output itself is left out. Without a report, the output follows. Of an output longer than
 20,000 characters, the agent is given, and the task's log keeps, the first 2,000 and the last
 18,000. That holds too where there is no reader for the project's runner.
 
-The answer of a `build`, `test` or `look` call that ran begins with a warning while a file that
-any such call of the attempt left changed is still as that call left it, and git does not ignore
+The answer of a `build`, `test`, `run_check` or `look` call that ran begins with a warning while
+a file that any such call of the attempt left changed is still as that call left it, and git does not ignore
 it. The warning comes also where this call changed nothing. It goes when git ignores the file, or
 when the file is removed or written again.
 
@@ -605,7 +627,7 @@ when the file is removed or written again.
 - It says to have git ignore build output, only where the step may write `.gitignore`.
 - A reviewer is told none of these ways.
 
-An author that is offered one of these three is also told before the first call that salon does
+An author that is offered one of these four is also told before the first call that salon does
 not keep a file such a call writes.
 
 A call that was stopped has a report only where the reader says the run was broken off. Where

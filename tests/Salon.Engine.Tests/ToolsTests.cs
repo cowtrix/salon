@@ -95,7 +95,8 @@ public class ToolsTests
     public async Task A_project_with_no_commands_offers_no_tools_and_the_prompt_says_so()
     {
         using var repo = new SimulatedTestRepo(DefaultConfig with { Checks = new Dictionary<string, string> { ["lint"] = "echo ok" } });
-        var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = ["lint"] } : s)] };
+        // The workflow names only salon's own check of the plans, which run_check does not run.
+        var workflow = Direct with { Steps = [.. Direct.Steps.Select(s => s.Kind == StepKind.Check ? s with { Checks = [Plans.CheckName] } : s)] };
         var provider = new FakeProvider(Script(Calling(Passing, Call("build"))));
 
         var result = await Driven(repo, provider).StartAsync(workflow, new TaskOptions());

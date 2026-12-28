@@ -38,8 +38,17 @@ internal sealed record CommandsLeft(IReadOnlyList<LeftBehind> Calls, IReadOnlyDi
     public IReadOnlyList<string> Paths => Calls.SelectMany(call => call.Paths.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 }
 
-/// <summary>A carried-out call to build or test, kept for the attempt so that <c>report</c> can be asked about it. Numbered from 1.</summary>
-internal sealed record RecordedCall(int Number, string Tool, string Output, CommandReport? Report);
+/// <summary>A carried-out call of a check, kept for the attempt so that <c>report</c> can be asked about it. Numbered from 1.</summary>
+/// <param name="Check">The check whose reader reads the output: the tool's name, but for <c>run_check</c>.</param>
+internal sealed record RecordedCall(int Number, string Tool, string Check, string Output, CommandReport? Report)
+{
+    public string Named => Tool == Check ? Tool : $"{Tool} {Check}";
+}
+
+/// <summary>What <c>run_check</c> may run for one step.</summary>
+/// <param name="Names">The checks of the task's workflow it may run: <see cref="ToolCommands.Runnable"/>.</param>
+/// <param name="DataFolder">Where the turns of checks that never run beside themselves are kept; null takes no turn.</param>
+internal sealed record StepChecks(IReadOnlyList<string> Names, string? DataFolder);
 
 /// <summary>The repository's board as one attempt of an authoring step reaches it.</summary>
 /// <param name="dataFolder">Null where the machine keeps nothing for salon, so that there is no board.</param>
@@ -100,6 +109,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly Action? _afterStarted;
     private readonly bool _naming;
     private readonly bool _commands;
+    private readonly StepChecks? _runChecks;
     private readonly IResourceQueue? _resources;
     private readonly string _taskId;
     private readonly string _description;
@@ -153,6 +163,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="sourceSteps">The verified steps whose kept sources the step may read: <see cref="Rights.WebStepsVerified"/>.</param>
     /// <param name="definition">What landing's check says of the draft in the working copy. Null for a task that does not draft a definition.</param>
     /// <param name="submodules">The submodules of the working copy. No tool writes into one, and a step that writes may move its pointer. Null where it has none.</param>
+    /// <param name="runChecks">The checks <c>run_check</c> may run. Null where it may run none.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -190,8 +201,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         string? searchKey = null,
         IReadOnlyCollection<string>? found = null,
         IReadOnlyList<string>? sourceSteps = null,
-        IReadOnlyList<Submodule>? submodules = null)
+        IReadOnlyList<Submodule>? submodules = null,
+        StepChecks? runChecks = null)
     {
+        _runChecks = runChecks;
         _submodules = submodules ?? [];
         _sourceSteps = sourceSteps ?? [];
         _found = new HashSet<string>(found ?? [], StringComparer.Ordinal);
@@ -229,7 +242,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _files = files;
         // Only a drafting task is given a definition to check.
         _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), definition is not null);
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0, submodules: _submodules.Count > 0);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0, submodules: _submodules.Count > 0, runnable: runChecks?.Names);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
@@ -675,7 +688,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return DefinitionChecked(select);
             }
 
-            if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.Report or ToolCommands.Look)
+            if (!_commands && tool is ToolCommands.Build or ToolCommands.Test or ToolCommands.RunCheck or ToolCommands.Report or ToolCommands.Look)
             {
                 return Refuse(tool, select, "This step's work is documentation, and it is given no build or test.");
             }
@@ -697,16 +710,33 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 look = looking.Request;
             }
 
-            var plan = look is null ? ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows()) : new ToolPlan(look.Serve, null);
+            string? check = null;
+            if (tool == ToolCommands.RunCheck)
+            {
+                if (!Names.Contains(tool))
+                {
+                    return Refuse(tool, select, $"This step is given no {tool}.");
+                }
+
+                check = (select.FirstOrDefault() ?? "").Trim();
+                select = [check];
+            }
+
+            var plan = check is not null ? ToolCommands.Running(_config, _runChecks!.Names, check)
+                : look is null ? ToolCommands.Plan(_config, tool, select, OperatingSystem.IsWindows())
+                : new ToolPlan(look.Serve, null);
             if (plan.CommandLine is null)
             {
                 return Refuse(tool, select, plan.Refusal!);
             }
 
+            var called = check is null ? tool : $"{tool} {check}";
             var selected = tool == ToolCommands.Test && ToolCommands.Selection(select).Names.Count > 0;
-            var kind = CommandKinds.Tool(tool, selected);
+            // A run of a check is one kind whether the check step made it or the author, so each informs the other's claim.
+            var kind = check is null ? CommandKinds.Tool(tool, selected) : CommandKinds.Check(check);
             var selection = selected ? CommandKinds.Selection(select) : null;
-            var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, selection, ToolCommands.DeclaredClaims(_config, tool));
+            var claim = MeasuredClaims.For(_resources, _repository.MainRootFolder, kind, selection,
+                check is null ? ToolCommands.DeclaredClaims(_config, tool) : _config.CheckClaims.GetValueOrDefault(check));
             var queued = _resources is not null && claim.Count > 0;
             if (queued && _resources!.Budget.Refusal(claim) is { } tooBig)
             {
@@ -786,9 +816,18 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 return Joined(warning, PutBackNote(putBack), unread, said);
             }
 
+            using var turn = check is not null && _config.TakesTurns(check) ? new CheckTurn(_runChecks!.DataFolder) : null;
             try
             {
                 _afterStarted?.Invoke();
+                // Before the claim is asked for: a run that waits its turn has no place in the machine's line.
+                if (turn is not null && !await TakeTurnAsync(turn, check!, stop.Token))
+                {
+                    var busy = $"{called} has not started: another run of `{check}` is under way, and this check runs one at a time. Nothing ran. Call {called} again to try again.";
+                    _append(Finished(started, -1, busy, ToolCallFinished.Waiting));
+                    return new ToolCallResult(Joined(PutBackNote(putBack), busy), null);
+                }
+
                 if (queued)
                 {
                     var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind, selection), plan.CommandLine);
@@ -806,7 +845,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                         if (first != place.Claim && !stop.IsCancellationRequested)
                         {
                             _places.Keep(kind, place);
-                            var still = StillWaiting(tool, place);
+                            var still = StillWaiting(called, place);
                             place = null;
                             _append(Finished(started, -1, still, ToolCallFinished.Waiting));
                             return new ToolCallResult(Joined(PutBackNote(putBack), still), null);
@@ -854,15 +893,21 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     }
                 }
 
+                Action<Process>? attach = held is null && turn is null ? null : command =>
+                {
+                    turn?.Attach(command);
+                    held?.Attach(command);
+                };
                 var result = look is null
-                    ? Bounded(tool, await _runner.RunAsync(
-                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
+                    ? Bounded(check ?? tool, await _runner.RunAsync(
+                        new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                         stop.Token))
                     : Looked(await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
                         stop.Token), look.Resized);
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
+                turn?.Dispose();
                 MeasuredClaims.Record(_resources, _repository.MainRootFolder, kind, selection, result);
                 var changed = Record();
 
@@ -879,15 +924,22 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     ChangedPaths = changed,
                 });
 
-                var report = ReportOf(tool, result);
+                var ran = ToolCommands.CheckOf(tool, select);
+                var report = ReportOf(ran, result);
                 var number = _calls.Count + 1;
-                if (look is null)
+                if (ran is not null)
                 {
-                    _calls.Add(new RecordedCall(number, tool, result.Output, report));
+                    _calls.Add(new RecordedCall(number, tool, ran, result.Output, report));
                 }
 
                 var note = string.Join("\n\n", new[] { ToolCommands.Filtered(_config, tool, select), uncounted }.OfType<string>());
-                var answer = Describe(tool, result, changed, report, number, note.Length > 0 ? note : null);
+                // An answer with no report names its call all the same, as `report` gives the log of it.
+                if (check is not null && report is null)
+                {
+                    note = $"This is call {number}.";
+                }
+
+                var answer = Describe(called, result, changed, report, number, note.Length > 0 ? note : null);
                 return new ToolCallResult(Answered(answer), result.End == ToolProcessEnd.Completed ? result.ExitCode : null);
             }
             catch (OperationCanceledException) when (!began && stop.IsCancellationRequested)
@@ -1396,16 +1448,40 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             .ToList();
     }
 
+    /// <summary>Whether the check's turn was had within the time a call waits in the machine's line. Where not, the line is left.</summary>
+    private async Task<bool> TakeTurnAsync(CheckTurn turn, string check, CancellationToken stop)
+    {
+        using var waited = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var taken = turn.TakeAsync(_repository.MainRootFolder, check, waited.Token);
+        if (!taken.IsCompleted)
+        {
+            Waiting(true);
+            await Task.WhenAny(taken, Task.Delay(_callWait, _time, waited.Token));
+            Waiting(false);
+        }
+
+        await waited.CancelAsync();
+        try
+        {
+            await taken;
+            return true;
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
-    /// The result of a build or test as it is recorded and answered, with the middle of a long output cut out. What
+    /// The result of a check's command as it is recorded and answered, with the middle of a long output cut out. What
     /// had finished in a run stopped at its time is read from the whole output first.
     /// </summary>
-    private ToolProcessResult Bounded(string tool, ToolProcessResult result)
+    private ToolProcessResult Bounded(string check, ToolProcessResult result)
     {
         var cut = new CutText(ToolProcess.OutputHead, ToolProcess.OutputLimit - ToolProcess.OutputHead);
         cut.Append(result.Output);
         var output = result.End == ToolProcessEnd.TimedOut
-            ? CheckOutput.StoppedCall(cut.ToString(), _timeout, ReportText.Of(_config, tool, result.Output))
+            ? CheckOutput.StoppedCall(cut.ToString(), _timeout, ReportText.Of(_config, check, result.Output))
             : cut.ToString();
         return result with { Output = output };
     }
@@ -1415,14 +1491,14 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// passed, since that says nothing true of the failure. One that timed out or was stopped has a report only when
     /// the reader says the run was broken off.
     /// </summary>
-    private CommandReport? ReportOf(string tool, ToolProcessResult result)
+    private CommandReport? ReportOf(string? check, ToolProcessResult result)
     {
-        if (tool is not (ToolCommands.Build or ToolCommands.Test) || !_config.Checks.ContainsKey(tool))
+        if (check is null || !_config.Checks.ContainsKey(check))
         {
             return null;
         }
 
-        var report = ReportText.Of(_config, tool, result.Output);
+        var report = ReportText.Of(_config, check, result.Output);
         if (result.End != ToolProcessEnd.Completed)
         {
             return report?.End == ReportEnd.BrokenOff ? report : null;
@@ -1437,6 +1513,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var callText = given.Count > 1 ? (given[1] ?? "").Trim() : "";
         var log = given.Count > 2 && string.Equals((given[2] ?? "").Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
+        var runs = Names.Contains(ToolCommands.RunCheck);
+        var kinds = runs ? "build, test or run_check" : "build or test";
         RecordedCall? call;
         if (callText.Length > 0)
         {
@@ -1449,8 +1527,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (call is null)
             {
                 return Refuse(ToolCommands.Report, given, _calls.Count == 0
-                    ? "No build or test call has been made in this attempt."
-                    : $"There is no call {number} in this attempt. Calls to build and test are numbered 1 to {_calls.Count}.");
+                    ? $"No {kinds} call has been made in this attempt."
+                    : $"There is no call {number} in this attempt. Calls to {(runs ? "build, test and run_check" : "build and test")} are numbered 1 to {_calls.Count}.");
             }
         }
         else
@@ -1459,22 +1537,22 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (call is null)
             {
                 return Refuse(ToolCommands.Report, given, log
-                    ? "No build or test call has been made in this attempt."
-                    : "No build or test call has been made in this attempt that has a report.");
+                    ? $"No {kinds} call has been made in this attempt."
+                    : $"No {kinds} call has been made in this attempt that has a report.");
             }
         }
 
         string text;
         if (log)
         {
-            text = $"The tail of the log of call {call.Number} ({call.Tool}):\n\n{Clip.Tail(call.Output, PromptBuilder.CheckOutputLimit)}";
+            text = $"The tail of the log of call {call.Number} ({call.Named}):\n\n{Clip.Tail(call.Output, PromptBuilder.CheckOutputLimit)}";
         }
         else
         {
             var names = call.Report?.FailedTests.Select(t => t.Name).ToList() ?? [];
             if (call.Report is null)
             {
-                return Refuse(ToolCommands.Report, given, $"Call {call.Number} ({call.Tool}) has no report. Give log as true for the tail of its log.");
+                return Refuse(ToolCommands.Report, given, $"Call {call.Number} ({call.Named}) has no report. Give log as true for the tail of its log.");
             }
 
             if (test.Length == 0)
@@ -1487,16 +1565,16 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                 ?? (names.Where(n => n.Contains(test, StringComparison.OrdinalIgnoreCase)).ToList() is [var only] ? only : null);
             if (name is null)
             {
-                return Refuse(ToolCommands.Report, given, $"'{Short(test)}' is not a failed test of call {call.Number} ({call.Tool}). {NamesIn(names)}");
+                return Refuse(ToolCommands.Report, given, $"'{Short(test)}' is not a failed test of call {call.Number} ({call.Named}). {NamesIn(names)}");
             }
 
-            var detail = ReportText.DetailOf(_config, call.Tool, call.Output, name);
+            var detail = ReportText.DetailOf(_config, call.Check, call.Output, name);
             if (detail is null)
             {
-                return Refuse(ToolCommands.Report, given, $"The reader of {call.Tool} cannot give more about '{Short(name)}'. Give log as true for the tail of the log.");
+                return Refuse(ToolCommands.Report, given, $"The reader of {call.Check} cannot give more about '{Short(name)}'. Give log as true for the tail of the log.");
             }
 
-            text = $"From call {call.Number} ({call.Tool}).\n{ReportText.Detail(detail)}";
+            text = $"From call {call.Number} ({call.Named}).\n{ReportText.Detail(detail)}";
         }
 
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = ToolCommands.Report, Select = Shown(given) });
