@@ -240,6 +240,73 @@ public sealed class SpecialistFeedTests : IDisposable
         Assert.Equal(0, _feed.Specialist(IdOf(Migration))!.Waiting);
     }
 
+    /// <summary>Puts a question that holds a plan's step and answers it, so that it holds until a turn takes the answer.</summary>
+    private void AnswerAHoldingQuestion(ConversationSettings settings, bool desk)
+    {
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        host.Record(settings, new ForkPut { Id = "SAL-PR-1", Fork = "Which database?", Options = [], Holds = ["TST-PL-1a"] });
+        Assert.True(ForkAnswers.Record(host, settings, "SAL-PR-1", null, "Postgres.", ConversationState.Human, desk: desk).Done);
+    }
+
+    /// <summary>Of the question above: how many wait, as the plane's node and a Specialist's column count them, and its hold as drawn.</summary>
+    private (bool Asks, int? Column, ForkHolding? Holding) Held(string id) => (
+        _feed.World.Nodes.Where(WaitRule.Counted).Any(n => n.Id == id),
+        _feed.Specialist(id)?.Waiting,
+        Assert.IsType<AskWidget>(_feed.Conversation(id)!.Items.Single(i => i.Id == "SAL-PR-1").Widget).Holding);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_answered_question_that_holds_work_and_whose_turn_failed_waits_on_the_person_until_released(bool desk)
+    {
+        var settings = desk ? Desk() : Settings(Migration);
+        var id = desk ? WorldView.DeskNodeId(Key) : IdOf(Migration);
+        AnswerAHoldingQuestion(settings, desk);
+        Look();
+
+        var before = Held(id);
+        Assert.Equal((false, desk ? (int?)null : 0), (before.Asks, before.Column));
+        Assert.False(Assert.IsType<ForkHolding>(before.Holding).Stuck);
+
+        Log(settings, (0, Turn(1, upTo: ConversationHost.Read(settings.Directory).LastSeq)), (1, Done(1, well: false)));
+        Look();
+
+        var failed = Held(id);
+        Assert.Equal((true, desk ? (int?)null : 1), (failed.Asks, failed.Column));
+        Assert.True(Assert.IsType<ForkHolding>(failed.Holding).Stuck);
+
+        var released = ForkAnswers.Release(new ConversationHost(provider: null, TimeProvider.System), settings, "SAL-PR-1");
+        Assert.True(released.Done, released.Message);
+        Look();
+
+        Assert.Equal((false, desk ? (int?)null : 0, (ForkHolding?)null), Held(id));
+    }
+
+    [Fact]
+    public void Held_work_of_a_specialist_that_is_not_active_waits_on_the_person_until_it_is_activated()
+    {
+        const string Billing = "billing";
+        _repo.Write($"docs/salon/specialists/{Billing}.json", $$"""
+            { "name": "{{Billing}}", "parent": "desk", "goal": "Bill.", "progress": "Started.", "territory": "given",
+              "workflows": ["direct"], "cap": 1000000 }
+            """);
+        _repo.Commit("define billing");
+        AnswerAHoldingQuestion(Settings(Billing), desk: false);
+        Look();
+
+        var inactive = Held(IdOf(Billing));
+        Assert.Equal((true, (int?)1), (inactive.Asks, inactive.Column));
+
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, Billing, activations.Look(repository, Billing).Difference!).Refusal);
+        // Nothing is written to a conversation, so only looking again after a while finds it.
+        Look();
+
+        var active = Held(IdOf(Billing));
+        Assert.Equal((false, (int?)0), (active.Asks, active.Column));
+    }
+
     [Fact]
     public void A_question_one_specialist_passed_to_the_desk_is_on_the_desks_conversation_and_in_its_own_picture_only()
     {

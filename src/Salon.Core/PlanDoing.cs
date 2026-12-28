@@ -140,6 +140,12 @@ public sealed record PlanHeldBy
 
     /// <summary>The plan's branch is checked out and lacks what the repository's branch holds, so it cannot take that in.</summary>
     public bool CheckedOut { get; init; }
+
+    /// <summary>The forks that hold each unticked step and part that one holds, by its letter.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<ForkWait>> Forked { get; init; } = new Dictionary<string, IReadOnlyList<ForkWait>>();
+
+    /// <summary>The forks that hold the landing that waits for the person.</summary>
+    public IReadOnlyList<ForkWait> Landing { get; init; } = [];
 }
 
 public static class PlanActivity
@@ -160,10 +166,12 @@ public static class PlanActivity
 
         document = HumanSteps.Ticked(document, state);
 
-        var next = PlanSchedule.Ready(state, document, met)
+        var ready = PlanSchedule.Ready(state, document, met)
             .Where(step => state.Stranded.All(stranded => stranded.Letter != step.Letter))
             .ToList();
-        var doing = Of(view, document, state, met, held, next, tip);
+        var next = ready.Where(step => !held.Forked.ContainsKey(step.Letter)).ToList();
+        var forks = ready.SelectMany(step => held.Forked.GetValueOrDefault(step.Letter) ?? []).Select(wait => wait.Fork).Distinct().ToList();
+        var doing = Of(view, document, state, met, held, next, forks, tip);
 
         var marked = next.Select(step => step.Letter).ToHashSet();
         string? Holding(string letter) => !marked.Contains(letter) ? null
@@ -176,13 +184,14 @@ public static class PlanActivity
         PlanStepView Mark(PlanStepView step)
         {
             var parts = step.Parts.Select(Mark).ToList();
-            return step with { Next = Holding(step.Letter) ?? parts.FirstOrDefault(part => part.Next is not null)?.Next, Parts = parts };
+            return step with { Next = Holding(step.Letter) ?? parts.FirstOrDefault(part => part.Next is not null)?.Next, Forks = held.Forked.GetValueOrDefault(step.Letter) ?? [], Parts = parts };
         }
 
-        return view with { Doing = doing, Steps = [.. view.Steps.Select(Mark)] };
+        var landing = view.Landing is { } shown ? shown with { Forks = held.Landing } : null;
+        return view with { Doing = doing, Steps = [.. view.Steps.Select(Mark)], Landing = landing };
     }
 
-    private static PlanDoing? Of(PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, PlanHeldBy held, IReadOnlyList<PlanStep> next, string? tip)
+    private static PlanDoing? Of(PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, PlanHeldBy held, IReadOnlyList<PlanStep> next, IReadOnlyList<string> forks, string? tip)
     {
         var into = state.Into ?? "main";
         var gate = PlanSchedule.Reached(state, document, met)?.Letter;
@@ -324,6 +333,11 @@ public static class PlanActivity
         if (view.AskedOfYou is { Count: > 0 } asked)
         {
             return Stops($"Choice {string.Join(", ", asked)} waits on you");
+        }
+
+        if (forks.Count > 0)
+        {
+            return Waits($"Held by {string.Join(", ", forks)}", "Held by a fork");
         }
 
         var elsewhere = document.Steps

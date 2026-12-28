@@ -180,6 +180,12 @@ approval still merges. A retry, a send back, an answer or an added budget is rec
 next step runs after the resume. A paused task can be declined, and must be before it is
 archived.
 
+A task that a fork holds also shows Paused, or stays at its gate. `salon status` says "Held by"
+with each fork's address, and why no turn is coming where an answered fork still holds it.
+`salon resume <task-id>` of it says the same, resumes nothing and lifts no pause. `salon decide`
+and `salon plan decide` refuse to approve a held gate or landing and name the fork. The server
+resumes a task that forks alone paused once no fork holds it.
+
 `salon status` calls a repository, plan or task that a pause holds Paused, or Pausing while its
 work still runs to its safe point, as the page does, and says what holds it: `its own pause`,
 `held by` each paused parent, or both. A held repository has a line of its own, and a held task is
@@ -191,8 +197,11 @@ read, `salon status` prints what it can, writes the reason to the error output a
 
 In a listed repository `salon status` also shows the Desk's proposals. One that is open, or held,
 is under `Waiting on you` with its address and name, and a held one says what holds it. One that is
-approved, waits on other work and is not held is under `Under way` with what it waits on.
-`salon status <proposal>` gives the whole proposal, as the page previews it and with what it
+approved, waits on other work or a fork and is not held is under `Under way` with what it waits
+on. One that is open and that a [fork holds](server.md#the-desk) says `held by` the fork's
+address, and an approved one names the fork among what it waits on; once the fork is answered,
+the address is followed by that the agent has still to act on the answer, and why no turn is
+coming where salon knows. `salon status <proposal>` gives the whole proposal, as the page previews it and with what it
 reshapes: its state, workflow or assembled steps, rights, budget, what it waits on, the Desk's
 reason and the description.
 
@@ -201,8 +210,10 @@ needs no server. It is the person's: it is refused inside a task's step. It runs
 type it in, so `--wait` changes nothing, and it takes the repository from the list
 (`salon repos add`). An approval or a start prints the proposal's name, the task started, its
 workflow and budget, and what it mends, builds, rewrites or reshapes. An approval that must wait prints
-the same without a task, says what it waits on, and, where no server runs, that it starts only
-once one does. A Desk's question and a Specialist's proposal are answered on the page. A refusal
+the same without a task, says what it waits on, a fork by its address, and, where no server runs,
+that it starts only once one does. `start-now` is refused for a proposal that a fork holds, and
+names the fork; `decline` and `drop-wait` work on it. A Desk's question and a Specialist's proposal are answered on the page. Where
+the Desk's fork holds work and its turn cannot be given at once, the server gives it when it can. A refusal
 goes to the error output and exits with a setup failure.
 
 ```

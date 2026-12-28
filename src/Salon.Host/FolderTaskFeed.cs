@@ -221,6 +221,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         return Task.Run(() => Quietly(() => archive.Record(taskId, fileName, commit)));
     }
 
+    /// <summary>The forks that hold work in a listed checkout, for a page that shows what they hold.</summary>
+    internal ForkHolds Holds(string dataFolder, string repository, string path) =>
+        ForkHoldsFactory.Of(_sourceControl, _time).For(dataFolder, repository, path);
+
     /// <summary>Reads the list and what is new in every task folder, waiting for repositories being looked for. Returns whether anything changed.</summary>
     public bool Refresh() => Refresh(wait: true);
 
@@ -507,8 +511,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Seeking = null;
             repository.Sought = true;
             repository.SoughtAt = _time.GetTimestamp();
-            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, _records.Over(archive), Reads);
-            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits, _builds);
+            repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, _records.Over(archive), Reads,
+                _dataFolder is null ? null : Holds(_dataFolder, repository.Key, repository.Path), _time, _logger);
+            repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits, _builds, _time);
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -580,7 +585,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// one of those changes in size or time, those two alone are read again.
     /// </summary>
     private sealed class RepositoryPlans(string key, string path, string? dataFolder, Salon.SourceControl.ISourceControl sourceControl, RepositoryReader reader, OutsideMet outside, PlanActivityReading activity,
-        FeedReads reads, RepositoryTasks tasks, SpendingLimitFactory limits, BuildWork? builds)
+        FeedReads reads, RepositoryTasks tasks, SpendingLimitFactory limits, BuildWork? builds, TimeProvider time)
     {
         private readonly Dictionary<string, Read> _read = [];
 
@@ -593,6 +598,36 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private readonly UnfinishedTasks _underWay = new();
         private SpendingLimit? _spending;
         private ProposalWaits? _waits;
+        private readonly ForkHolds? _forks = dataFolder is null ? null : ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, key, path);
+        private (string Stamp, string Standing) _forked = ("", "");
+
+        // A fork put, answered, acted on or withdrawn moves nothing of a plan's.
+        private bool ForksMoved()
+        {
+            try
+            {
+                if (_forks?.Stamp() is not { } stamp || stamp == _forked.Stamp)
+                {
+                    return false;
+                }
+
+                var standing = _forks.Standing();
+                var moved = standing != _forked.Standing;
+                _forked = (stamp, standing);
+                return moved;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return false;
+            }
+        }
+
+        // Why no turn is coming for an answered fork comes and goes with its standing the same: a failed turn, a pause, a limit.
+        private static bool Answered(IReadOnlyList<PlanStepView> steps) =>
+            steps.Any(step => step.Forks.Any(fork => fork.Still.Length > 0) || Answered(step.Parts));
+
+        private static bool Answered(PlanView plan) =>
+            Answered(plan.Steps) || plan.Landing?.Forks.Any(fork => fork.Still.Length > 0) == true;
 
         /// <summary>That of the reading under way, which the methods it calls add to.</summary>
         private Clock? _clock;
@@ -620,6 +655,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             _clock = clock;
             reader.Forget();
             _unread.Clear();
+            var forksMoved = ForksMoved();
 
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
@@ -719,11 +755,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     clock.Resolves += Stopwatch.GetTimestamp() - resolveAt;
                     var now = Environment.TickCount64;
                     // What ran checks may be gone with nothing of the log moved.
-                    if (before is not null && before.Stamp == stamp && before.Tip == tip
+                    if (before is not null && before.Stamp == stamp && before.Tip == tip && !(forksMoved && before.Plan.Plan.Runs)
                         && (before.Plan.Plan.Checks?.UnderWay is not { } under || RunningChecks.Lives(under))
                         // A brief, a free place and a checkout move nothing of the plan's.
                         && (!before.Plan.Plan.Runs || (before.Plan.Plan.TasksUnderWay > 0 && before.Plan.Plan.Steps.All(step => step.Next is null)) || now - before.At < UnmetLook)
-                        && (!before.Unmet || now - before.At < UnmetLook))
+                        && (!before.Unmet || now - before.At < UnmetLook)
+                        && (!Answered(before.Plan.Plan) || time.GetElapsedTime(before.Looked) < TimeSpan.FromMilliseconds(UnmetLook)))
                     {
                         // What could not be read or counted is also tried again with nothing moved.
                         var lately = now - before.Escalations.At < UnmetLook;
@@ -834,7 +871,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
                     _read[name] = new Read(stamp, tip, shown, ticked, escalations)
                     {
-                        State = state, Identity = identity, Unmet = unmet, AfterUnread = afterUnread, At = now,
+                        State = state, Identity = identity, Unmet = unmet, AfterUnread = afterUnread, At = now, Looked = time.GetTimestamp(),
                     };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
@@ -986,7 +1023,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _spending ??= limits.ForPlans(root, dataFolder, key);
                 // A failed step is held back while the Desk's proposal to mend it, or its task, is under way.
                 var waits = dataFolder is null || state.Failures.Count == 0 ? null
-                    : _waits ??= new ProposalWaits(dataFolder, key, root, new TaskArchiveFactory(sourceControl), sourceControl, outside);
+                    : _waits ??= new ProposalWaits(dataFolder, key, root, new TaskArchiveFactory(sourceControl), sourceControl, outside,
+                        ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, key, root));
                 IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile, .. waits?.MendLogs(plan, state.Into) ?? []];
 
                 // Looked at before the files are read, so that what is written meanwhile is seen next time.
@@ -1172,6 +1210,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             /// <summary>The identity of the log's bytes as <see cref="State"/> was folded from them.</summary>
             public required string Identity { get; init; }
 
+            /// <summary>The registered clock's timestamp of the reading.</summary>
+            public required long Looked { get; init; }
+
             public bool Unmet { get; init; }
 
             /// <summary>Something it comes after outside it could not be read, so what it asks of the person is not known whole.</summary>
@@ -1222,8 +1263,13 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     }
 
     /// <summary>The tasks of one repository as last read.</summary>
-    private sealed class RepositoryTasks(string key, TaskArchive archive, TaskRecords records, FeedReads reads)
+    private sealed class RepositoryTasks(string key, TaskArchive archive, TaskRecords records, FeedReads reads, ForkHolds? forks, TimeProvider time, ILogger logger)
     {
+        private Dictionary<string, IReadOnlyList<ForkWait>> _held = [];
+
+        // What was last asked about, how the conversations then stood, and when.
+        private string _forksRead = "";
+        private long _forksLooked;
         public TaskRecords Records => records;
 
         private readonly Dictionary<string, Followed> _followed = [];
@@ -1306,12 +1352,79 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 changed |= Read(id, task, reconfigured);
             }
 
+            changed |= ReadForks(changed);
             if (changed)
             {
-                Views = [.. _followed.Values.Select(r => r.View!)];
+                Views = [.. _followed.Values.Select(r => _held.TryGetValue(r.View!.TaskId, out var held) ? r.View with { Forks = held } : r.View)];
             }
 
             return changed;
+        }
+
+        /// <summary>
+        /// Reads which forks hold each task that one can hold, at one reading of the conversations. It reads again
+        /// where those tasks or the conversations moved and, while a fork is answered and not acted on, every so often,
+        /// as why no turn is coming moves neither. Returns whether what is held differs.
+        /// </summary>
+        private bool ReadForks(bool tasksMoved)
+        {
+            if (forks is null)
+            {
+                return false;
+            }
+
+            var asked = _followed.Values.Select(r => r.View!)
+                .Where(view => view is { Finished: false, GivenUp: false, Outcome: not TaskOutcome.Approved })
+                .Select(view => view.TaskId)
+                .ToList();
+            try
+            {
+                var read = asked.Count == 0 ? "" : $"{forks.Stamp()}|{string.Join('|', asked)}";
+                var answered = _held.Values.Any(held => held.Any(fork => fork.Still.Length > 0))
+                    && time.GetElapsedTime(_forksLooked) >= TimeSpan.FromMilliseconds(RepositoryPlans.UnmetLook);
+                if (!tasksMoved && !answered && read == _forksRead)
+                {
+                    return false;
+                }
+
+                var held = new Dictionary<string, IReadOnlyList<ForkWait>>();
+                var unread = false;
+                if (asked.Count > 0)
+                {
+                    var look = forks.TaskLook(stalls: true);
+                    foreach (var id in asked.Where(look.Holds))
+                    {
+                        // Held with none to name is what cannot be read, which leaves what was last read standing.
+                        if (look.On(id) is { Count: > 0 } holds)
+                        {
+                            held[id] = ForkHoldWords.Waits(key, holds);
+                            continue;
+                        }
+
+                        unread |= !look.ConversationsRead;
+                        if (_held.TryGetValue(id, out var before))
+                        {
+                            held[id] = before;
+                        }
+                    }
+                }
+
+                // Not kept where the conversations could not be read, so that the next look reads again though nothing
+                // more is written. A task's log that cannot be read is looked at again once something is written.
+                (_forksRead, _forksLooked) = (unread ? "" : read, time.GetTimestamp());
+                if (held.Count == _held.Count && held.All(one => _held.TryGetValue(one.Key, out var before) && before.SequenceEqual(one.Value)))
+                {
+                    return false;
+                }
+
+                _held = held;
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException)
+            {
+                logger.LogWarning(e, "What forks hold could not be read.");
+                return false;
+            }
         }
 
         /// <summary>

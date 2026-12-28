@@ -775,9 +775,10 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights, { } mends] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights, mends),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
                 SpecialistAgent.Withdraw when select is [{ } fork, { } reason] => WithdrawFork(fork, reason),
-                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake, about: ""),
+                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake, about: "", holds: "", blocks: ""),
                 // The sources before what it is about are a Specialist's, and the Desk names none.
-                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake, "", { } about] => Choose(fork, options, elevated, why, stake, about),
+                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake, "", { } about] => Choose(fork, options, elevated, why, stake, about, holds: "", blocks: ""),
+                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake, "", { } about, { } holds, { } blocks] => Choose(fork, options, elevated, why, stake, about, holds, blocks),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
@@ -1390,15 +1391,23 @@ public sealed class DeskRoom
         /// An empty <paramref name="elevated"/> elevates none.
         /// </summary>
         /// <param name="about">The addresses of the work the fork is about, not the problem that an option's draft is about.</param>
-        private ToolCallResult Choose(string fork, string options, string elevated, string why, string stake, string about)
+        /// <param name="holds">The addresses of the work that waits on its answer.</param>
+        /// <param name="blocks">What waits on it that does not exist yet, in words.</param>
+        private ToolCallResult Choose(string fork, string options, string elevated, string why, string stake, string about, string holds, string blocks)
         {
             static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
-            (fork, why, stake) = (Clean(fork), Clean(why), Clean(stake));
+            (fork, why, stake, blocks) = (Clean(fork), Clean(why), Clean(stake), Clean(blocks));
             var lifted = Clean(elevated).ToLowerInvariant() is { Length: > 0 } letter ? letter : null;
             var (taken, refusal) = Questions.Fork(fork, options, lifted, why, stake, mayDraft: true);
             if (taken is null)
             {
                 return Refused(refusal!);
+            }
+
+            // The fork's words passed above, so only what it blocks can be refused here.
+            if (blocks.Length > 0 && Questions.AskRefusal(fork, "", blocks) is { } unfitBlocks)
+            {
+                return Refused(unfitBlocks);
             }
 
             // Each draft is checked as draft_act checks it, and its subject taken now: the option does not refresh it.
@@ -1420,20 +1429,25 @@ public sealed class DeskRoom
                 checkedOptions.Add((option, draft));
             }
 
-            IReadOnlyList<string> addresses;
+            ForkPut put;
             try
             {
                 var checkout = GateSources.CheckoutOf(room._archive.Root);
                 var desk = ConversationHost.Read(room.Settings.Directory);
-                (addresses, var unfound) = ForkNews.About(room._waits, about, desk, desk.ToldTo(checkout), checkout);
-                if (unfound is not null)
+                var (named, unfound) = ForkNews.Naming(
+                    room._waits,
+                    new ForkPut { Id = "", Fork = fork, Options = [], Elevated = lifted, Why = why, Stake = stake, Blocks = blocks },
+                    about, holds, desk, desk.ToldTo(checkout), checkout);
+                if (named is null)
                 {
-                    return Refused(unfound);
+                    return Refused(unfound!);
                 }
+
+                put = named;
             }
             catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
-                return Refused($"What it is about could not be checked: {e.Message}");
+                return Refused($"The work it names could not be checked: {e.Message}");
             }
 
             string id;
@@ -1456,9 +1470,10 @@ public sealed class DeskRoom
                 return Refused($"The fork could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new ForkPut { Id = id, Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, About = addresses });
+            host.Record(room.Settings, put with { Id = id, Options = taken });
             var untied = string.Concat(checkedOptions.Select(o => o.Draft is { } draft ? Untied(draft) : "").Distinct());
-            return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{untied}{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
+            var advice = put.Advice ? ForkNews.AdviceNote : "";
+            return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{advice}{untied}{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
 
         /// <summary>

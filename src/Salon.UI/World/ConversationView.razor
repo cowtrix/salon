@@ -299,7 +299,7 @@
         }
     </ol>;
 
-    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@(ended is null && widget.WaitsHere)" tabindex="-1">
+    private RenderFragment WidgetItem(ConversationItem item, Widget widget, bool mayWrite, EndedLine? ended = null) => @<li @key="item.Id" class="holds-widget" data-item="@item.Id" data-open-action="@widget.WaitsHere" tabindex="-1">
         @if (item.Tag is { } tag)
         {
             <span class="tag" @attributes="Tip.On(tag.Tip)">@tag.Text</span>
@@ -320,6 +320,13 @@
     /// <summary>The id of the node or link whose conversation this is.</summary>
     [Parameter, EditorRequired]
     public string Id { get; set; } = "";
+
+    /// <summary>The id of an item the user asked to see, which takes the focus once.</summary>
+    [Parameter]
+    public string? Asked { get; set; }
+
+    [Parameter]
+    public EventCallback AskedShown { get; set; }
 
     /// <summary>The node a message would go to. A box to write in is drawn only when it may be talked to and there are commands.</summary>
     [Parameter]
@@ -394,20 +401,29 @@
             await FocusAsync(line, onlyIfLost: true);
         }
 
-        if (_disposed || _element.Id is null || _element.Id == _started)
+        if (_disposed || _element.Id is null)
         {
             return;
         }
 
-        _started = _element.Id;
-        try
+        if (_element.Id != _started)
         {
-            _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/chat.js");
-            _self ??= DotNetObjectReference.Create(this);
-            await _module.InvokeVoidAsync("start", _element, _self);
+            _started = _element.Id;
+            try
+            {
+                _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/chat.js");
+                _self ??= DotNetObjectReference.Create(this);
+                await _module.InvokeVoidAsync("start", _element, _self);
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException)
+            {
+            }
         }
-        catch (Exception e) when (e is JSException or JSDisconnectedException)
+
+        if (Asked is { } asked && _module is not null)
         {
+            await FocusAsync(asked, onlyIfLost: false);
+            await AskedShown.InvokeAsync();
         }
     }
 
@@ -468,6 +484,16 @@
             parameters["CanAnswer"] = mayWrite;
         }
 
+        // A Desk's and a Specialist's open forks may be dismissed, and an answered one that still holds work released.
+        if (Node is { Kind: NodeKind.Desk or NodeKind.Specialist } && item.Widget is AskWidget or ChooseWidget)
+        {
+            parameters["CanDismiss"] = true;
+            if (item.Widget is AskWidget { Holding: not null } or ChooseWidget { Holding: not null })
+            {
+                parameters["CanAnswer"] = mayWrite;
+            }
+        }
+
         return parameters;
     }
 
@@ -479,14 +505,17 @@
         }
 
         // Asked before the answer is sent, as the card leaves the open ones once it is answered. A proposal that waited or
-        // was held keeps the focus on its own line.
-        var after = option is Salon.UI.Widgets.StartNow or Salon.UI.Widgets.DropWait ? (itemId, false) : FocusAfter(itemId);
+        // was held, and a fork that is dismissed or released, keeps the focus on its own line.
+        var after = option is Salon.UI.Widgets.StartNow or Salon.UI.Widgets.DropWait or Salon.UI.Widgets.Dismiss or Salon.UI.Widgets.Release
+            ? (itemId, false)
+            : FocusAfter(itemId);
         var card = DrawnAsCard(itemId);
         var (commands, world, id, node) = (Commands, World, Id, Node.Id);
         var outcome = await Sent.SendAsync(
             AnswerKey(node, itemId),
             () => commands.AnswerAsync(node, itemId, option, text),
-            new SentAnswer(text),
+            // A dismissal's reason is no answer, so a refused one is not put back in the box for the answer.
+            new SentAnswer(option == Salon.UI.Widgets.Dismiss ? null : text),
             () => SentMoves.Standing(world.Conversation(id)?.Items.FirstOrDefault(i => i.Id == itemId)?.Widget));
         if (outcome is { Done: false })
         {

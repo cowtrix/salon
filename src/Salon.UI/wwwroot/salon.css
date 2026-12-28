@@ -1257,6 +1257,7 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 
 .widget { background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.25rem; padding: 0.55rem 0.7rem; }
 .widget.pending[data-pending="open"] { border-color: var(--accent); border-left-width: 3px; }
+.widget.pending.advice[data-pending="open"], .conversation .inline-actions .widget.pending.advice[data-pending="open"] { border-color: var(--line); border-left-color: var(--muted); }
 .widget.pending[data-pending="answered"] { border-left-color: var(--passed); }
 .widget.pending[data-pending="ended"] { color: var(--muted); }
 .widget.pending[data-pending="answered"], .widget.pending[data-pending="ended"] { gap: 0.2rem; padding-block: 0.35rem; }
@@ -1272,6 +1273,12 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget.pending .fold[open] > summary { margin-bottom: 0.4rem; }
 .widget.pending .fold { display: flex; flex-direction: column; }
 .widget > header .withdraw { font-size: 0.8rem; margin-left: auto; padding: 0.05rem 0.6rem; }
+.widget > header .dismiss { font-size: 0.8rem; margin-left: auto; padding: 0.05rem 0.6rem; }
+.widget > header .dismiss-why { display: flex; flex: 1 1 14rem; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin: 0; }
+.widget > header .dismiss-why > input { flex: 1 1 8rem; font: inherit; font-size: 0.85rem; min-width: 0; }
+.widget > header:has(.dismiss-why) { flex-wrap: wrap; }
+.widget.pending .held-still { display: block; font-size: 0.85rem; overflow-wrap: anywhere; }
+.widget.pending > .ended-row > .held-still { flex-basis: 100%; }
 li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 /* The message a "Reply" button went to is marked however the button was pressed. */
 .conversation li[data-message]:focus { border-radius: 4px; outline: 2px solid var(--accent); outline-offset: -2px; }

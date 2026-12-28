@@ -732,7 +732,30 @@ public class ChatTests : PlaneContext
             Assert.Equal(World.Conversation(conversation)!.Items.Count(i => i.Widget is not null), cut.FindAll("article.widget").Count);
         }
 
-        Assert.Equal(6, seen);
+        Assert.Equal(7, seen);
+    }
+
+    [Fact]
+    public void Advice_is_marked_so_can_be_chosen_and_is_not_among_what_waits()
+    {
+        var item = World.Conversation(Desk)!.Items.Single(i => i.Widget is ChooseWidget { Advice: true });
+
+        var card = Li(View(Desk), item.Id).QuerySelector("article")!;
+
+        Assert.Contains("Advice", card.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Waiting on you", card.TextContent, StringComparison.Ordinal);
+        Assert.Contains(card.QuerySelectorAll("button"), b => b.TextContent.Trim() == "Choose");
+        Assert.DoesNotContain(World.Conversation(Desk)!.OpenWidgets, open => open.Id == item.Id);
+    }
+
+    [Fact]
+    public void A_question_that_is_advice_is_marked_so_and_can_be_replied_to()
+    {
+        var card = RenderAsk(this, new AskWidget("a", MockWorld.Start, "Q?", "", "", AskState.Open, []) { Advice = true });
+
+        Assert.Contains("Advice", card.Find("header").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Waiting on you", card.Markup, StringComparison.Ordinal);
+        Assert.Single(card.FindAll("form textarea"));
     }
 
     [Fact]

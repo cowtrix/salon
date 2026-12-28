@@ -146,9 +146,13 @@ public static class Escalations
     /// </summary>
     public const string ForkKeys = "fork:";
 
+    /// <summary>The same for advice, which gives no turn: <c>advice:{fork}:{address}</c>.</summary>
+    public const string AdviceKeys = "advice:";
+
     /// <summary>
-    /// What the key begins with that records that a pause held a turn on something the person said to the Desk, or
-    /// that an abort cut one on anything, so that the server gives the turn after Resume.
+    /// What the key begins with that records a line of the Desk's that the server is to give a turn on: what the person
+    /// said where a pause held that turn, what was pending where an abort cut one, and an answer to a fork that holds
+    /// work, so that the work is not held for a turn nobody gives.
     /// </summary>
     public const string HeldKeys = "held:";
 

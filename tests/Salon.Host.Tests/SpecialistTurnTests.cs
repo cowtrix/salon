@@ -180,11 +180,11 @@ public sealed class SpecialistTurnTests : IDisposable
     }
 
     /// <summary>A fork the Specialist puts about the address given, put as its `choose` puts it. Returns its address.</summary>
-    private async Task<string> ForkAbout(string about)
+    private async Task<string> ForkAbout(string about, string blocks = "the release")
     {
         const string options = """[{"label":"one","leadsTo":"x","costToUndo":"none"},{"label":"two","leadsTo":"y","costToUndo":"none"}]""";
         var put = await TestEngine.SpecialistRoom(_data.Path, _listed.Key, _repo.Root, Name, "model-a", _repo.Source)
-            .Tools(TestEngine.Conversations()).CallAsync(Questions.Choose, ["Which?", options, "", "", "", "", about], CancellationToken.None);
+            .Tools(TestEngine.Conversations()).CallAsync(Questions.Choose, ["Which?", options, "", "", "", "", about, "", blocks], CancellationToken.None);
         Assert.False(put.Refused, put.Text);
         return Specialist.Forks[^1].Put.Id;
     }
@@ -211,6 +211,42 @@ public sealed class SpecialistTurnTests : IDisposable
         await NewRunner().RunOnceAsync();
         Assert.Equal(turns, Specialist.Turns);
         Assert.True(Specialist.Forks.Single().Open);
+    }
+
+    [Fact]
+    public async Task The_end_of_work_that_advice_is_about_gives_no_turn()
+    {
+        Assert.Equal(1, await Tick());
+        var driver = Driving(Passing);
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Description = "Write it." });
+        var fork = await ForkAbout("TST-TK-1", blocks: "");
+
+        await driver.DecideAsync("t", false);
+
+        Assert.Equal(0, await Tick());
+        Assert.Contains(Specialist.Lines, line => line.Text.Contains(fork, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_wait_beside_advice_about_one_task_still_gives_its_turn_which_names_the_fork_once()
+    {
+        Assert.Equal(1, await Tick());
+        var driver = Driving(Passing);
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Description = "Write it." });
+        var opened = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var waited = new SpecialistEvents(_data.Path, TestEngine.Of<LandedWork>(_repo.Source)).Wait(opened, Name, "TST-TK-1", drop: false);
+        Assert.True(waited.Done, waited.Answer);
+        var fork = await ForkAbout("TST-TK-1", blocks: "");
+        Assert.Equal(0, await Tick());
+        var before = Told.Length;
+
+        await driver.DecideAsync("t", false);
+
+        Assert.Equal(1, await Tick());
+        await NewRunner().RunOnceAsync();
+        var told = Told[before..].Split('\n');
+        Assert.Single(told, line => line.Contains("which you waited on", StringComparison.Ordinal));
+        Assert.Single(told, line => line.Contains(fork, StringComparison.Ordinal));
     }
 
     [Fact]

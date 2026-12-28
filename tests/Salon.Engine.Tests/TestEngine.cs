@@ -27,10 +27,20 @@ internal static partial class TestEngine
         string dataFolder, string repositoryRoot, ISourceControl sourceControl, IProcessEnder processes) =>
         SimulatedPauseMovesFactory(sourceControl, processes).For(dataFolder, repositoryRoot);
 
+    /// <summary>
+    /// The forks that hold work, over a simulated repository. They read logs and start nothing, which TestTierTests
+    /// cannot tell from the archive they are made with.
+    /// </summary>
+    public static ForkHolds SimulatedForkHolds(
+        string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
+        new(dataFolder, repository, repositoryRoot,
+            Of<TaskArchiveFactory>(sourceControl), Of<PauseChecksFactory>(sourceControl), Of<SpendingLimitFactory>(sourceControl, time),
+            sourceControl, time ?? TimeProvider.System);
+
     /// <summary>What makes <see cref="SimulatedPauseMoves"/>, for what takes the factory.</summary>
     public static PauseMovesFactory SimulatedPauseMovesFactory(ISourceControl sourceControl, IProcessEnder processes) =>
         new(sourceControl, Of<TaskArchiveFactory>(sourceControl), folder => new PauseFile(folder), TimeProvider.System,
-            Of<LandedWork>(sourceControl), processes);
+            Of<LandedWork>(sourceControl), processes, Of<ForkHoldsFactory>(sourceControl));
 
     public static DeskRoom DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model, ISourceControl sourceControl, SalonConfig? config = null) =>

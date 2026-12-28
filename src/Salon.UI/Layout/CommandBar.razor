@@ -265,7 +265,8 @@
             <OlderServerLine />
         }
         <CascadingValue TValue="ChangeDecided" Value="@((repository, plan) => _decided = (repository, plan))">
-            <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false" />
+            <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false"
+                              Asked="@(Session.ItemAsked is { } asked && asked.Agent == listener.Id ? asked.Item : null)" AskedShown="Session.ItemShown" />
         </CascadingValue>
     }
 

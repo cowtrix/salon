@@ -153,6 +153,15 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         });
     }
 
+    /// <summary>
+    /// Whether news of advice is to tell this Specialist of a task's end: not where a wait or listener has heard it or a
+    /// wait still will, as that gives the turn and names the fork. It records no end, so that it takes no turn away.
+    /// </summary>
+    /// <param name="end">As <see cref="SpecialistInbox.End"/> words it.</param>
+    internal bool AdviceTells(IRepository repository, string name, string task, string end) =>
+        Rescan(repository, name).Unable is null
+        && (Read(repository, name).Record?.Inbox is not { } inbox || (!inbox.Ends.Contains(end) && !inbox.Waits.Contains(task)));
+
     /// <summary>The waits whose task has not ended, each with its task's id; an ended one waits only for the next look.</summary>
     internal static IReadOnlyList<(string Id, string Address)> OpenWaits(IRepository repository, IReadOnlyList<string> waits)
     {

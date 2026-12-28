@@ -99,6 +99,9 @@ public sealed class PlanScheduler(
     /// <summary>Whether a pause holds a plan, asked for its ready steps and its checks; null where nothing is paused.</summary>
     public Func<Address, bool>? Paused { get; set; }
 
+    /// <summary>Reads once, at a look that has something to start, what a fork holds; null where there are no conversations.</summary>
+    public Func<ForkLook>? Forks { get; set; }
+
     /// <summary>What counts what a plan has used of its budget, made at the first plan counted.</summary>
     public SpendingLimit? Spending { get; set; }
 
@@ -122,8 +125,14 @@ public sealed class PlanScheduler(
                 return Math.Max(0, ConfigLoader.Load(root).RunningOrDefault - others.Running - others.Waiting.Count);
             });
             var ready = Ready(now, room);
-            // Left out before the room is shared, so that a paused plan takes no other plan's place.
-            return ready.Count == 0 ? ready : [.. ready.Where(step => Paused?.Invoke(step.Plan) != true).Take(room.Value)];
+            if (ready.Count == 0)
+            {
+                return ready;
+            }
+
+            // Left out before the room is shared, so that what is paused or held takes no other step's place.
+            var forks = Forks?.Invoke();
+            return [.. ready.Where(step => Paused?.Invoke(step.Plan) != true && forks?.Holds(step.Step) != true).Take(room.Value)];
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
         {

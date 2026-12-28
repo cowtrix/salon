@@ -205,6 +205,12 @@ public sealed record TaskView
 {
     public required string TaskId { get; init; }
     public string WorkflowId { get; init; } = "";
+
+    /// <summary><see cref="TaskState.PausedForForks"/>.</summary>
+    public bool PausedForForks { get; init; }
+
+    /// <summary>The forks that hold the task. <see cref="Build"/> leaves it to whoever read the conversations.</summary>
+    public IReadOnlyList<ForkWait> Forks { get; init; } = [];
     public string Description { get; init; } = "";
 
     /// <summary>Who dispatched the task: empty for the human themselves.</summary>
@@ -891,6 +897,7 @@ public sealed record TaskView
             ProviderStop = providerStop,
             GivenUpBy = givenUpBy,
             GivenUpReason = givenUpReason ?? "",
+            PausedForForks = state.PausedForForks,
             SummaryRecorded = state.SummaryRecorded,
             SummaryCommit = summaryCommit,
             OutcomeRecorded = state.OutcomeRecorded,

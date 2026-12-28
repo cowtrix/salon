@@ -67,6 +67,10 @@ any taking in. The server starts a mend once for a conflict; after that
 is outside the plan's territory or is the plan's document: that merge is made by hand into
 the plan's branch, and the server finds it there.
 
+While a [fork holds](../manual/server.md#the-desk) the whole plan, the server starts no mend of
+it, nor one that the plan's owner asks for; the owner's ask stays asked, and the mend starts once
+no fork holds the plan. A fork that holds one step holds no mend.
+
 A conflict that has a submodule's pointer among its files is made by hand too, wherever the
 submodule lies. The plan's log records each such pointer with its commit on the two branches,
 neither the server, the owner nor `--mend` starts a mend, and the plan's escalation says which

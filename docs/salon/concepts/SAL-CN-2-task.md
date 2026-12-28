@@ -51,6 +51,10 @@ A pause also ends an agent's attempt whose job waits. That attempt is not finish
 against no loop, its author's work is committed, and it runs again under the same number.
 So does a check step that a pause stops with a run left to do, keeping the results it had.
 
+A fork that holds the task, its plan or a step it builds makes it Paused in the same way, at the
+same points. A task that forks alone paused goes on by itself once no fork holds it. Resume does
+not pass a fork, and the gate of a held task is not approved.
+
 A task that a Specialist delegated can write and do only what every bound on it allows
 together. A step writes a path only where the step's own scope, the territory of the
 Specialist's effective grant and, for a task of a plan, the plan's territory all take it, and

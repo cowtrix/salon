@@ -88,6 +88,12 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>The record that paused the task; null where it is not paused.</summary>
+    public TaskPaused? Paused { get; init; }
+
+    /// <summary>The addresses of the forks that held the task where it was last paused; null where it is not paused or none did.</summary>
+    public IReadOnlyList<string>? Forks => Paused?.Forks;
+
     /// <summary>Why the catalogue's file was left uncommitted when the task was given its addresses, where that is to be told.</summary>
     public string? CatalogueUncommitted { get; init; }
 
@@ -160,8 +166,10 @@ public sealed class Driver
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey, TaskRecordsFactory records)
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey, TaskRecordsFactory records,
+        ForkHoldsFactory forks)
     {
+        _forks = forks;
         _records = records;
         _searchKey = string.IsNullOrWhiteSpace(searchKey) ? null : searchKey;
         Searcher = new WebSearcher(new HttpWebSearchTransport(), time);
@@ -187,6 +195,10 @@ public sealed class Driver
     }
 
     private BoardPosts Posts => new(DataFolder, _sourceControl, _time);
+
+    private readonly ForkHoldsFactory _forks;
+
+    private ForkHolds? Forks => DataFolder is null ? null : _forks.OfListed(DataFolder, _repo.MainRootFolder);
 
     /// <summary>What the repository may spend. Without a data folder it counts tasks alone; with one, its Desk and what was allowed.</summary>
     public SpendingLimit Limit { get; set; }
@@ -591,6 +603,12 @@ public sealed class Driver
         using var held = Hold(taskId);
         return await OnAsync(taskId, held, async task =>
         {
+            // First, so that no fork is passed and no pause lifted on the way. A task that has merged has nothing left to hold.
+            if (task.State is not { Finished: true, Merge.Done: true } && task.ForkedBy(stalls: true) is { Count: > 0 } forks)
+            {
+                throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not resumed. {ForkHoldWords.HeldBy(forks)}");
+            }
+
             if (task.PausedBy() is { } holds)
             {
                 // Refused before anything is lifted or recorded: a child is not resumed alone while a parent holds it.
@@ -676,6 +694,12 @@ public sealed class Driver
                 task.RequireBranchAtHead();
                 if (approve)
                 {
+                    if (task.ForkedBy(stalls: true) is { Count: > 0 } forks)
+                    {
+                        throw new SalonSetupException(SetupError.NothingToActOn,
+                            $"Task '{taskId}' is not approved. {ForkHoldWords.HeldBy(forks)} It can still be sent back or declined.");
+                    }
+
                     task.RequireRepliesInPlan();
 
                     // Refused before it is recorded, so the gate stays open to be sent back.
@@ -1767,6 +1791,18 @@ public sealed class Driver
         public PauseHolds? PausedBy() =>
             driver.Pauses?.Look(Repo, PauseSubject.Task(taskId, State.Plan, State.Specialist)) is { Held: true } holds ? holds : null;
 
+        /// <summary>The forks that hold the task. Conversations that cannot be read throw, and are never taken to hold nothing.</summary>
+        /// <param name="stalls">Whether the holds are shown to a person, who is then told why no turn is coming.</param>
+        public IReadOnlyList<ForkHold> ForkedBy(bool stalls = false) => driver.Forks?.StoppingTask(taskId, State, stalls) ?? [];
+
+        /// <summary>The record of what stops the task at its next safe point, pauses and forks alike; null where nothing does.</summary>
+        private TaskPaused? Stopped()
+        {
+            var pauses = PausedBy()?.Reasons ?? [];
+            var forks = ForkedBy().Select(hold => hold.Fork.Put.Id).ToList();
+            return pauses.Count + forks.Count == 0 ? null : new TaskPaused { Held = [.. pauses, .. forks], Forks = forks.Count > 0 ? forks : null };
+        }
+
         private async Task<TaskResult> DriveAsync(CancellationToken cancellationToken)
         {
             _answered = _resumed = false;
@@ -1778,8 +1814,8 @@ public sealed class Driver
                 switch (Planner.Next(State, workflow, ConfigLoader.TryWeights(driver.Limit.MainRoot)))
                 {
                     // First: a held task starts nothing, and is not stopped at a budget or for anything else it would have started.
-                    case RunStep when PausedBy() is { } holds:
-                        Append(new TaskPaused { Held = [.. holds.Reasons] });
+                    case RunStep when Stopped() is { } stopped:
+                        Append(stopped);
                         break;
                     // Asked with the task already held, so that an archive either counts it as running or is seen here.
                     case RunStep step when step.Step.RunsOnProvider && State.Specialist is { } delegator && driver.Limit.ArchivedRefusal(delegator) is { } retired:
@@ -2051,7 +2087,7 @@ public sealed class Driver
             while (true)
             {
                 // Left unadmitted, so that the loop records the pause and lets go.
-                if (PausedBy() is not null)
+                if (Stopped() is not null)
                 {
                     return;
                 }
@@ -2111,6 +2147,7 @@ public sealed class Driver
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
             Declined = State.GivenUp,
+            Paused = State.Outcome == TaskOutcome.Paused ? _store.ReadAll().OfType<TaskPaused>().LastOrDefault() : null,
             StepStop = State.StepStop,
             SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
@@ -3456,12 +3493,12 @@ public sealed class Driver
             }
         }
 
-        /// <summary>Cancels <paramref name="release"/> if a pause comes to hold the task while it waits for the machine.</summary>
+        /// <summary>Cancels <paramref name="release"/> if a pause or a fork comes to hold the task while it waits for the machine.</summary>
         private async Task WatchWaitAsync(CancellationTokenSource release, CancellationToken waiting)
         {
             try
             {
-                while (PausedBy() is null)
+                while (Stopped() is null)
                 {
                     await Task.Delay(driver.RunningPoll, waiting);
                 }

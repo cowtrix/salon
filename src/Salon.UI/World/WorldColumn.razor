@@ -746,10 +746,22 @@
             var planNode = WorldView.PlanNodeId(stepPlan.Repository, stepPlan.Plan.Address);
             <PlanCommands @key="@($"step {node.Id}")" Moves="Parts.Moves" Plan="stepPlan" Held="Session.World.Find(planNode)?.PausedBy is not null" State="MovesOn(planNode)" Step="@node.Letter" Message="@message" OnMessage="Session.Talk" Questions="Parts.Commands is null ? null : Session.Questions" From="@node.Id"
                           TaskName="id => Session.World.Find(WorldView.TaskNodeId(stepPlan.Repository, id))?.Address is { Length: > 0 } address ? address : id" />
+            if (stepPlan.Plan.Steps.SelectMany(one => one.Parts.Prepend(one)).FirstOrDefault(one => one.Letter == node.Letter) is { Forks.Count: > 0 } held
+                && !(stepPlan.Plan.Landing is { Forks.Count: > 0 } landing && landing.Gate == node.Letter))
+            {
+                <dl class="facts">
+                    <div><dt>Held by</dt><dd><ForkWaits Forks="held.Forks" /></dd></div>
+                </dl>
+            }
         }
 
         @if (node.Parts.Count > 0)
         {
+            var forked = Tasks.Plans.Where(p => p.Repository == node.Repository)
+                .SelectMany(p => p.Plan.Steps.Where(one => WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, one.Letter) == node.Id))
+                .SelectMany(one => one.Parts)
+                .Where(one => one.Forks.Count > 0)
+                .ToDictionary(one => one.Letter, one => one.Forks);
             <h3>Parts</h3>
             <ul class="waiting-list step-parts">
                 @foreach (var part in node.Parts)
@@ -758,6 +770,10 @@
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
                         <StatusBadge Kind="@(part.Stalled ? "awaiting" : part.Next is not null ? "next" : Format.Css(part.Pause ?? WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : part.Next?.ToLowerInvariant() ?? (part.Pause is { } pause ? WorldSession.StateName(pause) : WorldSession.StepStateName(part.State)))" />
                         @InsideBadge(part.WaitsInside)
+                        @if (forked.TryGetValue(part.Letter, out var waits))
+                        {
+                            <span class="muted">Held by <ForkWaits Forks="waits" /></span>
+                        }
                     </li>
                 }
             </ul>

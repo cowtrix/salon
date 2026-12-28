@@ -79,7 +79,8 @@ or looks wrong.
 A brief is refused for a step the owner was not told is ready, one that is ticked, and
 one a task has begun on, ended or not. A step is held for that turn only: where the turn
 ends with no brief for it, fails, is refused or cannot be given, the server starts the
-step with its line, as it does where the server has no data folder. The exception is a step
+step with its line, as it does where the server has no data folder. A step that a
+[fork holds](../manual/server.md#the-desk) is not started then; it starts once no fork holds it. The exception is a step
 that a [change](SAL-CN-11-plan-change.md) the owner asked for touches: it is held from the
 asking, briefed or not. The owner is told of such a step only once it is free and still ready.
 

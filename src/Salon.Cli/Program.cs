@@ -456,7 +456,7 @@ public sealed class Program
                 ["plan", "recheck", var plan] => await RecheckAsync(plan, all: false),
                 ["plan", "recheck", var plan, "--all"] => await RecheckAsync(plan, all: true),
                 ["plan", "budget", var plan, var tokens] => PlanHere().Budget(plan, tokens, SpendingHere()),
-                ["plan", "decide", var plan, "approve"] => PlanHere().Decide(plan, SpendingHere()),
+                ["plan", "decide", var plan, "approve"] => PlanHere().Decide(plan, SpendingHere(), _data),
                 ["plan", "decide", var plan, "revise", "--reason", var note] => PlanHere().Revise(plan, note),
                 ["plan", "decide", var plan, "revert"] => PlanHere().Revert(plan, null),
                 ["plan", "decide", var plan, "revert", "--reason", var reason] => PlanHere().Revert(plan, reason),
@@ -1848,7 +1848,10 @@ public sealed class Program
 
         if (result.Outcome == TaskOutcome.Paused && !result.Declined)
         {
-            Out.WriteLine($"paused. Once nothing holds it: salon resume {result.TaskId}");
+            var resume = $"salon resume {result.TaskId}";
+            Out.WriteLine(result.Paused is not { Forks: { } forks } paused ? $"paused. Once nothing holds it: {resume}"
+                : paused.ForForksAlone ? $"paused. Held by {string.Join(", ", forks)}. salon's server resumes it once no fork holds it; without the server: {resume}"
+                : $"paused. Held by {string.Join(", ", forks)}, and by a pause: {string.Join(", ", paused.Held.Except(forks))}. The pause must be resumed too. Once nothing holds it: {resume}");
         }
 
         if (result.Outcome == TaskOutcome.ProviderLimit && !result.Declined)

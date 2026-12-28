@@ -70,6 +70,9 @@ public sealed record PlanActState
     /// <summary>The choices of that landing's gate with no answer.</summary>
     public int Unanswered { get; init; }
 
+    /// <summary>A fork holds that landing.</summary>
+    public bool ForkHeld { get; init; }
+
     /// <summary>A landing was approved, is not merged, and waits to be approved again.</summary>
     public bool ApproveAgain { get; init; }
 
@@ -134,6 +137,9 @@ public sealed record ActState(Stands Stands)
 
     public string? ResumeTip { get; init; }
 
+    /// <summary>A fork holds the task, so its gate is not approved.</summary>
+    public bool ForkHeld { get; init; }
+
     public string? DeclineTip { get; init; }
 
     public bool Archive { get; init; }
@@ -180,9 +186,11 @@ public static class Acts
         switch (state.Stands)
         {
             case Stands.Gate:
-                acts.Add(state.Unapproved is { } why
-                    ? new Act(ActKind.Approve, why.Label, why.Tip, Withheld: true)
-                    : new Act(ActKind.Approve, "Approve", Main: true));
+                acts.Add(state.ForkHeld
+                    ? new Act(ActKind.Approve, "Approve", "A fork holds this task", Main: true, Disabled: true)
+                    : state.Unapproved is { } why
+                        ? new Act(ActKind.Approve, why.Label, why.Tip, Withheld: true)
+                        : new Act(ActKind.Approve, "Approve", Main: true));
                 acts.Add(new Act(ActKind.SendBack, "Send back", "The note goes to the agent"));
                 break;
             case Stands.Escalated:
@@ -355,7 +363,7 @@ public static class Acts
                 1 => "1 choice to answer",
                 var count => $"{count} choices to answer",
             };
-            Add(ActKind.Approve, label, "Lands this work on the repository's branch", disabled: state.Unanswered > 0);
+            Add(ActKind.Approve, label, "Lands this work on the repository's branch", disabled: state.Unanswered > 0 || state.ForkHeld);
             Add(ActKind.SendBack, "Send back", "The note goes to the owner");
         }
 

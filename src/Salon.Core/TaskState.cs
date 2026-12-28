@@ -369,6 +369,10 @@ public sealed record TaskState
     public long WeightedTokens(SalonConfig weights) => Spending.Weighted(TokensByModel, weights);
 
     public TaskOutcome Outcome { get; init; } = TaskOutcome.Running;
+
+    /// <summary>Of a paused task: forks alone stopped it, as <see cref="TaskPaused.ForForksAlone"/> says.</summary>
+    public bool PausedForForks { get; init; }
+
     public bool Finished { get; init; }
     public bool SummaryRecorded { get; init; }
     public bool OutcomeRecorded { get; init; }
@@ -532,7 +536,7 @@ public sealed record TaskState
             BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
             ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
-            TaskPaused => this with { Outcome = TaskOutcome.Paused, QueuedSince = null },
+            TaskPaused paused => this with { Outcome = TaskOutcome.Paused, QueuedSince = null, PausedForForks = paused.ForForksAlone },
             TaskResumed => this with { Outcome = TaskOutcome.Running },
             GateOpened x => this with
             {

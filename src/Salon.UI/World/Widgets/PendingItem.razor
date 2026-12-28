@@ -18,6 +18,7 @@
                     <span class="state-line">@Said</span>
                 }
             </button>
+            @Stated
             @if (ActionsBesideLine)
             {
                 @Actions
@@ -43,6 +44,7 @@
                     {
                         <span class="state-line">@Said</span>
                     }
+                    @Stated
                 </span>
             }
             @if (line is null || !ActionsBesideLine)
@@ -107,6 +109,10 @@
     /// <summary>The answer and who gave it, or why it ended, beside the badge.</summary>
     [Parameter]
     public string? Said { get; set; }
+
+    /// <summary>Beside <see cref="Said"/>, for what holds something that can be pressed.</summary>
+    [Parameter]
+    public RenderFragment? Stated { get; set; }
 
     [Parameter]
     public string? StateTip { get; set; }

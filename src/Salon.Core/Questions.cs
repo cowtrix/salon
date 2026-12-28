@@ -66,9 +66,10 @@ public static class Questions
     public static bool OfferedTo(Step step, Workflow workflow) => step.Kind == StepKind.Author && workflow.Id == Plans.Workflow;
 
     /// <summary>Why a question is not taken, or null when it is.</summary>
-    public static string? AskRefusal(string question, string background, string blocks) =>
+    /// <param name="mayBlockNothing">Set for a Specialist's question, which may be advice or hold work by its address alone.</param>
+    public static string? AskRefusal(string question, string background, string blocks, bool mayBlockNothing = false) =>
         question.Length == 0 ? "Give the question."
-        : blocks.Length == 0 ? "Say what the question blocks: which part of the plan waits on the answer."
+        : blocks.Length == 0 && !mayBlockNothing ? "Say what the question blocks: which part of the plan waits on the answer."
         : TextRefusal(("question", question), ("background", background), ("blocks", blocks));
 
     /// <summary>

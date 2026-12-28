@@ -61,6 +61,12 @@ public static class Widgets
 
     /// <summary>The option a question or choices are withdrawn with.</summary>
     public const string Withdraw = "withdraw";
+
+    /// <summary>A Desk's or a Specialist's open fork or question is dismissed with this, the reason as the text.</summary>
+    public const string Dismiss = "dismiss";
+
+    /// <summary>An answered fork that still holds work is released with this.</summary>
+    public const string Release = "release";
 }
 
 /// <summary>
@@ -91,6 +97,11 @@ public abstract record Widget(string Tool, string From, DateTimeOffset At)
 
 public enum AskState { Open, Answered, Withdrawn }
 
+/// <summary>What an answered fork or question still holds says of itself.</summary>
+/// <param name="Still">That the agent has still to act on the answer, and why no turn is coming.</param>
+/// <param name="Stuck">No turn comes without the person, so it waits on them.</param>
+public sealed record ForkHolding(string Still, bool Stuck);
+
 /// <summary>
 /// A thread: one question an agent asked, with what it blocks. Its <see cref="Replies"/> are inside it and are
 /// not in the main run of the conversation.
@@ -104,6 +115,17 @@ public sealed record AskWidget(
     AskState State,
     IReadOnlyList<WorldMessage> Replies) : Widget(Widgets.Ask, From, At)
 {
+    /// <summary>No work waits on it. It is answered as any other, and is not counted among what waits.</summary>
+    public bool Advice { get; init; }
+
+    public override bool WaitsHere => Open && !Advice || Holding is { Stuck: true };
+
+    /// <summary>Set on an answered one while it holds work.</summary>
+    public ForkHolding? Holding { get; init; }
+
+    /// <summary>The person ended it without an answer.</summary>
+    public bool Dismissed { get; init; }
+
     public override PendingState Pending => State switch
     {
         AskState.Open => PendingState.Open,
@@ -149,6 +171,20 @@ public sealed record ChooseWidget(
     string? Taken,
     string? TakenBy) : Widget(Widgets.Choose, From, At)
 {
+    /// <summary>No work waits on it. It is answered as any other, and is not counted among what waits.</summary>
+    public bool Advice { get; init; }
+
+    /// <summary>The work that does not exist yet and waits on the answer, in words; empty where none was said.</summary>
+    public string Blocks { get; init; } = "";
+
+    public override bool WaitsHere => Open && !Advice || Holding is { Stuck: true };
+
+    /// <summary>Set on an answered one while it holds work.</summary>
+    public ForkHolding? Holding { get; init; }
+
+    /// <summary>The person ended it without an answer.</summary>
+    public bool Dismissed { get; init; }
+
     public override PendingState Pending => State switch
     {
         ChooseState.Open => PendingState.Open,
@@ -203,7 +239,8 @@ public sealed record ProposalWidget(
     string? Address = null,
     IReadOnlyList<string>? Waits = null,
     string? HeldWhy = null,
-    string? Mends = null) : Widget(Widgets.Propose, From, At)
+    string? Mends = null,
+    IReadOnlyList<ForkWait>? Forks = null) : Widget(Widgets.Propose, From, At)
 {
     public override PendingState Pending => State switch
     {

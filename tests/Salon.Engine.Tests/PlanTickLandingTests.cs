@@ -64,7 +64,7 @@ public class PlanTickLandingTests
         return output.ToString().ReplaceLineEndings("\n");
     }
 
-    private static string Approve(SimulatedTestRepo repo) => Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
+    private static string Approve(SimulatedTestRepo repo) => Run(output => TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
 
     private static string OnMain(SimulatedTestRepo repo, string path) =>
         repo.Show(repo.CheckedOutBranch()!, path).ReplaceLineEndings("\n").TrimEnd('\n') + "\n";

@@ -500,15 +500,21 @@ internal sealed class StepToolCalls
         IHttpContextAccessor accessor,
         [Description("The question, in a sentence or two.")] string question,
         [Description("What the person needs to answer it: what you found and why it matters. May be empty.")] string background,
-        [Description("Which part of the plan waits on the answer.")] string blocks,
+        [Description("Which part of the plan waits on the answer. For a Specialist: what waits on the answer and does not exist yet, in words. A Specialist may leave it empty: a question with neither this nor `holds` is shown to the person as advice.")] string blocks,
         [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
         [Description("For a Specialist: the work this is about, as addresses of tasks, plans, plan steps or proposals, apart by commas. Salon tells you when that work lands or ends. Leave out otherwise.")] string? about = null,
+        [Description("For a Specialist: the work that waits on the answer, as addresses of tasks, plans, plan steps or proposals, apart by commas. Leave out otherwise.")] string? holds = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Ask, Put([question, background, blocks], sources, about), cancellationToken);
+        Call(accessor, Questions.Ask, Put([question, background, blocks], sources, about, holds), cancellationToken);
 
-    /// <summary>A question's or fork's words, then its sources and what it is about, where there are either.</summary>
-    private static string[] Put(string[] words, string? sources, string? about) =>
-        !string.IsNullOrWhiteSpace(about) ? [.. words, sources ?? "", about]
+    /// <summary>
+    /// A question's or fork's words, then its sources, what it is about and the rest, by position: as many as hold what
+    /// was given.
+    /// </summary>
+    /// <param name="waiting">What says that work waits on it. Where any is given, all of it is passed on.</param>
+    private static string[] Put(string[] words, string? sources, string? about, params string?[] waiting) =>
+        waiting.Any(one => !string.IsNullOrWhiteSpace(one)) ? [.. words, sources ?? "", about ?? "", .. waiting.Select(one => one ?? "")]
+        : !string.IsNullOrWhiteSpace(about) ? [.. words, sources ?? "", about]
         : !string.IsNullOrWhiteSpace(sources) ? [.. words, sources]
         : words;
 
@@ -523,8 +529,10 @@ internal sealed class StepToolCalls
         [Description("Any stake you have in the outcome. May be empty.")] string? stake = null,
         [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
         [Description("For the Desk and a Specialist: the work the whole fork is about, as addresses of tasks, plans, plan steps or proposals, apart by commas. Salon tells you when that work lands or ends. It is not the `about` of an option's draft, which names a problem.")] string? about = null,
+        [Description("For the Desk and a Specialist: the work that waits on the answer, as addresses of tasks, plans, plan steps or proposals, apart by commas. Leave out otherwise.")] string? holds = null,
+        [Description("For the Desk and a Specialist: what waits on the answer and does not exist yet, in words. A fork with neither this nor `holds` is shown to the person as advice. Leave out otherwise.")] string? blocks = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Choose, Put([fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""], sources, about), cancellationToken);
+        Call(accessor, Questions.Choose, Put([fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""], sources, about, holds, blocks), cancellationToken);
 
     [McpServerTool(Name = SpecialistAgent.Withdraw)]
     [Description("For a repository's Desk or a Specialist: takes back a question or choice you put to the person that is not yet answered. A withdrawn one takes no answer. Refused for one answered or withdrawn already, for one that another checkout's Desk put, and from anything else.")]

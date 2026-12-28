@@ -6,6 +6,8 @@
     var open = proposal.State == ProposalState.Open;
     var waits = proposal.State is ProposalState.Waiting or ProposalState.Held;
     var sent = _busy || Move is { AsSent: true };
+    var forks = proposal.Forks ?? [];
+    var awaited = string.Join(", ", (proposal.Waits ?? []).Concat(forks.Select(fork => fork.Fork)));
     // An open proposal folds the workflow's steps and the description, and keeps what is approved in sight.
     // Where the body may be shut behind its line, what a move answered is said outside it.
     var toldOutside = Ended is not null && proposal.Pending != PendingState.Open;
@@ -13,13 +15,23 @@
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")" Headline="@proposal.Name"
                  Told="@(toldOutside ? _refusal ?? Move?.Refusal : null)" ActionsBesideLine="waits"
                  BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {string.Join(", ", proposal.Waits ?? [])}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
+                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {awaited}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
                  Said="@(proposal.TaskId is { } started ? started : null)">
+        <Stated>
+            @if (forks.Count > 0)
+            {
+                @* A waiting proposal's badge has said what the forks are; one held by an ended wait has not. *@
+                <span class="state-line">@(open ? "Held by " : proposal.State == ProposalState.Held ? "Waiting on " : "")<ForkWaits Forks="forks" /></span>
+            }
+        </Stated>
         <Actions>
             @if (waits && CanAnswer)
             {
                 <span class="wait-moves">
-                    <button type="button" class="primary" @attributes='Tip.On("Start the task anyway")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.StartNow)">Start now</button>
+                    @if (forks.Count == 0)
+                    {
+                        <button type="button" class="primary" @attributes='Tip.On("Start the task anyway")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.StartNow)">Start now</button>
+                    }
                     <button type="button" @attributes='Tip.On("End the wait; start nothing")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.DropWait)">Drop wait</button>
                     @if (sent)
                     {

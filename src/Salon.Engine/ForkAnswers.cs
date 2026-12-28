@@ -4,7 +4,11 @@ namespace Salon.Engine;
 
 /// <summary>What starting an approved proposal's task came to.</summary>
 /// <param name="Reference">How the task is referred to: its address, or its id.</param>
-public sealed record ProposalStarted(bool Done, string Message, string? TaskId, string? Reference);
+public sealed record ProposalStarted(bool Done, string Message, string? TaskId, string? Reference)
+{
+    /// <summary>Set where nothing was started because a fork holds the proposal, which then waits: what it waits on.</summary>
+    public string? WaitsOn { get; init; }
+}
 
 /// <summary>The answers to a proposed task, a Desk's or a Specialist's, and the claim that holds them off while its task starts.</summary>
 public static class ProposalAnswers
@@ -282,6 +286,22 @@ public static class ProposalAnswers
             return (false, Release(host, settings, asked.Id) ? $"{started.Message} The proposal stays claimed while its task's process runs." : started.Message);
         }
 
+        if (started.WaitsOn is { } on)
+        {
+            try
+            {
+                host.Record(settings, new ProposalDecided { Id = asked.Id, Approved = true, Waiting = true, Description = changed ? description : null });
+            }
+            catch
+            {
+                Release(host, settings, asked.Id);
+                throw;
+            }
+
+            host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It waits on {on}.");
+            return (true, $"Proposal {asked.Id} waits on {on}.");
+        }
+
         if (started.TaskId is { } taskId)
         {
             posts.Approved(settings.WorkingDirectory, asked, taskId, started.Reference);
@@ -357,10 +377,77 @@ public static class ForkAnswers
     }
 
     /// <summary>
+    /// Ends an open fork for the person without an answer, with their reason where they give one. Salon's line tells
+    /// the agent at its next turn, and asks for none.
+    /// </summary>
+    public static (bool Done, string Message) Dismiss(ConversationHost host, ConversationSettings settings, string id, string? reason)
+    {
+        var why = DraftActs.Clean(reason ?? "");
+        if (why.Length > DraftActs.TextLimit)
+        {
+            return (false, $"Give the reason in at most {DraftActs.TextLimit} characters.");
+        }
+
+        while (true)
+        {
+            if (ConversationHost.Read(settings.Directory).Forks.FirstOrDefault(f => f.Put.Id == id) is not { } fork)
+            {
+                return (false, $"There is no fork {Desk.Brief(id)}.");
+            }
+
+            if (!fork.Open)
+            {
+                return (false, fork.Withdrawn ? $"Fork {fork.Put.Id} was withdrawn." : $"Fork {fork.Put.Id} is already answered.");
+            }
+
+            var line = $"The user dismissed your {(fork.IsQuestion ? "question" : "fork")} {fork.Put.Id} without answering it{(why.Length > 0 ? $": {why}" : ".")}";
+            var dismissal = new ForkWithdrawn { Id = fork.Put.Id, By = ForkWithdrawn.Person, Reason = why };
+            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), dismissal, (ConversationState.Salon, line)))
+            {
+                return (true, "");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lifts the hold of an answered fork for the person, before the agent has acted on the answer, which still waits
+    /// for it. Salon's line tells the agent at its next turn, and asks for none.
+    /// </summary>
+    public static (bool Done, string Message) Release(ConversationHost host, ConversationSettings settings, string id)
+    {
+        static bool Holding(ConversationState state, Fork fork) =>
+            fork is { Answer: not null, Released: false, Put.Holds.Count: > 0 } && !ForkHolds.Given(state, fork);
+
+        while (true)
+        {
+            var state = ConversationHost.Read(settings.Directory);
+            if (state.Forks.FirstOrDefault(f => f.Put.Id == id) is not { } fork)
+            {
+                return (false, $"There is no fork {Desk.Brief(id)}.");
+            }
+
+            if (!Holding(state, fork))
+            {
+                return (false, fork.Open ? $"Fork {fork.Put.Id} is not answered: answer or dismiss it." : $"Fork {fork.Put.Id} holds nothing.");
+            }
+
+            var line = $"The user released what fork {fork.Put.Id} held, so that work may go on. You have still to act on their answer.";
+            if (host.RecordIf(settings, s => s.Forks.Any(f => f.Put.Id == fork.Put.Id && Holding(s, f)), new ForkReleased { Id = fork.Put.Id }, (ConversationState.Salon, line)))
+            {
+                return (true, "");
+            }
+        }
+    }
+
+    /// <summary>
     /// Records the answer to an open fork and tells the agent of it, as the line <paramref name="saidBy"/> says it:
     /// salon's line waits for the agent's next turn, and the person's asks for one, which the caller has it take.
     /// </summary>
-    public static (bool Done, string Message) Record(ConversationHost host, ConversationSettings settings, string id, string? option, string? text, string saidBy)
+    /// <param name="desk">
+    /// The conversation is the Desk's. Its answer to a fork that holds work is then owed a turn that the server gives,
+    /// where the caller's own does not come to it. A Specialist is found due by what was said.
+    /// </param>
+    public static (bool Done, string Message) Record(ConversationHost host, ConversationSettings settings, string id, string? option, string? text, string saidBy, bool desk = false)
     {
         while (true)
         {
@@ -392,7 +479,7 @@ public static class ForkAnswers
 
             // The answer and the line that tells it are written together, so that neither is left without the other.
             var answer = new ForkAnswered { Id = fork.Put.Id, Option = string.IsNullOrEmpty(option) ? null : option, Words = words, By = ConversationState.Human };
-            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), answer, (saidBy, Desk.ForkAnswerLine(fork.Put, answer))))
+            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), answer, (saidBy, Desk.ForkAnswerLine(fork.Put, answer)), owed: desk && fork.Put.Holds.Count > 0))
             {
                 return (true, "");
             }

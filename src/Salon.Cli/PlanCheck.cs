@@ -8,10 +8,10 @@ namespace Salon.Cli;
 public sealed class PlanCheckFactory(
     ISourceControl sourceControl, TaskArchiveFactory archives, PlanBranchesFactory branches,
     PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets, PlanChanges changes,
-    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork)
+    PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork, ForkHoldsFactory forks)
 {
     public PlanCheck For(string folder, TextWriter output) =>
-        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside, landedWork);
+        new(folder, output, sourceControl, archives, branches, activity, addressing, approvals, budgets, changes, declines, landings, marks, planTasks, outside, landedWork, forks);
 }
 
 /// <summary>The <c>salon plan</c> commands, and the send-back of a task that was merged into its plan's branch.</summary>
@@ -33,14 +33,17 @@ public sealed class PlanCheck
     private readonly PlanTasks planTasks;
     private readonly OutsideMet outside;
     private readonly LandedWork landedWork;
+    private readonly ForkHoldsFactory forks;
 
     /// <param name="folder">A folder in the repository. <see cref="Run"/> takes its root.</param>
     /// <param name="output">Where what a command says is written.</param>
     internal PlanCheck(
         string folder, TextWriter output, ISourceControl sourceControl, TaskArchiveFactory archives,
         PlanBranchesFactory branches, PlanActivityReading activity, PlanAddressing addressing, PlanApprovals approvals, PlanBudgets budgets,
-        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork)
+        PlanChanges changes, PlanDeclines declines, PlanLandings landings, PlanMarksDone marks, PlanTasks planTasks, OutsideMet outside, LandedWork landedWork,
+        ForkHoldsFactory forks)
     {
+        this.forks = forks;
         this.landedWork = landedWork;
         this.folder = folder;
         this.output = output;
@@ -562,7 +565,8 @@ public sealed class PlanCheck
         var repositoryKey = dataFolder is null ? null : new RepositoryList(dataFolder, sourceControl).Read()
             .FirstOrDefault(listed => string.Equals(Path.GetFullPath(listed.Path), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))?.Key;
         var held = dataFolder is null || repositoryKey is null || state.Failures.Count == 0 ? []
-            : new ProposalWaits(dataFolder, repositoryKey, repository.MainRootFolder, archives, sourceControl, outside).Mends(plan, state.Into);
+            : new ProposalWaits(dataFolder, repositoryKey, repository.MainRootFolder, archives, sourceControl, outside,
+                forks.For(dataFolder, repositoryKey, repository.MainRootFolder)).Mends(plan, state.Into);
         foreach (var waits in Owner.Escalations(state, document, waiting, spent).Where(escalation => !Mend.Holds(held, escalation.Key)))
         {
             var passes = state.Passes.Where(pass => pass.Key == waits.Key).ToList();
@@ -918,7 +922,7 @@ public sealed class PlanCheck
 
     /// <summary><c>salon plan decide &lt;address&gt; approve</c>: the person approves the landing that waits.</summary>
     /// <param name="spending">What counts what the plan has used, for the summary its last landing carries.</param>
-    public int Decide(string address, SpendingLimit spending)
+    public int Decide(string address, SpendingLimit spending, string? dataFolder)
     {
         if (Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
         {
@@ -927,7 +931,7 @@ public sealed class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var landed = landings.Approve(repository, plan, spending);
+        var landed = landings.Approve(repository, plan, spending, dataFolder);
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {

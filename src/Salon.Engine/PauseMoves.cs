@@ -103,7 +103,7 @@ internal static class AbortLeft
 /// </summary>
 public sealed class PauseMoves(
     IRepository repository, string repositoryKey, string dataFolder, IPauses pauses, TaskArchiveFactory archives, TimeProvider time, LandedWork landedWork,
-    IProcessEnder processes)
+    IProcessEnder processes, ForkHoldsFactory forks)
 {
     private readonly TaskStates _tasks = new(repository.MainRootFolder, archives);
 
@@ -552,6 +552,28 @@ public sealed class PauseMoves(
         }
     }
 
+    private IReadOnlyList<ForkHold> Forked(string taskId) => forks.For(dataFolder, repositoryKey, Root).StoppingTask(taskId, stalls: true);
+
+    /// <summary>
+    /// Records a task that no pause holds, and a fork does, as paused for the fork alone, so that it goes on by itself
+    /// once no fork holds it: what its log said of the pause no longer stands.
+    /// </summary>
+    private void KeepFor(string id, IReadOnlyList<ForkHold> holds)
+    {
+        var folder = Folder(id);
+        using var held = TaskLock.Take(folder, id);
+        var log = _tasks.Archive.Events(id);
+        using var raises = new LettingGo(() => LetGo(folder, log, held));
+        var state = TaskState.Fold(log.ReadFrom(0).Events);
+        if (state is not { Finished: false, GivenUp: false, Outcome: TaskOutcome.Paused or TaskOutcome.Running } || state.PausedForForks)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> named = [.. holds.Select(hold => hold.Fork.Put.Id)];
+        log.Append(new TaskPaused { Held = named, Forks = named, Seq = Math.Max(state.LastSeq, log.HighestSkippedSeq()) + 1, At = time.GetLocalNow() });
+    }
+
     /// <summary>
     /// Records the raises kept while the task was held, and lets it go under the gate so that none is kept in between.
     /// A task stopped at its bound keeps them for a holder that drives it on.
@@ -593,6 +615,12 @@ public sealed class PauseMoves(
         if (holds.ResumeRefusal is { } parent)
         {
             return PauseMove.Refused(parent);
+        }
+
+        // Before the task's own pause is lifted, as its driver refuses it.
+        if (node.Kind == PauseKind.Task && Forked(node.Name) is { Count: > 0 } holding)
+        {
+            return PauseMove.Refused($"Task '{node.Name}' is not resumed. {ForkHoldWords.HeldBy(holding)}");
         }
 
         var described = Capital(node.Describe());
@@ -643,6 +671,13 @@ public sealed class PauseMoves(
                     lines.Add(held.Own
                         ? $"task {id}: stays paused, as it was paused by itself."
                         : $"task {id}: stays paused, held by {string.Join(" and ", held.Parents.Select(p => p.Describe()))}.");
+                    continue;
+                }
+
+                if (Forked(id) is { Count: > 0 } forked)
+                {
+                    KeepFor(id, forked);
+                    lines.Add($"task {id}: stays paused. {ForkHoldWords.HeldBy(forked)}");
                     continue;
                 }
 
@@ -733,7 +768,7 @@ public sealed class PauseMoves(
 
 public sealed class PauseMovesFactory(
     ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses, TimeProvider time, LandedWork landedWork,
-    IProcessEnder processes)
+    IProcessEnder processes, ForkHoldsFactory forks)
 {
     /// <summary>The moves of the repository that holds <paramref name="folder"/>, listed on the machine or not.</summary>
     public PauseMoves For(string dataFolder, string folder)
@@ -750,5 +785,5 @@ public sealed class PauseMovesFactory(
     }
 
     public PauseMoves For(string dataFolder, IRepository repository, string key) =>
-        new(repository, key, dataFolder, pauses(dataFolder), archives, time, landedWork, processes);
+        new(repository, key, dataFolder, pauses(dataFolder), archives, time, landedWork, processes, forks);
 }

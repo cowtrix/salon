@@ -118,6 +118,9 @@ public sealed record PlanStepView
     /// <summary>The letter of the reached gate that holds the step or part, or one of its parts; null where none does.</summary>
     public string? HeldBy { get; init; }
 
+    /// <summary>The forks that hold an unticked step or part.</summary>
+    public IReadOnlyList<ForkWait> Forks { get; init; } = [];
+
     /// <summary>The task that ticked it, where its tick names one.</summary>
     public Address? By { get; init; }
 
@@ -126,7 +129,8 @@ public sealed record PlanStepView
 
     /// <summary>Whether two say the same, their lists compared item by item.</summary>
     public bool Same(PlanStepView other) =>
-        this with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [] } == other with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [] }
+        this with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [], Forks = [] } == other with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [], Forks = [] }
+        && Forks.SequenceEqual(other.Forks)
         && Failures.SequenceEqual(other.Failures)
         && TaskIds.SequenceEqual(other.TaskIds)
         && After.SequenceEqual(other.After)
@@ -134,6 +138,11 @@ public sealed record PlanStepView
         && Parts.Count == other.Parts.Count
         && Parts.Zip(other.Parts).All(p => p.First.Same(p.Second));
 }
+
+/// <summary>A fork that holds a step or a proposal, as a page says it.</summary>
+/// <param name="Agent">The node of the Desk or Specialist that put it, whose conversation holds it.</param>
+/// <param name="Still">Empty while the fork is open; once answered, what is still to happen.</param>
+public sealed record ForkWait(string Fork, string Agent, string Still);
 
 /// <summary>A choice a plan asks of the person: one of the gate that waits, or one asked away from any gate.</summary>
 /// <param name="Answer">The answer that still fits the choice; null where it has none.</param>
@@ -208,12 +217,16 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>What the plan's owner found, in the owner's own words.</summary>
     public IReadOnlyList<string> Findings { get; init; } = [];
 
+    /// <summary>The forks that hold the landing while it waits for the person, so that it cannot be approved.</summary>
+    public IReadOnlyList<ForkWait> Forks { get; init; } = [];
+
     /// <summary>How many steps and parts lose their ticks, or the person's drops of them, if the landing is reverted.</summary>
     public int Unticks { get; init; }
 
     /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
-        this with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [] } == other with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [] }
+        this with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [], Forks = [] } == other with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [], Forks = [] }
+        && Forks.SequenceEqual(other.Forks)
         && LeftOut.SequenceEqual(other.LeftOut)
         && Refused?.Gate == other.Refused?.Gate && Refused?.Reason == other.Refused?.Reason
         && (Refused?.Paths ?? []).SequenceEqual(other.Refused?.Paths ?? [])

@@ -11,7 +11,7 @@ namespace Salon.Host.Tests;
 /// <summary>An answer to a fork from the page, where the turn it asks for is taken inside the test or not at all.</summary>
 public class DeskForkTurnTests
 {
-    private static void PutFork(SimulatedDesk world)
+    private static void PutFork(SimulatedDesk world, params string[] holds)
     {
         Directory.CreateDirectory(world.Folder);
         new ConversationHost(provider: null, TimeProvider.System).Record(new ConversationSettings(world.Folder, world.Repo.Root, "model-a", ""), new ForkPut
@@ -19,14 +19,43 @@ public class DeskForkTurnTests
             Id = "TST-PR-1",
             Fork = "Which way?",
             Options = [new ForkOption("a", "Split it", "Two tasks", "Low"), new ForkOption("b", "Keep it whole", "One task", "Medium")],
+            Holds = holds,
         });
     }
 
     // The program named is not there, so no process is started: a turn asked for is reported as not taken.
-    private static Task<CommandOutcome> AnswerAsync(SimulatedDesk world) =>
+    private static Task<CommandOutcome> AnswerAsync(SimulatedDesk world, string option = "b") =>
         new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(world.Repo.Source), "never-started", [], null, world.Home, new PauseFile(world.Home), TimeProvider.System)
-            .AnswerAsync(WorldView.DeskNodeId(world.Key), "TST-PR-1", "b", null);
+            .AnswerAsync(WorldView.DeskNodeId(world.Key), "TST-PR-1", option, null);
+
+    [Fact]
+    public async Task Dismissing_a_fork_from_the_page_asks_for_no_turn()
+    {
+        using var world = new SimulatedDesk();
+        PutFork(world);
+
+        var outcome = await AnswerAsync(world, Widgets.Dismiss);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.DoesNotContain("never-started", outcome.Message);
+        Assert.True(world.State.Forks.Single().Withdrawn);
+        Assert.DoesNotContain(world.Log, e => e is TurnStarted);
+    }
+
+    [Fact]
+    public async Task Releasing_held_work_from_the_page_asks_for_no_turn()
+    {
+        using var world = new SimulatedDesk();
+        PutFork(world, "TST-PL-1");
+        await AnswerAsync(world);
+
+        var outcome = await AnswerAsync(world, Widgets.Release);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.DoesNotContain("never-started", outcome.Message);
+        Assert.True(world.State.Forks.Single().Released);
+    }
 
     [Fact]
     public async Task An_answer_given_during_a_turn_is_told_to_the_next_one_after_that_turn_ends()
@@ -111,6 +140,24 @@ public class DeskForkTurnTests
         Assert.True(outcome.Done, outcome.Message);
         Assert.Equal("Answered. The Desk has not taken its turn: Its last turn failed or was refused. Send it a message to try again.", outcome.Message);
         Assert.False(world.State.Forks.Single().Open);
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_fork_that_holds_work_is_owed_a_turn_after_a_failed_one()
+    {
+        using var world = new SimulatedDesk();
+        PutFork(world, "TST-PL-1");
+        world.Say("hello");
+        new ConversationHost(provider: null, TimeProvider.System).Refuse(new ConversationSettings(world.Folder, world.Repo.Root, "model-a", ""), "No.");
+
+        var outcome = await AnswerAsync(world);
+
+        Assert.True(outcome.Done, outcome.Message);
+        // A turn is asked for, and the person is not told to send a message first.
+        Assert.Contains("never-started", outcome.Message);
+        Assert.DoesNotContain("Send it a message", outcome.Message);
+        // The server gives the turn to an answer it finds recorded as held.
+        Assert.Contains($"{Escalations.HeldKeys}{world.State.Pending.Last().Seq}", world.State.Told.Keys);
     }
 }
 

@@ -140,8 +140,44 @@ public sealed class RetryWaitsFactory(TaskArchiveFactory archives, ProposalWaits
     public RetryWaits For(string repositoryRoot) => new(repositoryRoot, archives);
 }
 
-public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside, LandedWork landedWork)
+public sealed class ForkHoldsFactory(
+    TaskArchiveFactory archives, PauseChecksFactory pauses, SpendingLimitFactory spending, ISourceControl sourceControl, TimeProvider time)
 {
+    /// <summary>For a caller outside the registrations, which makes the pieces the registrations would.</summary>
+    public static ForkHoldsFactory Of(ISourceControl sourceControl, TimeProvider time)
+    {
+        var archives = new TaskArchiveFactory(sourceControl);
+        return new ForkHoldsFactory(archives, new PauseChecksFactory(sourceControl, archives, folder => new PauseFile(folder)),
+            new SpendingLimitFactory(sourceControl, time), sourceControl, time);
+    }
+
+    public ForkHolds For(string dataFolder, string repository, string repositoryRoot) =>
+        new(dataFolder, repository, repositoryRoot, archives, pauses, spending, sourceControl, time);
+
+    /// <summary>The forks of a checkout the machine lists; null for one it does not, which has no conversation.</summary>
+    public ForkHolds? OfListed(string dataFolder, string repositoryRoot)
+    {
+        var root = Path.GetFullPath(repositoryRoot);
+        try
+        {
+            return new RepositoryList(dataFolder, sourceControl).Read()
+                .FirstOrDefault(r => string.Equals(Path.GetFullPath(r.Path), root, StringComparison.OrdinalIgnoreCase)) is { } listed
+                    ? For(dataFolder, listed.Key, repositoryRoot)
+                    : null;
+        }
+        catch (RepositoryListException e)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Whether a fork holds work cannot be read: {e.Message}");
+        }
+    }
+}
+
+public sealed class ProposalWaitsFactory(
+    TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside, LandedWork landedWork, ForkHoldsFactory forks)
+{
+    /// <summary>What forks hold, which the server asks in the same rounds.</summary>
+    public ForkHoldsFactory Holds => forks;
+
     /// <summary>The closing of the Desk's overtaken drafts, which the server does in the same rounds.</summary>
     public DraftClosings Drafts(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, SpendingLimitFactory spending, TimeProvider time) =>
         new(dataFolder, repository, repositoryRoot, archives, reader, spending, time);
@@ -151,17 +187,18 @@ public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceCon
         new(dataFolder, repository, repositoryRoot, For(dataFolder, repository, repositoryRoot, reader), new SpecialistEvents(dataFolder, landedWork), sourceControl, time);
 
     /// <summary>For a caller outside the registrations, which makes the pieces the registrations would.</summary>
-    public static ProposalWaitsFactory Of(ISourceControl sourceControl)
+    public static ProposalWaitsFactory Of(ISourceControl sourceControl, TimeProvider time)
     {
         var (archives, landedWork) = (new TaskArchiveFactory(sourceControl), new LandedWork());
-        return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, landedWork), landedWork);
+        return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, landedWork), landedWork,
+            ForkHoldsFactory.Of(sourceControl, time));
     }
 
     public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => For(dataFolder, repository, repositoryRoot, sourceControl);
 
     /// <summary>The waits as the server's rounds follow them, which ask their reading questions of <paramref name="reading"/>.</summary>
     public ProposalWaits For(string dataFolder, string repository, string repositoryRoot, ISourceControl reading) =>
-        new(dataFolder, repository, repositoryRoot, archives, reading, outside);
+        new(dataFolder, repository, repositoryRoot, archives, reading, outside, forks.For(dataFolder, repository, repositoryRoot));
 }
 
 public sealed class LimitResetsFactory(TaskArchiveFactory archives)
@@ -290,12 +327,15 @@ public sealed class DriverFactory
     private readonly PausesMaker _pauses;
     private readonly IProcessEnder _processes;
     private readonly TaskRecordsFactory _records;
+    private readonly ForkHoldsFactory _forks;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
         CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
-        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes, TaskRecordsFactory records)
+        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes, TaskRecordsFactory records,
+        ForkHoldsFactory forks)
     {
+        _forks = forks;
         _records = records;
         _processes = processes;
         _pauses = pauses;
@@ -316,5 +356,5 @@ public sealed class DriverFactory
     /// <param name="searchKey">The search service's key, or null where none is set. A step that holds <c>search</c> then does not run.</param>
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, string? searchKey, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey, _records);
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey, _records, _forks);
 }

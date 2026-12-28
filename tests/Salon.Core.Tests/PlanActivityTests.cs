@@ -117,6 +117,21 @@ public class PlanActivityTests
     }
 
     [Fact]
+    public void A_ready_step_that_a_fork_holds_is_not_said_to_start_next()
+    {
+        IReadOnlyList<ForkWait> fork = [new("TST-FK-1", "desk", "")];
+        PlanHeldBy Holding(params string[] letters) => new() { Forked = letters.ToDictionary(letter => letter, _ => fork) };
+
+        var one = Told(Approved, Holding("a"));
+        var all = Told(Approved, Holding("a", "b"));
+
+        Assert.Equal(["", PlanActivity.Next, "", ""], Marked(one));
+        Assert.Equal(["", "", "", ""], Marked(all));
+        Assert.Equal("Held by TST-FK-1", all.Doing!.What);
+        Assert.Equal(fork, all.Steps[0].Forks);
+    }
+
+    [Fact]
     public void A_paused_plan_keeps_its_checks_and_what_it_stopped_on_and_says_no_other_wait()
     {
         var checking = new ChecksBegun { Commit = Tip, Checks = ["build"], Why = BranchFailure.AfterTakingIn, AwaitsTurn = true };

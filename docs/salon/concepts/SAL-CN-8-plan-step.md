@@ -83,6 +83,8 @@ description the step's line and a sentence naming the step and the plan, as far 
 unmerged is started again only with `salon task --steps`. Nothing is started while the
 plan's branch has an escalation from a task's merge or a taking in, and a start that fails is
 tried again after five minutes.
+A step that a [fork holds](../manual/server.md#the-desk) is not started, and takes none of the
+room `running` leaves; it starts once no fork holds it.
 `human`, `gate` and `plan` steps are not started.
 
 ## Kept in step with the code

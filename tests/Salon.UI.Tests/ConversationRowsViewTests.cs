@@ -465,6 +465,27 @@ public class ConversationRowsViewTests : PlaneContext
         FocusedOn(cut, "p1");
     }
 
+    [Theory]
+    [InlineData("Dismiss")]
+    [InlineData("Release")]
+    public void After_a_fork_is_dismissed_or_released_focus_goes_to_its_own_line(string button)
+    {
+        var fork = button == "Dismiss" ? Answered(ChooseState.Open) : Answered(ChooseState.Chosen, "a", "you") with { Holding = new ForkHolding("still held", false) };
+        var commands = new FakeCommands();
+        // Another open fork, which is where focus goes after an answer.
+        var cut = DrawOf(NodeKind.Desk, commands, [new("w1", Widget: fork), new("w2", Widget: Answered(ChooseState.Open))]);
+        AngleSharp.Dom.IElement Button(string name) => Li(cut, "w1").QuerySelectorAll("button").Single(b => b.TextContent == name);
+
+        Button(button).Click();
+        if (button == "Dismiss")
+        {
+            Li(cut, "w1").QuerySelector("form.dismiss-why")!.Submit();
+        }
+
+        FocusedOn(cut, "w1");
+        Assert.Single(commands.Answered);
+    }
+
     [Fact]
     public void After_the_last_answer_on_a_page_with_no_box_focus_goes_to_the_answered_items_line()
     {

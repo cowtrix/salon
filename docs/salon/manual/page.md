@@ -528,6 +528,10 @@
   to plans/declined." with the number of tasks that end and a Reason field. The toolbar decides
   no plan change. The
   toolbar answers no choice: Approve is off while a choice of the gate has no answer.
+  A held task, gate or landing says "Held by" with each fork's address, above the task's tabs or
+  under the plan's toolbar, and pressing an address opens the fork in the bar. Approve is off
+  while a fork holds the gate or the landing, and a task that forks alone paused offers no
+  Resume. An answered fork that still holds says why no turn is coming.
   A landing's Approve, Send back and Revert… are for the landing the page showed: where another
   waits by then, salon refuses, records nothing and says that the work has changed.
 - **A step of yours can fail.** Fail step opens a field for what did not work, and records
@@ -741,6 +745,21 @@
   an item in the Desk's conversation, answered there, which gives the Desk a turn. A question or
   fork that the Desk or a Specialist has [withdrawn](server.md#the-desk) is greyed, has no buttons,
   and says who withdrew it and why. One withdrawn in an older log says neither.
+- **The person dismisses a fork and releases what it holds**
+  ([the server](server.md#the-desk)). Each open question and fork of a Desk or a Specialist has
+  "Dismiss". Pressing it shows a field for a reason, which may be left empty, with "Dismiss" and
+  "Cancel". A dismissed one is greyed, says "Dismissed by you" and the reason, and has no buttons.
+  An answered one that still holds work says under its line that the agent has still to act on
+  the answer, and why no turn is coming where salon knows, and has "Release". One whose turn
+  failed or was refused, or whose Specialist is not active, is marked as waiting on you and is
+  counted on the marks, the repository and the Specialist. Once it holds nothing it is the line
+  with the answer. Both buttons go by the command that answers a fork, so a paired device has
+  them where it may answer. A plan's choices have neither, and a task's questions keep
+  "Withdraw". The scene `forks-set-aside` shows these states.
+- **Advice is set apart from what waits.** A fork that holds no work and blocks none is marked
+  "Advice" in place of "Waiting on you", with no line that work waits. It is an open item in the
+  agent's conversation, with its buttons, and is answered or dismissed there. It is counted on no
+  mark, repository, closed bar or Specialist's column.
 - **Every pending item has one shape** (`ProposalView`, `AskView`, `ChooseView`,
   `EscalationView`, `PassedView`, `ChangeItemView`): a header with who put it and its kind, the body, the buttons that answer
   it, and a state line. It is *open* with its buttons; *answered*, folded to a line with the
@@ -765,10 +784,11 @@
   open actions out of sight, and a press goes to the nearest. When an open action is answered,
   the focus goes to the next open action of its row, else of a later row, else to the box to
   write in; on a task's own page, which has no box, to the line of the one answered. After
-  "Start now" or "Drop wait" it goes to that proposal's own line. Where the list is scrolled away
-  from the top, messages that arrive above leave the rows being read where they are; at the top
-  it stays at the top. A proposal that waits or is held is the one answered item that keeps
-  buttons (below).
+  "Start now", "Drop wait", "Dismiss" or "Release" it goes to that item's own line. The field
+  for a dismissal's reason takes the focus when it opens, and "Cancel" gives it back to
+  "Dismiss". Where the list is scrolled away from the top, messages that arrive above leave the
+  rows being read where they are; at the top it stays at the top. The answered items that keep
+  buttons are a proposal that waits or is held (below) and a fork that still holds work.
 - **A proposal approved to wait** shows `Waiting on SAL-TK-5, SAL-PR-24` as its badge, and its
   task's address once it starts. Its buttons are "Start now" and "Drop wait", which start the
   task anyway or end the wait. They stand in its header, outside the fold, or beside its line
@@ -777,6 +797,15 @@
   ended unmerged, the badge reads `Held: SAL-TK-5 was declined`, the item is open and the
   Desk's node shows as awaiting you. One that waits and is not held is not counted as open.
   The scene `waiting-proposals` shows one of each.
+- **Work that a fork holds says so** ([what a hold stops](server.md#the-desk)). A held plan step
+  has a "Held by" field in its view in the right-hand column, and a held part has a "Held by"
+  line under it; the plan does not call either next, and a plan with nothing else to do says
+  "Held by" the fork. An open proposal that a fork holds says "Held by" on its state line and
+  keeps "Approve" and "Decline". An approved one says "Waiting on" the fork in its badge and
+  under its state line, keeps "Drop wait" and has no "Start now". Once the fork is answered, each
+  also says that the agent has still to act on the answer, and why no turn is coming where salon
+  knows. Pressing a fork's address opens the fork in the agent's conversation in the bar; the
+  fork is not drawn in the column. The scene `held-by-fork` shows these states.
 - **The closed bar's sign** shows the count of the listener's open items (a passed matter is
   one only where it is a Specialist's own and was not answered), also while a command
   is typed. Where other agents have open items, `+n` and the first one's name stand beside it,

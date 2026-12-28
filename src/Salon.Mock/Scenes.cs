@@ -230,6 +230,7 @@ public static class Scenes
         (new("escalation-chat", "a Desk that has passed up two escalations to the person, one with a suggested amount to add", true), EscalationInChat),
         (new("escalations", "a plan out of budget with two escalations for the person: one from before, and one with a title and a suggested amount to add", false), EscalationsWithoutCommands),
         (new("held-by-gate", "a plan that runs, whose shown gate holds two steps", false), HeldByGate),
+        (new("held-by-fork", "a held task, gate and landing, and a plan with held steps and a held part, beside a Desk's and a Specialist's proposals that forks hold: open, approved and waiting, one whose fork is answered and not acted on, and one held both ways", false), HeldByFork),
         (new("plan-task-at-gate", "a plan that runs, with the task of its step at its gate", false), PlanTaskAtGate),
         (new("plan-task-asks", "a plan that runs, with the task of its step waiting on a question", false), PlanTaskAsks),
         (new("waiting-inside", "a plan that runs, with the task of one part of a split step escalated and another step under way", false), WaitingInside),
@@ -266,6 +267,7 @@ public static class Scenes
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
         (new("passed-up", "a Desk's conversation with matters its Specialists passed up: answered with the Desk's reply, not answered, ended, being answered and waiting for the Desk's turn", false), PassedUp),
         (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
+        (new("forks-set-aside", "a Desk's forks and questions: dismissed with and without a reason, answered and still holding work with a button to release it, and one that says what it blocks", false), ForksSetAside),
         (new("specialist-states", "five Specialists of one repository that do not work: one inactive, one paused, one archived, one whose definition has a problem and one whose definition waits to be confirmed", false), SpecialistStates),
         (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), SpecialistOperations),
         (new("specialist-paired", "specialist-operations, as a paired device is given it", false), world =>
@@ -990,6 +992,53 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
     }
 
+    private static void ForksSetAside(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Idle.");
+        world.Say(desk, "Desk", "These are the matters I put to you about the export.");
+        string Question(string asked) => world.Ask(desk, "Desk", asked, "The export is written again each night.", "");
+        string Fork(string asked) => world.Offer(
+            desk,
+            "Desk",
+            asked,
+            [
+                new("row", "From the last row written", "Fast, and trusts the row count", "A rewrite of the resume code"),
+                new("file", "From the last whole file", "Slower, and never trusts a half-written file", "A change to one setting"),
+            ],
+            "file",
+            "A half-written file has lost data before.",
+            "A wrong resume is a wrong invoice.",
+            proceedsMeanwhile: false);
+        void Dismissed(string item, string? why)
+        {
+            var said = why is null ? "Dismissed by you" : $"Dismissed by you: {why}";
+            world.Redraw(desk, item, widget => widget switch
+            {
+                AskWidget ask => ask with { State = AskState.Withdrawn, Dismissed = true, Withdrawal = said },
+                ChooseWidget choose => choose with { State = ChooseState.Withdrawn, Dismissed = true, Withdrawal = said },
+                _ => widget,
+            });
+        }
+        void Held(string item, ForkHolding holding) => world.Redraw(desk, item, widget => widget switch
+        {
+            AskWidget ask => ask with { State = AskState.Answered, Holding = holding },
+            ChooseWidget choose => choose with { State = ChooseState.Chosen, Taken = "file", TakenBy = "you", Holding = holding },
+            _ => widget,
+        });
+
+        Dismissed(Question("Which day does the yearly archive close?"), null);
+        Dismissed(Question("Should the archive be signed?"), "The bank no longer asks for it.");
+        Dismissed(Fork("Which format should the archive have?"), null);
+        Dismissed(Fork("Where should the archive be kept?"), "Nothing is archived this year.");
+        Held(Fork("How should a broken export be resumed?"), new("answered; the agent has still to act on the answer", false));
+        Held(Question("Who is told when an export fails?"), new("answered; the agent has still to act on the answer, and no turn is coming: its turn failed", true));
+        var blocking = Fork("How should a late export be named?");
+        world.Redraw(desk, blocking, widget => widget is ChooseWidget choose ? choose with { Blocks = "The release of the yearly archive." } : widget);
+        // A task under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
+
     /// <summary>Migration, whose first turn failed on a fault of the server's launch, and Reports, which has no failure to retry.</summary>
     private static void SpecialistFailed(MockWorld world)
     {
@@ -1577,6 +1626,19 @@ public static class Scenes
             proceedsMeanwhile: false);
         world.Take(desk, settledChoice, "before", "you");
         world.Raise(desk, "Desk", "estimate", [new("task", "Make the export resumable"), new("size", "about two hours")]);
+        world.Offer(
+            desk,
+            "Desk",
+            "Should the report's name carry the date?",
+            [
+                new("dated", "With the date", "Old reports are kept", "A rename"),
+                new("plain", "Without it", "The latest report overwrites the last", "A rename"),
+            ],
+            "dated",
+            "Two reports of one week are told apart.",
+            "",
+            proceedsMeanwhile: false,
+            advice: true);
 
         world.Play(task);
         world.At(TimeSpan.FromSeconds(4), () => world.Ask(agent, "implement", "May the importer write its rejects to a file in the repository?", "A rejects file would let the user fix the rows by hand.", "the importer's output"));
@@ -2664,6 +2726,62 @@ public static class Scenes
             Step("b", "**The landing.** The resuming lands.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
         world.Escalate("branch:task:867d7771a2b3", Escalations.Branch, LongTexts.Escalation);
         world.Play(export);
+    }
+
+    /// <summary>Forks, open and answered, that hold a Desk's and a Specialist's proposals and a plan's steps and parts.</summary>
+    private static void HeldByFork(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting on you.", NodeState.AwaitingHuman);
+        string Put(string address, string question) => world.Addressed(desk, world.Offer(desk, "Desk", question,
+            [
+                new("record", "From the record", "The export reads where it stopped", "A retry"),
+                new("again", "From the start", "The export begins again", "A retry"),
+            ],
+            "record", "The record exists for this.", "A long export is lost.", proceedsMeanwhile: false), address);
+
+        var open = new ForkWait(Put("DEM-FK-1", "How should a broken export resume?"), desk, "");
+        var answered = new ForkWait(Put("DEM-FK-2", "Which store holds the record?"), desk,
+            "answered; the agent has still to act on the answer, and no turn is coming: its turn failed");
+
+        world.Holds(desk, world.Propose(desk, "Desk", "Resume a broken export", "SAL-PR-1", ProposalState.Open), open);
+        world.Holds(desk, world.Propose(desk, "Desk", "Retry a refused upload", "SAL-PR-2", ProposalState.Waiting), open);
+        world.Holds(desk, world.Propose(desk, "Desk", "Keep the record with the export", "SAL-PR-3", ProposalState.Waiting), answered);
+        // Held both ways: what it waited on ended unmerged, and a fork holds it too.
+        world.Holds(desk, world.Propose(desk, "Desk", "Show the export's progress", "SAL-PR-4", ProposalState.Held, waits: ["DEM-TK-6"], heldWhy: "DEM-TK-6 was declined"), open);
+
+        var specialist = world.AddSpecialist("demo", new SpecialistPicture("Exports", SpecialistPhase.Active)
+        {
+            Goal = "Exports finish, and one that breaks is taken up where it stopped.",
+            Progress = "Resuming works for invoices. Statements are left.",
+        });
+        var statements = world.Addressed(specialist, world.Offer(specialist, "Exports", "Are statements one export or one for each month?",
+            [
+                new("one", "One export", "A statement resumes as a whole", "A long retry"),
+                new("month", "One a month", "A month resumes by itself", "More records"),
+            ],
+            "month", "A broken month costs little.", "Statements are cut in the wrong places.", proceedsMeanwhile: false), "DEM-FK-3");
+        world.Holds(specialist, world.Propose(specialist, "Exports", "Plan the statement exports", "SAL-PR-5", ProposalState.Waiting), new ForkWait(statements, specialist, ""));
+
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Ready) with { After = ["a"], Forks = [open] },
+            Step("c", "**The record is kept.** It is stored beside the export.", PlanStepState.Waiting) with { After = ["b"], Forks = [answered] },
+            Step("d", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with
+            {
+                Parts =
+                [
+                    Step("d.1", "**The failure is kept.**", PlanStepState.Ready) with { Forks = [open, answered] },
+                    Step("d.2", "**It is tried again.**", PlanStepState.Waiting),
+                ],
+            });
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000),
+            Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 4, 200)),
+            Step("b", "**First landing.** The list lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] });
+        world.HoldLanding(open);
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(9)).HeldBy(open);
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 200, Minutes(30)).HeldBy(answered);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(3), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
     }
 
     /// <summary>A running plan at its first gate: c comes after the done a and d after nothing, and the gate holds both.</summary>

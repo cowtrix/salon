@@ -482,15 +482,77 @@ what is happening and what to do next.
   find or read, or a plan's step that no gate carries. Work that has ended already is accepted and
   told in the next round, except to a Specialist that a wait or its own tasks have already told of
   that end. A task author's questions take no `about`.
+- **A fork names the work it holds, or is advice.** `choose`, and a Specialist's `ask`, take
+  `holds`: addresses as `about`, of the work that waits on the answer. Salon refuses one it cannot
+  find or whose work has ended. They take `blocks` too, in words, for work that does not exist
+  yet. A fork with neither is recorded as advice (`ForkPut.Advice`). It does not count as waiting
+  on the person, and is answered or withdrawn as any other. A fork of an older log is not advice
+  and holds nothing. A task author's questions take neither.
+- **What a fork holds.** `ForkHolds` gives, for an address or a task, the forks of this checkout's
+  Desk and Specialists that hold it. A plan covers its steps and their tasks, and a proposal the
+  task started from it. A proposal is also held where its plan or step is. A fork holds while it
+  is open and, once answered, until a turn that was given the answer ends well. A withdrawn fork
+  or released one holds nothing. For an answered one the reader also says why no turn is coming,
+  where it knows: the agent is paused, its turn failed or was refused, it is at the provider's
+  limit, its budget is spent, or the Specialist is not active. A task whose log cannot be read is
+  not taken to be held by nothing: nothing resumes or approves it, and no other task is held for
+  it.
+- **The person dismisses a fork.** On the page, with or without a reason. It records
+  `ForkWithdrawn` by `person`, under the same lock as an answer, and lifts every hold of the fork.
+- **The person releases what an answered fork holds.** It records `ForkReleased`. The hold lifts
+  at once, and the answer stays pending for the agent.
+- **Neither gives a turn.** Each is told to the agent by a line of salon's, which goes with its
+  next turn. A turn that the answer is still owed may come after a release.
+- **A fork whose turn will not come waits on the person.** That is an answered fork that holds
+  work and whose turn failed or was refused, or whose Specialist is not active. A pause, the
+  provider's limit and a spent budget do not make it one, as its turn comes later by itself.
+- **What a hold stops.** The server starts no plan step that a fork holds, and such a step takes
+  no room from one that is not held. It starts once no fork holds it. Only a fork that holds the
+  whole plan holds a conflict mend, the server's and the one the plan's owner asks for: the
+  owner's ask stays asked, and the mend starts once no fork holds the plan. Approving a held
+  proposal, the Desk's or a Specialist's, records it as waiting and starts no task. Salon starts
+  it once no fork holds it and its `after`, if any, is done, and judges the hold again just
+  before the start. `salon decide <proposal> start-now` is refused and names the fork, and the
+  page draws no "Start now"; declining and dropping the wait work. Where the conversations cannot
+  be read, none of this work is started. A plan's first approval and the approval of a plan change
+  are not refused.
+- **A held task stops at its next safe point.** The step running finishes and no further step
+  starts, where a pause would stop it, and `TaskPaused` records the forks in `Forks`. So it is
+  for a task the person starts with `salon task`. The server's round resumes a task that forks
+  alone paused once none holds it. One that the person paused or aborted stays paused. No other
+  resume passes a fork: not `salon resume`, a limit that reset, a raised budget or the lifting of
+  a pause. Where the person lifts a pause and a fork holds the task, the task is recorded as
+  paused for the fork alone. Nothing is written to `pauses.json`. Where a fork ends a wait of
+  the checks of a task's merge, they are recorded as held, and the server asks for them once no
+  fork holds the task.
+- **Held work is not approved.** The gate of a held task, and a landing whose plan or landed
+  steps are held, refuse approval and name the fork. Sending back and declining work. A landing
+  approved before the fork still merges. Where the conversations cannot be read, neither is
+  approved and no task goes on.
+- **The answer to a fork that holds work is owed a turn.** A Desk's such answer is recorded with
+  `OwnerTold` under `held:{line}`, under the same lock. So the server gives the turn after a pause,
+  a limit, an abort, or a process that stopped before the turn or during it. After a turn that
+  failed or was refused it does not try again. A Specialist is found due by what is pending.
+- **An answer that no turn was told is said again.** A turn is not told a line while another
+  checkout holds the repository's key, and no later turn is. Where that line answered a fork that
+  holds work, the server's round says the answer again once the checkout sees the fork, and
+  records it under `held:{fork}`.
 - **The server says when that work ends.** In its round, also while work is paused, salon reads
   each open fork of the Desk and of each Specialist. Where the work at one of a fork's addresses
   has landed or ended, salon says so in the conversation of whoever put the fork, once for that
   fork and address, and records `OwnerTold` under `fork:{fork}:{address}`. A task, a proposal and
   a plan's step are judged as a proposal's `after` judges them. A whole plan has landed once its
-  last gate has, and has ended once declined. What cannot be judged tells nothing. Salon closes no
-  fork: the agent withdraws it or keeps it. Each open fork waits on the person, so the news gives a
-  turn, one for all the news of a round; a pause of the agent holds the turn. A turn given for this
-  news alone is not warned for giving the person no way to act.
+  last gate has, and has ended once declined. What cannot be judged tells nothing. Where salon
+  does not close the fork, the agent withdraws it or keeps it. An open fork that is not advice waits on the person, so
+  its news gives a turn, one for all the news of a round; a pause of the agent holds the turn. A
+  turn given for this news alone is not warned for giving the person no way to act. News of advice
+  is recorded under `advice:{fork}:{address}`, gives no turn and goes with the agent's next one. A
+  Specialist's wait on that task still gives its turn.
+- **Salon closes a spent fork.** In the same round, it withdraws an open fork that holds work once
+  everything it holds has landed or ended, judged as above. It records `ForkWithdrawn` by `salon`
+  with a reason that names the ended work, and tells the agent, without giving it a turn. A fork
+  that also says in `blocks` what waits is kept, and its agent is told of each held address as of
+  one it is about. Work that cannot be judged has not ended. An answered fork is not closed.
 - The person answers a proposal on the page, or in a terminal with `salon decide`
   ([commands](commands.md)); `salon status` shows it. Both answer by the same path, with the same
   checks. `salon decide` needs no server running; an approval that must wait then starts only once
@@ -1204,10 +1266,12 @@ salon specialist show <repository> <name>          what waits, and how it stands
 ## What a Specialist asks
 
 A Specialist puts a question with `ask`, or a fork with `choose`, never as prose. Either may say
-what it is `about`, as [the Desk's](#the-desk) does. Its standing text
+what it is `about`, what it `holds` and what it `blocks`, as [the Desk's](#the-desk) does. One that
+holds and blocks nothing is advice. Its standing text
 tells it to read the code first and to ask only what the project should do. Each is recorded in its
 own conversation as a Desk's fork is, with an address from the repository's catalogue and the
-sources it cites, and waits on the person. It is shown in the chat bar, not in a panel of its own.
+sources it cites, and waits on the person unless it is advice. It is shown in the chat bar, not in a
+panel of its own.
 
 - **A question** has no options and is answered in words. **A fork** has 2 to 6 options and is
   answered with an option, with words, or with both.
@@ -1216,6 +1280,9 @@ sources it cites, and waits on the person. It is shown in the chat bar, not in a
   at the next one.
 - **Withdrawing** a question or fork with `withdraw`, with a reason, is allowed only until it is
   answered. A withdrawn one no longer waits, takes no answer and is not told.
+- **The person may dismiss** an open question or fork, and release what an answered one holds, as
+  for [the Desk's](#the-desk). Neither gives the Specialist a turn. Salon closes a Specialist's
+  spent fork as it closes the Desk's.
 - **When the work it is about ends**, salon tells the Specialist as
   [it tells the Desk](#the-desk), and the news gives a turn. A task's end that a wait or the
   Specialist's own tasks also report is told once, in one turn. The inbox keeps each end heard

@@ -170,14 +170,14 @@ public class PlanSummaryTests
         await Show(repo);
         var said = new StringWriter();
 
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
 
         Assert.DoesNotContain("last gate", said.ToString());
         Assert.False(repo.BranchHas(Main, Summary));
 
         Assert.Equal(TaskOutcome.Approved, (await Start(repo, "u", "TST-PL-1c")).Outcome);
         await Show(repo);
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
 
         Assert.Contains($"That was its last gate. Its summary: {Summary}", said.ToString());
         Assert.Equal(["b", "d"], Log(repo).State().Landed.Select(landed => landed.Gate));

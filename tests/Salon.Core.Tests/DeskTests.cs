@@ -809,9 +809,18 @@ public class ProposalFoldTests
     {
         var held = new ProposalHeld { Id = "P1", Awaited = "SAL-TK-4", Why = "SAL-TK-4 was declined" };
 
-        Assert.Equal(1, WaitRule.OpenItems(Fold(Proposed(), Wait, held)));
-        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait)));
-        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait, held, new ProposalDropped { Id = "P1" })));
+        Assert.Equal(1, WaitRule.OpenItems(Fold(Proposed(), Wait, held), []));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait), []));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(Proposed(), Wait, held, new ProposalDropped { Id = "P1" }), []));
+    }
+
+    [Fact]
+    public void An_open_fork_from_an_old_log_waits_on_the_person_and_advice_does_not()
+    {
+        var old = new ForkPut { Id = "F1", Fork = "Which?", Options = [] };
+
+        Assert.Equal(1, WaitRule.OpenItems(Fold(old), []));
+        Assert.Equal(0, WaitRule.OpenItems(Fold(old with { Advice = true }), []));
     }
 
     [Fact]

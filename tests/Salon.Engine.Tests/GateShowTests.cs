@@ -226,7 +226,7 @@ public sealed class GateShowTests : IDisposable
 
         var output = new StringWriter();
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Answer($"TST-PL-1{choice}", ["a"]));
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source)));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, output, repo.Source).Decide("TST-PL-1", TestEngine.Counting(repo.Root, repo.Source), dataFolder: null));
 
         var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
         var document = Plans.Read(One, repository.ReadFileAt(repository.ResolveBranch(Log(repo).State().Into!), Document)!);

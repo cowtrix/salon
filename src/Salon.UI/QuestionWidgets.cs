@@ -108,12 +108,19 @@ public static partial class QuestionWidgets
     /// A fork the Desk or a Specialist put, <paramref name="from"/> being its name, and its answer. A fork with no options is a
     /// question, answered in words. Words given with an option are in the widget as a reply; words alone are its answer.
     /// </summary>
-    public static Widget Of(Fork fork, string from = "Desk")
+    public static Widget Of(Fork fork, string from = "Desk", ForkHolding? holding = null)
     {
         var (put, answer) = (fork.Put, fork.Answer);
         var by = answer is null ? null : answer.By is ConversationState.Human or "" ? "you" : answer.By;
+        var dismissed = fork.Withdrawal?.By == ForkWithdrawn.Person;
         var withdrawal = fork.Withdrawal is { By.Length: > 0 } gone
-            ? $"Withdrawn by {(gone.By == ForkWithdrawn.Desk ? "the Desk" : from)}{(gone.Reason.Length > 0 ? $": {gone.Reason}" : "")}"
+            ? $"{gone.By switch
+            {
+                ForkWithdrawn.Person => "Dismissed by you",
+                ForkWithdrawn.Salon => "Withdrawn by salon",
+                ForkWithdrawn.Desk => "Withdrawn by the Desk",
+                _ => $"Withdrawn by {from}",
+            }}{(gone.Reason.Length > 0 ? $": {gone.Reason}" : "")}"
             : null;
         if (fork.IsQuestion)
         {
@@ -128,6 +135,9 @@ public static partial class QuestionWidgets
             {
                 Sources = put.Sources,
                 Withdrawal = withdrawal,
+                Advice = put.Advice,
+                Dismissed = dismissed,
+                Holding = holding,
             };
         }
 
@@ -147,6 +157,10 @@ public static partial class QuestionWidgets
             Replies = answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [],
             Sources = put.Sources,
             Withdrawal = withdrawal,
+            Advice = put.Advice,
+            Blocks = put.Blocks,
+            Dismissed = dismissed,
+            Holding = holding,
         };
     }
 

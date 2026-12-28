@@ -573,6 +573,9 @@ public sealed record ConversationState
     /// <summary>The forks the agent has put to the human, oldest first, each with its answer.</summary>
     public ImmutableList<Fork> Forks { get; init; } = [];
 
+    /// <summary>The lines that <see cref="AnsweredUpTo"/> has passed though no turn was given them, another checkout holding the repository's key.</summary>
+    public ImmutableHashSet<long> Untold { get; init; } = [];
+
     /// <summary>The drafts the Desk has made, oldest first, those a later draft replaced among them.</summary>
     public ImmutableList<Draft> Drafts { get; init; } = [];
 
@@ -856,7 +859,10 @@ public sealed record ConversationState
                         : Drafts,
                 },
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
-                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawal = x }), OpenActs = OpenActs - ActsTakenBack(Forks[at].Put.Seq) },
+                // Nor is what the person dismisses or salon closes taken back, so that neither gives an agent a turn.
+                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawal = x }), OpenActs = OpenActs - (x.By is ForkWithdrawn.Person or ForkWithdrawn.Salon ? 0 : ActsTakenBack(Forks[at].Put.Seq)) },
+            ForkReleased x when Forks.FindIndex(f => f.Put.Id == x.Id && f is { Answer: not null, Release: null }) is >= 0 and var at =>
+                this with { Forks = Forks.SetItem(at, Forks[at] with { Release = x }) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x, Claim = null }) },
             ProposalClaimed x when Proposals.FindIndex(p => p.Asked.Id == x.Id && (p.Open || p.Waiting)) is >= 0 and var at =>
@@ -943,6 +949,12 @@ public sealed record ConversationState
             {
                 next = next with { ActGap = new ActGapped(closed.Turn, OpenCause) };
             }
+        }
+
+        // A turn that moved past lines it was kept from told the agent none of them, and no later turn will.
+        if (next.AnsweredUpTo > AnsweredUpTo && OpenWithheld is { Count: > 0 } kept)
+        {
+            next = next with { Untold = next.Untold.Union(kept) };
         }
 
         if (e is TurnFinished { Succeeded: true, Aborted: false, AtLimit: false } ended && ended.Turn == OpenTurn)
@@ -1211,7 +1223,7 @@ public sealed record ConversationState
             { Decided.Approved: false } => "the user declined it. It no longer waits.",
             { Dropped: true } => "the user approved it, then dropped it before its task was made. It no longer waits.",
             { Waiting: true, Held: true } => "the user approved it. Work it waits on ended unmerged, so it still waits, for the user to start or drop it.",
-            { Waiting: true } => "the user approved it. It still waits on other work, and can no longer be withdrawn.",
+            { Waiting: true } => "the user approved it. It still waits on other work or a fork, and can no longer be withdrawn.",
             _ when Reported.Any(r => r.TaskId == task && Desk.DeclinedStanding(r.Standing)) =>
                 $"the user approved it, and later declined its task `{task}`. It no longer waits.",
             _ => $"the user approved it{(task is null ? "" : $", and its task is `{task}`")}. It no longer waits.",
@@ -1235,6 +1247,7 @@ public sealed record ConversationState
     {
         var stands = fork switch
         {
+            { Open: true, Put.Advice: true } => "advice the user has not answered. No work waits on it.",
             { Open: true } => "waits for the user's answer.",
             { Answer: null } => "withdrawn. It no longer waits.",
             _ => "the user answered it. It no longer waits.",

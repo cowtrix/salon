@@ -6,7 +6,8 @@ commands (`salon pause`, `resume` and `abort`); SAL-PL-52 builds the rest.
 ## Definition
 
 A **pause** is a person's hold on one branch of salon's work. **Resume** lifts it. **Abort**
-is a pause that does not wait.
+is a pause that does not wait. A fork's hold is not a pause: an agent's open question puts it on,
+its answer lifts it, and Resume does not (`docs/salon/manual/server.md`).
 
 ## Rules
 

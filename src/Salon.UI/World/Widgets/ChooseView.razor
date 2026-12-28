@@ -25,16 +25,31 @@
         ChooseState.Withdrawn => choose.Withdrawal,
         _ => null,
     };
-    <PendingItem State="choose.Pending" Kind="@(Name ?? "Choice")" From="@choose.From" Class="@($"choose {choose.State.ToString().ToLowerInvariant()}")"
+    <PendingItem State="choose.Pending" Kind="@(Name ?? "Choice")" From="@choose.From" Class="@($"choose {choose.State.ToString().ToLowerInvariant()}{(choose.Advice ? " advice" : "")}")"
                  Label="@($"{Name ?? $"Choice from {choose.From}"}: {choose.Fork}")" Headline="@choose.Fork"
-                 BadgeText="@(choose.State switch { ChooseState.Open => "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => "Withdrawn" })"
-                 Said="@said"
+                 BadgeText="@(choose.State switch { ChooseState.Open => choose.Advice ? "Advice" : "Waiting on you", ChooseState.Chosen => "Chosen", ChooseState.Answered => "Answered", _ => choose.Dismissed ? "Dismissed" : "Withdrawn" })"
+                 BadgeKind="@(choose.Holding is { Stuck: true } ? "awaiting" : open && choose.Advice ? "waiting" : null)"
+                 Said="@said" ActionsBesideLine="@(choose.Holding is not null)"
                  Told="@(Refused is null ? _refusal ?? Move?.Refusal : Refused())"
-                 StateTip="@(!open ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")">
+                 StateTip="@(!open || choose.Advice ? null : choose.ProceedsMeanwhile && elevated is not null ? $"Work goes on with {elevated.Label} meanwhile, and can be undone" : "Work that depends on this waits")">
+        <Stated>
+            @if (choose.Holding is { } holding)
+            {
+                <span class="held-still">@holding.Still</span>
+            }
+        </Stated>
         <Actions>
             @if (open && CanAnswer && CanWithdraw)
             {
                 <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Withdraw, null)">Withdraw</button>
+            }
+            @if (open && CanAnswer && CanDismiss)
+            {
+                <DismissMove Sent="sent" Dismiss="why => AnswerAsync(Widgets.Dismiss, why)" />
+            }
+            @if (choose.Holding is not null && CanAnswer)
+            {
+                <button type="button" class="release" @attributes='Tip.On("Let the held work go on")' disabled="@sent" @onclick="() => AnswerAsync(Widgets.Release, null)">Release</button>
             }
             @if (sent)
             {
@@ -47,6 +62,10 @@
             <p class="draft-why">@withdrawal</p>
         }
         <p class="fork">@choose.Fork</p>
+        @if (choose.Blocks.Length > 0)
+        {
+            <p class="blocks"><b>Blocks</b> @choose.Blocks</p>
+        }
         @ChildContent
         <ul class="options">
             @foreach (var tick in choose.Ticks ?? [])
@@ -250,6 +269,10 @@
     /// <summary>Open choices may be withdrawn, with <see cref="Widgets.Withdraw"/> as their option.</summary>
     [Parameter]
     public bool CanWithdraw { get; set; }
+
+    /// <summary>Open choices may be dismissed, with <see cref="Widgets.Dismiss"/> as their option and the reason as the text.</summary>
+    [Parameter]
+    public bool CanDismiss { get; set; }
 
     /// <summary>An answered choice may still be answered again, as a plan's may; a task's may not.</summary>
     [Parameter]

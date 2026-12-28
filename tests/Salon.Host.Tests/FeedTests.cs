@@ -523,6 +523,42 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public async Task A_held_step_comes_to_say_no_turn_is_coming_with_nothing_of_the_plan_or_the_forks_standing_moved()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var home = new DataFolder();
+        repo.ConfigureUserName("test");
+        const string Document = "docs/salon/plans/TST-PL-1-first.md";
+        repo.Write(Document, "# First\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {after a, b; gate} Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        // A task that failed and was not merged counts as under way, which lets the plan's view be kept from one look to the next.
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Failing)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        var desk = new ConversationSettings(DeskRoom.Folder(home.Path, "repo"), repo.Root, "model", "");
+        Directory.CreateDirectory(desk.Directory);
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        host.Record(desk, new ForkPut { Id = "TST-PR-1", Fork = "Which way?", Options = [new("a", "one", "x", "none"), new("b", "two", "y", "none")], Holds = ["TST-PL-1b"] });
+        Assert.True(ForkAnswers.Record(host, desk, "TST-PR-1", "a", null, ConversationState.Human, desk: true).Done);
+
+        var feed = repo.Source.FeedOf(new FixedRepositories(new ListedRepository("repo", repo.Root)), dataFolder: home.Path);
+        feed.Refresh();
+        string Still() => Assert.Single(feed.Plans.Single().Plan.Steps.Single(step => step.Letter == "b").Forks).Still;
+        Assert.Equal(1, feed.Plans.Single().Plan.TasksUnderWay);
+        Assert.All(feed.Plans.Single().Plan.Steps, step => Assert.Null(step.Next));
+        Assert.Equal("answered; the agent has still to act on the answer", Still());
+
+        var log = new EventStore(Path.Combine(desk.Directory, ConversationHost.LogFile));
+        var last = ConversationHost.Read(desk.Directory).LastSeq;
+        log.Append(new TurnStarted { Turn = 1, SessionId = "s", UpTo = last, Seq = last + 1 });
+        log.Append(new TurnFinished { Turn = 1, Succeeded = false, Seq = last + 2 });
+        feed.Refresh();
+
+        Assert.Contains("no turn is coming: its turn failed", Still(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_plan_finished_without_ever_being_run_is_not_one_to_approve()
     {
         using var repo = new SimulatedTestRepo();

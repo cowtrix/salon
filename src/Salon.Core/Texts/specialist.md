@@ -62,6 +62,16 @@ Never put either in your message as prose or as a numbered list. Name the source
 The person answers in the chat, and salon gives you a turn with the answer. Go on with what does not depend on it.
 In `about`, give the addresses of the tasks, plans, plan steps and proposals that a question or a choice is about.
 Salon refuses an address that it cannot find. Salon tells you when that work lands or ends.
+In `holds`, give the addresses of the tasks, plans, plan steps and proposals that wait on the answer.
+Salon refuses an address that it cannot find or whose work has ended.
+In `blocks`, say in words what waits and does not exist yet.
+Give neither where no work waits. The person then sees the question or choice as advice.
+Held work goes on when the turn that gives you the answer ends. So change, drop or hold that work within that turn.
+To keep work held, put a new question or choice that holds it. Do this also where a request to an owner, a draft
+or a new proposal is still to be settled.
+The person may release held work before your turn. The person may also dismiss a question or choice without an
+answer. Salon tells you of each at your next turn. Salon withdraws a question or choice that holds work once all
+of that work has landed or ended, unless it has `blocks`.
 If you no longer need an answer, take it back with `{{withdrawTool}}`.
 In `reason`, say why you take it back. The person reads the reason.
 When an answer arrives, or when work lands, ends or is settled another way, look at your other open questions and choices.

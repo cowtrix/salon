@@ -13,11 +13,11 @@ public interface IPlanCommands
     Task<CommandOutcome> FollowWaitAsync(string repository, string taskId, string after) =>
         Task.FromResult(new CommandOutcome(false, "No wait can be followed here."));
 
-    /// <summary>Starts the task of an approved Desk proposal whose awaited work has merged, in the listed repository of that key.</summary>
+    /// <summary>Starts the task of an approved proposal whose awaited work has merged, in the listed repository of that key.</summary>
     Task<CommandOutcome> StartWaitingProposalAsync(string repository, string proposalId) =>
         Task.FromResult(new CommandOutcome(false, "No waiting proposal can be started here."));
 
-    /// <summary>Holds a waiting Desk proposal whose awaited work ended unmerged, and tells the Desk, in the listed repository of that key.</summary>
+    /// <summary>Holds a waiting proposal whose awaited work ended unmerged, and tells its proposer, in the listed repository of that key.</summary>
     Task<CommandOutcome> HoldWaitingProposalAsync(string repository, string proposalId, string awaited, string why) =>
         Task.FromResult(new CommandOutcome(false, "No waiting proposal can be held here."));
 
@@ -73,7 +73,8 @@ public interface IPlanCommands
 /// another is followed here too, in every listed repository; one that cannot be is left for a while. So is a task
 /// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
 /// A task found stalled at the first look at its repository is resumed too, of a plan or of none, once, when the
-/// repository's spending limit is not reached.
+/// repository's spending limit is not reached. A task that forks alone paused is resumed once none holds it, and no
+/// other resume passes a fork.
 /// Under a pause none of this is started, resumed, done or checked for what it holds, and nothing is recorded as
 /// refused or failed for it: it is done at a look after Resume. A landing the person approved is still merged.
 /// The checks a pause held of a task's merge are run then too, as <c>salon merge</c> runs them.
@@ -125,6 +126,8 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, string Commit), DateTimeOffset> _mergeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<string>> _raised = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ForkHolds> _holds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string Repository, string Task), DateTimeOffset> _released = [];
     private CancellationToken _stopping;
     private readonly Dictionary<string, PauseChecks> _pauses = new(StringComparer.OrdinalIgnoreCase);
 
@@ -157,6 +160,24 @@ public sealed class PlanRunner(
 
     private bool PausedTask(ListedRepository repository, string taskId) => Pauses(repository)?.OnTask(taskId) is not null;
 
+    private ForkHolds? Holds(ListedRepository repository)
+    {
+        if (dataFolder is null)
+        {
+            return null;
+        }
+
+        if (!_holds.TryGetValue(repository.Path, out var holds))
+        {
+            _holds[repository.Path] = holds = retryWaits.Proposals.Holds.For(dataFolder, repository.Key, repository.Path);
+        }
+
+        return holds;
+    }
+
+    /// <summary>Whether a fork holds a task. True where the conversations cannot be read.</summary>
+    private bool ForkedTask(ListedRepository repository, string taskId) => Holds(repository)?.TaskLook().Holds(taskId) == true;
+
     /// <summary>Whether the process that drove the task in that folder has certainly ended; a test answers it.</summary>
     internal Func<string, bool>? Gone { get; init; }
 
@@ -179,6 +200,7 @@ public sealed class PlanRunner(
             TellForks(repository);
             await ResumeAsync(repository);
             await ResumeStalledAsync(repository);
+            await ResumeReleasedAsync(repository);
 
             if (!_news.TryGetValue(repository.Path, out var news))
             {
@@ -198,6 +220,10 @@ public sealed class PlanRunner(
                 scheduler.HoldsGates = news is not null;
                 var listed = repository;
                 scheduler.Paused = plan => Paused(listed, Core.PauseSubject.Plan(plan.ToString()));
+                if (Holds(listed) is { } holds)
+                {
+                    scheduler.Forks = () => holds.Look();
+                }
                 Scheduling?.Invoke(scheduler);
             }
 
@@ -440,7 +466,7 @@ public sealed class PlanRunner(
     }
 
     /// <summary>
-    /// Starts the task of each waiting Desk proposal whose awaited work has merged, and holds one whose awaited work ended
+    /// Starts the task of each waiting proposal whose awaited work has merged, and holds one whose awaited work ended
     /// unmerged. A pause of the repository holds this; a pause of the Desk alone does not.
     /// </summary>
     private async Task FollowProposalsAsync(ListedRepository repository)
@@ -491,7 +517,8 @@ public sealed class PlanRunner(
             {
                 _unstarted.Remove(key);
             }
-            else
+            // A fork that came between the look and the start is nothing to be patient about: Due leaves the proposal out while it is held.
+            else if (!retryWaits.Proposals.Holds.For(dataFolder, repository.Key, repository.Path).Look().Holds(proposal.Asked.Id))
             {
                 _unstarted[key] = time.GetUtcNow();
                 logger?.LogWarning("No task was started for proposal {Proposal} of {Repository}: {Why}", proposal.Asked.Id, repository.Key, outcome.Message);
@@ -523,13 +550,13 @@ public sealed class PlanRunner(
     }
 
     /// <summary>
-    /// Has the branch checks of a task's merge run once no pause holds the task. The record of the hold stands until
-    /// they have a result, so one that is still there a while later is asked for again.
+    /// Has the branch checks of a task's merge run once no pause or fork holds the task. The record of the hold stands
+    /// until they have a result, so one that is still there a while later is asked for again.
     /// </summary>
     private async Task RunHeldAsync(ListedRepository repository, Core.TaskChecksHeld checks)
     {
         var key = (repository.Path, checks.Commit);
-        if (PausedTask(repository, checks.TaskId))
+        if (PausedTask(repository, checks.TaskId) || ForkedTask(repository, checks.TaskId))
         {
             _mergeAsked.Remove(key);
             return;
@@ -551,7 +578,7 @@ public sealed class PlanRunner(
         }
 
         _mergeAsked[key] = time.GetUtcNow();
-        if (!outcome.Done && !PausedTask(repository, checks.TaskId))
+        if (!outcome.Done && !PausedTask(repository, checks.TaskId) && !ForkedTask(repository, checks.TaskId))
         {
             logger?.LogWarning("The checks of task {Task}'s merge in {Repository} were not run: {Why}", checks.TaskId, repository.Key, outcome.Message);
         }
@@ -579,10 +606,12 @@ public sealed class PlanRunner(
             return;
         }
 
+        var forks = Holds(repository)?.TaskLook();
         foreach (var stop in due)
         {
             // `salon resume` lifts a task's own pause, so it is never asked for a task a pause holds.
             if (PausedTask(repository, stop.TaskId)
+                || forks?.Holds(stop.TaskId) == true
                 || _resumeAsked.TryGetValue((repository.Path, stop), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
             {
                 continue;
@@ -632,9 +661,10 @@ public sealed class PlanRunner(
         }
 
         var due = _stalled[repository.Path];
+        var forks = Holds(repository)?.TaskLook();
         foreach (var task in due.ToList())
         {
-            if (PausedTask(repository, task))
+            if (PausedTask(repository, task) || forks?.Holds(task) == true)
             {
                 continue;
             }
@@ -657,6 +687,50 @@ public sealed class PlanRunner(
         }
     }
 
+    /// <summary>
+    /// Resumes the tasks that forks alone paused, once none holds them. Each is left for a while after it is asked for,
+    /// since the log may not show the resume yet.
+    /// </summary>
+    private async Task ResumeReleasedAsync(ListedRepository repository)
+    {
+        IReadOnlyList<string> released;
+        try
+        {
+            released = Holds(repository)?.Released() ?? [];
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The tasks of {Repository} that forks held could not be read.", repository.Key);
+            return;
+        }
+
+        foreach (var task in released)
+        {
+            // `salon resume` lifts a task's own pause, so it is never asked for a task a pause holds.
+            if (PausedTask(repository, task)
+                || _released.TryGetValue((repository.Path, task), out var at) && time.GetUtcNow() - at < PlanScheduler.Patience)
+            {
+                continue;
+            }
+
+            CommandOutcome outcome;
+            try
+            {
+                outcome = await ActAsync(() => commands.ResumeTaskAsync(repository.Key, task));
+            }
+            catch (Exception e)
+            {
+                outcome = new CommandOutcome(false, e.Message);
+            }
+
+            _released[(repository.Path, task)] = time.GetUtcNow();
+            if (!outcome.Done)
+            {
+                logger?.LogWarning("Task {Task} of {Repository} was not resumed after its fork let go: {Why}", task, repository.Key, outcome.Message);
+            }
+        }
+    }
+
     /// <summary>The limit a start in that repository is held to: with salon's data folder, what was allowed beyond it counts.</summary>
     private SpendingLimit Limit(ListedRepository repository) => dataFolder is null
         ? spending.For(repository.Path)
@@ -664,7 +738,9 @@ public sealed class PlanRunner(
 
     private bool AskHeld(ListedRepository repository, Core.Address plan, Core.OwnerAsk ask) =>
         Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
-        || ask.Kind is Core.Owner.RetryTask or Core.Owner.UpdateTask or Core.Owner.AddBudget && PausedTask(repository, ask.Task);
+        || ask.Kind == Core.Owner.Mend && Holds(repository)?.Look().Holds(plan.ToString()) == true
+        || ask.Kind is Core.Owner.RetryTask or Core.Owner.UpdateTask or Core.Owner.AddBudget
+            && (PausedTask(repository, ask.Task) || ForkedTask(repository, ask.Task));
 
     /// <summary>Does what the owners of a repository's plans have asked for, each thing once, and records how it went.</summary>
     private async Task DoAsync(ListedRepository repository, OwnerNews news)
@@ -716,7 +792,7 @@ public sealed class PlanRunner(
 
                 foreach (var task in news.DeskRaise(ask))
                 {
-                    if (PausedTask(repository, task))
+                    if (PausedTask(repository, task) || ForkedTask(repository, task))
                     {
                         _raised[repository.Path].Add(task);
                         continue;
@@ -751,7 +827,8 @@ public sealed class PlanRunner(
         // A person may have had one go on since.
         var stopped = news.StoppedThoughRaised();
         held.RemoveAll(task => !stopped.Contains(task));
-        foreach (var task in held.Where(task => !PausedTask(repository, task)).ToList())
+        var forks = Holds(repository)?.TaskLook();
+        foreach (var task in held.Where(task => !PausedTask(repository, task) && forks?.Holds(task) != true).ToList())
         {
             held.Remove(task);
             await ResumeRaisedTaskAsync(repository, task);

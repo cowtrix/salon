@@ -15,11 +15,15 @@ internal static class SpecialistTurns
     public static bool Stopped(ConversationState conversation) =>
         conversation.Pending.Any(line => line.Seq <= conversation.FailedUpTo);
 
-    /// <summary>Whether something waits for a turn: a word of the person's, a matter salon told of, or a reason that earns one.</summary>
+    /// <summary>
+    /// Whether something waits for a turn: a word of the person's, a matter salon told of, or a reason that earns one.
+    /// News of advice is none: it goes along with the next turn.
+    /// </summary>
     public static bool Waiting(ConversationState conversation, IReadOnlyList<SpecialistReason> reasons) =>
         conversation.Asked
         || reasons.Any(r => r.Turn || r.Batch is not null)
-        || conversation.Told.Keys.Any(key => !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));
+        || conversation.Told.Keys.Any(key => !key.StartsWith(Escalations.AdviceKeys, StringComparison.Ordinal)
+            && !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));
 
     /// <summary>What a turn is told of the reasons it answers.</summary>
     /// <param name="forks">The tasks its open forks are about: where one's end is told here, the fork is named with it.</param>

@@ -21,7 +21,7 @@ public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archi
             try
             {
                 if (_tasks.Read(id) is { Outcome: TaskOutcome.Running, Finished: false, GivenUp: false, WaitsOnAnswers: false, DiedSinceStep: false } task
-                    && (task.Plan is not { } plan || PlanWaitsFor(plan, id))
+                    && (task.Plan is not { } plan || PlanWaitsFor(repositoryRoot, plan, id))
                     && _gone(Path.Combine(Driver.TasksDirectory(repositoryRoot), id)))
                 {
                     due.Add(id);
@@ -36,7 +36,8 @@ public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archi
         return due;
     }
 
-    private bool PlanWaitsFor(string plan, string id) =>
+    /// <summary>Whether that plan is approved and still waits for the task.</summary>
+    internal static bool PlanWaitsFor(string repositoryRoot, string plan, string id) =>
         Addresses.Parse(plan) is { } address
         && new PlanLog(repositoryRoot, address).State() is { Approved: true, Declined: null } state
         && state.Tasks.Any(task => task.TaskId == id && task is { Dropped: false, Discarded: false, Merged: null });

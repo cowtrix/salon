@@ -6,7 +6,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>Reads what holds a plan that its log does not say, and gives its view with <see cref="PlanActivity"/> told.</summary>
-public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, OutsideMet outside, TimeProvider time)
+public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, OutsideMet outside, ForkHoldsFactory forks, TimeProvider time)
 {
     private readonly ConcurrentDictionary<(string Root, Address Plan), WaitingAnswer> _waiting = new();
 
@@ -110,6 +110,22 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
         try
         {
             var plan = Addresses.Parse(state.Plan!).GetValueOrDefault();
+            if (dataFolder is not null && key is not null && Addresses.Parse(state.Plan!) is not null)
+            {
+                var look = forks.For(dataFolder, key, repository.MainRootFolder).Look(stalls: true);
+                held = held with
+                {
+                    Forked = view.Steps.SelectMany(step => step.Parts.Prepend(step))
+                        .Where(step => step.State != PlanStepState.Done)
+                        .Select(step => (step.Letter, Holds: look.On(new StepAddress(plan, step.Letter).ToString())))
+                        .Where(step => step.Holds.Count > 0)
+                        .ToDictionary(step => step.Letter, step => ForkHoldWords.Waits(key, step.Holds)),
+                    Landing = view.Landing is { Waits: true, Approved: false } && state is { Landing: { } landing, Into: not null, Document: not null }
+                        ? ForkHoldWords.Waits(key, PlanLandings.Holding(repository, plan, state, landing, look) ?? [])
+                        : [],
+                };
+            }
+
             var conversation = dataFolder is not null && key is not null && Addresses.Parse(state.Plan!) is not null
                 ? ConversationHost.Read(OwnerRoom.Folder(dataFolder, key, plan))
                 : null;

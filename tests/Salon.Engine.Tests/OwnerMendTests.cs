@@ -297,6 +297,41 @@ public sealed class OwnerMendTests : IDisposable
     }
 
     [Fact]
+    public async Task An_owners_mend_of_a_held_plan_stays_asked_and_starts_once_no_fork_holds_the_plan()
+    {
+        var (repo, news) = await CheckFailed();
+        using var _ = repo;
+        await OwnerTurn(repo, "failed on the plan's branch", Mend("Fix the build."));
+        var desk = new ConversationSettings(DeskRoom.Folder(_data.Path, Key), repo.Root, "model-a", "");
+        Directory.CreateDirectory(desk.Directory);
+        TestEngine.Conversations().Record(desk, new ForkPut
+        {
+            Id = "TST-PR-1",
+            Fork = "Which way?",
+            Options = [new ForkOption("a", "one", "x", "none"), new ForkOption("b", "two", "y", "none")],
+            Holds = ["TST-PL-1"],
+        });
+        var commands = new Starting();
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news, dataFolder: _data.Path);
+
+        await runner.RunOnceAsync();
+        Assert.Empty(commands.Started);
+        Assert.Single(Conversation.Asks);
+
+        Assert.True(ForkAnswers.Record(
+            new ConversationHost(provider: null, TimeProvider.System), desk, "TST-PR-1", "a", null, ConversationState.Human, desk: true).Done);
+        await runner.RunOnceAsync();
+        Assert.Empty(commands.Started);
+
+        var log = new EventStore(Path.Combine(desk.Directory, ConversationHost.LogFile));
+        var last = ConversationHost.Read(desk.Directory).LastSeq;
+        log.Append(new TurnStarted { Turn = 1, SessionId = "s", UpTo = last, Seq = last + 1 });
+        log.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = last + 2 });
+        await runner.RunOnceAsync();
+        Assert.Single(commands.Started, step => step.Mend);
+    }
+
+    [Fact]
     public async Task A_pointer_conflict_in_the_plans_territory_is_told_with_its_commits_and_no_mend_of_it_starts()
     {
         using var repo = new SimulatedTestRepo();

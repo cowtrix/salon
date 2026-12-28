@@ -1,0 +1,13 @@
+@inject WorldSession Session
+
+@* The forks that hold something: each address opens its fork in the agent's conversation in the bar. *@
+@for (var at = 0; at < Forks.Count; at++)
+{
+    var fork = Forks[at];
+    @(at > 0 ? ", " : "")<button type="button" class="as-link" aria-label="@($"Open fork {fork.Fork}")" @onclick="() => Session.ShowItem(fork.Agent, fork.Fork)">@fork.Fork</button>@(fork.Still.Length > 0 ? $" ({fork.Still})" : "")
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ForkWait> Forks { get; set; } = [];
+}

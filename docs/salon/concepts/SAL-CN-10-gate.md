@@ -39,7 +39,9 @@ which ticks its own steps, is not ticked: `salon plan decide` and `salon plan sh
 plan lands all the same.
 
 Approving is refused while a choice has no answer, and the refusal names those. Sending back,
-reverting and declining are not refused for that. Where an approval waits for the repository's branch to be taken in and the
+reverting and declining are not refused for that. Approving is also refused while a fork holds
+the gate's task, the landing's plan or a step the landing holds, and the refusal names the fork.
+A landing already approved still merges. Sending back and declining still work. Where an approval waits for the repository's branch to be taken in and the
 gate as then shown has a choice with no answer, nothing is merged: the approval is withdrawn and
 the gate stays shown. The landing's commit ticks each answered choice and writes its answer under
 "Decided" in the plan's document, headed with the choice's address and title, so that what waits

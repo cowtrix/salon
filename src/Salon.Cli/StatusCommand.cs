@@ -93,6 +93,8 @@ internal sealed class StatusCommand(
         /// <summary>Why a listed repository's Desk conversation could not be read.</summary>
         public string? DeskProblem { get; init; }
 
+        public required ForkLook Forks { get; init; }
+
         public WorldNode? Node(string id) => Nodes.GetValueOrDefault(id);
 
         public WorldNode? Node(TaskView task) => Node(WorldView.TaskNodeId(Key, task.TaskId));
@@ -155,8 +157,13 @@ internal sealed class StatusCommand(
         {
             Desk = desk,
             DeskProblem = deskProblem,
+            Forks = ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, listed.Key, root).Look(stalls: true),
         };
     }
+
+    /// <summary>The forks that hold a proposal that is open or waits; empty where none does.</summary>
+    private static string ForksOn(Read read, Proposal proposal) =>
+        proposal.Open || proposal.Waiting ? ForkHoldWords.Of(read.Forks.On(proposal.Asked.Id)) : "";
 
     /// <summary>What a pause makes of a node, as the page calls it and with what holds it; null where none does.</summary>
     private static string? Held(WorldNode? node) => node is { PausedBy: { } by }
@@ -183,7 +190,7 @@ internal sealed class StatusCommand(
         // An approved proposal that waits and is not held asks nothing of the person.
         foreach (var proposal in read.Desk?.Proposals.Where(p => p.Open || p.Waiting) ?? [])
         {
-            (ProposalText.WaitsOnPerson(proposal) ? waiting : others).Add(ProposalText.Line(proposal));
+            (ProposalText.WaitsOnPerson(proposal) ? waiting : others).Add(ProposalText.Line(proposal, ForksOn(read, proposal)));
         }
 
         foreach (var plan in read.Plans.Where(plan => !plan.Finished && !plan.Declined).OrderBy(plan => plan.Address.ToString().Length).ThenBy(plan => plan.Address.ToString(), StringComparer.Ordinal))
@@ -304,6 +311,11 @@ internal sealed class StatusCommand(
             state = $"{state} · Escalated: {EscalationWidgets.NameOf(escalation)}";
         }
 
+        if (task.Forks.Count > 0)
+        {
+            state = $"{state} · {ForkHoldWords.HeldBy(task.Forks).TrimEnd('.')}";
+        }
+
         return $"{task.Reference}  {what}: {state}";
     }
 
@@ -402,7 +414,7 @@ internal sealed class StatusCommand(
         var task = proposal.Decided?.TaskId is { } started
             ? read.Tasks.Concat(read.Archived).FirstOrDefault(found => found.TaskId == started)?.Reference ?? started
             : null;
-        foreach (var line in ProposalText.Whole(proposal, task))
+        foreach (var line in ProposalText.Whole(proposal, task, ForksOn(read, proposal)))
         {
             Out.WriteLine(line);
         }

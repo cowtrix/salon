@@ -381,12 +381,12 @@ public sealed class SpecialistRoom
                 return await RetryAsync(select[0], select[1], select[2], cancellationToken);
             }
 
-            if (tool == Questions.Ask && select.Count is >= 3 and <= 5)
+            if (tool == Questions.Ask && select.Count is >= 3 and <= 6)
             {
                 return Put(Questions.Ask, select);
             }
 
-            if (tool == Questions.Choose && select.Count is >= 5 and <= 7)
+            if (tool == Questions.Choose && select.Count is >= 5 and <= 9)
             {
                 return Put(Questions.Choose, select);
             }
@@ -511,9 +511,10 @@ public sealed class SpecialistRoom
         {
             static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
             var asking = tool == Questions.Ask;
-            // The sources, then what it is about, follow the words of the question or fork.
+            // The sources, what it is about, the work it holds and a fork's blocks follow its words, as far as given.
             var sourced = asking ? 3 : 5;
-            var sources = (select.Count > sourced ? select[sourced] : "")
+            string After(int at) => select.Count > sourced + at ? select[sourced + at] : "";
+            var sources = After(0)
                 .ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
             if (sources.Count > MostSources || sources.Any(s => s.Length > Questions.Longest || s.Any(c => char.IsControl(c))))
             {
@@ -524,7 +525,7 @@ public sealed class SpecialistRoom
             if (asking)
             {
                 var (question, background, blocks) = (Clean(select[0]), Clean(select[1]), Clean(select[2]));
-                if (Questions.AskRefusal(question, background, blocks) is { } unfit)
+                if (Questions.AskRefusal(question, background, blocks, mayBlockNothing: true) is { } unfit)
                 {
                     return Refused(unfit);
                 }
@@ -541,28 +542,32 @@ public sealed class SpecialistRoom
                     return Refused(refusal!);
                 }
 
-                put = new ForkPut { Id = "", Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, Sources = sources };
+                var blocks = Clean(After(3));
+                // The fork's words passed above, so only what it blocks can be refused here.
+                if (blocks.Length > 0 && Questions.AskRefusal(fork, "", blocks) is { } unfitBlocks)
+                {
+                    return Refused(unfitBlocks);
+                }
+
+                put = new ForkPut { Id = "", Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, Blocks = blocks, Sources = sources };
             }
 
-            if (select.Count > sourced + 1)
+            try
             {
-                try
+                var checkout = GateSources.CheckoutOf(room._repository.MainRootFolder);
+                var (named, unfound) = ForkNews.Naming(
+                    room._waits, put, After(1), After(2), ConversationHost.Read(DeskRoom.Folder(room._dataFolder, room._repositoryKey)),
+                    ConversationHost.Read(room.Settings.Directory).ToldTo(checkout), checkout);
+                if (named is null)
                 {
-                    var checkout = GateSources.CheckoutOf(room._repository.MainRootFolder);
-                    var (about, unfound) = ForkNews.About(
-                        room._waits, select[sourced + 1], ConversationHost.Read(DeskRoom.Folder(room._dataFolder, room._repositoryKey)),
-                        ConversationHost.Read(room.Settings.Directory).ToldTo(checkout), checkout);
-                    if (unfound is not null)
-                    {
-                        return Refused(unfound);
-                    }
+                    return Refused(unfound!);
+                }
 
-                    put = put with { About = about };
-                }
-                catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-                {
-                    return Refused($"What it is about could not be checked: {e.Message}");
-                }
+                put = named;
+            }
+            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"The work it names could not be checked: {e.Message}");
             }
 
             string id;
@@ -578,7 +583,8 @@ public sealed class SpecialistRoom
             }
 
             host.Record(room.Settings, put with { Id = id });
-            return new($"Put to the user as {(asking ? "question" : "fork")} {id}. You will be told of their answer at a later turn, which it gives you. Go on with what does not depend on it.{(uncommitted is null ? "" : $" {uncommitted}")}", null);
+            var advice = put.Advice ? ForkNews.AdviceNote : "";
+            return new($"Put to the user as {(asking ? "question" : "fork")} {id}. You will be told of their answer at a later turn, which it gives you. Go on with what does not depend on it.{advice}{(uncommitted is null ? "" : $" {uncommitted}")}", null);
         }
 
         /// <summary>

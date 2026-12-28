@@ -19,7 +19,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
     TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork,
-    BoardPosts posts)
+    BoardPosts posts, ForkHoldsFactory forks)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -30,11 +30,12 @@ public sealed class PlanLandings(
 
     /// <summary>
     /// Records that the person approves the landing that waits, and merges it where the repository's branch has
-    /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits or a choice of the gate has
-    /// no answer.
+    /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits, a choice of the gate has
+    /// no answer, or a fork holds the plan or a step the landing carries. A landing already approved is merged.
     /// </summary>
+    /// <param name="dataFolder">Where the conversations that hold forks are; null where there are none.</param>
     /// <param name="shown">The commit of the landing the decision was made on; null where the decision names none.</param>
-    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending, string? shown = null)
+    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending, string? dataFolder, string? shown = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -51,10 +52,45 @@ public sealed class PlanLandings(
                 throw Refused($"The landing of {plan} at gate {landing.Gate} is not approved. {open}");
             }
 
+            if (dataFolder is not null && Forked(repository, plan, state, landing, dataFolder) is { } held)
+            {
+                throw Refused($"The landing of {plan} at gate {landing.Gate} is not approved. {held} It can still be sent back or rejected.");
+            }
+
             return new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
         return Land(repository, log, spending);
+    }
+
+    /// <summary>What says which forks hold the landing; null where none does.</summary>
+    private string? Forked(IRepository repository, Address plan, PlanState state, PlanLanding landing, string dataFolder) =>
+        forks.OfListed(dataFolder, repository.MainRootFolder) is not { } conversations ? null
+        : Holding(repository, plan, state, landing, conversations.Look(stalls: true)) switch
+        {
+            null => "Whether a fork holds it cannot be read.",
+            { Count: > 0 } holds => ForkHoldWords.HeldBy(holds),
+            _ => null,
+        };
+
+    /// <summary>
+    /// The forks that hold the plan, the gate or a step the landing carries: it carries the steps ticked at its commit
+    /// and not yet on the branch it lands in. Null where the conversations cannot be read.
+    /// </summary>
+    internal static IReadOnlyList<ForkHold>? Holding(IRepository repository, Address plan, PlanState state, PlanLanding landing, ForkLook look)
+    {
+        IEnumerable<string> Ticked(string commit) => repository.ReadFileAt(commit, state.Document!) is { } text
+            ? Plans.Read(plan, state.WithAdded(text)).Steps.Where(step => step.Ticked).Select(step => step.Letter)
+            : [];
+        var carried = Ticked(landing.Commit).Except(Ticked(repository.ResolveBranch(state.Into!))).Append(landing.Gate);
+        var addresses = carried.Select(letter => new StepAddress(plan, letter).ToString()).Prepend(plan.ToString()).ToList();
+        if (!addresses.Any(look.Holds))
+        {
+            return [];
+        }
+
+        var holds = addresses.SelectMany(look.On).DistinctBy(hold => (hold.Specialist, hold.Fork.Put.Id)).ToList();
+        return holds.Count > 0 ? holds : null;
     }
 
     /// <summary>What says which choices of a landing's gate have no answer; null where each has one.</summary>

@@ -8,14 +8,30 @@
     var answer = ask.Replies.LastOrDefault(r => r.Mine);
     // An open question is read and answered as it stands, with only its earlier replies folded.
     var folds = !open || ask.Replies.Count > 0;
-    <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}")"
+    <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}{(ask.Advice ? " advice" : "")}")"
                  Label="@($"Question from {ask.From}: {ask.Question}")" Headline="@ask.Question"
-                 BadgeText="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")"
-                 Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : ask.Withdrawal)">
+                 BadgeText="@(open ? (ask.Advice ? "Advice" : "Waiting on you") : ask.State == AskState.Answered ? "Answered" : ask.Dismissed ? "Dismissed" : "Withdrawn")"
+                 BadgeKind="@(ask.Holding is { Stuck: true } ? "awaiting" : open && ask.Advice ? "waiting" : null)"
+                 Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : ask.Withdrawal)"
+                 ActionsBesideLine="@(ask.Holding is not null)" Told="@(ask.Holding is null ? null : _refusal ?? Move?.Refusal)">
+        <Stated>
+            @if (ask.Holding is { } holding)
+            {
+                <span class="held-still">@holding.Still</span>
+            }
+        </Stated>
         <Actions>
             @if (open && CanAnswer && CanWithdraw)
             {
                 <button type="button" class="withdraw" @attributes='Tip.On("Not to be answered")' disabled="@sent" @onclick="WithdrawAsync">Withdraw</button>
+            }
+            @if (open && CanAnswer && CanDismiss)
+            {
+                <DismissMove Sent="sent" Dismiss="why => SendAsync(Widgets.Dismiss, why)" />
+            }
+            @if (ask.Holding is not null && CanAnswer)
+            {
+                <button type="button" class="release" @attributes='Tip.On("Let the held work go on")' disabled="@sent" @onclick="() => SendAsync(Widgets.Release, null)">Release</button>
             }
             @if (sent)
             {
@@ -85,7 +101,7 @@
             </div>
         }
 
-        @if ((_refusal ?? Move?.Refusal) is { } refusal)
+        @if (ask.Holding is null && (_refusal ?? Move?.Refusal) is { } refusal)
         {
             <p class="banner failed" role="alert">@refusal</p>
         }
@@ -121,6 +137,10 @@
     /// <summary>An open question may be withdrawn, with <see cref="Widgets.Withdraw"/> as its option.</summary>
     [Parameter]
     public bool CanWithdraw { get; set; }
+
+    /// <summary>An open question may be dismissed, with <see cref="Widgets.Dismiss"/> as its option and the reason as the text.</summary>
+    [Parameter]
+    public bool CanDismiss { get; set; }
 
     /// <summary>An answered question takes further replies.</summary>
     [Parameter]

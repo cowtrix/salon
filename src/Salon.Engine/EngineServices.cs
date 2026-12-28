@@ -50,6 +50,7 @@ public static class EngineServices
         .AddSingleton<RunningTasksFactory>()
         .AddSingleton<RetryWaitsFactory>()
         .AddSingleton<ProposalWaitsFactory>()
+        .AddSingleton<ForkHoldsFactory>()
         .AddSingleton<LimitResetsFactory>()
         .AddSingleton<StalledTasksFactory>()
         .AddSingleton<OwnerNewsFactory>()
@@ -75,5 +76,6 @@ public static class EngineServices
             s.GetRequiredService<IMachineReadings>(),
             s.GetRequiredService<PausesMaker>(),
             s.GetRequiredService<IProcessEnder>(),
-            s.GetRequiredService<TaskRecordsFactory>()));
+            s.GetRequiredService<TaskRecordsFactory>(),
+            s.GetRequiredService<ForkHoldsFactory>()));
 }

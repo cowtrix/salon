@@ -124,6 +124,19 @@ public class PauseToolbarTests : BunitContext
     }
 
     [Fact]
+    public void A_held_gate_has_Approve_off_and_a_task_paused_by_a_fork_has_no_Resume()
+    {
+        ForkWait[] forks = [new ForkWait("DEM-FK-1", "demo/@desk", "")];
+        var gate = Samples.Running() with { Outcome = TaskOutcome.AwaitingGate, Forks = forks };
+        var paused = Samples.Running() with { Outcome = TaskOutcome.Paused, PausedForForks = true, Forks = forks };
+        _feed.With(gate);
+
+        Assert.True(Render<Toolbar>(p => p.Add(x => x.Task, gate)).Button("Approve").HasAttribute("disabled"));
+        _feed.With(paused);
+        Assert.DoesNotContain(Render<Toolbar>(p => p.Add(x => x.Task, paused)).FindAll("button"), b => b.TextContent == "Resume");
+    }
+
+    [Fact]
     public void A_task_resumed_after_a_pause_is_no_longer_told_it_is_paused()
     {
         var task = Samples.Running();

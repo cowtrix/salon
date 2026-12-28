@@ -1,0 +1,52 @@
+@namespace Salon.UI.World.Widgets
+@using Microsoft.JSInterop
+
+@* The button that dismisses an open fork or question. The field for a reason, which may be left empty, shows once it is pressed. *@
+@if (!_asking)
+{
+    <button @ref="_opener" type="button" class="dismiss" @attributes='Tip.On("End it without an answer")' disabled="@Sent" @onclick="() => Ask(true)">Dismiss</button>
+}
+else
+{
+    <form class="dismiss-why" @onsubmit="() => Dismiss.InvokeAsync(_why.Trim())">
+        <input @ref="_field" type="text" aria-label="Why you dismiss it, if you wish to say" placeholder="Reason, if you like" @bind="_why" @bind:event="oninput" disabled="@Sent" />
+        <button type="submit" disabled="@Sent">Dismiss</button>
+        <button type="button" disabled="@Sent" @onclick="() => Ask(false)">Cancel</button>
+    </form>
+}
+
+@code {
+    private bool _asking;
+    private string _why = "";
+    private ElementReference _opener;
+    private ElementReference _field;
+    // The pressed button is gone once drawn again, so what takes its place takes the focus.
+    private bool _enter;
+
+    private void Ask(bool asking) => (_asking, _enter) = (asking, true);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_enter)
+        {
+            return;
+        }
+
+        _enter = false;
+        try
+        {
+            await (_asking ? _field : _opener).FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    /// <summary>A move is on its way, so nothing more is sent.</summary>
+    [Parameter]
+    public bool Sent { get; set; }
+
+    /// <summary>Takes the reason as given; empty where none was.</summary>
+    [Parameter]
+    public EventCallback<string> Dismiss { get; set; }
+}

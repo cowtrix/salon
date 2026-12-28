@@ -164,6 +164,24 @@ public sealed class WorldSession
         TalkAsked?.Invoke();
     }
 
+    /// <summary>The item of an agent's conversation the user asked to see, until the bar has shown it.</summary>
+    public (string Agent, string Item)? ItemAsked { get; private set; }
+
+    /// <summary>Points the bar at an agent and asks it to show an item. An agent that may not be talked to is selected instead.</summary>
+    public void ShowItem(string agent, string item)
+    {
+        if (World.Find(agent) is not { MayBeTalkedTo: true })
+        {
+            Select(agent);
+            return;
+        }
+
+        ItemAsked = (agent, item);
+        Point(agent);
+    }
+
+    public void ItemShown() => ItemAsked = null;
+
     public void Unpoint()
     {
         if (_pointed is not null)

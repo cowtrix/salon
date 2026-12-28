@@ -116,6 +116,30 @@ public class StatusCommandTests : IDisposable
         return key;
     }
 
+    [Fact]
+    public async Task A_proposal_that_a_fork_holds_names_the_fork_whether_it_is_open_or_approved()
+    {
+        var key = new RepositoryList(_data.Path, _repo.Source).Add(_repo.Root).Key;
+        var desk = new ConversationSettings(DeskRoom.Folder(_data.Path, key), _repo.Root, "model", "prompt");
+        Directory.CreateDirectory(desk.Directory);
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        host.Record(desk, new TaskProposed { Id = "TST-PR-1", Name = "Open one", Description = "d", Workflow = "direct" });
+        host.Record(desk, new TaskProposed { Id = "TST-PR-2", Name = "Approved one", Description = "d", Workflow = "direct", After = ["TST-TK-7"] });
+        host.Record(desk, new ProposalDecided { Id = "TST-PR-2", Approved = true, Waiting = true });
+        host.Record(desk, new ForkPut
+        {
+            Id = "TST-PR-3",
+            Fork = "Which way?",
+            Options = [new ForkOption("a", "one", "x", "none"), new ForkOption("b", "two", "y", "none")],
+            Holds = ["TST-PR-1", "TST-PR-2"],
+        });
+
+        var (_, output) = await Status();
+
+        Assert.EndsWith("Waiting on you; held by TST-PR-3", LineOf(output, "TST-PR-1  "));
+        Assert.EndsWith("Waiting on TST-TK-7, TST-PR-3", LineOf(output, "TST-PR-2  "));
+    }
+
     private string RecordOf(string id) => Path.Combine(_repo.TasksDirectory, id, TaskRecords.FileName);
 
     private int Opened() => EventStore.LogsOpened(_repo.TasksDirectory);

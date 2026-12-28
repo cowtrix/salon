@@ -208,8 +208,8 @@ public sealed class SentMoves : IDisposable
     /// <summary>How a widget stands, as far as an answer to it would change that.</summary>
     public static object? Standing(Widget? widget) => widget switch
     {
-        AskWidget ask => (ask.State, ask.Replies.Count),
-        ChooseWidget choose => (choose.State, choose.Replies.Count),
+        AskWidget ask => (ask.State, ask.Replies.Count, ask.Holding is null),
+        ChooseWidget choose => (choose.State, choose.Replies.Count, choose.Holding is null),
         ProposalWidget proposal => proposal.State,
         _ => widget?.Open,
     };

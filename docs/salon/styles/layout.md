@@ -33,7 +33,8 @@ has none of the places.
 - The pieces of feedback are listed on a page at full width, `/feedback`, reached from the
   sidebar below Friction. Feedback is no sign that waits on the person: its link has no count.
 - Everything that waits on the person shows as a sign on a mark, a count on a repository
-  and a group in the list. There is no separate inbox.
+  and a group in the list. There is no separate inbox. Advice, a fork that no work waits on,
+  does not wait on the person and has none of these.
 - A view writes a plan's address once.
 - A plan is called by its short title where it has one. Its full heading is in its details.
 - A task's name and icon stand wherever it is named. A plan's icon stands in its square on the
@@ -138,21 +139,25 @@ has none of the places.
 - What salon says of a taken answer stands above the list; where the whole page scrolls, it
   stays at the top of the window.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
-  buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
-  line with the answer and who gave it. Ended, it is one greyed line with no buttons, which
+  buttons that answer it and a state line. Open, it has its buttons. A fork and a question of a
+  Desk or a Specialist have "Dismiss" among them, and the field for a reason appears once
+  "Dismiss" is pressed. Answered, it is one line with the answer and who gave it. While an
+  answered fork or question still holds work, it says under that line that the agent has still
+  to act on the answer, and why no turn is coming, and has the button "Release". Ended, it is
+  one greyed line with no buttons, which
   says who ended it and why where that is recorded. An
   answer in words is a reply in the item's thread. A Desk's draft is an exception: its
   text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
-  a proposal that waits or is held: on a page that may write, it keeps "Start now" and
-  "Drop wait" in its header, outside the fold, or beside its line where it is drawn as one line,
-  in one row that wraps. So is a matter a Specialist passed to the Desk, which has no button
+  a proposal that waits or is held: on a page that may write, it keeps "Drop wait" in its
+  header, and "Start now" too where no fork holds it, outside the fold, or beside its line where
+  it is drawn as one line, in one row that wraps. So is a matter a Specialist passed to the Desk, which has no button
   that answers it. While it waits for the Desk it is one line saying "Waiting for the Desk's
   turn" or "Being answered". Answered, its line says "Answered", with "Reply" beside it to go
   to the Desk's message, where the Desk said one. Not answered, it is an open card with the
   reason: a gap says to send the Desk a message and waits on the person, and a task's or a
   plan's matter says where it waits and is neither counted nor marked again.
-- The closed bar always shows the count of the listener's open items, also while a command
-  is typed. Where other agents have open items, it shows their total and the first agent's
+- The closed bar always shows the count of the listener's open items, advice not among them,
+  also while a command is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.
 - Pointing the bar elsewhere hides nothing and answers nothing. Each item stays in the
   conversation of the agent that put it.
@@ -233,6 +238,11 @@ has none of the places.
 - A plan's state and next step are separate fields: state, check, elapsed time and next
   steps. A routine cause is in a hint. A failure, blocked work or a required decision is
   never only in a hint.
+- Work that a fork holds says "Held by" with the fork's address, as a field or on a pending
+  item's state line, never only in a hint. An approved proposal's badge says "Waiting on" with
+  it. Once the fork is answered, each also says that the agent has still to act on the answer,
+  and why no turn is coming. Pressing the address opens the fork in the agent's conversation in
+  the bar; the fork is not drawn in the column.
 - A plan's checks and a gate's checks are drawn as a task's checks are.
 - An escalation shows in the column its title, who has it and what was said in passing it
   up, with its full text behind a button.
@@ -301,7 +311,8 @@ A report of a step's attempt is drawn in this order:
   and then Decline, and never in the toolbar. The answer to a change decided in the bar is
   shown in the bar, above the conversation, until closed.
 - A plan's choice is not answered from the toolbar. Approve is off while a choice of the
-  gate has no answer.
+  gate has no answer, and while a fork holds the gate or the landing, which "Held by" says
+  without hovering.
 
 ## The plane
 

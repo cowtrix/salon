@@ -117,7 +117,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// lock, but only where <paramref name="holds"/> is true of the log as it is under that lock. False, with nothing
     /// written, where it is not: another process settled the matter first.
     /// </summary>
-    public bool RecordIf(ConversationSettings settings, Func<ConversationState, bool> holds, TaskEvent e, (string From, string Text)? say = null)
+    /// <param name="owed">What is said is also recorded under an <see cref="Escalations.HeldKeys"/> key, so that the server gives a turn on it.</param>
+    public bool RecordIf(ConversationSettings settings, Func<ConversationState, bool> holds, TaskEvent e, (string From, string Text)? say = null, bool owed = false)
     {
         if (e is Said or TurnStarted or TurnFinished or TurnRefused or TurnUsage or TurnModelsReported or TurnCompressed or SessionLost or ActNudged)
         {
@@ -142,7 +143,11 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         state = state.Apply(Stamp(store, state, e));
         if (say is { } line)
         {
-            Stamp(store, state, new Said { From = line.From, Text = line.Text, Tells = (e as ForkAnswered)?.Id });
+            var said = Stamp(store, state, new Said { From = line.From, Text = line.Text, Tells = (e as ForkAnswered)?.Id ?? (e as ForkWithdrawn)?.Id ?? (e as ForkReleased)?.Id });
+            if (owed)
+            {
+                Stamp(store, state.Apply(said), new OwnerTold { Key = $"{Escalations.HeldKeys}{said.Seq}", Line = said.Seq });
+            }
         }
 
         return true;

@@ -94,6 +94,27 @@ public sealed class SpecialistAskTests : IDisposable
     }
 
     [Fact]
+    public async Task A_question_that_holds_nothing_and_blocks_nothing_is_put_as_advice()
+    {
+        await Put(Questions.Ask, "Which order?", "", "");
+
+        Assert.True(Assert.Single(State.Forks).Put.Advice);
+    }
+
+    [Fact]
+    public async Task A_question_may_hold_work_by_its_address_alone()
+    {
+        _repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] {gate} Land.\n");
+        _repo.Commit("a plan");
+
+        await Put(Questions.Ask, "Which order?", "", "", "", "", "TST-PL-1");
+
+        var put = Assert.Single(State.Forks).Put;
+        Assert.Equal(["TST-PL-1"], put.Holds);
+        Assert.False(put.Advice);
+    }
+
+    [Fact]
     public async Task A_fork_is_put_to_the_person_answered_with_an_option_and_told()
     {
         var id = await Put(Questions.Choose, "How should the work go?", Options, "a", "It is the smaller change.", "", "docs/salon/design.md");

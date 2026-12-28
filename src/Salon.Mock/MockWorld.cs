@@ -584,12 +584,27 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             return new CommandOutcome(true, "");
         }
 
+        var said = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        var dismissal = said is null ? "Dismissed by you" : $"Dismissed by you: {said}";
+        Widget? aside = (option, items[at].Widget) switch
+        {
+            (Widgets.Dismiss, AskWidget { Open: true } ask) => ask with { State = AskState.Withdrawn, Dismissed = true, Withdrawal = dismissal },
+            (Widgets.Dismiss, ChooseWidget { Open: true } choose) => choose with { State = ChooseState.Withdrawn, Dismissed = true, Withdrawal = dismissal },
+            (Widgets.Release, AskWidget { Holding: not null } ask) => ask with { Holding = null },
+            (Widgets.Release, ChooseWidget { Holding: not null } choose) => choose with { Holding = null },
+            _ => null,
+        };
+        if (aside is not null)
+        {
+            items[at] = items[at] with { Widget = aside };
+            return new CommandOutcome(true, "");
+        }
+
         if (items[at].Widget is not { Open: true } widget)
         {
             return new CommandOutcome(false, "That is not waiting for an answer.");
         }
 
-        var said = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         if (option is null && said is null)
         {
             return new CommandOutcome(false, "Choose an option or say something.");
@@ -964,6 +979,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }));
     }
 
+    /// <summary>Forks hold the landing of the last plan added.</summary>
+    internal void HoldLanding(params ForkWait[] forks)
+    {
+        var plan = _plans[^1];
+        _plans[^1] = plan with { Plan = plan.Plan with { Landing = plan.Plan.Landing! with { Forks = forks } } };
+    }
+
     /// <summary>
     /// The last plan added has landed, and the human steps of those letters wait on the person, their turn come; one
     /// given with a failure that stands and no mend has failed.
@@ -1315,8 +1337,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         Raise(conversationId, new AskWidget(from, Now, question, background, blocks, AskState.Open, []), row, belongs);
 
     /// <summary>Choices an agent offers in the conversation with the id given. Returns the item's id.</summary>
-    internal string Offer(string conversationId, string from, string fork, IReadOnlyList<ChoiceOption> options, string? elevated, string why, string stake, bool proceedsMeanwhile, string? row = null, string? belongs = null) =>
-        Raise(conversationId, new ChooseWidget(from, Now, fork, options, elevated, why, stake, proceedsMeanwhile, ChooseState.Open, null, null), row, belongs);
+    internal string Offer(string conversationId, string from, string fork, IReadOnlyList<ChoiceOption> options, string? elevated, string why, string stake, bool proceedsMeanwhile, string? row = null, string? belongs = null, bool advice = false) =>
+        Raise(conversationId, new ChooseWidget(from, Now, fork, options, elevated, why, stake, proceedsMeanwhile, ChooseState.Open, null, null) { Advice = advice }, row, belongs);
 
     /// <summary>A call to a tool the page does not know. Returns the item's id.</summary>
     internal string Raise(string conversationId, string from, string tool, IReadOnlyList<KeyValuePair<string, string>> arguments, string? row = null, string? belongs = null) =>
@@ -1333,6 +1355,22 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null,
         Workflow? assembled = null, string why = "") =>
         Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", assembled?.Id ?? "reviewed", 0, Salon.Core.Desk.Alongside, why, state, taskId, "", assembled, Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
+
+    /// <summary>Gives a fork the address it is told by. Returns that.</summary>
+    internal string Addressed(string conversationId, string itemId, string address)
+    {
+        var items = Items(conversationId);
+        var at = items.FindIndex(item => item.Id == itemId);
+        items[at] = items[at] with { Id = address };
+        return address;
+    }
+
+    /// <summary>Makes the widget of the item <paramref name="itemId"/> another, for a state no move of the mock leads to.</summary>
+    internal void Redraw(string conversationId, string itemId, Func<Widget, Widget> redraw) => Change(conversationId, itemId, redraw);
+
+    /// <summary>Puts on a proposal the forks that hold it.</summary>
+    internal void Holds(string conversationId, string itemId, params ForkWait[] forks) =>
+        Change(conversationId, itemId, w => w is ProposalWidget proposal ? proposal with { Forks = forks } : w);
 
     /// <summary>The sources an agent cites for the question or choices <paramref name="itemId"/>.</summary>
     internal void Sources(string conversationId, string itemId, params string[] sources) =>

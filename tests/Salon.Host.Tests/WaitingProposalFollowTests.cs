@@ -53,8 +53,12 @@ public sealed class WaitingProposalFollowTests : IDisposable
 
         public Task<CommandOutcome> StartStepAsync(string repository, StepToStart step) => inner.StartStepAsync(repository, step);
 
+        /// <summary>What happens between the server's look and the start it asks for.</summary>
+        public Action? Meanwhile { get; set; }
+
         public Task<CommandOutcome> StartWaitingProposalAsync(string repository, string proposalId)
         {
+            Meanwhile?.Invoke();
             Started.Add(proposalId);
             return inner.StartWaitingProposalAsync(repository, proposalId);
         }
@@ -78,6 +82,168 @@ public sealed class WaitingProposalFollowTests : IDisposable
         Assert.True(approved.Done, approved.Message);
         Assert.True(Assert.Single(_world.State.Proposals).Waiting);
         return driver;
+    }
+
+    private static void Hold(ConversationSettings agent, string fork, string proposal) =>
+        new ConversationHost(provider: null, TimeProvider.System).Record(agent, new ForkPut
+        {
+            Id = fork,
+            Fork = "Which way?",
+            Options = [new ForkOption("a", "one", "x", "none"), new ForkOption("b", "two", "y", "none")],
+            Holds = [proposal],
+        });
+
+    private static void Propose(ConversationSettings agent)
+    {
+        Directory.CreateDirectory(agent.Directory);
+        new ConversationHost(provider: null, TimeProvider.System).Record(agent, new TaskProposed { Id = "TST-PR-1", Name = "n", Description = "d", Workflow = "reviewed" });
+    }
+
+    private void Answer(string fork) => Assert.True(ForkAnswers.Record(
+        new ConversationHost(provider: null, TimeProvider.System), Desk, fork, "a", null, ConversationState.Human, desk: true).Done);
+
+    private void EndTurnWell(int turn)
+    {
+        var log = new EventStore(Path.Combine(_world.Folder, ConversationHost.LogFile));
+        var last = ConversationHost.Read(_world.Folder).LastSeq;
+        log.Append(new TurnStarted { Turn = turn, SessionId = "s", UpTo = last, Seq = last + 1 });
+        log.Append(new TurnFinished { Turn = turn, Succeeded = true, Seq = last + 2 });
+    }
+
+    [Fact]
+    public async Task An_approved_proposal_that_two_forks_hold_starts_only_once_both_answers_have_been_acted_on()
+    {
+        Propose(Desk);
+        Hold(Desk, "TST-PR-2", "TST-PR-1");
+        Hold(Desk, "TST-PR-3", "TST-PR-1");
+        var desk = WorldView.DeskNodeId(_world.Key);
+        var server = Server();
+
+        var approved = await _commands.Inner.AnswerAsync(desk, "TST-PR-1", Widgets.Approve, null);
+        var now = await _commands.Inner.AnswerAsync(desk, "TST-PR-1", Widgets.StartNow, null);
+        await server.RunOnceAsync();
+
+        Assert.True(approved.Done, approved.Message);
+        Assert.Contains("waits on TST-PR-2, TST-PR-3", approved.Message, StringComparison.Ordinal);
+        Assert.False(now.Done);
+        Assert.Contains("TST-PR-2", now.Message, StringComparison.Ordinal);
+        Assert.True(Assert.Single(_world.State.Proposals).Waiting);
+        Assert.Empty(_commands.Started);
+
+        Answer("TST-PR-2");
+        EndTurnWell(1);
+        Answer("TST-PR-3");
+        await server.RunOnceAsync();
+        Assert.Empty(_commands.Started);
+
+        EndTurnWell(2);
+        await server.RunOnceAsync();
+        Assert.Equal(["TST-PR-1"], _commands.Started);
+    }
+
+    [Fact]
+    public async Task A_fork_put_just_before_the_start_refuses_it_and_the_start_is_asked_again_as_soon_as_the_fork_is_withdrawn()
+    {
+        Propose(Desk);
+        Hold(Desk, "TST-PR-2", "TST-PR-1");
+        var approved = await _commands.Inner.AnswerAsync(WorldView.DeskNodeId(_world.Key), "TST-PR-1", Widgets.Approve, null);
+        Assert.True(approved.Done, approved.Message);
+        Withdraw("TST-PR-2");
+        var server = Server();
+
+        _commands.Meanwhile = () => Hold(Desk, "TST-PR-3", "TST-PR-1");
+        await server.RunOnceAsync();
+        Assert.True(Assert.Single(_world.State.Proposals) is { Waiting: true, Claimed: false });
+
+        _commands.Meanwhile = null;
+        Withdraw("TST-PR-3");
+        await server.RunOnceAsync();
+        Assert.Equal(["TST-PR-1", "TST-PR-1"], _commands.Started);
+    }
+
+    private void Withdraw(string fork) =>
+        new ConversationHost(provider: null, TimeProvider.System).Record(Desk, new ForkWithdrawn { Id = fork, Reason = "Not needed." });
+
+    [Fact]
+    public async Task A_Specialists_held_proposal_waits_when_approved_and_is_asked_to_start_once_the_fork_is_withdrawn()
+    {
+        var specialist = Specialist();
+        Propose(specialist);
+        Hold(specialist, "TST-PR-2", "TST-PR-1");
+        var server = Server();
+
+        var approved = await _commands.Inner.AnswerAsync(WorldView.SpecialistNodeId(_world.Key, "migration"), "TST-PR-1", Widgets.Approve, "Changed.");
+        await server.RunOnceAsync();
+
+        Assert.True(approved.Done, approved.Message);
+        var proposal = Assert.Single(ConversationHost.Read(specialist.Directory).Proposals);
+        Assert.True(proposal.Waiting);
+        Assert.StartsWith("Changed.", proposal.Decided!.Description, StringComparison.Ordinal);
+        Assert.Empty(_commands.Started);
+
+        new ConversationHost(provider: null, TimeProvider.System).Record(specialist, new ForkWithdrawn { Id = "TST-PR-2", Reason = "Not needed." });
+        await server.RunOnceAsync();
+        Assert.Equal(["TST-PR-1"], _commands.Started);
+    }
+
+    private ConversationSettings Specialist() =>
+        new(SpecialistRoom.Folder(_world.Home, _world.Key, "migration"), _world.Repo.Root, "model", "");
+
+    /// <summary>
+    /// A process test: the start of a Specialist's task hands over to the stand-in program, which the simulated
+    /// repository cannot do inside the test, and what the task was asked for is read from what that was started with.
+    /// </summary>
+    [Fact]
+    [Trait("Tier", "process")]
+    public async Task A_Specialists_held_proposal_starts_as_the_person_approved_it_once_the_fork_is_withdrawn()
+    {
+        using var standIn = new StandIn();
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
+        var specialist = Specialist();
+        Propose(specialist);
+        Hold(specialist, "TST-PR-2", "TST-PR-1");
+        var approved = await _commands.Inner.AnswerAsync(WorldView.SpecialistNodeId(_world.Key, "migration"), "TST-PR-1", Widgets.Approve, "Changed.");
+        Assert.True(approved.Done, approved.Message);
+        Assert.Empty(standIn.Launches);
+
+        new ConversationHost(provider: null, TimeProvider.System).Record(specialist, new ForkWithdrawn { Id = "TST-PR-2", Reason = "Not needed." });
+        var server = Server();
+        await server.RunOnceAsync();
+        await server.RunOnceAsync();
+
+        var launch = Assert.Single(standIn.Launches);
+        var description = launch.Files[launch.After("--description-file")];
+        Assert.StartsWith("Changed.", description, StringComparison.Ordinal);
+        Assert.Contains($"{SpecialistAgent.PlanLine} migration", description, StringComparison.Ordinal);
+        var state = ConversationHost.Read(specialist.Directory);
+        Assert.False(Assert.Single(state.Proposals).Waiting);
+        var told = Assert.Single(new EventStore(Path.Combine(specialist.Directory, ConversationHost.LogFile)).ReadAll().OfType<WaitingProposalStarted>()).TaskId;
+        Assert.Empty(_world.Log.OfType<WaitingProposalStarted>());
+        Assert.Contains(state.Lines, l => l.From == ConversationState.Human && l.Text.Contains($"It is task `{told}`", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_Specialists_held_proposal_does_not_start_with_rights_its_workflow_came_to_carry_while_it_waited()
+    {
+        const string name = "mine.json";
+        var shown = Templates.Load("direct");
+        void Save(Workflow flow) => _world.Repo.Write($"docs/salon/workflows/{name}", SalonJson.Serialize(flow));
+        Save(shown);
+        var specialist = Specialist();
+        Directory.CreateDirectory(specialist.Directory);
+        new ConversationHost(provider: null, TimeProvider.System).Record(specialist, new TaskProposed { Id = "TST-PR-1", Name = "n", Description = "d", Workflow = name, Named = shown });
+        Hold(specialist, "TST-PR-2", "TST-PR-1");
+        var approved = await _commands.Inner.AnswerAsync(WorldView.SpecialistNodeId(_world.Key, "migration"), "TST-PR-1", Widgets.Approve, null);
+        Assert.True(approved.Done, approved.Message);
+
+        Save(shown with { Steps = [.. shown.Steps.Select(s => s.Id == "implement" ? s with { Rights = [new StepRight { Name = Rights.Search }] } : s)] });
+        new ConversationHost(provider: null, TimeProvider.System).Record(specialist, new ForkWithdrawn { Id = "TST-PR-2", Reason = "Not needed." });
+        var started = await _commands.Inner.StartWaitingProposalAsync(_world.Key, "TST-PR-1");
+
+        Assert.False(started.Done);
+        Assert.Contains("changed since it was shown", started.Message, StringComparison.Ordinal);
+        Assert.True(Assert.Single(ConversationHost.Read(specialist.Directory).Proposals) is { Waiting: true, Claimed: false });
     }
 
     [Fact]

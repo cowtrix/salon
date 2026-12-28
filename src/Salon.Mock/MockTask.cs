@@ -343,6 +343,21 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     public IReadOnlyList<ShownFriction> FrictionItems() =>
         [.. Salon.Core.Friction.Of(_events, workflow).Reverse().Select(item => new ShownFriction(item with { TaskId = taskId }, View.Address ?? taskId))];
 
+    private IReadOnlyList<ForkWait> _forks = [];
+
+    /// <summary>Forks hold the task: under way it is paused for them, and at a gate it stays there.</summary>
+    public void HeldBy(params ForkWait[] forks)
+    {
+        _forks = forks;
+        if (View.Outcome == TaskOutcome.Running)
+        {
+            string[] held = [.. forks.Select(one => one.Fork)];
+            Add(new TaskPaused { Held = held, Forks = held });
+        }
+
+        _view = null;
+    }
+
     private void End(TaskOutcome outcome)
     {
         Add(new TaskFinished { Outcome = outcome });
@@ -359,7 +374,7 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     private TaskView Fold()
     {
         var view = TaskView.Build(taskId, workflow, _events, MockOutput.Config, MockOutput.Config) with { Repository = repository, Plan = OfPlan };
-        return view.WithKept(_kept).WithKept(_raises) with { DrivenBy = Driven && !view.Finished ? 1 : null };
+        return view.WithKept(_kept).WithKept(_raises) with { DrivenBy = Driven && !view.Finished ? 1 : null, Forks = _forks };
     }
 
     /// <summary>A commit hash that says which task and which point of its log it stands for.</summary>

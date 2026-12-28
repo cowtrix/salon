@@ -53,6 +53,21 @@ public sealed class SpecialistAnswerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_specialists_question_dismissed_from_the_bar_and_a_released_fork_ask_for_no_turn()
+    {
+        new ConversationHost(provider: null, TimeProvider.System).Record(_settings, new ForkPut { Id = "SAL-PR-5", Fork = "Move it first?", Options = [], Holds = ["TST-PL-1"] });
+        await _commands.AnswerAsync(Node, "SAL-PR-5", null, "Yes.");
+
+        var released = await _commands.AnswerAsync(Node, "SAL-PR-5", Widgets.Release, null);
+        var dismissed = await _commands.AnswerAsync(Node, "SAL-PR-1", Widgets.Dismiss, null);
+
+        // A turn asked for here would be reported as not taken.
+        Assert.True(released.Done, released.Message);
+        Assert.True(dismissed.Done, dismissed.Message);
+        Assert.DoesNotContain("not taken its turn", released.Message + dismissed.Message);
+    }
+
+    [Fact]
     public async Task A_plan_proposal_of_a_specialist_declined_from_the_bar_is_told_to_it_and_one_approved_where_nothing_can_start_stays_open()
     {
         var host = new ConversationHost(provider: null, TimeProvider.System);

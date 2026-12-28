@@ -31,26 +31,32 @@ public sealed record Mend(MendedFailure Of, string Proposal, string? Task, strin
 }
 
 /// <summary>
-/// The waits of one repository's approved Desk proposals, read from the Desk's log and the tasks' logs alone.
-/// It writes nothing and starts nothing.
+/// The waits of one repository's approved proposals, the Desk's and its Specialists', read from their conversations and
+/// the tasks' logs alone. It writes nothing and starts nothing.
 /// </summary>
 public sealed class ProposalWaits(
-    string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside)
+    string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside,
+    ForkHolds forks)
 {
     private readonly TaskStates _tasks = new(repositoryRoot, archives);
 
-    /// <summary>Waiting proposals whose every awaited address is done, in the order they were proposed.</summary>
+    /// <summary>
+    /// Waiting proposals whose every awaited address, if any, is done and which no fork holds: the Desk's in the order
+    /// they were proposed, then each Specialist's.
+    /// </summary>
     public IReadOnlyList<Proposal> Due()
     {
-        var proposals = Read();
-        return [.. proposals.Where(p => p.Waiting && p.Asked.After is { Count: > 0 } after
-            && after.Distinct(StringComparer.Ordinal).All(a => StateOf(a, proposals).Standing == AwaitedStanding.Done))];
+        var proposals = Waiting();
+        var look = forks.Look();
+        return [.. proposals.Where(p => p.Waiting
+            && (p.Asked.After ?? []).Distinct(StringComparer.Ordinal).All(a => StateOf(a, proposals).Standing == AwaitedStanding.Done)
+            && !look.Holds(p.Asked.Id))];
     }
 
-    /// <summary>Waiting proposals not yet held, any of whose awaited addresses ended unmerged, in the order they were proposed.</summary>
+    /// <summary>Waiting proposals not yet held, any of whose awaited addresses ended unmerged.</summary>
     public IReadOnlyList<ProposalToHold> Held()
     {
-        var proposals = Read();
+        var proposals = Waiting();
         var held = new List<ProposalToHold>();
         foreach (var proposal in proposals.Where(p => p.Waiting && !p.Held && p.Asked.After is { Count: > 0 }))
         {
@@ -188,6 +194,25 @@ public sealed class ProposalWaits(
 
     private IReadOnlyList<Proposal> Read() =>
         ConversationHost.Read(DeskRoom.Folder(dataFolder, repository)).Proposals;
+
+    /// <summary>The Desk's proposals and those of this checkout's Specialists. A Specialist whose log cannot be read starts nothing.</summary>
+    private List<Proposal> Waiting()
+    {
+        List<Proposal> proposals = [.. Read()];
+        var checkout = GateSources.CheckoutOf(repositoryRoot);
+        foreach (var folder in SpecialistRoom.Folders(dataFolder, repository))
+        {
+            try
+            {
+                proposals.AddRange(ConversationHost.Read(folder).ToldTo(checkout).Proposals);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+            }
+        }
+
+        return proposals;
+    }
 
     private AwaitedState StateOf(string address, IReadOnlyList<Proposal> proposals) =>
         Addresses.ParseAfter(address) is { Thing.Kind: Addresses.Plan } plan ? OfPlan(plan) : Addresses.Parse(address) switch

@@ -37,6 +37,13 @@
         <Toolbar Plan="Plan" Moves="Moves" MoveState="State" Step="@Step" Message="@Message" OnMessage="OnMessage" />
     }
 
+    @if (shownLanding is { Forks.Count: > 0 } forked)
+    {
+        <div class="banner awaiting">
+            <b>Held by</b> <ForkWaits Forks="forked.Forks" />
+        </div>
+    }
+
     @if (answered is { } answer)
     {
         <PlanAnswer @key="answer" Answer="answer" />

@@ -106,22 +106,44 @@ public sealed record ForkPut : TaskEvent
     /// whoever put it, once for each, that the work landed or ended.
     /// </summary>
     public IReadOnlyList<string> About { get; init; } = [];
+
+    /// <summary>
+    /// The tasks, plans, plan steps and proposals that wait on its answer, as salon writes their addresses.
+    /// </summary>
+    public IReadOnlyList<string> Holds { get; init; } = [];
+
+    /// <summary>
+    /// No work waits on it: it named none to hold and said of none that it waits. False where a log does not say, so a
+    /// fork of an older log waits on the person.
+    /// </summary>
+    public bool Advice { get; init; }
 }
 
 /// <summary>
-/// The Desk or a Specialist took back a fork or question that was not yet answered. It no longer waits on the person.
-/// An older log holds neither who nor why, and may be either's.
+/// A fork or question that was not yet answered was ended without one: the Desk or a Specialist took it back, the
+/// person dismissed it, or salon closed it once everything it held had ended. It no longer waits on the person, and
+/// holds nothing. An older log holds neither who nor why, and may be the Desk's or a Specialist's.
 /// </summary>
 public sealed record ForkWithdrawn : TaskEvent
 {
     public const string Desk = "desk";
     public const string Specialist = "specialist";
+    public const string Person = "person";
+    public const string Salon = "salon";
 
     public required string Id { get; init; }
 
-    /// <summary><see cref="Desk"/> or <see cref="Specialist"/>; empty where the log does not hold who.</summary>
+    /// <summary>One of the four above; empty where the log does not hold who.</summary>
     public string By { get; init; } = "";
     public string Reason { get; init; } = "";
+}
+
+/// <summary>The person released what an answered fork held, though the agent has still to act on the answer.</summary>
+public sealed record ForkReleased : TaskEvent
+{
+    public required string Id { get; init; }
+
+    public string By { get; init; } = ForkWithdrawn.Person;
 }
 
 /// <summary>A proposal that was refused for what it would write or what its description names, kept so that refusals can be counted.</summary>
@@ -427,6 +449,11 @@ public sealed record Fork(ForkPut Put, ForkAnswered? Answer)
     public bool Withdrawn => Withdrawal is not null;
 
     public bool Open => Answer is null && !Withdrawn;
+
+    /// <summary>Set once the person released an answered fork: it holds nothing, and its answer still waits for the agent.</summary>
+    public ForkReleased? Release { get; init; }
+
+    public bool Released => Release is not null;
 
     /// <summary>The checkout whose quoted passage it may repeat: that of the session which put it. Null where it can repeat none.</summary>
     public string? Checkout { get; init; }
@@ -1394,6 +1421,7 @@ public static class Desk
         { Outcome: TaskOutcome.BudgetExceeded, BudgetStop.Step: true } => "stopped at twice its step's estimate, waiting on the user",
         { Outcome: TaskOutcome.BudgetExceeded } => "stopped for budget, waiting on the user",
         { Outcome: TaskOutcome.ProviderLimit } => "stopped at the provider's usage limit, waiting to be resumed once it may be used again",
+        { Outcome: TaskOutcome.Paused, PausedForForks: true } => "paused by a fork, to go on by itself once no fork holds it",
         { Outcome: TaskOutcome.Paused } => "paused, waiting to be resumed",
         { WaitsToStart: true, DrivenBy: not null } => "waiting to start, as many of the repository's tasks being under way as may run at once",
         { LeftStalled: true } => "stalled, nothing driving it, waiting on the user to resume it",

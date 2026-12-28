@@ -126,7 +126,7 @@ public sealed class PlanMoves(
         Landed landed;
         try
         {
-            landed = landings.Approve(opened, plan, Spending(folder), shown);
+            landed = landings.Approve(opened, plan, Spending(folder), dataFolder, shown);
         }
         // A landing that changed records nothing, whatever approval of the other one the log holds.
         catch (Exception e) when (e is not SalonSetupException { Message: SalonSetupException.WorkChanged }

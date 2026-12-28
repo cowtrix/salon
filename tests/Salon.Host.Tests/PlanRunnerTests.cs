@@ -141,7 +141,7 @@ public class PlanRunnerTests
         Assert.Contains($"+++ b/{Document}", File.ReadAllText(PlanLandings.DiffOf(log, "c")));
 
         var said = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source)));
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, said, launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source), dataFolder: null));
 
         var landed = Assert.Single(log.State().Landed).Commit;
         Assert.Contains($"TST-PL-1 landed at gate c: {main} is at {landed[..12]}.", said.ToString());
@@ -162,7 +162,7 @@ public class PlanRunnerTests
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(launch.Repo.Root, again, launch.Repo.Source).Show("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source), dataFolder: null));
         Assert.Contains("3 of 3 steps done.", again.ToString());
         Assert.Contains("Landed at gate c", again.ToString());
-        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(launch.Repo.Root, new StringWriter(), launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source))).Message);
+        Assert.Contains("No landing of TST-PL-1 waits", Assert.Throws<SalonSetupException>(() => TestEngine.PlanCheck(launch.Repo.Root, new StringWriter(), launch.Repo.Source).Decide("TST-PL-1", TestEngine.Counting(launch.Repo.Root, launch.Repo.Source), dataFolder: null)).Message);
     }
 
     [Fact]

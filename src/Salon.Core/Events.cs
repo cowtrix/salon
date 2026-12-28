@@ -91,6 +91,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ForkPut), "forkPut")]
 [JsonDerivedType(typeof(ForkAnswered), "forkAnswered")]
 [JsonDerivedType(typeof(ForkWithdrawn), "forkWithdrawn")]
+[JsonDerivedType(typeof(ForkReleased), "forkReleased")]
 [JsonDerivedType(typeof(DraftMade), "draftMade")]
 [JsonDerivedType(typeof(DraftClaimed), "draftClaimed")]
 [JsonDerivedType(typeof(DraftReleased), "draftReleased")]
@@ -1024,8 +1025,16 @@ public sealed record ProviderLimitResumed : TaskEvent
 /// <summary>A pause held the task at its next safe point, and its driver let it go.</summary>
 public sealed record TaskPaused : TaskEvent
 {
-    /// <summary>Each pause that held it, as <see cref="PauseHolds.Reasons"/> says it.</summary>
+    /// <summary>Each pause that held it, as <see cref="PauseHolds.Reasons"/> says it, and the address of each fork that did.</summary>
     public required IReadOnlyList<string> Held { get; init; }
+
+    /// <summary>The addresses of the forks among <see cref="Held"/>; null where none was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Forks { get; init; }
+
+    /// <summary>Whether nothing of the person's stopped it, so that it goes on by itself once no fork holds it.</summary>
+    [JsonIgnore]
+    public bool ForForksAlone => !Aborted && Forks is { Count: > 0 } forks && Held.Count == forks.Count;
 
     /// <summary>An abort stopped it, in the middle of whatever it was doing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

@@ -37,6 +37,12 @@
     <div class="banner failed" role="alert"><b>Log cut short.</b> @task.Problem</div>
 }
 
+@if (task.Forks.Count > 0)
+{
+    <div class="banner awaiting">
+        <b>Held by</b> <ForkWaits Forks="task.Forks" />
+    </div>
+}
 @if (task.Outcome == TaskOutcome.AwaitingGate)
 {
     <div class="banner awaiting">

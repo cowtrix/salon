@@ -1,4 +1,5 @@
 using Salon.Core;
+using Salon.Engine;
 using Salon.UI;
 
 namespace Salon.Cli;
@@ -9,24 +10,25 @@ internal static class ProposalText
     /// <summary>Whether it is one the person has to answer, as <see cref="WaitRule.OpenItems"/> counts them.</summary>
     public static bool WaitsOnPerson(Proposal proposal) => proposal.Open || proposal is { Waiting: true, Held: true };
 
-    public static string State(Proposal proposal) => proposal switch
+    /// <param name="forks">The forks that hold it, as <see cref="ForkHoldWords"/> names them; empty where none does.</param>
+    public static string State(Proposal proposal, string forks) => proposal switch
     {
         { Withdrawn: true } => "Withdrawn by the Desk",
         { Dropped: true } => "Wait dropped",
-        { Waiting: true, HeldFor: { } held } => $"Held: {held.Why}",
-        { Waiting: true } => $"Waiting on {string.Join(", ", proposal.Asked.After ?? [])}",
+        { Waiting: true, HeldFor: { } held } => $"Held: {held.Why}{(forks.Length > 0 ? $"; also waiting on {forks}" : "")}",
+        { Waiting: true } => $"Waiting on {string.Join(", ", (proposal.Asked.After ?? []).Append(forks).Where(on => on.Length > 0))}",
         { Decided.Approved: true } => "Approved",
         { Decided: not null } => "Declined",
-        _ => "Waiting on you",
+        _ => $"Waiting on you{(forks.Length > 0 ? $"; held by {forks}" : "")}",
     };
 
-    public static string Line(Proposal proposal) => $"{proposal.Asked.Id}  {proposal.Asked.Name}: {State(proposal)}";
+    public static string Line(Proposal proposal, string forks) => $"{proposal.Asked.Id}  {proposal.Asked.Name}: {State(proposal, forks)}";
 
     /// <summary>The whole proposal. <paramref name="task"/> is how its task is referred to, where it has one.</summary>
-    public static IEnumerable<string> Whole(Proposal proposal, string? task)
+    public static IEnumerable<string> Whole(Proposal proposal, string? task, string forks)
     {
         var asked = proposal.Asked;
-        yield return Line(proposal);
+        yield return Line(proposal, forks);
         if (task is not null)
         {
             yield return $"Task: {task}";

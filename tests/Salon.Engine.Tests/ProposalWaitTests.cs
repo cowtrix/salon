@@ -58,6 +58,26 @@ public class ProposalWaitTests
     }
 
     [Fact]
+    public async Task A_proposal_that_waits_on_a_task_and_a_fork_is_due_only_once_both_are_over()
+    {
+        using var repo = await WithTask();
+        Say(repo, Waiting("TST-PR-1", "TST-TK-1"));
+        Say(repo, new ForkPut
+        {
+            Id = "TST-PR-2",
+            Fork = "Which way?",
+            Options = [new ForkOption("a", "one", "x", "none"), new ForkOption("b", "two", "y", "none")],
+            Holds = ["TST-PR-1"],
+        });
+
+        await DriverOf(repo).DecideAsync("other", approve: true);
+        Assert.Empty(Due(repo));
+
+        Say(repo, new ForkWithdrawn { Id = "TST-PR-2", Reason = "Not needed." });
+        Assert.Equal(["TST-PR-1"], Due(repo));
+    }
+
+    [Fact]
     public async Task A_declined_awaited_task_holds_the_proposal_with_its_address_and_reason_at_once()
     {
         using var repo = await WithTask();

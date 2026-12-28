@@ -36,11 +36,12 @@ public sealed class ForkNewsTests : IDisposable
         new FixedRepositories(new ListedRepository(Key, _desk.Repo.Root)), _commands, _desk.Repo.Source,
         owners: _ => TestEngine.OwnerNews(_desk.Data, Key, _desk.Repo.Root, _desk.Repo.Source), dataFolder: _desk.Data);
 
-    private Task<ToolCallResult> Choose(string about) => _desk.Result(Questions.Choose, "Which?", Options, "", "", "", "", about);
+    private Task<ToolCallResult> Choose(string about, string blocks = "the release") =>
+        _desk.Result(Questions.Choose, "Which?", Options, "", "", "", "", about, "", blocks);
 
-    private async Task<string> Put(string about)
+    private async Task<string> Put(string about, string blocks = "the release")
     {
-        var put = await Choose(about);
+        var put = await Choose(about, blocks);
         Assert.False(put.Refused, put.Text);
         return State.Forks[^1].Put.Id;
     }
@@ -85,6 +86,19 @@ public sealed class ForkNewsTests : IDisposable
         // The person is not told the Desk left them no way to act: the fork still waits on them.
         Assert.Null(State.ActGap);
         Assert.DoesNotContain(_desk.Log, e => e is ActNudged);
+    }
+
+    [Fact]
+    public async Task News_of_advice_gives_no_turn()
+    {
+        await StartAtGate();
+        await Put("TST-TK-1", blocks: "");
+        Merge();
+
+        await Runner().RunOnceAsync();
+
+        Assert.Single(News);
+        Assert.Equal(0, _commands.Given);
     }
 
     private void ApprovePlan()
@@ -152,6 +166,51 @@ public sealed class ForkNewsTests : IDisposable
         Assert.Contains(News, l => l.Contains(whole, StringComparison.Ordinal) && l.Contains($"{plan} was declined.", StringComparison.Ordinal));
         Assert.Equal(2, News.Count(l => l.Contains(both, StringComparison.Ordinal)));
         Assert.DoesNotContain(News, l => l.Contains(withdrawn, StringComparison.Ordinal));
+        Assert.Equal(1, _commands.Given);
+    }
+
+    private async Task<string> Hold(string holds, string about = "", string blocks = "")
+    {
+        var put = await _desk.Result(Questions.Choose, "Which?", Options, "", "", "", "", about, holds, blocks);
+        Assert.False(put.Refused, put.Text);
+        return State.Forks[^1].Put.Id;
+    }
+
+    [Fact]
+    public async Task Salon_closes_a_fork_only_once_everything_it_holds_has_ended_and_gives_no_turn_for_it()
+    {
+        ApprovePlan();
+        await StartAtGate();
+        await Hold($"TST-TK-1, {One}");
+        Merge();
+
+        await Runner().RunOnceAsync();
+
+        Assert.True(Assert.Single(State.Forks).Open);
+
+        new PlanLog(_desk.Repo.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { By = "person", Commit = _desk.Repo.Head(), Tag = "declined" });
+        await Runner().RunOnceAsync();
+        await Runner().RunOnceAsync();
+
+        var closed = Assert.Single(State.Forks).Withdrawal;
+        Assert.Equal(ForkWithdrawn.Salon, closed?.By);
+        Assert.Contains("TST-TK-1", closed?.Reason, StringComparison.Ordinal);
+        Assert.Contains(One.ToString(), closed?.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, _commands.Given);
+    }
+
+    [Fact]
+    public async Task A_fork_that_also_blocks_work_in_words_is_kept_and_told_once_that_its_held_work_ended()
+    {
+        await StartAtGate();
+        await Hold("TST-TK-1", about: "TST-TK-1", blocks: "the release");
+        Merge();
+
+        await Runner().RunOnceAsync();
+        await Runner().RunOnceAsync();
+
+        Assert.True(Assert.Single(State.Forks).Open);
+        Assert.Single(News);
         Assert.Equal(1, _commands.Given);
     }
 

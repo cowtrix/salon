@@ -39,8 +39,13 @@ public static class WaitRule
         || plan.Landing is { Refused: not null } landing && landing.Gate == step.Letter;
 
     /// <summary>How many questions, choices and proposals of a conversation wait on the person.</summary>
-    public static int OpenItems(ConversationState conversation) =>
-        conversation.Forks.Count(fork => fork.Open) + conversation.Proposals.Count(proposal => proposal.Open || proposal is { Waiting: true, Held: true });
+    /// <param name="stuck">
+    /// The answered forks of this conversation that hold work and that no turn will reach without the person. Whether
+    /// one is stuck is not all in the conversation's log, so the caller says which are.
+    /// </param>
+    public static int OpenItems(ConversationState conversation, IReadOnlyCollection<string> stuck) =>
+        conversation.Forks.Count(fork => fork.Open && !fork.Put.Advice || stuck.Contains(fork.Put.Id))
+        + conversation.Proposals.Count(proposal => proposal.Open || proposal is { Waiting: true, Held: true });
 
     /// <summary>
     /// The node of an agent that has an open item for the person; a plan's node stands for its owner. A Desk has no

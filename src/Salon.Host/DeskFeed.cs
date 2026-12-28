@@ -21,7 +21,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, ConversationState> _desks = new Dictionary<string, ConversationState>();
     private ((WorldView, IReadOnlyDictionary<string, ConversationState>, IReadOnlyDictionary<string, ConversationState>,
         IReadOnlyDictionary<string, SpecialistReading>, IReadOnlyDictionary<string, ConversationState>, IReadOnlySet<string>,
-        IReadOnlyList<RepositoryView>) From, WorldView World)? _mapped;
+        IReadOnlyList<RepositoryView>, IReadOnlyDictionary<string, IReadOnlyDictionary<string, ForkHolding>>) From, WorldView World)? _mapped;
 
     /// <summary>The node ids of the Desks and owners whose open turn no process gives.</summary>
     private volatile IReadOnlySet<string> _abandoned = new HashSet<string>();
@@ -153,13 +153,13 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         {
             // Each is replaced, never changed, so the same ones give the same world.
             var from = (inner: _inner.World, desks: _desks, owners: _owners, pictures: _pictures, spoken: _specialistConversations, abandoned: _abandoned,
-                repositories: _tasks.Repositories);
+                repositories: _tasks.Repositories, holding: _holding);
             if (_mapped is { } mapped && mapped.From == from)
             {
                 return mapped.World;
             }
 
-            var (inner, desks, owners, pictures, spoken, abandoned, _) = from;
+            var (inner, desks, owners, pictures, spoken, abandoned, _, holding) = from;
             var visible = desks.ToDictionary(d => d.Key, d => Visible(d.Key, d.Value));
             // The Desks on whose conversation a passed matter waits on the person.
             var unanswered = pictures
@@ -167,14 +167,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                     .Any(item => item.Widget!.WaitsHere))
                 .Select(p => WorldView.DeskNodeId(p.Key))
                 .ToHashSet(StringComparer.Ordinal);
-            var nodes = inner.Nodes.Select(node => Shown(node, visible, owners, abandoned))
+            var nodes = inner.Nodes.Select(node => Shown(node, visible, owners, abandoned, holding))
                 .Select(node => unanswered.Contains(node.Id) && node.State != NodeState.Failed ? WaitRule.Asking(node) : node)
                 .ToList();
             var specialists = pictures
                 .Where(p => inner.Find(WorldView.DeskNodeId(p.Key)) is not null)
                 .SelectMany(p => p.Value.Pictures.Select(picture =>
                     WorldView.SpecialistNode(p.Key, Linked(p.Key, picture), _tasks.Repositories.FirstOrDefault(r => r.Key == p.Key)?.Paused, inner.PausingSpecialists)))
-                .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said) > 0 ? WaitRule.Asking(node) : node);
+                .Select(node => spoken.GetValueOrDefault(node.Id) is { } said && WaitRule.OpenItems(said, Stuck(holding, node.Id)) > 0 ? WaitRule.Asking(node) : node);
             var boards = inner.Nodes.Where(n => n.Kind == NodeKind.Repository && n.State != NodeState.Failed).Select(n => BoardNode(n.Id));
             var turning = OpenTurns.Of(desks, owners,
                 pictures.SelectMany(p => p.Value.Pictures.Where(s => s is { Turning: true, Abandoned: false }).Select(s => WorldView.SpecialistNodeId(p.Key, s.Name))),
@@ -243,7 +243,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 {
                     return Linked(key, picture) with
                     {
-                        Waiting = _specialistConversations.GetValueOrDefault(nodeId) is { } conversation ? WaitRule.OpenItems(conversation) : 0,
+                        Waiting = _specialistConversations.GetValueOrDefault(nodeId) is { } conversation ? WaitRule.OpenItems(conversation, Stuck(_holding, nodeId)) : 0,
                         Tasks = [.. _tasks.Tasks
                             .Where(t => t.Repository == key && string.Equals(t.Specialist, picture.Name, StringComparison.OrdinalIgnoreCase))
                             .Select(t => new SpecialistTaskLink(WorldView.TaskNodeId(t.Repository, t.TaskId), t.Name ?? (t.Description.Length > 0 ? t.Description : t.TaskId)))],
@@ -580,15 +580,16 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             return TaskOf(id) is { Questions.Count: > 0 } task ? new Conversation(QuestionWidgets.Of(task)) : null;
         }
 
+        var forked = Forked(id, state);
         var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
         string? RowOf(long seq) => state.TurnOf(seq) is { } turn && state.RowOf(turn) is { } row ? $"m{row.Seq}" : null;
         string Unrowed(string how) => $"{how} by {ofWhom ?? "the Desk"}";
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
                 new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line), ActOutcome = ActOutcomeOf(state, line), Prompt = PromptOf(state, line) })))
-            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent))
+            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent) with { Forks = forked.GetValueOrDefault(p.Asked.Id) })
                 { Row = RowOf(p.Asked.Seq), Belongs = RowOf(p.Asked.Seq) is null ? Unrowed("Proposed") : null })))
-            .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent))
+            .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent, _holding.GetValueOrDefault(id)?.GetValueOrDefault(f.Put.Id)))
                 { Row = RowOf(f.Put.Seq), Belongs = RowOf(f.Put.Seq) is null ? Unrowed("Asked") : null })))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
@@ -925,10 +926,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _desks = desks;
         }
 
-        bool ownersChanged, headsMoved, specialistsMoved, modelsMoved, boardsMoved;
+        bool ownersChanged, headsMoved, specialistsMoved, modelsMoved, boardsMoved, holdingMoved;
         // Closed before the listeners are told.
         using (TaskListing.Open())
         {
+            holdingMoved = RefreshHolding();
             ownersChanged = RefreshOwners(unread) | RefreshAbandoned();
             headsMoved = RefreshHistories();
             specialistsMoved = RefreshSpecialists();
@@ -939,7 +941,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
         var sourcesMoved = RefreshSources(desks.Keys.Select(WorldView.DeskNodeId).Concat(_owners.Keys).Concat(_specialistConversations.Keys)
             .Select(TalkOf).Except(unread, StringComparer.Ordinal));
-        var moved = changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved || sourcesMoved;
+        var moved = changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved || sourcesMoved || holdingMoved;
         if (moved)
         {
             Raise();
@@ -1122,11 +1124,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     }
 
     /// <summary>A Desk whose repository is there may be talked to; it runs while it takes a turn. It and a plan's owner wait on the human by <see cref="WaitRule"/>.</summary>
-    private static bool Asks(IReadOnlyDictionary<string, ConversationState> conversations, string key) =>
-        conversations.GetValueOrDefault(key) is { } conversation && WaitRule.OpenItems(conversation) > 0;
+    private static bool Asks(IReadOnlyDictionary<string, ConversationState> conversations, string key, IReadOnlyCollection<string> stuck) =>
+        conversations.GetValueOrDefault(key) is { } conversation && WaitRule.OpenItems(conversation, stuck) > 0;
 
     private WorldNode Shown(WorldNode node, IReadOnlyDictionary<string, ConversationState> desks, IReadOnlyDictionary<string, ConversationState> owners,
-        IReadOnlySet<string> abandoned)
+        IReadOnlySet<string> abandoned, IReadOnlyDictionary<string, IReadOnlyDictionary<string, ForkHolding>> holding)
     {
         // A task with a question open is where the person is pointed to answer it; it takes no message.
         if (node is { Kind: NodeKind.Task, Repository: { } repository, TaskId: { } taskId } && _tasks.Find(repository, taskId) is { } asking && QuestionWidgets.Asks(asking))
@@ -1139,7 +1141,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         if (node is { Kind: NodeKind.Plan, Live: true, State: not NodeState.AwaitingHuman })
         {
             var talked = node with { MayBeTalkedTo = true };
-            return Asks(owners, node.Id) ? WaitRule.Asking(talked) : talked;
+            return Asks(owners, node.Id, []) ? WaitRule.Asking(talked) : talked;
         }
 
         if (node is not { Kind: NodeKind.Desk, Repository: { } key, State: not NodeState.Failed })
@@ -1155,7 +1157,80 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 : node.PausedBy is null ? NodeState.Running
                 : abandoned.Contains(node.Id) ? NodeState.Paused : NodeState.Pausing,
         };
-        return Asks(desks, key) ? WaitRule.Asking(desk) : desk;
+        return Asks(desks, key, Stuck(holding, node.Id)) ? WaitRule.Asking(desk) : desk;
+    }
+
+    /// <summary>By node, each answered fork that still holds work, by the fork's id: what the counts and the forks as drawn both go by.</summary>
+    private volatile IReadOnlyDictionary<string, IReadOnlyDictionary<string, ForkHolding>> _holding = new Dictionary<string, IReadOnlyDictionary<string, ForkHolding>>();
+
+    private readonly Dictionary<string, (string Stamp, long At)> _lookedForHolds = new(StringComparer.Ordinal);
+
+    private static IReadOnlyCollection<string> Stuck(IReadOnlyDictionary<string, IReadOnlyDictionary<string, ForkHolding>> holding, string nodeId) =>
+        holding.GetValueOrDefault(nodeId) is { } forks ? [.. forks.Where(f => f.Value.Stuck).Select(f => f.Key)] : [];
+
+    // Why no turn is coming moves with no conversation, as when a Specialist is activated, so it is looked at again after a while.
+    private bool RefreshHolding()
+    {
+        var before = _holding;
+        var holding = new Dictionary<string, IReadOnlyDictionary<string, ForkHolding>>(StringComparer.Ordinal);
+        foreach (var repository in _tasks.Repositories.Where(r => !r.Missing))
+        {
+            var holds = _tasks.Holds(_dataFolder, repository.Key, repository.Path);
+            var stamp = holds.Stamp();
+            var desk = WorldView.DeskNodeId(repository.Key);
+            if (_lookedForHolds.TryGetValue(repository.Key, out var kept) && kept.Stamp == stamp && _time.GetElapsedTime(kept.At) < SpecialistLook)
+            {
+                foreach (var (node, forks) in before.Where(h => h.Key == desk || h.Key.StartsWith($"{repository.Key}/@specialist/", StringComparison.Ordinal)))
+                {
+                    holding[node] = forks;
+                }
+
+                continue;
+            }
+
+            foreach (var node in holds.Answered().GroupBy(h => h.Specialist is { } name ? WorldView.SpecialistNodeId(repository.Key, name) : desk))
+            {
+                holding[node.Key] = node.ToDictionary(h => h.Fork.Put.Id, h => new ForkHolding(ForkHoldWords.Still(h), h.Stuck));
+            }
+
+            _lookedForHolds[repository.Key] = (stamp, _time.GetTimestamp());
+        }
+
+        if (before.Count == holding.Count
+            && holding.All(node => before.TryGetValue(node.Key, out var was) && was.Count == node.Value.Count && !was.Except(node.Value).Any()))
+        {
+            return false;
+        }
+
+        _holding = holding;
+        return true;
+    }
+
+    /// <summary>What each conversation's proposals were last found held by, and when.</summary>
+    private readonly ConcurrentDictionary<string, (ConversationState State, string Stamp, long At, IReadOnlyDictionary<string, IReadOnlyList<ForkWait>> Holds)> _forked = new();
+
+    // The forks that hold each proposal that could still start, by its id. Why no turn is coming moves with no
+    // conversation, so it is looked at again after a while.
+    private IReadOnlyDictionary<string, IReadOnlyList<ForkWait>> Forked(string id, ConversationState state)
+    {
+        var pending = state.Proposals.Where(p => p is { Decided: null, Withdrawn: false } || p.Waiting).Select(p => p.Asked.Id).ToList();
+        var repository = pending.Count == 0 ? null : _tasks.Repositories.FirstOrDefault(r => id.StartsWith($"{r.Key}/", StringComparison.Ordinal));
+        if (repository is null)
+        {
+            return new Dictionary<string, IReadOnlyList<ForkWait>>();
+        }
+
+        var holds = _tasks.Holds(_dataFolder, repository.Key, repository.Path);
+        var stamp = holds.Stamp();
+        if (_forked.TryGetValue(id, out var kept) && ReferenceEquals(kept.State, state) && kept.Stamp == stamp && _time.GetElapsedTime(kept.At) < SpecialistLook)
+        {
+            return kept.Holds;
+        }
+
+        var look = holds.Look(stalls: true);
+        var found = pending.Distinct().ToDictionary(proposal => proposal, proposal => ForkHoldWords.Waits(repository.Key, look.On(proposal)));
+        _forked[id] = (state, stamp, _time.GetTimestamp(), found);
+        return found;
     }
 
     private static ProposalWidget Widget(Proposal proposal, string agent) => new(
