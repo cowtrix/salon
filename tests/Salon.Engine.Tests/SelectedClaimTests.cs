@@ -20,7 +20,7 @@ public sealed class SelectedClaimTests : IDisposable
     // Only ends a hung test.
     private static readonly TimeSpan Hung = TimeSpan.FromMinutes(5);
 
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+    private readonly string _data = TempFolder.Make();
     private readonly SimulatedTestRepo _repo = new();
     private readonly TableCommandRunner _table = new();
     private readonly HandTime _time = new();
@@ -39,7 +39,7 @@ public sealed class SelectedClaimTests : IDisposable
     {
         _tools.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _repo.Dispose();
-        Directory.Delete(_data, recursive: true);
+        TempFolder.Remove(_data);
     }
 
     private void Takes(string name, long memoryMb, int processorSeconds, int seconds, int exitCode = 0) =>

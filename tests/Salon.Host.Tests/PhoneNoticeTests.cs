@@ -22,7 +22,7 @@ public sealed class PhoneNoticeTests : IDisposable
     private const string Description = "Repaint the quokka enclosure";
 
     private readonly SimulatedTestRepo _repo = new();
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-notices-").FullName;
+    private readonly string _home = TempFolder.Make();
     private readonly PushService _service = new();
     private readonly FolderTaskFeed _tasks;
     private readonly DeskFeed _feed;
@@ -47,7 +47,7 @@ public sealed class PhoneNoticeTests : IDisposable
     {
         _tasks.Dispose();
         _repo.Dispose();
-        Directory.Delete(_home, recursive: true);
+        TempFolder.Remove(_home);
     }
 
     private DeskFeed Feed() =>

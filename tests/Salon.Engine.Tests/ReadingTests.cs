@@ -217,7 +217,8 @@ public class TaskArchiveTests
         var escalating = repo.DriverWithChecks(new FakeProvider(Script(Failing)));
         await escalating.StartAsync(Direct, new TaskOptions { TaskId = "real" });
         var task = await escalating.GiveUpAsync("real");
-        var outside = Directory.CreateTempSubdirectory("salon-outside").FullName;
+        using var elsewhere = new TempFolder();
+        var outside = elsewhere.Path;
         try
         {
             File.Copy(Path.Combine(task.TaskDirectory, "workflow.json"), Path.Combine(outside, "workflow.json"));
@@ -237,7 +238,6 @@ public class TaskArchiveTests
         finally
         {
             Directory.Delete(Path.Combine(repo.TasksDirectory, "linked"));
-            Directory.Delete(outside, recursive: true);
         }
     }
 
@@ -253,8 +253,8 @@ public class TaskArchiveTests
 
         using var repo = new SimulatedTestRepo();
         await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "real" });
-        var moved = Directory.CreateTempSubdirectory("salon-moved").FullName;
-        Directory.Delete(moved);
+        using var elsewhere = new TempFolder();
+        var moved = Path.Combine(elsewhere.Path, "moved");
         try
         {
             Directory.Move(repo.TasksDirectory, moved);
@@ -270,7 +270,6 @@ public class TaskArchiveTests
         finally
         {
             Directory.Delete(repo.TasksDirectory);
-            Directory.Delete(moved, recursive: true);
         }
     }
 

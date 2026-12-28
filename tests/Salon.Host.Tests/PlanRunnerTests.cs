@@ -374,7 +374,8 @@ public class PlanRunnerSimulatedTests
     public async Task A_stalled_task_is_held_back_at_the_repositorys_limit_and_resumed_once_more_is_allowed()
     {
         using var repo = Approved();
-        var data = Directory.CreateTempSubdirectory("salon-runner-").FullName;
+        using var folder = new TempFolder();
+        var data = folder.Path;
         await DiesAt(repo, "review", "planned", start: true);
         var config = SimulatedTestRepo.DefaultConfig with { Limit = new LimitConfig { Tokens = 1 } };
         repo.WriteConfig(config);
@@ -395,7 +396,6 @@ public class PlanRunnerSimulatedTests
         await runner.Checks;
 
         Assert.Equal(["planned"], commands.Asked);
-        Directory.Delete(data, recursive: true);
     }
 
     [Fact]

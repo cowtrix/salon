@@ -135,7 +135,8 @@ public class RunCheckToolTests
     {
         var config = WithWeb with { Alone = new HashSet<string> { "web" } };
         using var repo = new SimulatedTestRepo(config);
-        var data = Directory.CreateTempSubdirectory().FullName;
+        using var folder = new TempFolder();
+        var data = folder.Path;
         var table = new TableCommandRunner().Answers(Web, 0, "toured");
         var tools = Tools(repo, config, table, data: data, callWait: TimeSpan.FromMilliseconds(200));
         using var other = new CheckTurn(data);
@@ -151,7 +152,6 @@ public class RunCheckToolTests
         await tools.CallAsync(ToolCommands.RunCheck, ["web"], CancellationToken.None);
 
         Assert.Equal([Web], table.CommandLines);
-        Directory.Delete(data, recursive: true);
     }
 
     [Theory]
@@ -161,7 +161,8 @@ public class RunCheckToolTests
     {
         var config = WithWeb with { Alone = new HashSet<string> { "web" } };
         using var repo = new SimulatedTestRepo(config);
-        var data = Directory.CreateTempSubdirectory().FullName;
+        using var folder = new TempFolder();
+        var data = folder.Path;
         var table = stopped ? new TableCommandRunner().HoldsUntilStopped(Web) : new TableCommandRunner().TimesOut(Web);
         var tools = Tools(repo, config, table, data: data);
         using var stop = new CancellationTokenSource();
@@ -179,8 +180,6 @@ public class RunCheckToolTests
         {
             await next.TakeAsync(repo.Root, "web", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
         }
-
-        Directory.Delete(data, recursive: true);
     }
 
     private static StepTools Tools(

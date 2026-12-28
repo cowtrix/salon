@@ -17,9 +17,9 @@ public sealed class ProposalApprovalRightsTests : IDisposable
     private const string Name = "mine.json";
     private const string Key = "repo";
 
-    private readonly string _root = Directory.CreateTempSubdirectory("salon-approval-").FullName;
+    private readonly string _root = TempFolder.Make();
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TempFolder.Remove(_root);
 
     private static Workflow With(params StepRight[] rights)
     {

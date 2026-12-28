@@ -17,11 +17,11 @@ namespace Salon.Host.Tests;
 public sealed class DeskListCost(ITestOutputHelper output) : IDisposable
 {
     private readonly TestRepo _repo = new();
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-desk-cost-").FullName;
+    private readonly string _data = TempFolder.Make();
 
     public void Dispose()
     {
-        Directory.Delete(_data, recursive: true);
+        TempFolder.Remove(_data);
         _repo.Dispose();
     }
 

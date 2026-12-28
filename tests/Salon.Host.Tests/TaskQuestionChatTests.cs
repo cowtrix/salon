@@ -15,7 +15,7 @@ public sealed class TaskQuestionChatTests : IDisposable
     private const string Id = "asking";
 
     private readonly SimulatedTestRepo _repo = new();
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-task-questions-").FullName;
+    private readonly string _home = TempFolder.Make();
     private readonly FixedRepositories _list;
 
     public TaskQuestionChatTests()
@@ -27,7 +27,7 @@ public sealed class TaskQuestionChatTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_home, recursive: true);
+        TempFolder.Remove(_home);
     }
 
     private static string Node => WorldView.TaskNodeId(Key, Id);

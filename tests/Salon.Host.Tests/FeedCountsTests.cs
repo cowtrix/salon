@@ -121,7 +121,7 @@ public class FeedCountsTests
         var source = repo.Source.Open(repo.Root, new Signature("salon", "salon@localhost"));
         var branch = PlanState.Fold(new PlanLog(repo.Root, new Address("TST", "PL", moved)).ReadIdentified().Events).Branch!;
         var old = source.ResolveBranch(branch);
-        var folder = Directory.CreateTempSubdirectory("salon-feed-counts-").FullName;
+        var folder = TempFolder.Make();
         try
         {
             var copy = source.AddWorkingCopy(Path.Combine(folder, "copy"), old);
@@ -133,7 +133,7 @@ public class FeedCountsTests
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            TempFolder.Remove(folder);
         }
 
         time.Advance(100);

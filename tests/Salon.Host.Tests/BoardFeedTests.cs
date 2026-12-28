@@ -12,7 +12,7 @@ public sealed class BoardFeedTests : IDisposable
     private const string Key = "repo";
 
     private readonly SimulatedTestRepo _repo = new();
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-board-feed-").FullName;
+    private readonly string _data = TempFolder.Make();
     private readonly FixedRepositories _list;
 
     public BoardFeedTests() => _list = new FixedRepositories(new ListedRepository(Key, _repo.Root));
@@ -20,7 +20,7 @@ public sealed class BoardFeedTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_data, recursive: true);
+        TempFolder.Remove(_data);
     }
 
     private ProjectBoard Store() => new(_data, Key, new BoardConfig(), TimeProvider.System);

@@ -28,9 +28,9 @@ public sealed class UnchangedPassStoreTests : IDisposable
         Landing = ["test"],
     };
 
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-passes-").FullName;
+    private readonly string _data = TempFolder.Make();
 
-    public void Dispose() => Directory.Delete(_data, recursive: true);
+    public void Dispose() => TempFolder.Remove(_data);
 
     private static SimulatedChecks Checks()
     {

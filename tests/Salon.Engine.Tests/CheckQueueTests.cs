@@ -135,7 +135,7 @@ public class CheckQueueTests
     public async Task A_check_with_no_claim_declared_claims_the_estimate_from_its_runs_and_records_what_it_took()
     {
         using var repo = new SimulatedTestRepo(WithBuild("echo ok", null));
-        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        var data = TempFolder.Make();
         try
         {
             var runs = new CommandRuns(data);
@@ -151,7 +151,7 @@ public class CheckQueueTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 
@@ -169,14 +169,14 @@ public class CheckQueueTests
 
     private static async Task WithRuns(Func<CommandRuns, Task> body)
     {
-        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        var data = TempFolder.Make();
         try
         {
             await body(new CommandRuns(data));
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 

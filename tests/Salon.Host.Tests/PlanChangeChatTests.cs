@@ -18,7 +18,7 @@ public sealed class PlanChangeChatTests : IDisposable
     private const string Lines = "- [ ] [[c]] Two.\n- [ ] [[b]] {after a, c; gate} Land.\n";
 
     private readonly SimulatedTestRepo _repo = new();
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-change-").FullName;
+    private readonly string _home = TempFolder.Make();
     private readonly FixedRepositories _list;
 
     public PlanChangeChatTests()
@@ -33,7 +33,7 @@ public sealed class PlanChangeChatTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_home, recursive: true);
+        TempFolder.Remove(_home);
     }
 
     private static string Node => WorldView.PlanNodeId(Key, One);

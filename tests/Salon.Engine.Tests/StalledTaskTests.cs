@@ -6,7 +6,8 @@ public class StalledTaskTests
     [Fact]
     public void A_directory_with_a_held_file_is_left_and_nothing_is_thrown()
     {
-        var directory = Directory.CreateTempSubdirectory("salon-held-").FullName;
+        using var folder = new TempFolder();
+        var directory = folder.Path;
         var held = Path.Combine(directory, "inner", "held.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(held)!);
         File.WriteAllText(Path.Combine(directory, "free.txt"), "");
@@ -32,7 +33,8 @@ public class StalledTaskTests
     [Fact]
     public async Task A_file_let_go_of_while_waiting_is_deleted()
     {
-        var directory = Directory.CreateTempSubdirectory("salon-held-").FullName;
+        using var folder = new TempFolder();
+        var directory = folder.Path;
         var stream = new FileStream(Path.Combine(directory, "held.dll"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         var letGo = Task.Run(async () =>
         {

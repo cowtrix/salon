@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Salon.Engine.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Salon.Cli\Salon.Cli.csproj" />
@@ -20,5 +21,6 @@
     <!-- The container TestEngine builds. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\Salon.Engine.Tests\TestEngine.cs" Link="TestEngine.cs" />
+    <Compile Include="..\Salon.Engine.Tests\TempFolder.cs" Link="TempFolder.cs" />
   </ItemGroup>
 </Project>

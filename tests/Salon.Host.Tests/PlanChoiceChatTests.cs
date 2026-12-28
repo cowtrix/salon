@@ -24,7 +24,7 @@ public sealed class PlanChoiceChatTests : IDisposable
         + "- [ ] [[b]] {after a; gate} Land.\n";
 
     private readonly SimulatedTestRepo _repo = new();
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-choice-").FullName;
+    private readonly string _home = TempFolder.Make();
     private readonly FixedRepositories _list;
 
     public PlanChoiceChatTests()
@@ -45,7 +45,7 @@ public sealed class PlanChoiceChatTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_home, recursive: true);
+        TempFolder.Remove(_home);
     }
 
     private static string Node => WorldView.PlanNodeId(Key, One);

@@ -14,9 +14,9 @@ public sealed class StoppedCheckTests : IDisposable
         CheckReaders = new Dictionary<string, string?> { ["test"] = DotnetTestReader.ReaderName },
     };
 
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-stopped-").FullName;
+    private readonly string _data = TempFolder.Make();
 
-    public void Dispose() => Directory.Delete(_data, recursive: true);
+    public void Dispose() => TempFolder.Remove(_data);
 
     private sealed class Queue(CommandRuns runs) : IResourceQueue
     {

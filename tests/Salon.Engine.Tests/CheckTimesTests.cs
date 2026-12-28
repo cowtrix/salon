@@ -16,7 +16,7 @@ public sealed class CheckTimesTests : IDisposable
         CheckReaders = new Dictionary<string, string?> { ["test"] = DotnetTestReader.ReaderName },
     };
 
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-times-").FullName;
+    private readonly string _data = TempFolder.Make();
 
     private readonly SimulatedTestRepo _repo = new(Config);
 
@@ -27,7 +27,7 @@ public sealed class CheckTimesTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_data, recursive: true);
+        TempFolder.Remove(_data);
     }
 
     /// <summary>A machine of four processors on which every run takes a hundred seconds of processor time in all.</summary>

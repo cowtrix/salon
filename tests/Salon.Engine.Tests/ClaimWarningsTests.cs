@@ -75,7 +75,7 @@ public class ClaimWarningsTests
         }
         finally
         {
-            Directory.Delete(repository, recursive: true);
+            TempFolder.Remove(repository);
         }
     }
 
@@ -85,7 +85,7 @@ public class ClaimWarningsTests
         var repository = Repository("""
             { "checks": { "test": { "run": "t", "claims": { "memoryMb": 5000, "cpus": 1 } } } }
             """);
-        var data = Directory.CreateTempSubdirectory("salon-claims-data").FullName;
+        var data = TempFolder.Make();
         try
         {
             File.WriteAllText(Path.Combine(data, MachineBudget.FileName), """{ "memoryMb": 1000, "cpus": 4 }""");
@@ -98,8 +98,8 @@ public class ClaimWarningsTests
         }
         finally
         {
-            Directory.Delete(repository, recursive: true);
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(repository);
+            TempFolder.Remove(data);
         }
     }
 
@@ -107,7 +107,7 @@ public class ClaimWarningsTests
     public void A_budget_file_that_cannot_be_understood_gives_no_warning()
     {
         var repository = Repository("""{ "checks": { "test": { "run": "t", "claims": { "cpus": 1 } } } }""");
-        var data = Directory.CreateTempSubdirectory("salon-claims-data").FullName;
+        var data = TempFolder.Make();
         try
         {
             File.WriteAllText(Path.Combine(data, MachineBudget.FileName), "not json");
@@ -116,14 +116,14 @@ public class ClaimWarningsTests
         }
         finally
         {
-            Directory.Delete(repository, recursive: true);
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(repository);
+            TempFolder.Remove(data);
         }
     }
 
     private static string Repository(string salonJson)
     {
-        var root = Directory.CreateTempSubdirectory("salon-claims-repo").FullName;
+        var root = TempFolder.Make();
         Directory.CreateDirectory(Path.Combine(root, "docs", "salon"));
         File.WriteAllText(Path.Combine(root, "docs", "salon", "salon.json"), salonJson);
         return root;

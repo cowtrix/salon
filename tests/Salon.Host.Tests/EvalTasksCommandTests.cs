@@ -12,7 +12,7 @@ namespace Salon.Host.Tests;
 /// <summary>A folder with one task case, and <c>salon eval</c> run on it.</summary>
 public abstract class EvalTasksCase : IDisposable
 {
-    protected readonly string Root = Directory.CreateTempSubdirectory("salon-eval-tasks-").FullName;
+    protected readonly string Root = TempFolder.Make();
     protected readonly StringWriter Out = new();
     protected readonly StringWriter Error = new();
     protected FakeProvider? Fake;
@@ -32,7 +32,7 @@ public abstract class EvalTasksCase : IDisposable
 
     public virtual void Dispose()
     {
-        Directory.Delete(Root, recursive: true);
+        TempFolder.Remove(Root);
         GC.SuppressFinalize(this);
     }
 

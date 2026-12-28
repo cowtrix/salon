@@ -13,7 +13,7 @@ public sealed class SpecialistAnswerTests : IDisposable
     private const string Name = "migration";
 
     private readonly SimulatedTestRepo _repo = new();
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-specialist-answer-").FullName;
+    private readonly string _home = TempFolder.Make();
     private readonly MachineCommands _commands;
     private readonly ConversationSettings _settings;
 
@@ -32,7 +32,7 @@ public sealed class SpecialistAnswerTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_home, recursive: true);
+        TempFolder.Remove(_home);
     }
 
     private static string Node => WorldView.SpecialistNodeId(Key, Name);

@@ -8,9 +8,9 @@ namespace Salon.Engine.Tests;
 /// <summary><c>salon validate</c>, run inside the test.</summary>
 public sealed class ValidateCommandTests : IDisposable
 {
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-validate-home").FullName;
+    private readonly string _home = TempFolder.Make();
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    public void Dispose() => TempFolder.Remove(_home);
 
     private Task<(int ExitCode, string Output)> Salon(SimulatedTestRepo repo, params string[] arguments) =>
         InProcessSalon.RunAsync(repo.Root, _home, repo.Source, arguments);

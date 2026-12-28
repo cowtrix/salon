@@ -10,12 +10,12 @@ public sealed class SpecialistActivationsTests : IDisposable
     private const string File = "docs/salon/specialists/migration.json";
 
     private readonly SimulatedTestRepo _repo = new(Config(["notes/concepts/**"]));
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-specialists").FullName;
+    private readonly string _data = TempFolder.Make();
 
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_data, recursive: true);
+        TempFolder.Remove(_data);
     }
 
     private static SalonConfig Config(string[] concepts) => SimulatedTestRepo.DefaultConfig with

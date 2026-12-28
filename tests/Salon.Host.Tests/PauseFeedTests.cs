@@ -12,7 +12,8 @@ public class PauseFeedTests
     public async Task A_recorded_pause_reaches_the_feed_and_so_does_that_of_a_delegated_tasks_Specialist()
     {
         using var repo = new SimulatedTestRepo();
-        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        using var folder = new TempFolder();
+        var data = folder.Path;
         repo.WriteConfig(SimulatedTestRepo.DefaultConfig with { Scopes = new Dictionary<string, ScopeConfig> { ["given"] = new() { Paths = ["src/**"] } } });
         repo.Write("docs/salon/specialists/writer.json", """
             { "name": "writer", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
@@ -34,14 +35,13 @@ public class PauseFeedTests
         Until.True(() => { feed.Refresh(); return feed.Repositories is [{ Paused.Count: 2 }]; }, "the pauses to be read");
 
         Assert.Equal([PauseNode.Repository, PauseNode.Specialist("writer")], Assert.Single(feed.Repositories).Paused);
-        Directory.Delete(data, recursive: true);
     }
 
     [Fact]
     public void A_paused_repository_is_pausing_on_the_page_until_its_Desks_turn_ends()
     {
         using var repo = new SimulatedTestRepo();
-        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        var data = TempFolder.Make();
         try
         {
             new PauseFile(data).Pause(repo.Source.Open(repo.Root, new("test", "test@localhost")), PauseNode.Repository);
@@ -68,7 +68,7 @@ public class PauseFeedTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 
@@ -91,7 +91,7 @@ public class PauseFeedTests
     {
         using var one = new SimulatedTestRepo();
         using var two = new SimulatedTestRepo(beside: one);
-        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        var data = TempFolder.Make();
         try
         {
             var damaged = Path.Combine(data, SpecialistActivations.FileName);
@@ -119,7 +119,7 @@ public class PauseFeedTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 
@@ -127,7 +127,7 @@ public class PauseFeedTests
     public void Reading_the_pauses_of_a_delegated_task_leaves_the_data_folder_as_it_was()
     {
         using var repo = new SimulatedTestRepo();
-        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        var data = TempFolder.Make();
         try
         {
             new PauseFile(data).Pause(repo.Source.Open(repo.Root, new("test", "test@localhost")), PauseNode.Repository);
@@ -142,7 +142,7 @@ public class PauseFeedTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 
@@ -156,7 +156,7 @@ public class PauseFeedTests
         {
             Scopes = new Dictionary<string, ScopeConfig> { ["given"] = new() { Paths = ["notes/**"] } },
         });
-        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        var data = TempFolder.Make();
         try
         {
             const string document = "docs/salon/plans/TST-PL-1-a-plan.md";
@@ -207,7 +207,7 @@ public class PauseFeedTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 
@@ -215,7 +215,7 @@ public class PauseFeedTests
     public void A_pauses_file_that_cannot_be_understood_is_shown_with_its_reason()
     {
         using var repo = new SimulatedTestRepo();
-        var data = Directory.CreateTempSubdirectory("salon-pause-").FullName;
+        var data = TempFolder.Make();
         try
         {
             File.WriteAllText(Path.Combine(data, PauseFile.FileName), "not json");
@@ -229,7 +229,7 @@ public class PauseFeedTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 }

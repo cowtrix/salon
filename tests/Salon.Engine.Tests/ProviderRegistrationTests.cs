@@ -48,7 +48,7 @@ public class ProviderRegistrationTests
     [Fact]
     public void A_configuration_that_is_loaded_protects_the_harness_folders_of_the_registered_providers()
     {
-        var root = Directory.CreateTempSubdirectory("salon-config-");
+        var root = new DirectoryInfo(TempFolder.Make());
         try
         {
             Directory.CreateDirectory(Path.Combine(root.FullName, "docs", "salon"));
@@ -58,7 +58,7 @@ public class ProviderRegistrationTests
         }
         finally
         {
-            root.Delete(recursive: true);
+            TempFolder.Remove(root.FullName);
         }
     }
 
@@ -320,7 +320,7 @@ public class ProviderRegistrationTests
     public async Task A_harness_that_cannot_be_started_is_reported_with_its_providers_sign_in_advice()
     {
         var missing = Path.Combine(Path.GetTempPath(), "salon-tests", "no-such-" + Guid.NewGuid().ToString("N")[..8], "harness");
-        var folder = Directory.CreateTempSubdirectory("salon-advice-");
+        var folder = new DirectoryInfo(TempFolder.Make());
         try
         {
             foreach (var (registration, option, model) in new[]
@@ -354,7 +354,7 @@ public class ProviderRegistrationTests
         }
         finally
         {
-            folder.Delete(recursive: true);
+            TempFolder.Remove(folder.FullName);
         }
     }
 }

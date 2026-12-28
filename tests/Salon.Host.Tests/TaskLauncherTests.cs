@@ -119,22 +119,16 @@ public class TaskLauncherTests
     public async Task A_description_folder_left_long_ago_is_cleared_by_the_next_start_and_a_fresh_one_is_not()
     {
         using var launch = new SimulatedLaunch();
-        var old = Directory.CreateTempSubdirectory(TaskLauncher.DescriptionFolderPrefix).FullName;
-        var fresh = Directory.CreateTempSubdirectory(TaskLauncher.DescriptionFolderPrefix).FullName;
-        File.WriteAllText(Path.Combine(old, "description.txt"), "left behind");
-        Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddHours(-2));
-        try
-        {
-            var outcome = await launch.Launcher.StartAsync("Do it", "direct", null);
+        using var old = new TempFolder(TaskLauncher.DescriptionFolderPrefix);
+        using var fresh = new TempFolder(TaskLauncher.DescriptionFolderPrefix);
+        old.Write("description.txt", "left behind");
+        Directory.SetCreationTimeUtc(old.Path, DateTime.UtcNow.AddHours(-2));
 
-            Assert.True(outcome.Done, outcome.Message);
-            Assert.False(Directory.Exists(old));
-            Assert.True(Directory.Exists(fresh));
-        }
-        finally
-        {
-            Directory.Delete(fresh, recursive: true);
-        }
+        var outcome = await launch.Launcher.StartAsync("Do it", "direct", null);
+
+        Assert.True(outcome.Done, outcome.Message);
+        Assert.False(Directory.Exists(old.Path));
+        Assert.True(Directory.Exists(fresh.Path));
     }
 
     [Fact]

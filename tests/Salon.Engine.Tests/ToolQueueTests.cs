@@ -155,7 +155,7 @@ public class ToolQueueTests
     public async Task A_call_with_no_claim_declared_claims_the_estimate_of_its_kind_and_records_what_it_took()
     {
         using var repo = new SimulatedTestRepo();
-        var data = Directory.CreateTempSubdirectory("salon-runs-").FullName;
+        var data = TempFolder.Make();
         try
         {
             var runs = new CommandRuns(data);
@@ -174,7 +174,7 @@ public class ToolQueueTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 

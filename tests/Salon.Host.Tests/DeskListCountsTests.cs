@@ -141,7 +141,7 @@ public sealed class DeskListCountsTests : IDisposable
 
     private sealed class World : IDisposable
     {
-        private readonly string _data = Directory.CreateTempSubdirectory("salon-desk-list-").FullName;
+        private readonly string _data = TempFolder.Make();
         private readonly Dictionary<string, int> _calls = [];
 
         public World(int direct, int landings, int tasksEach)
@@ -184,7 +184,7 @@ public sealed class DeskListCountsTests : IDisposable
         public void Dispose()
         {
             Repo.Dispose();
-            Directory.Delete(_data, recursive: true);
+            TempFolder.Remove(_data);
         }
     }
 }

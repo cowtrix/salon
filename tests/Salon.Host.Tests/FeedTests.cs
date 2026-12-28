@@ -815,7 +815,7 @@ public class FolderTaskFeedTests
         PlanApprovals.Approve(repo.Root, repo.Source, plan, 1_000, ["src/**"], TimeProvider.System);
         var log = new PlanLog(repo.Root, plan);
         log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "of-plan", Address = "TST-PL-1-1", Steps = ["a"] });
-        var data = Directory.CreateTempSubdirectory("salon-feed-").FullName;
+        var data = TempFolder.Make();
         try
         {
             var feed = repo.Source.FeedOf(Listed(repo), dataFolder: data);
@@ -861,7 +861,7 @@ public class FolderTaskFeedTests
         }
         finally
         {
-            Directory.Delete(data, recursive: true);
+            TempFolder.Remove(data);
         }
     }
 

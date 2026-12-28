@@ -52,7 +52,7 @@ public sealed class PageLookerTests : IDisposable
         """;
 
     private static readonly Salon.SourceControl.Simulated.SimulatedSourceControl Source = new();
-    private readonly string _folder = Directory.CreateTempSubdirectory("salon-looker-").FullName;
+    private readonly string _folder = TempFolder.Make();
     private readonly HttpListener _listener = new();
     private readonly int _port;
 
@@ -72,7 +72,7 @@ public sealed class PageLookerTests : IDisposable
     public void Dispose()
     {
         _listener.Close();
-        Directory.Delete(_folder, recursive: true);
+        TempFolder.Remove(_folder);
     }
 
     private async Task ServeAsync()

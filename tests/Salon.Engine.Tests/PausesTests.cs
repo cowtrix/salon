@@ -13,12 +13,12 @@ public sealed class PausesTests : IDisposable
     {
         Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/**"] } },
     });
-    private readonly string _data = Directory.CreateTempSubdirectory("salon-pauses").FullName;
+    private readonly string _data = TempFolder.Make();
 
     public void Dispose()
     {
         _repo.Dispose();
-        Directory.Delete(_data, recursive: true);
+        TempFolder.Remove(_data);
     }
 
     private IRepository Repository => _repo.Source.Open(_repo.Root, new("test", "test@localhost"));

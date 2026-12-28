@@ -12,7 +12,7 @@ namespace Salon.Host.Tests;
 
 public sealed class EvalCommandTests : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("salon-eval-command-").FullName;
+    private readonly string _root = TempFolder.Make();
     private readonly StringWriter _out = new();
     private readonly StringWriter _error = new();
     private int _providers;
@@ -29,7 +29,7 @@ public sealed class EvalCommandTests : IDisposable
     public void Dispose()
     {
         _source?.Dispose();
-        Directory.Delete(_root, recursive: true);
+        TempFolder.Remove(_root);
     }
 
     private void Write(string relative, string text)

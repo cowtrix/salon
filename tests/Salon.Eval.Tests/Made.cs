@@ -1,21 +1,5 @@
 namespace Salon.Eval.Tests;
 
-/// <summary>A temporary folder, standing for a repository or for the folder of the cases.</summary>
-internal sealed class TempFolder : IDisposable
-{
-    public string Path { get; } = Directory.CreateTempSubdirectory("salon-eval-").FullName;
-
-    public string Write(string relative, string text)
-    {
-        var path = System.IO.Path.Combine(Path, relative);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-        return path;
-    }
-
-    public void Dispose() => Directory.Delete(Path, recursive: true);
-}
-
 internal static class Made
 {
     public static EvalSource Source(string text = "text", string caseMark = "case", string model = "model", string commit = "abc", string? effort = null) => new()

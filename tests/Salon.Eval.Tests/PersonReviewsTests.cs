@@ -9,7 +9,7 @@ public sealed class PersonReviewsTests : IDisposable
 {
     private static readonly DateTimeOffset Noon = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly string _root = Directory.CreateTempSubdirectory("salon-person-reviews-").FullName;
+    private readonly string _root = TempFolder.Make();
     private readonly SimulatedSourceControl _source;
 
     public PersonReviewsTests() =>
@@ -18,7 +18,7 @@ public sealed class PersonReviewsTests : IDisposable
     public void Dispose()
     {
         _source.Dispose();
-        Directory.Delete(_root, recursive: true);
+        TempFolder.Remove(_root);
     }
 
     private string Folder(string id) => Path.Combine(_root, "docs", "salon", "tasks", id);

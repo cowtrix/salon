@@ -15,7 +15,7 @@ public class MockPageServer : IAsyncLifetime
 {
     private static readonly TimeSpan AnswerWait = TimeSpan.FromMinutes(1);
 
-    private readonly string _home = Directory.CreateTempSubdirectory("salon-mock-page-").FullName;
+    private readonly string _home = TempFolder.Make();
     private readonly StringBuilder _printed = new();
     private readonly string _scene;
     private Process? _process;

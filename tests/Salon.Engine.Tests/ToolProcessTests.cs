@@ -8,19 +8,10 @@ public class ToolProcessTests : IDisposable
     private static readonly TimeSpan Long = TimeSpan.FromMinutes(2);
     private static readonly Salon.SourceControl.Simulated.SimulatedSourceControl Source = new();
 
-    private readonly string _directory = Directory.CreateTempSubdirectory("salon-tool-").FullName;
+    private readonly string _directory = TempFolder.Make();
 
-    public void Dispose()
-    {
-        try
-        {
-            Folders.DeleteDirectory(_directory);
-        }
-        catch (IOException)
-        {
-            // A process a test left running on purpose still has the directory as its own.
-        }
-    }
+    // A process a test left running on purpose still has the directory as its own, and it is then left.
+    public void Dispose() => TempFolder.Remove(_directory);
 
     /// <summary>A command that stays alive for about the given number of seconds on either kind of shell.</summary>
     private static string Wait(int seconds) =>

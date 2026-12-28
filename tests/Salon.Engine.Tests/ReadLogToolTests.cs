@@ -199,7 +199,8 @@ public sealed class ReadLogToolTests
         }
 
         using var repo = new SimulatedTestRepo();
-        var outside = Directory.CreateTempSubdirectory("salon-outside").FullName;
+        using var elsewhere = new TempFolder();
+        var outside = elsewhere.Path;
         WriteTask(repo.Root, Log, tasks: outside);
         WritePlanRun(outside, "SAL-PL-3", new BranchConflicted { Tip = "a", From = "b", Paths = ["outside-words"] });
         var run = Path.Combine(repo.Root, "docs", "salon", "plan-runs", "SAL-PL-3");
@@ -220,7 +221,6 @@ public sealed class ReadLogToolTests
         {
             Directory.Delete(run);
             Directory.Delete(task);
-            Directory.Delete(outside, recursive: true);
         }
     }
 

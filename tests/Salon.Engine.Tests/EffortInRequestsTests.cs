@@ -93,7 +93,7 @@ public class EffortInRequestsTests
             { "provider": "fake", "models": { "deep": { "id": "m-deep", "effort": "xhigh" } }, "roleModels": { "desk": "deep" } }
             """);
         using var repo = new SimulatedTestRepo(config);
-        var data = Directory.CreateTempSubdirectory("salon-effort-");
+        var data = new DirectoryInfo(TempFolder.Make());
         try
         {
             var provider = new FakeProvider(new FakeScript { Sessions = Path.Combine(data.FullName, "sessions") });
@@ -108,7 +108,7 @@ public class EffortInRequestsTests
         }
         finally
         {
-            data.Delete(recursive: true);
+            TempFolder.Remove(data.FullName);
         }
     }
 
@@ -123,7 +123,7 @@ public class EffortInRequestsTests
             }
             """);
         using var repo = new SimulatedTestRepo(config);
-        var data = Directory.CreateTempSubdirectory("salon-effort-");
+        var data = new DirectoryInfo(TempFolder.Make());
         try
         {
             var provider = new FakeProvider(new FakeScript { Sessions = Path.Combine(data.FullName, "sessions") });
@@ -138,7 +138,7 @@ public class EffortInRequestsTests
         }
         finally
         {
-            data.Delete(recursive: true);
+            TempFolder.Remove(data.FullName);
         }
     }
 }
