@@ -111,4 +111,4 @@ Read on 27 December 2026. Nothing was built or run.
 - [x] [[c]] {after b; gate} **Land changes decided in the chat.** Judge from the two accounts whether the words on a change's item, the place where the answer to a decision appears and what the pictures showed are what you want.
   - Read: account of SAL-PL-97a
   - Read: account of SAL-PL-97b
-- [ ] [[d]] {after c; human} **Try a plan change on phone and desk.** On the installed build, on a phone and on a wide screen, ask a plan's owner for a small change to its running plan. The step passes where the change arrives in that conversation, is decided there without opening the column, and the answer can be read. It fails where the change cannot be found, decided or its answer read without the column.
+- [x] [[d]] {after c; human} **Try a plan change on phone and desk.** On the installed build, on a phone and on a wide screen, ask a plan's owner for a small change to its running plan. The step passes where the change arrives in that conversation, is decided there without opening the column, and the answer can be read. It fails where the change cannot be found, decided or its answer read without the column.
