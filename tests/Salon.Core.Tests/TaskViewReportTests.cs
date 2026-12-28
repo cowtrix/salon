@@ -37,10 +37,10 @@ public class TaskViewReportTests
     private static TaskEvent Check(string name, string output) =>
         new CheckResult { StepId = "check", Attempt = 1, Name = name, ExitCode = 1, Output = output };
 
-    private static TaskEvent[] Call(string tool, string output, string end = ToolCallFinished.Completed) =>
+    private static TaskEvent[] Call(string tool, string output, string end = ToolCallFinished.Completed, int exitCode = 0) =>
     [
         new ToolCallStarted { StepId = "check", Attempt = 1, Tool = tool, Seq = 10 },
-        new ToolCallFinished { StepId = "check", Attempt = 1, Call = 10, ExitCode = 1, Output = output, End = end, Seq = 11 },
+        new ToolCallFinished { StepId = "check", Attempt = 1, Call = 10, ExitCode = exitCode, Output = output, End = end, Seq = 11 },
     ];
 
     private static ToolCallView TheCall(TaskView view) => view.Steps.Single(s => s.Step.Id == "check").Attempts[0].Transcript.Single().Call!;
@@ -85,6 +85,21 @@ public class TaskViewReportTests
         Assert.Equal(ReportEnd.Passed, call.Report?.End);
         Assert.Equal("dotnet-test", call.Report?.Reader);
         Assert.Equal(Passing, call.Output);
+    }
+
+    [Fact]
+    public void A_completed_build_or_test_call_that_exits_non_zero_has_no_passed_report()
+    {
+        Assert.Null(TheCall(Build(Call("test", Passing, exitCode: 1), Config)).Report);
+    }
+
+    [Fact]
+    public void A_failed_call_keeps_the_report_that_says_it_failed()
+    {
+        var call = TheCall(Build(Call("test", Failing, exitCode: 1), Config));
+
+        Assert.Equal(ReportEnd.Failed, call.Report?.End);
+        Assert.Equal("dotnet-test", call.Report?.Reader);
     }
 
     [Fact]

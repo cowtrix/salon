@@ -877,8 +877,9 @@ public sealed record TaskView
     }
 
     /// <summary>
-    /// A completed build or test call is read with its check's reader. A call that timed out, was stopped or failed
-    /// to start has a report only when the reader says the run was broken off.
+    /// A completed build or test call is read with its check's reader. One that failed has no report where the report
+    /// reads as passed, since that says nothing true of the failure. A call that timed out, was stopped or failed to
+    /// start has a report only when the reader says the run was broken off.
     /// </summary>
     private static CommandReport? CallReport(SalonConfig config, string tool, ToolCallFinished finished)
     {
@@ -888,7 +889,12 @@ public sealed record TaskView
         }
 
         var report = Read(config.ReaderOf(tool), finished.Output);
-        return finished.End == ToolCallFinished.Completed || report?.End == ReportEnd.BrokenOff ? report : null;
+        if (finished.End != ToolCallFinished.Completed)
+        {
+            return report?.End == ReportEnd.BrokenOff ? report : null;
+        }
+
+        return finished.ExitCode != 0 && report?.End == ReportEnd.Passed ? null : report;
     }
 
     private static TranscriptItem CallItem(DateTimeOffset at, ToolCallView call) =>
