@@ -116,8 +116,8 @@ public class PlanChecksKeptTests
     [Theory]
     [InlineData(BranchFailure.AfterTakingIn, "lint", false)]
     [InlineData(BranchFailure.AfterTakingIn, "lint", true)]
-    [InlineData(BranchFailure.AfterTask, "test", false)]
-    [InlineData(BranchFailure.AfterTask, "test", true)]
+    [InlineData(BranchFailure.AfterTask, "lint", false)]
+    [InlineData(BranchFailure.AfterTask, "lint", true)]
     [InlineData(BranchFailure.ForLanding, "lint", false)]
     [InlineData(BranchFailure.ForLanding, "lint", true)]
     public async Task A_run_cut_short_goes_on_from_the_check_that_was_running(BranchFailure why, string running, bool killed)
@@ -134,8 +134,7 @@ public class PlanChecksKeptTests
 
         await Run(repo, why, commands);
 
-        // A task's merge runs the two checks of its workflow.
-        string[] all = why == BranchFailure.AfterTask ? ["build", "test"] : ["build", "test", "lint"];
+        string[] all = ["build", "test", "lint"];
         var kept = all[..^1];
         Assert.Equal([Config.Checks[running]], commands.OnBranch);
         var first = Log(repo).Read().OfType<ChecksBegun>().Skip(before).First();
@@ -276,7 +275,7 @@ public class PlanChecksKeptTests
     public async Task With_every_check_kept_the_result_is_recorded_and_no_worktree_is_made(BranchFailure why)
     {
         using var repo = await Owing(why, Config);
-        await CutOff(repo, why, new Checks(why == BranchFailure.AfterTask ? PassingTest : Lint));
+        await CutOff(repo, why, new Checks(Lint));
         Killed(repo, begun => begun with { Passed = begun.Checks });
         var all = Log(repo).Read().OfType<ChecksBegun>().Last().Checks;
         // A file where the checks would have their worktrees, so that none can be made. A task's merge checks in the task's own folder.

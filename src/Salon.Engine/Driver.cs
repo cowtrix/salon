@@ -292,6 +292,11 @@ public sealed class Driver
             : options.Steps.Count > 0 ? _planTasks.ForStart(_repo, options.Steps, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)))
             : null;
         workflow = ConfigLoader.Bind(workflow, config);
+        if (plan is not null)
+        {
+            workflow = Templates.WithOrdinaryChecks(workflow, config);
+        }
+
         ConfigLoader.RequireAtStart(workflow, config, plan?.State.Territory, delegated: options.Specialist is not null);
         foreach (var step in workflow.Steps.Where(s => s.RunsOnProvider))
         {

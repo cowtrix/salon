@@ -21,6 +21,13 @@ The built-in workflows end at the user's gate.
   check or `confirm` escalates at once, and a retry goes back to the author, as in `direct`.
 - `docs`, `plan` and `specialist` are described under Files and tools.
 
+In a task of an approved plan, for its steps or parts or to mend its branch, the check step of
+`direct`, `light` and `reviewed` runs every ordinary check in place of `build` and `test`: each
+check of `salon.json` that is not `landing: true`. The checks are fixed when the task starts, in
+the workflow it records, and the plan's branch is checked with the same ones after its merge.
+Where the repository has no ordinary check, the start is refused. A task of no approved plan,
+and a task started with a workflow file of the repository, run the checks their workflow names.
+
 A model is chosen by the configuration or by the proposal the person approves, below. No step
 picks its own model.
 
@@ -536,6 +543,11 @@ catalogue, matches its `ignores`. Which runs say how it stood depends on the com
 
 A check that failed at the newest such commit is not carried. A check with no `ignores`
 always runs.
+
+A plan's task under a built-in workflow runs every ordinary check ([Workflows](#workflows)), so
+a slow check with no `ignores` runs for every step, in its task and again after its merge. Give
+it `ignores` for the paths it does not read, or mark it `landing: true` to run it at landings
+only.
 
 A task's merge may carry every check and run none; that is recorded as a run with nothing
 passed and every check carried. A merge adds the plan's document, ticked, and the task's

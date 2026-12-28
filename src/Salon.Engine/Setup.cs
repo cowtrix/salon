@@ -177,6 +177,24 @@ public static class Templates
         return workflow with { GrantName = name, Steps = [.. workflow.Steps.Select(s => s.RunsOnProvider ? s with { ModelFallback = true } : s)] };
     }
 
+    /// <summary>
+    /// The workflow as a task of an approved plan starts with it: a built-in's check step of build and test is given the
+    /// repository's ordinary checks in their place, so that none of them first fails on the plan's branch, where no author
+    /// is sent back to mend it. Where the repository has none it is left as it is, and refused for what it names.
+    /// </summary>
+    public static Workflow WithOrdinaryChecks(Workflow workflow, SalonConfig config)
+    {
+        if (workflow.GrantName is not { } name || !Names.Contains(name) || config.OrdinaryChecks.Count == 0)
+        {
+            return workflow;
+        }
+
+        return workflow with
+        {
+            Steps = [.. workflow.Steps.Select(s => s.Kind == StepKind.Check && s.Checks.SequenceEqual(["build", "test"]) ? s with { Checks = config.OrdinaryChecks } : s)],
+        };
+    }
+
     /// <summary>A built-in name, or a path to a workflow file.</summary>
     public static Workflow Resolve(string nameOrPath) =>
         Names.Contains(nameOrPath) ? Load(nameOrPath) : SalonJson.ParseWorkflow(File.ReadAllText(nameOrPath));
