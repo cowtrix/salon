@@ -48,7 +48,8 @@ logs had a median of 852 processor seconds and a median peak of 1,246 MiB
 committed across the command and its children. The corresponding figures on
 25 December were 555 seconds and 1,148 MiB over 81 results. These include the
 build. They describe the work that ran on a shared machine. They cannot tell
-us what a single test costs or why the figures changed.
+us what a single test costs or why the figures changed. [The evidence](evidence.md)
+has later figures and says what enforces salon's boundaries today.
 
 The queue shares the machine (SAL-CN-6). It cannot save the cost of work we
 ask for needlessly. The first question for both the server and a check is
@@ -245,31 +246,42 @@ one repository while both sides often have to move together.
 
 ## When a Specialist needs a turn
 
-Today the plan runner asks about turns every five seconds. Trace one pass from
-`OwnerNews.SpecialistTurnsDue` through `SpecialistActivations.Under`. Measure
-calls to Git, files read, bytes allocated and time holding the lock, with and
-without new work. Include the page reading the same standing.
+The plan runner asks about turns every five seconds. SAL-TK-1051 has landed the
+first part of separating what is observed from what is decided.
+`SpecialistObservations` loads committed definitions once for a repository and
+revision. The page and the plan runner share it and its observation of what each
+Specialist holds. `SpecialistObservationRules` decides from values whether an
+observation still holds and what a scan came to. A quiet look loads no definition.
+It neither opens nor locks `specialists.json`, save when the observation, kept for
+a minute at most, is read again. The observation grants no authority.
 
-Try separating the work as follows.
+The [task's report](../../tasks/20261227-2347-assembled/summary.md) counted one
+quiet look over two repositories with four active Specialists each, on the
+simulated repository. Calls to Git went from 60 to 12 for the page and from 266
+to 28 for a round of the runner. Allocated bytes went from 2,582,640 to 106,144
+and from 5,116,352 to 58,960. These are counts, not a saving in processor time.
 
-1. Read committed definitions for a particular repository and revision once.
-   Share that immutable result between readers. A change to local acceptance,
-   a pause or feedback can still matter at the same revision.
-2. Give the decision the definitions, current standing, outstanding work,
+The rest is still proposed. Trace one pass from `OwnerNews.SpecialistTurnsDue`
+through `SpecialistObservations` to `SpecialistActivations`. Measure files read
+and time holding the lock, and the cost of a pass with new work. Then try
+separating the rest of the work as follows.
+
+1. Give the decision the definitions, current standing, outstanding work,
    feedback since its last read and the time. It returns the next state,
    any requested turn and the next time it needs attention.
-3. Have the owner check that the inputs still hold under the existing lock.
-   If they moved, decide again. Check authority at use. Keep enough information
+2. Have the owner check that the inputs still hold under the existing lock.
+   If they moved, decide again. A round with something to keep already looks
+   again under the lock. Check authority at use. Keep enough information
    to retry after a crash without starting the same turn twice.
-4. Wake on a relevant change or deadline. A missed notification, another
+3. Wake on a relevant change or deadline. A missed notification, another
    process writing a file or a restart must not lose work. Reconcile against
    the durable inputs on start and periodically. Keep polling any input for
    which we have no reliable indication of change.
 
-Test the decision with values. Test a pause between decision and dispatch,
-duplicate delivery and recovery through the owner. Run the same storage
-contract against the simulation and the real adapter. Keep a process test
-where it takes two processes to establish what the lock protects.
+Test the whole decision with values, as the two landed rules are. Test a pause
+between decision and dispatch, duplicate delivery and recovery through the owner.
+Run the same storage contract against the simulation and the real adapter. Keep
+a process test where it takes two processes to establish what the lock protects.
 
 ## Which checks does a change need?
 
@@ -365,7 +377,9 @@ The library's passing check alone cannot establish that.
   repositories, then leave them quiet. Compare processor time, allocation,
   peak memory, reads and delay before a due turn starts. Check for missed or
   duplicate turns, including after restart. Keep the simpler polling scheme
-  if the saving is small.
+  if the saving is small. The server figures under
+  [What costs us today](#what-costs-us-today) were taken before SAL-TK-1051
+  landed. No later measurement of the running server was found.
 - **Try manifests on two existing capabilities.** Use Specialists and a
   provider adapter. Replay landed changes and compare the existing path
   listener with the manifest differences. Include an undeclared dependency,
