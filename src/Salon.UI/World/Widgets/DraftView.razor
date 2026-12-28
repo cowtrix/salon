@@ -16,7 +16,7 @@
         DraftState.Dismissed => "Dismissed",
         DraftState.Replaced => "Replaced by a later draft",
         DraftState.Moved => "Its subject has moved on",
-        DraftState.Withdrawn => "Withdrawn by the Desk",
+        DraftState.Withdrawn => Withdrawal,
         _ => differs ? "Edited, not sent" : "As the Desk wrote it",
     };
 }
@@ -30,6 +30,10 @@ else
                  Label="@($"Draft: {Draft.ActName} on {Draft.Target}")" Headline="@($"{Draft.ActName} on {Draft.Target}")"
                  BadgeText="@(live ? "Waiting on you" : "Ended")" Said="@said" Told="@_refusal">
         <ChildContent>
+            @if (state == DraftState.Withdrawn && Draft.Why is not null)
+            {
+                <p class="draft-why">@Withdrawal</p>
+            }
             <textarea @ref="_box" class="draft-text" rows="6" aria-label="Text of the draft: @Draft.ActName on @Draft.Target" spellcheck="false"
                       readonly="@(!live || sending)" value="@_text" @oninput="OnInputAsync"></textarea>
             @if (live)
@@ -68,6 +72,9 @@ else
     /// <summary>Raised once a send, a return or a dismissal is done; not for one refused.</summary>
     [Parameter]
     public EventCallback Acted { get; set; }
+
+    /// <summary>Who withdrew the draft and why, which the item's one line cuts short and its body says whole.</summary>
+    private string Withdrawal => $"Withdrawn by {(Draft.BySalon ? "salon" : "the Desk")}{(Draft.Why is { } why ? $": {why}" : "")}";
 
     private Dictionary<string, string> Edits => Parts.Session?.DraftEdits ?? _own;
 

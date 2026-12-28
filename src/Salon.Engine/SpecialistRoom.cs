@@ -60,13 +60,15 @@ public sealed class SpecialistRoom
     private readonly BranchReading _branches;
     private readonly LandedWork _landedWork;
     private readonly RoomReading _reading;
+    private readonly ProposalWaits _waits;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
         TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
-        PauseChecks pauses, LandedWork landedWork, RepositoryReader lastCommit)
+        PauseChecks pauses, LandedWork landedWork, RepositoryReader lastCommit, ProposalWaits waits)
     {
+        _waits = waits;
         _pauses = pauses;
         _catalogues = catalogues;
         _landedWork = landedWork;
@@ -237,7 +239,7 @@ public sealed class SpecialistRoom
                     var key = SpecialistTurns.BatchKey(batch.Number);
                     if (!ConversationHost.Read(Settings.Directory).Told.ContainsKey(key))
                     {
-                        var line = host.Say(Settings, ConversationState.Salon, SpecialistTurns.Say(batch));
+                        var line = host.Say(Settings, ConversationState.Salon, SpecialistTurns.Say(batch, ForksAbout()));
                         host.Record(Settings, new OwnerTold { Key = key, Line = line });
                     }
                 }
@@ -262,6 +264,26 @@ public sealed class SpecialistRoom
     {
         var config = _config ?? ConfigLoader.Load(_repository.MainRootFolder);
         return config.NoProvider() ?? UnfitModel.Refusal(ModelSelection.UnfitForRole(config, ModelSelection.ConversationProvider(config, "specialist")!, "specialist")) ?? _spending.NewWorkRefusal(config, Name);
+    }
+
+    /// <summary>The tasks that the open forks of this checkout are about, each with its fork and the address that names it.</summary>
+    private IReadOnlyList<(string Fork, string Address, string Task)> ForksAbout()
+    {
+        try
+        {
+            var told = ConversationHost.Read(Settings.Directory).ToldTo(GateSources.CheckoutOf(_repository.MainRootFolder));
+            return
+            [
+                .. told.Forks.Where(fork => fork.Open).SelectMany(fork => fork.Put.About
+                    .Select(address => (fork.Put.Id, address, _waits.TaskOf(address, told.Proposals)))
+                    .Where(about => about.Item3 is not null)
+                    .Select(about => (about.Id, about.address, about.Item3!))),
+            ];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return [];
+        }
     }
 
     /// <summary>Drops the batch that a successful turn has answered, also where salon stopped before it could.</summary>
@@ -359,12 +381,12 @@ public sealed class SpecialistRoom
                 return await RetryAsync(select[0], select[1], select[2], cancellationToken);
             }
 
-            if (tool == Questions.Ask && select.Count is 3 or 4)
+            if (tool == Questions.Ask && select.Count is >= 3 and <= 5)
             {
                 return Put(Questions.Ask, select);
             }
 
-            if (tool == Questions.Choose && select.Count is 5 or 6)
+            if (tool == Questions.Choose && select.Count is >= 5 and <= 7)
             {
                 return Put(Questions.Choose, select);
             }
@@ -379,9 +401,9 @@ public sealed class SpecialistRoom
                 return AskChange(select[0].Trim(), select[1]);
             }
 
-            if (tool == SpecialistAgent.Withdraw && select.Count == 1)
+            if (tool == SpecialistAgent.Withdraw && select.Count == 2)
             {
-                var (done, why) = ForkAnswers.Withdraw(host, room.Settings, select[0]);
+                var (done, why) = ForkAnswers.Withdraw(host, room.Settings, new ForkWithdrawn { Id = select[0], By = ForkWithdrawn.Specialist, Reason = select[1] });
                 return done ? new("Withdrawn. It no longer waits on the user.", null) : Refused(why);
             }
 
@@ -488,7 +510,9 @@ public sealed class SpecialistRoom
         {
             static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
             var asking = tool == Questions.Ask;
-            var sources = (select.Count == (asking ? 4 : 6) ? select[^1] : "")
+            // The sources, then what it is about, follow the words of the question or fork.
+            var sourced = asking ? 3 : 5;
+            var sources = (select.Count > sourced ? select[sourced] : "")
                 .ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
             if (sources.Count > MostSources || sources.Any(s => s.Length > Questions.Longest || s.Any(c => char.IsControl(c))))
             {
@@ -517,6 +541,27 @@ public sealed class SpecialistRoom
                 }
 
                 put = new ForkPut { Id = "", Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, Sources = sources };
+            }
+
+            if (select.Count > sourced + 1)
+            {
+                try
+                {
+                    var checkout = GateSources.CheckoutOf(room._repository.MainRootFolder);
+                    var (about, unfound) = ForkNews.About(
+                        room._waits, select[sourced + 1], ConversationHost.Read(DeskRoom.Folder(room._dataFolder, room._repositoryKey)),
+                        ConversationHost.Read(room.Settings.Directory).ToldTo(checkout), checkout);
+                    if (unfound is not null)
+                    {
+                        return Refused(unfound);
+                    }
+
+                    put = put with { About = about };
+                }
+                catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    return Refused($"What it is about could not be checked: {e.Message}");
+                }
             }
 
             string id;

@@ -22,6 +22,7 @@
         ChooseState.Answered when words is { Length: > 0 } => $"{Format.Cut(words, 60)}{byWhom}",
         // A plan's choice does not hold the words it was answered in.
         ChooseState.Answered when byWhom.Length > 0 => byWhom.TrimStart(),
+        ChooseState.Withdrawn => choose.Withdrawal,
         _ => null,
     };
     <PendingItem State="choose.Pending" Kind="@(Name ?? "Choice")" From="@choose.From" Class="@($"choose {choose.State.ToString().ToLowerInvariant()}")"
@@ -41,6 +42,10 @@
             }
         </Actions>
         <ChildContent>
+        @if (choose.Withdrawal is { } withdrawal)
+        {
+            <p class="draft-why">@withdrawal</p>
+        }
         <p class="fork">@choose.Fork</p>
         @ChildContent
         <ul class="options">

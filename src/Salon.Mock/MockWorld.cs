@@ -1357,6 +1357,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal void Take(string conversationId, string itemId, string option, string by) =>
         Change(conversationId, itemId, w => w is ChooseWidget choose ? choose with { State = ChooseState.Chosen, Taken = option, TakenBy = by } : w);
 
+    /// <summary>Ends the question or the choices <paramref name="itemId"/> as withdrawn, saying who by and why.</summary>
+    internal void Withdraw(string conversationId, string itemId, string withdrawal) =>
+        Change(conversationId, itemId, w => w switch
+        {
+            AskWidget ask => ask with { State = AskState.Withdrawn, Withdrawal = withdrawal },
+            ChooseWidget choose => choose with { State = ChooseState.Withdrawn, Withdrawal = withdrawal },
+            _ => w,
+        });
+
     private List<ConversationItem> Items(string id)
     {
         if (!_said.TryGetValue(id, out var items))

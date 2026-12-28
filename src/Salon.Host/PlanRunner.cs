@@ -111,6 +111,8 @@ public sealed class PlanRunner(
     private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
     private readonly Dictionary<string, ProposalWaits> _proposalWaits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, string Proposal), DateTimeOffset> _unstarted = [];
+    private readonly Dictionary<string, DraftClosings> _drafts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ForkNews> _forks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LimitResets> _resets = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, ResumeDue Stop), DateTimeOffset> _resumeAsked = [];
     private readonly Dictionary<string, List<string>> _stalled = new(StringComparer.OrdinalIgnoreCase);
@@ -165,6 +167,8 @@ public sealed class PlanRunner(
         foreach (var repository in repositories.Read())
         {
             await FollowAsync(repository);
+            CloseDrafts(repository);
+            TellForks(repository);
             await ResumeAsync(repository);
             await ResumeStalledAsync(repository);
 
@@ -371,6 +375,55 @@ public sealed class PlanRunner(
         }
 
         await FollowProposalsAsync(repository);
+    }
+
+    /// <summary>Withdraws the Desk's drafts that can never be sent. It starts nothing and gives no turn, so a pause does not hold it.</summary>
+    private void CloseDrafts(ListedRepository repository)
+    {
+        if (dataFolder is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!_drafts.TryGetValue(repository.Path, out var drafts))
+            {
+                _drafts[repository.Path] = drafts = retryWaits.Proposals.Drafts(dataFolder, repository.Key, repository.Path, _reader, spending, time);
+            }
+
+            drafts.Close();
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The overtaken drafts of {Repository} could not be closed.", repository.Key);
+        }
+    }
+
+    /// <summary>
+    /// Tells the Desk and the Specialists that work an open fork is about has ended, before their turns are given, so
+    /// that the same round gives them. A pause holds the turn and not the telling.
+    /// </summary>
+    private void TellForks(ListedRepository repository)
+    {
+        if (dataFolder is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!_forks.TryGetValue(repository.Path, out var forks))
+            {
+                _forks[repository.Path] = forks = retryWaits.Proposals.Forks(dataFolder, repository.Key, repository.Path, _reader, time);
+            }
+
+            forks.Tell();
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The open forks of {Repository} could not be told of what ended.", repository.Key);
+        }
     }
 
     /// <summary>

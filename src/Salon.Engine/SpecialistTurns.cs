@@ -22,14 +22,17 @@ internal static class SpecialistTurns
         || conversation.Told.Keys.Any(key => !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));
 
     /// <summary>What a turn is told of the reasons it answers.</summary>
-    public static string Say(SpecialistBatch batch)
+    /// <param name="forks">The tasks its open forks are about: where one's end is told here, the fork is named with it.</param>
+    public static string Say(SpecialistBatch batch, IReadOnlyList<(string Fork, string Address, string Task)> forks)
     {
         var matches = batch.Reasons.SelectMany(r => r.Matches).ToList();
+        var ended = matches.Where(m => SpecialistInbox.EndOf(m) is not null).Select(m => m.Task!).ToHashSet(StringComparer.Ordinal);
+        var about = string.Concat(forks.Where(f => ended.Contains(f.Task)).Select(f => $"\nYour open fork {f.Fork} is about {f.Address}. Withdraw it with a reason, or keep it."));
         var lines = matches.Select(Line).Distinct(StringComparer.Ordinal).ToList();
         var weigh = matches.Any(m => m.Changed.Count > 0)
             ? "\nYour accepted definition changed. Weigh whether your plans and holds still stand."
             : "";
-        return $"What happened that your listeners heard (batch {batch.Number}):\n{string.Join('\n', lines)}{weigh}";
+        return $"What happened that your listeners heard (batch {batch.Number}):\n{string.Join('\n', lines)}{about}{weigh}";
     }
 
     private static string Line(ListenerMatch match)

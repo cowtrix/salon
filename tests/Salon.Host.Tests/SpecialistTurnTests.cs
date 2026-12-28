@@ -179,6 +179,40 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Contains("task-declined", Told);
     }
 
+    /// <summary>A fork the Specialist puts about the address given, put as its `choose` puts it. Returns its address.</summary>
+    private async Task<string> ForkAbout(string about)
+    {
+        const string options = """[{"label":"one","leadsTo":"x","costToUndo":"none"},{"label":"two","leadsTo":"y","costToUndo":"none"}]""";
+        var put = await TestEngine.SpecialistRoom(_data.Path, _listed.Key, _repo.Root, Name, "model-a", _repo.Source)
+            .Tools(TestEngine.Conversations()).CallAsync(Questions.Choose, ["Which?", options, "", "", "", "", about], CancellationToken.None);
+        Assert.False(put.Refused, put.Text);
+        return Specialist.Forks[^1].Put.Id;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Name)]
+    public async Task Work_an_open_fork_is_about_gives_one_turn_when_it_ends_names_the_fork_once_and_none_before(string? owner)
+    {
+        Assert.Equal(1, await Tick());
+        var driver = Driving(Passing);
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = owner, Description = "Write it." });
+        var fork = await ForkAbout("TST-TK-1");
+        // Its own task's start is heard here, so that what follows is of the end alone.
+        await Tick();
+        var before = Told.Length;
+        Assert.Equal(0, await Tick());
+
+        await driver.DecideAsync("t", false);
+
+        Assert.Equal(1, await Tick());
+        Assert.Single(Told[before..].Split('\n'), line => line.Contains(fork, StringComparison.Ordinal));
+        var turns = Specialist.Turns;
+        await NewRunner().RunOnceAsync();
+        Assert.Equal(turns, Specialist.Turns);
+        Assert.True(Specialist.Forks.Single().Open);
+    }
+
     [Fact]
     public async Task A_turn_started_the_servers_way_with_detached_first_is_run()
     {

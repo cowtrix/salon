@@ -307,25 +307,31 @@ public static class ForkAnswers
 {
     private static bool IsOpen(ConversationState state, string id) => state.Forks.Any(f => f.Put.Id == id && f.Open);
 
-    /// <summary>As <see cref="Withdraw(ConversationHost, ConversationSettings, string)"/>, for a Desk, which is refused a fork that another checkout's Desk put.</summary>
+    /// <summary>As <see cref="Withdraw(ConversationHost, ConversationSettings, ForkWithdrawn)"/>, for a Desk, which is refused a fork that another checkout's Desk put.</summary>
     /// <param name="checkout">The checkout whose Desk this is.</param>
-    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, string id)
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string? checkout, ForkWithdrawn withdrawal)
     {
-        id = id.Trim();
+        var id = withdrawal.Id.Trim();
         var state = ConversationHost.Read(settings.Directory);
         // A fork keeps the checkout it was put under, so no other process can change this before the withdrawal is written.
         return state.Forks.Any(f => f.Put.Id == id) && !state.ToldTo(checkout).Forks.Any(f => f.Put.Id == id)
             ? (false, $"{id} was put by another checkout's Desk, and is not yours to withdraw.")
-            : Withdraw(host, settings, id);
+            : Withdraw(host, settings, withdrawal);
     }
 
     /// <summary>
     /// Withdraws an open fork, unless the person has answered it first. The check and the write are one act under
     /// the log's lock, so an answer in another process cannot come between them.
     /// </summary>
-    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, string id)
+    public static (bool Done, string Message) Withdraw(ConversationHost host, ConversationSettings settings, ForkWithdrawn withdrawal)
     {
-        id = id.Trim();
+        var id = withdrawal.Id.Trim();
+        var reason = DraftActs.Clean(withdrawal.Reason);
+        if (reason.Length is 0 or > DraftActs.TextLimit)
+        {
+            return (false, $"Say why you take it back, in at most {DraftActs.TextLimit} characters. The user reads it.");
+        }
+
         while (true)
         {
             if (ConversationHost.Read(settings.Directory).Forks.FirstOrDefault(f => f.Put.Id == id) is not { } fork)
@@ -343,7 +349,7 @@ public static class ForkAnswers
                 return (false, $"{fork.Put.Id} is answered, and an answered one is not withdrawn.");
             }
 
-            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), new ForkWithdrawn { Id = fork.Put.Id }))
+            if (host.RecordIf(settings, s => IsOpen(s, fork.Put.Id), withdrawal with { Id = fork.Put.Id, Reason = reason }))
             {
                 return (true, "");
             }

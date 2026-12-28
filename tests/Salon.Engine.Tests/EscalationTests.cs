@@ -498,7 +498,7 @@ public sealed class EscalationTests : IDisposable
         Assert.Equal(key, DraftActs.TiedProblem(offered.Subject));
 
         new ConversationHost(provider: null, TimeProvider.System).Say(Desk(repo).Settings, ConversationState.Human, "take it back");
-        await DeskTurn(repo, Calls("take it back", new FakeToolCall { Tool = Core.Desk.WithdrawDraft, Select = [offered.Id] }));
+        await DeskTurn(repo, Calls("take it back", new FakeToolCall { Tool = Core.Desk.WithdrawDraft, Select = [offered.Id, "Not needed."] }));
 
         Assert.Contains("not live", Assert.Single(Said(DeskConversation, Core.Desk.WithdrawDraft)));
     }

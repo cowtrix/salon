@@ -139,7 +139,8 @@ has none of the places.
   stays at the top of the window.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
   buttons that answer it and a state line. Open, it has its buttons. Answered, it is one
-  line with the answer and who gave it. Ended, it is one greyed line with no buttons. An
+  line with the answer and who gave it. Ended, it is one greyed line with no buttons, which
+  says who ended it and why where that is recorded. An
   answer in words is a reply in the item's thread. A Desk's draft is an exception: its
   text is edited in the item, Enter there makes a new line, and nothing is a reply. So is
   a proposal that waits or is held: on a page that may write, it keeps "Start now" and

@@ -138,7 +138,13 @@ public static class Escalations
     /// <summary>Whether what a Desk was told under a key is something it is given a turn for. What it is only told of is not.</summary>
     public static bool Wakes(string key) =>
         key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(SpecialistKeys, StringComparison.Ordinal)
-        || key.StartsWith(HeldKeys, StringComparison.Ordinal);
+        || key.StartsWith(HeldKeys, StringComparison.Ordinal) || key.StartsWith(ForkKeys, StringComparison.Ordinal);
+
+    /// <summary>
+    /// What the key begins with that a Desk or a Specialist is told under that work an open fork is about has landed or
+    /// ended: <c>fork:{fork}:{address}</c>.
+    /// </summary>
+    public const string ForkKeys = "fork:";
 
     /// <summary>
     /// What the key begins with that records that a pause held a turn on something the person said to the Desk, or

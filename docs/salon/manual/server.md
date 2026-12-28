@@ -463,13 +463,30 @@ what is happening and what to do next.
   Specialist's, or another checkout's Desk's), and for a proposal already decided or withdrawn.
   A withdrawn proposal waits on no one: the page shows it as "Withdrawn by" the Desk, not as
   declined.
-- With `withdraw`, given a fork's `PR` address, the Desk takes back a fork that it put with
-  `choose` and that the person has not answered. The log records `ForkWithdrawn { Id }`, written
-  only while the fork is still open, under the log's lock. A withdrawn fork waits on no one and
-  takes no answer, so no option's draft goes live. The call is refused for an address that is not
+- With `withdraw`, given a fork's `PR` address and a reason, the Desk takes back a fork that it put
+  with `choose` and that the person has not answered. The log records
+  `ForkWithdrawn { Id, By, Reason }`, written only while the fork is still open, under the log's
+  lock. A log written before holds neither who nor why. A withdrawn fork waits on no one and
+  takes no answer, so no option's draft goes live. The call is refused for an empty reason or one
+  over 2000 characters, for an address that is not
   a fork in this Desk's conversation, for a fork already answered or withdrawn, and for a fork that
   another checkout's Desk put. As for a proposal, salon knows a fork as another checkout's where
   the session that put the fork carried that checkout.
+- **A fork says what it is about.** `choose`, and a Specialist's `ask`, take `about`: addresses of
+  tasks, plans, plan steps and proposals, kept on `ForkPut`. Salon refuses a word that is no such
+  address, a proposal of another checkout's Desk, and work it cannot judge: an address it cannot
+  find or read, or a plan's step that no gate carries. Work that has ended already is accepted and
+  told in the next round, except to a Specialist that a wait or its own tasks have already told of
+  that end. A task author's questions take no `about`.
+- **The server says when that work ends.** In its round, also while work is paused, salon reads
+  each open fork of the Desk and of each Specialist. Where the work at one of a fork's addresses
+  has landed or ended, salon says so in the conversation of whoever put the fork, once for that
+  fork and address, and records `OwnerTold` under `fork:{fork}:{address}`. A task, a proposal and
+  a plan's step are judged as a proposal's `after` judges them. A whole plan has landed once its
+  last gate has, and has ended once declined. What cannot be judged tells nothing. Salon closes no
+  fork: the agent withdraws it or keeps it. Each open fork waits on the person, so the news gives a
+  turn, one for all the news of a round; a pause of the agent holds the turn. A turn given for this
+  news alone is not warned for giving the person no way to act.
 - The person answers a proposal on the page, or in a terminal with `salon decide`
   ([commands](commands.md)); `salon status` shows it. Both answer by the same path, with the same
   checks. `salon decide` needs no server running; an approval that must wait then starts only once
@@ -582,14 +599,28 @@ them. None needs a turn of the Desk, and each works while the Desk is paused or 
 - Return to Desk says the changed text to the Desk as the person's message naming the draft, which
   gives the Desk a turn. It is refused where the text is the draft's or the draft has ended. The draft
   stays open, and may be sent until a new draft replaces it or the Desk withdraws it.
-- With `withdraw_draft`, given a draft's `PR` address, the Desk takes back a draft of its own. The
-  log records `DraftWithdrawn { Id }`, written only while the draft can still be sent, under the
-  log's lock, so of a withdrawal and a send pressed at the same moment one is refused. It is refused,
-  with its reason, for a draft that is sent, dismissed, withdrawn already, being sent, replaced,
-  unknown, of another checkout, or carried by a fork's option that was not taken. A claim whose
-  process has ended is settled first, as a send settles it. A draft whose subject has moved on may
-  be withdrawn. The page shows it as withdrawn by the Desk, with its text. Salon withdraws no draft
-  by itself.
+- With `withdraw_draft`, given a draft's `PR` address and a reason, the Desk takes back a draft of
+  its own. The log records `DraftWithdrawn { Id, By, Reason }`, written only while the draft can
+  still be sent, under the log's lock, so of a withdrawal and a send pressed at the same moment one
+  is refused. `By` is `desk` or `salon`; a record with neither field was the Desk's, with no reason.
+  An empty reason, or one of more than 2,000 characters, is refused. So is a draft that is sent,
+  dismissed, withdrawn already, being sent, replaced, unknown, of another checkout, or carried by a
+  fork's option that was not taken, each with its reason. A claim whose process has ended is settled
+  first, as a send settles it. A draft whose subject has moved on may be withdrawn. The page shows
+  who withdrew it and why, with its text.
+- In its round, every 5 seconds and also while work is paused, salon withdraws an open draft of its
+  own checkout whose subject can never wait again, and records why. It gives the Desk no turn.
+  - A send back or a retry with a note: the task no longer waits at that gate opening, or on that
+    escalation.
+  - A landing's send back: the plan was declined, the landing was merged, sent back or reverted, or
+    the plan's branch has moved forward past the commit the landing showed.
+  - A message tied to a problem: the plan was declined or has landed, or the problem is gone.
+
+  It leaves a draft whose task or plan is not found or not read in full, and one being sent. It
+  leaves a landing's draft while only a failed check or a held gate stands against it, since the
+  same gate and commit may wait again, and a tied message while its problem is being checked again.
+  It never withdraws a message tied to no problem. A draft left open this way may still show on the
+  page as out of date.
 
 The Desk's log keeps what became of a draft in `draftClaimed`, `draftReleased`, `draftSent`,
 `draftDismissed` and `draftWithdrawn` records. A log written before them folds with every draft open.
@@ -615,7 +646,8 @@ matter salon has not told the Desk of, one that no longer stands, one of another
 target, and with any act but a message to a plan's owner. The page shows a tied draft as out of
 date once the plan's standing problems no longer hold the key, and it stops waiting on the person.
 Passing the matter to the person does not end it, and neither does a read of the problems that
-failed or is not yet complete. Salon sends and withdraws nothing on this account. Where `about` is
+failed or is not yet complete. Salon sends nothing on this account; its round withdraws the draft
+once the problem is gone, as above. Where `about` is
 left out while a matter of that plan waits with the Desk, the draft is recorded and the answer says
 that it is tied to nothing and how to tie it. A draft without a tie, and one in an older log, stays
 open as before.
@@ -997,7 +1029,8 @@ the page's preview shows what a rescan would find.
   names the task and says which way it ended, also for a task the Specialist did not start. Where
   `salon:own-tasks` tells of that end in the same look, nothing is added. The wait ends in the
   write that keeps the reason, so a crash gives neither no turn nor two. A paused Specialist
-  collects it. A new activation keeps the waits.
+  collects it. A new activation keeps the waits. Where an open fork is about the task, the line
+  that tells the end [names the fork](#what-a-specialist-asks).
 - **New feedback**, for a listener of `feedback-given`, in the repository
   [named to read feedback](commands.md#the-repository-that-reads-feedback). The pieces not yet
   heard are heard together, once the newest is 10 minutes old or the oldest 60. The reason names
@@ -1122,7 +1155,8 @@ salon specialist show <repository> <name>          what waits, and how it stands
   a question or fork gives its turn the same way.
 - **One turn at a time**, and it takes everything that waits: the reasons its listeners heard,
   what the person said and the matters passed to it. What arrives during the turn, also an
-  answer, waits for the next.
+  answer, waits for the next. News that
+  [work a fork is about has ended](#what-a-specialist-asks) is one of those words that wait.
 - **No turn** is given while the Specialist is not active, is paused or archived, has no grant in effect or
   is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
 - **A failed or refused turn** keeps its reasons, and nothing gives another until
@@ -1159,7 +1193,8 @@ salon specialist show <repository> <name>          what waits, and how it stands
 
 ## What a Specialist asks
 
-A Specialist puts a question with `ask`, or a fork with `choose`, never as prose. Its standing text
+A Specialist puts a question with `ask`, or a fork with `choose`, never as prose. Either may say
+what it is `about`, as [the Desk's](#the-desk) does. Its standing text
 tells it to read the code first and to ask only what the project should do. Each is recorded in its
 own conversation as a Desk's fork is, with an address from the repository's catalogue and the
 sources it cites, and waits on the person. It is shown in the chat bar, not in a panel of its own.
@@ -1169,8 +1204,14 @@ sources it cites, and waits on the person. It is shown in the chat bar, not in a
 - **An answer** is recorded and told to the Specialist as a word of the person's, so it gives the
   Specialist a turn. An answer given during a turn is not lost and starts no second turn: it is told
   at the next one.
-- **Withdrawing** a question or fork with `withdraw` is allowed only until it is answered. A
-  withdrawn one no longer waits, takes no answer and is not told.
+- **Withdrawing** a question or fork with `withdraw`, with a reason, is allowed only until it is
+  answered. A withdrawn one no longer waits, takes no answer and is not told.
+- **When the work it is about ends**, salon tells the Specialist as
+  [it tells the Desk](#the-desk), and the news gives a turn. A task's end that a wait or the
+  Specialist's own tasks also report is told once, in one turn. The inbox keeps each end heard
+  that way (`Ends`): for such an end no news of the fork is said, and the line that tells the end
+  names the open fork. An end the fork's news told first is kept (`ForkEnds`), and the inbox drops
+  what it would hear of it later.
 
 ## A Specialist raises a gap
 

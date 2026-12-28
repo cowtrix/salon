@@ -204,17 +204,18 @@ public class DeskDraftToolTests
         Claimed("sending", Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
         Claimed("left", int.MaxValue, null);
 
-        var withdrawn = await desk.Result(Desk.WithdrawDraft, " open ");
+        var withdrawn = await desk.Result(Desk.WithdrawDraft, " open ", "No longer needed.");
 
         Assert.False(withdrawn.Refused, withdrawn.Text);
-        Assert.False((await desk.Result(Desk.WithdrawDraft, "left")).Refused);
+        Assert.False((await desk.Result(Desk.WithdrawDraft, "left", "No longer needed.")).Refused);
+        Assert.Equal("No longer needed.", State(desk).Drafts.Single(d => d.Made.Id == "open").Withdrawal!.Reason);
         foreach (var (id, reason) in new[]
         {
             ("open", "was withdrawn"), ("sent", "was sent"), ("dismissed", "was dismissed"), ("replaced", "later draft"),
             ("sending", "being sent"), ("far", "another checkout"), ("none", "no draft"),
         })
         {
-            var refused = await desk.Result(Desk.WithdrawDraft, id);
+            var refused = await desk.Result(Desk.WithdrawDraft, id, "No longer needed.");
             Assert.True(refused.Refused, id);
             Assert.Contains(reason, refused.Text, StringComparison.OrdinalIgnoreCase);
         }

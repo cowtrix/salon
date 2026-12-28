@@ -140,13 +140,21 @@ public sealed class RetryWaitsFactory(TaskArchiveFactory archives, ProposalWaits
     public RetryWaits For(string repositoryRoot) => new(repositoryRoot, archives);
 }
 
-public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside)
+public sealed class ProposalWaitsFactory(TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside, LandedWork landedWork)
 {
+    /// <summary>The closing of the Desk's overtaken drafts, which the server does in the same rounds.</summary>
+    public DraftClosings Drafts(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, SpendingLimitFactory spending, TimeProvider time) =>
+        new(dataFolder, repository, repositoryRoot, archives, reader, spending, time);
+
+    /// <summary>The news that work an open fork is about has ended, which the server tells in the same rounds.</summary>
+    public ForkNews Forks(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, TimeProvider time) =>
+        new(dataFolder, repository, repositoryRoot, For(dataFolder, repository, repositoryRoot, reader), new SpecialistEvents(dataFolder, landedWork), sourceControl, time);
+
     /// <summary>For a caller outside the registrations, which makes the pieces the registrations would.</summary>
     public static ProposalWaitsFactory Of(ISourceControl sourceControl)
     {
-        var archives = new TaskArchiveFactory(sourceControl);
-        return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, new LandedWork()));
+        var (archives, landedWork) = (new TaskArchiveFactory(sourceControl), new LandedWork());
+        return new ProposalWaitsFactory(archives, sourceControl, new OutsideMet(archives, landedWork), landedWork);
     }
 
     public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => For(dataFolder, repository, repositoryRoot, sourceControl);
@@ -212,13 +220,13 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider 
 
 public sealed class SpecialistRoomFactory(
     ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, PauseChecksFactory pauses,
-    LandedWork landedWork, ReadingRepositoryFactory readers)
+    LandedWork landedWork, ReadingRepositoryFactory readers, ProposalWaitsFactory waits)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
     public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
         new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues,
-            pauses.For(dataFolder, repositoryRoot), landedWork, readers.Reader());
+            pauses.For(dataFolder, repositoryRoot), landedWork, readers.Reader(), waits.For(dataFolder, repository, repositoryRoot));
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)

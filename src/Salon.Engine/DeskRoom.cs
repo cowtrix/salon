@@ -774,8 +774,10 @@ public sealed class DeskRoom
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights),
                 Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights, { } mends] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights, mends),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
-                SpecialistAgent.Withdraw when select is [{ } fork] => WithdrawFork(fork),
-                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake),
+                SpecialistAgent.Withdraw when select is [{ } fork, { } reason] => WithdrawFork(fork, reason),
+                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake, about: ""),
+                // The sources before what it is about are a Specialist's, and the Desk names none.
+                Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake, "", { } about] => Choose(fork, options, elevated, why, stake, about),
                 Desk.HandOver when select is [{ } note] => HandOver(note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
@@ -786,7 +788,7 @@ public sealed class DeskRoom
                 Desk.ReadPlanChanges when select is [{ } plan] => PlanChangeWaiting(plan),
                 Desk.DraftAct when select is [{ } act, { } target, { } text] => DraftAct(act.Trim(), target.Trim(), text, ""),
                 Desk.DraftAct when select is [{ } act, { } target, { } text, { } about] => DraftAct(act.Trim(), target.Trim(), text, about),
-                Desk.WithdrawDraft when select is [{ } draft] => WithdrawDraft(draft),
+                Desk.WithdrawDraft when select is [{ } draft, { } reason] => WithdrawDraft(draft, reason),
                 Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
@@ -1387,7 +1389,8 @@ public sealed class DeskRoom
         /// A fork the person is to settle. It takes an address as a proposal does, and is refused as a task author's fork is.
         /// An empty <paramref name="elevated"/> elevates none.
         /// </summary>
-        private ToolCallResult Choose(string fork, string options, string elevated, string why, string stake)
+        /// <param name="about">The addresses of the work the fork is about, not the problem that an option's draft is about.</param>
+        private ToolCallResult Choose(string fork, string options, string elevated, string why, string stake, string about)
         {
             static string Clean(string text) => text.ReplaceLineEndings("\n").Trim();
             (fork, why, stake) = (Clean(fork), Clean(why), Clean(stake));
@@ -1417,6 +1420,22 @@ public sealed class DeskRoom
                 checkedOptions.Add((option, draft));
             }
 
+            IReadOnlyList<string> addresses;
+            try
+            {
+                var checkout = GateSources.CheckoutOf(room._archive.Root);
+                var desk = ConversationHost.Read(room.Settings.Directory);
+                (addresses, var unfound) = ForkNews.About(room._waits, about, desk, desk.ToldTo(checkout), checkout);
+                if (unfound is not null)
+                {
+                    return Refused(unfound);
+                }
+            }
+            catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused($"What it is about could not be checked: {e.Message}");
+            }
+
             string id;
             string? uncommitted;
             try
@@ -1437,7 +1456,7 @@ public sealed class DeskRoom
                 return Refused($"The fork could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new ForkPut { Id = id, Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake });
+            host.Record(room.Settings, new ForkPut { Id = id, Fork = fork, Options = taken, Elevated = lifted, Why = why, Stake = stake, About = addresses });
             var untied = string.Concat(checkedOptions.Select(o => o.Draft is { } draft ? Untied(draft) : "").Distinct());
             return new ToolCallResult($"Put to the user as fork {id}. Nothing has started. You will be told at your next turn which option they took.{untied}{(uncommitted is null ? "" : $" {uncommitted}")}", 0);
         }
@@ -1697,14 +1716,20 @@ public sealed class DeskRoom
             return DeskRoom.MintProposalAddress(room._catalogues, main, room._config, ConversationHost.Read(room.Settings.Directory));
         }
 
-        private ToolCallResult WithdrawDraft(string id)
+        private ToolCallResult WithdrawDraft(string id, string reason)
         {
             id = id.Trim();
+            reason = DraftActs.Clean(reason);
+            if (reason.Length is 0 or > DraftActs.TextLimit)
+            {
+                return Refused($"Say why you take the draft back, in at most {DraftActs.TextLimit} characters. The user reads it.");
+            }
+
             try
             {
                 var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
                 var sends = new DraftSends(host, room.Settings, GateSources.CheckoutOf(room._archive.Root), Environment.ProcessId, ProcessIdentity.StartOf(Environment.ProcessId));
-                var (done, why) = sends.Withdraw(id, made => DraftSends.TargetHolds(room._dataFolder, room.Repository, repository.MainRootFolder, room._archive, room._sourceControl, made));
+                var (done, why) = sends.Withdraw(id, made => DraftSends.TargetHolds(room._dataFolder, room.Repository, repository.MainRootFolder, room._archive, room._sourceControl, made), reason);
                 return done ? new ToolCallResult("Withdrawn. The user can no longer send it. Tell them so.", 0) : Refused(why);
             }
             catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -1726,11 +1751,12 @@ public sealed class DeskRoom
             }
         }
 
-        private ToolCallResult WithdrawFork(string id)
+        private ToolCallResult WithdrawFork(string id, string reason)
         {
             try
             {
-                var (done, why) = ForkAnswers.Withdraw(host, room.Settings, GateSources.CheckoutOf(room._archive.Root), id);
+                var (done, why) = ForkAnswers.Withdraw(
+                    host, room.Settings, GateSources.CheckoutOf(room._archive.Root), new ForkWithdrawn { Id = id, By = ForkWithdrawn.Desk, Reason = reason });
                 return done ? new ToolCallResult("Withdrawn. It no longer waits on the user, and takes no answer.", 0) : Refused(why);
             }
             catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

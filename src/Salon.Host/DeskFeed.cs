@@ -588,27 +588,28 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     {
         Row = rowOf(d.Made.Seq),
         Belongs = rowOf(d.Made.Seq) is null ? $"Draft for {d.Made.Target}" : null,
+        BySalon = d.Withdrawal?.By == DraftWithdrawn.Salon,
+        Why = d.Withdrawal?.Reason is { Length: > 0 } why ? why : null,
     })];
 
-    /// <summary>Whether what the draft was written for is still what waits: the same gate opening, escalation, landing, problem or recipient.</summary>
+    /// <summary>
+    /// Whether what the draft was written for is still what waits, by <see cref="DraftSubjects"/> asked of what the page
+    /// shows. A task or plan the page does not have says nothing of a message's problem, and ends any other draft on the page.
+    /// </summary>
     private bool SubjectWaits(string repository, DraftMade made)
     {
-        TaskView? Target() => _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && (t.TaskId == made.Target || t.Reference == made.Target));
-        switch (made.Act)
-        {
-            case DraftActs.SendBack:
-                return Target() is { Outcome: TaskOutcome.AwaitingGate, CurrentStep: { } gate } task && DraftActs.GateSubject(gate, task.GateRecord) == made.Subject;
-            case DraftActs.Retry:
-                return Target() is { Outcome: TaskOutcome.Escalated, Finished: false, GivenUp: false } escalated && DraftActs.EscalationSubject(escalated.EscalationRecord) == made.Subject;
-            case DraftActs.SendBackLanding:
-                return _tasks.Plans.FirstOrDefault(p => p.Repository == repository && p.Plan.Address.ToString() == made.Target)?.Plan.Landing is { Waits: true, Approved: false } landing
-                    && DraftActs.LandingSubject(landing.Gate, landing.Commit) == made.Subject;
-            default:
-                // A plan whose escalations the page has not read in full says nothing of the problem.
-                return DraftActs.TiedProblem(made.Subject) is not { } problem
-                    || _tasks.Plans.FirstOrDefault(p => p.Repository == repository && p.Plan.Address.ToString() == made.Target)?.Plan is not { EscalationsRead: true } plan
-                    || plan.Escalations.Any(e => e.Key == problem && e.Open);
-        }
+        PlanView? Plan() => _tasks.Plans.FirstOrDefault(p => p.Repository == repository && p.Plan.Address.ToString() == made.Target)?.Plan;
+        var judged = DraftSubjects.Judge(
+            made,
+            () => _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && (t.TaskId == made.Target || t.Reference == made.Target)) is { } task
+                ? new TaskFacts(task.Outcome, task.Finished, task.GivenUp, Merged: false, task.CurrentStep, task.GateRecord, task.EscalationRecord)
+                : null,
+            () => Plan() is { } plan
+                ? new LandingFacts(plan.Landing is { Waits: true, Approved: false } landing ? DraftActs.LandingSubject(landing.Gate, landing.Commit) : null)
+                : null,
+            // A plan whose escalations the page has not read in full says nothing of the problem.
+            problem => Plan() is { EscalationsRead: true } plan ? new ProblemFacts(plan.Escalations.Any(e => e.Key == problem && e.Open)) : null);
+        return judged.Standing == SubjectStanding.Waits || judged.Standing == SubjectStanding.Unknown && made.Act == DraftActs.Message;
     }
 
     /// <summary>The names of the passages' sources, which a record never changes; kept only where the record was read.</summary>

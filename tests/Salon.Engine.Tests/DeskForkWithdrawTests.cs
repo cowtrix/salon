@@ -33,12 +33,17 @@ public class DeskForkWithdrawTests
         Assert.Equal(TaskOutcome.AwaitingGate, gated.Outcome);
         var id = await Put(desk, new { act = "send_back", target = "TST-TK-1", text = "Add a test." });
 
-        var withdrawn = await desk.Result(SpecialistAgent.Withdraw, $" {id} ");
+        var unexplained = await desk.Result(SpecialistAgent.Withdraw, id, "  ");
+        var withdrawn = await desk.Result(SpecialistAgent.Withdraw, $" {id} ", "The task settled it.");
         var answered = Answer(desk, id);
 
+        // The person reads why on the ended item, so a fork is not taken back without saying.
+        Assert.True(unexplained.Refused);
         Assert.False(withdrawn.Refused, withdrawn.Text);
         Assert.False(answered.Done);
-        Assert.False(Assert.Single(State(desk).Forks).Open);
+        var fork = Assert.Single(State(desk).Forks);
+        Assert.False(fork.Open);
+        Assert.Equal(("desk", "The task settled it."), (fork.Withdrawal?.By, fork.Withdrawal?.Reason));
         Assert.Empty(State(desk).Drafts);
     }
 
@@ -60,7 +65,7 @@ public class DeskForkWithdrawTests
         var answered = await PutUnder(null);
         Assert.True(Answer(desk, answered).Done);
 
-        var taken = await desk.Result(SpecialistAgent.Withdraw, mine);
+        var taken = await desk.Result(SpecialistAgent.Withdraw, mine, "Settled.");
 
         Assert.False(taken.Refused, taken.Text);
         foreach (var (id, reason) in new[]
@@ -68,7 +73,7 @@ public class DeskForkWithdrawTests
             (mine, "withdrawn already"), (theirs, "another checkout"), (answered, "is answered"), ("TST-PR-999", "no question or choice"),
         })
         {
-            var refused = await desk.Result(SpecialistAgent.Withdraw, id);
+            var refused = await desk.Result(SpecialistAgent.Withdraw, id, "Settled.");
             Assert.True(refused.Refused, id);
             Assert.Contains(reason, refused.Text, StringComparison.Ordinal);
         }

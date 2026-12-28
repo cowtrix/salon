@@ -44,12 +44,36 @@ public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDiction
     /// <summary>The number last given to a batch.</summary>
     public long LastBatch { get; init; }
 
+    /// <summary>The ends of tasks that its waits and listeners have heard, each as <see cref="End"/> words it.</summary>
+    public IReadOnlyList<string> Ends { get; init; } = [];
+
+    /// <summary>
+    /// The ends of tasks that the news of an open fork has told it of, which its waits and listeners then pass over, so
+    /// that it is told of an end once.
+    /// </summary>
+    public IReadOnlyList<string> ForkEnds { get; init; } = [];
+
+    public static string End(string task, bool merged) => $"{task} {(merged ? "merged" : "unmerged")}";
+
     public SpecialistInbox Add(IEnumerable<EventMatches> heard)
     {
         var next = LastReason;
-        var added = heard.Where(h => h.Matches.Count > 0).Select(h => new SpecialistReason(++next, h.Turn, h.Matches)).ToList();
-        return this with { Reasons = [.. Reasons, .. added], LastReason = next };
+        var added = heard
+            .Select(h => h with { Matches = [.. h.Matches.Where(m => EndOf(m) is not { } end || !ForkEnds.Contains(end))] })
+            .Where(h => h.Matches.Count > 0)
+            .Select(h => new SpecialistReason(++next, h.Turn, h.Matches))
+            .ToList();
+        var ends = added.SelectMany(r => r.Matches).Select(EndOf).OfType<string>().Except(Ends, StringComparer.Ordinal);
+        return this with { Reasons = [.. Reasons, .. added], LastReason = next, Ends = [.. Ends, .. ends] };
     }
+
+    /// <summary>The end of a task that a match tells of, or null.</summary>
+    public static string? EndOf(ListenerMatch match) => (match.Task, match.Assignment) switch
+    {
+        ({ } task, "task-landed" or SpecialistListening.WaitMerged) => End(task, merged: true),
+        ({ } task, "task-declined" or SpecialistListening.WaitDeclined or SpecialistListening.WaitGivenUp or SpecialistListening.WaitUnapproved) => End(task, merged: false),
+        _ => null,
+    };
 
     /// <summary>
     /// The batch a turn took and has not handled, the same again; otherwise all that waits, where any of it earns a

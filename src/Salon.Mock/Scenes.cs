@@ -916,7 +916,9 @@ public static class Scenes
         world.Draft(desk, Item("d9", DraftActs.Message, "the owner of DEM-PL-3",
             "Which check fails at gate a?\nThe owner named the cause since, so there is nothing left to ask.", DraftState.Moved));
         world.Draft(desk, Item("d10", DraftActs.Message, "the owner of DEM-PL-4",
-            "Please hold step b until the record format is agreed.\nThe Desk took this back.", DraftState.Withdrawn));
+            "Please hold step b until the record format is agreed.\nThe Desk took this back.", DraftState.Withdrawn) with { Why = "The format was agreed with the owner of the plan this morning, so step b need not be held for it any longer." });
+        world.Draft(desk, Item("d11", DraftActs.Retry, "DEM-TK-8",
+            "The store refused the last batch.\nRetry it once the store is back.", DraftState.Withdrawn) with { BySalon = true, Why = "The task has merged." });
 
         world.HoldDraft(Item("d8", DraftActs.SendBack, "DEM-TK-7 at gate review",
             "The checks pass, but the export still starts again after a restart.\nResume from the record.\nAdd a test of the restart."));
@@ -932,6 +934,19 @@ public static class Scenes
             "A restart is the case the task was made for.",
             "A merged fault is found by a customer.",
             proceedsMeanwhile: false);
+        var overtaken = world.Offer(
+            desk,
+            "Desk",
+            "Should the old report writer go with this landing?",
+            [
+                new("go", "Remove it now", "One writer is left", "A revert"),
+                new("stay", "Keep it", "Both writers are kept up", "A later task"),
+            ],
+            "go",
+            "Nothing calls it since the new one landed.",
+            "Two writers drift apart.",
+            proceedsMeanwhile: true);
+        world.Withdraw(desk, overtaken, "Withdrawn by the Desk: DEM-PL-2 has landed and removed the old writer, so there is nothing left to choose.");
     }
 
     /// <summary>One Specialist that has put an open question and an open fork, each citing sources, in its conversation.</summary>

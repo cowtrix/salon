@@ -100,12 +100,28 @@ public sealed record ForkPut : TaskEvent
 
     /// <summary>The sources a Specialist cites for the question or fork, as it names them.</summary>
     public IReadOnlyList<string> Sources { get; init; } = [];
+
+    /// <summary>
+    /// The tasks, plans, plan steps and proposals it is about, as salon writes their addresses. The server's round tells
+    /// whoever put it, once for each, that the work landed or ended.
+    /// </summary>
+    public IReadOnlyList<string> About { get; init; } = [];
 }
 
-/// <summary>The Desk or a Specialist took back a fork or question that was not yet answered. It no longer waits on the person.</summary>
+/// <summary>
+/// The Desk or a Specialist took back a fork or question that was not yet answered. It no longer waits on the person.
+/// An older log holds neither who nor why, and may be either's.
+/// </summary>
 public sealed record ForkWithdrawn : TaskEvent
 {
+    public const string Desk = "desk";
+    public const string Specialist = "specialist";
+
     public required string Id { get; init; }
+
+    /// <summary><see cref="Desk"/> or <see cref="Specialist"/>; empty where the log does not hold who.</summary>
+    public string By { get; init; } = "";
+    public string Reason { get; init; } = "";
 }
 
 /// <summary>A proposal that was refused for what it would write or what its description names, kept so that refusals can be counted.</summary>
@@ -289,10 +305,18 @@ public sealed record DraftDismissed : TaskEvent
     public required string Id { get; init; }
 }
 
-/// <summary>The Desk took its draft back before the person used it.</summary>
+/// <summary>
+/// The draft was taken back before the person used it: by the Desk, or by salon where it can never be sent.
+/// An older log holds neither who nor why, and reads as the Desk.
+/// </summary>
 public sealed record DraftWithdrawn : TaskEvent
 {
+    public const string Desk = "desk";
+    public const string Salon = "salon";
+
     public required string Id { get; init; }
+    public string By { get; init; } = Desk;
+    public string Reason { get; init; } = "";
 }
 
 /// <summary>
@@ -308,7 +332,10 @@ public sealed record Draft(DraftMade Made, bool Replaced = false)
 
     public bool Dismissed { get; init; }
 
-    public bool Withdrawn { get; init; }
+    /// <summary>Who took the draft back and why, once it is withdrawn.</summary>
+    public DraftWithdrawn? Withdrawal { get; init; }
+
+    public bool Withdrawn => Withdrawal is not null;
 
     /// <summary>The send under way, if one is.</summary>
     public DraftClaimed? Claim { get; init; }
@@ -393,8 +420,12 @@ public sealed record Proposal(TaskProposed Asked, ProposalDecided? Decided, bool
 }
 
 /// <summary>A fork as a conversation's log holds it. <paramref name="Answer"/> is null until the person answers it.</summary>
-public sealed record Fork(ForkPut Put, ForkAnswered? Answer, bool Withdrawn = false)
+public sealed record Fork(ForkPut Put, ForkAnswered? Answer)
 {
+    public ForkWithdrawn? Withdrawal { get; init; }
+
+    public bool Withdrawn => Withdrawal is not null;
+
     public bool Open => Answer is null && !Withdrawn;
 
     /// <summary>The checkout whose quoted passage it may repeat: that of the session which put it. Null where it can repeat none.</summary>

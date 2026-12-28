@@ -494,8 +494,15 @@ internal sealed class StepToolCalls
         [Description("What the person needs to answer it: what you found and why it matters. May be empty.")] string background,
         [Description("Which part of the plan waits on the answer.")] string blocks,
         [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
+        [Description("For a Specialist: the work this is about, as addresses of tasks, plans, plan steps or proposals, apart by commas. Salon tells you when that work lands or ends. Leave out otherwise.")] string? about = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Ask, string.IsNullOrWhiteSpace(sources) ? [question, background, blocks] : [question, background, blocks, sources], cancellationToken);
+        Call(accessor, Questions.Ask, Put([question, background, blocks], sources, about), cancellationToken);
+
+    /// <summary>A question's or fork's words, then its sources and what it is about, where there are either.</summary>
+    private static string[] Put(string[] words, string? sources, string? about) =>
+        !string.IsNullOrWhiteSpace(about) ? [.. words, sources ?? "", about]
+        : !string.IsNullOrWhiteSpace(sources) ? [.. words, sources]
+        : words;
 
     [McpServerTool(Name = Questions.Choose)]
     [Description("Puts a fork to the person: a closed list of options you have worked out, which they can settle in a word. Recorded on the task, or in the conversation of the Desk or a Specialist. It starts nothing: a task to start is put with propose_task. Only the author of a planning task, the Desk and a Specialist may call it.")]
@@ -507,16 +514,18 @@ internal sealed class StepToolCalls
         [Description("Why that option is elevated. Leave out when none is.")] string? why = null,
         [Description("Any stake you have in the outcome. May be empty.")] string? stake = null,
         [Description("For a Specialist: the sources you rely on, one to a line. Leave out otherwise.")] string? sources = null,
+        [Description("For the Desk and a Specialist: the work the whole fork is about, as addresses of tasks, plans, plan steps or proposals, apart by commas. Salon tells you when that work lands or ends. It is not the `about` of an option's draft, which names a problem.")] string? about = null,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Questions.Choose, string.IsNullOrWhiteSpace(sources) ? [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""] : [fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? "", sources], cancellationToken);
+        Call(accessor, Questions.Choose, Put([fork, Raw(options) ?? "", elevated ?? "", why ?? "", stake ?? ""], sources, about), cancellationToken);
 
     [McpServerTool(Name = SpecialistAgent.Withdraw)]
     [Description("For a repository's Desk or a Specialist: takes back a question or choice you put to the person that is not yet answered. A withdrawn one takes no answer. Refused for one answered or withdrawn already, for one that another checkout's Desk put, and from anything else.")]
     public static Task<string> Withdraw(
         IHttpContextAccessor accessor,
         [Description("The question or choice, by the address salon gave it.")] string id,
+        [Description("Why you take it back, at most 2000 characters. The user reads it on the ended item.")] string reason,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, SpecialistAgent.Withdraw, [id], cancellationToken);
+        Call(accessor, SpecialistAgent.Withdraw, [id, reason], cancellationToken);
 
     [McpServerTool(Name = SpecialistAgent.ProposePlan)]
     [Description("For a Specialist: puts a task of the plan workflow to the person, who approves, changes or turns it down in the chat. It starts nothing. Salon adds your `Specialist:` line to the brief, so the plan is yours. No other workflow is proposed. Refused from anything else.")]
@@ -730,8 +739,9 @@ internal sealed class StepToolCalls
     public static Task<string> WithdrawDraft(
         IHttpContextAccessor accessor,
         [Description("The draft's address, such as SAL-PR-3.")] string draft,
+        [Description("Why you take it back, at most 2000 characters. The user reads it on the ended draft.")] string reason,
         CancellationToken cancellationToken = default) =>
-        Call(accessor, Desk.WithdrawDraft, [draft], cancellationToken);
+        Call(accessor, Desk.WithdrawDraft, [draft, reason], cancellationToken);
 
     [McpServerTool(Name = Desk.NoActionNeeded)]
     [Description("For a repository's Desk: says that a matter salon told you of needs nothing from the user, and why. Refused from anything else.")]

@@ -128,6 +128,31 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
                 (true, $"{standing.Name} waits on {task}. Its end gives you a turn."));
         });
 
+    /// <summary>
+    /// Whether the news of an open fork is to tell this Specialist of a task's end, which its waits and listeners then
+    /// pass over. False where they have heard it, after a look made here.
+    /// </summary>
+    /// <param name="end">As <see cref="SpecialistInbox.End"/> words it.</param>
+    internal bool ForkTells(IRepository repository, string name, string end)
+    {
+        Rescan(repository, name);
+        return _activations.Holding(repository, name, (_, record, _) =>
+        {
+            // With no inbox, no wait or listener could tell it of the end too.
+            if (record?.Inbox is not { } inbox)
+            {
+                return ((SpecialistActivation?)null, true);
+            }
+
+            if (inbox.Ends.Contains(end))
+            {
+                return (null, false);
+            }
+
+            return (inbox.ForkEnds.Contains(end) ? null : record with { Inbox = inbox with { ForkEnds = [.. inbox.ForkEnds, end] } }, true);
+        });
+    }
+
     /// <summary>The waits whose task has not ended, each with its task's id; an ended one waits only for the next look.</summary>
     internal static IReadOnlyList<(string Id, string Address)> OpenWaits(IRepository repository, IReadOnlyList<string> waits)
     {

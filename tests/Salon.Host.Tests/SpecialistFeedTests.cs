@@ -203,7 +203,7 @@ public sealed class SpecialistFeedTests : IDisposable
         var host = new ConversationHost(provider: null, TimeProvider.System);
         Assert.True(ForkAnswers.Record(host, Settings(Migration), "SAL-PR-1", null, "Postgres.", ConversationState.Human).Done);
         Assert.True(ForkAnswers.Record(host, Settings(Migration), "SAL-PR-2", "b", null, ConversationState.Human).Done);
-        Assert.True(ForkAnswers.Withdraw(host, Settings(Migration), "SAL-PR-3").Done);
+        Assert.True(ForkAnswers.Withdraw(host, Settings(Migration), new ForkWithdrawn { Id = "SAL-PR-3", By = ForkWithdrawn.Specialist, Reason = "The name was settled." }).Done);
         Look();
 
         var items = _feed.Conversation(IdOf(Migration))!.Items;
@@ -212,7 +212,9 @@ public sealed class SpecialistFeedTests : IDisposable
         Assert.Equal("Postgres.", Assert.Single(question.Replies).Text);
         var fork = Assert.IsType<ChooseWidget>(items.Single(i => i.Id == "SAL-PR-2").Widget);
         Assert.Equal(("b", ChooseState.Chosen), (fork.Taken, fork.State));
-        Assert.Equal(AskState.Withdrawn, Assert.IsType<AskWidget>(items.Single(i => i.Id == "SAL-PR-3").Widget).State);
+        var ended = Assert.IsType<AskWidget>(items.Single(i => i.Id == "SAL-PR-3").Widget);
+        Assert.Equal(AskState.Withdrawn, ended.State);
+        Assert.Equal("Withdrawn by Migration: The name was settled.", ended.Withdrawal, ignoreCase: true);
         Assert.Equal(0, _feed.Specialist(IdOf(Migration))!.Waiting);
     }
 

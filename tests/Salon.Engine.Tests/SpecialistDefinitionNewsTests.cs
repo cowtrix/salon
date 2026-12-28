@@ -64,7 +64,7 @@ public sealed class SpecialistDefinitionNewsTests : IDisposable
         }
 
         Events.Handled(Repository, Name, batch.Number);
-        return SpecialistTurns.Say(batch);
+        return SpecialistTurns.Say(batch, []);
     }
 
     private static void AssertNames(string told, string field, string was, string now)

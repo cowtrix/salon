@@ -844,7 +844,8 @@ public sealed record ConversationState
             DraftDismissed x when Drafts.FindIndex(d => d.Made.Id == x.Id && !d.Ended) is >= 0 and var at =>
                 this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Dismissed = true }) },
             DraftWithdrawn x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Sendable) is >= 0 and var at =>
-                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Withdrawn = true }), OpenActs = OpenActs - ActsTakenBack(Drafts[at]) },
+                // What salon closes is not taken back by the open turn, so that closing a draft gives the Desk no turn.
+                this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Withdrawal = x }), OpenActs = OpenActs - (x.By == DraftWithdrawn.Salon ? 0 : ActsTakenBack(Drafts[at])) },
             // The option's draft goes live with the answer, with the subject and checkout it took when the fork was put.
             ForkAnswered x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
                 this with
@@ -855,7 +856,7 @@ public sealed record ConversationState
                         : Drafts,
                 },
             ForkWithdrawn x when Forks.FindIndex(f => f.Put.Id == x.Id && f.Open) is >= 0 and var at =>
-                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawn = true }), OpenActs = OpenActs - ActsTakenBack(Forks[at].Put.Seq) },
+                this with { Forks = Forks.SetItem(at, Forks[at] with { Withdrawal = x }), OpenActs = OpenActs - ActsTakenBack(Forks[at].Put.Seq) },
             ProposalDecided x when Proposals.FindIndex(p => p.Asked.Id == x.Id && p.Open) is >= 0 and var at =>
                 this with { Proposals = Proposals.SetItem(at, Proposals[at] with { Decided = x, Claim = null }) },
             ProposalClaimed x when Proposals.FindIndex(p => p.Asked.Id == x.Id && (p.Open || p.Waiting)) is >= 0 and var at =>

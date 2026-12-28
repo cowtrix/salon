@@ -114,6 +114,9 @@ public sealed record AskWidget(
     /// <summary>What the agent cites for the question, as it names them; plain text.</summary>
     public IReadOnlyList<string> Sources { get; init; } = [];
 
+    /// <summary>Who withdrew it and why, as the ended item says it; null where that is not recorded.</summary>
+    public string? Withdrawal { get; init; }
+
     public override string Label => "Question";
 
     public override string Summary => Question;
@@ -163,6 +166,9 @@ public sealed record ChooseWidget(
 
     /// <summary>What the agent cites for the fork, as it names them; plain text.</summary>
     public IReadOnlyList<string> Sources { get; init; } = [];
+
+    /// <summary>Who withdrew it and why, as the ended item says it; null where that is not recorded.</summary>
+    public string? Withdrawal { get; init; }
 
     public override string Label => "Choice";
 
@@ -344,6 +350,12 @@ public sealed record DraftItem(string Id, string Repository, string Checkout, st
 
     /// <summary>A few words of what the draft belongs to, such as "Gate b of SAL-PL-12", for one no message prompted.</summary>
     public string? Belongs { get; init; }
+
+    /// <summary>Set on a withdrawn draft that salon closed; else the Desk took it back.</summary>
+    public bool BySalon { get; init; }
+
+    /// <summary>Why it was withdrawn; null where it was not, or an old record says nothing.</summary>
+    public string? Why { get; init; }
 
     public bool Sendable => State == DraftState.Open;
 

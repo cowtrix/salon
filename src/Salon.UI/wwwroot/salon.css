@@ -1246,6 +1246,7 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget.pending .wait-moves { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
 .widget.draft textarea.draft-text { box-sizing: border-box; font: inherit; max-width: 100%; min-height: 6rem; resize: vertical; width: 100%; }
 .draft-sent { color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.widget .draft-why { color: var(--muted); font-size: 0.87rem; }
 .widget.pending .from { font-size: 0.8rem; }
 .widget.pending .state { align-items: center; display: inline-flex; flex: 1 1 auto; gap: 0.4rem; min-width: 0; }
 .widget.pending .state-line { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

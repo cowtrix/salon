@@ -112,6 +112,9 @@ public static partial class QuestionWidgets
     {
         var (put, answer) = (fork.Put, fork.Answer);
         var by = answer is null ? null : answer.By is ConversationState.Human or "" ? "you" : answer.By;
+        var withdrawal = fork.Withdrawal is { By.Length: > 0 } gone
+            ? $"Withdrawn by {(gone.By == ForkWithdrawn.Desk ? "the Desk" : from)}{(gone.Reason.Length > 0 ? $": {gone.Reason}" : "")}"
+            : null;
         if (fork.IsQuestion)
         {
             return new AskWidget(
@@ -124,6 +127,7 @@ public static partial class QuestionWidgets
                 answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [])
             {
                 Sources = put.Sources,
+                Withdrawal = withdrawal,
             };
         }
 
@@ -142,6 +146,7 @@ public static partial class QuestionWidgets
         {
             Replies = answer is { Words.Length: > 0 } ? [new WorldMessage(by!, answer.Words, answer.At, Mine: true)] : [],
             Sources = put.Sources,
+            Withdrawal = withdrawal,
         };
     }
 

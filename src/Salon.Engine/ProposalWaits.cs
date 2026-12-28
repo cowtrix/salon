@@ -70,6 +70,60 @@ public sealed class ProposalWaits(
     public AwaitedState StateOf(string address) => StateOf(address, Read());
 
     /// <summary>
+    /// Where the work a fork is about stands: as <see cref="StateOf(string)"/> judges it, and a whole plan too, which
+    /// no proposal may wait on.
+    /// </summary>
+    /// <param name="own">The proposals of the conversation that put the fork, looked in beside the Desk's.</param>
+    public AwaitedState StateOfAbout(string address, IReadOnlyList<Proposal> own) =>
+        Addresses.ParseAfter(address) is { Letter: null, Thing.Kind: Addresses.Plan } plan
+            ? OfWholePlan(plan.Thing)
+            : StateOf(address, [.. own, .. Read()]);
+
+    /// <summary>The address of the task that is a task's address or a proposal's; null for anything else, and a proposal with no task.</summary>
+    public string? TaskOf(string address, IReadOnlyList<Proposal> own) => Addresses.Parse(address) switch
+    {
+        { Kind: Addresses.Task } => address,
+        { Kind: Addresses.Proposal } proposal =>
+            own.Concat(Read()).FirstOrDefault(p => Addresses.Parse(p.Asked.Id) == proposal)?.Decided?.TaskId is { } taskId
+                ? _tasks.Archive.AddressOf(taskId)?.ToString()
+                : null,
+        _ => null,
+    };
+
+    private AwaitedState OfWholePlan(Address plan)
+    {
+        try
+        {
+            var state = new PlanLog(repositoryRoot, plan).State();
+            if (state.Declined is not null)
+            {
+                return new AwaitedState(AwaitedStanding.EndedUnmerged, $"{plan} was declined.");
+            }
+
+            if (state.Plan is not null && PlanSideBySide.Ended(state))
+            {
+                return new AwaitedState(AwaitedStanding.Done, $"{plan} has landed.");
+            }
+
+            var repo = SourceRepositories.Open(sourceControl, repositoryRoot);
+            var tip = state.Into is { } into && repo.BranchExists(into) ? repo.ResolveBranch(into) : repo.Head();
+            // A plan declined before it was approved has no log: its document was moved to the declined folder.
+            if (PlanFiles.PathsOf(repo.MainRootFolder, plan).Any(path => PlanFiles.IsDeclined(path) && repo.ReadFileAt(tip, path) is not null))
+            {
+                return new AwaitedState(AwaitedStanding.EndedUnmerged, $"{plan} was declined.");
+            }
+
+            return state.Plan is null && OutsideMet.TextAt(repo, tip, plan) is null
+                ? Unknown($"No plan {plan} is found.")
+                : new AwaitedState(AwaitedStanding.NotDone, $"{plan} has not landed yet.");
+        }
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            return Unknown($"{plan} cannot be read: {e.Message}");
+        }
+    }
+
+    /// <summary>
     /// The mends of a plan's failed steps that can still mend them: this checkout's Desk proposals that are open, or
     /// whose task is neither merged nor ended, or merged into <paramref name="into"/>, the branch the plan lands into.
     /// None where the Desk's log cannot be read, and none of a task whose log cannot be: a failure is never held for

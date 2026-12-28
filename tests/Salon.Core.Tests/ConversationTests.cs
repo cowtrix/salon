@@ -228,6 +228,18 @@ public class ConversationFoldTests
     }
 
     [Fact]
+    public void A_fork_withdrawn_in_an_older_log_still_reads_as_withdrawn()
+    {
+        var old = SalonJson.ParseEvent("""{"type":"forkWithdrawn","id":"f1","seq":2,"at":"2026-01-01T00:00:00+00:00"}""");
+
+        var state = Fold(new ForkPut { Id = "f1", Fork = "Which?", Options = [] }, old);
+
+        var fork = Assert.Single(state.Forks);
+        Assert.False(fork.Open);
+        Assert.Equal(("", ""), (fork.Withdrawal?.By, fork.Withdrawal?.Reason));
+    }
+
+    [Fact]
     public void Withdrawing_an_earlier_turns_choice_takes_no_act_from_the_turn()
     {
         var state = Fold(Caused(1, ActCauses.Escalation), Acts[1], End(1),

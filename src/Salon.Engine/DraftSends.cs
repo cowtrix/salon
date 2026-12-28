@@ -82,7 +82,8 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
     /// or is being sent; one that is out of date may be withdrawn.
     /// </summary>
     /// <param name="targetHolds">As <see cref="SendAsync"/> takes it.</param>
-    public (bool Done, string Message) Withdraw(string id, Func<DraftMade, bool> targetHolds)
+    /// <param name="by">Who takes it back: <see cref="DraftWithdrawn.Desk"/> or <see cref="DraftWithdrawn.Salon"/>.</param>
+    public (bool Done, string Message) Withdraw(string id, Func<DraftMade, bool> targetHolds, string reason, string by = DraftWithdrawn.Desk)
     {
         var state = ConversationHost.Read(desk.Directory);
         if (Of(state, id) is not { } draft)
@@ -103,7 +104,7 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
             Settle(draft, stale, targetHolds);
         }
 
-        return host.RecordIf(desk, s => Of(s, id)?.Sendable == true, new DraftWithdrawn { Id = id })
+        return host.RecordIf(desk, s => Of(s, id)?.Sendable == true, new DraftWithdrawn { Id = id, By = by, Reason = reason })
             ? (true, "")
             : (false, Why(Find(id)));
     }
@@ -170,6 +171,7 @@ public sealed class DraftSends(ConversationHost host, ConversationSettings desk,
         null => "That draft is not one you may send from here.",
         { Sent: not null } => "That draft was sent already.",
         { Dismissed: true } => "That draft was dismissed.",
+        { Withdrawal: { By: DraftWithdrawn.Salon } closed } => $"That draft was withdrawn by salon. {closed.Reason}",
         { Withdrawn: true } => "That draft was withdrawn by the Desk.",
         { Claim: not null } => "That draft is being sent.",
         { Replaced: true } => "A later draft replaced that one.",

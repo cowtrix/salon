@@ -81,6 +81,19 @@ public sealed class SpecialistAskTests : IDisposable
     }
 
     [Fact]
+    public async Task A_question_keeps_its_sources_and_what_it_is_about_apart()
+    {
+        _repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] {gate} Land.\n");
+        _repo.Commit("a plan");
+
+        await Put(Questions.Ask, "Which order?", "", "The plan.", "docs/salon/design.md", "TST-PL-1");
+
+        var put = Assert.Single(State.Forks).Put;
+        Assert.Equal(["docs/salon/design.md"], put.Sources);
+        Assert.Equal(["TST-PL-1"], put.About);
+    }
+
+    [Fact]
     public async Task A_fork_is_put_to_the_person_answered_with_an_option_and_told()
     {
         var id = await Put(Questions.Choose, "How should the work go?", Options, "a", "It is the smaller change.", "", "docs/salon/design.md");
@@ -132,14 +145,14 @@ public sealed class SpecialistAskTests : IDisposable
     {
         var id = await Put(Questions.Choose, "How should the work go?", Options, "", "", "");
 
-        var withdrawn = await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id], CancellationToken.None);
+        var withdrawn = await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id, "It no longer matters."], CancellationToken.None);
 
         Assert.False(withdrawn.Refused, withdrawn.Text);
         Assert.False(State.Forks[0].Open);
         Assert.False(Room().Answer(TestEngine.Conversations(), id, "a", "").Done);
         Assert.False(State.Asked);
         Assert.False(await Room().RunTurnAsync(TestEngine.Conversations(_provider)));
-        Assert.True((await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id], CancellationToken.None)).Refused);
+        Assert.True((await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id, "Again."], CancellationToken.None)).Refused);
     }
 
     [Fact]
@@ -148,7 +161,7 @@ public sealed class SpecialistAskTests : IDisposable
         var id = await Put(Questions.Ask, "Which order?", "", "The plan.");
         Assert.True(Room().Answer(TestEngine.Conversations(), id, null, "Oldest first.").Done);
 
-        var refused = await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id], CancellationToken.None);
+        var refused = await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id, "Too late."], CancellationToken.None);
 
         Assert.True(refused.Refused);
         Assert.NotNull(State.Forks[0].Answer);
@@ -159,7 +172,7 @@ public sealed class SpecialistAskTests : IDisposable
     {
         var id = await Put(Questions.Ask, "Which order?", "", "The plan.");
         var settings = Room().Settings;
-        Assert.True((await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id], CancellationToken.None)).Refused is false);
+        Assert.True((await Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.Withdraw, [id, "Settled."], CancellationToken.None)).Refused is false);
 
         // What the answer's check saw as open is settled by the time of its write: the log under the lock decides.
         var written = TestEngine.Conversations().RecordIf(

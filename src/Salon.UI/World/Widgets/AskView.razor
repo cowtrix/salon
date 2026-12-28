@@ -11,7 +11,7 @@
     <PendingItem State="ask.Pending" Kind="Question" From="@ask.From" Class="@($"ask {ask.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Question from {ask.From}: {ask.Question}")" Headline="@ask.Question"
                  BadgeText="@(open ? "Waiting on you" : ask.State == AskState.Answered ? "Answered" : "Withdrawn")"
-                 Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : null)">
+                 Said="@(ask.State == AskState.Answered && answer is not null ? $"{answer.From}: {Format.Cut(answer.Text, 60)}" : ask.Withdrawal)">
         <Actions>
             @if (open && CanAnswer && CanWithdraw)
             {
@@ -23,6 +23,10 @@
             }
         </Actions>
         <ChildContent>
+        @if (ask.Withdrawal is { } withdrawal)
+        {
+            <p class="draft-why">@withdrawal</p>
+        }
         <p class="ask-question">@ask.Question</p>
         @if (open && ask.Background.Length > 0)
         {

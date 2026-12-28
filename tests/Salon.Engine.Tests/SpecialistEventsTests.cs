@@ -11,6 +11,11 @@ namespace Salon.Engine.Tests;
 public sealed class SpecialistEventsTests : IDisposable
 {
     private const string Name = "writer";
+    private const string Definition = """
+        { "name": "writer", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "code",
+          "workflows": ["direct"], "cap": 1000000,
+          "listeners": [ { "name": "watched", "paths": ["src/watched/**"] } ] }
+        """;
 
     private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
     {
@@ -21,11 +26,7 @@ public sealed class SpecialistEventsTests : IDisposable
 
     public SpecialistEventsTests()
     {
-        _repo.Write("docs/salon/specialists/writer.json", """
-            { "name": "writer", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "code",
-              "workflows": ["direct"], "cap": 1000000,
-              "listeners": [ { "name": "watched", "paths": ["src/watched/**"] } ] }
-            """);
+        _repo.Write("docs/salon/specialists/writer.json", Definition);
         Change("define", ("src/watched/a.txt", "a\n"));
     }
 
@@ -167,7 +168,7 @@ public sealed class SpecialistEventsTests : IDisposable
     /// <summary>What the next turn is told has a line that names the task and says this end, and no other.</summary>
     private void AssertTold(string task, string end)
     {
-        var told = SpecialistTurns.Say(Events.Take(Repository, Name)!);
+        var told = SpecialistTurns.Say(Events.Take(Repository, Name)!, []);
         var line = Assert.Single(told.Split('\n'),
             l => l.Contains(task, StringComparison.Ordinal) && Ends.Any(e => l.Contains(e, StringComparison.Ordinal)));
         Assert.Equal([end], Ends.Where(e => line.Contains(e, StringComparison.Ordinal)));
@@ -205,6 +206,71 @@ public sealed class SpecialistEventsTests : IDisposable
         Assert.Single(Events.Rescan(Repository, Name).Reasons);
         Assert.False(Events.Wait(Repository, Name, task, drop: false).Done);
         AssertTold(task, said);
+    }
+
+    /// <summary>Puts an open fork of the Specialist's about a task, and gives what tells the news of it.</summary>
+    private ForkNews OpenForkAbout(string task)
+    {
+        var folder = SpecialistRoom.Folder(_data.Path, "writer-tests", Name);
+        new ConversationHost(provider: null, TimeProvider.System).Record(
+            new ConversationSettings(folder, _repo.Root, "model-a", ""), new ForkPut { Id = "TST-PR-1", Fork = "Which?", Options = [], About = [task] });
+        return TestEngine.Of<ProposalWaitsFactory>(_repo.Source).Forks(_data.Path, "writer-tests", _repo.Root, _repo.Source, TimeProvider.System);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_news_of_an_open_fork_leaves_a_merge_to_the_wait_on_it_looked_at_yet_or_not(bool looked)
+    {
+        Settled();
+        var driver = Writing("src/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t" });
+        Events.Rescan(Repository, Name);
+        var task = AddressOf("t");
+        Assert.True(Events.Wait(Repository, Name, task, drop: false).Done);
+        var forks = OpenForkAbout(task);
+        Assert.Equal(0, forks.Tell());
+
+        await driver.DecideAsync("t", approve: true);
+        if (looked)
+        {
+            Events.Rescan(Repository, Name);
+        }
+
+        var told = forks.Tell() + forks.Tell();
+
+        Assert.Equal(1, told + Events.Rescan(Repository, Name).Reasons.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_end_the_news_of_an_open_fork_told_first_is_not_told_again_by_a_wait_or_its_own_task(bool own)
+    {
+        Settled();
+        var driver = Writing("src/made.txt");
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Specialist = own ? Name : null });
+        Events.Rescan(Repository, Name);
+        var task = AddressOf("t");
+        if (!own)
+        {
+            Assert.True(Events.Wait(Repository, Name, task, drop: false).Done);
+        }
+
+        var forks = OpenForkAbout(task);
+        await driver.DecideAsync("t", approve: true);
+        // While its definition cannot be used no look keeps anything, so the fork's news is first.
+        Change("break", ("docs/salon/specialists/writer.json", "{ nonsense"));
+        Assert.Equal(1, forks.Tell());
+        Change("mend", ("docs/salon/specialists/writer.json", Definition));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Confirm(Repository, Name, activations.Look(Repository, Name).Difference!).Refusal);
+
+        var scan = Events.Rescan(Repository, Name);
+
+        Assert.Null(scan.Unable);
+        Assert.DoesNotContain(Told(scan.Reasons), told => told is "task-landed" or SpecialistListening.WaitMerged);
+        Assert.Equal(0, forks.Tell());
     }
 
     [Theory]
