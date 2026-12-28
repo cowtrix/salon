@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Globalization;
 
 namespace Salon.Core;
@@ -144,9 +143,6 @@ public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, b
     /// <summary>For a choice away from a gate: the letters of the unticked steps and parts that wait on it.</summary>
     public IReadOnlyList<string> Holds { get; init; } = [];
 
-    /// <summary><see cref="PlanState.OutgrownAnswerTo"/>: it tells one asking of the choice from another.</summary>
-    public long? OutgrownAnswer { get; init; }
-
     /// <summary>For an ended choice that a gate asked: the gate's letter. Null for any other.</summary>
     public string? Gate { get; init; }
 
@@ -155,7 +151,7 @@ public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, b
 
     /// <summary>Whether two show the same.</summary>
     public bool Same(PlanChoiceView other) =>
-        MayAnswer == other.MayAnswer && OutgrownAnswer == other.OutgrownAnswer && Gate == other.Gate && QuotedAt == other.QuotedAt && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
+        MayAnswer == other.MayAnswer && Gate == other.Gate && QuotedAt == other.QuotedAt && Choice.Fits(other.Choice) && Choice.Why == other.Choice.Why
         && Choice.Options.SequenceEqual(other.Choice.Options) && Choice.Ticks.SequenceEqual(other.Choice.Ticks) && Holds.SequenceEqual(other.Holds)
         && Answer?.Option == other.Answer?.Option && Answer?.Words == other.Answer?.Words && Answer?.By == other.Answer?.By
         && PickedOf(Answer) == PickedOf(other.Answer);
@@ -327,9 +323,6 @@ public sealed record PlanView
     /// <summary>The letters of the choices written away from a gate that are asked and wait on the person's answer.</summary>
     public IReadOnlyList<string> AskedOfYou => [.. Choices.Where(choice => choice.Answer is null).Select(choice => choice.Choice.Step)];
 
-    /// <summary><see cref="PlanState.UndoneAt"/>.</summary>
-    public IReadOnlyDictionary<string, long> UndoneAt { get; init; } = ImmutableDictionary<string, long>.Empty;
-
     public bool Declined { get; init; }
 
     /// <summary>A plan with an address that has never been approved, read from the checkout.</summary>
@@ -488,7 +481,6 @@ public sealed record PlanView
             Landed = landed,
             Finished = finished,
             LeftToYou = [.. left.Select(step => step.Letter)],
-            UndoneAt = state.UndoneAt,
             Choices = landed ? [] : [.. PlanSchedule.Asked(state, document, met).Select(choice => Asked(document, state, choice))],
             EndedChoices = [.. document.Steps
                 .Where(step => step is { Choice: true, Of: null }
@@ -562,7 +554,6 @@ public sealed record PlanView
             .ToList();
         return new PlanChoiceView(asked, answer, answer is null || PlanSchedule.BegunAfter(state, document, choice.Letter) is null)
         {
-            OutgrownAnswer = state.OutgrownAnswerTo(asked),
             // A part is left out where its whole step is held.
             Holds = [.. held.Where(step => held.All(whole => whole.Letter != step.Of)).Select(step => step.Letter)],
         };
@@ -600,7 +591,6 @@ public sealed record PlanView
             Findings = state.FindingsOf(landing),
             Choices = [.. state.ChoicesOf(landing).Select(choice => new PlanChoiceView(choice, state.AnswerTo(choice), open)
             {
-                OutgrownAnswer = state.OutgrownAnswerTo(choice),
                 Holds = [.. document.Steps
                     .Where(step => step is { Choice: false, Dropped: false, Ticked: false } && document.Find(choice.Step) is { } asked && document.ChoicesBefore(step).Contains(asked))
                     .Select(step => step.Letter)],

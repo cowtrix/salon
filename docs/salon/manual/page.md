@@ -28,12 +28,15 @@
   ([the reach port](server.md#reach-from-away)). The machine's own port has nothing to pair,
   and there `/pair` is not found.
 - **A phone can add salon to its home screen.** The page names a web app manifest
-  (`salon.webmanifest`, with `icons/salon.svg`), so that salon opens from there at `/` in a window
-  of its own, and `install.js` registers a service worker (`worker.js`) for the whole page. The
-  server's answer for the worker carries `Service-Worker-Allowed: /`, without which it could
-  claim only its own folder. The worker has no handler of `fetch`: it keeps no copy of any page
+  (`salon.webmanifest`, with `icons/salon.svg` and PNGs of 192 and 512 pixels), and its head a
+  PNG of 180 (`apple-touch-icon`), so that salon opens from there at `/` in a window of its own,
+  and `install.js` registers a service worker (`worker.js`) for the whole page. The server's
+  answer for the worker carries `Service-Worker-Allowed: /`, without which it could claim only
+  its own folder. The worker has no handler of `fetch`: it keeps no copy of any page
   and stands in front of no request. A browser without service workers shows the page as before.
-  The three files keep their names, with no fingerprint.
+  A notice has the PNG of 192 as its icon, as some phones show no SVG there. The manifest, the
+  icons and `worker.js` keep their names, with no fingerprint. The PNGs are made by hand from
+  `salon.svg`, and are to be made again if it changes.
 - **A paired device can have notices** of what waits on you
   ([what is sent](server.md#reach-from-away)). "Turn on notices", at the foot of the sidebar or
   drawer, asks the phone's permission. The control then says "Notices on", "Notices refused" or

@@ -56,7 +56,148 @@ public sealed class PhoneNoticeTests : IDisposable
     private Reach Reach => new(_home, TimeProvider.System);
 
     private PhoneNotices Server(DeskFeed? feed = null) => new(
-        feed ?? _feed, _tasks, new NoticeRecord(_home), new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance);
+        feed ?? _feed, _tasks, Kept, new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance);
+
+    private NoticeRecord Kept => new(_home, TimeProvider.System);
+
+    /// <summary>What is sent at a look over these things, with all of the source read.</summary>
+    private int Sent(IEnumerable<PhoneNotices.Notice> waiting) =>
+        Kept.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.On))], [new(Key, [])]).Count;
+
+    /// <summary>What a server sends that starts while a file is held open, so that it cannot read it.</summary>
+    private IReadOnlyList<string> DueWhileHeld(string file, string unread)
+    {
+        using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var tasks = _repo.Source.FeedOf(new FixedRepositories(new ListedRepository(Key, _repo.Root)), dataFolder: _home);
+        Until.True(
+            () =>
+            {
+                tasks.Refresh();
+                return tasks.Found.ContainsKey(Key);
+            },
+            "the repository to be found");
+        var feed = new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
+        Assert.Contains(feed.ReadSources(), source => source.Unread.Contains(unread));
+        return new PhoneNotices(feed, tasks, Kept, new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance).Due();
+    }
+
+    [Fact]
+    public void A_chat_that_cannot_be_read_ends_no_wait_and_what_began_in_it_is_sent_once_it_is_read()
+    {
+        Assert.Empty(Server().Due());
+        Ask("TST-PR-1");
+        Assert.Single(Server().Due());
+        Ask("TST-PR-2");
+
+        Assert.Empty(DueWhileHeld(
+            Path.Combine(OwnerRoom.Folder(_home, Key, One), ConversationHost.LogFile), DeskFeed.TalkOf(WorldView.PlanNodeId(Key, One))));
+
+        Assert.Single(Server().Due());
+        Assert.Empty(Server().Due());
+    }
+
+    [Fact]
+    public void A_plan_that_cannot_be_read_ends_no_wait()
+    {
+        Assert.Empty(Server().Due());
+        ShowGate();
+        Assert.Single(Server().Due());
+
+        Assert.Empty(DueWhileHeld(new PlanLog(_repo.Root, One).File, WorldView.PlanNodeId(Key, One)));
+
+        Assert.Empty(Server().Due());
+    }
+
+    [Fact]
+    public void Another_plan_that_cannot_be_read_ends_no_wait_of_a_step_that_comes_after_it()
+    {
+        Assert.Empty(Server().Due());
+        var other = new Address("TST", "PL", 2);
+        var waits = new Address("TST", "PL", 3);
+        _repo.Write($"docs/salon/plans/{other}-another.md", "# Another\n\n- [x] [[a]] Done.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repo.Write($"docs/salon/plans/{waits}-waits.md", $"# Waits\n\n- [ ] [[a]] {{after {other}a; human}} Look.\n- [ ] [[b]] {{after a; gate}} Land.\n");
+        _repo.Commit("Two plans");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, other, 100_000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(_repo.Root, _repo.Source, waits, 100_000, ["tests/**"], TimeProvider.System);
+        Until.True(
+            () =>
+            {
+                _tasks.Refresh();
+                return _tasks.Plans.Count(p => !p.Plan.Unapproved) == 3;
+            },
+            "the plans to be read");
+        _feed.Refresh();
+        Assert.Equal("Your step", Read(Assert.Single(Server().Due())).Title);
+
+        Assert.Empty(DueWhileHeld(new PlanLog(_repo.Root, other).File, FolderTaskFeed.AfterOf(WorldView.PlanNodeId(Key, waits))));
+
+        Assert.Empty(Server().Due());
+    }
+
+    [Fact]
+    public void A_plan_to_approve_that_cannot_be_read_ends_no_wait()
+    {
+        Assert.Empty(Server().Due());
+        const string Draft = "docs/salon/plans/TST-PL-2-a-draft.md";
+        _repo.Write(Draft, "# A draft\n\n- [ ] [[a]] {after -; gate} Land.\n");
+        Until.True(
+            () =>
+            {
+                _tasks.Refresh();
+                return _tasks.Plans.Any(p => p.Plan.Unapproved);
+            },
+            "the draft to be read");
+        _feed.Refresh();
+        Assert.Equal("Plan to approve", Read(Assert.Single(Server().Due())).Title);
+
+        Assert.Empty(DueWhileHeld(Path.Combine(_repo.Root, Draft), FolderTaskFeed.UnapprovedOf(Key)));
+
+        Assert.Empty(Server().Due());
+    }
+
+    [Fact]
+    public async Task A_task_that_cannot_be_read_ends_no_wait_of_a_step_that_comes_after_it()
+    {
+        Assert.Empty(Server().Due());
+        await _repo.DriverWithChecks(new FakeProvider(Script(Passing)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "awaited", Description = Description });
+        _tasks.Refresh();
+        _feed.Refresh();
+        Assert.Equal("Gate", Read(Assert.Single(Server().Due())).Title);
+        await _repo.DriverWithChecks(new FakeProvider(Script())).DecideAsync("awaited", approve: true);
+        _tasks.Refresh();
+        var awaited = Assert.Single(_tasks.Tasks).Reference;
+
+        var waits = new Address("TST", "PL", 2);
+        _repo.Write($"docs/salon/plans/{waits}-waits.md", $"# Waits\n\n- [ ] [[a]] {{after {awaited}; human}} Look.\n- [ ] [[b]] {{after a; gate}} Land.\n");
+        _repo.Commit("A plan");
+        PlanApprovals.Approve(_repo.Root, _repo.Source, waits, 100_000, ["tests/**"], TimeProvider.System);
+        Until.True(
+            () =>
+            {
+                _tasks.Refresh();
+                return _tasks.Plans.Count(p => !p.Plan.Unapproved) == 2;
+            },
+            "the plan to be read");
+        _feed.Refresh();
+        Assert.Equal("Your step", Read(Assert.Single(Server().Due())).Title);
+
+        // Written again, so that nothing kept from an earlier read of it stands in for the read that fails.
+        var info = Path.Combine(Driver.TasksDirectory(_repo.Root), "awaited", "task.json");
+        File.SetLastWriteTimeUtc(info, DateTime.UtcNow);
+        Assert.Empty(DueWhileHeld(info, FolderTaskFeed.AfterOf(WorldView.PlanNodeId(Key, waits))));
+
+        Assert.Empty(Server().Due());
+    }
+
+    [Fact]
+    public void A_record_of_the_earlier_form_is_begun_again_and_sends_nothing_that_waits()
+    {
+        Ask("TST-PR-1");
+        File.WriteAllText(Kept.FilePath, $$$"""{"Read":["{{{Key}}}"],"Seen":[],"Held":{}}""");
+
+        Assert.Empty(Server().Due());
+    }
 
     private void Ask(string id)
     {
@@ -122,8 +263,7 @@ public sealed class PhoneNoticeTests : IDisposable
         Ask("TST-PR-1");
         using var tasks = _repo.Source.FeedOf(new FixedRepositories(new ListedRepository(Key, _repo.Root)), dataFolder: _home);
         var feed = new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
-        var server = new PhoneNotices(
-            feed, tasks, new NoticeRecord(_home), new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance);
+        var server = new PhoneNotices(feed, tasks, Kept, new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance);
         Assert.Empty(server.Due());
 
         Until.True(
@@ -214,16 +354,14 @@ public sealed class PhoneNoticeTests : IDisposable
     [InlineData(true)]
     public void A_choice_changed_after_its_answer_is_told_again(bool atGate)
     {
-        var record = new NoticeRecord(_home);
-        ReadSource[] read = [new(Key, [])];
-        record.Take([], read);
+        Sent([]);
         PlanDocument Written(string question) => Plans.Read(One,
             $"- [x] [[a]] One.\n- [ ] [[m]] {{{(atGate ? "at k" : "after a")}; choice}} {question}\n- [ ] [[k]] {{after {(atGate ? "a" : "m")}; gate}} Land.");
         var answer = new ChoiceAnswered
         {
             Seq = 2, Gate = atGate ? "k" : null, Choice = GateChoice.Of(Written("Which way?").Find("m")!), Words = "Left.", By = "you",
         };
-        int Sent(string question, params PlanEvent[] then)
+        int Look(string question, params PlanEvent[] then)
         {
             var document = Written(question);
             var state = PlanState.Fold([new PlanApproved
@@ -243,13 +381,16 @@ public sealed class PhoneNoticeTests : IDisposable
                 .Select(widget => new ConversationItem(widget.From, Widget: widget))]);
             var owner = WorldView.PlanNodeId(Key, One);
             var waiting = Told([], view, id => atGate && id == owner ? chat : null).Where(notice => notice.Kind == "Choice");
-            return record.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.Of))], read).Count;
+            return Sent(waiting);
         }
 
-        Assert.Equal(1, Sent("Which way?"));
-        Assert.Equal(0, Sent("Which way?", answer));
-        Assert.Equal(1, Sent("Which way now?", answer));
-        Assert.Equal(0, Sent("Which way now?", answer));
+        // Asked, answered, the answer taken back, answered again, then changed so that the answer no longer fits.
+        int[] sent =
+        [
+            Look("Which way?"), Look("Which way?", answer), Look("Which way?"), Look("Which way?", answer),
+            Look("Which way now?", answer), Look("Which way now?", answer),
+        ];
+        Assert.Equal([1, 0, 1, 0, 1, 0], sent);
     }
 
     [Fact]
@@ -295,17 +436,14 @@ public sealed class PhoneNoticeTests : IDisposable
     public void A_step_is_told_again_after_its_failure_is_mended()
     {
         var failure = new StepFailure("a", "No.", "you", "", 5, default);
-        string[] Ids(PlanStepView step) => [.. Told([], Running with { Steps = [step] }).Select(notice => notice.Id)];
-        var step = new PlanStepView { Letter = "a", Text = "Do it.", Human = true, YourTurn = true };
+        var turn = new PlanStepView { Letter = "a", Text = "Do it.", Human = true, YourTurn = true };
+        var failed = turn with { YourTurn = false, Standing = failure };
+        var mended = turn with { Standing = failure, Mend = new StepMended { Step = "a", Failure = 5, Task = "t", Commit = "abc" } };
+        Sent([]);
 
-        var first = Assert.Single(Ids(step));
-        Assert.Empty(Ids(step with { YourTurn = false, Standing = failure }));
-        var mended = step with { Standing = failure, Mend = new StepMended { Step = "a", Failure = 5, Task = "t", Commit = "abc" } };
-        var second = Assert.Single(Ids(mended));
+        int[] sent = [.. new[] { turn, failed, mended, mended }.Select(step => Sent(Told([], Running with { Steps = [step] })))];
 
-        Assert.NotEqual(first, second);
-        Assert.Equal(second, Assert.Single(Ids(mended)));
-        Assert.NotEqual(second, Assert.Single(Ids(mended with { Standing = failure with { Seq = 9 } })));
+        Assert.Equal([1, 0, 1, 0], sent);
     }
 
     [Fact]
@@ -366,6 +504,11 @@ public sealed class PhoneNoticeTests : IDisposable
         Assert.Equal($"/plane?at={Uri.EscapeDataString(WorldView.TaskNodeId(Key, "at-gate"))}", url);
         Assert.DoesNotContain("quokka", notice);
         Assert.Empty(server.Due());
+
+        // Its log cannot be read at one look, and can at the next.
+        var log = Path.Combine(Driver.TasksDirectory(_repo.Root), "at-gate", "events.jsonl");
+        Assert.Empty(DueWhileHeld(log, WorldView.TaskNodeId(Key, "at-gate")));
+        Assert.Empty(server.Due());
     }
 
     [Fact]
@@ -379,7 +522,7 @@ public sealed class PhoneNoticeTests : IDisposable
             "https://push.example.net/send/abc", Base64Url.EncodeToString([4, .. point.X!, .. point.Y!]), Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16)))));
         using var server = Server();
         await server.StartAsync(CancellationToken.None);
-        Until.True(() => File.Exists(new NoticeRecord(_home).FilePath), "the first look");
+        Until.True(() => File.Exists(Kept.FilePath), "the first look");
 
         Ask("TST-PR-1");
         Until.True(() => _service.Asked == 1, "the first send");

@@ -89,7 +89,7 @@ public class PublishedBuildTests(InstalledSalon salon)
                 script => Assert.Matches(Fingerprinted("_content/Salon.UI/feedback.js"), script));
             Assert.True((await http.GetByteArrayAsync(scripts[0])).Length > 50_000);
             // What a phone takes to add salon to its home screen, asked for by its lasting name.
-            foreach (var file in new[] { "salon.webmanifest", "icons/salon.svg", "worker.js" })
+            foreach (var file in new[] { "salon.webmanifest", "icons/salon.svg", "icons/salon-180.png", "icons/salon-192.png", "icons/salon-512.png", "worker.js" })
             {
                 Assert.NotEmpty(await http.GetByteArrayAsync($"_content/Salon.UI/{file}"));
             }

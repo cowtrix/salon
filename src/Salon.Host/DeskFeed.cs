@@ -35,7 +35,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, SpecialistReading> _pictures = new Dictionary<string, SpecialistReading>();
 
     /// <summary>The Specialists of a repository as last read. A reading that fails leaves the one before standing.</summary>
-    private sealed record SpecialistReading(IReadOnlyList<SpecialistPicture> Pictures, bool Read = true);
+    internal sealed record SpecialistReading(IReadOnlyList<SpecialistPicture> Pictures, bool Read = true);
 
     /// <summary>The name under which <see cref="ReadSources"/> gives a repository's Specialists.</summary>
     internal static string SpecialistSource(string repository) => $"{repository}/@specialists";
@@ -43,27 +43,73 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>How a conversation is named in what could not be read.</summary>
     internal static string TalkOf(string nodeId) => $"talk:{nodeId}";
 
-    private volatile IReadOnlyList<ReadSource> _sources = [];
+    /// <summary>What the conversations are drawn from.</summary>
+    /// <param name="Read">The conversations that were read, as <see cref="TalkOf"/> names them.</param>
+    internal sealed record Chats(
+        IReadOnlyDictionary<string, ConversationState> Desks, IReadOnlyDictionary<string, ConversationState> Owners,
+        IReadOnlyDictionary<string, SpecialistReading> Pictures, IReadOnlyDictionary<string, ConversationState> Specialists,
+        IReadOnlySet<string> Abandoned, IReadOnlySet<string> Read);
+
+    /// <summary>Replaced once a reading is whole, so that no conversation is called read beside one of an earlier or later reading.</summary>
+    private volatile Chats? _lastRead;
+
+    /// <summary>What the last whole reading left; the constructor makes the first.</summary>
+    internal Chats LastRead => _lastRead!;
+
+    private static readonly IReadOnlySet<string> NoneAsked = new HashSet<string>();
+
+    private IReadOnlyList<ReadSource> _sources = [];
 
     /// <summary>
-    /// What had been read when the conversations last were: each repository that was found, by its key, and its
-    /// Specialists, each with what in it could not be. One not named may lack what it holds only because it has not
-    /// been read.
+    /// What has been read, of what the task feed holds now: each repository that was found, by its key, and its
+    /// Specialists, each with what in it could not be or has not been yet. One not named may lack what it holds only
+    /// because it has not been read.
     /// </summary>
-    internal IReadOnlyList<ReadSource> ReadSources() => _sources;
+    internal IReadOnlyList<ReadSource> ReadSources() => ReadSources(LastRead);
 
-    /// <summary>Takes what the last reading covers. Returns whether that differs from before.</summary>
-    /// <param name="found">What the task feed had found before the conversations were read.</param>
-    /// <param name="unread">The conversations that could not be read, by the source that holds each.</param>
-    private bool RefreshSources(IReadOnlyDictionary<string, IReadOnlyList<string>> found, ILookup<string, string> unread)
+    internal IReadOnlyList<ReadSource> ReadSources(Chats chats)
     {
         // While the list cannot be read, conversations are not shown, so nothing says what they hold.
-        IReadOnlyList<ReadSource> sources = _tasks.Problem is not null ? [] :
-        [
-            .. found.Select(f => new ReadSource(f.Key, [.. f.Value, .. unread[f.Key]])),
-            .. _pictures.Where(p => p.Value.Read && found.ContainsKey(p.Key))
-                .Select(p => new ReadSource(SpecialistSource(p.Key), [.. unread[SpecialistSource(p.Key)]])),
-        ];
+        if (_tasks.Problem is not null)
+        {
+            return [];
+        }
+
+        var (talks, pictures) = (chats.Read, chats.Pictures);
+        var owned = _tasks.Plans.Where(p => OpenTurns.Owned(p.Plan))
+            .ToLookup(p => p.Repository, p => WorldView.PlanNodeId(p.Repository, p.Plan.Address), StringComparer.Ordinal);
+        List<ReadSource> sources = [];
+        foreach (var (repository, unread) in _tasks.Found)
+        {
+            var reading = pictures.GetValueOrDefault(repository);
+            List<string> specialists =
+            [
+                .. (reading?.Pictures ?? []).Select(p => (p.Problem, Talk: TalkOf(WorldView.SpecialistNodeId(repository, p.Name))))
+                    .Where(p => p.Problem is not null || !talks.Contains(p.Talk))
+                    .Select(p => p.Talk),
+            ];
+            // What its Specialists passed to its Desk is read from them.
+            var whole = _specialists is null || reading is { Read: true } && specialists.Count == 0;
+            sources.Add(new ReadSource(repository,
+            [
+                .. unread,
+                .. owned[repository].Prepend(WorldView.DeskNodeId(repository)).Select(TalkOf).Where(talk => !talks.Contains(talk)),
+                .. whole ? Array.Empty<string>() : [SpecialistSource(repository)],
+            ]));
+            if (reading is { Read: true })
+            {
+                sources.Add(new ReadSource(SpecialistSource(repository), specialists));
+            }
+        }
+
+        return sources;
+    }
+
+    /// <summary>Takes which conversations the last reading read. Returns whether what has been read differs from before.</summary>
+    private bool RefreshSources(IEnumerable<string> talks)
+    {
+        _lastRead = Now(talks.ToHashSet(StringComparer.Ordinal));
+        var sources = ReadSources();
         var same = sources.Count == _sources.Count
             && sources.Zip(_sources).All(pair => pair.First.Source == pair.Second.Source && pair.First.Unread.SequenceEqual(pair.Second.Unread));
         _sources = sources;
@@ -494,11 +540,15 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>The escalations the Desks passed to the person that this server has drawn, by item id, so that one answered elsewhere is shown ended.</summary>
     private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
-    public Conversation? Conversation(string id)
+    private Chats Now(IReadOnlySet<string> read) => new(_desks, _owners, _pictures, _specialistConversations, _abandoned, read);
+
+    public Conversation? Conversation(string id) => Conversation(id, Now(NoneAsked));
+
+    internal Conversation? Conversation(string id, Chats chats)
     {
         var agent = "Desk";
         var ofSpecialist = false;
-        var state = Of(id);
+        var state = Of(id, chats.Desks);
         IReadOnlyList<ConversationItem> asked = [];
         string? ofWhom = null;
         RepositoryPlan? owned = null;
@@ -507,7 +557,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             owned = found;
             agent = "Owner";
             ofWhom = plan.Address.ToString();
-            state = _owners.GetValueOrDefault(id, ConversationState.Initial);
+            state = chats.Owners.GetValueOrDefault(id, ConversationState.Initial);
             asked =
             [
                 .. plan.Choices.Select(choice => Asking(choice, plan.Address, $"Choice {choice.Choice.Step} of {plan.Address}")),
@@ -517,12 +567,12 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             ];
         }
 
-        if (state is null && SpecialistOf(id) is { } specialist)
+        if (state is null && SpecialistOf(id, chats.Pictures) is { } specialist)
         {
             agent = specialist.Picture.Name;
             ofWhom = agent;
             ofSpecialist = true;
-            state = _specialistConversations.GetValueOrDefault(id, ConversationState.Initial);
+            state = chats.Specialists.GetValueOrDefault(id, ConversationState.Initial);
         }
 
         if (state is null)
@@ -550,10 +600,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 : [])
             .ToList();
         if (agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } told
-            && _pictures.TryGetValue(told.Key, out var reading))
+            && chats.Pictures.TryGetValue(told.Key, out var reading))
         {
             // Each stands before the first message later than it, so that rows are joined only where no message lies between.
-            foreach (var passed in PassedToDesk(told.Key, reading, state, !_abandoned.Contains(id)).OrderBy(item => item.Widget!.At))
+            foreach (var passed in PassedToDesk(told.Key, reading, state, !chats.Abandoned.Contains(id)).OrderBy(item => item.Widget!.At))
             {
                 var later = items.FindIndex(item => item.Message?.At > passed.Widget!.At);
                 items.Insert(later < 0 ? items.Count : later, passed);
@@ -563,7 +613,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return new Conversation(items)
         {
             Answering = state.OpenTurn is not null,
-            Abandoned = state.OpenTurn is not null && (_abandoned.Contains(id) || SpecialistOf(id)?.Picture.Abandoned == true),
+            Abandoned = state.OpenTurn is not null && (chats.Abandoned.Contains(id) || SpecialistOf(id, chats.Pictures)?.Picture.Abandoned == true),
             Problem = state.OpenTurn is null && state.LastProblem is { } problem ? (ofSpecialist ? SpecialistTurnLine.Reason(problem) : problem) : null,
             Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
@@ -680,9 +730,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         // While the list cannot be read, the repositories are those it last gave, and who holds a key is not known.
         state.ToldTo(_tasks.Problem is null ? _tasks.Repositories.FirstOrDefault(r => r.Key == repository)?.Checkout : null);
 
-    private (string Repository, SpecialistPicture Picture)? SpecialistOf(string nodeId)
+    private (string Repository, SpecialistPicture Picture)? SpecialistOf(string nodeId) => SpecialistOf(nodeId, _pictures);
+
+    private static (string Repository, SpecialistPicture Picture)? SpecialistOf(string nodeId, IReadOnlyDictionary<string, SpecialistReading> pictures)
     {
-        foreach (var (key, reading) in _pictures)
+        foreach (var (key, reading) in pictures)
         {
             if (reading.Pictures.FirstOrDefault(p => WorldView.SpecialistNodeId(key, p.Name) == nodeId) is { } picture)
             {
@@ -696,7 +748,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private volatile IReadOnlyDictionary<string, ConversationState> _specialistConversations = new Dictionary<string, ConversationState>();
 
     /// <summary>Reads the conversation of every Specialist shown, as <see cref="Refresh"/> reads a Desk's. Returns whether any had more in it.</summary>
-    private bool RefreshSpecialistConversations(List<(string Source, string Unread)> unread)
+    private bool RefreshSpecialistConversations(List<string> unread)
     {
         var before = _specialistConversations;
         var states = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
@@ -718,7 +770,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 {
                     _logger.LogWarning(e, "The conversation of {Specialist} of {Repository} could not be read.", picture.Name, repository);
-                    unread.Add((SpecialistSource(repository), TalkOf(id)));
+                    unread.Add(TalkOf(id));
                 }
 
                 states[id] = state;
@@ -828,8 +880,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// </summary>
     public bool Refresh()
     {
-        var found = _tasks.Found;
-        List<(string Source, string Unread)> unread = [];
+        List<string> unread = [];
         var before = _desks;
         var desks = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
         var changed = false;
@@ -851,7 +902,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             {
                 _logger.LogWarning(e, "The conversation of the Desk of {Repository} could not be read.", repository.Key);
                 state = before.GetValueOrDefault(repository.Key, ConversationState.Initial);
-                unread.Add((repository.Key, TalkOf(WorldView.DeskNodeId(repository.Key))));
+                unread.Add(TalkOf(WorldView.DeskNodeId(repository.Key)));
             }
 
             desks[repository.Key] = state;
@@ -886,7 +937,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             boardsMoved = RefreshBoards();
         }
 
-        var sourcesMoved = RefreshSources(found, unread.ToLookup(u => u.Source, u => u.Unread));
+        var sourcesMoved = RefreshSources(desks.Keys.Select(WorldView.DeskNodeId).Concat(_owners.Keys).Concat(_specialistConversations.Keys)
+            .Select(TalkOf).Except(unread, StringComparer.Ordinal));
         var moved = changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved || sourcesMoved;
         if (moved)
         {
@@ -897,7 +949,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     }
 
     /// <summary>Reads the note of every plan shown, and the conversation of the owner of every plan that goes on.</summary>
-    private bool RefreshOwners(List<(string Source, string Unread)> unread)
+    private bool RefreshOwners(List<string> unread)
     {
         var before = _owners;
         var notesBefore = _ownerNotes;
@@ -927,7 +979,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             {
                 _logger.LogWarning(e, "The conversation of the owner of {Plan} of {Repository} could not be read.", plan.Address, repository);
                 state = before.GetValueOrDefault(id, ConversationState.Initial);
-                unread.Add((repository, TalkOf(id)));
+                unread.Add(TalkOf(id));
             }
 
             owners[id] = state;
@@ -1056,14 +1108,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         state is { OpenTurn: null, LastProblem: null, Asked: true }
         && state.Pending.Where(l => l.From == ConversationState.Human).Max(l => l.At) + Grace < now;
 
-    private ConversationState? Of(string nodeId)
+    private ConversationState? Of(string nodeId, IReadOnlyDictionary<string, ConversationState> desks)
     {
         if (_tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == nodeId) is not { Missing: false } repository)
         {
             return null;
         }
 
-        var whole = _desks.GetValueOrDefault(repository.Key, ConversationState.Initial);
+        var whole = desks.GetValueOrDefault(repository.Key, ConversationState.Initial);
         var shown = Visible(repository.Key, whole);
         // Where only what is not shown was waiting, a turn's failure is of nothing the person can see.
         return whole.Asked && !shown.Asked ? shown with { LastProblem = null } : shown;

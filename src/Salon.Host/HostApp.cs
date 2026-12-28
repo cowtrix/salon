@@ -178,7 +178,7 @@ public static class HostApp
         services.AddSingleton(provider => new WebPush(
             Data(provider)!, provider.GetRequiredService<Reach>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<PushTransport>().Handler));
         services.AddHostedService(provider => new PhoneNotices(
-            provider.GetRequiredService<DeskFeed>(), provider.GetRequiredService<FolderTaskFeed>(), new NoticeRecord(Data(provider)!),
+            provider.GetRequiredService<DeskFeed>(), provider.GetRequiredService<FolderTaskFeed>(), new NoticeRecord(Data(provider)!, provider.GetRequiredService<TimeProvider>()),
             provider.GetRequiredService<WebPush>(), provider.GetRequiredService<ILogger<PhoneNotices>>()));
     }
 

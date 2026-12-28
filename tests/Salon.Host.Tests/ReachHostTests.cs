@@ -193,16 +193,33 @@ public sealed class ReachHostTests : IAsyncLifetime
         SaysNothingOfSalons(await beyond.Content.ReadAsStringAsync(), key);
 
         // What a phone takes to add salon to its home screen, which it may ask for without the cookie.
-        foreach (var path in new[] { "/_content/Salon.UI/salon.webmanifest", "/_content/Salon.UI/icons/salon.svg", "/_content/Salon.UI/worker.js" })
+        var manifest = new Uri($"{Phone}/_content/Salon.UI/salon.webmanifest");
+        var script = new Uri($"{Phone}/_content/Salon.UI/worker.js");
+        using var named = JsonDocument.Parse(await _http.GetStringAsync(manifest));
+        Uri[] inManifest = [.. named.RootElement.GetProperty("icons").EnumerateArray().Select(icon => new Uri(manifest, icon.GetProperty("src").GetString()))];
+        // The head is the page's own, which an unpaired device does not get.
+        var page = await _http.GetStringAsync($"{Machine}/list");
+        Uri[] inHead = [.. Regex.Matches(page, "<link rel=\"apple-touch-icon\" href=\"([^\"]+)\"").Select(link => new Uri(new Uri(Phone), link.Groups[1].Value))];
+        Uri[] inNotice = [.. Regex.Matches(await _http.GetStringAsync(script), "icon: '([^']+)'").Select(icon => new Uri(script, icon.Groups[1].Value))];
+        Assert.NotEmpty(inManifest);
+        Assert.NotEmpty(inHead);
+        Assert.NotEmpty(inNotice);
+
+        foreach (var url in new[] { manifest, script }.Concat(inManifest).Concat(inHead).Concat(inNotice).Distinct())
         {
-            using var file = await AskAsync(Phone + path);
+            using var file = await AskAsync(url.AbsoluteUri);
             Assert.Equal(HttpStatusCode.OK, file.StatusCode);
-            using var past = await AskAsync(Phone + path, headers: ("Range", "bytes=99999999-"));
+            if (url.AbsolutePath.EndsWith(".png", StringComparison.Ordinal))
+            {
+                Assert.Equal("image/png", file.Content.Headers.ContentType?.MediaType);
+            }
+
+            using var past = await AskAsync(url.AbsoluteUri, headers: ("Range", "bytes=99999999-"));
             SaysNothingOfSalons(await past.Content.ReadAsStringAsync(), key);
         }
 
         // Without it a browser would not let the worker have the whole page.
-        using var worker = await AskAsync($"{Phone}/_content/Salon.UI/worker.js");
+        using var worker = await AskAsync(script.AbsoluteUri);
         Assert.Equal("/", Assert.Single(worker.Headers.GetValues("Service-Worker-Allowed")));
     }
 

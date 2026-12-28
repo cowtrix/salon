@@ -109,11 +109,12 @@ What the reach port does:
   started with: after `salon reach on` with another name, start the server again.
 - It takes that name or `localhost` or `127.0.0.1` as the request's host, and no origin but
   `https://` and the name. A `POST` or a WebSocket with no origin is refused.
-- A device that is not paired gets the pairing page at `/pair` and its stylesheet, and the three
-  files a phone takes to add salon to its home screen: the web app manifest, its icon and the
-  service worker ([the page](page.md)). It gets nothing else. A phone may ask for them without
-  its cookie, so a paired device gets them the same way. Another page asked for leads to `/pair`;
-  every other request is refused. A wrong, used or expired code gets the same short answer.
+- A device that is not paired gets the pairing page at `/pair` and its stylesheet, and the files
+  a phone takes to add salon to its home screen: the web app manifest, its icons (the SVG and
+  the PNGs of 180, 192 and 512 pixels) and the service worker ([the page](page.md)). It gets
+  nothing else. A phone may ask for them without its cookie, so a paired device gets them the
+  same way. Another page asked for leads to `/pair`; every other request is refused. A wrong,
+  used or expired code gets the same short answer.
 - A paired device gets salon's page. Within 5 seconds of `salon reach forget`, `salon reach off`
   or its 30 days unused running out, its open page is cut off and cannot connect again. What an
   open page sends over its connection is no use of the device: loading a page is.
@@ -153,14 +154,17 @@ Notices when something waits:
 - What waits the first time salon looks is not sent, and a device that allows notices later is
   sent nothing old. What came to wait while no such server ran is sent when one starts. A task,
   plan or chat that cannot be read at that first look is not sent what it holds when first read.
-- What comes to wait again is sent again: a held proposal, a task stopped or a gate reached once
-  more, your step after its failure is mended, a choice changed so that your answer no longer
-  fits it, and what a reverted landing gives back to you.
+- One notice is sent for each wait that begins: salon sends one for a thing that waits and did
+  not wait when salon last looked, so what stops waiting and waits again is sent again. Where
+  something a thing is read from cannot be read, such as a log, a chat, its plan or another plan
+  its step comes after, no wait of it ends or begins until it is read. A thing with no number of
+  its own, such as the turn of your step, that stops waiting and waits again between two looks or
+  while the server is off gives no second notice.
 - After salon's push key changes, a device is subscribed anew when it next loads the page, or is
   offered the button again.
-- `notices.json` in salon's data folder keeps which things have been seen, so nothing is sent
-  twice, also after a restart. A thing is written there before its notice is sent: one that
-  fails is logged and not tried again.
+- `notices.json` in salon's data folder keeps what waits now, each with when its wait began, so
+  nothing is sent again after a restart. A wait is written there before its notice is sent: one
+  that fails is logged and not tried again.
 
 ## Rights
 

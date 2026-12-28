@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Salon.Core;
@@ -1481,9 +1480,6 @@ public sealed record PlanState
     /// <summary>The failures of steps that a merged task mended. They are no escalations any more.</summary>
     public IReadOnlyList<StepMended> StepMends { get; init; } = [];
 
-    /// <summary>By letter, the last reverted landing that took back a step's mark or failure or a choice's answer: it may wait on the person anew.</summary>
-    public IReadOnlyDictionary<string, long> UndoneAt { get; init; } = ImmutableDictionary<string, long>.Empty;
-
     /// <summary>The record from which the landing has waited on the person, shown at its gate or approved and refused.</summary>
     public long LandingSince { get; init; }
 
@@ -1549,10 +1545,6 @@ public sealed record PlanState
 
     /// <summary>The answer to a choice as shown; null where there is none, or the choice has changed since it was given.</summary>
     public ChoiceAnswered? AnswerTo(GateChoice choice) => Answers.LastOrDefault(a => a.Choice.Step == choice.Step) is { } answer && answer.Choice.Fits(choice) ? answer : null;
-
-    /// <summary>The record of the last answer to a choice where it has changed since, so that it is asked again; null otherwise.</summary>
-    public long? OutgrownAnswerTo(GateChoice choice) =>
-        Answers.LastOrDefault(a => a.Choice.Step == choice.Step) is { } answer && !answer.Choice.Fits(choice) ? answer.Seq : null;
 
     /// <summary>The answers that stand to the choices a gate last showed, in their order.</summary>
     public IReadOnlyList<ChoiceAnswered> AnswersAt(string gate) =>
@@ -1793,7 +1785,6 @@ public sealed record PlanState
                 Revising = null,
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
                 Holds = x.To,
-                UndoneAt = UndoneBy(x.Seq),
                 Answers = [.. Answers.Where(a => a.Gate is null ? a.Seq < LandedSeq : Landed.Any(l => l.Gate == a.Gate))],
                 // The branch was set back past the ticks made since the last landing.
                 Marked = [.. Marked.Take(LandedMarks)],
@@ -1859,20 +1850,6 @@ public sealed record PlanState
 
         var followed = next.Followed(e) with { LastSeq = e.Seq, Refusal = next.Approving is null ? null : next.Refusal };
         return followed.LandingWait is { } wait && wait != LandingWait ? followed with { LandingSince = e.Seq } : followed;
-    }
-
-    // What a reverted landing takes back, as its fold does.
-    private Dictionary<string, long> UndoneBy(long seq)
-    {
-        var undone = new Dictionary<string, long>(UndoneAt);
-        foreach (var letter in Marked.Skip(LandedMarks).Select(mark => mark.Letter)
-            .Concat(Failures.Where(failure => failure.Seq > LandedSeq && !failure.Reverted).Select(failure => failure.Letter))
-            .Concat(Answers.Where(a => a.Gate is null ? a.Seq >= LandedSeq : Landed.All(l => l.Gate != a.Gate)).Select(a => a.Choice.Step)))
-        {
-            undone[letter] = seq;
-        }
-
-        return undone;
     }
 
     /// <summary>

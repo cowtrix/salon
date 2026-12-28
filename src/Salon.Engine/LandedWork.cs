@@ -30,15 +30,20 @@ public sealed class LandedWork
     /// once, so what they record later is not seen. In a look (<see cref="TaskListing"/>) that reading is the look's.
     /// A commit that is not there is in nothing unless a log names it.
     /// </summary>
-    public Func<string, string, bool> In(IRepository repository)
+    public Func<string, string, bool> In(IRepository repository) => In(repository, out _);
+
+    /// <summary><see cref="In(IRepository)"/>.</summary>
+    /// <param name="unread">Asked after a no: a log could not be opened, so what it landed may be in the tip after all.</param>
+    public Func<string, string, bool> In(IRepository repository, out Func<bool> unread)
     {
-        var squashes = new Lazy<IReadOnlyList<Squash>>(() => Read(repository));
+        var read = new Lazy<IReadOnlyList<Squash?>>(() => Read(repository));
+        unread = () => read.Value.Contains(null);
         bool Carries(Squash squash, string commit) => commit == squash.Join || repository.IsAncestor(commit, squash.Carried);
         return (commit, tip) => repository.IsAncestor(commit, tip)
-            || squashes.Value.Any(squash => Carries(squash, commit)
+            || read.Value.OfType<Squash>().Any(squash => Carries(squash, commit)
                 && (repository.IsAncestor(squash.Commit, tip)
                     // A task of no plan squashed onto a plan's branch is then carried by the plan's own squash.
-                    || squashes.Value.Any(later => later.Join is not null && Carries(later, squash.Commit) && repository.IsAncestor(later.Commit, tip))));
+                    || read.Value.OfType<Squash>().Any(later => later.Join is not null && Carries(later, squash.Commit) && repository.IsAncestor(later.Commit, tip))));
     }
 
     /// <summary>
@@ -66,7 +71,7 @@ public sealed class LandedWork
                 return judged;
             }
 
-            var squashes = Read(repository);
+            var squashes = Read(repository).OfType<Squash>().ToList();
             var present = repository.Present([.. judged.Keys.Concat(squashes.Select(squash => squash.Carried)).Distinct()]);
             HashSet<string> CarriedBy(IEnumerable<Squash> among)
             {
@@ -93,12 +98,13 @@ public sealed class LandedWork
         return judged;
     }
 
-    private IReadOnlyList<Squash> Read(IRepository repository) =>
+    /// <summary>The squashes, with a null for each log that could not be opened.</summary>
+    private IReadOnlyList<Squash?> Read(IRepository repository) =>
         TaskListing.Squashes(repository.MainRootFolder, () => ReadLogs(repository));
 
-    private IReadOnlyList<Squash> ReadLogs(IRepository repository)
+    private IReadOnlyList<Squash?> ReadLogs(IRepository repository)
     {
-        var found = new List<Squash>();
+        var found = new List<Squash?>();
         var checkout = Path.GetFullPath(repository.MainRootFolder);
         var archive = TaskArchive.OfMain(repository);
         foreach (var id in archive.TaskIds())
@@ -122,7 +128,7 @@ public sealed class LandedWork
 
     /// <summary>A log that cannot be read carries nothing: what it landed is then in a tip only by ancestry.</summary>
     /// <param name="read">The squashes, and the stamp they are kept by where it is older than the one taken here.</param>
-    private IReadOnlyList<Squash> Recorded(string checkout, string file, Func<(IReadOnlyList<Squash> Squashes, (long, DateTime)? Before)> read)
+    private IReadOnlyList<Squash?> Recorded(string checkout, string file, Func<(IReadOnlyList<Squash> Squashes, (long, DateTime)? Before)> read)
     {
         try
         {
@@ -143,8 +149,12 @@ public sealed class LandedWork
             _kept[file] = (before ?? stamp, squashes);
             return squashes;
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [null];
+        }
         // Json gives NotSupportedException for a line that names no kind of event.
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception e) when (e is JsonException or NotSupportedException)
         {
             return [];
         }

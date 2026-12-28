@@ -25,11 +25,23 @@ public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWor
         Holds(repository, tip, after, ref unmetPlan, log => log.State());
 
     /// <summary>The same, for one who keeps the plans' states: <paramref name="stateOf"/> gives that of an awaited plan.</summary>
-    public bool Holds(IRepository repository, string tip, After after, ref bool unmetPlan, Func<PlanLog, PlanState> stateOf)
+    public bool Holds(IRepository repository, string tip, After after, ref bool unmetPlan, Func<PlanLog, PlanState> stateOf) =>
+        Look(repository, tip, after, ref unmetPlan, stateOf) ?? false;
+
+    /// <summary>The same, told apart from a thing that could not be read, which gives null.</summary>
+    public bool? Look(IRepository repository, string tip, After after)
+    {
+        var unmetPlan = false;
+        return Look(repository, tip, after, ref unmetPlan, log => log.State());
+    }
+
+    private bool? Look(IRepository repository, string tip, After after, ref bool unmetPlan, Func<PlanLog, PlanState> stateOf)
     {
         try
         {
-            var isIn = landedWork.In(repository);
+            var isIn = landedWork.In(repository, out var logUnread);
+            // A no is not sure where a log that was asked could not be opened.
+            bool? Asked(bool held) => held || !logUnread() ? held : null;
             if (after.Thing.Kind == Addresses.Plan)
             {
                 var other = stateOf(new PlanLog(repository.MainRootFolder, after.Thing));
@@ -44,7 +56,7 @@ public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWor
                 {
                     var done = other.Base is { } approvedAt && isIn(approvedAt, tip);
                     unmetPlan |= !done;
-                    return done;
+                    return Asked(done);
                 }
 
                 var document = Plans.Read(after.Thing, text);
@@ -60,24 +72,29 @@ public sealed class OutsideMet(TaskArchiveFactory archives, LandedWork landedWor
 
                 var held = gate is not null && other.Landed.Any(landed => landed.Gate == gate.Letter && isIn(landed.Commit, tip));
                 unmetPlan |= !held;
-                return held;
+                return Asked(held);
             }
 
             var archive = archives.For(repository.MainRootFolder);
-            if (archive.TaskIdOf(after.Thing) is not { } taskId)
+            if (archive.TaskIdOf(after.Thing, out var taskUnread) is not { } taskId)
             {
-                return false;
+                return taskUnread ? null : false;
             }
 
-            var merge = new TaskRecords(archive, mayWrite: false).Kept(taskId) is { } record ? record.Merge
-                : archive.Events(taskId).ReadFrom(0) is { Problem: null } read ? TaskState.Fold(read.Events).Merge
-                : null;
-            return merge?.Commit is { } commit && isIn(commit, tip);
+            var kept = new TaskRecords(archive, mayWrite: false).Kept(taskId);
+            var read = kept is null ? archive.Events(taskId).ReadFrom(0) : null;
+            if (read?.Problem is not null)
+            {
+                return null;
+            }
+
+            var merge = kept is not null ? kept.Merge : TaskState.Fold(read!.Events).Merge;
+            return merge?.Commit is { } commit ? Asked(isIn(commit, tip)) : false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SourceControlException or JsonException)
         {
             unmetPlan |= after.Thing.Kind == Addresses.Plan;
-            return false;
+            return null;
         }
     }
 }

@@ -40,14 +40,14 @@ internal sealed class DeviceNotices(WebPush push, Reach reach, string device, IL
 }
 
 /// <summary>
-/// Sends one notice for each thing that comes to wait on the person, by <see cref="WaitRule"/> and the open items of the
-/// chats. A notice says the kind of thing, the repository and a name, and no other text of the work.
+/// Sends one notice for each wait that begins, of a thing that waits on the person by <see cref="WaitRule"/> and the open
+/// items of the chats. A notice says the kind of thing, the repository and a name, and no other text of the work.
 /// </summary>
 internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRecord record, WebPush push, ILogger<PhoneNotices> logger) : BackgroundService
 {
-    /// <param name="Of">What it is read from, as <see cref="ReadSource.Unread"/> names it.</param>
+    /// <param name="On">What it rests on, as <see cref="ReadSource.Unread"/> names it.</param>
     /// <param name="Silent">It is told by another notice, and is only recorded.</param>
-    internal sealed record Notice(string Id, string Source, string Of, string Kind, string Repository, string Name, string Url, bool Silent = false);
+    internal sealed record Notice(string Id, string Source, IReadOnlyList<string> On, string Kind, string Repository, string Name, string Url, bool Silent = false);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -68,15 +68,24 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
         }
     }
 
-    /// <summary>The text of each notice that is due now. Each is recorded as taken before it is returned.</summary>
+    /// <summary>The text of each notice that is due now. Each wait is recorded as begun before its text is returned.</summary>
     internal IReadOnlyList<string> Due()
     {
         try
         {
-            // Taken before the world, so that no source counts as read whose things the world does not hold yet.
-            var read = feed.ReadSources();
-            var waiting = Waiting(feed.World, tasks.Tasks, tasks.Plans, feed.Conversation);
-            var taken = record.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.Of))], read).ToHashSet(StringComparer.Ordinal);
+            var found = tasks.Found;
+            // Taken before the world, so that no source counts as read whose things the world does not hold yet, and
+            // the conversations are those of the reading that says which were read.
+            var chats = feed.LastRead;
+            var read = feed.ReadSources(chats);
+            var waiting = Waiting(feed.World, tasks.Tasks, tasks.Plans, id => feed.Conversation(id, chats));
+            // A wait ends only on what was read and left out of the same world. The change that moved it brings another look.
+            if (!ReferenceEquals(found, tasks.Found))
+            {
+                return [];
+            }
+
+            var taken = record.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.On))], read).ToHashSet(StringComparer.Ordinal);
             return
             [
                 .. waiting.Where(notice => !notice.Silent && taken.Remove(notice.Id))
@@ -108,7 +117,10 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
         }
     }
 
-    /// <summary>Everything that waits on the person, each as its notice and by an identity of its own.</summary>
+    /// <summary>
+    /// Everything that waits on the person, each as its notice and by a name of its own. A number that a log or a chat
+    /// gives a thing is part of its name, so that two waits of it with no look between them are told apart.
+    /// </summary>
     internal static List<Notice> Waiting(
         WorldView world, IReadOnlyList<TaskView> tasks, IReadOnlyList<RepositoryPlan> repositoryPlans, Func<string, Conversation?> conversation)
     {
@@ -146,15 +158,20 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 _ => node.Label,
             };
 
+            // What the node's conversation rests on: a task's questions are read with the task. A plan owner's holds the
+            // plan's choices too, which may rest on what the plan comes after outside it.
+            string[] talk = node.Kind switch
+            {
+                NodeKind.Task => [node.Id],
+                NodeKind.Plan => [DeskFeed.TalkOf(node.Id), node.Id, FolderTaskFeed.AfterOf(node.Id)],
+                _ => [DeskFeed.TalkOf(node.Id)],
+            };
             var open = node.Kind == NodeKind.PlanStep ? [] : conversation(node.Id)?.OpenWidgets.ToList() ?? [];
             foreach (var item in open)
             {
                 var about = name;
                 var silent = false;
-                // A task's questions are read with the task, and a plan's choices with the plan.
-                var read = node.Kind == NodeKind.Task || plan is not null && item.Id.StartsWith(plan.Address.ToString(), StringComparison.Ordinal)
-                    ? node.Id
-                    : DeskFeed.TalkOf(node.Id);
+                var on = talk;
                 if (item.Widget is EscalationWidget escalation)
                 {
                     var task = escalation.TaskId is { } taskId ? WorldView.TaskNodeId(key, taskId) : null;
@@ -163,14 +180,14 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                         : plans.TryGetValue(planNode, out var whose) ? NameOf(whose)
                         : escalation.Plan.ToString();
                     silent = task is not null && stopped.Contains(task);
-                    read = FolderTaskFeed.EscalationsOf(planNode);
+                    on = task is null ? [.. talk, FolderTaskFeed.EscalationsOf(planNode)] : [.. talk, FolderTaskFeed.EscalationsOf(planNode), task];
+                }
+                else if (item.Widget is PassedWidget)
+                {
+                    on = [.. talk, DeskFeed.SpecialistSource(key)];
                 }
 
-                // A held proposal waits again, having waited when it was asked, and so may a plan's choice.
-                var again = item.Widget is ProposalWidget { State: ProposalState.Held } ? " held"
-                    : plan is not null ? AskedAgain(plan, item.Id)
-                    : "";
-                waiting.Add(new Notice($"{node.Id} {item.Id}{again}", source, read, item.Widget!.Label, repository, about, Address("talk", node.Id), silent));
+                waiting.Add(new Notice($"{node.Id} {item.Id}", source, on, item.Widget!.Label, repository, about, Address("talk", node.Id), silent));
             }
 
             if (!WaitRule.Counted(node))
@@ -178,8 +195,14 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 continue;
             }
 
-            var readFrom = node.Kind == NodeKind.PlanStep ? planId! : node.Id;
-            void Add(string id, string kind) => waiting.Add(new Notice($"{node.Id} {id}", source, readFrom, kind, repository, name, Address("at", node.Id)));
+            string[] restsOn = node.Kind == NodeKind.PlanStep ? [planId!] : [node.Id];
+            if (plan is { Unapproved: true })
+            {
+                restsOn = [.. restsOn, FolderTaskFeed.UnapprovedOf(key)];
+            }
+
+            void Add(string id, string kind, params string[] also) =>
+                waiting.Add(new Notice($"{node.Id} {id}", source, [.. restsOn, .. also], kind, repository, name, Address("at", node.Id)));
 
             var before = waiting.Count;
             if (node.Kind == NodeKind.Task && view is not null)
@@ -213,8 +236,7 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
 
                 if (waiting.Count == before && open.Count == 0 && WaitRule.Task(view))
                 {
-                    // The last question asked: the log grows while the task waits, and this does not.
-                    Add($"waits:{view.Questions.Select(question => question.Number).DefaultIfEmpty().Max()}", "Waiting");
+                    Add("waits", "Waiting");
                 }
             }
             else if (node.Kind == NodeKind.Plan && plan is not null)
@@ -232,11 +254,10 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 // A choice asked of the person is told as the item of the owner's conversation that it also is.
                 if (waiting.Count == before && open.Count == 0 && WaitRule.Plan(plan))
                 {
-                    // Each under the identity of its item, so the conversation read later does not tell it again.
+                    // Each under the name of its item, so the conversation read later does not tell it again.
                     foreach (var letter in plan.AskedOfYou)
                     {
-                        var item = $"{plan.Address}{letter}";
-                        Add($"{item}{AskedAgain(plan, item)}", "Choice");
+                        Add($"{plan.Address}{letter}", "Choice", DeskFeed.TalkOf(node.Id), FolderTaskFeed.AfterOf(node.Id));
                     }
                 }
             }
@@ -253,39 +274,20 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                     Add($"refused:{landing.Since}", "Landing");
                 }
 
+                // Whose turn it is rests also on what the step comes after outside its plan.
                 if (step.YourTurn)
                 {
-                    Add($"turn:{TurnSince(plan, step)}", "Your step");
+                    Add("turn", "Your step", FolderTaskFeed.AfterOf(planId!));
                 }
 
                 foreach (var part in step.Parts.Where(part => part.YourTurn))
                 {
-                    Add($"turn:{part.Letter}:{TurnSince(plan, part)}", "Your step");
+                    Add($"turn:{part.Letter}", "Your step", FolderTaskFeed.AfterOf(planId!));
                 }
             }
         }
 
         return waiting;
-    }
-
-    // A step is the person's again after its failure is mended, or after a reverted landing takes back what they did.
-    private static long TurnSince(PlanView plan, PlanStepView step) =>
-        Math.Max(plan.UndoneAt.GetValueOrDefault(step.Letter), step.Mend is null ? 0 : step.Standing!.Seq);
-
-    // A choice is asked again after a reverted landing takes back its answer, or once it changes so that the answer no
-    // longer fits.
-    private static string AskedAgain(PlanView plan, string item)
-    {
-        var address = plan.Address.ToString();
-        if (!item.StartsWith(address, StringComparison.Ordinal))
-        {
-            return "";
-        }
-
-        var letter = item[address.Length..];
-        var reverted = plan.UndoneAt.TryGetValue(letter, out var since) ? $" {since}" : "";
-        var choice = plan.Choices.Concat(plan.Landing?.Choices ?? []).FirstOrDefault(c => c.Choice.Step == letter);
-        return choice?.OutgrownAnswer is { } answer ? $"{reverted} changed:{answer}" : reverted;
     }
 
     private static string NameOf(TaskView task) => task.Name is { Length: > 0 } name ? name : task.Reference;

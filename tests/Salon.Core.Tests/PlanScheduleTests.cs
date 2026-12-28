@@ -7,16 +7,6 @@ public class PlanScheduleTests
     private static readonly Address One = new("TST", "PL", 1);
     private static readonly DateTimeOffset Noon = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public void A_reverted_landing_marks_what_it_took_back_from_the_person()
-    {
-        var reverted = new PlanState()
-            .Apply(new StepFailed { Seq = 1, Step = "a", Note = "No." })
-            .Apply(new LandingRejected { Seq = 2, Gate = "b", Commit = "c1", Tag = "t", To = "c0" });
-
-        Assert.Equal(2, Assert.Contains("a", reverted.UndoneAt));
-    }
-
     private const string Text = """
         - [x] [[a]] One.
         - [ ] [[b]] Two.

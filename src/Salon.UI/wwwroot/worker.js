@@ -10,7 +10,7 @@ self.addEventListener('push', event => {
     event.waitUntil(self.registration.showNotification(notice.title ?? 'Salon', {
         body: notice.body,
         data: notice.url,
-        icon: '/_content/Salon.UI/icons/salon.svg',
+        icon: '/_content/Salon.UI/icons/salon-192.png',
     }));
 });
 

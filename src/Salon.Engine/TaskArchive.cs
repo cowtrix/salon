@@ -58,6 +58,27 @@ public sealed class TaskArchive
         TaskIds().FirstOrDefault(id => AddressOf(id) == address);
 
     /// <summary>
+    /// <see cref="TaskIdOf(Address)"/>. <paramref name="unread"/> is set where no task was found and a <c>task.json</c>
+    /// could not be opened, as that one may have the address.
+    /// </summary>
+    internal string? TaskIdOf(Address address, out bool unread)
+    {
+        unread = false;
+        foreach (var id in TaskIds())
+        {
+            var info = Info(id, out var shut);
+            unread |= shut;
+            if (info is not null && Addresses.Parse(info.Address) == address)
+            {
+                unread = false;
+                return id;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The highest number of a prefix and kind among the addresses the repository's tasks were given, their own and
     /// the plans they write; nought when none has one.
     /// </summary>
@@ -70,8 +91,12 @@ public sealed class TaskArchive
     private IEnumerable<Address> Given(string taskId) =>
         Info(taskId) is { } info ? new[] { info.Address, info.WritesPlan }.Select(Addresses.Parse).OfType<Address>() : [];
 
-    private TaskInfo? Info(string taskId)
+    private TaskInfo? Info(string taskId) => Info(taskId, out _);
+
+    /// <param name="shut">The file is there and could not be opened.</param>
+    private TaskInfo? Info(string taskId, out bool shut)
     {
+        shut = false;
         try
         {
             // Read from the root already found: Driver.ReadTaskInfo would ask git for the root again.
@@ -102,6 +127,8 @@ public sealed class TaskArchive
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or SalonSetupException)
         {
+            // One that opens and says nothing readable stays so, and would hold back every wait that asks for another task.
+            shut = e is IOException or UnauthorizedAccessException;
             return null;
         }
     }

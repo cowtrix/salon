@@ -442,14 +442,26 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         .. (repository.Plans?.Unread ?? []).Select(plan => WorldView.PlanNodeId(repository.Key, plan)),
         .. (repository.Plans?.Unread ?? []).Concat(repository.Plans?.UnreadEscalations ?? [])
             .Select(plan => EscalationsOf(WorldView.PlanNodeId(repository.Key, plan))),
+        .. (repository.Plans?.UnreadAfter ?? []).Select(plan => AfterOf(WorldView.PlanNodeId(repository.Key, plan))),
+        .. repository.Plans is { UnapprovedUnread: true } ? [UnapprovedOf(repository.Key)] : Array.Empty<string>(),
     ];
 
     /// <summary>How a plan's escalations are named in what could not be read.</summary>
     internal static string EscalationsOf(string planNodeId) => $"escalations:{planNodeId}";
 
-    /// <summary>The repositories that have been found and read, each with what in it could not be.</summary>
-    internal IReadOnlyDictionary<string, IReadOnlyList<string>> Found =>
-        _snapshot.UnreadOf ?? new Dictionary<string, IReadOnlyList<string>>();
+    /// <summary>How what a plan comes after outside itself is named in what could not be read.</summary>
+    internal static string AfterOf(string planNodeId) => $"after:{planNodeId}";
+
+    /// <summary>How a repository's plans that are not approved are named in what could not be read.</summary>
+    internal static string UnapprovedOf(string repository) => $"unapproved:{repository}";
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> NothingFound = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>
+    /// The repositories that have been found and read, each with what in it could not be. It is another instance after
+    /// each change of what the feed holds.
+    /// </summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<string>> Found => _snapshot.UnreadOf ?? NothingFound;
 
     /// <summary>Brings what is watched in line with the list. Returns whether the list differs from the last one followed.</summary>
     private bool Follow(IReadOnlyList<ListedRepository> listed)
@@ -591,6 +603,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         /// <summary>The plans the last reading left off the page because they could not be read.</summary>
         public IEnumerable<Address> Unread => _unread;
+
+        /// <summary>The plans whose last judging could not read something they come after outside themselves.</summary>
+        public IEnumerable<Address> UnreadAfter => _read.Values.Where(r => r.AfterUnread).Select(r => r.Plan.Plan.Address);
+
+        /// <summary>Whether the last reading left the plans that are not approved off the page because they could not be read.</summary>
+        public bool UnapprovedUnread { get; private set; }
 
         /// <summary>The approved plans whose escalations the last reading did not have in full.</summary>
         public IEnumerable<Address> UnreadEscalations =>
@@ -773,11 +791,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                     text = state.WithAdded(text);
                     var unmet = false;
-                    var ignored = false;
+                    var afterUnread = false;
                     bool Met(After after)
                     {
-                        var held = outside.Holds(repository, tip, after, ref ignored) || outside.Holds(repository, from, after, ref ignored);
+                        var here = outside.Look(repository, tip, after);
+                        var there = here is true ? here : outside.Look(repository, from, after);
+                        var held = there is true;
                         unmet |= !held;
+                        afterUnread |= !held && (here is null || there is null);
                         return held;
                     }
 
@@ -809,9 +830,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
 
                     var differs = before is null || !Same(before.Plan.Plan, view);
-                    changed |= differs;
+                    changed |= differs || before!.AfterUnread != afterUnread;
                     var shown = differs ? new RepositoryPlan(key, view) : before!.Plan;
-                    _read[name] = new Read(stamp, tip, shown, ticked, escalations) { State = state, Identity = identity, Unmet = unmet, At = now };
+                    _read[name] = new Read(stamp, tip, shown, ticked, escalations)
+                    {
+                        State = state, Identity = identity, Unmet = unmet, AfterUnread = afterUnread, At = now,
+                    };
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -927,15 +951,17 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;
+                UnapprovedUnread = false;
                 _warned.Remove(warning);
                 return true;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 Warn(warning, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "The plans of {Path} that are not approved are left off the page: {Reason}", path, e.Message));
-                var had = _unapproved.Count > 0;
+                var moved = _unapproved.Count > 0 || !UnapprovedUnread;
                 (_unapproved, _unapprovedStamp) = ([], "");
-                return had;
+                UnapprovedUnread = true;
+                return moved;
             }
         }
 
@@ -1147,6 +1173,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             public required string Identity { get; init; }
 
             public bool Unmet { get; init; }
+
+            /// <summary>Something it comes after outside it could not be read, so what it asks of the person is not known whole.</summary>
+            public bool AfterUnread { get; init; }
 
             public long At { get; init; }
         }

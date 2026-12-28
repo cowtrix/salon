@@ -41,6 +41,9 @@ internal sealed class ReachSignIn(Reach reach, string host, int port, TimeProvid
         "/_content/Salon.UI/salon.css",
         "/_content/Salon.UI/salon.webmanifest",
         "/_content/Salon.UI/icons/salon.svg",
+        "/_content/Salon.UI/icons/salon-180.png",
+        "/_content/Salon.UI/icons/salon-192.png",
+        "/_content/Salon.UI/icons/salon-512.png",
         "/_content/Salon.UI/worker.js",
     ];
 
