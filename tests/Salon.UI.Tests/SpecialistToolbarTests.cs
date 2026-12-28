@@ -107,6 +107,8 @@ public sealed class SpecialistToolbarTests : PlaneContext
         var same = column.Find(".grant-same");
         Assert.Equal($"{same.QuerySelectorAll("tbody tr").Length} the same", same.QuerySelector("summary")!.TextContent);
         Assert.Contains("Cap: 300,000 tokens, now 150,000 tokens", column.Find(".grant-withdrawn").TextContent);
+        // Said to a paired device alone.
+        Assert.Empty(column.FindAll(".at-machine"));
     }
 
     [Fact]

@@ -8,6 +8,8 @@
     <base href="/" />
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["_content/Salon.UI/salon.css"]" />
+    @* By its lasting name, which the sign-in of the reach port lets through. *@
+    <link rel="manifest" href="_content/Salon.UI/salon.webmanifest" />
     <ImportMap />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
@@ -20,6 +22,7 @@
     </dialog>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["_content/Salon.UI/lost.js"]"></script>
+    <script src="@Assets["_content/Salon.UI/install.js"]"></script>
     @* Loaded with the page, so that what is typed on /feedback is heard with no call having to arrive. *@
     <script type="module" src="@Assets["_content/Salon.UI/feedback.js"]"></script>
 </body>

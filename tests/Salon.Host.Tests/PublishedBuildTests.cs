@@ -85,8 +85,14 @@ public class PublishedBuildTests(InstalledSalon salon)
                 scripts,
                 script => Assert.Matches(Fingerprinted("_framework/blazor.web.js"), script),
                 script => Assert.Matches(Fingerprinted("_content/Salon.UI/lost.js"), script),
+                script => Assert.Matches(Fingerprinted("_content/Salon.UI/install.js"), script),
                 script => Assert.Matches(Fingerprinted("_content/Salon.UI/feedback.js"), script));
             Assert.True((await http.GetByteArrayAsync(scripts[0])).Length > 50_000);
+            // What a phone takes to add salon to its home screen, asked for by its lasting name.
+            foreach (var file in new[] { "salon.webmanifest", "icons/salon.svg", "worker.js" })
+            {
+                Assert.NotEmpty(await http.GetByteArrayAsync($"_content/Salon.UI/{file}"));
+            }
 
             // Components import modules by their plain addresses, and modules import one another so.
             var map = Regex.Match(html, "<script type=\"importmap\"[^>]*>(.*?)</script>", RegexOptions.Singleline);
@@ -104,7 +110,7 @@ public class PublishedBuildTests(InstalledSalon salon)
             }
 
             // Otherwise the page's script and the component's import are two modules, each with its own listeners.
-            Assert.Equal($"./{scripts[2]}", imports.GetProperty("./_content/Salon.UI/feedback.js").GetString());
+            Assert.Equal($"./{scripts[3]}", imports.GetProperty("./_content/Salon.UI/feedback.js").GetString());
         }
         finally
         {

@@ -222,7 +222,10 @@ has none of the places.
 - A Specialist's difference stands open wherever it has one and is not archived: the rows
   that differ, the rows that are the same behind a count, and what was withdrawn already. A
   declined one stays, marked "Declined". It is replaced only when the column is opened again
-  or after an act, so that what is read is what the buttons send.
+  or after an act, so that what is read is what the buttons send. The rows are a table of the
+  field, what is accepted here and what is committed now. In a window 640 pixels wide or
+  narrower each field is a block instead, with each value under its column's name, so that
+  it is read whole without scrolling sideways. This goes by the width and not by the device.
 - A plan's move is answered in parts, below the toolbar, on the plan and on the step it was
   made from: a verdict, facts, warnings and folded details. Warnings and what to do next are
   never folded. The answer to a change decided in the bar is shown in the bar as well.
@@ -278,6 +281,11 @@ A report of a step's attempt is drawn in this order:
   Retry; Resume; Message; Confirm, once the difference is declined; Pause; Abort; Rescan;
   Archive. An act its state has no use for is left out. Resume that the repository's pause
   withholds is said, after Message, and Archive is disabled while work runs.
+- A device paired from away is offered those acts on a Specialist but Rescan and Archive, and
+  no control that sets, removes, promotes or previews a listener. Where the machine's page
+  would offer one of these, and only there, the column says so in a few muted words: "At the
+  machine: Rescan, Archive" under the toolbar, and in the Listeners tab "At the machine:" with
+  those of Add listener, Edit, Remove, Preview rescan and Promote that apply.
 - A Specialist's difference is decided in the toolbar and not beside its rows: it has at
   most one, so a button there cannot mean another.
 - The main act is first. The act that ends the thing is last and apart: Decline for a task or
@@ -392,7 +400,16 @@ On a desktop:
 A device paired from away is offered no control for a move it would be refused: see "Reach
 from away" in [server.md](../manual/server.md). This depends on the device and not on the
 width, so a narrow window at the machine keeps every control. What such a control would act
-on stays readable.
+on stays readable. On a Specialist the page also names the acts that are left to the machine,
+as words and not as controls: see "The toolbar".
+
+A paired device also has a control for notices, at the foot of the sidebar under Add repository,
+and so in the drawer on a narrow window. It asks the phone's permission on a press, and says
+apart: notices on, refused by the phone, and not possible in this browser. A folded sidebar
+hides it. A pressed notice opens what waits where "Where each thing is read and answered" puts
+it: a question, a choice, a proposed task or an escalation in the command bar, pointed at whose
+conversation holds it, and a gate, a landing or another waiting task, plan or step with its node
+selected and the column shown.
 
 At 640 pixels and below:
 

@@ -109,9 +109,11 @@ What the reach port does:
   started with: after `salon reach on` with another name, start the server again.
 - It takes that name or `localhost` or `127.0.0.1` as the request's host, and no origin but
   `https://` and the name. A `POST` or a WebSocket with no origin is refused.
-- A device that is not paired gets the pairing page at `/pair` and its stylesheet, and nothing
-  else. Another page asked for leads to `/pair`; every other request is refused. A wrong, used
-  or expired code gets the same short answer.
+- A device that is not paired gets the pairing page at `/pair` and its stylesheet, and the three
+  files a phone takes to add salon to its home screen: the web app manifest, its icon and the
+  service worker ([the page](page.md)). It gets nothing else. A phone may ask for them without
+  its cookie, so a paired device gets them the same way. Another page asked for leads to `/pair`;
+  every other request is refused. A wrong, used or expired code gets the same short answer.
 - A paired device gets salon's page. Within 5 seconds of `salon reach forget`, `salon reach off`
   or its 30 days unused running out, its open page is cut off and cannot connect again. What an
   open page sends over its connection is no use of the device: loading a page is.
@@ -121,15 +123,44 @@ What the reach port does:
   earlier try left unmerged; mark a `human` step done or failed, or drop a failed one; run
   failed checks again; archive tasks; and give, edit and delete feedback and set its state,
   attaching a picture as it gives a piece and removing one.
-- It may not add or remove a repository, browse folders, raise a budget or a spending limit,
-  change a Specialist, or start a task from the form. So a plan is approved there only with the
-  budget it has written, and a change that adds to a plan's budget can be declined there but is
-  approved at the machine. Every other move is refused too. Its page offers no control for a
-  refused move, and a refused move records nothing.
+- On a Specialist it may also activate it, and confirm or decline the waiting difference of its
+  grant. A difference changed since it was shown is refused, as at the machine. Activate and
+  Confirm accept the rights and the spending cap of the committed definition, so whoever holds
+  the unlocked phone can accept them.
+- It may not add or remove a repository, browse folders, or start a task from the form. It may
+  not raise a budget or a spending limit, other than by accepting a definition's cap as above.
+  So a plan is approved there only with the budget it has written, and a change that adds to a
+  plan's budget can be declined there but is approved at the machine. It may not rescan or
+  archive a Specialist, or set, remove, promote or preview its listeners; where the machine's
+  page would offer one of these, the column names it after "At the machine". Every other move
+  is refused too. Its page offers no control for a refused move, and a refused move records
+  nothing.
 - A `reach.json` that cannot be read for a moment refuses the request made then and signs no
   device out. An open page is cut off where the file still cannot be read a few seconds later.
 - A server that starts while the file cannot be read has no reach port, and prints why. Start
   it again once the file is mended.
+
+Notices when something waits:
+
+- A server that started with reach on sends a notice to each paired device that allowed them
+  ([the page](page.md)), for each thing that comes to wait on you: a question, choice, proposed
+  task or escalation in a chat, and a task, plan or plan step that waits. None is sent while
+  reach is off.
+- A notice holds the kind of thing, the repository, and the task's or plan's name, and no other
+  text of the work. A task with no name is named by its address or id, a Desk by "Desk" and a
+  Specialist by its name. It also holds the address in salon that a press opens. It goes through
+  the push service of the phone's browser, encrypted so that only the phone reads it.
+- What waits the first time salon looks is not sent, and a device that allows notices later is
+  sent nothing old. What came to wait while no such server ran is sent when one starts. A task,
+  plan or chat that cannot be read at that first look is not sent what it holds when first read.
+- What comes to wait again is sent again: a held proposal, a task stopped or a gate reached once
+  more, your step after its failure is mended, a choice changed so that your answer no longer
+  fits it, and what a reverted landing gives back to you.
+- After salon's push key changes, a device is subscribed anew when it next loads the page, or is
+  offered the button again.
+- `notices.json` in salon's data folder keeps which things have been seen, so nothing is sent
+  twice, also after a restart. A thing is written there before its notice is sent: one that
+  fails is logged and not tried again.
 
 ## Rights
 

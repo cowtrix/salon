@@ -104,6 +104,10 @@ public static class HostApp
                 plans: Registers<IPlanCommands>(program),
                 searchKeyed: Registers<SearchKey>(program),
                 versioned: Registers<PageBuild>(program));
+            if (reach is not null && Registers<DataFolder>(program))
+            {
+                AddNotices(services);
+            }
         });
         app.Services.GetRequiredService<FolderTaskFeed>().Refresh();
         foreach (var held in app.Services.GetServices<HeldFeed>())
@@ -160,6 +164,22 @@ public static class HostApp
 
         var queues = provider.GetRequiredService<QueueMaker>();
         return () => queues(data);
+    }
+
+    /// <summary>
+    /// The notices a paired device may ask for. Only a server that phones reach has them; what comes to wait while none
+    /// runs is sent when one does.
+    /// </summary>
+    private static void AddNotices(IServiceCollection services)
+    {
+        // The program's stands, so that a test can stand in for the push service.
+        services.TryAddSingleton(_ => new PushTransport(WebPush.Handler()));
+        services.AddSingleton(provider => new Reach(Data(provider)!, provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new WebPush(
+            Data(provider)!, provider.GetRequiredService<Reach>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<PushTransport>().Handler));
+        services.AddHostedService(provider => new PhoneNotices(
+            provider.GetRequiredService<DeskFeed>(), provider.GetRequiredService<FolderTaskFeed>(), new NoticeRecord(Data(provider)!),
+            provider.GetRequiredService<WebPush>(), provider.GetRequiredService<ILogger<PhoneNotices>>()));
     }
 
     /// <summary>The server's own registrations, over the program's.</summary>
@@ -302,7 +322,7 @@ public static class HostApp
 
     /// <summary>An app that shows what it is handed and reads nothing itself: the feeds, the commands and the folders are the caller's.</summary>
     /// <param name="program">What the page's components are given, registered by the caller.</param>
-    /// <param name="paired">The pages are shown as to a paired device, as they also are where a registered instance is an <see cref="IShownPaired"/> that says so.</param>
+    /// <param name="paired">Gives every page what a paired device's is given, with no device signed in.</param>
     public static WebApplication BuildShown(IServiceCollection program, int port, bool paired = false) =>
         Build(port, Logging(program), reach: null, services =>
         {
@@ -311,9 +331,10 @@ public static class HostApp
                 services.Add(registration);
             }
 
-            if (paired || program.Any(one => !one.IsKeyedService && one.ImplementationInstance is IShownPaired { Paired: true }))
+            if (paired)
             {
-                services.AddScoped(provider => PairedPage.Limit(ActivatorUtilities.CreateInstance<OptionalParts>(provider), provider.GetRequiredService<ITaskFeed>()));
+                services.AddScoped(provider => PairedPage.Limit(
+                    ActivatorUtilities.CreateInstance<OptionalParts>(provider), provider.GetRequiredService<ITaskFeed>()));
             }
         });
 
@@ -372,6 +393,17 @@ public static class HostApp
 
         builder.Services.TryAddSingleton<IPageClock>(provider => new SystemPageClock(provider.GetRequiredService<TimeProvider>()));
         var app = builder.Build();
+        // A worker may claim no more than its own folder unless its answer says so, and the page is all of `/`. It stays
+        // with the page's other files, which a published build and the sign-in already know how to serve.
+        app.Use((context, next) =>
+        {
+            if (context.Request.Path == "/_content/Salon.UI/worker.js")
+            {
+                context.Response.Headers["Service-Worker-Allowed"] = "/";
+            }
+
+            return next(context);
+        });
         // Ahead of the status pages, so that a refusal is never answered with a page of salon's.
         app.Use((context, next) => reach is not null && context.Features.Get<FromReach>() is not null
             ? reach.Invoke(context, next)
@@ -414,7 +446,15 @@ public static class HostApp
         var own = ActivatorUtilities.CreateInstance<OptionalParts>(provider);
         // The request's user, or in a circuit the user of the connection that opened it. Both are known by now.
         var user = provider.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync().GetAwaiter().GetResult().User;
-        return PairedPage.Is(user) ? PairedPage.Limit(own, provider.GetRequiredService<ITaskFeed>()) : own;
+        if (!PairedPage.Is(user))
+        {
+            return own;
+        }
+
+        var notices = provider.GetService<WebPush>() is { } push
+            ? new DeviceNotices(push, provider.GetRequiredService<Reach>(), PairedPage.Id(user)!, provider.GetRequiredService<ILogger<DeviceNotices>>())
+            : null;
+        return PairedPage.Limit(own, provider.GetRequiredService<ITaskFeed>(), notices);
     }
 
     /// <summary>The list of the page's files: the host's own in a build output, the executable's in a published build.</summary>

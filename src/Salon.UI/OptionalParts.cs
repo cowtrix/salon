@@ -21,8 +21,12 @@ public sealed class OptionalParts(
     IPauseCommands? pauses = null,
     ISearchFiguresFeed? searchFigures = null,
     IFeedback? feedback = null,
-    bool paired = false)
+    bool paired = false,
+    IPhoneNotices? notices = null)
 {
+    /// <summary>A paired device's own notices; null on the machine's page and on a server that sends none.</summary>
+    public IPhoneNotices? Notices => notices;
+
     /// <summary>
     /// Whether the page is a paired device's. What it is given here then refuses the moves that are made at the
     /// machine, and it is offered no control for one.

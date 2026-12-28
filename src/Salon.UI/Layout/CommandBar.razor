@@ -499,6 +499,55 @@
         }
 
         await restored;
+        TakeAskedTalk();
+    }
+
+    private string? _askedTalk;
+
+    // An address may ask for the bar to be pointed at an agent, as the press of a notice does. It is taken up only now,
+    // when the width is known and the script can open the panel, and leaves the address first, so that neither a reload
+    // nor a step back opens the chat again.
+    private void TakeAskedTalk()
+    {
+        if (_disposed || System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query)["talk"] is not { } talk)
+        {
+            return;
+        }
+
+        _askedTalk = talk;
+        Navigation.LocationChanged += OnTalkTaken;
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("talk", (string?)null), replace: true);
+    }
+
+    private void OnTalkTaken(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+    {
+        Navigation.LocationChanged -= OnTalkTaken;
+        if (_askedTalk is not { } id)
+        {
+            return;
+        }
+
+        _askedTalk = null;
+        _ = InvokeAsync(() =>
+        {
+            if (Session.World.Find(id) is not { MayBeTalkedTo: true } node)
+            {
+                Session.Select(id);
+            }
+            else if (node.Kind != NodeKind.Task)
+            {
+                Session.SelectToTalk(id);
+            }
+            else if (Session.Narrow)
+            {
+                Session.Point(id);
+            }
+            else
+            {
+                Session.Select(id);
+                Session.Talk();
+            }
+        });
     }
 
     public async ValueTask DisposeAsync()
@@ -511,6 +560,7 @@
         Sent.Changed -= OnChanged;
         Session.TalkAsked -= OnTalkAsked;
         Tasks.Changed -= OnChanged;
+        Navigation.LocationChanged -= OnTalkTaken;
         if (_feed is not null)
         {
             _feed.Changed -= OnChanged;

@@ -257,19 +257,21 @@
         return outcome;
     }
 
+    // On a narrow window the stylesheet draws the cells as blocks, each value under data-label. The roles keep what a
+    // screen reader is told of the table then.
     private RenderFragment Compared(IEnumerable<GrantRow> rows, bool active) => __builder =>
     {
-        <table class="grant-comparison">
-            <thead>
-                <tr><th scope="col">Field</th><th scope="col">Accepted here</th><th scope="col">Committed now</th></tr>
+        <table class="grant-comparison" role="table">
+            <thead role="rowgroup">
+                <tr role="row"><th scope="col" role="columnheader">Field</th><th scope="col" role="columnheader">Accepted here</th><th scope="col" role="columnheader">Committed now</th></tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
                 @foreach (var row in rows)
                 {
-                    <tr @key="row.Field" class="@(row.Waits && active ? "waits" : "")">
-                        <th scope="row">@row.Field</th>
-                        <td>@row.Accepted</td>
-                        <td>@row.Committed@(row.Waits && active ? " (waits for you)" : "")</td>
+                    <tr @key="row.Field" role="row" class="@(row.Waits && active ? "waits" : "")">
+                        <th scope="row" role="rowheader">@row.Field</th>
+                        <td role="cell" data-label="Accepted here">@row.Accepted</td>
+                        <td role="cell" data-label="Committed now">@row.Committed@(row.Waits && active ? " (waits for you)" : "")</td>
                     </tr>
                 }
             </tbody>

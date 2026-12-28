@@ -265,17 +265,24 @@ public static class Scenes
         (new("passed-up", "a Desk's conversation with matters its Specialists passed up: answered with the Desk's reply, not answered, ended, being answered and waiting for the Desk's turn", false), PassedUp),
         (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
         (new("specialist-states", "five Specialists of one repository that do not work: one inactive, one paused, one archived, one whose definition has a problem and one whose definition waits to be confirmed", false), SpecialistStates),
-        (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), world =>
+        (new("specialist-operations", "five Specialists the person may operate: one to activate whose definition changes meanwhile, one with a mixed grant to confirm, one busy so that it cannot be archived, one quiet, and one that takes work as it is archived", false), SpecialistOperations),
+        (new("specialist-paired", "specialist-operations, as a paired device is given it", false), world =>
         {
-            OperatedSpecialists.Build(world);
-            // A task under way, so that the scene moves as the others do.
-            world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+            world.Paired = true;
+            SpecialistOperations(world);
         }),
         (new("specialist-failed", "a Specialist whose last turn failed on a launch fault, with its reason in one line and Retry, and one whose turn did not fail and offers none", false), SpecialistFailed),
         (new("usage", "spending in four repositories: one within its limit, one with none, one at its limit, one that has spent nothing and one with a long name and totals in the billions; tasks of two of them sent web searches", false), Usage),
         (new("long-change", "one task at its gate whose change edits a few words in long Markdown paragraphs and adds a long unbroken string", false), LongChange),
         (new("paused", "a paused plan with a task still pausing, one held and one held at its gate, beside a plan whose owner alone is paused", false), Paused),
     ];
+
+    private static void SpecialistOperations(MockWorld world)
+    {
+        OperatedSpecialists.Build(world);
+        // A task under way, so that the scene moves as the others do.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+    }
 
     private static void LongChange(MockWorld world)
     {

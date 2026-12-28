@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -132,6 +133,28 @@ public sealed class HostTests(HostTests.Served served) : IClassFixture<HostTests
         Assert.Matches(@"^_framework/blazor\.web\..*js$", script);
         Assert.Contains("--passed:", await Page(stylesheet));
         Assert.True((await Page(script)).Length > 50_000);
+    }
+
+    [Fact]
+    public async Task The_manifest_the_page_names_and_each_of_its_icons_are_served()
+    {
+        var html = await Page("/");
+        var named = new Uri(Address, Regex.Match(html, "<link rel=\"manifest\" href=\"([^\"]+)\"").Groups[1].Value);
+
+        using var manifest = await _http.GetAsync(named);
+        Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
+        // What a browser takes for a web app manifest.
+        Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType?.MediaType);
+        using var said = JsonDocument.Parse(await manifest.Content.ReadAsStringAsync());
+        var icons = said.RootElement.GetProperty("icons").EnumerateArray().ToList();
+        Assert.NotEmpty(icons);
+        foreach (var icon in icons)
+        {
+            using var picture = await _http.GetAsync(new Uri(named, icon.GetProperty("src").GetString()));
+            Assert.Equal(HttpStatusCode.OK, picture.StatusCode);
+            Assert.Equal(icon.GetProperty("type").GetString(), picture.Content.Headers.ContentType?.MediaType);
+            Assert.NotEmpty(await picture.Content.ReadAsByteArrayAsync());
+        }
     }
 
     [Fact]

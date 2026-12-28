@@ -285,6 +285,11 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .side-note { font-size: 0.87rem; margin: 0.2rem 0.5rem; }
 .side-add { color: var(--muted); padding: 0.35rem 0.5rem; text-align: left; width: 100%; }
 .side-add:hover { background: var(--soft); color: var(--text); }
+.side-notices { color: var(--muted); }
+.side-notices > button, .side-notices summary, .side-notices p { margin: 0; padding: 0.35rem 0.5rem; }
+.side-notices > button { color: var(--muted); text-align: left; width: 100%; }
+.side-notices > button:hover { background: var(--soft); color: var(--text); }
+.side.collapsed .side-notices { display: none; }
 /* The machine is a button of the header, and a panel under it. */
 .machine { grid-column: 3; grid-row: 1; justify-self: end; margin: 0; position: relative; }
 .machine-toggle { align-items: center; background: transparent; display: flex; gap: 0.5rem; padding: 0.15rem 0.5rem; text-align: left; }
@@ -409,6 +414,14 @@ html[data-measuring] * { pointer-events: auto !important; }
 .grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
 .grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 .grant-comparison tr.waits td { font-weight: 600; }
+/* Three columns are too narrow to read there, so each field is a list and each value carries its column's name. */
+@media (max-width: 640px) {
+    .grant-comparison, .grant-comparison tbody, .grant-comparison tr, .grant-comparison th, .grant-comparison td { display: block; }
+    .grant-comparison thead { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; width: 1px; }
+    .grant-comparison tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
+    .grant-comparison th, .grant-comparison td { border: 0; padding: 0.1rem 0; }
+    .grant-comparison td::before { color: var(--muted); content: attr(data-label) ": "; font-weight: 400; }
+}
 .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
 .grant-same > summary { cursor: pointer; margin: 0.25rem 0; }
 .specialist-listeners li { margin-bottom: 0.8rem; overflow-wrap: anywhere; }
@@ -928,7 +941,8 @@ button.link:hover { text-decoration: underline; }
     .side-toggle { display: none; }
     .side-close.icon-button { align-self: flex-end; display: inline-flex; flex: none; }
     .side-nav, .side-add { flex: none; }
-    .side-link, .side-add { min-height: 2.75rem; }
+    .side-link, .side-add, .side-notices > button, .side-notices summary { min-height: 2.75rem; }
+    .side-notices { flex: none; }
     .side[data-open] + .side-backdrop { background: rgba(10, 14, 20, 0.55); display: block; inset: 0; position: fixed; z-index: 29; }
     .menu.icon-button { align-items: center; align-self: center; display: inline-flex; gap: 0.2rem; min-height: 2.5rem; min-width: 2.5rem; justify-content: center; }
     .menu .count { margin: 0; }

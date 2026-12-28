@@ -120,6 +120,13 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
         }
     });
 
+    // A worker with less than the whole page as its scope would leave a phone with notices that never arrive. Only the
+    // served page shows this, since the scope a worker may take is what the server's answer allows.
+    [Fact]
+    public Task The_service_worker_becomes_ready_with_the_whole_page_as_its_scope() => RunAsync(async tab =>
+        // `ready` is settled only by a registration whose scope holds this page, so the scope is asked of it.
+        await UntilAsync(tab, $"navigator.serviceWorker.ready.then(ready => ready.scope === {Js(server.Origin + "/")})", "the worker ready for the whole page"));
+
     [Fact]
     public Task The_page_with_the_plane_is_no_taller_than_the_window() => RunAsync(async tab =>
         Assert.Equal("0", await ValueAsync(tab, "document.documentElement.scrollHeight - innerHeight")));

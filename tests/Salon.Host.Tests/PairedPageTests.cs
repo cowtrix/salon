@@ -1,6 +1,8 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Components;
 using Salon.Core;
+using Salon.Engine;
+using Salon.Engine.Tests;
 using Salon.UI;
 using Salon.UI.World;
 
@@ -21,7 +23,8 @@ public class PairedPageTests
         "IPlanMoves.AnswerChoiceAsync", "IPlanMoves.ApproveChangeAsync", "IPlanMoves.ApproveLandingAsync", "IPlanMoves.ApprovePlanAsync",
         "IPlanMoves.DeclineAsync", "IPlanMoves.MarkStepDoneAsync", "IPlanMoves.FailStepAsync", "IPlanMoves.DropStepAsync", "IPlanMoves.RecheckAsync", "IPlanMoves.RejectChangeAsync",
         "IPlanMoves.RejectLandingAsync", "IPlanMoves.SendBackLandingAsync",
-        "ISpecialistCommands.AbortAsync", "ISpecialistCommands.ListenersAsync", "ISpecialistCommands.LookAsync",
+        "ISpecialistCommands.AbortAsync", "ISpecialistCommands.ActivateAsync", "ISpecialistCommands.ConfirmAsync",
+        "ISpecialistCommands.DeclineAsync", "ISpecialistCommands.ListenersAsync", "ISpecialistCommands.LookAsync",
         "ISpecialistCommands.PauseAsync", "ISpecialistCommands.ResumeAsync", "ISpecialistCommands.RetryTurnAsync",
         "ITaskCommands.AnswerAsync", "ITaskCommands.AnswerQuestionAsync", "ITaskCommands.ArchiveAsync", "ITaskCommands.AskDeskAsync",
         "ITaskCommands.DecideAsync", "ITaskCommands.DismissDraftAsync", "ITaskCommands.InterveneAsync", "ITaskCommands.RetryAfterAsync",
@@ -133,6 +136,64 @@ public class PairedPageTests
 
         Assert.Contains("at the machine", adding.Message);
         Assert.Empty(_reached);
+    }
+
+    [Theory]
+    [InlineData(nameof(ISpecialistCommands.ActivateAsync))]
+    [InlineData(nameof(ISpecialistCommands.ConfirmAsync))]
+    [InlineData(nameof(ISpecialistCommands.DeclineAsync))]
+    public async Task A_paired_page_neither_accepts_nor_declines_a_difference_changed_since_it_was_shown(string move)
+    {
+        const string name = "migration";
+        using var data = new DataFolder();
+        using var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.WriteConfig(SimulatedTestRepo.DefaultConfig with
+        {
+            Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/**"] } },
+        });
+        void Define(int cap)
+        {
+            repo.Write($"docs/salon/specialists/{name}.json", $$"""
+                { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+                  "workflows": ["docs"], "cap": {{cap}} }
+                """);
+            repo.Commit($"cap {cap}");
+        }
+
+        Define(800);
+        var listed = new RepositoryList(data.Path, repo.Source).Add(repo.Root);
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(data.Path);
+        var own = new SpecialistCommands(
+            new FixedRepositories(listed), repo.Source, data.Path, TimeProvider.System,
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<LandedWork>(repo.Source), tasks: null, turns: null,
+            TestEngine.Of<PauseMovesFactory>(repo.Source));
+        var page = PairedPage.Limit(new OptionalParts(specialists: own), new Feed(() => [])).Specialists!;
+        // Only one that is active has a difference to confirm or decline.
+        if (move != nameof(ISpecialistCommands.ActivateAsync))
+        {
+            Assert.Null(activations.Activate(repository, name, activations.Look(repository, name).Difference!).Refusal);
+            Define(900);
+        }
+
+        var shown = (await page.LookAsync(listed.Key, name)).State!.Standing.Difference!;
+        Define(1000);
+        var before = activations.Look(repository, name);
+
+        var outcome = await (move switch
+        {
+            nameof(ISpecialistCommands.ActivateAsync) => page.ActivateAsync(listed.Key, name, shown),
+            nameof(ISpecialistCommands.ConfirmAsync) => page.ConfirmAsync(listed.Key, name, shown),
+            _ => page.DeclineAsync(listed.Key, name, shown),
+        });
+
+        Assert.False(outcome.Done);
+        Assert.Contains("changed since it was shown", outcome.Message);
+        var after = activations.Look(repository, name);
+        Assert.Equal(
+            (before.Active, before.Effective?.Definition.Cap, before.Declined),
+            (after.Active, after.Effective?.Definition.Cap, after.Declined));
     }
 
     [Fact]

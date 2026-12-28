@@ -27,10 +27,10 @@
                         <b>@rule.Listener.Name</b>
                         <span>@string.Join(", ", rule.Listener.Assignment.Concat(rule.Listener.Paths)); origin @rule.Listener.Origin</span>
                         <span class="muted listener-from">@rule.From@(rule.By is { } by && rule.At is { } at ? $", last changed by {by} {Format.Day(at)}" : "")</span>
-                        @if (rule.From != SpecialistListening.Intrinsic && !Parts.Paired)
+                        @if (Removable(rule) && !Parts.Paired)
                         {
                             <div class="listener-acts">
-                                @if (view.Unable is null)
+                                @if (Settable(view))
                                 {
                                     <button type="button" @ref="_edits[rule.Listener.Name]" aria-label="@($"Edit {rule.Listener.Name}")" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
                                 }
@@ -48,15 +48,19 @@
             @if (!Parts.Paired)
             {
                 <div class="listener-acts">
-                    @if (view.Unable is null)
+                    @if (Settable(view))
                     {
                         <button type="button" @ref="_addButton" disabled="@_busy" @onclick="Add">Add listener</button>
                     }
                     <button type="button" @ref="_previewButton" disabled="@_busy" @onclick="() => Open(Form.Preview)">Preview rescan</button>
                 </div>
             }
+            else
+            {
+                <p class="muted at-machine">At the machine: @string.Join(", ", AtTheMachine(view))</p>
+            }
 
-            @if (_form == Form.Set && view.Unable is null)
+            @if (_form == Form.Set && Settable(view))
             {
                 <form class="listener-form" aria-label="Set a listener" @onsubmit="SetAsync">
                     <label><span>Name</span> <input type="text" @ref="_first" @bind="_name" /></label>
@@ -210,6 +214,38 @@
 
             _listeners = view;
             await OnRead.InvokeAsync((view?.Rules.Count, problem));
+        }
+    }
+
+    // Where Add listener and a rule's Edit are offered.
+    private static bool Settable(ListenerView view) => view.Unable is null;
+
+    private static bool Removable(ListenerRule rule) => rule.From != SpecialistListening.Intrinsic;
+
+    // What the machine's page offers of this view, by the conditions its buttons are drawn by.
+    private static IEnumerable<string> AtTheMachine(ListenerView view)
+    {
+        var removable = view.Rules.Any(Removable);
+        if (Settable(view))
+        {
+            yield return "Add listener";
+        }
+
+        if (removable && Settable(view))
+        {
+            yield return "Edit";
+        }
+
+        if (removable)
+        {
+            yield return "Remove";
+        }
+
+        yield return "Preview rescan";
+
+        if (view.Promotion.Count > 0)
+        {
+            yield return "Promote";
         }
     }
 

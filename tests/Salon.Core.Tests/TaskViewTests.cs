@@ -279,6 +279,15 @@ public class TaskViewTests
     }
 
     [Fact]
+    public void A_task_stopped_again_at_the_same_bound_carries_the_record_of_the_later_stop()
+    {
+        var view = ViewOf(
+            Started, new BudgetExceeded { Used = 120, Budget = 100 }, new BudgetRaised { Tokens = 0 }, new BudgetExceeded { Used = 130, Budget = 100 });
+
+        Assert.Equal(4, view.BudgetRecord);
+    }
+
+    [Fact]
     public void A_step_started_again_before_it_finished_marks_the_earlier_attempt_interrupted()
     {
         TaskEvent[] events =

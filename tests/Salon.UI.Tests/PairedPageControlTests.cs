@@ -33,7 +33,7 @@ public class PairedPageControlTests : BunitContext
     }
 
     [Fact]
-    public void A_Specialist_waiting_for_its_confirmation_can_be_paused_and_not_confirmed()
+    public void A_Specialist_is_offered_activation_and_its_differences_confirmation_and_no_rescan_or_archive()
     {
         var grant = new Specialist("docs/salon/specialists/exports.json", new SpecialistDefinition { Name = "exports", Cap = 1 }, []);
         string Offered(bool active, bool paused = false)
@@ -49,9 +49,9 @@ public class PairedPageControlTests : BunitContext
             }));
         }
 
-        Assert.Equal("Retry|Message|Pause|Abort", Offered(active: true));
-        Assert.Equal("Resume|Message|Abort", Offered(active: true, paused: true));
-        Assert.Equal("Message", Offered(active: false));
+        Assert.Equal("Confirm|Decline|Retry|Message|Pause|Abort", Offered(active: true));
+        Assert.Equal("Confirm|Decline|Resume|Message|Abort", Offered(active: true, paused: true));
+        Assert.Equal("Activate|Message", Offered(active: false));
     }
 
     [Theory]
@@ -80,5 +80,29 @@ public class PairedPageControlTests : BunitContext
 
         Assert.NotEmpty(tab.FindAll(".specialist-listeners li"));
         Assert.Empty(tab.FindAll("button"));
+    }
+}
+
+/// <summary>A Specialist's column as a paired device is given it.</summary>
+public sealed class PairedSpecialistColumnTests : PlaneContext
+{
+    public PairedSpecialistColumnTests()
+    {
+        Services.AddSingleton<ISpecialistCommands>(Open("specialist-operations"));
+        Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, true));
+    }
+
+    // Inactive, waiting for its confirmation, and with a local listener that could be promoted.
+    [Theory]
+    [InlineData("dormant", "Activate", new[] { "At the machine: Preview rescan" })]
+    [InlineData("mixed", "Confirm|Decline|Pause|Abort", new[] { "At the machine: Rescan, Archive", "At the machine: Add listener, Edit, Remove, Preview rescan" })]
+    [InlineData("quiet", "Pause|Abort", new[] { "At the machine: Rescan, Archive", "At the machine: Add listener, Edit, Remove, Preview rescan, Promote" })]
+    public void The_column_offers_the_decisions_and_names_what_is_done_at_the_machine(string name, string buttons, string[] words)
+    {
+        var column = Render<SpecialistColumn>(p => p.Add(x => x.Picture, World.Specialist($"demo/@specialist/{name}")!)
+            .Add(x => x.Repository, "demo").Add(x => x.Session, Session).Add(x => x.Tab, "listeners"));
+
+        Assert.Equal(buttons, string.Join("|", column.FindAll(".toolbar button").Select(b => b.TextContent)));
+        Assert.Equal(words, column.FindAll(".at-machine").Select(p => p.TextContent));
     }
 }

@@ -158,7 +158,7 @@ public sealed record SpecialistActState
 
     public string? Message { get; init; }
 
-    /// <summary>The page is a paired device's, which does not change a Specialist.</summary>
+    /// <summary>The page is a paired device's, which neither rescans nor archives a Specialist.</summary>
     public bool Paired { get; init; }
 
     /// <summary>Its last turn failed, and neither the provider nor a spending limit holds the next one.</summary>
@@ -302,7 +302,8 @@ public static class Acts
 
         if (state.Paired)
         {
-            acts.RemoveAll(a => a.Kind is not (ActKind.Message or ActKind.Retry or ActKind.Resume or ActKind.Pause or ActKind.Abort));
+            acts.RemoveAll(a => a.Kind is not (ActKind.Activate or ActKind.Confirm or ActKind.Decline or ActKind.Message or ActKind.Retry
+                or ActKind.Resume or ActKind.Pause or ActKind.Abort));
         }
 
         if (acts.Count > 0 && acts[0] is { Withheld: false, Kind: ActKind.Activate or ActKind.Confirm or ActKind.Retry or ActKind.Resume or ActKind.Message } first
@@ -312,6 +313,13 @@ public static class Acts
         }
 
         return acts;
+    }
+
+    /// <summary>The acts on a Specialist that the machine's page offers in this state and this page does not.</summary>
+    public static IReadOnlyList<Act> AtTheMachine(SpecialistActState state)
+    {
+        var here = For(state).Select(act => act.Kind).ToHashSet();
+        return [.. For(state with { Paired = false }).Where(act => !here.Contains(act.Kind))];
     }
 
     public static IReadOnlyList<Act> For(PlanActState state)

@@ -9,10 +9,8 @@ namespace Salon.Mock;
 /// A made-up world: everything a page reads and everything it may ask for, with nothing behind it. It changes
 /// only when a command is sent or when <see cref="Advance"/> is given a later time; it reads no clock itself.
 /// </summary>
-public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISearchFiguresFeed, ISpecialistCommands, IShownPaired
+public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IPlanMoves, IFolders, IUnchangedPassFeed, IFrictionFeed, IUsageFeed, ISearchFiguresFeed, ISpecialistCommands
 {
-    public bool Paired { get; internal set; }
-
     public Task<CommandOutcome> ApproveChangeAsync(string repository, Address plan, int number) =>
         DecideChange(repository, plan, number, ChangeOutcomeKind.Approved, "");
 
@@ -181,6 +179,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
     /// <summary>The scene shows a part of the design that is not built.</summary>
     public bool Proposal { get; }
+
+    /// <summary>The page over this world is the one a paired device is given.</summary>
+    public bool Paired { get; internal set; }
 
     public IReadOnlyList<RepositoryView> Repositories => _shown.Repositories;
 

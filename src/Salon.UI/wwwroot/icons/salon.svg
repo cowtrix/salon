@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- The Desk's mark: a circle with a second ring inside it. A phone may crop the square to a circle, so the mark keeps to the middle. -->
+  <rect width="512" height="512" fill="#080b10" />
+  <g fill="none" stroke="#8ea2ff">
+    <circle cx="256" cy="256" r="150" stroke-width="36" />
+    <circle cx="256" cy="256" r="82" stroke-width="24" />
+  </g>
+</svg>

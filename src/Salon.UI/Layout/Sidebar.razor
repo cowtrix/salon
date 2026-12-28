@@ -83,6 +83,10 @@
     </nav>
 
     <AddRepository Class="side-add" Label="+ Add repository" />
+    @if (Parts.Notices is not null)
+    {
+        <PhoneNotices />
+    }
 </aside>
 <div class="side-backdrop" data-drawer-close></div>
 

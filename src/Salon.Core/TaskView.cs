@@ -276,6 +276,14 @@ public sealed record TaskView
     public long GateRecord { get; init; }
     public long EscalationRecord { get; init; }
 
+    /// <summary>The record of the last usage limit reached, and that of the last death of a driver; zero where there is none.</summary>
+    public long LimitRecord { get; init; }
+    public long DiedRecord { get; init; }
+
+    /// <summary>The record of the last stop for budget, and that of the last end in approval; zero where there is none.</summary>
+    public long BudgetRecord { get; init; }
+    public long ApprovedRecord { get; init; }
+
     /// <summary>How many escalations came with no attempt made since the one before. <see cref="Desk.Attempts"/> tells them apart by it.</summary>
     public int RepeatedEscalations { get; init; }
 
@@ -498,6 +506,8 @@ public sealed record TaskView
 
         string? approvedGate = null;
         var (gateRecord, escalationRecord) = (0L, 0L);
+        var (limitRecord, diedRecord) = (0L, 0L);
+        var (budgetRecord, approvedRecord) = (0L, 0L);
         foreach (var e in events)
         {
             // Apart from the transcript below, which takes a call only where its step has an attempt and is stripped for lists.
@@ -687,9 +697,17 @@ public sealed record TaskView
 
                     break;
                 case BudgetExceeded x:
+                    budgetRecord = x.Seq;
                     budgetStop = new BudgetStop(x.Used, x.Budget, x.Until, x.Plan, x.Specialist) { Step = x.Step };
                     break;
+                case TaskFinished { Outcome: TaskOutcome.Approved } x:
+                    approvedRecord = x.Seq;
+                    break;
+                case DriverDied x:
+                    diedRecord = x.Seq;
+                    break;
                 case ProviderLimitReached x:
+                    limitRecord = x.Seq;
                     providerStop = new ProviderStop(x.Until) { Provider = x.Provider ?? provider };
                     if (Find(x.StepId) is { } limited)
                     {
@@ -799,6 +817,10 @@ public sealed record TaskView
             EscalationReason = escalationReason,
             GateRecord = gateRecord,
             EscalationRecord = escalationRecord,
+            LimitRecord = limitRecord,
+            DiedRecord = diedRecord,
+            BudgetRecord = budgetRecord,
+            ApprovedRecord = approvedRecord,
             RepeatedEscalations = repeatedEscalations,
             Blocked = state.Blocked,
             EndedAsking = state.WaitsOnAnswers,

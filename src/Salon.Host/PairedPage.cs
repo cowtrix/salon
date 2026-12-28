@@ -16,11 +16,14 @@ internal static class PairedPage
     private const string Mark = "salon:paired-device";
 
     /// <summary>The user of a request that a paired device made, set by the server alone.</summary>
-    public static ClaimsPrincipal Device() => new(new ClaimsIdentity([new Claim(Mark, "")]));
+    public static ClaimsPrincipal Device(string id) => new(new ClaimsIdentity([new Claim(Mark, id)]));
+
+    /// <summary>The id the sign-in gave the device; null for a page of the machine's own.</summary>
+    public static string? Id(ClaimsPrincipal user) => user.FindFirst(Mark)?.Value;
 
     public static bool Is(ClaimsPrincipal user) => user.HasClaim(claim => claim.Type == Mark);
 
-    public static OptionalParts Limit(OptionalParts own, ITaskFeed feed) => new(
+    public static OptionalParts Limit(OptionalParts own, ITaskFeed feed, IPhoneNotices? notices = null) => new(
         own.Commands is { } commands ? new PairedCommands(commands) : null,
         own.Moves is { } moves ? new PairedPlanMoves(moves, feed) : null,
         own.Folders is null ? null : new PairedFolders(),
@@ -37,7 +40,8 @@ internal static class PairedPage
         own.Pauses is { } pauses ? new PairedPauses(pauses) : null,
         own.SearchFigures,
         own.Feedback,
-        paired: true);
+        paired: true,
+        notices: notices);
 
     private static Task<CommandOutcome> Refused() => Task.FromResult(new CommandOutcome(false, Refusal));
 
@@ -155,11 +159,15 @@ internal static class PairedPage
         public Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist) =>
             inner.ListenersAsync(repository, specialist);
 
-        public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) => Refused();
+        // These three accept the committed definition's rights and spending cap, as the person decided for a phone.
+        public Task<CommandOutcome> ActivateAsync(string repository, string specialist, SpecialistDifference shown) =>
+            inner.ActivateAsync(repository, specialist, shown);
 
-        public Task<CommandOutcome> ConfirmAsync(string repository, string specialist, SpecialistDifference shown) => Refused();
+        public Task<CommandOutcome> ConfirmAsync(string repository, string specialist, SpecialistDifference shown) =>
+            inner.ConfirmAsync(repository, specialist, shown);
 
-        public Task<CommandOutcome> DeclineAsync(string repository, string specialist, SpecialistDifference shown) => Refused();
+        public Task<CommandOutcome> DeclineAsync(string repository, string specialist, SpecialistDifference shown) =>
+            inner.DeclineAsync(repository, specialist, shown);
 
         public Task<CommandOutcome> SetListenerAsync(string repository, string specialist, SpecialistListener listener) => Refused();
 

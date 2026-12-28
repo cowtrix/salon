@@ -970,7 +970,7 @@ public sealed class Program
             shown.AddSingleton<ISearchFiguresFeed>(world);
         }
 
-        return HostApp.BuildShown(shown, port);
+        return HostApp.BuildShown(shown, port, world.Paired);
     }
 
     /// <summary>The time a made-up world's page reckons by: the scene's own, in which its events are dated.</summary>

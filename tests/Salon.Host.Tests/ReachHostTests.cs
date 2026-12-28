@@ -1,5 +1,7 @@
+using System.Buffers.Text;
 using System.Net;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -159,7 +161,7 @@ public sealed class ReachHostTests : IAsyncLifetime
         await StartAsync();
         var key = _repo.Key();
 
-        foreach (var path in new[] { "/", "/list", Task_, "/no/such/page", "/not-found", "/usage", "/pair/more", "/_framework/blazor.web.js", "/_content/Salon.UI/plane.js" })
+        foreach (var path in new[] { "/", "/list", Task_, "/no/such/page", "/not-found", "/usage", "/pair/more", "/_framework/blazor.web.js", "/_content/Salon.UI/plane.js", "/_content/Salon.UI/install.js" })
         {
             using var response = await AskAsync(Phone + path);
 
@@ -189,6 +191,19 @@ public sealed class ReachHostTests : IAsyncLifetime
         // A status with no body is otherwise answered with the page that lists the repositories.
         using var beyond = await AskAsync(Phone + stylesheet, headers: ("Range", "bytes=99999999-"));
         SaysNothingOfSalons(await beyond.Content.ReadAsStringAsync(), key);
+
+        // What a phone takes to add salon to its home screen, which it may ask for without the cookie.
+        foreach (var path in new[] { "/_content/Salon.UI/salon.webmanifest", "/_content/Salon.UI/icons/salon.svg", "/_content/Salon.UI/worker.js" })
+        {
+            using var file = await AskAsync(Phone + path);
+            Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+            using var past = await AskAsync(Phone + path, headers: ("Range", "bytes=99999999-"));
+            SaysNothingOfSalons(await past.Content.ReadAsStringAsync(), key);
+        }
+
+        // Without it a browser would not let the worker have the whole page.
+        using var worker = await AskAsync($"{Phone}/_content/Salon.UI/worker.js");
+        Assert.Equal("/", Assert.Single(worker.Headers.GetValues("Service-Worker-Allowed")));
     }
 
     [Fact]
@@ -343,7 +358,7 @@ public sealed class ReachHostTests : IAsyncLifetime
     public async Task An_open_page_knows_whether_a_paired_device_opened_it(bool paired)
     {
         var reached = new List<string>();
-        var asked = new TaskCompletionSource<(string? Listing, string Added)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = new TaskCompletionSource<(string? Listing, string Added, bool? Kept)>(TaskCreationOptions.RunContinuationsAsynchronously);
         await StartAsync(
             commands: Recorder.Of<ITaskCommands>(reached), folders: Recorder.Of<IFolders>(reached),
             more: services => services.AddScoped<CircuitHandler>(provider => new AsksOnOpening(provider, asked)));
@@ -355,7 +370,12 @@ public sealed class ReachHostTests : IAsyncLifetime
         await socket.SendAsync(Invocation("StartCircuit", $"{origin}/", $"{origin}/", "[]", ""), WebSocketMessageType.Binary, true, CancellationToken.None);
         // A circuit started with nothing to draw is not opened until the script first says what to draw.
         await socket.SendAsync(Invocation("UpdateRootComponents", """{"batchId":1,"operations":[]}""", ""), WebSocketMessageType.Binary, true, CancellationToken.None);
-        var (listing, added) = await asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var (listing, added, kept) = await asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // Only a paired device's page may have notices, and its subscription is kept as that device's.
+        Assert.Equal(paired ? true : null, kept);
+        Assert.Equal(paired, File.Exists(Path.Combine(_data.Path, "reach.json"))
+            && File.ReadAllText(Path.Combine(_data.Path, "reach.json")).Contains(AsksOnOpening.Endpoint));
 
         if (paired)
         {
@@ -373,8 +393,10 @@ public sealed class ReachHostTests : IAsyncLifetime
     }
 
     /// <summary>Asks, from inside a circuit, for two moves that are made at the machine.</summary>
-    private sealed class AsksOnOpening(IServiceProvider services, TaskCompletionSource<(string? Listing, string Added)> asked) : CircuitHandler
+    private sealed class AsksOnOpening(IServiceProvider services, TaskCompletionSource<(string? Listing, string Added, bool? Kept)> asked) : CircuitHandler
     {
+        public const string Endpoint = "https://push.example.net/send/abc";
+
         public override async Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken)
         {
             try
@@ -382,7 +404,11 @@ public sealed class ReachHostTests : IAsyncLifetime
                 var page = services.GetRequiredService<OptionalParts>();
                 var listing = await page.Folders!.ListAsync(null);
                 var added = await page.Commands!.AddRepositoryAsync("x");
-                asked.TrySetResult((listing.Problem, added.Message));
+                using var phone = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+                var point = phone.ExportParameters(false).Q;
+                var kept = page.Notices?.Subscribe(
+                    Endpoint, Base64Url.EncodeToString([4, .. point.X!, .. point.Y!]), Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16)));
+                asked.TrySetResult((listing.Problem, added.Message, kept));
             }
             catch (Exception e)
             {

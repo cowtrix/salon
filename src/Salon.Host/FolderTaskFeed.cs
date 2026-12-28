@@ -412,7 +412,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     _problem,
                     [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive),
-                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!));
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!),
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, Unread));
             }
         }
 
@@ -433,6 +434,22 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         return changed;
     }
+
+    /// <summary>What a found repository holds that could not be read, by node id; a plan's escalations are named apart from the plan.</summary>
+    private static IReadOnlyList<string> Unread(Watched repository) =>
+    [
+        .. repository.Tasks!.Unread.Select(id => WorldView.TaskNodeId(repository.Key, id)),
+        .. (repository.Plans?.Unread ?? []).Select(plan => WorldView.PlanNodeId(repository.Key, plan)),
+        .. (repository.Plans?.Unread ?? []).Concat(repository.Plans?.UnreadEscalations ?? [])
+            .Select(plan => EscalationsOf(WorldView.PlanNodeId(repository.Key, plan))),
+    ];
+
+    /// <summary>How a plan's escalations are named in what could not be read.</summary>
+    internal static string EscalationsOf(string planNodeId) => $"escalations:{planNodeId}";
+
+    /// <summary>The repositories that have been found and read, each with what in it could not be.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<string>> Found =>
+        _snapshot.UnreadOf ?? new Dictionary<string, IReadOnlyList<string>>();
 
     /// <summary>Brings what is watched in line with the list. Returns whether the list differs from the last one followed.</summary>
     private bool Follow(IReadOnlyList<ListedRepository> listed)
@@ -519,7 +536,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         string? Problem,
         IReadOnlyList<RepositoryPlan>? PlansOf = null,
         IReadOnlyDictionary<string, TaskArchive>? Archives = null,
-        IReadOnlyDictionary<string, RepositoryTasks>? RepositoryTasksOf = null);
+        IReadOnlyDictionary<string, RepositoryTasks>? RepositoryTasksOf = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? UnreadOf = null);
 
     /// <summary>
     /// How the checkout's branch files stand, so that a branch made, moved or deleted by git, or a checkout changed,
@@ -569,11 +587,21 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
         public IReadOnlyList<RepositoryPlan> Plans { get; private set; } = [];
 
+        private readonly HashSet<Address> _unread = [];
+
+        /// <summary>The plans the last reading left off the page because they could not be read.</summary>
+        public IEnumerable<Address> Unread => _unread;
+
+        /// <summary>The approved plans whose escalations the last reading did not have in full.</summary>
+        public IEnumerable<Address> UnreadEscalations =>
+            Plans.Where(p => p.Plan is { Unapproved: false, EscalationsRead: false }).Select(p => p.Plan.Address);
+
         /// <summary>Returns whether the plans differ from the last reading.</summary>
         public bool Refresh(ILogger logger, Clock clock)
         {
             _clock = clock;
             reader.Forget();
+            _unread.Clear();
 
             var runs = System.IO.Path.Combine(path, PlanRuns.Folder.Replace('/', System.IO.Path.DirectorySeparatorChar));
             var names = Directory.Exists(runs) ? Directory.GetDirectories(runs).Select(System.IO.Path.GetFileName).OfType<string>().ToList() : [];
@@ -588,6 +616,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 Warn(name, $"{e.GetType().Name}|{e.Message}", () => logger.LogWarning(e, "Plan {Plan} of {Path} is left off the page: it could not be read: {Reason}", name, path, e.Message));
                 changed |= _read.Remove(name);
+                if (Addresses.Parse(name) is { } left)
+                {
+                    _unread.Add(left);
+                }
             }
 
             foreach (var gone in _read.Keys.Except(names).ToList())
@@ -735,6 +767,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     {
                         Warn(name, $"{stamp}|{tip}|document", () => logger.LogWarning("Plan {Plan} of {Path} is left off the page: its document {Document} is not on branch {Branch}.", name, path, document, readFrom));
                         changed |= _read.Remove(name);
+                        _unread.Add(plan);
                         continue;
                     }
 
@@ -1191,6 +1224,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public TaskArchive Archive => archive;
 
         public IReadOnlyList<TaskView> Views { get; private set; } = [];
+
+        /// <summary>The tasks whose log the last reading could not read in full.</summary>
+        public IEnumerable<string> Unread => _followed.Where(task => task.Value.ReadProblem is not null).Select(task => task.Key);
 
         /// <summary>
         /// What a task's reading holds of its log, where that was read from a log standing as <paramref name="stamp"/> and

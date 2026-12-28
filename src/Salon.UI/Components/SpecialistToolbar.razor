@@ -32,6 +32,11 @@ else if (acts.Count > 0)
     </div>
 }
 
+@if (Acts.AtTheMachine(Row.State) is { Count: > 0 } elsewhere)
+{
+    <p class="muted at-machine">At the machine: @string.Join(", ", elsewhere.Select(act => act.Label))</p>
+}
+
 @if (_archiving && commands is not null)
 {
     <div class="modal-backdrop" @onkeydown="OnKey" @onclick="CloseArchive">

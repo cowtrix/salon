@@ -34,6 +34,16 @@ internal sealed class ReachSignIn(Reach reach, string host, int port, TimeProvid
     private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(1);
     private const int UnreadTries = 3;
 
+    // The pairing page's stylesheet, and what a phone takes to add salon to its home screen, which it may ask for without
+    // the cookie. An unpaired device gets these files and no others.
+    private static readonly PathString[] OpenFiles =
+    [
+        "/_content/Salon.UI/salon.css",
+        "/_content/Salon.UI/salon.webmanifest",
+        "/_content/Salon.UI/icons/salon.svg",
+        "/_content/Salon.UI/worker.js",
+    ];
+
     public string Host => host;
 
     public int Port => port;
@@ -56,11 +66,11 @@ internal sealed class ReachSignIn(Reach reach, string host, int port, TimeProvid
             return;
         }
 
-        // The pairing page's one file. Its endpoint is called here, so that nothing an unpaired device sends goes further:
-        // the page for a status with no body lists the repositories.
-        if (reading && request.Path == "/_content/Salon.UI/salon.css" && context.GetEndpoint()?.RequestDelegate is { } stylesheet)
+        // A file's endpoint is called here, so that nothing an unpaired device sends goes further: the page for a status
+        // with no body lists the repositories.
+        if (reading && OpenFiles.Contains(request.Path) && context.GetEndpoint()?.RequestDelegate is { } file)
         {
-            await stylesheet(context);
+            await file(context);
             return;
         }
 
@@ -106,7 +116,7 @@ internal sealed class ReachSignIn(Reach reach, string host, int port, TimeProvid
         using var served = new CancellationTokenSource();
         var watch = EndWhenSignedOutAsync(context, device.Id, served.Token);
         // Blazor hands a request's user to the page it draws, and a connection's to the circuit it opens.
-        context.User = PairedPage.Device();
+        context.User = PairedPage.Device(device.Id);
         try
         {
             await next(context);
