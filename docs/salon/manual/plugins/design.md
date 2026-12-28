@@ -244,6 +244,12 @@ Separate repositories give an agent a smaller task and write scope. They also
 make a change across the boundary cost two reviews and two landings. Prefer
 one repository while both sides often have to move together.
 
+[A later proposal](../../plans/submodule_consumer_branches_plan.md) would
+lower that cost for a library listed with salon. A task in the consumer
+changes the library on the consumer's own branch of it, in one landing. The
+library's review moves to the merge into its `main`. Count that merge, and
+how far the consumers' branches drift apart, when comparing the costs.
+
 ## When a Specialist needs a turn
 
 The plan runner asks about turns every five seconds. SAL-TK-1051 has landed the
@@ -329,6 +335,10 @@ Land the library change first. Once its commit has been pushed and fetched
 into the consumer's checkout, a second task moves the pointer. Salon neither
 pushes nor fetches. Today the consumer's checks see the pinned files.
 Reusing a check from another repository is proposed here.
+
+Under the [proposal for consumer branches](../../plans/submodule_consumer_branches_plan.md),
+salon would hold the library's repository itself and run its checks there.
+That would let salon answer the second question below from its own runs.
 
 Before carrying a package result across repositories, salon would need to
 answer three questions.
