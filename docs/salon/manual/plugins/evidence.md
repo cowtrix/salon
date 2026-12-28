@@ -17,7 +17,7 @@ No build or test was run to write it.
 | Boundary | Enforced by | Known gap | Mark |
 |---|---|---|---|
 | `Salon.Core` does no I/O and reads no clock | `tests/Salon.Core.Tests/ArchitectureTests.cs` with `ForbiddenApiScanner.cs`, over assembly metadata | A hand-kept list of types and members | Established |
-| Registered things are made only at their registration | `tests/Salon.Engine.Tests/RegisteredThingsSourceTests.cs`, by text patterns over `src` | The provider pattern omits `CodexProvider` | Established |
+| Registered things are made only at their registration | `tests/Salon.Engine.Tests/RegisteredThingsSourceTests.cs`, by text patterns over `src` | The provider gap is closed: the pattern takes every shipped adapter's providers. A `new(...)` whose type is written neither after `new` nor at the declaration is not seen | Established |
 | The clock is taken from a registration | The same tests | Only the reads they name | Established |
 | Provider names stay in the adapter and its registration | `tests/Salon.Engine.Tests/ConversationArchitectureTests.cs` | Product names are kept by hand | Established |
 | The engine starts processes through the command runner, save in named files | `tests/Salon.Engine.Tests/ProcessSourceTests.cs`, by text patterns | A hand-kept list of allowed files | Established |
@@ -28,11 +28,14 @@ No build or test was run to write it.
   `RandomNumberGenerator`. A text search of `src/Salon.Core` found no use of these. It is a gap
   in the guard and not a breach. The same scanner guards `Salon.Mock`
   (`tests/Salon.UI.Tests/MockTests.cs`) and `Salon.UI` (`tests/Salon.UI.Tests/PageTests.cs`).
-- **Established: one provider is outside the construction scan.** The pattern names
-  `ClaudeCodeProvider` and `FakeProvider`. `CodexProvider` is made in
-  `src/Salon.Providers.Codex/CodexRegistration.cs`, and no other construction of it was found.
-  The tests' own comment says the scan does not see a `new(...)` whose type is written neither
-  after `new` nor at the declaration.
+- **Established: no shipped provider is outside the construction scan.** The gap is closed:
+  the pattern is built from every concrete `IAgentProvider` class in the adapter assembly of
+  each shipped registration, and a registration that yields none fails the test.
+  `CodexProvider` is made in `src/Salon.Providers.Codex/CodexRegistration.cs`, which is
+  excepted, and no other construction of it is in `src`.
+  `tests/Salon.Providers.Codex.Tests/CodexContractTests.cs` makes one, which the scan does not
+  read. The tests' own comment says the scan does not see a `new(...)` whose type is written
+  neither after `new` nor at the declaration.
 - **Established: other reads of time are outside the rule.** The scan looks for
   `TimeProvider.System` and `DateTimeOffset.Now` or `UtcNow`, which is what `AGENTS.md`
   names. `DateTime.UtcNow` is read in `Folders.cs`, `BrowserProfile.cs`, `TaskArchive.cs` and

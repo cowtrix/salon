@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Salon.Cli;
+using Salon.Providers;
 
 namespace Salon.Engine.Tests;
 
@@ -22,7 +24,7 @@ public class RegisteredThingsSourceTests
     [
         (Clock, new(@"\b(?:TimeProvider\.System|DateTimeOffset\.(?:Utc)?Now)\b")),
         .. Made(Runner, "ShellCommandRunner"),
-        .. Made(Provider, "ClaudeCodeProvider|FakeProvider"),
+        .. Made(Provider, ShippedProviders()),
         .. Made(SourceControl, "GitSourceControl|SimulatedSourceControl"),
         .. Made(Queue, "ResourceQueue"),
         .. Made(DataFolder, "DataFolder"),
@@ -36,6 +38,7 @@ public class RegisteredThingsSourceTests
     {
         ["Salon.Cli/Composition.cs"] = ([Clock, Queue, DataFolder], "the command line program's registrations"),
         ["Salon.Providers.ClaudeCode/ClaudeCodeRegistration.cs"] = ([Provider], "the adapter's registration, whose factory makes its provider"),
+        ["Salon.Providers.Codex/CodexRegistration.cs"] = ([Provider], "the adapter's registration, whose factory makes its provider"),
         ["Salon.Providers.Fake/FakeRegistration.cs"] = ([Provider], "the adapter's registration, whose factory makes its provider"),
         ["Salon.Engine/EngineServices.cs"] = ([Runner], "the engine's registrations, which every program adds"),
         ["Salon.Engine/Factories.cs"] = ([Limit], "the registered factory of spending limits: it makes one from what was registered"),
@@ -74,6 +77,7 @@ public class RegisteredThingsSourceTests
     [InlineData("_runner = runner ?? new ShellCommandRunner(sourceControl);", Runner)]
     [InlineData("_provider = provider ?? new Salon.Providers.ClaudeCode.ClaudeCodeProvider(time);", Provider)]
     [InlineData("_provider = new Salon.Providers.Fake.FakeProvider(script);", Provider)]
+    [InlineData("_provider = new Salon.Providers.Codex.CodexProvider(path);", Provider)]
     [InlineData("public ISourceControl Source { get; } = new SimulatedSourceControl();", SourceControl)]
     [InlineData("_queue = queue ?? new ResourceQueue(folder, budget, time);", Queue)]
     [InlineData("private ResourceQueue Own() => new(folder, budget, time);", Queue)]
@@ -93,6 +97,21 @@ public class RegisteredThingsSourceTests
 
     private static IEnumerable<(string Kind, string Text)> Found(string source) =>
         Patterns.SelectMany(pattern => pattern.Pattern.Matches(source).Select(match => (pattern.Kind, match.Value)));
+
+    /// <summary>
+    /// The provider classes of every shipped adapter, so that a new one's joins the scan by itself. Each registration is
+    /// asked by itself: one that yields none would be hidden in the whole list.
+    /// </summary>
+    private static string ShippedProviders() =>
+        string.Join('|', ProviderRegistrations.Shipped.All.SelectMany(registration =>
+        {
+            var providers = registration.Make.Method.DeclaringType!.Assembly.GetTypes()
+                .Where(type => type.IsClass && !type.IsAbstract && type.IsAssignableTo(typeof(IAgentProvider)))
+                .Select(type => Regex.Escape(type.Name))
+                .ToList();
+            Assert.True(providers.Count > 0, $"The adapter of the registration '{registration.Name}' has no provider class to scan for.");
+            return providers;
+        }));
 
     /// <summary>One of the types made: named after <c>new</c>, or where what a bare <c>new</c> fills is declared.</summary>
     private static (string Kind, Regex Pattern)[] Made(string kind, string types) =>
