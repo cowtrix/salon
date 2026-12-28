@@ -83,12 +83,12 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         info.Environment[StepMark.Variable] = StepMark.Value;
 
         // Kept out of the worktree and the scratch directory: it holds the token, and neither is the adapter's to write in.
-        string? mcpDirectory = null;
+        // Declared first, so that it goes however the run ends, and after the process has.
+        using var mcpDirectory = endpoint is null ? null : new TokenDirectory();
         string? mcpConfig = null;
         if (endpoint is not null)
         {
-            mcpDirectory = Directory.CreateTempSubdirectory("salon-mcp-").FullName;
-            mcpConfig = Path.Combine(mcpDirectory, "mcp.json");
+            mcpConfig = Path.Combine(mcpDirectory!.Path, "mcp.json");
             var wait = toolTimeout + ClaudeCommand.ToolTimeoutMargin;
             await File.WriteAllTextAsync(mcpConfig, ClaudeCommand.McpConfig(endpoint, wait), cancellationToken);
             info.Environment["MCP_TOOL_TIMEOUT"] = ((long)wait.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -106,13 +106,7 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            Remove(mcpDirectory);
             throw new System.ComponentModel.Win32Exception(e.NativeErrorCode, $"{e.Message} {ClaudeCodeRegistration.SignInAdvice}");
-        }
-        catch
-        {
-            Remove(mcpDirectory);
-            throw;
         }
 
         using var process = started ?? throw new InvalidOperationException($"Could not start '{executable}'. {ClaudeCodeRegistration.SignInAdvice}");
@@ -178,31 +172,35 @@ public sealed class ClaudeCodeProvider(TimeProvider time, string executable = "c
             {
                 await process.KillAndWaitAsync();
             }
-
-            Remove(mcpDirectory);
         }
     }
 
     private static string Redact(string text, ToolEndpoint? endpoint) =>
         endpoint is { Token.Length: > 0 } ? text.Replace(endpoint.Token, "[removed]", StringComparison.Ordinal) : text;
 
-    private static void Remove(string? directory)
+    /// <summary>A folder of a run's own for the file that holds its token.</summary>
+    private sealed class TokenDirectory : IDisposable
     {
-        for (var tries = 0; directory is not null && tries < 5; tries++)
+        public string Path { get; } = Directory.CreateTempSubdirectory("salon-mcp-").FullName;
+
+        public void Dispose()
         {
-            try
+            for (var tries = 0; tries < 5; tries++)
             {
-                Directory.Delete(directory, recursive: true);
-                return;
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // A harness that has not let go of the file yet. The token in it dies with the attempt.
-                Thread.Sleep(100);
+                try
+                {
+                    Directory.Delete(Path, recursive: true);
+                    return;
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A harness that has not let go of the file yet. The token in it dies with the attempt.
+                    Thread.Sleep(100);
+                }
             }
         }
     }

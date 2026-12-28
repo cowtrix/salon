@@ -71,7 +71,7 @@ public sealed class KeptSourcesTests
         var search = new FakeSearch();
         var time = new HardeningTests.FixedTime(new(2026, 12, 25, 14, 20, 5, TimeSpan.Zero));
         var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
-        var folder = Directory.CreateTempSubdirectory("salon-kept-").FullName;
+        var folder = repo.NewFolder();
         var tools = new StepTools(
             config, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],

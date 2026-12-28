@@ -68,7 +68,7 @@ public sealed class LookToolTests
         var log = new List<TaskEvent>();
         var looker = new FakeLooker();
         var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
-        var folder = Directory.CreateTempSubdirectory("salon-look-").FullName;
+        var folder = repo.NewFolder();
         var tools = new StepTools(
             config, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(3), outside ?? (_ => []),

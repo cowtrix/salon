@@ -137,7 +137,7 @@ public class DeskNoteToolTests
         var step = new Step { Id = "review", Kind = StepKind.Verify };
         var signature = new Salon.SourceControl.Signature("test", "test@localhost");
         var source = repo.Source.Open(repo.Root, signature);
-        var folder = Directory.CreateTempSubdirectory("salon-desk-note-").FullName;
+        var folder = repo.NewFolder();
         await using var tools = new StepTools(
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null, commands: false);

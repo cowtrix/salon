@@ -18,6 +18,7 @@ internal static class TestDataFolder
     {
         var home = Path.Combine(Path.GetTempPath(), "salon-tests", $"home-unset-{Environment.ProcessId}");
         Directory.CreateDirectory(home);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => TempFolder.Remove(home);
         File.WriteAllText(Path.Combine(home, MachineBudget.FileName), """{ "memoryMb": 300, "cpus": 48 }""");
         Environment.SetEnvironmentVariable(Variable, home);
     }

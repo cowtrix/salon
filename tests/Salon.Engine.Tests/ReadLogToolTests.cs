@@ -49,7 +49,7 @@ public sealed class ReadLogToolTests
     {
         var appended = new List<TaskEvent>();
         var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
-        var folder = Directory.CreateTempSubdirectory("salon-read-log-").FullName;
+        var folder = repo.NewFolder();
         var tools = new StepTools(
             SimulatedTestRepo.DefaultConfig, step ?? Author, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],

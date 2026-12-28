@@ -39,6 +39,7 @@ internal sealed partial class SimulatedTestRepo : IDisposable
     private readonly SimulatedSourceControl _source;
     private readonly IRepository _repository;
     private readonly bool _ownsSource;
+    private readonly List<TempFolder> _folders = [];
 
     /// <param name="beside">
     /// A repository whose simulation this one is made in, so that one source control opens both. It must outlive this one.
@@ -84,6 +85,14 @@ internal sealed partial class SimulatedTestRepo : IDisposable
 
     /// <summary>What dates the commits made from now on.</summary>
     public TimeProvider Clock { set => _source.Clock = value; }
+
+    /// <summary>An empty folder outside the repository, for a working copy, which goes when the repository does.</summary>
+    public string NewFolder()
+    {
+        var folder = new TempFolder();
+        _folders.Add(folder);
+        return folder.Path;
+    }
 
     public void WriteConfig(SalonConfig config) => Write(SalonConfig.RelativePath, SalonJson.Serialize(config));
 
@@ -176,23 +185,11 @@ internal sealed partial class SimulatedTestRepo : IDisposable
             _source.Dispose();
         }
 
-        try
+        foreach (var folder in _folders)
         {
-            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
+            folder.Dispose();
+        }
 
-            Directory.Delete(Root, recursive: true);
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        TempFolder.Remove(Root);
     }
 }

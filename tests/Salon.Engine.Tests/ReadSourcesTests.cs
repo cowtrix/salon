@@ -165,7 +165,7 @@ public sealed class ReadSourcesTests : IDisposable
         var step = new Step { Id = "review", Kind = StepKind.Verify, Verifies = verifies };
         var workflow = new Workflow { Id = "w", Steps = [.. authors, step] };
         var source = _repo.Source.Open(_repo.Root, new Signature("test", "test@localhost"));
-        var folder = Directory.CreateTempSubdirectory("salon-read-").FullName;
+        var folder = _repo.NewFolder();
         return new StepTools(
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],
