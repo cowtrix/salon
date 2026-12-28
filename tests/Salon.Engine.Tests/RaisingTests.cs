@@ -103,6 +103,33 @@ public sealed class RaisingTests
     }
 
     [Fact]
+    public async Task A_raise_kept_while_a_task_is_declined_is_recorded_once_and_runs_no_step()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (driver, provider) = Made(repo);
+        await Start(driver, 50);
+        var asked = provider.Requests.Count;
+        TaskResult? kept = null;
+        driver.Probe = (point, _, _) =>
+        {
+            if (point == DriverPoint.BeforeMoveRecorded)
+            {
+                kept = repo.DriverWithChecks(provider).RaiseBudgetAsync("r", 100).GetAwaiter().GetResult();
+            }
+
+            return false;
+        };
+
+        await driver.GiveUpAsync("r");
+
+        Assert.NotNull(kept?.KeptFor);
+        Assert.Equal(asked, provider.Requests.Count);
+        Assert.Equal((true, true), (State(repo).GivenUp, State(repo).Finished));
+        Assert.Single(repo.Events("r").OfType<BudgetRaised>());
+        Assert.Equal(150, State(repo).Budget);
+    }
+
+    [Fact]
     public async Task A_raise_at_a_gate_changes_the_bound_and_nothing_else_and_starts_nothing()
     {
         using var repo = new SimulatedTestRepo();

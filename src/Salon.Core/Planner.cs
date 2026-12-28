@@ -50,6 +50,12 @@ public static class Planner
                 return new Finish(state.Outcome);
         }
 
+        // A raise recorded as the task was declined comes ahead of the GivenUp in the log, and sets the task running.
+        if (state.GivenUp)
+        {
+            return new Finish(TaskOutcome.Escalated);
+        }
+
         switch (state.Phase)
         {
             case StepPhase.NotStarted:

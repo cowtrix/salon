@@ -127,6 +127,9 @@ internal enum DriverPoint
 
     /// <summary>The driver has done all it will and not yet let the task go.</summary>
     BeforeLetGo,
+
+    /// <summary>A move of the human's is worked out on the open task and not yet recorded.</summary>
+    BeforeMoveRecorded,
 }
 
 internal sealed class DriverInterruptedException() : Exception("The driver was interrupted by a test probe.");
@@ -1216,6 +1219,7 @@ public sealed class Driver
                 task.RequireBranchAtHead();
             }
 
+            Probe?.Invoke(DriverPoint.BeforeMoveRecorded, taskId, 0);
             while (!task.AppendPastKept(made))
             {
                 task.TakeIn();
