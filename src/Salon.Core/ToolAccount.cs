@@ -110,7 +110,8 @@ public sealed record ToolsToday(
         bool? search = config is not null ? Rights.SearchGrant(config, step) is not null
             : Rights.HeldBy(step).Any(r => r.Name == Rights.Search) ? null : false;
         var runnable = config is null ? [] : ToolCommands.Runnable(config, workflow);
-        bool? commands = config is null ? null : ToolCommands.Available(config, runnable.Count > 0).Count > 0;
+        bool? commands = config is null ? null
+            : ToolCommands.Available(config, step.Kind == StepKind.Author && runnable.Count > 0).Count > 0;
         bool? addresses = config is not null ? AddressRequests.OfferedTo(step, config)
             : step.Kind == StepKind.Author && step.WriteScope.Count > 0 ? null : false;
 
@@ -135,7 +136,7 @@ public sealed record ToolsToday(
             new(ToolCondition.FileTools, today.FileTools, [Provider(today.FileTools)]),
             new(ToolCondition.WebRead, web, [workflowInput, configuration]),
             new(ToolCondition.Search, search, [workflowInput, configuration]),
-            new(ToolCondition.ProjectCommands, commands, [configuration]),
+            new(ToolCondition.ProjectCommands, commands, [workflowInput, configuration]),
             new(ToolCondition.AddressRequests, addresses, [workflowInput, configuration]),
             new(ToolCondition.Transport, today.Transport, [Provider(today.Transport)]),
             new(ToolCondition.KeptSources, sources, [workflowInput]),

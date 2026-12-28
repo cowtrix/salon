@@ -113,9 +113,9 @@ A step's scope is enforced by salon, whatever the provider does. A provider's ow
 second layer. Salon has no sandbox of the operating system, so a command that an agent's tool
 runs is not held to the scope while it runs.
 
-Before a `build`, `test` or `look` call runs its command, salon looks at what is changed
-outside the scope. A file there that a command left and that is still as the command left it is
-put back first, where the file would not end the attempt: the answer says so, and the log
+Before a `build`, `test`, `run_check` or `look` call runs its command, salon looks at what is
+changed outside the scope. A file there that a command left and that is still as the command left
+it is put back first, where the file would not end the attempt: the answer says so, and the log
 records it as put back and left by a command. The call is refused where a file outside the
 scope is the author's, would end the attempt, or cannot be put back. What a call's command
 wrote is recorded as left by it however the call ended, also where the selection was refused as
@@ -123,9 +123,9 @@ over the limit or the command could not be run to its end.
 
 When an attempt ends, salon looks at what changed in its working copy:
 
-- A file outside the scope is put back as it was, and so is a file that a `build`, `test` or
-  `look` call left and that is still as the call left it, in the scope or outside it. The rest
-  of the work is kept, and the log records the files put back and which of them a command left.
+- A file outside the scope is put back as it was, and so is a file that a `build`, `test`,
+  `run_check` or `look` call left and that is still as the call left it, in the scope or outside
+  it. The rest of the work is kept, and the log records the files put back and which of them a command left.
   The next attempt and the reviewer are told.
 - The whole attempt fails where a change reaches a protected path or changes a plan's document
   as is not allowed, where a step may write nothing, or where a file cannot be put back.
@@ -157,7 +157,9 @@ take turns, in the order asked, one at a time for each repository and check name
 tasks on the machine. The turns are kept in `check-turns.json` in salon's data folder. A turn
 is held while its driver or its command lives, and a rerun of the check keeps it. A run that
 waits for its turn holds no claim, has no place in the queue, and its wait does not count
-against the check's time limit.
+against the check's time limit. An author's `run_check` call of a check marked `alone` takes the
+same turns, and stops waiting after as long as a call waits in the queue. `run_check` does not
+take a check marked `landing`.
 
 Salon's server runs with the server garbage collector: the installed `salon.runtimeconfig.json`
 has `System.GC.Server` true, on purpose. Ten minutes after a start, with no task running, the
@@ -261,7 +263,7 @@ Friction is what got in a task's way. Salon works it out from the log:
 | nothing new | a second or later attempt of an authoring step that succeeded and committed nothing, with its tokens. A failed attempt is not one, nor is one that committed, whichever files it changed |
 | passed unchanged | a check that failed and then passed on the same files |
 | waited | 5 minutes or more in all, waiting to start and for resources; and how long each escalation or budget stop stood |
-| stopped | an escalation, a budget stop, a step or check stopped at its time, a write outside the step's scope, or a file that a `build`, `test` or `look` call left and salon put back |
+| stopped | an escalation, a budget stop, a step or check stopped at its time, a write outside the step's scope, or a file that a `build`, `test`, `run_check` or `look` call left and salon put back |
 | review finding | what a review that passed said beyond its verdict |
 | compressed | an attempt whose session was compressed twice or more, listed at the second compression, with the count and the size in tokens before each where the record gives it. One compression is not listed. A resumed attempt keeps its number, and its compressions before and after the resume count together |
 | said | what an agent reported with `report_friction` |

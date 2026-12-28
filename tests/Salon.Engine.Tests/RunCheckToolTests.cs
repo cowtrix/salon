@@ -115,6 +115,25 @@ public class RunCheckToolTests
     }
 
     [Fact]
+    public async Task A_check_that_declares_no_claim_is_claimed_for_by_its_kept_runs_and_the_call_adds_to_them()
+    {
+        using var repo = new SimulatedTestRepo(WithWeb);
+        using var folder = new TempFolder();
+        var runs = new CommandRuns(folder.Path);
+        // As the check step keeps a run of the check.
+        runs.Record(repo.Root, CommandKinds.Check("web"), new MeasuredRun(200, 1_000, 1_000));
+        var queue = new ToolQueueTests.FakeQueue { Runs = runs };
+        var table = new TableCommandRunner().Answers(Web, duration: TimeSpan.FromSeconds(1), usage: new CommandUsage(50, 500));
+        var tools = Tools(repo, WithWeb, table, queue);
+
+        await tools.CallAsync(ToolCommands.RunCheck, ["web"], CancellationToken.None);
+
+        // The kept run and a quarter more; a check never measured claims a third of the budget.
+        Assert.Equal(250, Assert.Single(queue.Requests).Claim[ResourceNames.Memory]);
+        Assert.Equal([200, 50], runs.Of(repo.Root, CommandKinds.Check("web")).Select(run => run.PeakMemoryMb));
+    }
+
+    [Fact]
     public async Task Report_gives_a_failed_test_of_a_check_that_has_a_reader()
     {
         var config = WithWeb with { CheckReaders = new Dictionary<string, string?> { ["web"] = "dotnet-test" } };

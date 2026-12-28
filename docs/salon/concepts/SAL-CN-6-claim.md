@@ -9,8 +9,9 @@ wait in one queue for the whole machine.
 
 ## Rules
 
-A build, test or look an agent calls, and each check, claims memory and processors before it
-begins. It waits in one queue with every salon process on the machine until it is first and its
+A build, test, `run_check` or look an agent calls, and each check, claims memory and processors
+before it begins. A `run_check` call claims as the check it names and shares that check's measured
+runs. Each such command waits in one queue with every salon process on the machine until it is first and its
 claim fits, and shows "waiting for resources". The queue puts short commands first: a waiter's
 turn is when it asked plus four times the time its command is expected to take, at most ten
 minutes, and ten minutes where that was never measured. Lowest goes first, ties in the order

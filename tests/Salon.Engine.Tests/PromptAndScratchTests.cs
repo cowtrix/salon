@@ -482,6 +482,34 @@ public class PromptAndScratchTests
     }
 
     [Fact]
+    public async Task The_harness_waits_on_a_call_for_a_checks_turn_too_only_where_run_check_may_take_one()
+    {
+        const string document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        using var repo = new SimulatedTestRepo(DefaultConfig with
+        {
+            ToolTimeoutMinutes = 4,
+            Checks = new Dictionary<string, string>(DefaultConfig.Checks) { ["web"] = "echo web" },
+            Alone = new HashSet<string> { "web" },
+        });
+        repo.ConfigureUserName("test");
+        repo.Write(document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath(document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, new Address("TST", "PL", 1), 1000, ["src/**", "tests/**"], TimeProvider.System);
+        var provider = new FakeProvider(Script(Passing));
+        var checks = new SimulatedChecks();
+        checks.Table.Answers("echo web");
+        var driver = repo.DriverWithChecks(provider, checks);
+        driver.Resources = new OpenQueue();
+
+        await driver.StartAsync(Templates.Load("reviewed"), new TaskOptions { Steps = ["TST-PL-1a"] });
+
+        var author = provider.Requests.First(r => r.Kind == AgentStepKind.Author);
+        var reviewer = provider.Requests.First(r => r.Kind == AgentStepKind.Verify);
+        Assert.Equal(TimeSpan.FromMinutes(4) + ResourceQueue.CallWait + ResourceQueue.CallWait, author.ToolTimeout);
+        Assert.Equal(TimeSpan.FromMinutes(4) + ResourceQueue.CallWait, reviewer.ToolTimeout);
+    }
+
+    [Fact]
     public async Task Without_configuration_the_timeout_is_thirty_minutes_and_compression_is_the_providers_choice()
     {
         using var repo = new SimulatedTestRepo();

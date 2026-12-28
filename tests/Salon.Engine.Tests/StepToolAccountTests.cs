@@ -173,6 +173,31 @@ public sealed class StepToolAccountTests : IDisposable
         Assert.Single(Assert.Single(explanation.ToolsToday).Undecided, tool => tool == Rights.FetchTool);
     }
 
+    [Fact]
+    public void A_check_beside_build_and_test_gives_project_commands_to_an_author_and_not_to_a_reviewer()
+    {
+        _repo.WriteConfig(DefaultConfig with { Checks = new Dictionary<string, string> { ["web"] = "echo web" } });
+        var task = new SavedTask(
+            "t",
+            new Workflow
+            {
+                Id = "w",
+                Steps =
+                [
+                    new Step { Id = "write", Kind = StepKind.Author, WriteScope = ["src/**"] },
+                    new Step { Id = "check", Kind = StepKind.Check, Checks = ["web"] },
+                    new Step { Id = "review", Kind = StepKind.Verify, Verifies = ["write"] },
+                ],
+            },
+            null,
+            []);
+        var tools = TodaysTools.Inputs(_repo.Root, provider: null, toolServer: false);
+
+        bool? Commands(string step) => Holds(Assert.Single(Explain(task, step, null, tools).ToolsToday), ToolCondition.ProjectCommands);
+
+        Assert.Equal((true, false), (Commands("write"), Commands("review")));
+    }
+
     private static bool? Holds(ToolsToday today, ToolCondition condition) => today.Conditions.Single(c => c.Condition == condition).Holds;
 
     private Driver Driven(IAgentProvider provider)
