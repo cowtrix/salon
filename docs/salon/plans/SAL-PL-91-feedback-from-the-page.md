@@ -210,4 +210,4 @@ Nothing.
   - Read: account of SAL-PL-91g
   - Read: account of SAL-PL-91h
   - Read: account of SAL-PL-91z
-- [ ] [[t]] {after j; human} **Define friction and re-set its cap.** Install the landed build, run `salon feedback take` with salon's repository, ask the Desk to propose the definition under "The friction Specialist", approve it at its gate and activate it. Then ask the Specialist, by a message, to take up the feedback still open, such as feedback 1: nothing given before activation wakes it. A week later, read what it used in each period and set the cap again.
+- [x] [[t]] {after j; human} **Define friction and re-set its cap.** Install the landed build, run `salon feedback take` with salon's repository, ask the Desk to propose the definition under "The friction Specialist", approve it at its gate and activate it. Then ask the Specialist, by a message, to take up the feedback still open, such as feedback 1: nothing given before activation wakes it. A week later, read what it used in each period and set the cap again.
