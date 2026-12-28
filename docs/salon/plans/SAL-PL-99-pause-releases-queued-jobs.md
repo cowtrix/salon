@@ -69,4 +69,4 @@ Nothing.
   - Read: account of SAL-PL-99c
   - Read: `docs/salon/concepts/SAL-CN-15-pause.md`, "Rules"
   - Read: added lines holding `pause`
-- [ ] [[e]] {after d; human} **Pause a busy repository.** With salon built from the landed work, run two tasks whose builds wait for each other, and pause the repository while one build runs and the other waits. See that the running build finishes, that the waiting build leaves the queue, that both tasks come to read Paused with no agent process left running, and that both go on after a resume. See that the edits that each agent made before the pause are in the task's branch.
+- [x] [[e]] {after d; human} **Pause a busy repository.** With salon built from the landed work, run two tasks whose builds wait for each other, and pause the repository while one build runs and the other waits. See that the running build finishes, that the waiting build leaves the queue, that both tasks come to read Paused with no agent process left running, and that both go on after a resume. See that the edits that each agent made before the pause are in the task's branch.
