@@ -178,8 +178,9 @@ internal sealed class RoomBoard(
     }
 
     /// <summary>
-    /// The unread posts that the turn under way has not been shown, told as a turn is told them, or null. They are
-    /// recorded as shown by this turn, so they are given once it succeeds. Null too where the board cannot be read.
+    /// The unread posts that hold a start and that the turn under way has not been shown, told as a turn is told them,
+    /// or null. They are recorded as shown by this turn, so they are given once it succeeds. Null too where the board
+    /// cannot be read.
     /// </summary>
     public string? Untold()
     {
@@ -188,7 +189,11 @@ internal sealed class RoomBoard(
             lock (_gate)
             {
                 var (answered, shown) = ShownThisTurn();
-                if (BoardTelling.Turn([.. Open().Unread(agent).Where(p => !shown.Contains(p.Id))], agent) is not { } told)
+
+                // Salon's posts hold a start only where tagged to this agent: the rest are told at a turn's beginning.
+                var holding = Open().Unread(agent)
+                    .Where(p => !shown.Contains(p.Id) && (!p.Author.Equals(BoardAgent.Salon) || p.Tags.Contains(agent)));
+                if (BoardTelling.Turn([.. holding], agent) is not { } told)
                 {
                     return null;
                 }

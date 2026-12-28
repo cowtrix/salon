@@ -1304,12 +1304,16 @@ tasks and how each stands. A grant names a built-in workflow by its name and a r
 by its file name in `docs/salon/workflows/`; the id inside the file does not count.
 
 - **Unread posts first.** A call that would start a task starts none while the
-  [board](../concepts/SAL-CN-14-board.md) has posts that the Specialist has not been told of:
-  those that arrived after its turn began, and those left out by the limit of a turn's posts. The
-  call is refused, says that no task was started and why, and answers with those posts as a turn
-  is told them. The same call made again starts the task, unless still more posts are unread, which
-  it then answers with. A key that already started a task is answered as before, and a task that
-  salon resumes is not stopped. A board that cannot be read stops no start.
+  [board](../concepts/SAL-CN-14-board.md) has posts that hold the start and that the Specialist
+  has not been told of: those by anyone but salon and the Specialist itself, and those by salon
+  tagged to the Specialist. The Specialist's own posts hold nothing, as it is never given them.
+  Salon's other posts, untagged, do not hold the start; the Specialist is given them at a turn's
+  beginning. The posts that count are those that arrived after its turn began and those the limit
+  of a turn's posts left out. The call is refused, says that no task was started and why, and
+  answers with those posts as a turn is told them. The same call made again starts the task,
+  unless more posts that hold the start are unread, which it then answers with. A key that
+  already started a task is answered as before, and a task that salon resumes is not stopped.
+  A board that cannot be read stops no start.
 
 - **One key, one task.** Before anything is launched, salon writes the key and the task's id to
   `dispatches.jsonl` in the Specialist's folder. The same key with the same brief starts no

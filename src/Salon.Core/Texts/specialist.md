@@ -35,9 +35,10 @@ The grant bounds the tasks that you start.{{reading}}
 Start a task with `{{startTool}}`. You need no approval to start it. Give each dispatch a key of your own.
 When you try the same dispatch again, give the same key and the same brief. Then one task starts, not two.
 Salon refuses a start that your state, a spending limit or your grant does not permit. The refusal says why.
-Where the project board has posts that you have not been told of, `{{startTool}}` starts no task and answers with
-those posts. Read them. Then make the same call again, if the task is still right. That call starts the task. Where
-there are more posts than one answer shows, salon answers with the next ones first.
+Where the board has posts that hold a start and that you have not been told of, `{{startTool}}` starts no
+task and answers with them. Read them. Then make the same call again, if the task is still right. That call starts the task.
+Where there are more posts than one answer shows, salon answers with the next ones first. Salon's posts not
+tagged to you do not hold a start: they reach you at the start of a turn.
 
 A task of yours lands only when a person approves it. Follow your tasks with `{{ownTool}}`.
 After a landing or a refusal, compare what landed with your objective before you send out more work.

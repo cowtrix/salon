@@ -76,11 +76,16 @@ The Desk, each active Specialist and each plan's owner have the board in their t
   when asked for, so following the pages skips no post, and one posted meanwhile is on the
   newest page only. Reading marks nothing given: a post read here and not told in a turn is
   told at a later one.
-- **Before a dispatch.** A Specialist's `start_task` starts no task while a post by another is
-  active that it has neither been given nor been shown in this turn; reading one with
-  `read_board` is neither. It answers with those posts,
-  within the limits of a turn's, and what it shows is given as a turn's posts are. The same call
-  made again starts the task once none is left.
+- **Before a dispatch.** A Specialist's `start_task` starts no task while an active post holds
+  the start that the Specialist has neither been given nor been shown in this turn. A post holds
+  the start where it is by anyone but salon and the Specialist itself, or by salon and tagged to the
+  Specialist. The Specialist's own posts are never given to it, so they hold nothing. A post by
+  salon that is not tagged to it holds no start: it is given at a turn's beginning as any other.
+  The refusal answers with the posts that hold the start, within the limits of a turn's posts,
+  and what it shows is given once the turn succeeds, as a turn's posts are. A post that holds the
+  start and that the limit leaves out is not given: the next `start_task` of the turn answers
+  with it. A post by salon that holds no start is not given by the refusal either, and is told
+  at a later turn's beginning. Reading a post with `read_board` counts as neither given nor shown.
 - A post gives no agent a turn.
 
 ## Authoring steps

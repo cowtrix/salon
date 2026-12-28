@@ -279,16 +279,19 @@ public sealed class SpecialistDispatchTests : IDisposable
 
     private void Warn(string text) => Board.Post(new BoardDraft(BoardAgent.Person, text));
 
-    /// <summary>A turn of the Specialist in which it does what is given.</summary>
-    private static async Task Turn(SpecialistRoom room, Func<Task> during, bool succeeds = true)
+    /// <summary>A turn of the Specialist in which it does what is given, and the message it was begun with.</summary>
+    private static async Task<string> Turn(SpecialistRoom room, Func<Task> during, bool succeeds = true)
     {
-        var host = TestEngine.Conversations(new Talk.Scripted(_ =>
+        var said = "";
+        var host = TestEngine.Conversations(new Talk.Scripted(request =>
         {
+            said = request.Message;
             during().GetAwaiter().GetResult();
             return Talk.Events(new AgentFinished("", Succeeded: succeeds));
         }));
         host.Say(room.Settings, ConversationState.Human, "hello");
         await host.RunTurnAsync(room.Settings);
+        return said;
     }
 
     [Fact]
@@ -309,6 +312,53 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.Contains("No task was started", stopped.Text);
         Assert.Contains("> the warning", stopped.Text);
         Assert.Empty(between);
+        Assert.False(started!.Refused, started.Text);
+        Assert.Single(Tasks());
+    }
+
+    [Fact]
+    public async Task Untagged_posts_by_salon_stop_no_start_and_are_told_at_a_later_turn()
+    {
+        var room = Room();
+        ToolCallResult? started = null;
+        await Turn(room, async () =>
+        {
+            foreach (var i in Enumerable.Range(1, BoardTelling.MostPosts + 1))
+            {
+                Board.Post(new BoardDraft(BoardAgent.Salon, $"plain salon words {i:00}."));
+            }
+
+            started = await Start(room);
+        });
+        var later = await Turn(room, () => Task.CompletedTask);
+
+        Assert.False(started!.Refused, started.Text);
+        Assert.Single(Tasks());
+        Assert.Contains("> plain salon words 11.", later);
+    }
+
+    [Fact]
+    public async Task A_refusal_shows_only_the_posts_that_hold_the_start()
+    {
+        var room = Room();
+        ToolCallResult? stopped = null, started = null;
+        await Turn(room, async () =>
+        {
+            foreach (var i in Enumerable.Range(1, BoardTelling.MostPosts + 2))
+            {
+                Board.Post(new BoardDraft(BoardAgent.Salon, $"plain salon words {i:00}."));
+            }
+
+            Board.Post(new BoardDraft(BoardAgent.Salon, "tagged salon words.") { Tags = [BoardAgent.Specialist(Name)] });
+            Board.Post(new BoardDraft(BoardAgent.Desk, "desk words."));
+            stopped = await Start(room);
+            started = await Start(room);
+        });
+
+        Assert.True(stopped!.Refused);
+        Assert.Contains("> tagged salon words.", stopped.Text);
+        Assert.Contains("> desk words.", stopped.Text);
+        Assert.DoesNotContain("plain salon words", stopped.Text);
         Assert.False(started!.Refused, started.Text);
         Assert.Single(Tasks());
     }
