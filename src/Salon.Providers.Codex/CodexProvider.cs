@@ -97,7 +97,28 @@ public sealed class CodexProvider(string executable) : IAgentProvider
         }
         finally
         {
-            directory.Delete(recursive: true);
+            DeleteDirectory(directory.FullName);
+        }
+    }
+
+    /// <summary>A folder a process still holds is left after a few tries, so the run's own error is not hidden by it.</summary>
+    private static void DeleteDirectory(string path)
+    {
+        for (var tries = 0; tries < 5; tries++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

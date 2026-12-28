@@ -630,8 +630,8 @@ public class PlanLandingTests
         using var _1 = repo;
         var source = Source(repo);
         Log(repo).Append(TimeProvider.System, _ => new LandingApproved { Gate = "b", Commit = shown.Commit });
-        var folder = Path.Combine(Path.GetTempPath(), $"salon-cut-{Guid.NewGuid():N}");
-        var copy = source.AddWorkingCopy(folder, shown.Commit);
+        using var temp = new TempFolder();
+        var copy = source.AddWorkingCopy(Path.Combine(temp.Path, "copy"), shown.Commit);
         File.WriteAllText(Path.Combine(copy.Folder, Document), Plans.Tick(One, repo.Show("tst/pl-1", Document), ["b"]));
         var ticked = source.CommitFile(copy, Document, TestMessages.Said("tick"));
         source.RemoveWorkingCopy(copy.Folder);

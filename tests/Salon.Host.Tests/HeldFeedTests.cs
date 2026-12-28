@@ -216,7 +216,8 @@ public sealed class HeldFeedRepositoryTests
     public async Task What_the_page_allows_is_read_again_without_waiting_for_the_timer()
     {
         using var repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig with { Limit = new LimitConfig { Tokens = 1_000 } });
-        var data = Path.Combine(Path.GetTempPath(), "salon-tests", "home-" + Guid.NewGuid().ToString("N")[..12]);
+        using var temp = new TempFolder();
+        var data = temp.Path;
         var list = FixedRepositories.Of(repo.Root, repo.Source);
         var key = list.Read().Single().Key;
 
@@ -228,6 +229,5 @@ public sealed class HeldFeedRepositoryTests
         Assert.Null(await app.Services.GetRequiredService<ISpendingCommands>().AllowAsync(key, 5));
 
         Until.True(() => usage.Allowed(key) == 5, "what was allowed to show");
-        Directory.Delete(data, recursive: true);
     }
 }

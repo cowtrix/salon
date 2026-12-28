@@ -1,5 +1,6 @@
 using Salon.Cli;
 using Salon.Engine;
+using Salon.Engine.Tests;
 
 namespace Salon.Host.Tests;
 
@@ -19,8 +20,8 @@ public class ResourceQueueWiringTests
     [Fact]
     public void A_budget_that_cannot_be_understood_is_a_setup_error_naming_the_file()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "salon-tests", "queue-" + Guid.NewGuid().ToString("N")[..12]);
-        Directory.CreateDirectory(folder);
+        using var temp = new TempFolder();
+        var folder = temp.Path;
         File.WriteAllText(Path.Combine(folder, MachineBudget.FileName), "[1, 2");
 
         var e = Assert.Throws<SalonSetupException>(() => Composition.NewQueue(folder, TimeProvider.System));
