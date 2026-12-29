@@ -353,15 +353,29 @@ A report of a step's attempt is drawn in this order:
   on the whole segment. The doughnut's size follows from the number of segments alone.
 - A name runs along a segment's outer edge, turned to read left to right on the lower half;
   exactly left or right counts as upper. It is cut to fit, the whole name in the tip.
-- The outer circles hold the plans and the tasks of no plan together, spread evenly round each
-  circle, the oldest innermost. No more circles are used than hold them.
+- The outer circles hold the plans and the tasks of no plan together. Where no two of them are
+  connected they are spread evenly round each circle, the oldest innermost. No more circles are
+  used than hold them.
 - A task's age is the date and time its id begins with. A plan's is that of the oldest task
   inside it, and a plan with none yet counts as the newest. Equal ages go by the number of the
   address.
-- Plans that wait on one another, directly or through others, form a group. It takes its
-  place by its oldest member and stands together on neighbouring places of one circle, each
-  plan after those it waits on. A group too long for what is left of a circle goes on at the
-  nearest places of the next.
+- Plans that wait on one another, directly or through others, form a group. It may stand on
+  two neighbouring circles, so that a plan several wait on stands among them. Two plans joined
+  by a line stand at most 560 apart, centre to centre, where the group's shape allows. Where it
+  does not, as when many wait on one, each plan of the group is still reached from each other by
+  steps of at most 560 between its plans. A mark outside a group stands at least 600 from every
+  mark of the group. The second distance stays greater than the first.
+- Of the ways to seat a group, the one with the fewest joined pairs whose straight line runs
+  through a third mark wins, then the least total length of the joined pairs, then the least
+  longest one, then each plan clockwise after those it waits on, then age. A large group is not
+  tried in every order.
+- Groups and unconnected marks fill the circles from the inside by age, a group by its oldest
+  member, the first at the top, and the room left is shared as evenly as the distances let it.
+  A group that fits whole in what is left is not cut. One that does not moves whole further
+  out or stands across two circles, and takes more neighbouring circles where two do not hold
+  it. Where the room left behind would cost one circle more, a younger mark that fits takes it.
+- The room round a group counts in what a circle holds, so a repository with groups may take
+  one circle more. A second circle is never added only to shape a group.
 - A finished task and an ended plan have no mark at the top. A task stays while it is live,
   waits on the person or cannot be read. A plan stays while it is live, waits on the person,
   holds something that does, has a problem or holds a task that stays.

@@ -334,10 +334,27 @@ public class PlanePhoneTests : PlaneContext
         AssertNamesAreClear(cut, world, view, zoom);
     }
 
-    [Fact]
-    public void No_link_runs_under_a_mark_among_plans_that_wait_on_one_another()
+    [Theory]
+    [InlineData("connected-work", 1280, 606)]
+    [InlineData("connected-work", Wide, High)]
+    [InlineData("waiting-plans", 1280, 606)]
+    [InlineData("waiting-plans", Wide, High)]
+    public async Task No_name_lies_on_another_among_plans_that_wait_on_one_another(string scene, double wide, double high)
     {
-        Open("waiting-plans");
+        Open(scene);
+        var cut = RenderPlane();
+
+        var (view, zoom) = await Fit(cut, cut.Instance.Layout.Regions.Single(), wide, high);
+
+        AssertNamesAreClear(cut, World.World, view, zoom);
+    }
+
+    [Theory]
+    [InlineData("connected-work")]
+    [InlineData("waiting-plans")]
+    public void No_link_runs_under_a_mark_among_plans_that_wait_on_one_another(string scene)
+    {
+        Open(scene);
         var cut = RenderPlane();
         var layout = cut.Instance.Layout;
         var links = cut.FindAll("path.link").Select(p => p.GetAttribute("d")!).ToList();
@@ -791,6 +808,33 @@ public class PlaneLayoutTests
         var out_ = byAge.Select(id => Math.Round(Apart(centre, layout.Find(id)!))).ToList();
         Assert.Equal(out_.Order(), out_);
         Assert.Equal(byAge, InPlaces(layout, byAge));
+        // With no waits each circle is spread evenly.
+        Assert.All(byAge.Select(id => layout.Find(id)!).GroupBy(m => Math.Round(Apart(centre, m))), circle =>
+        {
+            var angles = circle.Select(m => Math.Atan2(m.Y - centre.Y, m.X - centre.X)).Order().ToList();
+            Assert.All(angles.Zip(angles.Skip(1)), pair => Assert.Equal(Math.Tau / angles.Count, pair.Second - pair.First, 3));
+        });
+
+        // The two newest plans wait on one another, and then count by the older of them: still behind every task.
+        var grouped = Waiting(world, $"{count}>{count - 1}");
+        var after = PlaneLayout.Of(grouped);
+        var middle = after.Find("r")!;
+        var ages = byAge.Select(id => Math.Round(Apart(middle, after.Find(id)!))).Take(byAge.Count - 2).ToList();
+        Assert.Equal(ages.Order(), ages);
+        Assert.All(new[] { count - 1, count }, n => Assert.True(Apart(middle, after.Find(Made.PlanId("r", n))!) >= ages[^1] - Rounding));
+
+        // A task inside the newest plan, older than every other, makes its group the first, though the other has no task.
+        var mend = new WorldNode { Id = "r/mend", Kind = NodeKind.Task, TaskId = "0", Label = "Mend", Parent = Made.PlanId("r", count), Repository = "r", Live = true };
+        var led = PlaneLayout.Of(Waiting(new WorldView(world.Nodes.Append(mend), world.Links), $"{count}>{count - 1}"));
+        var heart = led.Find("r")!;
+        double Out(Mark m) => Math.Round(Apart(heart, m));
+        var joined = new[] { count - 1, count }.Select(n => led.Find(Made.PlanId("r", n))!).ToList();
+        var rest = byAge.Select(id => led.Find(id)!).Except(joined).Select(Out).ToList();
+        Assert.Equal(rest.Order(), rest);
+        // It is at the top of the innermost circle, where one of the two may stand straight outward of the other.
+        Assert.Equal(rest[0], joined.Min(Out));
+        Assert.All(joined, m => Assert.True(Out(m) <= rest[0] + PlaneLayout.CircleStep && m.Y < heart.Y));
+        Assert.Equal(heart.X, joined.Average(m => m.X), 1.0);
     }
 
     [Theory]
@@ -804,14 +848,78 @@ public class PlaneLayoutTests
 
         var layout = PlaneLayout.Of(world);
 
-        var places = InPlaces(layout, Enumerable.Range(1, 7).Select(n => Made.PlanId("r", n)).Concat(Tasks(world).Select(t => t.Id)));
-        var group = new[] { 1, 3, 5 }.Select(n => Made.PlanId("r", n)).ToList();
-        Assert.Equal(group, places.SkipWhile(id => id != group[0]).Take(3));
+        var all = Enumerable.Range(1, 7).Select(n => Made.PlanId("r", n)).Concat(Tasks(world).Select(t => t.Id)).ToList();
+        var pairs = Pairs(world);
+        var group = pairs.SelectMany(p => new[] { p.From, p.To }).Distinct().ToList();
+        AssertGrouped(layout, all, pairs);
+        // The plan in the middle of its waits has both the others nearer it than they are to one another.
+        var middle = group.Single(id => pairs.All(p => p.From == id || p.To == id));
+        var ends = group.Where(id => id != middle).ToList();
+        Assert.All(ends, end => Assert.True(Apart(layout.Find(middle)!, layout.Find(end)!) < Apart(layout.Find(ends[0])!, layout.Find(ends[1])!)));
         AssertSeparate(world, layout, waits);
 
         var turned = PlaneLayout.Of(new WorldView(world.Nodes.Where(n => n.Kind is NodeKind.Repository or NodeKind.Desk or NodeKind.PlanStep)
             .Concat(world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.Task).Reverse()), world.Links.Reverse()));
-        Assert.All(places, id => Assert.Equal(layout.Find(id), turned.Find(id)));
+        Assert.All(all, id => Assert.Equal(layout.Find(id), turned.Find(id)));
+    }
+
+    /// <summary>One plan several wait on stands among them, not at an end of a row of them.</summary>
+    [Fact]
+    public void A_plan_that_three_wait_on_has_each_of_them_beside_it()
+    {
+        var world = Waiting(Made.World(new Shape("r", 6, 0, Plans: 14)), "2>4,5>4,11>4");
+
+        var layout = PlaneLayout.Of(world);
+
+        var all = Enumerable.Range(1, 14).Select(n => Made.PlanId("r", n)).Concat(Tasks(world).Select(t => t.Id)).ToList();
+        AssertGrouped(layout, all, Pairs(world));
+        Assert.All(Pairs(world), p => Assert.True(Apart(layout.Find(p.From)!, layout.Find(p.To)!) <= PlaneLayout.JoinedApart));
+    }
+
+    /// <summary>Two chains that meet in one plan leave it between them, each on its own side.</summary>
+    [Fact]
+    public void Two_chains_that_meet_in_one_plan_do_not_interleave()
+    {
+        var world = Waiting(Made.World(new Shape("r", 6, 0, Plans: 9)), "3>1,9>3,4>2,9>4");
+
+        var layout = PlaneLayout.Of(world);
+
+        var all = Enumerable.Range(1, 9).Select(n => Made.PlanId("r", n)).Concat(Tasks(world).Select(t => t.Id)).ToList();
+        AssertGrouped(layout, all, Pairs(world));
+        Mark Plan(int n) => layout.Find(Made.PlanId("r", n))!;
+        // No line of one chain crosses a line of the other, and each plan is nearer its own chain's than the other's.
+        foreach (var (one, other) in new[] { ((1, 3), (2, 4)), ((3, 9), (2, 4)), ((1, 3), (4, 9)) })
+        {
+            Assert.False(Cross(Plan(one.Item1), Plan(one.Item2), Plan(other.Item1), Plan(other.Item2)), $"{one} crosses {other}");
+        }
+
+        Assert.All(new[] { (1, 3, 2, 4), (2, 4, 1, 3) }, c =>
+            Assert.True(Apart(Plan(c.Item1), Plan(c.Item2)) < Math.Min(Apart(Plan(c.Item1), Plan(c.Item3)), Apart(Plan(c.Item1), Plan(c.Item4))), $"{c.Item1} is nearer the other chain"));
+
+        static bool Cross(Mark a, Mark b, Mark c, Mark d)
+        {
+            static double Side(Mark p, Mark q, Mark r) => Math.Sign(((q.X - p.X) * (r.Y - p.Y)) - ((q.Y - p.Y) * (r.X - p.X)));
+            return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
+        }
+    }
+
+    [Theory]
+    [InlineData("connected-work")]
+    [InlineData("waiting-plans")]
+    public void In_the_made_up_worlds_of_waiting_plans_groups_are_close_and_apart_from_the_rest_on_two_circles(string scene)
+    {
+        var world = Load(scene).World;
+
+        var layout = PlaneLayout.Of(world);
+
+        var marks = world.Nodes.Where(n => n.Kind is NodeKind.Plan or NodeKind.Task && layout.Find(n.Id) is not null).Select(n => n.Id).ToList();
+        var pairs = Pairs(world);
+        Assert.NotEmpty(pairs);
+        AssertGrouped(layout, marks, pairs);
+        Assert.All(pairs, p => Assert.True(Apart(layout.Find(p.From)!, layout.Find(p.To)!) <= PlaneLayout.JoinedApart, $"{p.From} and {p.To} are far apart"));
+        var centre = layout.Find("demo")!;
+        Assert.Equal(2, marks.Select(id => Math.Round(Apart(centre, layout.Find(id)!))).Distinct().Count());
+        AssertSeparate(world, layout, scene);
     }
 
     [Fact]
@@ -825,13 +933,57 @@ public class PlaneLayoutTests
 
         var layout = PlaneLayout.Of(world);
 
+        // Too long for the first circle, which holds 11, the chain stands across it and the next, and is still whole.
+        var group = Enumerable.Range(1, plans).Select(n => Made.PlanId("r", n)).ToList();
+        var all = group.Concat(Enumerable.Range(0, 20).Select(i => Made.TaskId("r", $"L{i:00}"))).ToList();
+        AssertGrouped(layout, all, Pairs(world));
         var centre = layout.Find("r")!;
-        var group = Enumerable.Range(1, plans).Select(n => layout.Find(Made.PlanId("r", n))!).ToList();
-        var circles = group.GroupBy(m => Math.Round(Apart(centre, m))).Select(g => g.ToList()).ToList();
-        Assert.Equal(2, circles.Count);
-        Assert.Equal(group.Select(m => m.Id), InPlaces(layout, group.Select(m => m.Id).Concat(Enumerable.Range(0, 20).Select(i => Made.TaskId("r", $"L{i:00}")))).Take(plans));
-        var (last, next) = (circles[0][^1], circles[1][0]);
-        Assert.True(Apart(last, next) < 500, $"the group goes on {Apart(last, next):0} units off");
+        Assert.Equal([810, 1230], group.Select(id => Math.Round(Apart(centre, layout.Find(id)!))).Distinct().Order());
+        Assert.All(Pairs(world), p => Assert.True(Apart(layout.Find(p.From)!, layout.Find(p.To)!) <= PlaneLayout.JoinedApart));
+
+        // A group that fits on one circle, after marks that leave it too little of the first, is not cut in two.
+        var short_ = Waiting(Made.World(new Shape("r", 9, 0, Plans: 5)), "2>1,3>2,4>3,5>4");
+        var fitted = PlaneLayout.Of(short_);
+        var chain = Enumerable.Range(1, 5).Select(n => Made.PlanId("r", n)).ToList();
+        AssertGrouped(fitted, [.. chain, .. Tasks(short_).Select(t => t.Id)], Pairs(short_));
+        Assert.All(Pairs(short_), p => Assert.True(Apart(fitted.Find(p.From)!, fitted.Find(p.To)!) <= PlaneLayout.JoinedApart));
+    }
+
+    /// <summary>The plans a line joins, by the plans of the two steps.</summary>
+    private static List<(string From, string To)> Pairs(WorldView world) => [.. world.Links
+        .Where(l => l.State != LinkState.Done && PlaneLayout.BetweenSteps(world, l))
+        .Select(l => (From: world.Find(l.From)!.Parent!, To: world.Find(l.To)!.Parent!))
+        .Where(p => p.From != p.To).Distinct()];
+
+    /// <summary>
+    /// Each group is whole, reached from each of its marks to each other by steps no longer than joined marks may stand
+    /// apart, and every other mark stands at least the room round a group from all of its marks.
+    /// </summary>
+    private static void AssertGrouped(PlaneLayout layout, IReadOnlyList<string> marks, IReadOnlyList<(string From, string To)> pairs)
+    {
+        var group = marks.ToDictionary(id => id, id => new HashSet<string> { id });
+        foreach (var (from, to) in pairs)
+        {
+            var joined = group[from];
+            joined.UnionWith(group[to]);
+            foreach (var member in joined)
+            {
+                group[member] = joined;
+            }
+        }
+
+        foreach (var members in group.Values.Distinct().Where(g => g.Count > 1))
+        {
+            var reached = new List<string> { members.First() };
+            for (var i = 0; i < reached.Count; i++)
+            {
+                reached.AddRange(members.Where(m => !reached.Contains(m) && Apart(layout.Find(reached[i])!, layout.Find(m)!) <= PlaneLayout.JoinedApart).ToList());
+            }
+
+            Assert.True(reached.Count == members.Count, $"the group of {members.First()} is not whole");
+            Assert.All(members, m => Assert.All(marks.Where(o => !members.Contains(o)), o =>
+                Assert.True(Apart(layout.Find(m)!, layout.Find(o)!) >= PlaneLayout.GroupRoom - Rounding, $"{o} stands {Apart(layout.Find(m)!, layout.Find(o)!):0} from {m}")));
+        }
     }
 
     /// <summary>The plans given a step each, and the waits between them, written "waiting&gt;waited" by number.</summary>

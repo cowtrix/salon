@@ -162,8 +162,15 @@ public sealed class PlaneLayout
     /// From one outer circle to the next, and the least distance round a circle from one mark to the next: room for a
     /// link between them, and under each mark for its address at 12 pixels.
     /// </summary>
-    private const double CircleStep = 420;
-    private const double CirclePitch = 440;
+    internal const double CircleStep = 420;
+    internal const double CirclePitch = 440;
+
+    /// <summary>
+    /// The most the centres of two plans joined by a line stand apart where their group's shape allows, and the least a
+    /// mark outside a group stands from each of its marks, which is the greater so that the group is seen as one.
+    /// </summary>
+    public const double JoinedApart = 560;
+    public const double GroupRoom = 600;
 
     /// <summary>The least distance between the centres of two tasks on one ring.</summary>
     private const double TaskPitch = (2 * TaskRadius) + 60;
@@ -1455,7 +1462,18 @@ public sealed class PlaneLayout
         var reach = segments[0].Outer + SegmentLabelRoom;
 
         var placed = InOrder(world, repository.Id, [.. held.Where(n => n.Kind == NodeKind.Plan && world.Stays(n)), .. inside.Where(n => n.Kind == NodeKind.Task && world.Stays(n))]);
-        Circles(placed, reach + FirstStep, marks);
+        if (placed.All(unit => unit.Members.Count == 1))
+        {
+            Circles([.. placed.Select(unit => unit.Members[0])], reach + FirstStep, marks);
+        }
+        else
+        {
+            marks.AddRange(PlaneGroups.Of(placed, reach + FirstStep).Select(one =>
+            {
+                var (x, y) = Polar(one.Radius, one.Angle);
+                return new Mark(one.Id, x, y, TaskRadius);
+            }));
+        }
 
         var extent = marks.Max(m => Math.Sqrt((m.X * m.X) + (m.Y * m.Y)) + m.R);
         var half = Math.Ceiling(Math.Max(extent + RegionMargin, reach + (RegionMargin / 2)));
@@ -1466,10 +1484,10 @@ public sealed class PlaneLayout
     /// The plans and the tasks of no plan in the order they take their places. The order of age is total, so that one
     /// world gives one picture: by the date and time a task's id begins with, a plan taking the earliest among the tasks
     /// inside it and one with none yet counting as the newest; then by the number of the address; then by id. Plans that
-    /// wait on one another, directly or through others, stand together where the oldest of them would, each after those it
-    /// waits on. In a cycle of waits the oldest of it goes first.
+    /// wait on one another, directly or through others, are one group, which comes where the oldest of them would, each
+    /// after those it waits on. In a cycle of waits the oldest of it goes first. Every other mark is a group of one.
     /// </summary>
-    private static List<WorldNode> InOrder(WorldView world, string repository, List<WorldNode> nodes)
+    private static List<PlaneGroups.Unit> InOrder(WorldView world, string repository, List<WorldNode> nodes)
     {
         var age = nodes.ToDictionary(n => n.Id, n => (Made: Made(world, n), Number: Addresses.Parse(n.Address)?.Number ?? 0, n.Id));
         var oldestFirst = nodes.OrderBy(n => age[n.Id].Made, StringComparer.Ordinal).ThenBy(n => age[n.Id].Number).ThenBy(n => n.Id, StringComparer.Ordinal).ToList();
@@ -1504,22 +1522,26 @@ public sealed class PlaneLayout
 
         var both = oldestFirst.ToDictionary(n => n.Id, n => waitsOn[n.Id].Union(waitedOnBy[n.Id]).ToHashSet(StringComparer.Ordinal));
         var all = both.Keys.ToHashSet(StringComparer.Ordinal);
-        var ordered = new List<WorldNode>();
+        var units = new List<PlaneGroups.Unit>();
         var done = new HashSet<string>(StringComparer.Ordinal);
         foreach (var oldest in oldestFirst.Where(n => !done.Contains(n.Id)))
         {
             var group = Reached(oldest.Id, both, all);
             done.UnionWith(group);
+            var members = new List<string>();
             while (group.Count > 0)
             {
                 // The oldest of those that wait on nothing left which does not also wait on them.
                 var next = oldestFirst.First(n => group.Contains(n.Id) && Reached(n.Id, waitsOn, group).IsSubsetOf(Reached(n.Id, waitedOnBy, group)));
-                ordered.Add(next);
+                members.Add(next.Id);
                 group.Remove(next.Id);
             }
+
+            var waits = members.SelectMany((to, i) => members.Select((from, j) => (From: j, To: i)).Where(w => waitsOn[to].Contains(members[w.From])));
+            units.Add(new PlaneGroups.Unit(members, [.. waits]));
         }
 
-        return ordered;
+        return units;
 
         static string Made(WorldView world, WorldNode node)
         {
@@ -1535,12 +1557,12 @@ public sealed class PlaneLayout
     }
 
     /// <summary>
-    /// Marks on as few circles round the doughnut as hold them, the first innermost, of radius
+    /// Marks none of which is in a group, on as few circles round the doughnut as hold them, the first innermost, of radius
     /// <paramref name="nearest"/>, each circle filled in proportion to what it holds and spread evenly. A circle begins at
     /// the place nearest the last of the one inside it, the first at the top, and goes round clockwise, so that neighbours
     /// in the order are neighbours on the picture.
     /// </summary>
-    private static void Circles(List<WorldNode> nodes, double nearest, List<Mark> marks)
+    private static void Circles(List<string> nodes, double nearest, List<Mark> marks)
     {
         var capacities = new List<int>();
         while (capacities.Sum() < nodes.Count)
@@ -1560,7 +1582,7 @@ public sealed class PlaneLayout
             {
                 last = start + (step * place);
                 var (x, y) = Polar(nearest + (circle * CircleStep), last);
-                marks.Add(new Mark(nodes[placed++].Id, x, y, TaskRadius));
+                marks.Add(new Mark(nodes[placed++], x, y, TaskRadius));
             }
         }
     }

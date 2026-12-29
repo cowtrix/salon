@@ -181,6 +181,7 @@ public static class Scenes
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
         (new("crowded-repository", "one repository with ten Specialists, a board, many plans and many tasks of no plan", false), CrowdedRepository),
         (new("waiting-plans", "plans that wait on one another in a chain, on two and by two, among loose tasks, Specialists and a board", false), WaitingPlans),
+        (new("connected-work", "three plans that wait on one, a chain of three and a pair, among unconnected plans and tasks, Specialists and a board", false), ConnectedWork),
         (new("repository-rows", "seven repositories, the lower row of them wider than the upper, and three tasks side by side that wait on the person", false), RepositoryRows),
         (new("failing-checks", "three tasks stopped at a check: a failed test, a build with errors, and a test run broken off", false), FailingChecks),
         (new("over-estimate", "a plan with a task under way past its step's estimate, and one stopped at twice its estimate", false), OverEstimate),
@@ -1744,6 +1745,48 @@ public static class Scenes
         {
             world.AddPlan("demo", Want(n), finished: false, budget: (1_200, 20_000),
                 Step("a", "**Built.** It is built and tested.", after[n].Length == 0 ? PlanStepState.Running : PlanStepState.Waiting) with
+                {
+                    AfterElsewhere = [.. after[n].Select(on => StepOfPlan(on, "a"))],
+                });
+        }
+    }
+
+    /// <summary>
+    /// Three plans that wait on one, a chain of three and a pair whose addresses alternate, among eleven plans and tasks
+    /// that nothing joins. A plan is as old as the task inside it, and one with none is the newest.
+    /// </summary>
+    private static void ConnectedWork(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Keeping the work in order.", NodeState.Running);
+        foreach (var name in (string[])["Billing", "Search"])
+        {
+            AddOperated(world, new SpecialistPicture(name, SpecialistPhase.Active) { Goal = $"{name} are looked after." });
+        }
+
+        world.AddBoard("demo", "notes");
+
+        MockTask Task(int n, int age)
+        {
+            var task = world.AddTask("demo", MockWorkflows.Light, Want(n), Scripts.Of(MockWorkflows.Light), 2, Minutes(age));
+            world.Play(task);
+            return task;
+        }
+
+        for (var n = 0; n < 6; n++)
+        {
+            Task(n, 20 + (35 * n));
+        }
+
+        // By plan number from 1: 2, 5 and 11 wait on 4; 6, 8 and 10 are a chain; 9 waits on 7.
+        int[][] after = [[], [4], [], [], [4], [], [], [6], [7], [8], [4], [], [], []];
+        // The minutes since each plan's first task began; 0 for a plan with none yet.
+        int[] ages = [210, 0, 0, 90, 0, 165, 130, 0, 0, 0, 0, 55, 0, 5];
+        for (var n = 0; n < after.Length; n++)
+        {
+            MockTask[] under = ages[n] == 0 ? [] : [Task(n + 6, ages[n])];
+            world.AddPlan("demo", Want(n), finished: false, budget: (1_200, 20_000),
+                Step("a", "**Built.** It is built and tested.", after[n].Length == 0 ? PlanStepState.Running : PlanStepState.Waiting, false, under) with
                 {
                     AfterElsewhere = [.. after[n].Select(on => StepOfPlan(on, "a"))],
                 });

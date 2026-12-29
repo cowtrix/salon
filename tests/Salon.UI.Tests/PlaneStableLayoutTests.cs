@@ -186,15 +186,18 @@ public class PlaneStableLayoutTests : PlaneContext
         AssertNothingMoves(world, name, agent);
     }
 
-    [Fact]
-    public void Going_down_through_a_plan_a_step_and_a_task_and_coming_out_leaves_every_mark_of_the_top_where_it_was()
+    [Theory]
+    [InlineData("plans", null)]
+    // Three plans wait on this one, so it stands in a group.
+    [InlineData("connected-work", "DEM-PL-4")]
+    public void Going_down_through_a_plan_a_step_and_a_task_and_coming_out_leaves_every_mark_of_the_top_where_it_was(string name, string? address)
     {
-        var world = Scenes.Load("plans")!.World;
-        var plan = world.Nodes.First(n => n is { Kind: NodeKind.Plan, Live: true });
+        var world = Scenes.Load(name)!.World;
+        var plan = world.Nodes.First(n => n is { Kind: NodeKind.Plan, Live: true } && (address is null || n.Address == address));
         var step = world.Children(plan.Id).First(s => world.Children(s.Id).Any());
         var task = world.Children(step.Id).First(t => world.Children(t.Id).Any());
 
-        AssertNothingMoves(world, "plans", plan.Id, step.Id, task.Id);
+        AssertNothingMoves(world, name, plan.Id, step.Id, task.Id);
     }
 }
 
@@ -203,14 +206,12 @@ public class PlaneStableZoomTests : PlaneContext
 {
     private const string Repo = "r";
 
-    private static readonly string Task = Made.TaskId(Repo, "L04");
-
     private WorldView _world = null!;
 
-    private IRenderedComponent<SkinPlane> Draw()
+    private IRenderedComponent<SkinPlane> Draw(WorldView world)
     {
         Open("quiet-task", show: false);
-        _world = Made.World(new Shape(Repo, 9, 5, Parts: 3, Attempts: 1), new Shape("other", 2, 0));
+        _world = world;
         Session.Show(_world);
         return Render<SkinPlane>(p => p.Add(x => x.World, _world).Add(x => x.Session, Session));
     }
@@ -229,13 +230,27 @@ public class PlaneStableZoomTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_wheel_zoom_out_that_leaves_a_tasks_scene_gives_the_top_with_every_mark_where_it_stood()
+    public Task A_wheel_zoom_out_that_leaves_a_tasks_scene_gives_the_top_with_every_mark_where_it_stood() =>
+        AssertZoomingOutMovesNothing(
+            Made.World(new Shape(Repo, 9, 5, Parts: 3, Attempts: 1), new Shape("other", 2, 0)), Made.TaskId(Repo, "L04"));
+
+    [Fact]
+    public Task A_wheel_zoom_out_gives_a_top_with_groups_of_plans_with_every_mark_where_it_stood()
     {
-        var cut = Draw();
+        var world = Scenes.Load("connected-work")!.World;
+        // A task of no plan, so that one zoom out reaches the top.
+        var task = world.Children("demo").First(n => n is { Kind: NodeKind.Task, Live: true } && world.Children(n.Id).Any());
+
+        return AssertZoomingOutMovesNothing(world, task.Id);
+    }
+
+    private async Task AssertZoomingOutMovesNothing(WorldView world, string task)
+    {
+        var cut = Draw(world);
         var before = Standing(cut);
-        Session.Select(Task);
+        Session.Select(task);
         var scene = Standing(cut);
-        Assert.Equal(_world.Children(Task).Select(n => n.Id), scene.Keys);
+        Assert.Equal(_world.Children(task).Select(n => n.Id), scene.Keys);
         var bound = cut.Instance.Layout.Bound!.Box;
         await Rest(cut, bound, 1);
 
@@ -244,8 +259,8 @@ public class PlaneStableZoomTests : PlaneContext
 
         Assert.Null(Session.Scope);
         Assert.Null(Session.Selected);
-        Assert.Equal(Task, Session.Focus);
-        Assert.DoesNotContain(after.Keys, id => id.StartsWith(Task + "/", StringComparison.Ordinal));
+        Assert.Equal(task, Session.Focus);
+        Assert.DoesNotContain(after.Keys, id => id.StartsWith(task + "/", StringComparison.Ordinal));
         var moved = Stable.Moved(before, after, []);
         Assert.True(moved is null, $"zooming out moved: {moved}");
     }
