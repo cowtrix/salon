@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/salon_art.png" width="320" alt="A woman reads beside a man reclining in an armchair, both holding books.">
+</p>
+
 # salon
 
 > *Flexible thought, unbreakable rules.*
