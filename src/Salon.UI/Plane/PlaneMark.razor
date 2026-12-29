@@ -7,6 +7,9 @@
     var r = Place.R;
     var glyph = Node is { Kind: NodeKind.Plan, Icon.Length: > 0 } ? "" : PlaneIcons.Kind(Node);
     var held = Held.Length == 0 ? [] : Held.Split(' ');
+    var icons = Icons.Length == 0 ? [] : Icons.Split(' ');
+    // A proxy is drawn with its letter in the middle: a small circle on it would be too small to read.
+    var aside = Proxy is null && PlaneShape.LetterAside(Node, icons.Length);
     var raised = Step ? PlaneIcons.N(-PlaneShape.GlyphRaise(r)) : null;
     var lift = Step ? $"translate(0, {raised}) " : "";
 
@@ -98,6 +101,14 @@
         {
             @* The persistent mark holds its own. *@
         }
+        else if (icons.Length > 0)
+        {
+            var places = PlaneShape.IconPlaces(r, icons.Length);
+            @for (var i = 0; i < places.Count; i++)
+            {
+                <PlaneText @key="@($"icon {i}")" Class="icon" X="@PlaneIcons.N(places[i].X)" Y="@PlaneIcons.N(places[i].Y)" Style="@($"font-size: {PlaneIcons.N(places[i].Size)}px")" Text="@icons[i]" Hidden="true" />
+            }
+        }
         else if (Node is { Kind: NodeKind.PlanStep, Letter: { Length: > 0 } letter })
         {
             <PlaneText Class="letter" Style="@($"font-size: {PlaneIcons.N(r)}px")" Text="@letter" />
@@ -123,6 +134,15 @@
                 {
                     <path d="@(placed.Kind switch { SignKind.Waits => PlaneIcons.Sign(NodeState.AwaitingHuman).Path, SignKind.Stalled => PlaneIcons.Stalled, _ => signPath })" />
                 }
+            </g>
+        }
+
+        if (aside)
+        {
+            var circle = PlaneShape.LetterCircle(new Mark(Node.Id, 0, 0, r));
+            <g class="letter-circle" transform="translate(@PlaneIcons.N(circle.X), @PlaneIcons.N(circle.Y))">
+                <circle r="@PlaneIcons.N(circle.R)" />
+                <PlaneText Class="letter" Style="@($"font-size: {PlaneIcons.N(PlaneShape.LetterSize(r))}px")" Text="@(Node.Letter!)" />
             </g>
         }
 
@@ -192,6 +212,10 @@
     [Parameter]
     public string Held { get; set; } = "";
 
+    /// <summary>For a plan's step: the icons of its tasks that it shows, a space between.</summary>
+    [Parameter]
+    public string Icons { get; set; } = "";
+
     /// <summary>For a mark that stands outside a scene for its node: the proxy's key.</summary>
     [Parameter]
     public string? Proxy { get; set; }
@@ -215,7 +239,7 @@
 
     internal static string ProxyId(string key) => $"proxy:{key}";
 
-    private object Snapshot => (Node, Place, Selected, Focused, Label, LabelSize, LabelY, Segment, Count, Spoken, Held, Proxy, Step, After, Joined);
+    private object Snapshot => (Node, Place, Selected, Focused, Label, LabelSize, LabelY, Segment, Count, Spoken, Held, Icons, Proxy, Step, After, Joined);
 
     private static string SignClass(SignKind kind, string state) => kind switch
     {

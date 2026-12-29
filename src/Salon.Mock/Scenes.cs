@@ -225,6 +225,8 @@ public static class Scenes
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("large-plans", "a plan of 53 steps with 12 gates, about twenty of them after one gate and one step after eleven, and a plan of 26 steps of the same kind", false), LargePlans),
         (new("plan-pair", "a plan of two steps, one after the other, the first done and the second under way", false), PlanPair),
+        (new("tall-plan", "a plan of one column: steps with one to four tasks, a running gate, a human step and a dropped step", false), TallPlan),
+        (new("wide-plan", "a plan with many steps side by side, with no task and with one to four tasks", false), WidePlan),
         (new("complete-link", "two plans, a step of one that came after a step of the other once done: the repository draws that link no more and the plan's scene draws it dimmed", false), CompleteLink),
         (new("external-links", "a plan whose steps wait on steps of another plan, drawn as curves from the marks that stand for them", false), PlanTree),
         (new("long-text", "a task with a long description, role and result, in a plan with a long escalation", false), LongText),
@@ -3147,6 +3149,52 @@ public static class Scenes
             Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
             Step("b", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a"] });
         world.Play(export);
+    }
+
+    /// <summary>A running plan of one column. Its step d has four tasks, of which the oldest three are shown.</summary>
+    private static void TallPlan(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        var landing = world.AddTask("demo", MockWorkflows.Reviewed, Want(8), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(4));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 600)),
+            Step("b", "**A totals row.** The report has a totals row.", PlanStepState.Done, false, Merged(world, 5, 560), Merged(world, 6, 540)) with { After = ["a"] },
+            Step("c", "**Uploads show progress.** The page shows progress while it uploads.", PlanStepState.Done, false, Merged(world, 9, 500), Merged(world, 10, 480), Merged(world, 11, 460)) with { After = ["b"] },
+            Step("d", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false,
+                export, Merged(world, 1, 420), Merged(world, 3, 400), Merged(world, 7, 380)) with { After = ["c"] },
+            Step("e", "**The landing.** The export lands.", PlanStepState.Running, true, landing) with { After = ["d"] },
+            Step("f", "**Try it on a phone.** The person resumes an export on a phone.", PlanStepState.Waiting) with { After = ["e"], Human = true },
+            Step("g", "**The cache is bounded.** The cache stops growing.", PlanStepState.Dropped) with { After = ["f"], Dropped = true });
+        world.Play(export);
+        world.Play(landing);
+    }
+
+    /// <summary>
+    /// A running plan with seven steps side by side. Its step a leads to four bundles, so that it has a way out far
+    /// to its left, where its letter's circle stands. Its step d has four tasks, and its step f one that has no icon.
+    /// </summary>
+    private static void WidePlan(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        var landing = world.AddTask("demo", MockWorkflows.Reviewed, Want(8), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(4));
+        var unnamed = world.AddTask("demo", MockWorkflows.Reviewed, "Note what the trial showed", Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(300));
+        unnamed.Decide(true, "you", "", MockWorld.Start - Minutes(280));
+        world.AddPlan("demo", "The reports are made faster", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Reports are keyed.** A report has a key of what it was made from.", PlanStepState.Done, false, Merged(world, 7, 700)),
+            Step("b", "**Logs are dated.** A log carries the day it was made.", PlanStepState.Done, false, Merged(world, 6, 680), Merged(world, 5, 660)),
+            Step("c", "**Builds are shared.** Two checks of one commit build once.", PlanStepState.Done, false, Merged(world, 4, 640), Merged(world, 3, 620), Merged(world, 1, 600)),
+            Step("d", "**A cache of reports.** A report made once is kept.", PlanStepState.Done, false, Merged(world, 9, 560), Merged(world, 10, 540), Merged(world, 11, 520), Merged(world, 0, 500)) with { After = ["a"] },
+            Step("e", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Running, false, export) with { After = ["a", "b"] },
+            Step("f", "**The trial.** The new reports are tried.", PlanStepState.Done, false, unnamed) with { After = ["a", "c"] },
+            Step("g", "**Old keys are cleared.** A key no report has is cleared.", PlanStepState.Waiting) with { After = ["b"] },
+            Step("h", "**Try it on a phone.** The person opens a report on a phone.", PlanStepState.Waiting) with { After = ["c"], Human = true },
+            Step("i", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Dropped) with { After = ["c"], Dropped = true },
+            Step("j", "**Names are checked.** Each report's name is checked.", PlanStepState.Waiting) with { After = ["a", "b", "c"] },
+            Step("k", "**The landing.** The reports land.", PlanStepState.Running, true, landing) with { After = ["d", "e", "f", "g", "j"] });
+        world.Play(export);
+        world.Play(landing);
     }
 
     private static void ChangeTakenBack(MockWorld world)

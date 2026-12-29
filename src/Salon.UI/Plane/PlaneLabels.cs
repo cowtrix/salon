@@ -25,8 +25,11 @@ internal sealed record Wanted(string Key, Mark Mark, string Text, LabelRank Rank
     /// <summary>For a step's name, which may be cut short where there is no room for the whole of it.</summary>
     public bool Cuts { get; init; }
 
-    /// <summary>What is written where there is no room for the text even cut short; nothing when null.</summary>
-    public string? Least { get; init; }
+    /// <summary>
+    /// For a step's name in its plan's scene: the plan's background, past whose sides the words do not reach. A name
+    /// that may be cut is cut to the letters it holds about the mark, and one with no room for a few is left out.
+    /// </summary>
+    public Box? Within { get; init; }
 }
 
 /// <summary>
@@ -47,7 +50,7 @@ internal static class PlaneLabels
     /// <summary>The width of a letter and the height of a line, as shares of the size. Both err on the wide side.</summary>
     private const double LetterWidth = 0.6, LineHeight = 1.25;
 
-    private const int ShortCut = 14;
+    private const int ShortCut = 14, LeastCut = 6;
 
     /// <summary>One place a mark's words may take.</summary>
     private sealed record Seat(string Text, double Y, Box Box);
@@ -88,8 +91,7 @@ internal static class PlaneLabels
 
     /// <summary>
     /// The words that differ, by key. In order of rank each is tried under its mark, then over it, then, where it may be,
-    /// cut short and then as its least; what lies on a thing taken, or on words placed before it, in every one of those is
-    /// left out.
+    /// cut short; what lies on a thing taken, or on words placed before it, in every one of those is left out.
     /// </summary>
     /// <param name="taken">
     /// What no words may lie on, each with the key of the mark it is, which its own words are not tried against. The room
@@ -130,7 +132,15 @@ internal static class PlaneLabels
     private static IEnumerable<Seat> Seats(Wanted label, double size)
     {
         double[] lines = [label.Below, -label.Below - (LineHeight * size)];
-        foreach (var text in new[] { label.Text, label.Cuts ? Format.Cut(label.Text, ShortCut) : null, label.Least }.OfType<string>().Distinct())
+        // The letters that stand about the mark's middle without passing a side of what they keep within.
+        var room = label.Within is { } box ? (int)(2 * Math.Min(label.Mark.X - box.X, box.X + box.Width - label.Mark.X) / (LetterWidth * size)) : int.MaxValue;
+        string?[] texts =
+        [
+            label.Text,
+            label.Cuts ? Format.Cut(label.Text, ShortCut) : null,
+            label.Cuts && room is >= LeastCut and < ShortCut ? Format.Cut(label.Text, room) : null,
+        ];
+        foreach (var text in texts.OfType<string>().Where(t => t.Length <= room).Distinct())
         {
             foreach (var y in lines)
             {

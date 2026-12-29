@@ -198,11 +198,14 @@ export function start(element, page, options) {
         // A hold is of the picture as it was drawn: a pinch takes a new one after the view is moved.
         state.held = null;
         const { clientWidth: w, clientHeight: h } = element;
-        const zoom = clamp(Math.min(w / box.width, h / box.height), minZoom(), state.maxZoom);
+        // What is drawn may ask for room at the top of a narrow plane, where the switcher of views lies over it.
+        const under = w < 500 ? Number(element.querySelector('[data-under]')?.getAttribute('data-under') ?? 0) : 0;
+        const zoom = clamp(Math.min(w / box.width, (h - under) / box.height), minZoom(), state.maxZoom);
+        const x = box.x + box.width / 2, y = box.y + box.height / 2 - under / zoom / 2;
         if (moving) {
-            glide(box.x + box.width / 2, box.y + box.height / 2, zoom, free);
+            glide(x, y, zoom, free);
         } else {
-            set(box.x + box.width / 2 - w / zoom / 2, box.y + box.height / 2 - h / zoom / 2, zoom);
+            set(x - w / zoom / 2, y - h / zoom / 2, zoom);
         }
     };
 

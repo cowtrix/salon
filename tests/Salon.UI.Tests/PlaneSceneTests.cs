@@ -140,7 +140,22 @@ internal static class InScene
             Holds(picture, new Box(p.Mark.X - p.Mark.R, p.Mark.Y - p.Mark.R, 2 * p.Mark.R, 2 * p.Mark.R)), $"{what}: the proxy {p.Key} is out of the picture"));
         if (proxies.Count == 0)
         {
-            Assert.Equal(box, picture);
+            // Only a plan's name takes the picture past the bound, and only at the sides.
+            Assert.Equal((box.Y, box.Height), (picture.Y, picture.Height));
+            if (layout.TitleBox is null)
+            {
+                Assert.Equal(box, picture);
+            }
+        }
+
+        // A plan's background may be narrower than its name, which is held whole and lies on nothing.
+        if (layout.TitleBox is { } title)
+        {
+            Assert.True(picture.X <= title.X && picture.X + picture.Width >= title.X + title.Width, $"{what}: the picture does not hold the whole name");
+            var things = layout.Marks.Concat(proxies.Select(p => p.Mark))
+                .Select(m => (m.Id, Box: new Box(m.X - m.R, m.Y - m.R, 2 * m.R, 2 * m.R)))
+                .Concat(layout.Owner is { } owner ? [(owner.Id, Box: PlaneLayout.OwnerBox(owner))] : []);
+            Assert.All(things, thing => Assert.False(PlaneLabels.Overlap(title, thing.Box), $"{what}: the name lies on {thing.Id}"));
         }
 
         var bounds = layout.Bounds;
@@ -164,7 +179,7 @@ internal static class InScene
 
     /// <summary>
     /// The scene of <paramref name="scope"/>: a mark for each thing it holds and for nothing else, no two
-    /// overlapping, each wholly inside the bound, a plan's bound a square, its proxies sound, and the same when
+    /// overlapping, each wholly inside the bound, a task's or a step's bound as wide as high, its proxies sound, and the same when
     /// worked out again.
     /// </summary>
     public static PlaneLayout AssertSound(WorldView world, string scope, string? what = null)
@@ -184,7 +199,15 @@ internal static class InScene
         Assert.All(layout.Marks, m => Assert.True(double.IsFinite(m.X) && double.IsFinite(m.Y) && m.R > 0, $"{what}: {m.Id} has no place"));
         AssertApart(layout.Marks, what);
         Assert.All(layout.Marks, m => Assert.True(Within(bound, m), $"{what}: {m.Id} leaves the bound"));
-        Assert.Equal(bound.Box.Width, bound.Box.Height);
+        if (!bound.Square)
+        {
+            Assert.Equal(bound.Box.Width, bound.Box.Height);
+        }
+
+        // Every way of a link between steps is within the bound, with the reach of its arrowheads.
+        Assert.All(world.Links, link => Assert.All(
+            layout.WayOf(link.Id) is { } way ? PlaneChevrons.Flatten(way.Path) : [],
+            p => Assert.True(Within(bound, new Mark(link.Id, p.X, p.Y, PlaneShape.HeadSize)), $"{what}: {link.Id} leaves the bound")));
         AssertProxiesSound(world, layout, what);
 
         var picture = layout.Bounds;
@@ -439,18 +462,28 @@ public class PlaneSceneTests
 
     [Theory]
     [MemberData(nameof(PlanShapes))]
-    public void A_plans_bound_is_a_square_about_the_middle_with_round_corners_that_stop_growing(string shape)
+    public void A_plans_bound_is_about_the_middle_with_round_corners_that_stop_growing(string shape)
     {
         var world = PlanOf(shape.Split(' ')[0], int.Parse(shape.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture));
         var layout = InScene.AssertSound(world, MadePlan.Plan, shape);
         var bound = layout.Bound!;
 
         Assert.True(bound.Square);
-        Assert.Equal(bound.Box.Width, bound.Box.Height);
         Assert.Equal((0, 0), (bound.Box.CentreX, bound.Box.CentreY));
-        Assert.InRange(PlaneLayout.Corner(bound.Box), 1, bound.Box.Width / 2);
+        Assert.InRange(PlaneLayout.Corner(bound.Box), 1, Math.Min(bound.Box.Width, bound.Box.Height) / 2);
         // Past a size a bound gets no rounder, so that a large plan's keeps its corners.
         Assert.Equal(PlaneLayout.Corner(new Box(0, 0, 1e5, 1e5)), PlaneLayout.Corner(new Box(0, 0, 1e6, 1e6)));
+    }
+
+    [Fact]
+    public void A_tall_plan_is_drawn_narrow_and_a_wide_plan_low_each_with_corners_that_fit_its_shorter_side()
+    {
+        var tall = InScene.AssertSound(MadePlan.Chain(8), MadePlan.Plan, "tall").Bound!.Box;
+        var wide = InScene.AssertSound(MadePlan.Wide(21), MadePlan.Plan, "wide").Bound!.Box;
+
+        Assert.True(tall.Height > 3 * tall.Width, $"a chain is drawn {tall.Width} by {tall.Height}");
+        Assert.True(wide.Width > 3 * wide.Height, $"a wide plan is drawn {wide.Width} by {wide.Height}");
+        Assert.All([tall, wide], box => Assert.Equal(PlaneLayout.Corner(new Box(0, 0, Math.Min(box.Width, box.Height), Math.Min(box.Width, box.Height))), PlaneLayout.Corner(box)));
     }
 
     [Fact]

@@ -1436,6 +1436,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .column-head .named h2 { min-width: 0; }
 .conversation .speaker { align-items: center; display: flex; gap: 0.5rem; margin: 0 0 0.4rem; }
 .mark .icon { dominant-baseline: central; fill: var(--text); pointer-events: none; stroke: none; text-anchor: middle; }
+.mark .letter-circle { pointer-events: none; }
+.mark .letter-circle circle { fill: var(--panel); stroke: var(--line); stroke-width: 2.5; }
 .mark .sign { pointer-events: none; }
 .mark .sign circle { fill: var(--status); stroke: var(--panel); stroke-width: 1.5; }
 .mark .sign path { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }

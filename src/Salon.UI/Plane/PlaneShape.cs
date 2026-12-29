@@ -49,6 +49,30 @@ public static class PlaneShape
     /// <summary>How far from a mark's centre the ring of what it holds ends.</summary>
     public static double HeldReach(double r) => r + 6 + HeldWidth(r);
 
+    /// <summary>
+    /// The small circle on a step's edge that its letter stands in where the middle holds something else: at the bottom
+    /// left, where no sign stands, as far out as a sign is. Its id is its own, so that a line's ends do not excuse it.
+    /// </summary>
+    public static Mark LetterCircle(Mark step) => new($"{step.Id}@letter", step.X - (step.R * 0.72), step.Y + (step.R * 0.72), step.R * 0.3);
+
+    public static double LetterSize(double r) => Math.Round(r * 0.42, 2);
+
+    /// <summary>Whether a step's middle holds its gate's diamond or its tasks' icons, and its letter so stands in the small circle.</summary>
+    public static bool LetterAside(WorldNode node, int icons) =>
+        node is { Kind: NodeKind.PlanStep, Letter.Length: > 0 } && (icons > 0 || PlaneIcons.Kind(node).Length > 0);
+
+    /// <summary>
+    /// Where a step draws each of its tasks' icons from its middle, and their size: within a circle that the signs and
+    /// the letter's circle stay out of. Two stand side by side; of three, two above and one beneath.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Y, double Size)> IconPlaces(double r, int count) => count switch
+    {
+        0 => [],
+        1 => [(0, 0, r * 0.8)],
+        2 => [(-r * 0.34, 0, r * 0.58), (r * 0.34, 0, r * 0.58)],
+        _ => [(-r * 0.29, -r * 0.24, r * 0.5), (r * 0.29, -r * 0.24, r * 0.5), (0, r * 0.32, r * 0.5)],
+    };
+
     public static IEnumerable<PlacedSign> Signs(WorldNode node, double r, bool step, int count = 0)
     {
         var scale = step ? r / 40 : Math.Clamp(r / 28, 0.45, 2.2);

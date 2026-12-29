@@ -51,17 +51,4 @@ public class PlaneGateLineTests
 
         Assert.Equal(2, Enumerable.Range(1, 4).Count(s => layout.FlowOut(MadePlan.Step(s)) is not null));
     }
-
-    [Fact]
-    public void A_gate_with_no_room_for_its_name_keeps_its_letter()
-    {
-        var mark = new Mark("g", 0, 0, 80);
-        var wanted = new Wanted("g", mark, "q The second part lands", LabelRank.NotFinished, 20, 88) { Least = "q" };
-        // Marks stand close at each side, under and over the gate.
-        List<(string?, Box)> beside = [(null, new Box(-200, -200, 170, 400)), (null, new Box(30, -200, 170, 400))];
-
-        var placed = PlaneLabels.Of([wanted], beside, zoom: 1);
-
-        Assert.Equal("q", placed["g"].Text);
-    }
 }

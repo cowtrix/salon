@@ -164,15 +164,17 @@ internal static class PlaneRouter
     {
         var taken = Enumerable.Range(0, rows + 1).Select(_ => new List<(double X, Laid Of)>()).ToArray();
 
-        double Take(Laid of, double wanted, double reach, params int[] gaps)
+        // The place nearest to what is wanted, between low and high, that is far enough from the lines of others.
+        double Take(Laid of, double wanted, double low, double high, params int[] gaps)
         {
             double Room(double x) => gaps.SelectMany(g => taken[g]).Where(t => t.Of != of).Select(t => Math.Abs(t.X - x)).DefaultIfEmpty(double.MaxValue).Min();
+            bool Allowed(double x) => x > low - 0.001 && x < high + 0.001;
             var best = wanted;
-            for (var n = 0; n * Nudge <= reach && Room(best) < Apart; n++)
+            for (var n = 0; (Allowed(wanted + (n * Nudge)) || Allowed(wanted - (n * Nudge))) && Room(best) < Apart; n++)
             {
                 foreach (var x in new[] { wanted + (n * Nudge), wanted - (n * Nudge) })
                 {
-                    if (Room(x) > Room(best))
+                    if (Allowed(x) && Room(x) > Room(best))
                     {
                         best = x;
                         if (Room(best) >= Apart)
@@ -203,20 +205,26 @@ internal static class PlaneRouter
             {
                 var from = one.Bundle.From[i];
                 var first = places[from].Row + 1;
-                one.Lanes[from] = [.. one.Bundle.Lanes[i].Select((x, n) => Take(one, x, LaneReach, first + n, first + n + 1))];
+                one.Lanes[from] = [.. one.Bundle.Lanes[i].Select((x, n) => Take(one, x, x - LaneReach, x + LaneReach, first + n, first + n + 1))];
             }
         }
+
+        // No way out runs through the letter's circle, or lays an arrow's head on it. Every step keeps clear alike, so
+        // that no link moves when a task's icon arrives.
+        var circle = PlaneShape.LetterCircle(new Mark("", 0, 0, PlaneLayout.TaskRadius));
+        var leftmost = circle.X + circle.R + PlaneChevrons.Spread + 2;
 
         // A step that leads to several bundles has a way out of its own for each, in the order of their targets.
         foreach (var from in laid.SelectMany(one => one.Bundle.From.Select(from => (From: from, One: one))).GroupBy(e => e.From, e => e.One, StringComparer.Ordinal))
         {
             var out_ = from.OrderBy(one => one.Bundle.To.Average(to => places[to].X)).ThenBy(one => one.Bundle.Row).ToList();
-            var step = out_.Count < 2 ? 0 : Math.Min(ExitStep, 2 * ExitSpread / (out_.Count - 1));
+            var step = out_.Count < 2 ? 0 : Math.Min(ExitStep, (ExitSpread - leftmost) / (out_.Count - 1));
+            var start = Math.Max(leftmost, -(out_.Count - 1) / 2d * step);
             var source = places[from.Key];
             for (var i = 0; i < out_.Count; i++)
             {
-                var wanted = source.X + ((i - ((out_.Count - 1) / 2d)) * step);
-                var x = Take(out_[i], wanted, ExitReach - Math.Abs(wanted - source.X), source.Row + 1);
+                var wanted = source.X + start + (i * step);
+                var x = Take(out_[i], wanted, source.X + leftmost, source.X + ExitReach, source.Row + 1);
                 out_[i].Exits[from.Key] = x;
             }
         }
@@ -227,7 +235,7 @@ internal static class PlaneRouter
             var wanted = targets.Count == 1 ? targets[0]
                 : one.Bundle.From is [var only] ? one.Top(only)
                 : (targets.Min() + targets.Max()) / 2;
-            one.Trunk = Take(one, wanted, PlaneTree.ColumnPitch, one.Bundle.Row);
+            one.Trunk = Take(one, wanted, wanted - PlaneTree.ColumnPitch, wanted + PlaneTree.ColumnPitch, one.Bundle.Row);
         }
     }
 

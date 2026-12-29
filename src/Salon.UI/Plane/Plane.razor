@@ -57,13 +57,13 @@
                        role="group" aria-label="@Session.SpokenNameOf(within)" @onclick="() => Session.SelectInPlace(bound.Id)" @onclick:stopPropagation="true">
                         @if (bound.Square)
                         {
-                            <rect class="bound-box" x="@PlaneIcons.N(bound.Box.X)" y="@PlaneIcons.N(bound.Box.Y)" width="@PlaneIcons.N(bound.Box.Width)" height="@PlaneIcons.N(bound.Box.Height)" rx="@PlaneIcons.N(PlaneLayout.Corner(bound.Box))" />
+                            <rect class="bound-box" x="@PlaneIcons.N(bound.Box.X)" y="@PlaneIcons.N(bound.Box.Y)" width="@PlaneIcons.N(bound.Box.Width)" height="@PlaneIcons.N(bound.Box.Height)" rx="@PlaneIcons.N(PlaneLayout.Corner(bound.Box))" data-under="32" />
                         }
                         else
                         {
                             <circle class="bound-box" cx="@PlaneIcons.N(bound.Box.CentreX)" cy="@PlaneIcons.N(bound.Box.CentreY)" r="@PlaneIcons.N(bound.Box.Width / 2)" />
                         }
-                        <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(layout.NameLine)" Hidden="true" Text="@Format.Cut(BoundName(within), Math.Max(12, (int)(bound.Box.Width / 20)))" />
+                        <PlaneText Class="bound-name" X="@PlaneIcons.N(bound.Box.CentreX)" Y="@PlaneIcons.N(layout.NameLine)" Hidden="true" Text="@(layout.Title)" />
                         @if (within.Checking)
                         {
                             <g class="bound-checking" transform="translate(@PlaneIcons.N(bound.Box.X + bound.Box.Width - 32) @PlaneIcons.N(bound.Box.Y + 32)) scale(2)" aria-hidden="true">
@@ -111,7 +111,7 @@
                 {
                     var words = labels.GetValueOrDefault(PlaneMark.ElementId(node.Id));
                     <PlaneMark @key="node.Id" Node="node" Place="layout.Find(node.Id)!" Selected="@(Session.Selected == node.Id)" Focused="@(Focus == node.Id)"
-                               Label="@(words is null ? Label(node, layout) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" Segment="layout.SegmentOf(node.Id)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)"
+                               Label="@(words is null ? Label(node, layout) : words.Text)" LabelSize="words?.Size" LabelY="words?.Y" Segment="layout.SegmentOf(node.Id)" Step="@(layout.IsStep(node.Id))" Spoken="@Session.SpokenNameOf(node)" Count="@(Centre(node) ? Waiting(world, node) : 0)" Held="@Held(world, node, layout)" Icons="@Icons(world, node)"
                                After="@NodeTips.After(world, node)" OnSelect="Pressed" Drawn="OnMarkDrawn" />
                 }
 
@@ -397,17 +397,24 @@
         Box? was = null, now = null;
         if (_layout.Scope is { } entered && _layout.Bound is { } into && StandIn(before, entered) is { } from)
         {
-            (was, now) = (Square(from), into.Box);
+            (was, now) = (Square(from), Squared(into.Box));
         }
         else if (before.Scope is { } left && before.Bound is { } outOf && StandIn(_layout, left) is { } onto)
         {
-            (was, now) = (outOf.Box, Square(onto));
+            (was, now) = (Squared(outOf.Box), Square(onto));
         }
 
         _passages++;
         return string.Join('|', [_passages.ToString(System.Globalization.CultureInfo.InvariantCulture), Written(_layout.Bounds), Written(SceneView()), Written(was), Written(now), _layout.Scope ?? ""]);
 
         static Box Square(Mark mark) => new(mark.X - mark.R, mark.Y - mark.R, 2 * mark.R, 2 * mark.R);
+
+        // The module scales a passage by width, so a plan's background goes as the square of its longer side.
+        static Box Squared(Box box)
+        {
+            var side = Math.Max(box.Width, box.Height);
+            return new(box.CentreX - (side / 2), box.CentreY - (side / 2), side, side);
+        }
 
         static string Written(Box? box) => box is { } b ? $"{PlaneIcons.N(b.X)},{PlaneIcons.N(b.Y)},{PlaneIcons.N(b.Width)},{PlaneIcons.N(b.Height)}" : "";
     }
@@ -550,7 +557,9 @@
             {
                 var nth = between.GetValueOrDefault((from.Id, to.Id));
                 between[(from.Id, to.Id)] = nth + 1;
-                curve = Curve(from, to, nth, ArrivalAt(world, layout, to));
+                // A plan's background may be narrow: a long line between two of its steps bows no further than it holds.
+                var most = layout.Bound is { Square: true } && a is not null && b is not null ? PlaneTree.ColumnPitch : double.MaxValue;
+                curve = Curve(from, to, nth, ArrivalAt(world, layout, to), most);
             }
 
             drawn.Add((link, curve, $"d: path('{curve}')"));
@@ -622,13 +631,6 @@
         var at = links.ToList().IndexOf(Session.Selected ?? "");
         Session.SelectInPlace(links[(at + 1) % links.Count]);
     }
-
-    private static string BoundName(WorldNode within) => within.Kind switch
-    {
-        NodeKind.PlanStep => $"{within.Address} {StepTitles.Of(within.Text ?? "")}",
-        NodeKind.Task => Format.Title(within),
-        _ => within.Wait is { } wait ? $"{Format.Title(within)} ({wait.State})" : Format.Title(within),
-    };
 
     /// <summary>Whether a thing is, or is part of, a plan or a loose task that does not <see cref="WorldView.Stays">stay</see> on the plane.</summary>
     private static bool Left(WorldView world, string id)
@@ -737,7 +739,7 @@
             if (layout.FlowOut(step.Id) is not null)
             {
                 var beyond = layout.FlowOut(step.Id)!.Mark;
-                yield return (step.Id, "back", PlaneLayout.Straight(at, beyond with { R = beyond.R + 3 }));
+                yield return (step.Id, "back", PlaneLayout.Leaving(at, beyond with { R = beyond.R + 3 }));
             }
         }
     }
@@ -769,6 +771,13 @@
         };
         return string.Join(' ', held.Select(n => n.Stalled ? "awaiting" : PlaneIcons.Sign(n.State).Name));
     }
+
+    /// <summary>The icons a plan's step shows, a space between: those of the three oldest of its tasks that have one, as a task's id begins with when it was made.</summary>
+    private static string Icons(WorldView world, WorldNode node) => node.Kind != NodeKind.PlanStep ? "" : string.Join(' ', world.Children(node.Id)
+        .Where(n => n is { Kind: NodeKind.Task, Icon.Length: > 0 })
+        .OrderBy(n => n.Id, StringComparer.Ordinal)
+        .Take(3)
+        .Select(n => n.Icon));
 
     /// <summary>The distance outside its circle at which a repository's name is set, to the baseline.</summary>
     internal const double NameGap = 16;
@@ -827,8 +836,7 @@
         NodeKind.Task or NodeKind.Plan => layout.Find(node.Id) is { R: >= PlaneLayout.TaskRadius }
             ? Addresses.Parse(node.Address) is { } address ? $"{address.Kind}-{address.Number}" : node.Label
             : null,
-        // A gate draws its shape where another step draws its letter.
-        NodeKind.PlanStep => Format.Cut(node.Marks.Contains("gate") ? node.Label : StepTitles.Of(node.Text ?? ""), 22),
+        NodeKind.PlanStep => Format.Cut(StepTitles.Of(node.Text ?? ""), 22),
         _ when node.WaitingFor is not null => Format.Cut($"{node.Label} (waiting)", 22),
         _ => layout.Scope is null ? node.Label : Format.Cut(node.Label, 14),
     };
@@ -856,7 +864,15 @@
             }
 
             var held = Held(world, node, layout).Length > 0;
-            Add(PlaneMark.ElementId(node.Id), node, layout.Find(node.Id)!, layout.IsStep(node.Id) ? null : Label(node, layout), held);
+            var mark = layout.Find(node.Id)!;
+            var within = node.Kind == NodeKind.PlanStep && layout.Bound is { Square: true } background ? background.Box : (Box?)null;
+            Add(PlaneMark.ElementId(node.Id), node, mark, layout.IsStep(node.Id) ? null : Label(node, layout), held, within);
+            // A letter's circle reaches a little past its step's own room, so no words lie on it either.
+            if (node.Kind == NodeKind.PlanStep)
+            {
+                var circle = PlaneShape.LetterCircle(mark);
+                taken.Add((PlaneMark.ElementId(node.Id), new Box(circle.X - circle.R, circle.Y - circle.R, 2 * circle.R, 2 * circle.R)));
+            }
         }
 
         foreach (var proxy in layout.Proxies)
@@ -870,6 +886,11 @@
         if (layout.Owner is { } owner)
         {
             taken.Add((null, PlaneLayout.OwnerBox(owner)));
+        }
+
+        if (layout.TitleBox is { } title)
+        {
+            taken.Add((null, title));
         }
 
         // No words lie on a link that runs across. A line down may pass behind the name of the step it leaves only.
@@ -972,7 +993,7 @@
             }
         }
 
-        void Add(string key, WorldNode node, Mark mark, string? text, bool held)
+        void Add(string key, WorldNode node, Mark mark, string? text, bool held, Box? within = null)
         {
             // A mark with what it holds about it reaches past its radius.
             var reach = mark.R + (held ? PlaneShape.HeldWidth(mark.R) : 0);
@@ -980,8 +1001,6 @@
             if (text is { Length: > 0 })
             {
                 var below = held ? mark.R + PlaneShape.HeldWidth(mark.R) + 14 : mark.R + 8;
-                // The least a gate's name comes to is its letter, which its mark does not draw.
-                var least = node.Kind == NodeKind.PlanStep && node.Marks.Contains("gate") && layout.Find(node.Id) is not null ? node.Letter : null;
                 var rank = PlaneLabels.Rank(node, Session.Selected == node.Id);
                 // At the top a task or plan is drawn only while something of it is unfinished, so it is not finished work.
                 if (rank == LabelRank.Finished && layout.Scope is null && node.Kind is NodeKind.Task or NodeKind.Plan)
@@ -989,7 +1008,7 @@
                     rank = LabelRank.NotFinished;
                 }
 
-                wanted.Add(new Wanted(key, mark, text, rank, PlaneLabels.SizeOf(node.Kind, _zoom), below) { Least = least, Cuts = node.Kind == NodeKind.PlanStep });
+                wanted.Add(new Wanted(key, mark, text, rank, PlaneLabels.SizeOf(node.Kind, _zoom), below) { Cuts = node.Kind == NodeKind.PlanStep, Within = within });
             }
         }
     }
@@ -1042,7 +1061,8 @@
     /// further, so no two lie on one another.
     /// </summary>
     /// <param name="arrival">How far from the centre of <paramref name="to"/> the line ends, heading for that centre; just off its circle when not given.</param>
-    internal static string Curve(Mark from, Mark to, int nth = 0, double? arrival = null)
+    /// <param name="most">The furthest out the bend is taken, unless the head needs more; links held by it may lie on one another.</param>
+    internal static string Curve(Mark from, Mark to, int nth = 0, double? arrival = null, double most = double.MaxValue)
     {
         var (dx, dy) = (to.X - from.X, to.Y - from.Y);
         var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
@@ -1050,7 +1070,7 @@
 
         // The bend's control point stays far enough beyond the end for the line to come in straight at its head.
         var least = end + (2 * PlaneShape.HeadSize);
-        var bend = Math.Max(length * (0.22 + (0.3 * nth)), Math.Sqrt(Math.Max(0, (least * least) - (length * length / 4))));
+        var bend = Math.Max(Math.Min(most, length * (0.22 + (0.3 * nth))), Math.Sqrt(Math.Max(0, (least * least) - (length * length / 4))));
         var (mx, my) = (((from.X + to.X) / 2) - (dy / length * bend), ((from.Y + to.Y) / 2) + (dx / length * bend));
         var (x1, y1) = Toward(from, from.R);
         var (x2, y2) = Toward(to, end);

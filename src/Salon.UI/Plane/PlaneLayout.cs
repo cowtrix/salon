@@ -15,7 +15,10 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
 /// <summary>Where a node is drawn: a circle, or for a plan the square about it.</summary>
 public sealed record Mark(string Id, double X, double Y, double R);
 
-/// <summary>The outline of a scene: the thing whose inside is drawn, as a circle within the box or, for a plan, the box itself.</summary>
+/// <summary>
+/// The outline of a scene: the thing whose inside is drawn, as a circle within the box or, where
+/// <paramref name="Square"/> says it is not round, for a plan, the box itself, as wide and as high as its tree needs.
+/// </summary>
 public sealed record Bound(string Id, Box Box, bool Square);
 
 /// <summary>
@@ -222,6 +225,8 @@ public sealed class PlaneLayout
     private readonly HashSet<string> _named = [];
     private readonly List<(string Link, string Path)> _joins = [];
     private readonly Dictionary<string, string> _across = [];
+    // In a plan's scene: where each step's letter may stand, whether or not it stands there now.
+    private readonly List<Mark> _letters = [];
 
     private PlaneLayout()
     {
@@ -250,7 +255,7 @@ public sealed class PlaneLayout
     public Proxy? FlowOut(string gate) => _flowOut.GetValueOrDefault(gate);
 
     /// <summary>
-    /// In the scene of a plan that runs: where its owner stands, within the top of the square. It is not among
+    /// In the scene of a plan that runs: where its owner stands, within the top of the background. It is not among
     /// <see cref="Marks"/>: it is no node, and no link ends on it.
     /// </summary>
     public Mark? Owner { get; private set; }
@@ -258,12 +263,40 @@ public sealed class PlaneLayout
     /// <summary>The room kept for an owner's mark with its label under it, and a gap at each side that no line is to enter.</summary>
     public static Box OwnerBox(Mark owner) => new(owner.X - OwnerHalfWidth, owner.Y - owner.R, 2 * OwnerHalfWidth, (2 * owner.R) + OwnerLabelRoom);
 
+    /// <summary>The name written over a scene's bound, cut to the letters its width gives, a plan's to no fewer than 40; empty at the top.</summary>
+    public string Title { get; private set; } = "";
+
+    /// <summary>The size of a plan's name, as salon.css sets it: it does not grow as the view zooms out.</summary>
+    private const double TitleSize = 34;
+
     /// <summary>The baseline of a scene's name: over its bound, and over the proxies that stand above the bound.</summary>
     public double NameLine => Bound is not { Box: var box } ? 0 : _proxies.Select(p => p.Mark)
-        .Where(m => m.Y + m.R <= box.Y && Math.Abs(m.X - box.CentreX) < (box.Width / 2) + m.R)
+        .Where(m => m.Y + m.R <= box.Y && Math.Abs(m.X - box.CentreX) < NameHalf + m.R)
         .Select(m => m.Y - m.R)
         .Append(box.Y)
         .Min() - 30;
+
+    /// <summary>
+    /// The room of a plan's name, by the estimate of <see cref="PlaneLabels"/>; the plan's background may be narrower.
+    /// Null for any other scene, whose name keeps to the width of its bound.
+    /// </summary>
+    public Box? TitleBox => Bound is { Square: true, Box: var box }
+        ? PlaneLabels.BoxOf(new Mark(Bound.Id, box.CentreX, NameLine, 0), Title, TitleSize, -TitleSize)
+        : null;
+
+    /// <summary>Half the width that what is written over a bound takes: the bound's, or a plan's name's where that is wider.</summary>
+    private double NameHalf => Math.Max(Bound!.Box.Width, Bound.Square ? PlaneLabels.BoxOf(new Mark("", 0, 0, 0), Title, TitleSize, 0).Width : 0) / 2;
+
+    private static string TitleOf(WorldNode within, Bound bound)
+    {
+        var name = within.Kind switch
+        {
+            NodeKind.PlanStep => $"{within.Address} {StepTitles.Of(within.Text ?? "")}",
+            NodeKind.Task => Format.Title(within),
+            _ => within.Wait is { } wait ? $"{Format.Title(within)} ({wait.State})" : Format.Title(within),
+        };
+        return Format.Cut(name, Math.Max(bound.Square ? 40 : 12, (int)(bound.Box.Width / 20)));
+    }
 
     /// <summary>The proxy that stands for a thing outside the scene; null at the top and for a thing in the scene.</summary>
     public Proxy? ProxyFor(WorldView world, string id) =>
@@ -292,9 +325,12 @@ public sealed class PlaneLayout
     public bool IsStep(string id) => _steps.Contains(id);
 
     /// <summary>How round the corners of a plan's bound are: as a plan's mark, to a limit.</summary>
-    public static double Corner(Box box) => Math.Min(120, 0.15 * box.Width);
+    public static double Corner(Box box) => Math.Min(120, 0.15 * Math.Min(box.Width, box.Height));
 
-    /// <summary>A scene's bound and the proxies outside it with their names; the bounds at the top.</summary>
+    /// <summary>
+    /// A scene's bound, the proxies outside it with their names, and the width of a plan's name where that is wider;
+    /// the bounds at the top.
+    /// </summary>
     public Box Picture
     {
         get
@@ -310,6 +346,12 @@ public sealed class PlaneLayout
                 var aside = _named.Contains(mark.Id) ? NamedPitch / 2 : mark.R + LabelRoom;
                 (left, top) = (Math.Min(left, mark.X - aside), Math.Min(top, mark.Y - mark.R));
                 (right, bottom) = (Math.Max(right, mark.X + aside), Math.Max(bottom, mark.Y + mark.R + LabelRoom));
+            }
+
+            // The name's height is in the header the view keeps over a scene; only its width is taken here.
+            if (TitleBox is { } title)
+            {
+                (left, right) = (Math.Min(left, title.X), Math.Max(right, title.X + title.Width));
             }
 
             return new Box(left, top, right - left, bottom - top);
@@ -373,6 +415,7 @@ public sealed class PlaneLayout
         if (scope is not null && world.Find(scope) is { Kind: NodeKind.Plan or NodeKind.PlanStep or NodeKind.Task } within && world.Children(scope).Any())
         {
             layout.Bound = layout.Scene(world, within);
+            layout.Title = TitleOf(within, layout.Bound);
             layout.PlaceProxies(world, within);
             return layout;
         }
@@ -541,6 +584,7 @@ public sealed class PlaneLayout
         foreach (var (id, place) in places)
         {
             marks[id] = new Mark(id, place.X, routed.Rows[place.Row], TaskRadius);
+            _letters.Add(PlaneShape.LetterCircle(marks[id]));
         }
 
         var between = new Dictionary<(string, string), string>();
@@ -564,8 +608,8 @@ public sealed class PlaneLayout
 
         var halfWide = Math.Max((spread + PlaneTree.ColumnPitch) / 2, ((rest.Count + 1) / 2 * TaskPitch) + BoundPad);
         var halfHigh = high + (rest.Count > 0 ? TaskPitch : 0) + (plan.State == NodeState.Running ? OwnerRoom : 0);
-        var half = Math.Max(halfWide, halfHigh) + CornerRoom;
-        return new Bound(plan.Id, new Box(-half, -half, 2 * half, 2 * half), Square: true);
+        var (across, down) = (halfWide + CornerRoom, halfHigh + CornerRoom);
+        return new Bound(plan.Id, new Box(-across, -down, 2 * across, 2 * down), Square: true);
     }
 
     /// <summary>Whether <paramref name="step"/> comes after <paramref name="other"/>, directly or through others.</summary>
@@ -584,12 +628,12 @@ public sealed class PlaneLayout
         return seen.Contains(other);
     }
 
-    /// <summary>The room a plan's square keeps about its steps so that none reaches into a rounded corner.</summary>
+    /// <summary>The room a plan's background keeps about its steps so that none reaches into a rounded corner.</summary>
     private const double CornerRoom = 40;
 
     public const double OwnerRadius = PartRadius;
 
-    /// <summary>The room a square with an owner keeps above and below its tree, so that the owner clears the top steps.</summary>
+    /// <summary>The room a background with an owner keeps above and below its tree, so that the owner clears the top steps.</summary>
     private const double OwnerRoom = 60;
     private const double OwnerTop = 24;
     /// <summary>Half the width of the ring or the label, whichever is wider, which is about 44, and a gap to be seen beside it.</summary>
@@ -600,7 +644,7 @@ public sealed class PlaneLayout
     private const double OwnerAside = 240;
 
     /// <summary>
-    /// The owner stands at the top of the square: in the middle, or as little to a side as keeps the most lines
+    /// The owner stands at the top of the background: in the middle, or as little to a side as keeps the most lines
     /// from what holds the plan off it.
     /// </summary>
     private void PlaceOwner(WorldView world, string plan)
@@ -615,7 +659,7 @@ public sealed class PlaneLayout
             .MinBy(place => lines.Count(l => Crosses(l.From, l.To, OwnerBox(place))));
     }
 
-    /// <summary>The lines between what holds a plan, outside its square, and its steps.</summary>
+    /// <summary>The lines between what holds a plan, outside its background, and its steps.</summary>
     private List<(Mark From, Mark To)> FlowLines(WorldView world)
     {
         var lines = new List<(Mark From, Mark To)>();
@@ -724,8 +768,8 @@ public sealed class PlaneLayout
         var parent = within.Parent is { } over && WorldSession.OnlyTask(world, over) is not null ? world.Find(over)?.Parent : within.Parent;
         if (flows && parent is not null && Outside(world, within.Id, parent) is { } holder)
         {
-            var away = (box.Width / 2) + ProxyGap + PartRadius;
-            var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - away) : (box.CentreX - away, box.CentreY);
+            var (sideways, upright) = ((box.Width / 2) + ProxyGap + PartRadius, (box.Height / 2) + ProxyGap + PartRadius);
+            var (x, y) = within.Kind == NodeKind.Plan ? (box.CentreX, box.CentreY - upright) : (box.CentreX - sideways, box.CentreY);
             FlowIn = new Proxy(holder, holder, new Mark(holder, x, y, PartRadius));
             _proxies.Add(FlowIn);
             var gates = inside.Where(n => within.Kind == NodeKind.Plan && n.Kind == NodeKind.PlanStep && n.Marks.Contains("gate"))
@@ -733,9 +777,9 @@ public sealed class PlaneLayout
             var leading = gates.Where(g => world.Links.Any(l => IsWait(l.Kind) && l.From == g.Id && Find(l.To) is not null)).ToList();
             foreach (var at in gates)
             {
-                var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + away, PartRadius);
-                var right = new Mark("", box.CentreX + away, at.Y, PartRadius);
-                var left = right with { X = box.CentreX - away };
+                var beneath = new Mark($"{holder}@out", box.CentreX, box.CentreY + upright, PartRadius);
+                var right = new Mark("", box.CentreX + sideways, at.Y, PartRadius);
+                var left = right with { X = box.CentreX - sideways };
                 // A line straight down from a gate that leads on would cross the tree beneath it.
                 var under = !leading.Contains(at) && Open(at, beneath);
                 var place = under ? beneath
@@ -798,10 +842,11 @@ public sealed class PlaneLayout
                     : box.Width / 2;
                 var far = reach + ProxyGap + PartRadius + further;
                 var (x, y) = (Math.Round(box.CentreX + (ux * far), 2), Math.Round(box.CentreY + (uy * far), 2));
-                var underName = y - PartRadius < box.Y && Math.Abs(x - box.CentreX) < (box.Width / 2) + PartRadius;
+                var underName = y - PartRadius < box.Y && Math.Abs(x - box.CentreX) < NameHalf + PartRadius;
                 // For one whole turn, a place whose line would run through the owner is passed over.
                 var overOwner = attempt < turns && Owner is not null && Crosses(new Mark(of, x, y, PartRadius), source, OwnerBox(Owner));
-                if (!underName && !overOwner && _proxies.All(p => Math.Sqrt(Math.Pow(p.Mark.X - x, 2) + Math.Pow(p.Mark.Y - y, 2)) >= ProxyPitch))
+                var overLetter = attempt < turns && !ClearOfLetters(new Mark(of, x, y, PartRadius), source);
+                if (!underName && !overOwner && !overLetter && _proxies.All(p => Math.Sqrt(Math.Pow(p.Mark.X - x, 2) + Math.Pow(p.Mark.Y - y, 2)) >= ProxyPitch))
                 {
                     _proxies.Add(new Proxy(of, of, new Mark(of, x, y, PartRadius)));
                     break;
@@ -879,7 +924,7 @@ public sealed class PlaneLayout
             }
 
             var chosen = places
-                .OrderBy(place => waiting.Count(w => !Clear(place, w) || _proxies.Any(p => Through(place, w, p.Mark)) || (Owner is not null && Crosses(place, w, OwnerBox(Owner))))
+                .OrderBy(place => waiting.Count(w => !Clear(place, w) || !ClearOfLetters(place, w) || _proxies.Any(p => Through(place, w, p.Mark)) || (Owner is not null && Crosses(place, w, OwnerBox(Owner))))
                     + lines.Count(l => Through(l.From, l.To, place)))
                 .ThenBy(place => Math.Sqrt(Math.Pow(place.X - highest.X, 2) + Math.Pow(place.Y - highest.Y, 2)) + (2 * Math.Max(0, place.Y - highest.Y)))
                 .First();
@@ -888,7 +933,7 @@ public sealed class PlaneLayout
             foreach (var link in group)
             {
                 var to = Find(link.To)!;
-                _across[link.Id] = Bent(chosen, to with { R = to.R + 3 }, [.. _marks.Values, .. _proxies.Select(p => p.Mark)], ExternalBow);
+                _across[link.Id] = Bent(chosen, to with { R = to.R + 3 }, [.. _marks.Values, .. _letters, .. _proxies.Select(p => p.Mark)], ExternalBow);
                 lines.Add((chosen, to));
             }
         }
@@ -916,7 +961,7 @@ public sealed class PlaneLayout
     /// <summary>Whether a straight line between two marks runs through no other mark and across no link between steps.</summary>
     private bool Open(Mark from, Mark to)
     {
-        return Clear(from, to) && _ways.Values.All(way =>
+        return Clear(from, to) && ClearOfLetters(from, to) && _ways.Values.All(way =>
         {
             var points = PlaneChevrons.Flatten(way.Path);
             return points.Zip(points.Skip(1)).All(leg => !Cross(leg.First, leg.Second));
@@ -933,6 +978,32 @@ public sealed class PlaneLayout
 
     /// <summary>Whether a straight line between two marks runs through no other mark of the scene.</summary>
     internal bool Clear(Mark from, Mark to) => _marks.Values.All(m => !Through(from, to, m));
+
+    /// <summary>
+    /// Whether a straight line between two marks runs through no step's letter circle, that of the mark it ends at
+    /// among them. The one it starts at is left out: <see cref="Leaving"/> draws a gate's line clear of its own.
+    /// </summary>
+    private bool ClearOfLetters(Mark from, Mark to) =>
+        _letters.All(c => c.Id == PlaneShape.LetterCircle(from).Id || !Through(from, to, c with { R = c.R + 3 }));
+
+    /// <summary>
+    /// The line from a gate to a mark beyond it: straight, unless that runs through the gate's letter circle, when it
+    /// leaves from the foot of the gate and curves to the mark.
+    /// </summary>
+    internal static string Leaving(Mark gate, Mark beyond)
+    {
+        var circle = PlaneShape.LetterCircle(gate);
+        if (!Through(gate, beyond, circle with { R = circle.R + 3 }))
+        {
+            return Straight(gate, beyond);
+        }
+
+        var down = gate.Y + ((beyond.Y - gate.Y) * 0.6);
+        var (dx, dy) = (gate.X - beyond.X, down - beyond.Y);
+        var length = Math.Max(1, Math.Sqrt((dx * dx) + (dy * dy)));
+        return $"M{PlaneIcons.N(gate.X)} {PlaneIcons.N(gate.Y + gate.R)} Q{PlaneIcons.N(gate.X)} {PlaneIcons.N(down)} "
+            + $"{PlaneIcons.N(beyond.X + (dx / length * beyond.R))} {PlaneIcons.N(beyond.Y + (dy / length * beyond.R))}";
+    }
 
     /// <summary>Whether a straight line between two marks runs through a third.</summary>
     internal static bool Through(Mark from, Mark to, Mark mark)

@@ -333,6 +333,7 @@ A report of a step's attempt is drawn in this order:
   links one thing to another.
 - One scene is drawn at a time: the top, or the inside of the selected plan, step or task.
   Nothing is drawn over anything else.
+- A plan's background fits its tree: it is as wide and as high as the tree needs.
 - A scene draws the links between its parts. A step's scene, and that of a step's task,
   draws its links to the steps before and after it.
 - The skin adds lines from what holds a scene to what is in it: in a task's scene into the
@@ -408,9 +409,15 @@ A report of a step's attempt is drawn in this order:
   tip, and in the column when it is selected. The Desk keeps its whole name. A segment's name
   may be cut on a small window, or left out until the zoom gives it room.
 - A label goes under its mark, else over it, else is left out until the zoom gives it room.
-  Only a step's name in a plan's scene is cut short first, and a gate's then written as its
-  letter. A label never lies on a mark, another label or a control. Far out, finished work in
-  a scene has no names. A Specialist's tip also names the tasks it waits on.
+  Only a step's name in a plan's scene is cut short first. A label never lies on a mark,
+  another label or a control. Far out, finished work in a scene has no names. A Specialist's
+  tip also names the tasks it waits on.
+- In a plan's scene a step is named by its title, a gate too, and its circle shows which step
+  it is. A step whose tasks have icons shows those of the three oldest, by when each was made,
+  and a gate shows its diamond; the letter then stands in a small circle at the bottom left.
+  Any other step has its letter in the middle. The small circle takes the panel's and the
+  line's colours, never a state's, and no link or name runs through it. A proxy has no small
+  circle.
 - The room between two rows of repositories follows the widest row, as the room over the
   top row does.
 - A repository's name over its circle is never smaller than 12 pixels either. It is cut

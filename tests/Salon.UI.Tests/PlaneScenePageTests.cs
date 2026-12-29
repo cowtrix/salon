@@ -301,6 +301,48 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
+    public async Task Far_out_the_steps_of_a_plan_of_one_column_are_named_within_the_sides_of_its_background()
+    {
+        var cut = Draw(MadePlan.Chain(12));
+        Enter(cut, MadePlan.Plan);
+        var layout = cut.Instance.Layout;
+        var (box, view) = (layout.Bound!.Box, layout.Bounds);
+
+        // About the zoom a tall plan opens at on a phone, where a whole name is wider than the background.
+        await cut.InvokeAsync(() => cut.Instance.ViewSettled(view.X, view.Y, view.Width, view.Height, 0.18));
+
+        var named = 0;
+        foreach (var (id, mark) in Marks(cut))
+        {
+            if (mark.QuerySelector(":scope > text.label.sized") is not { } label)
+            {
+                continue;
+            }
+
+            var size = Number(label.GetAttribute("style")!.Split(' ')[1].TrimEnd('p', 'x'));
+            var words = PlaneLabels.BoxOf(layout.Find(id)!, label.TextContent, size, Number(label.GetAttribute("y")));
+            Assert.True(words.X >= box.X && words.X + words.Width <= box.X + box.Width, $"'{label.TextContent}' reaches past the background");
+            named++;
+        }
+
+        Assert.True(named > 0, "no step is named");
+    }
+
+    [Fact]
+    public void A_gates_hold_on_a_step_it_comes_after_bows_within_the_background_of_a_plan_of_one_column()
+    {
+        // No row can put the held step below a gate that comes after it, so the hold has no routed way.
+        var chain = MadePlan.Chain(12);
+        var cut = Draw(new WorldView(chain.Nodes, [.. chain.Links, new WorldLink(MadePlan.Step(11), MadePlan.Step(0), LinkKind.Holds, LinkState.Waiting)]));
+
+        Enter(cut, MadePlan.Plan);
+
+        var box = cut.Instance.Layout.Bound!.Box;
+        var drawn = PlaneChevrons.Flatten(cut.Find("path.link.holds").GetAttribute("d")!);
+        Assert.All(drawn, p => Assert.InRange(p.X, box.X, box.X + box.Width));
+    }
+
+    [Fact]
     public async Task The_top_has_no_bound_and_a_region_for_each_repository()
     {
         var cut = await Drawn("plans");
@@ -312,7 +354,7 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task Selecting_a_plan_draws_its_steps_alone_inside_a_square_bound_with_the_plans_name_over_it()
+    public async Task Selecting_a_plan_draws_its_steps_alone_inside_a_rounded_bound_with_the_plans_name_over_it()
     {
         var cut = await Drawn("plans");
         var plan = Plan();
@@ -321,12 +363,11 @@ public class PlaneScenePageTests : PlaneContext
 
         var bound = AssertBound(cut, plan, "plan", plan.Label);
         var rect = bound.QuerySelector("rect.bound-box")!;
-        var half = Number(rect.GetAttribute("width")) / 2;
-        var (x, y) = (Number(rect.GetAttribute("x")) + half, Number(rect.GetAttribute("y")) + half);
-        Assert.Equal(rect.GetAttribute("width"), rect.GetAttribute("height"));
-        Assert.InRange(Number(rect.GetAttribute("rx")), 1, half);
+        var (wide, high) = (Number(rect.GetAttribute("width")) / 2, Number(rect.GetAttribute("height")) / 2);
+        var (x, y) = (Number(rect.GetAttribute("x")) + wide, Number(rect.GetAttribute("y")) + high);
+        Assert.InRange(Number(rect.GetAttribute("rx")), 1, Math.Min(wide, high));
         Assert.All(Marks(cut).Keys.Select(id => cut.Instance.Layout.Find(id)!), m =>
-            Assert.True(Math.Abs(m.X - x) + m.R <= half && Math.Abs(m.Y - y) + m.R <= half, $"{m.Id} is drawn outside the square"));
+            Assert.True(Math.Abs(m.X - x) + m.R <= wide && Math.Abs(m.Y - y) + m.R <= high, $"{m.Id} is drawn outside the background"));
         Assert.Equal(x, Number(bound.QuerySelector("text.bound-name")!.GetAttribute("x")), 0.1);
         Assert.Empty(bound.QuerySelectorAll("circle"));
         Assert.Equal(8, Marks(cut).Count);
@@ -371,8 +412,8 @@ public class PlaneScenePageTests : PlaneContext
         var gate = marks[world.Nodes.Single(n => n.Letter == "b").Id];
         Assert.Equal("a", step.QuerySelector("text.letter")!.TextContent);
         Assert.Equal("Retry", step.QuerySelector("text.label")!.TextContent);
-        Assert.Null(gate.QuerySelector("text.letter"));
-        Assert.Equal("b Land", gate.QuerySelector("text.label")!.TextContent);
+        Assert.Equal("b", gate.QuerySelector("text.letter")!.TextContent);
+        Assert.Equal("Land", gate.QuerySelector("text.label")!.TextContent);
         Assert.DoesNotContain("**", cut.Markup);
     }
 
@@ -893,7 +934,7 @@ public class PlaneScenePageTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_step_is_labelled_with_the_start_of_its_title_and_a_gate_with_its_letter_before_it()
+    public async Task A_step_is_labelled_with_the_start_of_its_title_a_gate_as_any_other()
     {
         var cut = await Drawn("plans");
         var plan = Plan();
@@ -902,12 +943,10 @@ public class PlaneScenePageTests : PlaneContext
 
         Assert.All(World.World.Children(plan.Id), step =>
         {
-            var gate = step.Marks.Contains("gate");
             var label = marks[step.Id].QuerySelector("text.label")!.TextContent;
-            var whole = gate ? step.Label : StepTitles.Of(step.Text!);
+            var whole = StepTitles.Of(step.Text!);
             Assert.InRange(label.Length, 2, 22);
             Assert.True(label == whole || whole.StartsWith(label[..^1], StringComparison.Ordinal), $"'{label}' is not the start of '{whole}'");
-            Assert.Equal(gate, marks[step.Id].QuerySelector("text.letter") is null);
         });
         Assert.Contains(World.World.Children(plan.Id), step => step.Text!.Length > 22);
     }
@@ -946,8 +985,9 @@ public class PlaneScenePageTests : PlaneContext
             page.WaitForAssertion(() => Assert.Equal(passages, Passage(page).Number));
             Assert.Equal(selected, plane.Layout.Scope);
 
-            // The bound that was left, and the mark it has become.
-            AssertSame(left, Passage(page).Was);
+            // The bound that was left, a plan's as the square of its longer side, and the mark it has become.
+            var side = Math.Max(left.Width, left.Height);
+            AssertSame(new Box(left.CentreX - (side / 2), left.CentreY - (side / 2), side, side), Passage(page).Was);
             AssertSame(Square(plane.Layout.Find(focus)!), Passage(page).Now);
             AssertSame(plane.Layout.Bounds, Passage(page).Bounds);
             left = plane.Layout.Bound?.Box ?? default;
@@ -1121,12 +1161,21 @@ public class PlaneScenePageTests : PlaneContext
             }
         }
 
+        // A plan's background goes as the square of its longer side, which plane.js scales by width.
+        static Box Longer(Box box)
+        {
+            var side = Math.Max(box.Width, box.Height);
+            return new Box(box.CentreX - (side / 2), box.CentreY - (side / 2), side, side);
+        }
+
         // In, a scene at a time.
         foreach (var into in new[] { plan, step, task })
         {
             var before = cut.Instance.Layout;
             Enter(cut, into.Id);
-            AssertPassed(before, Square(before.Find(into.Id)!), cut.Instance.Layout.Bound!.Box);
+            var box = cut.Instance.Layout.Bound!.Box;
+            Assert.Equal(into == plan, box.Width != box.Height);
+            AssertPassed(before, Square(before.Find(into.Id)!), Longer(box));
         }
 
         // Out, a scene at a time.
@@ -1151,7 +1200,15 @@ public class PlaneScenePageTests : PlaneContext
         var top = cut.Instance.Layout;
         Enter(cut, task.Id);
         AssertPassed(top, Square(top.Find(plan.Id)!), cut.Instance.Layout.Bound!.Box);
-        Assert.Equal(8, number);
+
+        var inside = cut.Instance.Layout;
+        Enter(cut, plan.Id);
+        AssertPassed(inside, inside.Bound!.Box, Square(cut.Instance.Layout.Find(step.Id)!));
+
+        var planned = cut.Instance.Layout;
+        Enter(cut, null);
+        AssertPassed(planned, Longer(planned.Bound!.Box), Square(cut.Instance.Layout.Find(plan.Id)!));
+        Assert.Equal(10, number);
         Assert.Empty(Script.Of("show"));
     }
 
