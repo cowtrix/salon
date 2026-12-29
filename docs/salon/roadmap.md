@@ -223,6 +223,41 @@ Purpose: Salon works with the models and tools a repository uses, and depends on
   - Met when: not settled
   - Contributors: SAL-PL-55
 
+## Onboarding: the first task
+
+Purpose: A person can try Salon on their own project, judge the result and decide what to keep.
+
+The [onboarding design](onboarding-design.md) proposes how to get there. The first milestone
+is a reviewed task on an existing Git project with Claude Code, without writing configuration,
+reading a manual or installing a toolchain for Salon itself.
+
+- [onboarding/bootstrap] {next; after core/run} Salon proposes and tests a setup for an unfamiliar repository.
+  - Met when: with an installed build, a person can inspect a repository with no `salon.json`,
+    correct a proposed setting and see the checks run on the original commit in a copy. A second
+    repository whose build changes a tracked file outside the proposed scope shows the conflict.
+    Discovery alone spends no tokens, runs no project command and leaves the repository unchanged.
+  - Claimant: none
+- [onboarding/launch] {later; after core/machine} A person can open a project in Salon without building Salon.
+  - Met when: on a supported machine with Git and Claude Code but no .NET SDK, a person can
+    install a release and run `salon` from a project folder. A second invocation opens the same
+    server. Opening an unfamiliar project starts no work in it.
+  - Claimant: none
+- [onboarding/trial] {later; after onboarding/bootstrap} A person can try a real task and discard the trial.
+  - Met when: a task reaches review in a separate copy. Approving it there, then discarding the
+    trial, leaves the source repository's branches, files, local edits and Salon listing unchanged.
+    The person sees the destination and spend before deciding what to keep.
+  - Claimant: none
+- [onboarding/first-task] {later; after onboarding/launch, onboarding/trial} A newcomer reaches a reviewed change unaided.
+  - Met when: a developer new to Salon with a working project and signed-in provider reaches
+    the first approval gate without a manual or hand-written configuration. They can find the
+    diff, review, check results and spend, then explain where approval would merge the change.
+  - Claimant: none
+- [onboarding/adopt] {later; after onboarding/trial} A person can keep a trial's setup in the original repository.
+  - Met when: a change to the original branch during a trial is detected. The person can review
+    the revised setup, adopt it without the trial's work or records, then start a task there.
+    Declining adoption leaves both repositories as they were.
+  - Claimant: none
+
 ## Quality: whether salon can be trusted
 
 Purpose: Salon can show that its work is sound and that a change to salon made it better.

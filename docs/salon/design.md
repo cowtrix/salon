@@ -92,6 +92,8 @@ apply.
   to finish each.
 - [Deciding with the Desk](desk-design.md) proposes the next work on evidence,
   decisions in place and what needs the person's attention.
+- [Bringing an existing project to Salon](onboarding-design.md) proposes how to discover
+  a project's checks and try a reviewed task before adopting Salon.
 - [Composing salon with plugins](manual/plugins/design.md) proposes how to isolate side effects
   and decide which checks a change needs. Adopting profiles remains deferred.
 - `concepts/`: salon's terms, one a file, saying what each means and how salon treats it.
