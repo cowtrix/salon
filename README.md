@@ -1,6 +1,6 @@
 # salon
 
-*Flexible thought, unbreakable rules.*
+> *Flexible thought, unbreakable rules.*
 
 Salon is an open source agent orchestrator for software development. You can
 extend and customize how Salon works. Its engine is agnostic about both
@@ -15,9 +15,6 @@ the results from a local web page. Agents can design the workflow. Salon
 enforces it in code.
 
 ![The Plane shows three running tasks and three linked plans around the Billing, Exports and Reports Specialists. The Desk lists Exports under Waiting on you.](docs/images/plane.png)
-
-*The Plane shows what's running, how the work fits together and who needs
-an answer from you.*
 
 ## Define the goal
 
@@ -61,38 +58,9 @@ independent of your choice of model or source control system.
 |---|:---:|:---:|:---:|:---:|:---:|
 | Supported | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-## Try the demo
-
-The screenshots come from four demo scenes. Each simulates the agents' work
-without a model account.
-You need a checkout of this repository and the .NET 10 SDK
-([version requirements](global.json)).
-
-From the repository root in a fresh PowerShell window, run
-
-```powershell
-$env:SALON_HOME = Join-Path $env:TEMP 'salon-demo'
-dotnet run --project src/Salon.Cli -- serve --mock exports
-```
-
-Open [the Plane view](http://127.0.0.1:5141/plane) and select **Exports**
-under **Waiting on you**. Choose **Message** to see the Specialist's question.
-
-To switch scenes, press Ctrl+C, replace `exports` in the command
-with the scene name below and run it again. Then open the corresponding link.
-
-| Scene | What to try |
-|---|---|
-| `actions` | Open [the Desk](http://127.0.0.1:5141/plane?at=demo%2F%40desk) and select **How should the export resume?** |
-| `plans` | Open [the export plan](http://127.0.0.1:5141/plane?at=demo%2F%40plan%2FDEM-PL-2) and select **c** to see how the work was split. |
-| `reports` | Open [the failed review](http://127.0.0.1:5141/plane?at=demo%2F20261125-0810-reviewed%2Freview). In the right panel, expand **A resumed export writes its last row twice**. |
-
-Press Ctrl+C to stop the server. Close the window to discard the temporary
-`SALON_HOME` setting.
-
 ## Use your own repository
 
-For real work, [install Salon and sign in to Claude Code or Codex](docs/salon/manual/installing.md).
+[Install Salon and sign in to Claude Code or Codex](docs/salon/manual/installing.md).
 In your repository, set the provider, [models](docs/salon/manual/workflows.md#which-model-runs-a-step)
 and check commands in `docs/salon/salon.json`. See [Salon's own configuration](docs/salon/salon.json)
 for an example. Review the commands and spending limits before starting work.
