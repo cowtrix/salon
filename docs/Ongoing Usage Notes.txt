@@ -1,3 +1,24 @@
+General notes 23 Dec 2026
+	- Need to be able to set model effort level via inference seam
+	- Update sonnet and opus versions
+	- Foldouts are bad progressive disclosure. They disclose nothing except a title of its contents. In pursuit of progressive disclosure it feels like we've mistaken that principle for just "sweep everything behind a click" and that is not the philosophy. If this needs further clarification, let's try to pin down a robust definition.
+	Desk selection in inspector panel:
+		- Messy, long, insufficiently structured
+		- Consider splitting into tabs
+		- Widget for referencing shortcodes (e.g. SAL-PL-61m) instead of showing as plaintext, consider a monospaced badge with consistent appearance across project when referring to shortcodes in UX
+		- Room for a much better repo-levels status report UX in general here. Correct that the first thing we see is "what is waiting on you" but everything else can be progressive
+		- "New Task" button sits at the bottom, breaking toolbar rules (it should live at the top with all other command-type buttons for a selected entity). Arguably should be entirely removed - conversations with the Desk is the method for task creation.
+		- Info tooltip: "It proposes tasks and starts none without approval" - double breakage of good UX copy. Uses indeterminate subject "it" and talks about what something does not do, which is useless.
+	- Plans should select a representative icon as tasks do. The distinction between plan and event is already established by background shape.
+	- Dropped steps in plans are not represented well. They appear the same colour as just unexecuted, in both the plan view and parent view
+	
+	Batch 2:
+	- Plan state "no free place", and the like - showing status by appending to plan/task name is bad. We should show plan/task/etc status in the gizmo, not by slapping a label on the end of the title. Titles are already as long as possible.
+
+Diff viewer (16 December 2026)
+	- Reviewing NOV-TK-3 (NOV-CN-2, Incident) required scrolling sideways to read long paragraphs in the Markdown diff.
+	- Add a Wrap lines toggle to the diff viewer. With wrapping on, fit paragraphs to the available width. With wrapping off, keep each source line on one row and allow horizontal scrolling.
+
 Codex and Claude file tools (16 December 2026)
 	- SAL-TK-478 (SAL-PL-40c, Plan state and next step) escalated on implement·2. Sonnet used native Edit and Write on the first pass. The build and tests passed, but Opus requested four fixes.
 	- On retry, Sonnet reported nine denied attempts to use mcp__salon__edit_file and made no changes. Salon logged no edit_file calls for that attempt. The four fixes remained outstanding at escalation.

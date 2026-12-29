@@ -59,6 +59,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/compression-baseline.md` | what `salon measure` gave before the compression note, which later measurements are compared with |
 | `manual/turn-cost-baseline.md` | what `salon measure --turns` gave before a new session after a long break, which later measurements are compared with |
 | `manual/session-trial.md` | the trial of fresh, kept and compressed author sessions: its arms, how they are measured and what it showed |
+| [`manual/worker-memory-baseline.md`](manual/worker-memory-baseline.md) | RAM per task process, what the heap held and how much two experiments saved |
 
 The concepts and the manual say what is built, and change with the code; `design.md` maps what
 salon intends.

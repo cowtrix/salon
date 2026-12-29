@@ -846,6 +846,7 @@
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
   `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`,
+  `exports` (the README's Plane view with three linked plans and a question from Exports),
   `passed-up` (a Desk's conversation with a passed matter in each standing), `questions`,
   `crowded-repository`, `repository-rows` (seven repositories, the lower row of them wider
   than the upper, and three tasks side by side that wait on the person),

@@ -179,6 +179,7 @@ public static class Scenes
         (new("plan-among-finished", "one plan that runs, with a short title, among twenty finished tasks", false), PlanAmongFinished),
         (new("thirty-live", "one repository, thirty live tasks of mixed size", true), ThirtyLive),
         (new("fifty-live", "fifty live tasks and three hundred agents", true), FiftyLive),
+        (new("exports", "three linked plans, running tasks and a question from the Exports Specialist", false), Exports),
         (new("crowded-repository", "one repository with ten Specialists, a board, many plans and many tasks of no plan", false), CrowdedRepository),
         (new("waiting-plans", "plans that wait on one another in a chain, on two and by two, among loose tasks, Specialists and a board", false), WaitingPlans),
         (new("connected-work", "three plans that wait on one, a chain of three and a pair, among unconnected plans and tasks, Specialists and a board", false), ConnectedWork),
@@ -1793,6 +1794,46 @@ public static class Scenes
                     AfterElsewhere = [.. after[n].Select(on => StepOfPlan(on, "a"))],
                 });
         }
+    }
+
+    private static void Exports(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Preparing the yearly archive.", NodeState.Running);
+        world.AddBoard("demo", "Board");
+        var exports = AddOperated(world, new SpecialistPicture("Exports", SpecialistPhase.Active)
+        {
+            Icon = "📤",
+            Goal = "An interrupted export can resume without losing a row.",
+        });
+        world.Ask(exports, "Exports", "Should a resumed export include later corrections?",
+            "An invoice may have changed since the export began.", "The yearly archive");
+        AddOperated(world, new SpecialistPicture("Billing", SpecialistPhase.Active)
+        {
+            Icon = "🧾",
+            Goal = "Each invoice is counted once.",
+            Turning = true,
+        });
+        AddOperated(world, new SpecialistPicture("Reports", SpecialistPhase.Active)
+        {
+            Icon = "📊",
+            Goal = "Report totals agree with the invoices.",
+        });
+
+        foreach (var n in (int[])[5, 9, 10])
+        {
+            world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(n), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(n)));
+        }
+
+        world.AddPlan("demo", "Invoice history", false, (1_200, 20_000),
+            Step("a", "Keep each revision of an invoice.", PlanStepState.Running));
+        world.ShownAs(plan => plan with { Icon = "🗂️" });
+        world.AddPlan("demo", "Yearly archive", false, (0, 20_000),
+            Step("a", "Export the invoices as they stood at year end.", PlanStepState.Waiting) with { AfterElsewhere = [StepOfPlan(1, "a")] });
+        world.ShownAs(plan => plan with { Icon = "📦" });
+        world.AddPlan("demo", "Audit trail", false, (0, 20_000),
+            Step("a", "List the corrections to each invoice.", PlanStepState.Waiting) with { AfterElsewhere = [StepOfPlan(1, "a")] });
+        world.ShownAs(plan => plan with { Icon = "🔍" });
     }
 
     private static void CrowdedRepository(MockWorld world)
