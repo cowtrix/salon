@@ -47,6 +47,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 
 | File | Read it for |
 |---|---|
+| [`manual/getting-started.md`](manual/getting-started.md) | configuring a repository and running a first task with Claude Code or Codex |
 | `manual/commands.md` | `salon decide`, `retry`, `decline` and the rest; `salon plan` and its commands |
 | `manual/workflows.md` | the built-in workflows, `docs` and `plan`, and `look` |
 | `manual/server.md` | `salon serve`, `salon repos`, the data folder, the Desk and its notes, rights |

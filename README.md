@@ -3,8 +3,7 @@
 > *Flexible thought, unbreakable rules.*
 
 Salon is an open source agent orchestrator for software development. You can
-extend and customize how Salon works. Its engine is agnostic about both
-the models you use and your source control system.
+extend and customize how Salon works.
 
 Coding agents are good at carrying out well-defined tasks. When several
 agents work on the same project, the bottleneck shifts to defining the goal,
@@ -13,6 +12,10 @@ coordinating parallel work and verifying the result.
 Salon lets you work out the goal with an agent, agree on a plan and review
 the results from a local web page. Agents can design the workflow. Salon
 enforces it in code.
+
+Today, Salon works with Git. You can [run a task](docs/salon/manual/getting-started.md)
+with Claude Code or Codex. The Desk, plan owners and Specialists use Claude Code
+for conversations.
 
 ![The Plane shows three running tasks and three linked plans around the Billing, Exports and Reports Specialists. The Desk lists Exports under Waiting on you.](docs/images/plane.png)
 
@@ -25,6 +28,9 @@ changes to the plan.
 
 ![The Desk recommends resuming the export from its saved position and offers starting again as an alternative.](docs/images/goal.png)
 
+*The Desk recommends using the saved position so the customer can keep
+the rows already exported.*
+
 ## Coordinate parallel work
 
 Once you approve a plan, you can leave Salon to run it. Salon starts
@@ -33,6 +39,9 @@ results as the work finishes. When one task depends on another, Salon waits
 for the change it needs and picks up the work without another prompt from you.
 
 ![The export plan has two parallel paths that meet at the first landing. The panel shows the running check and the plan's budget.](docs/images/plan.png)
+
+*One agent works on resuming the export while another adds a progress display.
+You can try both changes together at the first landing.*
 
 ## Verify the result
 
@@ -43,6 +52,9 @@ can inspect the changes, check results and review findings before deciding
 what to merge.
 
 ![A failed review with 88 passing tests. The orange arrow leads back to implementation.](docs/images/review.png)
+
+*All 88 tests passed. The reviewer found that resuming the export writes
+the last row twice. Salon sent the change back to the author.*
 
 ## Models and source control
 
@@ -60,14 +72,9 @@ independent of your choice of model or source control system.
 
 ## Use your own repository
 
-[Install Salon and sign in to Claude Code or Codex](docs/salon/manual/installing.md).
-In your repository, set the provider, [models](docs/salon/manual/workflows.md#which-model-runs-a-step)
-and check commands in `docs/salon/salon.json`. See [Salon's own configuration](docs/salon/salon.json)
-for an example. Review the commands and spending limits before starting work.
-
-From a configured repository, run `salon repos add`, then `salon serve`.
-Open [the local page](http://127.0.0.1:5140). With a conversational provider,
-select the repository's Desk to discuss a first task.
+Follow the [getting started guide](docs/salon/manual/getting-started.md) to
+configure a Git repository, ask an agent to add a test and review the change
+before you merge it.
 
 ## Roadmap
 
