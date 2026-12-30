@@ -255,6 +255,10 @@
     [Parameter]
     public TaskView? Task { get; set; }
 
+    /// <summary>The task with its transcripts, by which it is told why a picture is gone; null where it is not told.</summary>
+    [Parameter]
+    public TaskView? Whole { get; set; }
+
     [Parameter]
     public string? Message { get; set; }
 
@@ -393,6 +397,10 @@
                                     {
                                         <div class="call-line">@CallLine(item, call)</div>
                                     }
+                                    @if (call.Pictures.Count > 0)
+                                    {
+                                        <PictureGrid Pictures="Shown(attempt, call)" GoneWhy="@PicturesGone" OnOpenChanged="Reading" />
+                                    }
                                 </li>
                             }
                             else if (item.Kind == "toolCall")
@@ -518,6 +526,20 @@
         _reading = open && Step.Attempts.Count > 0 ? (ChosenIndex, FirstShown(Chosen)) : null;
         return OnReading.InvokeAsync(open);
     }
+
+    private IReadOnlyList<ShownPicture> Shown(AttemptView attempt, ToolCallView call) =>
+        [.. call.Pictures.Select(picture => new ShownPicture(picture, LookPlace.Picture(Repository, TaskId, picture.Name), ChosenIndex + 1, attempt.Commit))];
+
+    /// <summary>
+    /// Certain only of an accepted task of no plan, whose pictures are removed then: a task of a plan has them until the
+    /// landing, and one that has kept more than the most a task keeps may have lost its oldest before.
+    /// </summary>
+    private string? PicturesGone =>
+        Whole is { Plan: null, Merge.Done: true } task
+        && task.Steps.SelectMany(step => step.Attempts).SelectMany(attempt => attempt.Transcript)
+            .Sum(item => item.Call?.Pictures.Count(picture => picture.NotKept is null) ?? 0) <= LookPicture.MostKept
+            ? "Removed once the task was accepted."
+            : null;
 
     private static string SlowText(SlowCheck slower) =>
         $"Took {ReportText.Duration(TimeSpan.FromMilliseconds(slower.TakenMs))}, usually {ReportText.Duration(TimeSpan.FromMilliseconds(slower.UsualMs))}";

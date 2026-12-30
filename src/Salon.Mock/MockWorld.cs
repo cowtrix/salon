@@ -256,6 +256,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>The task's change is this diff, rather than one made up from the files its attempts report.</summary>
     internal void Changes(string repository, string taskId, string diff) => _changes[(repository, taskId)] = diff;
 
+    private readonly Dictionary<(string Repository, string TaskId, string Name), FeedbackPicture> _looks = [];
+
+    /// <summary>The picture a made-up <c>look</c> call of the task kept; one recorded and not given here is gone.</summary>
+    internal void Keeps(string repository, string taskId, string name, byte[] picture) =>
+        _looks[(repository, taskId, name)] = new FeedbackPicture("image/png", picture);
+
+    public Task<FeedbackPicture?> PictureAsync(string repository, string taskId, string name) =>
+        Task.FromResult(_looks.GetValueOrDefault((repository, taskId, name)));
+
     public Task<string?> ChangeAsync(string repository, string taskId)
     {
         if (_changes.TryGetValue((repository, taskId), out var written))

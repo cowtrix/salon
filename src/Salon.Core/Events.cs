@@ -569,6 +569,28 @@ public sealed record ToolCallFinished : TaskEvent
     /// them character for character, which <see cref="Output"/> cannot serve.
     /// </summary>
     public IReadOnlyList<string> Urls { get; init; } = [];
+
+    /// <summary>
+    /// The pictures a <c>look</c> took, in the order taken, each kept in <c>looks/</c> of the task's folder or with why
+    /// not. A kept one may have been removed since, to make room for later ones. Null for a call with no picture, and in
+    /// older logs.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<LookPicture>? Pictures { get; init; }
+}
+
+/// <summary>One picture of a <c>look</c>, with the page it shows and the window it was taken in.</summary>
+/// <param name="Name">The file's name in <c>looks/</c> of the task's folder.</param>
+/// <param name="Page">The path that was looked at.</param>
+/// <param name="View">What the project was asked to serve; empty where its page takes no view.</param>
+public sealed record LookPicture(string Name, string Page, string View, int Width, int Height, bool Dark)
+{
+    /// <summary>The most pictures a task keeps.</summary>
+    public const int MostKept = 200;
+
+    /// <summary>Why the file was not kept; null for one that was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NotKept { get; init; }
 }
 
 /// <summary>A call salon would not carry out.</summary>

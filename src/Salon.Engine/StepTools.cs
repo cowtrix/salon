@@ -946,13 +946,23 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     turn?.Attach(command);
                     held?.Attach(command);
                 };
-                var result = look is null
-                    ? Bounded(check ?? tool, await _runner.RunAsync(
+                ToolProcessResult result;
+                IReadOnlyList<LookPicture>? pictures = null;
+                if (look is null)
+                {
+                    result = Bounded(check ?? tool, await _runner.RunAsync(
                         new CommandRequest(plan.CommandLine, _worktree.Folder, _timeout, int.MaxValue, attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
-                        stop.Token))
-                    : Looked(await _looker.LookAsync(
+                        stop.Token));
+                }
+                else
+                {
+                    var looked = await _looker.LookAsync(
                         new LookJob(look, _worktree.Folder, _scratch!, started.Seq, _timeout, held is null ? null : held.Attach, held is null ? null : CommandMeasure.NameFor(held.Id)),
-                        stop.Token), look.Resized);
+                        stop.Token);
+                    result = Looked(looked, look.Resized);
+                    pictures = KeepPictures(looked, ToolCommands.ViewAndPaths(select).View, look);
+                }
+
                 // Let go as soon as the command has ended, not after the work of reading what it changed.
                 Interlocked.Exchange(ref held, null)?.Dispose();
                 turn?.Dispose();
@@ -970,6 +980,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
                     PeakMemoryMb = result.Usage?.PeakMemoryMb,
                     ProcessorMs = result.Usage?.ProcessorMs,
                     ChangedPaths = changed,
+                    Pictures = pictures,
                 });
 
                 var ran = ToolCommands.CheckOf(tool, select);
@@ -1193,6 +1204,17 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         // A look that showed no page took too little to claim the next one from.
         var showed = looked.Failure is null && looked.Pages.Any(p => p.Files.Count > 0 || p.Undone is not null);
         return new ToolProcessResult(seen ? 0 : 1, text.ToString(), looked.Duration, looked.End, showed ? looked.Usage : null);
+    }
+
+    /// <summary>Keeps a look's pictures in the task's folder, as the scratch folder is discarded with the attempt. Null where there are none to keep.</summary>
+    private IReadOnlyList<LookPicture>? KeepPictures(LookResult looked, string view, LookRequest request)
+    {
+        if (_taskId.Length == 0 || !looked.Pages.Any(page => page.Files.Count > 0))
+        {
+            return null;
+        }
+
+        return new LookStore(Path.Combine(Driver.TasksDirectory(_repository.RootFolder), _taskId)).Keep(looked.Pages, view, request);
     }
 
     /// <summary>The most of a fetched body that is kept in the log.</summary>

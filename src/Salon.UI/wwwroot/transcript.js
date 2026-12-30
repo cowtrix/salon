@@ -61,7 +61,8 @@ export function follow(frame, name) {
 
     new MutationObserver((changes) => {
         if (changes.some((c) => c.type !== 'attributes')) {
-            if (following) {
+            // What lies under a picture's dialog stays put until it is closed.
+            if (following && !view.querySelector('dialog[open]')) {
                 toBottom();
             }
         } else {

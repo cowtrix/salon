@@ -261,8 +261,8 @@ page.
   opening anything. A report stands before the transcript only where it asks something of
   the person, and after it otherwise.
 - In the transcript the agent's text is the main reading, and each call is one collapsed
-  line. The transcript scrolls in a view of its own, follows the newest entry and can be
-  searched.
+  line. A `look` call also shows its thumbnails beneath that line. The transcript scrolls in
+  a view of its own, follows the newest entry and can be searched.
 - **Workflow** is the graph of the task, with each step's state and model.
 - **Brief** shows only recorded texts, each with its source, and says that the whole prompt
   is not recorded.
@@ -487,8 +487,8 @@ At 640 pixels and below:
 - The sidebar is a drawer, opened by a Menu button in the header. The button carries the
   number waiting on the person. The drawer is always labelled.
 - One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
-  the Add repository dialog, the Archive dialog, the View switch or the feedback dialog, which
-  hides an open panel or switch until it closes. The notice of a lost connection is the exception: it lies over
+  the Add repository dialog, the Archive dialog, a picture's dialog, the View switch or the
+  feedback dialog, which hides an open panel or switch until it closes. The notice of a lost connection is the exception: it lies over
   whatever else does, and nothing beneath it takes pointer or key.
 - With the machine shown, the header's first line holds the name and build, the machine and
   the feedback button. The bar takes a line of its own.

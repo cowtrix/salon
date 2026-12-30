@@ -1199,8 +1199,11 @@ public sealed record PlanTask(string TaskId, string Address, IReadOnlyList<strin
     /// <summary><see cref="TaskDispatched.HeldSince"/>.</summary>
     public DateTimeOffset? HeldSince { get; init; }
 
-    /// <summary>Its work was in a landing the person rejected: its steps are no one's again.</summary>
+    /// <summary>Its work was set back by a rejected landing: its steps are no one's again.</summary>
     public bool Discarded { get; init; }
+
+    /// <summary>It was merged or dropped when the last landing was merged, so a later rejection leaves it alone.</summary>
+    public bool Landed { get; init; }
 
     /// <summary>Where in the plan's log it was started.</summary>
     public long Started { get; init; }
@@ -1462,9 +1465,6 @@ public sealed record PlanState
 
     /// <summary>Every change that waits no more, in the order ended.</summary>
     public IReadOnlyList<PastChange> PastChanges { get; init; } = [];
-
-    /// <summary>How many of <see cref="Tasks"/> had been started when the last landing was merged.</summary>
-    public int LandedTasks { get; init; }
 
     /// <summary>The steps and parts the person marked done or dropped, in the order they did.</summary>
     public IReadOnlyList<MarkedStep> Marked { get; init; } = [];
@@ -1769,7 +1769,7 @@ public sealed record PlanState
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
             LandingSquashed x => this with { Squashing = x },
-            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, HeldSince = x.At, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], LandedTasks = Tasks.Count, LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
+            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, HeldSince = x.At, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], Tasks = [.. Tasks.Select(t => t with { Landed = t.Merged is not null || t.Dropped })], LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick or a drop committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepWritten x when x.Branch == Branch => this with
             {
@@ -1806,8 +1806,8 @@ public sealed record PlanState
                 TaskEscalation = null,
                 TookInEscalation = null,
                 LandingEscalation = null,
-                SentBack = [.. SentBack.Where(note => Tasks.Take(LandedTasks).Any(task => task.TaskId == note.TaskId))],
-                Tasks = [.. Tasks.Select((task, index) => index >= LandedTasks ? task with { Discarded = true } : task)],
+                SentBack = [.. SentBack.Where(note => Tasks.Any(task => task.Landed && task.TaskId == note.TaskId))],
+                Tasks = [.. Tasks.Select(task => task.Landed ? task : task with { Discarded = true })],
             },
             ChangeProposed x => Proposed(x.Change, x.Requests) with
             {

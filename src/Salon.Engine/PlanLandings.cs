@@ -19,7 +19,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
     TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork,
-    BoardPosts posts, ForkHoldsFactory forks)
+    BoardPosts posts, LookSweep looks, ForkHoldsFactory forks)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -626,6 +626,7 @@ public sealed class PlanLandings(
         {
             posts.Landed(repository, log.Plan, merged);
             landed = landed with { NotFinished = PlanFinishing.OfItself(repository, log.Plan, landedWork) };
+            looks.Sweep(repository.MainRootFolder);
         }
 
         return landed;

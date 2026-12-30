@@ -57,6 +57,12 @@ public interface ITaskFeed
     /// <summary>The text of <see cref="Summary"/> or <see cref="Outcome"/>, or null when it has not been written.</summary>
     Task<string?> RecordAsync(string repository, string taskId, string fileName);
 
+    /// <summary>
+    /// A picture a <c>look</c> call of the task kept, by the name its log records. Null where the log records no
+    /// kept picture of that name, and where it is no longer there.
+    /// </summary>
+    Task<FeedbackPicture?> PictureAsync(string repository, string taskId, string name) => Task.FromResult<FeedbackPicture?>(null);
+
     /// <summary>Raised on any thread after a snapshot was replaced.</summary>
     event Action? Changed;
 }

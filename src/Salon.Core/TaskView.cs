@@ -48,6 +48,9 @@ public sealed record ToolCallView
     public string Output { get; init; } = "";
     public IReadOnlyList<string> ChangedPaths { get; init; } = [];
 
+    /// <summary>The pictures of a <c>look</c> (see <see cref="ToolCallFinished.Pictures"/>).</summary>
+    public IReadOnlyList<LookPicture> Pictures { get; init; } = [];
+
     /// <summary>
     /// What the output said, for a <c>build</c> or <c>test</c> call whose check has a reader. Derived, never recorded.
     /// Null when there is no reader, the reader does not know the text, or the call did not run to its end
@@ -592,6 +595,7 @@ public sealed record TaskView
                             DurationMs = x.DurationMs,
                             Output = x.Output,
                             ChangedPaths = x.ChangedPaths,
+                            Pictures = x.Pictures ?? [],
                             Report = config is null ? null : CallReport(config, open.Call.Tool, open.Call.Select, x),
                         },
                     };

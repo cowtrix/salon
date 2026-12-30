@@ -185,7 +185,7 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// </summary>
 public sealed partial class PlanBranches(
     IRepository repository, TimeProvider time, GateQuoting quoting, ICommandRunner commands,
-    IMachineReadings readings, BoardPosts posts, KeptMerges merges, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
+    IMachineReadings readings, BoardPosts posts, LookSweep looks, KeptMerges merges, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
 {
     private readonly TimeProvider _time = time;
 
@@ -221,7 +221,7 @@ public sealed partial class PlanBranches(
     internal TakenIn? TakeIn(PlanLog log, bool sparingLanding)
     {
         TakenIn? taken = null;
-        log.AppendAfterLanding(repository, _time, posts, plan =>
+        log.AppendAfterLanding(repository, _time, posts, looks, plan =>
         {
             if (plan is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Into: { } into })
             {

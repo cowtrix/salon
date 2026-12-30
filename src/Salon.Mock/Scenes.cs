@@ -160,6 +160,7 @@ public static class Scenes
     [
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
+        (new("looks", "one task whose author looked at pages with look: thumbnails of kept pictures, one of them since removed and one too large to keep", false), Looked),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
         (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel", false), LongConversation),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
@@ -1366,6 +1367,48 @@ public static class Scenes
             },
         ];
         world.AddTask("demo", workflow, Want(2), script, 1, Minutes(3));
+    }
+
+    private static void Looked(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+
+        LookPicture[][] looks =
+        [
+            [new("1-1-1.png", "/", "home", 1440, 900, false), new("1-2-1.png", "/settings", "home", 1440, 900, false), new("1-3-1.png", "/settings?tab=export", "home", 1440, 900, false)],
+            [new("2-1-1.png", "/", "home", 390, 844, true), new("2-2-1.png", "/settings", "home", 390, 844, true)],
+            [new("3-1-1.png", "/long-report", "", 3840, 2160, false) { NotKept = "It is more than 5 MB." }, new("3-2-1.png", "/", "", 1440, 900, true)],
+        ];
+        // Recorded as kept, and no longer there.
+        const string removed = "1-3-1.png";
+
+        List<Beat> script =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                var attempt = task.Attempt(implement);
+                task.Say(implement, "The settings page is built. I am looking at it before I finish.");
+                foreach (var pictures in looks)
+                {
+                    var call = task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = attempt, Tool = ToolCommands.Look, Select = [.. pictures.Select(picture => picture.Page)] });
+                    task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = attempt, Call = call, ExitCode = 0, End = ToolCallFinished.Completed, Output = $"Took {pictures.Length} pictures.", DurationMs = 8_200, Pictures = pictures });
+                }
+
+                task.Say(implement, "The page reads well in light and dark, and on a phone.");
+                task.Finish(implement, true, "Added the settings page.");
+                task.Start(workflow.FindStep("check")!);
+            },
+        ];
+        var looked = world.AddTask("demo", workflow, Want(2), script, 1, Minutes(3));
+        foreach (var picture in looks.SelectMany(pictures => pictures).Where(picture => picture.NotKept is null && picture.Name != removed))
+        {
+            var narrow = picture.Width < 640;
+            world.Keeps("demo", looked.TaskId, picture.Name, MadeUpPicture.Screen(narrow ? 390 : 720, narrow ? 844 : 450));
+        }
     }
 
     private static void HeldRights(MockWorld world)

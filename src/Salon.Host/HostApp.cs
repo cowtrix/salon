@@ -8,6 +8,7 @@ using Salon.Engine;
 using Salon.Host.Components;
 using Salon.SourceControl;
 using Salon.UI;
+using FeedbackPicture = Salon.Core.FeedbackPicture;
 
 namespace Salon.Host;
 
@@ -263,6 +264,9 @@ public static class HostApp
         }
 
         services.AddHostedService(provider => provider.GetRequiredService<FolderTaskFeed>());
+        services.AddHostedService(provider => new LookSweeps(
+            provider.GetRequiredService<IRepositorySource>(), provider.GetRequiredService<LookSweep>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<LookSweeps>>()));
         if (plans)
         {
             services.AddHostedService(provider =>
@@ -413,6 +417,7 @@ public static class HostApp
         var assets = AssetManifest();
         app.MapStaticAssets(assets);
         app.MapGet("/" + FeedbackListPlace.PictureRoute, FeedbackPictureAsync);
+        app.MapGet("/" + LookPlace.PictureRoute, LookPictureAsync);
         // Without the manifest a published build's pages name plain addresses, under which a browser may hold an
         // earlier build's files.
         app.MapRazorComponents<App>()
@@ -433,6 +438,17 @@ public static class HostApp
             return Results.NotFound();
         }
 
+        return Served(picture, context);
+    }
+
+    /// <summary>A picture a <c>look</c> call of a task kept, with the headers of <see cref="FeedbackPictureAsync"/>.</summary>
+    private static async Task<IResult> LookPictureAsync(string repository, string taskId, string name, HttpContext context) =>
+        await context.RequestServices.GetRequiredService<ITaskFeed>().PictureAsync(repository, taskId, name) is { } picture
+            ? Served(picture, context)
+            : Results.NotFound();
+
+    private static IResult Served(FeedbackPicture picture, HttpContext context)
+    {
         var headers = context.Response.Headers;
         headers.XContentTypeOptions = "nosniff";
         headers.CacheControl = "no-store";

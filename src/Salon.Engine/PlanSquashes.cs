@@ -78,7 +78,7 @@ internal static class PlanSquashes
     /// here. Gives what was recorded of <paramref name="decide"/>'s event; null where nothing was.
     /// </summary>
     public static PlanEvent? AppendAfterLanding(
-        this PlanLog log, IRepository repository, TimeProvider time, BoardPosts posts, Func<PlanState, PlanEvent?> decide,
+        this PlanLog log, IRepository repository, TimeProvider time, BoardPosts posts, LookSweep looks, Func<PlanState, PlanEvent?> decide,
         Action<string> blocked)
     {
         while (true)
@@ -106,6 +106,7 @@ internal static class PlanSquashes
             }
 
             posts.Landed(repository, log.Plan, finished);
+            looks.Sweep(repository.MainRootFolder);
         }
     }
 }

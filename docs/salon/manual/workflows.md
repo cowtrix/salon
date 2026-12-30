@@ -263,6 +263,12 @@ now. The texts are `src/Salon.Core/Texts/plan.md` and `review-plan.md`.
 `look`: it gives paths, each beginning with `/`, and salon runs the command in the step's
 worktree on a free port, has headless Edge or Chrome take a picture of each path, and stops
 both. Give `read_file` the full path returned by `look` to see a picture.
+Salon keeps a copy of each picture, under its file's name, in `looks/` of the task's folder, which
+git ignores. The call's line in the log lists the pictures: each one's name, path, view, width,
+height, light or dark, and why one was not kept. A picture is not kept where it is over 5 MB, is
+not a PNG, or cannot be read or copied; the call's exit code and answer are not changed by that.
+A task keeps at most 200 pictures, and the oldest are removed first. The log still lists one that
+was removed.
 A call may give the window's width, 320 to 3840 pixels, and its height, 240 to 2160. A whole
 number outside its range is taken as the nearest bound, and the answer says which size was
 used.

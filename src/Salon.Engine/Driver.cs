@@ -162,13 +162,15 @@ public sealed class Driver
     private readonly IProcessEnder _processes;
     private readonly string? _searchKey;
     private readonly TaskRecordsFactory _records;
+    private readonly LookSweep _looks;
 
     internal Driver(
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
-        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey, TaskRecordsFactory records,
+        ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey, TaskRecordsFactory records, LookSweep looks,
         ForkHoldsFactory forks)
     {
+        _looks = looks;
         _forks = forks;
         _records = records;
         _searchKey = string.IsNullOrWhiteSpace(searchKey) ? null : searchKey;
@@ -1567,6 +1569,8 @@ public sealed class Driver
                     {
                         // Whatever it was, a missing record fails no task: the next reader writes it.
                     }
+
+                    driver._looks.SweepHeld(driver._repo.RootFolder, taskId);
                 }
 
                 _held?.Dispose();
@@ -2742,7 +2746,7 @@ public sealed class Driver
             string? held = null;
             try
             {
-                log.AppendAfterLanding(Repo, driver._time, driver.Posts, plan =>
+                log.AppendAfterLanding(Repo, driver._time, driver.Posts, driver._looks, plan =>
                 {
                     into = plan.Branch;
                     if (plan is not { Approved: true, Branch: { } branch, Document: { } document })

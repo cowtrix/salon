@@ -1,0 +1,180 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime Script
+
+@* A thumbnail for each picture, and the one pressed shown large in a modal dialog that is drawn only while it is open.
+   A picture that was not kept is not asked for, and one that does not load says so in both places. *@
+<ul class="pictures" aria-label="Pictures">
+    @for (var i = 0; i < Pictures.Count; i++)
+    {
+        var at = i;
+        var shown = Pictures[at];
+        <li>
+            <button type="button" class="picture-thumb" aria-haspopup="dialog" aria-label="@Spoken(at)" @ref="_thumbnails[at]" @onclick="() => OpenAsync(at)">
+                @if (Why(shown) is { } why)
+                {
+                    <span class="picture-none">@why</span>
+                }
+                else
+                {
+                    <img @key="shown.Address" src="@shown.Address" alt="" loading="lazy" @onerror="() => Failed(shown.Address)" />
+                }
+            </button>
+        </li>
+    }
+</ul>
+
+@if (_open is { } open && open < Pictures.Count)
+{
+    var shown = Pictures[open];
+    var several = Pictures.Count > 1;
+    @* Nothing pressed or clicked in the dialog reaches what holds it. The browser closes it on Escape by itself. The
+       empty spans turn Tab back inside. *@
+    <dialog class="picture-dialog" aria-modal="true" aria-label="@Named(open)" @ref="_dialog" @onclose="CloseAsync" @onclick="CloseAsync" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+        <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
+        <div class="modal picture-box" @onclick:stopPropagation="true">
+            <div class="picture-view">
+                @if (Why(shown) is { } why)
+                {
+                    <p class="picture-none">@why</p>
+                }
+                else
+                {
+                    <img @key="shown.Address" src="@shown.Address" alt="@Facts(shown.Look)" @onerror="() => Failed(shown.Address)" />
+                }
+            </div>
+            <p class="picture-caption">@Caption(shown)</p>
+            <div class="modal-foot">
+                <span class="hint" role="status">@(several ? Named(open) : "")</span>
+                @if (several)
+                {
+                    <button type="button" @ref="_previous" @onclick="() => Turn(-1)">Previous</button>
+                    <button type="button" @onclick="() => Turn(1)">Next</button>
+                }
+                <button type="button" autofocus @ref="_close" @onclick="CloseAsync">Close</button>
+            </div>
+        </div>
+        <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(several ? _previous : _close)"></span>
+    </dialog>
+}
+
+@code {
+    private readonly Dictionary<int, ElementReference> _thumbnails = [];
+    private readonly HashSet<string> _gone = new(StringComparer.Ordinal);
+    private ElementReference _dialog;
+    private ElementReference _previous;
+    private ElementReference _close;
+    private IJSObjectReference? _module;
+    private int? _open;
+    private int _opener;
+    private bool _enter;
+    private bool _leave;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ShownPicture> Pictures { get; set; } = [];
+
+    /// <summary>Why a kept picture that does not load is gone, where that is certain.</summary>
+    [Parameter]
+    public string? GoneWhy { get; set; }
+
+    /// <summary>Told when the dialog opens and closes, so that what holds this can stay as it is meanwhile.</summary>
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    private string? Why(ShownPicture shown) =>
+        shown.Look.NotKept is { } notKept ? $"Not kept. {notKept}"
+        : _gone.Contains(shown.Address) ? GoneWhy ?? "This picture is no longer kept."
+        : null;
+
+    private void Failed(string address) => _gone.Add(address);
+
+    private string Named(int at) => string.Create(CultureInfo.InvariantCulture, $"Picture {at + 1} of {Pictures.Count}");
+
+    private string Spoken(int at) =>
+        $"{Named(at)}: {Facts(Pictures[at].Look)}{(Why(Pictures[at]) is { } why ? $". {why}" : "")}";
+
+    private static string Facts(LookPicture look) => Joined(
+        look.Page,
+        look.View,
+        look is { Width: > 0, Height: > 0 } ? string.Create(CultureInfo.InvariantCulture, $"{look.Width} × {look.Height}") : "",
+        look.Dark ? "dark" : "light");
+
+    private static string Caption(ShownPicture shown) => Joined(
+        Facts(shown.Look),
+        string.Create(CultureInfo.InvariantCulture, $"attempt {shown.Attempt}"),
+        shown.Commit is { } commit ? $"commit {Format.Commit(commit)}" : "");
+
+    private static string Joined(params string[] parts) => string.Join(" · ", parts.Where(part => part.Length > 0));
+
+    private Task OpenAsync(int at)
+    {
+        (_open, _opener, _enter) = (at, at, true);
+        return OnOpenChanged.InvokeAsync(true);
+    }
+
+    private void Turn(int by) => _open = (_open.GetValueOrDefault() + by + Pictures.Count) % Pictures.Count;
+
+    /// <summary>Also told by the browser when it closed the dialog itself, so it may be asked twice.</summary>
+    private Task CloseAsync()
+    {
+        if (_open is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        (_open, _leave) = (null, true);
+        return OnOpenChanged.InvokeAsync(false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_enter && _open is not null)
+        {
+            _enter = false;
+            try
+            {
+                _module ??= await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/pictures.js");
+                await _module.InvokeVoidAsync("show", _dialog);
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException)
+            {
+            }
+
+            await FocusAsync(_close);
+        }
+        else if (_leave && _open is null)
+        {
+            _leave = false;
+            if (_thumbnails.TryGetValue(_opener, out var thumbnail))
+            {
+                await FocusAsync(thumbnail);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+}

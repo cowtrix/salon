@@ -130,6 +130,101 @@ public sealed class LookToolTests
         Assert.True((await tools.CallAsync(ToolCommands.ReadFile, [other, "1"], CancellationToken.None)).Refused);
     }
 
+    private static readonly byte[] Png = [137, 80, 78, 71, 13, 10, 26, 10, 1];
+
+    private static string Pictured(TempFolder scratch, string name, byte[] bytes)
+    {
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(scratch.Path, "looks")).FullName, name);
+        File.WriteAllBytes(file, bytes);
+        return file;
+    }
+
+    [Fact]
+    public async Task A_looks_pictures_are_in_the_tasks_folder_after_the_scratch_folder_goes_and_the_call_describes_them()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (tools, log, looker, _) = Make(repo, Config, Reviewer, scratch: scratch.Path);
+        await using var held = tools;
+        var first = Pictured(scratch, "1-1.png", Png);
+        var second = Pictured(scratch, "1-2.png", Png);
+        looker.Gives = _ => new LookResult(
+            [new LookedPage("/plane", [first], "Title", [], null), new LookedPage("/list", [second], "Title", [], null)],
+            null, "", TimeSpan.Zero, ToolProcessEnd.Completed);
+
+        await tools.CallAsync(ToolCommands.Look, ["plans", "true", "5000", "600", "/plane", "/list"], CancellationToken.None);
+        Directory.Delete(Path.Combine(scratch.Path, "looks"), recursive: true);
+
+        var kept = Path.Combine(repo.TasksDirectory, "task-1", "looks");
+        Assert.Equal(Png, File.ReadAllBytes(Path.Combine(kept, "1-1.png")));
+        Assert.Equal(Png, File.ReadAllBytes(Path.Combine(kept, "1-2.png")));
+        // What git reads to leave the folder, this file too, out of the repository.
+        Assert.Equal("*", File.ReadAllText(Path.Combine(kept, ".gitignore")).Trim());
+        Assert.Equal(
+            [new LookPicture("1-1.png", "/plane", "plans", 3840, 600, true), new LookPicture("1-2.png", "/list", "plans", 3840, 600, true)],
+            Assert.Single(log.OfType<ToolCallFinished>()).Pictures);
+    }
+
+    [Fact]
+    public async Task A_picture_that_is_not_kept_says_why_and_neither_stops_the_others_nor_fails_the_call()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (tools, log, looker, _) = Make(repo, Config, Author, scratch: scratch.Path);
+        await using var held = tools;
+        var large = new byte[FeedbackRules.PictureLimit + 1];
+        Png.CopyTo(large, 0);
+        string[] files =
+        [
+            Path.Combine(scratch.Path, "looks", "1-1-1.png"),
+            Pictured(scratch, "1-1-2.png", [0xFF, 0xD8, 0xFF, 0xE0]),
+            Pictured(scratch, "1-1-3.png", large),
+            Pictured(scratch, "1-1-4.png", Png),
+            Pictured(scratch, "1-1-5.png", Png),
+        ];
+        // A folder where the fourth picture is to go, so that its copy fails once it is under way.
+        var kept = Path.Combine(repo.TasksDirectory, "task-1", "looks");
+        Directory.CreateDirectory(Path.Combine(kept, "1-1-4.png"));
+        looker.Gives = _ => new LookResult([new LookedPage("/", files, "Title", [], null)], null, "", TimeSpan.Zero, ToolProcessEnd.Completed);
+
+        var result = await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.All(files, file => Assert.Contains($"Picture: {file}\n", result.Text, StringComparison.Ordinal));
+        Assert.Collection(
+            Assert.Single(log.OfType<ToolCallFinished>()).Pictures!,
+            picture => Assert.Contains("could not be read", picture.NotKept, StringComparison.Ordinal),
+            picture => Assert.Contains("not a PNG", picture.NotKept, StringComparison.Ordinal),
+            picture => Assert.Contains("5 MB", picture.NotKept, StringComparison.Ordinal),
+            picture => Assert.Contains("could not be copied", picture.NotKept, StringComparison.Ordinal),
+            picture => Assert.Null(picture.NotKept));
+        Assert.Equal([".gitignore", "1-1-5.png"], Directory.GetFiles(kept).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_task_keeps_200_pictures_and_the_one_taken_first_goes_first_though_its_name_sorts_later()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (tools, _, looker, _) = Make(repo, Config, Author, scratch: scratch.Path);
+        await using var held = tools;
+        var kept = Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, "task-1", "looks")).FullName;
+        foreach (var call in Enumerable.Range(9, 200))
+        {
+            File.WriteAllBytes(Path.Combine(kept, $"{call}-1.png"), Png);
+        }
+
+        var newest = Pictured(scratch, "300-1.png", Png);
+        looker.Gives = _ => new LookResult([new LookedPage("/", [newest], "Title", [], null)], null, "", TimeSpan.Zero, ToolProcessEnd.Completed);
+
+        await tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+
+        Assert.Equal(200, Directory.GetFiles(kept, "*.png").Length);
+        Assert.False(File.Exists(Path.Combine(kept, "9-1.png")));
+        Assert.True(File.Exists(Path.Combine(kept, "10-1.png")));
+        Assert.True(File.Exists(Path.Combine(kept, "300-1.png")));
+    }
+
     [Fact]
     public async Task A_look_is_handed_to_the_looker_with_the_worktree_and_the_scratch_folder_and_is_recorded()
     {

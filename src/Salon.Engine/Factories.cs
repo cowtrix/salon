@@ -105,9 +105,12 @@ public sealed class PlanBranchesFactory
     private readonly BoardPosts _posts;
 
     private readonly PausesMaker _pauses;
+    private readonly LookSweep _looks;
 
-    internal PlanBranchesFactory(TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts, PausesMaker pauses)
+    internal PlanBranchesFactory(
+        TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts, PausesMaker pauses, LookSweep looks)
     {
+        _looks = looks;
         _posts = posts;
         _pauses = pauses;
         _readings = readings;
@@ -118,7 +121,7 @@ public sealed class PlanBranchesFactory
 
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
-        new(repository, _time, _quoting, _runner, _readings, _posts, _merges.GetOrAdd(repository.MainRootFolder, _ => new KeptMerges()),
+        new(repository, _time, _quoting, _runner, _readings, _posts, _looks, _merges.GetOrAdd(repository.MainRootFolder, _ => new KeptMerges()),
             resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
 }
 
@@ -327,14 +330,16 @@ public sealed class DriverFactory
     private readonly PausesMaker _pauses;
     private readonly IProcessEnder _processes;
     private readonly TaskRecordsFactory _records;
+    private readonly LookSweep _looks;
     private readonly ForkHoldsFactory _forks;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
         CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
-        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes, TaskRecordsFactory records,
+        PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes, TaskRecordsFactory records, LookSweep looks,
         ForkHoldsFactory forks)
     {
+        _looks = looks;
         _forks = forks;
         _records = records;
         _processes = processes;
@@ -356,5 +361,5 @@ public sealed class DriverFactory
     /// <param name="searchKey">The search service's key, or null where none is set. A step that holds <c>search</c> then does not run.</param>
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, string? searchKey, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey, _records, _forks);
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey, _records, _looks, _forks);
 }

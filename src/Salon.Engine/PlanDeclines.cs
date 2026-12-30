@@ -18,7 +18,7 @@ public sealed record PlanDeclineResult(string? Tag, IReadOnlyList<string> Tasks,
 public sealed record PlanDeclineEnd(PlanDeclineResult Declined, IReadOnlyList<string> Left, string? SummaryCommit, bool SummaryInFolder, string? MovedCommit = null);
 
 /// <summary>The person declines an approved plan, which ends it.</summary>
-public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummaries summaries, BoardPosts posts)
+public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummaries summaries, BoardPosts posts, LookSweep looks)
 {
     /// <summary>
     /// All that declining a plan does: <see cref="Decline"/>, then each task still under way is ended by
@@ -91,7 +91,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         // A squashed landing cut off before it was recorded has landed, and is recorded so before the decline.
-        var recorded = log.AppendAfterLanding(repository, time, posts, state =>
+        var recorded = log.AppendAfterLanding(repository, time, posts, looks, state =>
         {
             if (state is not { Approved: true, Branch: { } branch })
             {

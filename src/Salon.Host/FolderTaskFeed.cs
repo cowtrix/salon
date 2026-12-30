@@ -221,6 +221,26 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         return Task.Run(() => Quietly(() => archive.Record(taskId, fileName, commit)));
     }
 
+    /// <summary>The name is matched against what the log records before any path is made of it.</summary>
+    public async Task<FeedbackPicture?> PictureAsync(string repository, string taskId, string name)
+    {
+        if (Archive(repository) is not { } archive || await WholeAsync(repository, taskId) is not { } task)
+        {
+            return null;
+        }
+
+        var kept = task.Steps
+            .SelectMany(step => step.Attempts)
+            .SelectMany(attempt => attempt.Transcript)
+            .SelectMany(item => item.Call?.Pictures ?? [])
+            .Any(picture => picture.NotKept is null && string.Equals(picture.Name, name, StringComparison.Ordinal));
+        return !kept
+            ? null
+            : await Task.Run(() => Quietly(() => archive.PlainFolder(taskId) is { } folder && new LookStore(folder).Read(name) is { } bytes
+                ? new FeedbackPicture("image/png", bytes)
+                : null));
+    }
+
     /// <summary>The forks that hold work in a listed checkout, for a page that shows what they hold.</summary>
     internal ForkHolds Holds(string dataFolder, string repository, string path) =>
         ForkHoldsFactory.Of(_sourceControl, _time).For(dataFolder, repository, path);
@@ -278,8 +298,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>Taken from the last reading, so that a page asking for text does not wait for the next.</summary>
     private TaskArchive? Archive(string repository) => _snapshot.Archives?.GetValueOrDefault(repository);
 
-    /// <summary>A page asking for text it cannot have is given none, not an error that would end the page.</summary>
-    private string? Quietly(Func<string?> read)
+    /// <summary>A page asking for what it cannot have is given none, not an error that would end the page.</summary>
+    private T? Quietly<T>(Func<T?> read)
+        where T : class
     {
         try
         {

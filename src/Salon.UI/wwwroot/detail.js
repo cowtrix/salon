@@ -90,6 +90,11 @@ const archive = () => document.querySelector('.archive-backdrop');
 
 /** What closes the thing lying over the page, the topmost first; null when nothing does. */
 function over() {
+    const picture = document.querySelector('dialog.picture-dialog[open]');
+    if (picture) {
+        return () => picture.close();
+    }
+
     const dialog = [...document.querySelectorAll('.modal-backdrop')].at(-1);
     if (dialog) {
         return () => dialog.click();

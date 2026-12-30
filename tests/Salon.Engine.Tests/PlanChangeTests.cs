@@ -520,6 +520,28 @@ public sealed class PlanChangeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_step_merged_after_a_gate_landed_starts_again_once_a_later_landing_is_rejected_and_a_change_approved()
+    {
+        using var repo = Approved();
+        var scheduler = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Next(scheduler);
+        Assert.Null(await scheduler.CheckAsync(One));
+        // Its check fails, so it is not merged until it is retried.
+        await repo.DriverWithChecks(new FakeProvider(Script(Failing))).StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1c"] });
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        await repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, and more")))).RetryAsync("u");
+        Next(scheduler);
+        Assert.Null(await scheduler.CheckAsync(One));
+        PlanLandings.Reject(Source(repo), One, "Not this way.", TimeProvider.System);
+
+        Assert.Empty(Propose(repo, "", why: "The same steps, done another way.").Refusals);
+        PlanChanges.Approve(Source(repo), One, 1, TimeProvider.System);
+
+        Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    [Fact]
     public void A_gate_that_a_waiting_change_alters_is_not_shown_and_tasks_landed_are_not_discarded_by_a_later_rejection()
     {
         var state = (PlanState.Initial with { ApprovedAt = Noon })
@@ -542,5 +564,26 @@ public sealed class PlanChangeTests : IDisposable
         Assert.Null(later.TaskOf("c"));
         var approved = later.Apply(new ChangeProposed { Seq = 7, Change = 1, Lines = "" }).Apply(new ChangeApproved { Seq = 8, Change = 1, Steps = [], Commit = "2222", Budget = 5 });
         Assert.True(approved is { Rejected: null, Change: null, Changes: 1, Budget: 5 });
+    }
+
+    [Fact]
+    public void A_rejected_landing_sets_back_work_started_before_the_last_landing_and_merged_after_it()
+    {
+        var state = (PlanState.Initial with { ApprovedAt = Noon })
+            .Apply(new TaskDispatched { Seq = 1, TaskId = "t", Address = "TST-TK-1", Steps = ["a"] })
+            .Apply(new TaskDispatched { Seq = 2, TaskId = "u", Address = "TST-TK-2", Steps = ["c"] })
+            .Apply(new TaskDispatched { Seq = 3, TaskId = "v", Address = "TST-TK-3", Steps = ["e"] })
+            .Apply(new TaskDropped { Seq = 4, TaskId = "v" })
+            .Apply(new TaskMerged { Seq = 5, TaskId = "t", Commit = "1111" })
+            .Apply(new LandingMerged { Seq = 6, Gate = "b", Commit = "2222", From = "0000" })
+            .Apply(new TaskMerged { Seq = 7, TaskId = "u", Commit = "3333" })
+            .Apply(new TaskSentBack { Seq = 8, TaskId = "t", Note = "Again.", By = "test" })
+            .Apply(new TaskSentBack { Seq = 9, TaskId = "u", Note = "Again.", By = "test" })
+            .Apply(new LandingRejected { Seq = 10, Gate = "d", Commit = "3333", Tag = "x", To = "2222" });
+
+        Assert.Equal([false, true, false], state.Tasks.Select(task => task.Discarded));
+        Assert.Equal("t", state.TaskOf("a")?.TaskId);
+        Assert.Null(state.TaskOf("c"));
+        Assert.Equal(["t"], state.SentBack.Select(note => note.TaskId));
     }
 }

@@ -31,6 +31,33 @@ public class EventLogFormatTests
         }
     }
 
+    [Fact]
+    public void A_finished_call_from_before_pictures_were_recorded_reads_and_is_written_back_without_them()
+    {
+        const string Old = """{"type":"toolCallFinished","stepId":"implement","attempt":1,"call":3,"exitCode":0,"output":"look took 2.0 seconds.","end":"completed","durationMs":2000,"seq":4,"at":"2026-12-10T09:30:00+00:00"}""";
+
+        var read = Assert.IsType<ToolCallFinished>(SalonJson.ParseEvent(Old));
+
+        Assert.Equal((3L, 2000L), (read.Call, read.DurationMs));
+        Assert.Null(read.Pictures);
+        Assert.DoesNotContain("\"pictures\"", SalonJson.SerializeEvent(read), StringComparison.Ordinal);
+    }
+
+    // The sample above leaves the list of pictures null.
+    [Fact]
+    public void A_finished_looks_pictures_survive_a_round_trip_through_the_log()
+    {
+        LookPicture[] pictures =
+        [
+            new("3-1.png", "/plane", "plans", 800, 600, true),
+            new("3-2.png", "/list", "", 1440, 900, false) { NotKept = "It is not a PNG picture." },
+        ];
+
+        var line = SalonJson.SerializeEvent(new ToolCallFinished { StepId = "implement", Attempt = 1, Call = 3, ExitCode = 0, Pictures = pictures });
+
+        Assert.Equal(pictures, Assert.IsType<ToolCallFinished>(SalonJson.ParseEvent(line)).Pictures);
+    }
+
     /// <summary>
     /// A sample of an event type, made without naming it: each settable property gets a value that is not its
     /// type's default (strings, numbers, booleans, times, enums), and a list gets an empty one. Any other property

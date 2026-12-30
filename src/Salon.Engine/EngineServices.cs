@@ -18,12 +18,13 @@ public static class EngineServices
         // Records are written, unless the program registers that this process may not.
         .AddSingleton<RecordsWritable>(_ => () => true)
         .AddSingleton<TaskRecordsFactory>()
+        .AddSingleton<LookSweep>()
         .AddSingleton<CatalogueFactory>()
         .AddSingleton<SpendingLimitFactory>()
         .AddSingleton(s => new PlanBranchesFactory(
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>(),
-            s.GetRequiredService<BoardPosts>(), s.GetRequiredService<PausesMaker>()))
+            s.GetRequiredService<BoardPosts>(), s.GetRequiredService<PausesMaker>(), s.GetRequiredService<LookSweep>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
         .AddSingleton<PausesMaker>(_ => dataFolder => new PauseFile(dataFolder))
         .AddSingleton<CommitHistoryReader>()
@@ -77,5 +78,6 @@ public static class EngineServices
             s.GetRequiredService<PausesMaker>(),
             s.GetRequiredService<IProcessEnder>(),
             s.GetRequiredService<TaskRecordsFactory>(),
+            s.GetRequiredService<LookSweep>(),
             s.GetRequiredService<ForkHoldsFactory>()));
 }

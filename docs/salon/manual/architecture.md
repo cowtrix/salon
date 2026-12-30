@@ -270,7 +270,26 @@ What salon knows about a project is under `docs/salon/`; `docs/salon/README.md` 
 part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkout. It holds
 `task.json`, `workflow.json`, the log `events.jsonl`, `record.json` once the task has ended,
 `driver.out`, `sources/` with the whole text of each search and fetch ([server.md](server.md),
-"Rights"), and the records below. The files of `sources/` are not committed.
+"Rights"), `looks/` with the pictures of each `look` ([workflows.md](workflows.md)), and the
+records below. The files of `sources/` and `looks/` are not committed. `looks/` holds at most 200
+pictures, and salon removes the oldest to make room.
+
+Salon removes `looks/` whole once its pictures are no longer needed:
+
+- A task of no plan: once it is approved and merged, or has finished with nothing to merge. Its
+  log records either as a merge. An approved task with no merge recorded keeps its pictures.
+- A task of a plan: once a landing has landed that holds its merge. That is judged from the commit
+  of the plan's branch the landing was made from, so a task merged after that commit was fixed
+  keeps its pictures.
+- A task declined or given up, or of a plan that is declined or set back by a rejected gate:
+  seven days after.
+
+A task that has not ended keeps them, such as one that waits, is escalated or whose merge is held.
+Salon sweeps as it lets an ended task go, after a landing, and in `serve` as it starts and once a
+day, across every repository it lists. It removes the folder under the task's lock and writes
+nothing. Where something cannot be told, such as from a log that cannot be read or while the lock
+is held, or where the folder cannot be removed, the pictures stay until a later sweep. A salon run
+inside a step removes none.
 
 - Only the driver writes a task's log. A reader may write `record.json`, under the task's lock.
   Salon removes `record.json` before it writes a line to the log. A step can change neither file.
@@ -291,8 +310,8 @@ part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkou
   steps. The task keeps it, and no agent has a tool that changes it.
 - Of a task's folder only `summary.md` and `outcome.md` are committed.
 - Once a task has started, salon does not delete its folder or its records, apart from
-  `record.json`, which can be made again from the log. A start that fails removes the folder it
-  had made.
+  `record.json`, which can be made again from the log, and `looks/`, as above. A start that fails
+  removes the folder it had made.
 - Salon's data folder holds what belongs to the machine and not to a repository
   ([server.md](server.md)).
 

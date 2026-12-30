@@ -62,6 +62,7 @@ public class RealUseTests
         "Salon.Engine.Tests/LostLinkTests",
         "Salon.Engine.Tests/MockPageTests",
         "Salon.Engine.Tests/PageLookerTests",
+        "Salon.Engine.Tests/PicturePageTests",
 
         // What one process holds or does while another runs, and the server as it is started. The whole run from
         // server to landed task is in ServeCommandTests.
