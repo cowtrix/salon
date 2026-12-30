@@ -8,16 +8,14 @@
 
 > *Flexible thought, unbreakable rules.*
 
-
 Salon is an open source agent orchestrator for software development.
-You can design a workflow yourself or ask an agent to propose one.
-Salon enforces the rules in code.
+Programming is changing. We now have incredibly powerful tools
+capable of generating more code than we know what to do with. The
+bottleneck is no longer writing code. It is in human attention,
+goal definition, coordination, and verification.
 
-Leave a few coding agents running and you may come back to a stack of
-diffs, a stalled task and a question you thought you'd already answered.
-Salon keeps the plan, your decisions and the evidence for each change
-together on a local web page. You can pick up where you left off without
-rereading every conversation.
+Salon provides a framework for reducing these bottlenecks in an
+agent-agnostic way.
 
 ## Use your own repository
 
