@@ -1,12 +1,13 @@
 <p align="center">
   <img src="docs/images/salon_art.png" width="600" alt="A woman reads beside a man reclining in an armchair, both holding books.">
-
-	# salon
-
-	[![Tests on main](https://github.com/cowtrix/salon/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/cowtrix/salon/actions/workflows/tests.yml)
-
-	> *Flexible thought, unbreakable rules.*
 </p>
+
+# salon
+
+[![Tests on main](https://github.com/cowtrix/salon/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/cowtrix/salon/actions/workflows/tests.yml)
+
+> *Flexible thought, unbreakable rules.*
+
 
 Salon is an open source agent orchestrator for software development.
 You can design a workflow yourself or ask an agent to propose one.
