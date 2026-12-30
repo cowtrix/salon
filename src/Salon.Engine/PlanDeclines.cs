@@ -212,7 +212,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         return (path, head, branch);
     }
 
-    /// <summary>What an approved plan has landed, from where its declining recorded it: a step ticked, or the gate that carries a step landed.</summary>
+    /// <summary>What an approved plan has landed, judged on its document where its declining recorded it.</summary>
     private static Func<After, bool> LandedBy(IRepository repository, Address plan, PlanState declined)
     {
         PlanDocument? document = null;
@@ -224,16 +224,7 @@ public sealed class PlanDeclines(TimeProvider time, PlanTasks tasks, PlanSummari
         {
         }
 
-        return after =>
-        {
-            if (after.Letter is { } letter && declined.Steps.Any(step => step.Letter == letter && step.Ticked))
-            {
-                return true;
-            }
-
-            var gate = after.Letter is null ? document?.LastGate : document?.GateCarrying(after.Letter);
-            return gate is not null && declined.Landed.Any(landed => landed.Gate == gate.Letter);
-        };
+        return after => declined.HasLanded(after, document);
     }
 
     /// <summary>

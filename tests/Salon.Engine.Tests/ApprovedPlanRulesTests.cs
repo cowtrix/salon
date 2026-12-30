@@ -189,6 +189,9 @@ public class ApprovedPlanRulesTests
     {
         using var repo = ApprovedBeforeTheRule();
         new PlanLog(repo.Root, One).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
+        // A draft that waits on a declined plan is refused for that.
+        repo.Write(Later, LaterText.Replace(" {after TST-PL-1a}", ""));
+        repo.CommitPath(Later, "Without the wait");
 
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Run());
         Approve(repo, Two);

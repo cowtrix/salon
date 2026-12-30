@@ -194,7 +194,7 @@ public class PlanApprovalTests
         using var repo = NeedingABranch();
         new PlanLog(repo.Root, Two).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
 
-        Assert.Contains("comes after TST-PL-2c, which is not a step of TST-PL-2", Refused(repo));
+        Assert.Contains("comes after TST-PL-2c, which was declined", Refused(repo));
 
         repo.Write(Needed, "- [ ] [[c]] Three.\n- [ ] [[b]] {after c; gate} Land.\n");
         Assert.Contains("TST-PL-2-second.md has changes that are not committed", Refused(repo));

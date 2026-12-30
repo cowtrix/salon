@@ -137,6 +137,9 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
     /// <summary>Whether its document is in <c>declined/</c>, where <see cref="Plans.Binding"/> holds nothing against it either.</summary>
     public bool Declined { get; init; }
 
+    /// <summary>The log's state of an approved plan since declined, which tells what it had landed; null for any other, and where its reader did not look.</summary>
+    public PlanState? DeclinedRun { get; init; }
+
     /// <summary>
     /// The text of each file a <c>Does:</c> line names, null for one that is not there: see <see cref="Plans.WithNamed"/>.
     /// A path that is not a key was not looked for.
@@ -1209,11 +1212,13 @@ public static partial class Plans
                         continue;
                     }
 
-                    if (other.Declined)
+                    // An approved plan's waits on an approved one since declined are recorded stranded in its log, and hold
+                    // only their steps: refusing them here would refuse its landings and changes too.
+                    if (other.Declined && !(other.Approved && (plan.Approved || HadLanded(other, after))))
                     {
                         if (!step.Ticked)
                         {
-                            problems.Add(new(PlanProblemCode.DeclinedPlan, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which was declined."));
+                            problems.Add(WaitsOnDeclined(plan, step, after));
                         }
 
                         continue;
@@ -1278,6 +1283,12 @@ public static partial class Plans
 
     /// <summary>The words that say, in a step's text, that it comes after another step. Matched without regard to case.</summary>
     internal static readonly IReadOnlyList<string> WordsOfOrder = ["only after", "must wait", "starts after", "waits for", "comes after"];
+
+    /// <summary>Whether an approved plan that was declined had landed what <paramref name="after"/> names.</summary>
+    private static bool HadLanded(PlanDocument declined, After after) => declined.DeclinedRun?.HasLanded(after, declined) is true;
+
+    private static PlanProblem WaitsOnDeclined(PlanDocument plan, PlanStep step, After after) =>
+        new(PlanProblemCode.DeclinedPlan, plan.Address, step.Letter, step.Line, $"{Called(step)} comes after {after}, which was declined.");
 
     private static bool Before(Address one, Address other) =>
         string.CompareOrdinal(one.Prefix, other.Prefix) is var prefix && (prefix < 0 || (prefix == 0 && one.Number < other.Number));

@@ -68,7 +68,7 @@ public static class CurrentPlans
                 }
 
                 // Said of the checkout's copy too, which stands where the plan has ended or its branch cannot be read.
-                plans = [.. plans.Select(p => p.Document.Address == plan ? p with { Document = p.Document with { Approved = true } } : p)];
+                plans = [.. plans.Select(p => p.Document.Address == plan ? p with { Document = Logged(p.Document, state) } : p)];
                 if (own.Contains(plan) || state is not { Branch: { } branch, Document: { } document } || PlanSideBySide.Ended(state))
                 {
                     continue;
@@ -119,23 +119,27 @@ public static class CurrentPlans
     }
 
     /// <summary>
-    /// Plans read from a folder, each marked approved where the logs under <paramref name="root"/> record its
-    /// approval. One whose log cannot be read is left unmarked.
+    /// Plans read from a folder, each marked approved, and declined, where the logs under <paramref name="root"/>
+    /// record it. One whose log cannot be read is left unmarked.
     /// </summary>
     public static IReadOnlyList<PlanDocument> Marked(string root, IReadOnlyList<PlanDocument> plans) =>
-        [.. plans.Select(plan => plan with { Approved = Approved(root, plan.Address) })];
+        [.. plans.Select(plan => ApprovedState(root, plan.Address) is { } state ? Logged(plan, state) : plan)];
 
-    private static bool Approved(string root, Address plan)
+    private static PlanState? ApprovedState(string root, Address plan)
     {
         try
         {
-            return new PlanLog(root, plan).State().Approved;
+            return new PlanLog(root, plan).State() is { Approved: true } state ? state : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            return false;
+            return null;
         }
     }
+
+    // A declined approved plan's document stays where it was, so the log alone tells of it.
+    private static PlanDocument Logged(PlanDocument document, PlanState state) =>
+        document with { Approved = true, Declined = document.Declined || state.Declined is not null, DeclinedRun = state.Declined is null ? null : state };
 
     private static CurrentPlan Of(string path, Address plan, string text, PlanState? state) =>
         new(path, text, Plans.Read(plan, text) with { Approved = state is not null, Finished = PlanFiles.IsFinished(path), Declined = PlanFiles.IsDeclined(path) }, state);

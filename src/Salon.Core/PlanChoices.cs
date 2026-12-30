@@ -153,9 +153,9 @@ public static partial class Plans
 
     /// <summary>
     /// What is refused of the steps a change adds or rewrites, whether or not the plan is approved: a step that names a
-    /// step of another plan beside words of order and does not wait on it, and a step that lists a file another step
-    /// lists with neither coming after the other. The plan's other steps are not held to either. <paramref name="plans"/>
-    /// is the other plans.
+    /// step of another plan beside words of order and does not wait on it, a step that lists a file another step
+    /// lists with neither coming after the other, and a step given a wait on what an approved plan since declined had
+    /// not landed. The plan's other steps are not held to any of these. <paramref name="plans"/> is the other plans.
     /// </summary>
     public static IReadOnlyList<PlanProblem> TogetherAdded(PlanDocument was, PlanDocument now, IReadOnlyList<PlanDocument> plans)
     {
@@ -165,7 +165,21 @@ public static partial class Plans
         var problems = new List<PlanProblem>();
         CheckUnwrittenWaits(all, problems, held);
         CheckSharedFiles(all, problems, held);
+        CheckAddedDeclinedWaits(was, now, all, problems);
         return [.. problems.Where(p => p.Plan == now.Address && p.Letter is not null && held.Contains(new StepAddress(p.Plan, p.Letter)))];
+    }
+
+    // CheckTogether passes over an approved plan's waits on an approved one since declined, so those a change adds are refused here.
+    private static void CheckAddedDeclinedWaits(PlanDocument was, PlanDocument now, Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems)
+    {
+        foreach (var step in now.Steps.Where(s => s is { Ticked: false, Dropped: false }))
+        {
+            var stood = was.Find(step.Letter)?.After ?? [];
+            problems.AddRange(step.After.Except(stood)
+                .Where(after => now.Approved && plans.TryGetValue(after.Thing, out var other)
+                    && other is { Approved: true, Declined: true } && !HadLanded(other, after))
+                .Select(after => WaitsOnDeclined(now, step, after)));
+        }
     }
 
     private static bool Same(PlanStep one, PlanStep other) =>

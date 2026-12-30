@@ -84,6 +84,79 @@ public class PlanDeclineTests
         Assert.Contains("comes after TST-PL-1, which was declined.", refused.Message);
     }
 
+    /// <summary>What <c>salon plan check</c> says, and what the check of that name says in a task that writes no plan.</summary>
+    private static (int Exit, string Said, bool Passed) Checked(SimulatedTestRepo repo)
+    {
+        var said = new StringWriter();
+        var exit = TestEngine.PlanCheck(repo.Root, said, repo.Source).Run();
+        var (passed, _) = Plans.Report(CurrentPlans.Marked(repo.Root, PlanFiles.Read(repo.Root)), writes: null);
+        return (exit, said.ToString(), passed);
+    }
+
+    private static void Draft(SimulatedTestRepo repo, string text)
+    {
+        repo.Write(Other, text);
+        repo.CommitPath(Other, "Another plan");
+    }
+
+    [Fact]
+    public void A_draft_may_list_a_file_of_an_approved_plan_that_was_declined()
+    {
+        using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n  - Files: src/one.cs\n- [ ] [[b]] {gate} Land.\n");
+        Draft(repo, "# Another\n\n- [ ] [[a]] First.\n  - Files: src/one.cs\n- [ ] [[b]] {gate} Land.\n");
+        Assert.Equal(Program.Invalid, Checked(repo).Exit);
+
+        PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
+
+        var (exit, said, passed) = Checked(repo);
+        Assert.True(exit == Program.Ok, said);
+        Assert.True(passed);
+    }
+
+    [Fact]
+    public async Task A_draft_is_refused_a_wait_on_what_a_declined_plan_had_not_landed_and_not_on_what_it_had()
+    {
+        using var repo = Approved();
+        await Start(repo, "t", "TST-PL-1a");
+        // Built and ticked on the branch before gate b lands, which takes the tick with it; no gate that landed carries c.
+        await Start(repo, "u", "TST-PL-1c", Writes("src/three.txt", "three"));
+        var scheduler = Scheduler(repo);
+        Next(scheduler);
+        Assert.Null(await scheduler.CheckAsync(One));
+        PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+        Assert.Contains("- [x] [[c]]", File.ReadAllText(Path.Combine(repo.Root, Document)));
+        PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
+        Draft(repo, "# Another\n\n- [ ] [[a]] {after TST-PL-1a} On what landed.\n- [ ] [[b]] {after TST-PL-1c} On what did not.\n- [ ] [[c]] {gate} Land.\n");
+
+        var (exit, said, passed) = Checked(repo);
+
+        Assert.Equal(Program.Invalid, exit);
+        Assert.False(passed);
+        Assert.Contains("comes after TST-PL-1c, which was declined.", said);
+        Assert.DoesNotContain("comes after TST-PL-1a", said);
+        var refused = Assert.Throws<SalonSetupException>(() => PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**"], TimeProvider.System));
+        Assert.Contains("comes after TST-PL-1c, which was declined.", refused.Message);
+    }
+
+    [Fact]
+    public void An_approved_plan_that_waits_on_the_declined_one_is_refused_only_a_wait_that_a_change_adds()
+    {
+        using var repo = Approved();
+        Draft(repo, "# Another\n\n- [ ] [[a]] {after TST-PL-1a} Build on it.\n- [ ] [[b]] Alone.\n- [ ] [[c]] {gate} Land.\n");
+        PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
+
+        PlanDeclines.Decline(Source(repo), One, null, TimeProvider.System);
+
+        var (exit, said, passed) = Checked(repo);
+        Assert.True(exit == Program.Ok, said);
+        Assert.True(passed);
+        var (_, added) = PlanChanges.Propose(Source(repo), Two, "- [ ] [[b]] {after TST-PL-1c} Alone.", null, 0, "More.", TimeProvider.System);
+        Assert.Contains("comes after TST-PL-1c, which was declined.", Assert.Single(added));
+        var (change, refusals) = PlanChanges.Propose(Source(repo), Two, "- [ ] [[b]] Alone, otherwise.", null, 0, "Reworded.", TimeProvider.System);
+        Assert.Empty(refusals);
+        Assert.NotNull(change);
+    }
+
     [Fact]
     public async Task Declining_ends_the_tasks_that_rewrite_or_build_the_plan_and_no_task_of_another_plan()
     {

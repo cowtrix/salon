@@ -1507,6 +1507,21 @@ public sealed record PlanState
     /// <summary>The landings merged, each with the commit the repository's branch was left at.</summary>
     public IReadOnlyList<PlanLanding> Landed { get; init; } = [];
 
+    /// <summary>
+    /// Whether the plan has landed what <paramref name="after"/> names: a step ticked when it was approved, or one that
+    /// a landed gate carries in <paramref name="document"/>. A tick made on the plan's branch since is neither.
+    /// </summary>
+    public bool HasLanded(After after, PlanDocument? document)
+    {
+        if (after.Letter is { } letter && Steps.Any(step => step.Letter == letter && step.Ticked))
+        {
+            return true;
+        }
+
+        var gate = after.Letter is null ? document?.LastGate : document?.GateCarrying(after.Letter);
+        return gate is not null && Landed.Any(landed => landed.Gate == gate.Letter);
+    }
+
     /// <summary>The commit of the repository's branch that the plan's branch last took in, or was cut at or landed in.</summary>
     public string? Holds { get; init; }
 
