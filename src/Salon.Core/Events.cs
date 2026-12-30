@@ -46,6 +46,8 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(ResourceGranted), "resourceGranted")]
 [JsonDerivedType(typeof(StartQueued), "startQueued")]
 [JsonDerivedType(typeof(StartAdmitted), "startAdmitted")]
+[JsonDerivedType(typeof(MergeQueued), "mergeQueued")]
+[JsonDerivedType(typeof(MergeTurnCame), "mergeTurnCame")]
 [JsonDerivedType(typeof(StepFinished), "stepFinished")]
 [JsonDerivedType(typeof(LoopIteration), "loopIteration")]
 [JsonDerivedType(typeof(Escalated), "escalated")]
@@ -659,6 +661,23 @@ public sealed record StartQueued : TaskEvent
 
 /// <summary>The turn a <see cref="StartQueued"/> waited for came.</summary>
 public sealed record StartAdmitted : TaskEvent
+{
+    /// <summary>How long the task waited, in milliseconds.</summary>
+    public long WaitedMs { get; init; }
+}
+
+/// <summary>
+/// The task, of no plan, is not the head of the queue of the branch its merge goes to, so it waits for its place.
+/// Not recorded for a task that is the head at once.
+/// </summary>
+public sealed record MergeQueued : TaskEvent
+{
+    /// <summary>The branch whose queue it waits in.</summary>
+    public required string Branch { get; init; }
+}
+
+/// <summary>The turn a <see cref="MergeQueued"/> waited for came: the task is the head.</summary>
+public sealed record MergeTurnCame : TaskEvent
 {
     /// <summary>How long the task waited, in milliseconds.</summary>
     public long WaitedMs { get; init; }

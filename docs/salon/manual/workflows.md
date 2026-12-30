@@ -374,6 +374,19 @@ branch cannot take in the repository's branch. To merge one:
    the other way round, which would land the plan's work without its gate. The server finds
    the merge on the plan's branch.
 
+## Merging in turn
+
+A task of no plan that is about to end approved takes a place in the
+[merge queue](../concepts/SAL-CN-20-merge-queue.md) of the branch the repository is on, and
+merges only as its head. Behind the head, the process that drives it waits, and the task's log
+says that it waits to merge. A conflict is looked for and mended at the head, so a task mends
+against what the tasks before it have merged.
+
+A plan's landing waits in the same queue, from its gate until the gate is shown and from your
+approval until it has merged. Approving may answer that the landing waits its turn. A conflict
+with the repository's branch found after you approved is mended and landed with no second gate;
+a mend that escalates, or checks that fail, ask you again.
+
 ## A step's title
 
 A step of a workflow file may give `title`: one word, with no white space, which the step's

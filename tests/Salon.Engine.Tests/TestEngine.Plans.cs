@@ -94,8 +94,8 @@ internal static class TestPlanCalls
 
     extension(PlanLandings)
     {
-        public static Landed Approve(IRepository repository, Address plan, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null) =>
-            Of<PlanLandings>(sourceControl, time).Approve(repository, plan, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time), dataFolder: null);
+        public static Landed Approve(IRepository repository, Address plan, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null, string? dataFolder = null) =>
+            Of<PlanLandings>(sourceControl, time).Approve(repository, plan, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time), dataFolder, server: null);
 
         public static ChoiceAnswered Answer(IRepository repository, ISourceControl sourceControl, Address plan, string choice, IReadOnlyList<string> said, TimeProvider time, string? apart = null) =>
             Of<PlanLandings>(sourceControl, time).Answer(repository, plan, choice, said, apart);
@@ -110,7 +110,7 @@ internal static class TestPlanCalls
             Of<PlanLandings>(time: time).Reject(repository, plan, reason);
 
         public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null) =>
-            Of<PlanLandings>(sourceControl, time).Land(repository, log, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time));
+            Of<PlanLandings>(sourceControl, time).Land(repository, log, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time), queues: null);
     }
 
     extension(PlanMarksDone)

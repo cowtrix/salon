@@ -1026,7 +1026,10 @@ themselves.
 - **Under a paused repository or plan** the server starts no ready step, resumes no stalled
   task and none whose provider limit has reset, does nothing an owner or the Desk asked for,
   runs no checks of the plan's branch or landing, and gives no owner or Specialist a turn. A
-  paused repository gives no Desk turn either. A landing the person approved still merges. A
+  paused repository gives no Desk turn either. A landing the person approved still merges where
+  it needs no mend and no checks, once it is the head of its
+  [merge queue](../concepts/SAL-CN-20-merge-queue.md), as an approved task of no plan does. A
+  landing that needs either keeps its approval and waits for Resume. A
   paused task is not resumed, followed or acted on. A run of a plan's checks under way finishes
   its running check and starts no other, and after Resume the server runs what is left, the
   checks of a task's merge too once that task is not held (see

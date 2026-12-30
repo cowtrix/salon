@@ -212,7 +212,7 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                     Add($"gate:{view.GateRecord}", "Gate");
                 }
 
-                if (view.MergeWaits)
+                if (view.MergeWaits && view.Queued is null)
                 {
                     Add($"merge:{view.ApprovedRecord}", "Merge");
                 }

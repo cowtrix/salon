@@ -166,8 +166,11 @@ where the difference the landing holds is written. `salon plan decide SAL-PL-1 a
 document, the stretch is put on the repository's branch as one commit, and the plan's steps
 after the gate start. Where the repository's branch has moved since the gate was shown,
 the approval stands while the server takes that in and runs the checks again, leaving out the
-advisory ones, and the plan lands without a second asking if they pass; a failure or a conflict withdraws the gate and
-the approval, and so does a commit made by hand on the plan's branch. A landing that the checkout would not take is not made.
+advisory ones, and the plan lands without a second asking if they pass. It takes the branch in
+once its place is the head of the branch's merge queue (SAL-CN-20). A conflict found then keeps
+the approval: salon mends it, runs the checks and lands. A failure of the checks, or a mend that
+escalates or is declined, withdraws the gate and the approval, and so does a commit made by hand
+on the plan's branch. A landing that the checkout would not take is not made.
 
 The commit a gate lands as has one parent, the repository's branch's tip. Its line holds the
 gate's title and its body names the tasks it carries. The repository's branch gets no merge commit: it is only moved
@@ -187,7 +190,7 @@ checked-out branch. The setting is read when the landing is made.
 Where the repository's branch is checked out and its folder holds uncommitted changes to files the
 landing also changes, git refuses the landing. Salon records that in the plan's log as
 `landingRefused`: the gate, git's reason in one line, and the files in the way (the folder's
-uncommitted paths that the landing changes). It is recorded once, and again only where those files
+uncommitted paths that the landing changes). The plan gives up its place in the merge queue. It is recorded once, and again only where those files
 change. The approved landing is then a stop for the person, not a wait: the page and
 `salon plan show` say "Commit, stash or discard" those files in the folder, "and salon merges by
 itself". The scheduler looks again at its usual tick, and not while any of the named files still

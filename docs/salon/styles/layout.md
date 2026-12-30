@@ -187,8 +187,9 @@ has none of the places.
   step's own view says "Over estimate" with the amount above its "Tasks" heading.
 - The breadcrumbs above the title hold only what is above the selection. A Close control
   clears the selection. A Widen control gives the column more room.
-- A task's facts are one line below the toolbar: workflow, branch and start time. The line
-  opens in place into the rest. Decisions and errors are never folded into it.
+- A task's facts are one line below the toolbar: workflow, branch, for a task waiting to merge
+  its place in the queue and the queue's branch, and start time. The line opens in place into
+  the rest. Decisions and errors are never folded into it.
 - A plan step with one task has no view of its own. Its state and its brief are in the
   task's breadcrumbs, and what it asks of the person is below the toolbar.
 - What waits on the person is never folded behind the figures. For each open item of the
@@ -207,7 +208,8 @@ has none of the places.
     drawn and is the default.
   - Status holds what the Desk is doing, a row for each task under way (stalled first, then
     paused, then running) with five in place and the rest behind one foldout that gives their
-    count and states, and the counts that are not zero.
+    count and states, each merge queue in which something waits, and the counts that are not
+    zero.
   - A plan listed as waiting is not listed again in Plans.
   - The repository's last commits, in Commits, are newest first, as a vertical history.
 - A Specialist's column shows, under the title, its toolbar and then what needs the person:

@@ -33,6 +33,9 @@ workflow's checks on that branch; a failure is recorded in the plan's log as an 
 about the branch. Nothing is checked out, and the repository's branch does not move. Work that
 conflicts with the plan's branch escalates the task before it ends.
 
+The server starts ready steps within its limits. A mend of a conflict at the head of a merge
+queue starts also where the limit of `running` is reached (SAL-CN-5, SAL-CN-20).
+
 Under a built-in workflow that checks `build` and `test`, a task of an approved plan runs every
 ordinary check of the repository in their place, on its work and then on the plan's branch, a
 mend's task as a step's ([workflows](../manual/workflows.md#workflows)). A `landing: true` check

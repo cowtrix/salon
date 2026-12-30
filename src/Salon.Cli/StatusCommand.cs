@@ -11,10 +11,10 @@ namespace Salon.Cli;
 /// <summary>Makes <c>salon status</c> over what the program registered.</summary>
 internal sealed class StatusCommandFactory(
     ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity, TimeProvider time, SpendingLimitFactory spending,
-    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses, ReadingRepositoryFactory readers, TaskRecordsFactory records)
+    RepositoryMark marked, DataFolder dataFolder, PausesMaker pauses, MergeQueuesMaker queues, ReadingRepositoryFactory readers, TaskRecordsFactory records)
 {
     public StatusCommand For(string folder, Terminal terminal) =>
-        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses, readers, records);
+        new(folder, terminal, sourceControl, outside, activity, time, spending, marked, dataFolder.Path, pauses, queues, readers, records);
 }
 
 /// <summary>
@@ -25,7 +25,7 @@ internal sealed class StatusCommandFactory(
 internal sealed class StatusCommand(
     string folder, Terminal terminal, ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
     TimeProvider time, SpendingLimitFactory spending, RepositoryMark marked, string dataFolder,
-    PausesMaker pauses, ReadingRepositoryFactory readers, TaskRecordsFactory records)
+    PausesMaker pauses, MergeQueuesMaker queues, ReadingRepositoryFactory readers, TaskRecordsFactory records)
 {
     private const int LastEvents = 5;
 
@@ -95,6 +95,12 @@ internal sealed class StatusCommand(
 
         public required ForkLook Forks { get; init; }
 
+        /// <summary>The merge queues of the repository in which something waits.</summary>
+        public IReadOnlyList<ShownQueue> Queues { get; init; } = [];
+
+        /// <summary>Why the merge queues could not be read.</summary>
+        public string? QueueProblem { get; init; }
+
         public WorldNode? Node(string id) => Nodes.GetValueOrDefault(id);
 
         public WorldNode? Node(TaskView task) => Node(WorldView.TaskNodeId(Key, task.TaskId));
@@ -127,7 +133,7 @@ internal sealed class StatusCommand(
 
         using var logs = LoggerFactory.Create(logging => logging.SetMinimumLevel(LogLevel.Warning).AddProvider(new TerminalLog(terminal)));
         using var feed = new FolderTaskFeed(
-            new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses,
+            new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses, queues,
             readers, records, archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
         var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans);
@@ -151,12 +157,20 @@ internal sealed class StatusCommand(
             terminal.Error.WriteLine(pauseProblem);
         }
 
+        var queueProblem = feed.Repositories.Select(repository => repository.QueueProblem).FirstOrDefault(problem => problem is not null);
+        if (queueProblem is not null)
+        {
+            terminal.Error.WriteLine(queueProblem);
+        }
+
         return new(
             root, listed.Key, feed.Tasks, feed.Archived, [.. feed.Plans.Select(plan => plan.Plan)],
             nodes.ToDictionary(node => node.Id, StringComparer.Ordinal), feed.Problem, pauseProblem)
         {
             Desk = desk,
             DeskProblem = deskProblem,
+            Queues = [.. feed.Repositories.SelectMany(repository => repository.Queues)],
+            QueueProblem = queueProblem,
             Forks = ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, listed.Key, root).Look(stalls: true),
         };
     }
@@ -210,6 +224,16 @@ internal sealed class StatusCommand(
 
         Section("Waiting on you", waiting);
         Section("Under way", others);
+        foreach (var queue in read.Queues)
+        {
+            Section($"Merge queue into {queue.Branch}", [.. queue.Holders.Select((holder, at) =>
+            {
+                var said = read.Tasks.FirstOrDefault(task => task.TaskId == holder)?.Reference ?? holder;
+                var head = at == 0 ? queue.Doing is { } doing ? $"  head · {doing}" : "  head" : "";
+                return $"{at + 1}. {said}{head}";
+            })]);
+        }
+
         if (waiting.Count + others.Count == 0)
         {
             Out.WriteLine("Nothing waits on you and nothing is under way.");
@@ -226,7 +250,9 @@ internal sealed class StatusCommand(
             Out.WriteLine($"Nothing has ended since {Format.Day(since)}.");
         }
 
-        return read.Problem is null && read.PauseProblem is null && read.DeskProblem is null ? Program.Ok : Program.SetupFailed;
+        return read.Problem is null && read.PauseProblem is null && read.DeskProblem is null && read.QueueProblem is null
+            ? Program.Ok
+            : Program.SetupFailed;
     }
 
     private void Section(string heading, IReadOnlyList<string> lines)
@@ -243,7 +269,7 @@ internal sealed class StatusCommand(
         }
     }
 
-    private static bool Ended(TaskView task) => task.Problem is null && (task.GivenUp || task.Tag is not null || (task.Finished && !task.MergeWaits));
+    private static bool Ended(TaskView task) => task.Problem is null && (task.GivenUp || task.Tag is not null || (task.Finished && !task.MergeWaits && task.Queued is null));
 
     /// <summary>The escalation of its plan's that is about the task and has come to the person.</summary>
     private static PlanEscalationView? EscalationOf(TaskView task, IReadOnlyList<PlanView> plans) => Ended(task)
@@ -345,6 +371,7 @@ internal sealed class StatusCommand(
         var step = task.CurrentStep;
         var detail = task.Outcome switch
         {
+            _ when task.Queued is { } queued => queued.Said,
             TaskOutcome.Running when task.WaitsOnAnswers => "a question",
             TaskOutcome.Running when step is not null => task.Stalled ? $"at {step}" : $"step {step}",
             TaskOutcome.AwaitingGate when step is not null => $"gate {step}",
@@ -365,7 +392,7 @@ internal sealed class StatusCommand(
         if (address is not null && read.Plans.Any(plan => plan.Address == address))
         {
             Out.WriteLine($"{address} is a plan: salon plan show {address} says where it stands.");
-            return read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
+            return read.PauseProblem is null && read.QueueProblem is null ? Program.Ok : Program.SetupFailed;
         }
 
         // In a repository that is not listed there is no Desk to read, and the address is looked for as any other.
@@ -390,7 +417,7 @@ internal sealed class StatusCommand(
             Out.WriteLine($"  {Format.Day(e.At)}  {Said(e)}");
         }
 
-        return read.PauseProblem is null ? Program.Ok : Program.SetupFailed;
+        return read.PauseProblem is null && read.QueueProblem is null ? Program.Ok : Program.SetupFailed;
     }
 
     private int OneProposal(Read read, string id)

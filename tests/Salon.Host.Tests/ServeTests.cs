@@ -95,6 +95,22 @@ public class ServeWithNothingStartedTests
         Assert.False(File.Exists(home.OwnerFile));
     }
 
+    // What a command names as the process of a landing it approves and cannot merge yet.
+    [Fact]
+    public void A_command_finds_the_process_of_a_server_only_while_it_runs()
+    {
+        using var home = new DataFolder();
+        Directory.CreateDirectory(home.Path);
+        Assert.Null(ServerLock.Serving(home.Path));
+        using (var held = ServerLock.Take(home.Path, Thread.Sleep))
+        {
+            held.Announce("http://127.0.0.1:1", "dev");
+            Assert.Equal(Environment.ProcessId, ServerLock.Serving(home.Path)?.Id);
+        }
+
+        Assert.Null(ServerLock.Serving(home.Path));
+    }
+
     [Fact]
     public void A_running_server_that_an_earlier_build_wrote_down_is_still_refused_at_once()
     {

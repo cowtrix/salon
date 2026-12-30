@@ -997,6 +997,7 @@ public sealed class WorldSession
         : node.Kind == NodeKind.Specialist ? SpecialistStateName(node)
         : Idle(node) ? "idle"
         : node.Stalled ? "stalled"
+        : node.WaitsToMerge ? Lower(MergeWait.Waiting)
         // A failed step says so also once its escalation waits on the person, which a badge says beside it.
         : node is { Kind: NodeKind.PlanStep, PlanStepState: PlanStepState.Failed } ? StepStateName(PlanStepState.Failed)
         : node is { Kind: NodeKind.PlanStep, WaitsOnHuman: true, PlanStepState: not PlanStepState.AtGate } ? "waiting on you"

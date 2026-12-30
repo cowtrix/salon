@@ -228,7 +228,7 @@ public sealed class OwnerNewsFactory(
 
 public sealed class PlanSchedulerFactory(
     ISourceControl sourceControl, TimeProvider time, RunningTasksFactory running, PlanBranchesFactory branches,
-    PlanTasks planTasks, PlanLandings landings, OutsideMet outside, ReadingRepositoryFactory readers)
+    PlanTasks planTasks, PlanLandings landings, OutsideMet outside, ReadingRepositoryFactory readers, MergeQueuesMaker mergeQueues)
 {
     /// <summary>A reader for the rounds of one server, which makes it forget as each round begins and after each act.</summary>
     public RepositoryReader Reader() => readers.Reader();
@@ -236,7 +236,7 @@ public sealed class PlanSchedulerFactory(
     /// <summary>A scheduler used alone, which forgets what it read at each look.</summary>
     /// <param name="counting">What counts what a plan has used of its budget, given the main checkout's folder.</param>
     public PlanScheduler For(string folder, Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting) =>
-        new(folder, sourceControl, readers.Reader(), forgets: true, new PlanStates(), time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
+        new(folder, sourceControl, readers.Reader(), forgets: true, new PlanStates(), time, running, branches, planTasks, landings, outside, resources, dataFolder, counting, Queues(dataFolder));
 
     /// <summary>
     /// A scheduler of a server's rounds, which reads through their reader and leaves it to the server to begin each
@@ -244,7 +244,9 @@ public sealed class PlanSchedulerFactory(
     /// </summary>
     public PlanScheduler For(
         string folder, Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting, RepositoryReader rounds, PlanStates states) =>
-        new(folder, sourceControl, rounds, forgets: false, states, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting);
+        new(folder, sourceControl, rounds, forgets: false, states, time, running, branches, planTasks, landings, outside, resources, dataFolder, counting, Queues(dataFolder));
+
+    private IMergeQueues? Queues(string? dataFolder) => dataFolder is null ? null : mergeQueues(dataFolder);
 }
 
 public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaitsFactory waits, ReadingRepositoryFactory readers, TaskRecordsFactory records)
@@ -334,13 +336,15 @@ public sealed class DriverFactory
     private readonly TaskRecordsFactory _records;
     private readonly LookSweep _looks;
     private readonly ForkHoldsFactory _forks;
+    private readonly MergeQueuesMaker _mergeQueues;
 
     internal DriverFactory(
         ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, TaskArchiveFactory archives,
         CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools, ICommandRunner runner, IPageLooker looker,
         PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, PausesMaker pauses, IProcessEnder processes, TaskRecordsFactory records, LookSweep looks,
-        ForkHoldsFactory forks)
+        ForkHoldsFactory forks, MergeQueuesMaker mergeQueues)
     {
+        _mergeQueues = mergeQueues;
         _looks = looks;
         _forks = forks;
         _records = records;
@@ -363,5 +367,5 @@ public sealed class DriverFactory
     /// <param name="searchKey">The search service's key, or null where none is set. A step that holds <c>search</c> then does not run.</param>
     /// <exception cref="GitException">The folder is in no repository.</exception>
     public Driver For(string repositoryPath, IAgentProvider provider, IResourceQueue? resources, string? dataFolder, string? searchKey, IToolServer? toolServer = null) =>
-        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey, _records, _looks, _forks);
+        new(repositoryPath, provider, _sourceControl, _time, toolServer, _spending, _archives, _catalogues, _running, _tools, _runner, _looker, _planTasks, _noteFolders, _readings, resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), _processes, searchKey, _records, _looks, _forks, dataFolder is null ? null : _mergeQueues(dataFolder));
 }

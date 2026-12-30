@@ -195,13 +195,6 @@ public sealed class PlanRunner(
         _reader.Forget();
         foreach (var repository in repositories.Read())
         {
-            await FollowAsync(repository);
-            CloseDrafts(repository);
-            TellForks(repository);
-            await ResumeAsync(repository);
-            await ResumeStalledAsync(repository);
-            await ResumeReleasedAsync(repository);
-
             if (!_news.TryGetValue(repository.Path, out var news))
             {
                 _news[repository.Path] = news = owners?.Invoke(repository);
@@ -220,12 +213,23 @@ public sealed class PlanRunner(
                 scheduler.HoldsGates = news is not null;
                 var listed = repository;
                 scheduler.Paused = plan => Paused(listed, Core.PauseSubject.Plan(plan.ToString()));
+                scheduler.TaskHeld = task => PausedTask(listed, task) || ForkedTask(listed, task);
                 if (Holds(listed) is { } holds)
                 {
                     scheduler.Forks = () => holds.Look();
                 }
                 Scheduling?.Invoke(scheduler);
+
+                // Before anything else asks for a queue, which would drop what a server before this one left.
+                Claim(repository, scheduler);
             }
+
+            await FollowAsync(repository);
+            CloseDrafts(repository);
+            TellForks(repository);
+            await ResumeAsync(repository);
+            await ResumeStalledAsync(repository);
+            await ResumeReleasedAsync(repository);
 
             try
             {
@@ -250,7 +254,7 @@ public sealed class PlanRunner(
 
             foreach (var plan in next is null ? [] : scheduler.Owed(time.GetUtcNow()))
             {
-                if (!Paused(repository, Core.PauseSubject.Plan(plan.ToString()))
+                if (!scheduler.ChecksPaused(plan)
                     && (!_checking.TryGetValue((repository.Path, plan), out var run) || run.IsCompleted))
                 {
                     // The checks outlive the round, and its look.
@@ -316,6 +320,29 @@ public sealed class PlanRunner(
         }
 
         return started;
+    }
+
+    /// <summary>
+    /// Takes over the places in merge queues of the plans and of the stalled tasks the round is about to resume; a
+    /// task it will leave alone, paused, held by a fork or over the spending limit, keeps none.
+    /// </summary>
+    private void Claim(ListedRepository repository, PlanScheduler scheduler)
+    {
+        try
+        {
+            var due = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is null)
+            {
+                var forks = Holds(repository)?.TaskLook();
+                due.UnionWith(stalledTasks.For(repository.Path, Gone).Due().Where(task => !PausedTask(repository, task) && forks?.Holds(task) != true));
+            }
+
+            scheduler.Claim(due.Contains);
+        }
+        catch (Exception e)
+        {
+            logger?.LogWarning(e, "The places in the merge queues of {Repository} could not be taken over.", repository.Key);
+        }
     }
 
     /// <summary>
@@ -649,8 +676,14 @@ public sealed class PlanRunner(
                 _stalled[repository.Path] = found = [.. stalledTasks.For(repository.Path, Gone).Due()];
             }
 
-            if (found.Count == 0 || Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is not null)
+            if (found.Count == 0)
             {
+                return;
+            }
+
+            if (Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is not null)
+            {
+                found.ForEach(Unclaim);
                 return;
             }
         }
@@ -666,6 +699,7 @@ public sealed class PlanRunner(
         {
             if (PausedTask(repository, task) || forks?.Holds(task) == true)
             {
+                Unclaim(task);
                 continue;
             }
 
@@ -682,9 +716,13 @@ public sealed class PlanRunner(
 
             if (!outcome.Done)
             {
+                Unclaim(task);
                 logger?.LogWarning("Stalled task {Task} of {Repository} was not resumed: {Why}", task, repository.Key, outcome.Message);
             }
         }
+
+        // A task with no resume to follow keeps no place the first round took over for it.
+        void Unclaim(string task) => _schedulers[repository.Path].Unclaim(task);
     }
 
     /// <summary>

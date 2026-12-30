@@ -57,6 +57,8 @@ public class OlderTaskTests
             (typeof(ResourceGranted), $$"""{"type":"resourceGranted",{{Step}}}"""),
             (typeof(StartQueued), """{"type":"startQueued"}"""),
             (typeof(StartAdmitted), """{"type":"startAdmitted"}"""),
+            (typeof(MergeQueued), """{"type":"mergeQueued","branch":"main"}"""),
+            (typeof(MergeTurnCame), """{"type":"mergeTurnCame"}"""),
             (typeof(ScopeViolation), $$"""{"type":"scopeViolation",{{Step}}}"""),
             (typeof(FilesPutBack), $$"""{"type":"filesPutBack",{{Step}}}"""),
             (typeof(CheckResult), $$"""{"type":"checkResult",{{Step}},"name":"build","exitCode":0}"""),

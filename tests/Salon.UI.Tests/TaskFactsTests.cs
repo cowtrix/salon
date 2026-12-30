@@ -52,6 +52,19 @@ public class TaskFactsOpenTests : BunitContext
     }
 
     [Fact]
+    public void A_waiting_tasks_place_and_branch_are_in_the_closed_line_and_shown_once_when_open()
+    {
+        var cut = RenderFacts(Samples.AtGate("t-1") with { Queued = new MergeWait("release-9", 2, 3) });
+        Assert.Contains("2 of 3", cut.Find("summary").TextContent);
+        Assert.Contains("release-9", cut.Find("summary").TextContent);
+
+        cut.Find("summary").Click();
+
+        Assert.Equal(1, Count(cut.Markup, "2 of 3"));
+        Assert.Equal(1, Count(cut.Markup, "release-9"));
+    }
+
+    [Fact]
     public void A_task_with_no_branch_shows_no_value_once_for_it_when_open()
     {
         var cut = RenderFacts(Samples.AtGate("t-1") with { TaskBranch = null });

@@ -402,7 +402,7 @@ public sealed class Program
                 ["budget", var taskId, var tokens, TaskLauncher.StoppedOnly] when long.TryParse(tokens, out var more) => Report(await (await DriverFor(taskId)).RaiseStoppedBudgetAsync(taskId, more)),
                 ["update", var taskId] => await UpdateAsync(taskId),
                 ["decline", var taskId, .. var rest] when DeclineOptions(rest) is var (reason, yes) => await DeclineAsync(taskId, reason, yes),
-                ["resume", var taskId] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true)),
+                ["resume", var taskId] => await ResumeTaskAsync(taskId),
                 ["resume", var taskId, KeepPause] => Report(await (await DriverFor(taskId)).ResumeAsync(taskId)),
                 ["merge", var taskId] when await (await DriverFor(taskId)).MergeAsync(taskId) is var merged => Report(merged) is var code && code != Ok ? code : merged.Merge is { Done: true } ? Ok : SetupFailed,
                 ["answer", var taskId, var question, "--withdraw"] when long.TryParse(question, out var number) => await AnswerAsync(taskId, number, "", null, withdraw: true),
@@ -1391,6 +1391,18 @@ public sealed class Program
         if (result.KeptFor is { } holder)
         {
             Out.WriteLine($"Kept, and not yet recorded. {holder} That process records it.");
+            return Ok;
+        }
+
+        return Report(result);
+    }
+
+    private async Task<int> ResumeTaskAsync(string taskId)
+    {
+        var result = await (await DriverFor(taskId)).ResumeAsync(taskId, liftPause: true);
+        if (result.KeptFor is { } left)
+        {
+            Out.WriteLine($"Its pause is lifted. {left}");
             return Ok;
         }
 

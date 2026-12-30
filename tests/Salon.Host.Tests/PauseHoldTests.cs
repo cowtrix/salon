@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Cli;
 using Salon.Core;
@@ -635,6 +636,32 @@ public sealed class PauseHoldTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_server_has_the_places_of_the_tasks_it_resumes_before_it_resumes_them(bool fails)
+    {
+        Task("first", null);
+        Task("second", null);
+        var queues = new MergeQueueFile(_data.Path);
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        // What a server that has gone left: the second task's place ahead of the first's.
+        var root = JsonSerializer.Serialize(Path.GetFullPath(repository.MainRootFolder));
+        var places = new[] { "second", "first" }.Select(task =>
+            $$"""{ "repository": {{root}}, "branch": "main", "holder": "{{task}}", "processId": {{int.MaxValue}} }""");
+        File.WriteAllText(Path.Combine(_data.Path, MergeQueueFile.FileName), $$"""{ "places": [ {{string.Join(", ", places)}} ] }""");
+        (string, int)[] Places() => [.. queues.Read(repository).SelectMany(q => q.Places).Select(p => (p.Holder, p.ProcessId))];
+        (string, int)[]? atResume = null;
+        _commands.Resuming = _ => atResume ??= Places();
+        _commands.ResumeFails = fails;
+
+        await Server().RunOnceAsync();
+
+        Assert.Equal([("second", Environment.ProcessId), ("first", Environment.ProcessId)], atResume!);
+        // A task that was not resumed after all holds nobody up.
+        Assert.Equal(fails ? 0 : 2, Places().Length);
+    }
+
+    [Theory]
     [InlineData(PauseKind.Repository)]
     [InlineData(PauseKind.Plan)]
     [InlineData(PauseKind.Task)]
@@ -792,7 +819,16 @@ public sealed class PauseHoldTests : IDisposable
             return Make($"start {step.Step}");
         }
 
-        public System.Threading.Tasks.Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId) => Make($"resume {taskId}");
+        public Action<string>? Resuming { get; set; }
+
+        public bool ResumeFails { get; set; }
+
+        public System.Threading.Tasks.Task<CommandOutcome> ResumeTaskAsync(string repository, string taskId)
+        {
+            Resuming?.Invoke(taskId);
+            var made = Make($"resume {taskId}");
+            return ResumeFails ? System.Threading.Tasks.Task.FromResult(new CommandOutcome(false, "It did not start.")) : made;
+        }
 
         public System.Threading.Tasks.Task<CommandOutcome> RetryTaskAsync(string repository, string taskId, string note) => Make($"retry {taskId}");
 

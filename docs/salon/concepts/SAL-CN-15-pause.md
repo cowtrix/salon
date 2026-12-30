@@ -16,6 +16,8 @@ keeps all work. The safe point is before each step of a workflow, an agent step 
 step, and before each of the checks of a plan's branch or landing, where a wait for a turn or
 a place ends too. A step under way runs to its end,
 save that an agent's job that waits stops, and that a check step stops between its checks.
+A wait in a merge queue (SAL-CN-20) is not ended by a pause: an approved task that needs no
+mend still merges.
 
 An agent's job waits where it asks for a place among the machine's commands (SAL-CN-6), or for a
 check's turn, and its command has not run. A pause gives up every such wait and place of the

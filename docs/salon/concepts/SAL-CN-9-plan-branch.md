@@ -55,6 +55,14 @@ submodules"). The task, of a plan or of none, escalates before anything is merge
 any author runs. The escalation names each submodule and its two commits, and then says how to
 merge by hand, record the merge and retry the task.
 
+A task of no plan resolves its conflict with the repository's branch in the same way, without
+the plan's document. It looks for the conflict only at the head of that branch's merge queue,
+and keeps the place until it has merged (SAL-CN-20). An escalation withdraws its approval and
+gives the place up.
+
+At a reached gate, and for an approved landing, the plan's branch likewise takes in the
+repository's branch only while the plan is the head of that queue.
+
 ### The plan's branch and the repository's
 
 A merge that would conflict is not made. The conflict is recorded in the plan's log, the
@@ -78,3 +86,6 @@ commits to merge in the library's repository. It says too that the merge by hand
 repository's branch into the plan's branch, in one merge commit: the other way round would land
 the plan's work without its gate. A conflict that git resolves by itself, a pointer's too, is
 no conflict here.
+
+At a gate, a conflict is looked for and mended only at the head of the merge queue (SAL-CN-20).
+One found after the landing was approved keeps the approval until its mend ends.

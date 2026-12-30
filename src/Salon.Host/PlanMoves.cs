@@ -126,7 +126,7 @@ public sealed class PlanMoves(
         Landed landed;
         try
         {
-            landed = landings.Approve(opened, plan, Spending(folder), dataFolder, shown);
+            landed = landings.Approve(opened, plan, Spending(folder), dataFolder, server: null, shown);
         }
         // A landing that changed records nothing, whatever approval of the other one the log holds.
         catch (Exception e) when (e is not SalonSetupException { Message: SalonSetupException.WorkChanged }
@@ -165,7 +165,8 @@ public sealed class PlanMoves(
             };
         }
 
-        var next = $"Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.";
+        var turn = landed.Queued ? $"It waits its turn in the merge queue of {state.Into}. " : "";
+        var next = $"{turn}Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.";
         return new CommandOutcome(true, $"Approved, and not merged yet. {next}")
         {
             Plan = new PlanResult("Approved, merge pending", PlanStanding.Pending) { Warnings = [next] },

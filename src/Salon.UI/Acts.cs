@@ -152,6 +152,9 @@ public sealed record ActState(Stands Stands)
     /// <summary>The budget offered to be added, as shown.</summary>
     public string Amount { get; init; } = "";
 
+    /// <summary>Its merge waits its turn in a merge queue, so a merge asked for now would be refused.</summary>
+    public bool Queued { get; init; }
+
     /// <summary>It is open and has a budget, so more may be added whatever it waits for.</summary>
     public bool MayAdd { get; init; }
 
@@ -201,7 +204,7 @@ public static class Acts
                 acts.Add(new Act(ActKind.AddBudget, $"Add {state.Amount}", "Weighted tokens; the task resumes", Main: true));
                 acts.Add(new Act(ActKind.OtherAmount, "Other amount"));
                 break;
-            case Stands.HeldMerge:
+            case Stands.HeldMerge when !state.Queued:
                 acts.Add(new Act(ActKind.Merge, "Merge", "Merge into the current branch", Main: true));
                 break;
             case Stands.Stopped or Stands.UnderWay when state.Resume:

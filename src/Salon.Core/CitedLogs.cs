@@ -99,6 +99,12 @@ public static partial class CitedLogs
                 case StartAdmitted s:
                     Say(s, null, $"the task's turn came after {Seconds(s.WaitedMs)}");
                     break;
+                case MergeQueued s:
+                    Say(s, null, $"the task waits to merge into {s.Branch}");
+                    break;
+                case MergeTurnCame s:
+                    Say(s, null, $"the task's turn to merge came after {Seconds(s.WaitedMs)}");
+                    break;
                 // The run's own record, with its output, comes before this one.
                 case CheckResult { Kept: true } s:
                     Say(s, s.StepId, $"attempt {s.Attempt}: check {s.Name} kept from before a pause and not run again, exit code {s.ExitCode}");

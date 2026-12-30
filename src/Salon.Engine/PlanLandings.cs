@@ -14,12 +14,15 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 
     /// <summary>Why the plan is finished by this landing and was not moved to <c>done/</c>; empty otherwise.</summary>
     public IReadOnlyList<string> NotFinished { get; init; } = [];
+
+    /// <summary>It waits for its turn in the queue of the repository's branch.</summary>
+    public bool Queued { get; init; }
 }
 
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
     TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork,
-    BoardPosts posts, LookSweep looks, ForkHoldsFactory forks)
+    BoardPosts posts, LookSweep looks, ForkHoldsFactory forks, MergeQueuesMaker mergeQueues)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -29,13 +32,17 @@ public sealed class PlanLandings(
     public static string DiffOf(PlanLog log, string gate) => Path.Combine(log.Directory, $"landing-{gate}.diff");
 
     /// <summary>
-    /// Records that the person approves the landing that waits, and merges it where the repository's branch has
-    /// not moved since. Throws <see cref="SalonSetupException"/> when no landing waits, a choice of the gate has
+    /// Records that the person approves the landing that waits, takes a place in the repository's branch's queue, and
+    /// merges it where that is the head and the branch has not moved since. Throws <see cref="SalonSetupException"/> when no landing waits, a choice of the gate has
     /// no answer, or a fork holds the plan or a step the landing carries. A landing already approved is merged.
     /// </summary>
     /// <param name="dataFolder">Where the conversations that hold forks are; null where there are none.</param>
     /// <param name="shown">The commit of the landing the decision was made on; null where the decision names none.</param>
-    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending, string? dataFolder, string? shown = null)
+    /// <param name="server">
+    /// The running server, which the place is to name where the approving process ends before the merge; null where
+    /// this process is it, or none runs.
+    /// </param>
+    public Landed Approve(IRepository repository, Address plan, SpendingLimit spending, string? dataFolder, (int Id, DateTimeOffset? StartedAt)? server, string? shown = null)
     {
         var log = new PlanLog(repository.MainRootFolder, plan);
         log.Append(time, state =>
@@ -60,7 +67,27 @@ public sealed class PlanLandings(
             return new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = repository.UserName() };
         });
 
-        return Land(repository, log, spending);
+        var queues = dataFolder is null ? null : mergeQueues(dataFolder);
+        var landed = Land(repository, log, spending, queues);
+        if (queues is not null && landed is { Commit: null, Held: null } && log.State() is { Approving: { } approved, Into: { } into })
+        {
+            var head = queues.AtHead(repository, into, plan, new MergeGate(approved.Gate, true));
+            try
+            {
+                if (server is { } named)
+                {
+                    queues.Name(repository, place => string.Equals(place.Holder, plan.ToString(), StringComparison.OrdinalIgnoreCase), named.Id, named.StartedAt);
+                }
+            }
+            // The place names this process until the server's next look takes it.
+            catch (MergeQueueUnavailableException)
+            {
+            }
+
+            landed = landed with { Queued = !head };
+        }
+
+        return landed;
     }
 
     /// <summary>What says which forks hold the landing; null where none does.</summary>
@@ -445,7 +472,8 @@ public sealed class PlanLandings(
     /// </para>
     /// </summary>
     /// <param name="spending">What counts what the plan has used, for its summary.</param>
-    public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending)
+    /// <param name="queues">Only the head of the repository's branch's queue is merged; null where there are no queues.</param>
+    public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending, IMergeQueues? queues)
     {
         var landed = new Landed(null, null, true);
         (string Gate, string Reason, string From, string Tick)? refused = null;
@@ -499,9 +527,15 @@ public sealed class PlanLandings(
                 return null;
             }
 
+            // Before a place is taken: a landing that cannot be merged here holds no queue up.
             if (repository.CheckedOutBranch() is var checkedOut && checkedOut == branch)
             {
                 landed = new Landed(null, $"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to {into}.", false);
+                return null;
+            }
+
+            if (!queues.AtHead(repository, into, log.Plan, new MergeGate(gate, true)))
+            {
                 return null;
             }
 
@@ -620,6 +654,12 @@ public sealed class PlanLandings(
         if (refused is { } refusal)
         {
             Refuse(repository, log, refusal);
+        }
+
+        // A landing merged, withdrawn, refused or held needs the branch no longer.
+        if ((recorded is LandingMerged or LandingWithdrawn || landed.Held is not null) && log.State().Into is { } branchFreed)
+        {
+            queues.GiveUp(repository, branchFreed, log.Plan);
         }
 
         if (recorded is LandingMerged merged)

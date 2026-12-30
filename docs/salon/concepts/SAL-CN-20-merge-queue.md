@@ -1,0 +1,72 @@
+# SAL-CN-20 Merge queue
+
+Kind `CN`: a project term with an agreed meaning.
+
+## Definition
+
+A **merge queue** orders the merges into one branch of one repository on this machine. Its
+first holder is the **head**, and only the head merges.
+
+## Rules
+
+A task of no plan holds a place for the branch the repository is on from being about to end
+approved until it has merged. `salon merge` takes a place too. A task of a plan takes none.
+
+A plan, under its address, holds a place for its repository's branch when it reaches a gate and
+again when the landing is approved, until the gate is shown or the landing has merged. A gate
+that waits for its owner keeps the place until shown. A plan behind the head has nothing taken
+in, no mend started and no landing checks run; taking in for a step takes no place. A conflict
+found at the head after the approval does not withdraw it: once the mend has merged into the
+plan's branch and the landing's checks pass, the landing is merged with no second gate. A mend
+that escalates or is declined, or checks that fail, withdraw it. The checks a landing at the
+head runs are those any landing runs (SAL-CN-10). The mend at the head starts also where the
+limit of `running` is reached.
+
+A plan gives its place up once its gate is shown or its landing merged, and where it cannot go
+on: a failed check, a mend stopped at a question, a budget, the provider's limit, a pause or an
+escalation, a mend whose own merge is held, a landing the checkout refuses, a plan's branch set
+back from the gate shown, or a fork that holds it, which also keeps an approved landing from being
+merged. It gives the place up too while a proposed change that alters the gate waits on the person,
+and while checks of a task's merge wait for a task that a pause or a fork holds; checks held that
+salon can run keep the place. A plan whose branch is checked out and behind the repository's
+gives its place up too, with or without a conflict recorded, unless a mend of it is at work. It
+takes a place again, at the back, once the branch is let go, and keeps an approval that still fits
+its commit.
+
+Checks of a plan's branch or of its landing that could not be run are left for five minutes. While
+they are left the plan gives its place up, unless a mend of its branch is at work. It takes a
+place again, at the back, when they are to be tried again. An approval stands meanwhile. Checks
+that ran and failed are no such case. The server keeps what could not be run in memory, so after a
+restart it tries the checks once more.
+
+A landing refused for uncommitted files or a checked-out branch is tried again once those are
+gone, and any other refusal once a branch moves or some minutes have passed. A run of checks
+under way on its plan's branch is salon at work and keeps the place. Under a pause an approved
+landing that needs neither a mend nor checks still merges; any other lets the place go, keeps the
+approval and takes a place again after Resume. An approval given from a command names a running
+server as the place's process, and where none runs holds nobody up. A server's first round claims
+the places of its repository's work, in their order, before anything else asks for the branch.
+
+A task behind the head takes nothing in and mends nothing; its driver waits, holding no
+resource, and its log says that it waits to merge and into which branch. It counts neither as
+running nor as waiting to start (SAL-CN-5). A task alone in its queue goes straight on.
+
+A conflict is looked for only at the head, so it is mended against a branch that no queued task
+is about to change. The head keeps its place through the mend and its checks, which wait for no
+turn under `running`. Where the branch moves under the head, as by a commit made by hand, the
+head takes it in again and, where that conflicts, mends again. A mend cut off while the task's
+approval stands takes a place again, and runs nothing until the task is the head. Once the task
+escalates, that approval is withdrawn and it holds no place until it is about to end again.
+
+A task gives its place up once it has merged and whenever it stops: at a gate, an escalation, a
+question, a budget, the provider's limit, a pause or a merge that is held, or as it is declined
+or its driver ends. A merge held for a reason of the checkout, such as a merge of its own under
+way, takes no place; a task that already waits stays in its queue, and finds at the head that
+its merge is held. Where the person switches branch, a waiting task queues for the new one.
+A queue that cannot be read or written makes no task the head.
+
+A pause (SAL-CN-15) does not end the wait, and `salon resume` of a waiting task lifts its own
+pause. At the head, a paused task that needs no mend still merges. One that conflicts records
+the conflict, stops before the mend's first step and gives up its place. A fork that holds the
+task ends the wait, also one put as the turn comes: the task is paused for the fork, or, where
+it had ended, its merge is held.

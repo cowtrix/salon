@@ -14,6 +14,12 @@ public sealed record RepositoryView(string Key, string Path, bool Missing = fals
     /// <summary>Why the pauses could not be read; null where they were.</summary>
     public string? PauseProblem { get; init; }
 
+    /// <summary>The repository's merge queues that someone waits in, by branch.</summary>
+    public IReadOnlyList<Salon.Core.ShownQueue> Queues { get; init; } = [];
+
+    /// <summary>Why the merge queues could not be read; null where they were. <see cref="Queues"/> are then the last read.</summary>
+    public string? QueueProblem { get; init; }
+
     /// <summary>Which checkout holds the key, as <see cref="Salon.Core.QuoteReference.Checkout"/>; null where the feed does not say.</summary>
     public string? Checkout { get; init; }
 

@@ -931,7 +931,8 @@ public sealed class PlanCheck
         }
 
         var repository = PlanLandings.Open(folder, sourceControl);
-        var landed = landings.Approve(repository, plan, spending, dataFolder);
+        // This process ends before a merge that waits, so its place is to name the server's.
+        var landed = landings.Approve(repository, plan, spending, dataFolder, dataFolder is null ? null : ServerLock.Serving(dataFolder));
         var state = new PlanLog(repository.MainRootFolder, plan).State();
         if (landed.Commit is { } commit)
         {
@@ -954,7 +955,8 @@ public sealed class PlanCheck
             return Program.SetupFailed;
         }
 
-        output.WriteLine($"Approved, and not merged yet. Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
+        var turn = landed.Queued ? $"It waits its turn in the merge queue of {state.Into}. " : "";
+        output.WriteLine($"Approved, and not merged yet. {turn}Where {state.Into} has moved since the gate was shown, the server takes it in and runs the checks, and lands the plan if they pass.");
         return Program.Ok;
     }
 

@@ -224,6 +224,7 @@ public static class Scenes
         (new("provider-limit", "two tasks stopped at the provider's limit, one with its reset time and one without", false), AtProviderLimit),
         (new("waiting-check", "the plans, with a landing's check waiting its turn", false), world => Plans(world, awaitsTurn: true)),
         (new("quiet-plans", "a plan that is checking after main moved, one whose next step waits for a free place, one whose owner waits for the usage limit, and one stopped by a failed check", false), QuietPlans),
+        (new("merge-queue", "a merge queue into main: a plan at its head mends a conflict, and a plan and a task wait behind it", false), MergeQueueScene),
         (new("plan-tree", "a plan that runs, whose steps branch, join and skip a row on the way to its gate", false), PlanTree),
         (new("large-plans", "a plan of 53 steps with 12 gates, about twenty of them after one gate and one step after eleven, and a plan of 26 steps of the same kind", false), LargePlans),
         (new("plan-pair", "a plan of two steps, one after the other, the first done and the second under way", false), PlanPair),
@@ -2616,6 +2617,24 @@ public static class Scenes
             Step("b", "**Old logs are removed.** A log older than a month is removed.", PlanStepState.Waiting) with { After = ["a"] });
         world.Doing(new(PlanDoingKind.Stopped, "test failed on the plan's branch") { OwnerMends = true });
         world.ShownAs(plan => plan with { FailedChecks = [new PlanFailedCheckView(BranchFailure.AfterTask, "test", "867d7771a2b3")] });
+    }
+
+    /// <summary>A queue into main: a plan at its head mends a conflict, and a plan and a task wait behind it.</summary>
+    private static void MergeQueueScene(MockWorld world)
+    {
+        world.AddRepository("demo");
+
+        world.AddPlan("demo", "Webhooks are kept", finished: false, budget: (900, 20_000),
+            Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
+            Step("b", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+        world.Doing(new(PlanDoingKind.Waiting, "Mending the branch") { State = "Mending" });
+
+        world.AddPlan("demo", "Reports are cached", finished: false, budget: (500, 20_000),
+            Step("a", "**Reports are keyed.** A report has a key of what it was made from.", PlanStepState.Done, false, Merged(world, 7, 160)),
+            Step("b", "**Landing.** The cached reports land.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
+
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 3, Minutes(12));
+        world.Queue("demo", "main", "mending", "DEM-PL-1", "DEM-PL-2", export.TaskId);
     }
 
     /// <summary>The repository's Desk with two plans beneath it: one ended, one with steps done, under way, ready and waiting.</summary>

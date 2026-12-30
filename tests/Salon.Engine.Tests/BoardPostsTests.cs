@@ -116,7 +116,7 @@ public sealed class BoardPostsTests : IDisposable
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Equal([Approval], Posts().Select(p => p.Text));
 
-        Of<PlanLandings>().Approve(Source(), One, TestEngine.Counting(_repo.Root, _repo.Source), dataFolder: null);
+        Of<PlanLandings>().Approve(Source(), One, TestEngine.Counting(_repo.Root, _repo.Source), dataFolder: null, server: null);
 
         Assert.Equal([Approval, "Plan TST-PL-1, A plan, landed at gate b."], Posts().Select(p => p.Text));
         Assert.Equal([BoardAgent.Owner("TST-PL-1"), BoardAgent.Specialist("docs")], Posts()[1].Tags);

@@ -210,6 +210,25 @@ public sealed partial class PlanBranches(
     internal TimeSpan WatchEvery { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
+    /// The withdrawal of an approval that rides on a mend, where the plan's branch has been moved by anything but
+    /// salon's merge of that mend; null where it has not.
+    /// </summary>
+    /// <param name="mended">The commit the mend's review passed; null before it has one.</param>
+    internal static LandingWithdrawn? MovedUnderMend(IRepository repository, PlanState plan, string? mended)
+    {
+        if (plan is not { Approving: { } approved, Branch: { } branch })
+        {
+            return null;
+        }
+
+        var at = repository.ResolveBranch(branch);
+        // The merge is in the branch before it is recorded, and a cut-off leaves it so.
+        return at == approved.Commit || repository.Describe(at).Parents is [var onto, var merged] && onto == approved.Commit && merged == mended
+            ? null
+            : new LandingWithdrawn { Gate = approved.Gate, Reason = $"{branch} is at {at}, and what was approved is {approved.Commit}." };
+    }
+
+    /// <summary>
     /// Merges the repository's branch into the plan's branch where that is clean, and records it, as no other
     /// write to the plan can come between. Null when the plan's branch holds it already. The checks are owed after.
     /// Where the two conflict nothing is merged and the conflict is recorded, once; a branch found to hold what
@@ -224,6 +243,12 @@ public sealed partial class PlanBranches(
         log.AppendAfterLanding(repository, _time, posts, looks, plan =>
         {
             if (plan is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Into: { } into })
+            {
+                return null;
+            }
+
+            // A mend's merge moves the branch before it is recorded, which is what moves an approval with it.
+            if (plan is { Approving: not null, Mending.Merged: null })
             {
                 return null;
             }
@@ -274,7 +299,7 @@ public sealed partial class PlanBranches(
                 taken = new TakenIn(null, $"{into} conflicts with {branch} in {string.Join(", ", conflicts)}.", conflicts);
                 return plan.Conflict is { } known && known.Tip == at && known.From == from
                     ? null
-                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts, Pointers = PointersAmong(repository, at, from, conflicts) };
+                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts, Pointers = PointersAmong(repository, at, from, conflicts), ApprovalStands = plan.Approving is not null };
             }
             else if (repository.MergeCommits(at, from, CommitLines.Message(CommitKind.TakeIn, $"{into} at {from[..Math.Min(7, from.Length)]}") with { Plan = log.Plan }) is not { } merged)
             {
@@ -317,17 +342,18 @@ public sealed partial class PlanBranches(
     /// <see cref="AbortStamp"/> as read before the caller asked whether the plan is paused: an abort since then cancels
     /// the run.
     /// </param>
-    internal async Task CheckAsync(PlanLog log, string? aborts, CancellationToken cancellationToken)
+    /// <returns>False where a pause kept checks that are left to run from running.</returns>
+    internal async Task<bool> CheckAsync(PlanLog log, string? aborts, CancellationToken cancellationToken)
     {
         if (log.State() is not { Declined: null, Owed: not null })
         {
-            return;
+            return true;
         }
 
         using var running = TakeChecks(log);
         if (running is null || log.State() is not { Declined: null, Owed: { } commit, Branch: { } branch })
         {
-            return;
+            return true;
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
@@ -343,7 +369,7 @@ public sealed partial class PlanBranches(
             if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, aborts, cancellationToken) is not var (ran, carried, _))
             {
                 RecordStopped(log, null, commit, false);
-                return;
+                return true;
             }
 
             var made = log.Append(_time, plan => plan.Owed != commit || plan.Declined is not null ? null : new BranchChecked
@@ -368,11 +394,14 @@ public sealed partial class PlanBranches(
         catch (ChecksPausedException)
         {
             // Nothing is recorded but that the run was cut off, so the checks are still owed and what passed is kept.
+            return false;
         }
         finally
         {
             RunningChecks.End(log, _time, commit);
         }
+
+        return true;
     }
 
     /// <summary>
@@ -386,18 +415,18 @@ public sealed partial class PlanBranches(
         CheckLandingAsync(log, gate, commit, AbortStamp(log.Plan), cancellationToken);
 
     /// <param name="aborts">As for <see cref="CheckAsync(PlanLog, string?, CancellationToken)"/>.</param>
-    internal async Task CheckLandingAsync(PlanLog log, string gate, string commit, string? aborts, CancellationToken cancellationToken)
+    internal async Task<bool> CheckLandingAsync(PlanLog log, string gate, string commit, string? aborts, CancellationToken cancellationToken)
     {
         bool Due(PlanState plan) => plan.LandingDue(gate, commit) && repository.ResolveBranch(plan.Branch!) == commit;
         if (!Due(log.State()))
         {
-            return;
+            return true;
         }
 
         using var running = TakeChecks(log);
         if (running is null || !Due(log.State()))
         {
-            return;
+            return true;
         }
 
         var config = ConfigLoader.Load(repository.MainRootFolder);
@@ -409,7 +438,7 @@ public sealed partial class PlanBranches(
             if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, aborts, cancellationToken, approved ? config.Advisory.ContainsKey : null) is not var (ran, carried, leftOut))
             {
                 RecordStopped(log, gate, commit, false);
-                return;
+                return true;
             }
 
             // Recorded before the event that shows the gate: stopped between them, no gate is shown.
@@ -431,11 +460,14 @@ public sealed partial class PlanBranches(
         catch (ChecksPausedException)
         {
             // As after a taking in: the landing is still due.
+            return false;
         }
         finally
         {
             RunningChecks.End(log, _time, commit);
         }
+
+        return true;
     }
 
     /// <summary>Records a run as stopped, with where the branch is as no other write to the plan can come between.</summary>

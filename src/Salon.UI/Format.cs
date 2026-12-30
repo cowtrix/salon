@@ -122,6 +122,7 @@ internal static class Format
 
     public static string Label(TaskView task) => task.GivenUp ? "Declined" : task.Outcome switch
     {
+        TaskOutcome.Running or TaskOutcome.Approved when task.Queued is not null => MergeWait.Waiting,
         TaskOutcome.Running when task.WaitsOnAnswers => "Waiting on you",
         TaskOutcome.Running when task.Stalled => "Stalled",
         TaskOutcome.Running => "Running",
@@ -139,6 +140,7 @@ internal static class Format
 
     public static string Css(TaskView task) => task.GivenUp ? "failed" : task.Outcome switch
     {
+        TaskOutcome.Running or TaskOutcome.Approved when task.Queued is not null => "waiting",
         TaskOutcome.Running when task.WaitsOnAnswers || task.Stalled => "awaiting",
         TaskOutcome.Running => "running",
         TaskOutcome.Paused => "paused",
@@ -153,7 +155,7 @@ internal static class Format
     };
 
     /// <summary>A node's colour: a stalled one is never shown as running.</summary>
-    public static string Css(WorldNode node) => node.State is NodeState.Paused or NodeState.Pausing ? Css(node.State) : node.Stalled ? "awaiting" : node.Next is not null ? "next" : node.Checking ? "running" : Css(node.State);
+    public static string Css(WorldNode node) => node.State is NodeState.Paused or NodeState.Pausing ? Css(node.State) : node.Stalled ? "awaiting" : node.WaitsToMerge ? "waiting" : node.Next is not null ? "next" : node.Checking ? "running" : Css(node.State);
 
     public static string Css(LinkState state) => state switch
     {

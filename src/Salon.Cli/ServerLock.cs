@@ -77,6 +77,12 @@ internal sealed class ServerLock : IDisposable
     /// <summary>The process of the server that last wrote itself down; null where none did, or it has gone.</summary>
     public static int? Running(string dataFolder) => ReadOwner(Path.Combine(dataFolder, OwnerFile))?.ProcessId;
 
+    /// <summary>The server's process, where one is running on that data folder.</summary>
+    public static (int Id, DateTimeOffset? StartedAt)? Serving(string dataFolder) =>
+        ReadOwner(Path.Combine(dataFolder, OwnerFile)) is { } owner && ProcessIdentity.IsAlive(owner.ProcessId, owner.StartedAt)
+            ? (owner.ProcessId, owner.StartedAt)
+            : null;
+
     /// <summary>Writes down where this server is listening, for a second one to tell its user.</summary>
     public void Announce(string address, string version)
     {

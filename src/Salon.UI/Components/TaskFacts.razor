@@ -18,6 +18,10 @@
             {
                 <code>@branch</code>
             }
+            @if (task.Queued is { } queued)
+            {
+                <span class="queued">Place @queued.Place of @queued.Of to merge into <code>@queued.Branch</code></span>
+            }
             <span class="started">Started @Format.Day(task.StartedAt)</span>
         }
     </summary>
@@ -36,6 +40,11 @@
         @if (!task.Finished && task.DrivenBy is not null && task.Worktree is { } worktree)
         {
             <div><dt>Worktree</dt><dd><code>@worktree</code></dd></div>
+        }
+
+        @if (task.Queued is { } waits)
+        {
+            <div><dt>Merge queue</dt><dd>Place @waits.Place of @waits.Of to merge into <code>@waits.Branch</code></dd></div>
         }
 
         @if (task.Merge is { Done: true } merged)

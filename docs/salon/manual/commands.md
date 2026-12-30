@@ -176,7 +176,10 @@ escalation or landing that waits is not the one the subject names, or where its 
 The server also passes `--subject` alone, saying what the page showed, for an approval, a decline
 or a send back of a task's gate. The command is refused where another gate waits. A command you
 type names no gate and is taken for the one that waits. A gate's
-approval still merges. A retry, a send back, an answer or an added budget is recorded, and the
+approval still merges; a task of no plan waits for the head of its
+[merge queue](../concepts/SAL-CN-20-merge-queue.md) first, which the pause does not end, and
+`salon resume <task-id>` of it then lifts its pause and leaves the process that drives it to go
+on. A retry, a send back, an answer or an added budget is recorded, and the
 next step runs after the resume. A paused task can be declined, and must be before it is
 archived.
 
@@ -194,6 +197,14 @@ say what waits, with the pause after it, and stay under `Waiting on you`. A turn
 only while a process gives it: one whose process has ended leaves what is held Paused. Where
 `pauses.json`, `specialists.json`, or whether an agent under a held node is taking a turn, cannot be
 read, `salon status` prints what it can, writes the reason to the error output and fails.
+
+`salon status` also shows each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the
+repository in which something waits, under `Merge queue into <branch>`: the tasks and plans in it
+by address, numbered by place, the head marked with what it is doing where its own state tells. A
+task or plan behind the head reads `Waiting to merge` with the branch and its place, and waits on
+nobody: it is under `Under way`. A queue of one is not shown, and a place whose process has gone
+is left out. Where the queues cannot be read, `salon status` writes the reason to the error output
+and fails.
 
 In a listed repository `salon status` also shows the Desk's proposals. One that is open, or held,
 is under `Waiting on you` with its address and name, and a held one says what holds it. One that is

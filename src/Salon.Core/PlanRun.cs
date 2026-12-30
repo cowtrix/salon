@@ -445,6 +445,12 @@ public sealed record BranchConflicted : PlanEvent
 
     /// <summary>Those of <see cref="Paths"/> that are a submodule's pointer, which no mend can merge. A log written without them holds none.</summary>
     public IReadOnlyList<PointerConflict> Pointers { get; init; } = [];
+
+    /// <summary>
+    /// The landing was approved when this was found, and the approval stands until the mend of this conflict ends.
+    /// A log written without it folds as it did: the conflict withdrew the approval.
+    /// </summary>
+    public bool ApprovalStands { get; init; }
 }
 
 /// <summary>A check not run on a commit: it passed at an earlier one, and it ignores every path changed since.</summary>
@@ -1698,7 +1704,7 @@ public sealed record PlanState
             {
                 Landing = null,
                 HeldGate = null,
-                Approving = null,
+                Approving = Approving is { } carried && Mending?.TaskId == x.TaskId ? carried with { Commit = x.Commit } : null,
                 Revising = null,
                 Owed = TookInEscalation is not null && Fixing?.TaskId == x.TaskId ? x.Commit : Owed,
                 Mended = Tasks.LastOrDefault(t => t.TaskId == x.TaskId) is { Steps.Count: 0, Mend: null }
@@ -1782,7 +1788,7 @@ public sealed record PlanState
             StepWritten x => this with { Marked = [.. Marked, new MarkedStep(x.Step, x.Commit) { Dropped = x is StepDropped }] },
             StepFailed x => this with { Failures = [.. Failures, new StepFailure(x.Step, x.Note, x.By, x.How, x.Seq, x.At)] },
             StepMended x => this with { StepMends = [.. StepMends, x] },
-            BranchConflicted x => this with { Landing = null, HeldGate = null,Approving = null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) { Pointers = x.Pointers } },
+            BranchConflicted x => this with { Landing = null, HeldGate = null, Approving = x.ApprovalStands ? Approving : null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) { Pointers = x.Pointers } },
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
             {

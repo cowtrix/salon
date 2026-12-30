@@ -837,6 +837,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             Resume = task is not { Outcome: TaskOutcome.Paused, PausedForForks: true, Forks.Count: > 0 }
                 && (stands == Stands.Stopped || task is { DrivenBy: null, WaitsOnAnswers: false } || moving == Intervention.Resume),
             ForkHeld = task.Forks.Count > 0,
+            Queued = task.Queued is not null,
             ResumeTip = task switch
             {
                 { ProviderStop: not null } => "Run the step again",
@@ -1044,7 +1045,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         {
             <div class="toolbar commands">
                 <span class="muted">In a terminal in @Folder:</span>
-                @if (stands == Stands.HeldMerge)
+                @if (stands == Stands.HeldMerge && task.Queued is null)
                 {
                     <code>salon merge @id</code>
                 }

@@ -143,7 +143,9 @@ it records no result, and after Resume what had passed is kept and the rest is r
 task's merge that a pause holds are recorded as held, no landing is due while they are, and the
 server runs them after Resume as `salon merge` does. All of it happens after Resume. A recheck
 is refused under a pause, one waiting gives up its place, and Resume does not run it. A landing
-the person approved still merges.
+the person approved still merges once it is the head of its merge queue, where it needs no mend
+and no checks, as does a task of no plan they approved (SAL-CN-20). A landing that needs either
+keeps its approval and waits for Resume.
 
 ## Human steps and landing
 

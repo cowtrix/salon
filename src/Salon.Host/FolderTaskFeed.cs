@@ -26,6 +26,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private readonly ILogger<FolderTaskFeed> _logger;
     private readonly TimeProvider _time;
     private readonly IPauses? _pauses;
+    private readonly IMergeQueues? _queues;
     private readonly Func<string, TaskArchive?> _open;
     private readonly ArchivedTasks? _archive;
     private readonly string? _dataFolder;
@@ -58,11 +59,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <param name="readers">The program's one factory of readers, through which plans are read.</param>
     /// <param name="builds">Says whether the running build holds a human step's work. Without it nothing is said of that.</param>
     public FolderTaskFeed(IRepositorySource source, ILogger<FolderTaskFeed> logger, Salon.SourceControl.ISourceControl sourceControl, OutsideMet outside, PlanActivityReading activity,
-        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, ReadingRepositoryFactory readers, TaskRecordsFactory records, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null,
+        TimeProvider time, string? dataFolder, SpendingLimitFactory spending, PausesMaker pauses, MergeQueuesMaker queues, ReadingRepositoryFactory readers, TaskRecordsFactory records, Func<string, TaskArchive?>? open = null, ArchivedTasks? archive = null, Func<string, bool>? isRepository = null,
         BuildWork? builds = null)
     {
         _builds = builds;
         _pauses = dataFolder is null ? null : pauses(dataFolder);
+        _queues = dataFolder is null ? null : queues(dataFolder);
         _sourceControl = sourceControl;
         _readers = readers;
         _records = records;
@@ -120,6 +122,76 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         (repository.Paused, repository.PauseProblem) = (paused, problem);
         return true;
     }
+
+    /// <summary>
+    /// Reads the merge queues of a repository that someone waits in. Returns whether who waits where, or why it could
+    /// not be read, has changed.
+    /// </summary>
+    private bool ReadQueues(Watched repository)
+    {
+        if (_queues is null || repository.Tasks is null)
+        {
+            return false;
+        }
+
+        // What cannot be read is never taken to be empty: the last reading stands.
+        var read = repository.Queues;
+        string? problem = null;
+        try
+        {
+            read = _queues.ReadWaited(repository.Opened ??= PlanLandings.Open(repository.Path, _sourceControl));
+        }
+        catch (Exception e) when (e is MergeQueueUnavailableException or SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
+        {
+            problem = e.Message;
+        }
+
+        IReadOnlyList<MergeQueue> waited =
+        [
+            .. read.Where(queue => queue.Places.Count > 1)
+                .OrderBy(queue => queue.Branch, StringComparer.Ordinal),
+        ];
+
+        static IEnumerable<string> Said(IReadOnlyList<MergeQueue> queues) => queues.SelectMany(queue => queue.Places.Select(place => $"{queue.Branch}\n{place.Holder}"));
+
+        if (problem == repository.QueueProblem && Said(waited).SequenceEqual(Said(repository.Queues)))
+        {
+            return false;
+        }
+
+        (repository.Queues, repository.QueueProblem) = (waited, problem);
+        return true;
+    }
+
+    /// <summary>Where the holder waits behind the head of a queue; null where it does not.</summary>
+    private static MergeWait? PlaceOf(Watched repository, string holder) => repository.Queues
+        .SelectMany(queue => queue.Places.Select((place, at) => (place.Holder, Stands: new MergeWait(queue.Branch, at + 1, queue.Places.Count))))
+        .FirstOrDefault(found => found.Stands.Place > 1 && string.Equals(found.Holder, holder, StringComparison.OrdinalIgnoreCase)).Stands;
+
+    // A place says nothing of a task that has asked, ended or merged: it is on its way out of the queue.
+    private static TaskView Marked(Watched repository, TaskView task) =>
+        task is { Outcome: TaskOutcome.Running or TaskOutcome.Approved, GivenUp: false, WaitsOnAnswers: false, Merge: not { Done: true } }
+            && PlaceOf(repository, task.TaskId) is { } place
+            ? task with { Queued = place }
+            : task;
+
+    private static RepositoryPlan Marked(Watched repository, RepositoryPlan plan) =>
+        PlaceOf(repository, plan.Plan.Address.ToString()) is { } place ? plan with { Plan = PlanActivity.Queued(plan.Plan, place) } : plan;
+
+    /// <summary>The queues as shown, with what each head is doing as its own state tells it.</summary>
+    // With no queue it is the one empty list, so that a repository read again is equal to what it was.
+    private static IReadOnlyList<ShownQueue> Shown(Watched repository, IReadOnlyList<TaskView> tasks, IReadOnlyList<RepositoryPlan> plans) => repository.Queues.Count == 0 ? [] :
+    [
+        .. repository.Queues.Select(queue =>
+        {
+            var head = queue.Places[0].Holder;
+            var plan = plans.FirstOrDefault(p => p.Repository == repository.Key && string.Equals(p.Plan.Address.ToString(), head, StringComparison.OrdinalIgnoreCase));
+            var doing = plan is not null
+                ? plan.Plan.HeadDoing
+                : tasks.FirstOrDefault(t => t.Repository == repository.Key && string.Equals(t.TaskId, head, StringComparison.OrdinalIgnoreCase))?.HeadDoing(queue.Branch);
+            return new ShownQueue(queue.Branch, [.. queue.Places.Select(place => place.Holder)], doing);
+        }),
+    ];
 
     private volatile RefreshTimes _times = new();
 
@@ -200,7 +272,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             try
             {
-                return _snapshot.RepositoryTasksOf?.GetValueOrDefault(repository)?.ReadWhole(taskId);
+                return _snapshot.RepositoryTasksOf?.GetValueOrDefault(repository)?.ReadWhole(taskId) is { } whole ? whole with { Queued = found.Queued } : null;
             }
             catch (Exception e)
             {
@@ -433,6 +505,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 changed |= repository.Tasks.Refresh(clock, ended);
                 changed |= repository.Plans?.Refresh(_logger, clock, ended) ?? false;
                 changed |= ReadPauses(repository);
+                changed |= ReadQueues(repository);
             }
 
             _times = clock.Of(Stopwatch.GetElapsedTime(started), waited);
@@ -441,16 +514,20 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             _looked = false;
             if (changed)
             {
-                var tasks = _watched.Values.SelectMany(w => w.Tasks?.Views ?? [])
+                var tasks = _watched.Values.SelectMany(w => (w.Tasks?.Views ?? []).Select(task => Marked(w, task)))
                     .OrderByDescending(v => v.StartedAt ?? DateTimeOffset.MinValue)
                     .ThenByDescending(v => v.TaskId, StringComparer.Ordinal)
                     .ThenBy(v => v.Repository, StringComparer.Ordinal)
                     .ToList();
-                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon) { Paused = w.Paused, PauseProblem = w.PauseProblem, Checkout = GateSources.CheckoutOf(w.Path) }).ToList();
+                IReadOnlyList<RepositoryPlan> plans = [.. _order.Select(key => _watched[key]).SelectMany(w => (w.Plans?.Plans ?? []).Select(plan => Marked(w, plan)))];
+                var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)
+                {
+                    Paused = w.Paused, PauseProblem = w.PauseProblem, Queues = Shown(w, tasks, plans), QueueProblem = w.QueueProblem, Checkout = GateSources.CheckoutOf(w.Path),
+                }).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
                     _problem,
-                    [.. _order.Select(key => _watched[key]).SelectMany(w => w.Plans?.Plans ?? [])],
+                    plans,
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive),
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!),
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, Unread));
@@ -1192,7 +1269,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && (a.Change?.Refusals ?? []).SequenceEqual(b.Change?.Refusals ?? []) && a.TasksUnderWay == b.TasksUnderWay
             && a.Change?.Put == b.Change?.Put && a.Change?.Ask == b.Change?.Ask && a.PastChanges.SequenceEqual(b.PastChanges)
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
-            && (a.Doing is null ? b.Doing is null : b.Doing is not null && a.Doing.Same(b.Doing))
+            && (a.Doing is null ? b.Doing is null : b.Doing is not null && a.Doing.Same(b.Doing)) && a.HeadDoing == b.HeadDoing
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
             && a.SideBySide.SequenceEqual(b.SideBySide)
             && a.Spent == b.Spent
@@ -1286,8 +1363,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         public string? Icon;
         public Task? Seeking;
 
-        /// <summary>Opened only to say which repository a pause is of.</summary>
+        /// <summary>Opened only to say which repository a pause or a merge queue is of.</summary>
         public Salon.SourceControl.IRepository? Opened;
+
+        /// <summary>As last read: the queues someone waits in, of those whose process lives.</summary>
+        public IReadOnlyList<MergeQueue> Queues = [];
+        public string? QueueProblem;
 
         /// <summary>As last read: kept while the file cannot be understood.</summary>
         public IReadOnlyList<PauseNode> Paused = [];

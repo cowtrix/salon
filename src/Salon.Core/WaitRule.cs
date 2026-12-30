@@ -20,7 +20,7 @@ public static class WaitRule
     // though the server resumes one whose limit has a known reset. One that was ended there does not wait.
     // A stalled task does not wait either, unless the server leaves it: see TaskView.LeftStalled.
     public static bool Task(TaskView task) =>
-        task.Outcome == TaskOutcome.AwaitingGate || task.MergeWaits || task.WaitsOnAnswers || task.LeftStalled
+        task.Outcome == TaskOutcome.AwaitingGate || (task.MergeWaits && task.Queued is null) || task.WaitsOnAnswers || task.LeftStalled
         || (task.Outcome is TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit && !task.Finished && !task.GivenUp);
 
     /// <summary>
@@ -28,7 +28,7 @@ public static class WaitRule
     /// escalation of its plan about it waits whatever holds it.
     /// </summary>
     public static bool HeldTask(TaskView task) =>
-        Task(task) && (task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated || task.WaitsOnAnswers || task.MergeWaits);
+        Task(task) && (task.Outcome is TaskOutcome.AwaitingGate or TaskOutcome.Escalated || task.WaitsOnAnswers || (task.MergeWaits && task.Queued is null));
 
     /// <summary>A plan's own waits: to be approved, a change to it, or a choice asked away from a gate.</summary>
     public static bool Plan(PlanView plan) => plan.Unapproved || plan.Change is not null || plan.AskedOfYou.Count > 0;

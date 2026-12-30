@@ -264,6 +264,12 @@ a squash. A task of a plan merges into the plan's branch with either setting. Th
 squash commit before the branch moves to it, so a landing that was cut off is recorded as merged
 when it is tried again, and is not made twice.
 
+`PlanScheduler` decides at every look which plans want a place in the
+[merge queue](../concepts/SAL-CN-20-merge-queue.md) of the repository's branch, and gives up the
+places nothing wants; `PlanLandings.Land` merges an approved landing only at the head. Being the
+head is in no log, so it is asked again each time. A conflict recorded after an approval says that
+the approval stands (`approvalStands`), and a log without it folds as before.
+
 ## Project state
 
 What salon knows about a project is under `docs/salon/`; `docs/salon/README.md` says what each

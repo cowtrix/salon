@@ -538,7 +538,7 @@ public class PlanLandingTests
     }
 
     [Fact]
-    public async Task An_approved_landing_whose_branch_then_conflicts_with_the_repositorys_is_withdrawn_and_a_mend_is_started()
+    public async Task An_approved_landing_whose_branch_then_conflicts_with_the_repositorys_keeps_the_approval_and_a_mend_is_started()
     {
         var (repo, scheduler, _) = await Shown();
         using var _1 = repo;
@@ -551,7 +551,7 @@ public class PlanLandingTests
         Assert.True(Assert.Single(next).Mend);
         var state = Log(repo).State();
         Assert.Equal(["src/ok.txt"], state.Conflict?.Paths);
-        Assert.Null(state.Approving);
+        Assert.NotNull(state.Approving);
         Assert.Null(state.Landing);
         Assert.Equal(moved, repo.Head());
         Assert.Empty(state.Landed);

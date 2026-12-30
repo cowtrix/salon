@@ -32,6 +32,9 @@ under way, is not begun; the task then shows "Not merged" with the reason and wa
 `salon merge` or the page's Merge is used, or the branch is merged by hand and `salon merge` is
 told. A task of a plan merges into the plan's branch with either setting.
 
+A task of no plan merges only as the head of its branch's merge queue (SAL-CN-20), under a
+pause or not. Behind the head it waits to merge, and only then is its conflict looked for.
+
 A task's agent gives it a name of at most 40 characters and one emoji with `name_task`. The
 page shows both. The task is still found by what was asked.
 

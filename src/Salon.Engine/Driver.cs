@@ -168,7 +168,7 @@ public sealed class Driver
         string repositoryPath, IAgentProvider provider, ISourceControl sourceControl, TimeProvider time, IToolServer? toolServer,
         SpendingLimitFactory spending, TaskArchiveFactory archives, CatalogueFactory catalogues, RunningTasksFactory running, StepToolsFactory tools,
         ICommandRunner runner, IPageLooker looker, PlanTasks planTasks, PlanNoteFolders noteFolders, IMachineReadings readings, IResourceQueue? resources, string? dataFolder, IPauses? pauses, IProcessEnder processes, string? searchKey, TaskRecordsFactory records, LookSweep looks,
-        ForkHoldsFactory forks)
+        ForkHoldsFactory forks, IMergeQueues? mergeQueues)
     {
         _looks = looks;
         _forks = forks;
@@ -177,6 +177,7 @@ public sealed class Driver
         Searcher = new WebSearcher(new HttpWebSearchTransport(), time);
         _processes = processes;
         Pauses = pauses;
+        MergeQueues = mergeQueues;
         Readings = readings;
         Resources = resources;
         DataFolder = dataFolder;
@@ -210,6 +211,12 @@ public sealed class Driver
 
     /// <summary>What is paused on this machine; null without a data folder.</summary>
     internal IPauses? Pauses { get; set; }
+
+    /// <summary>
+    /// Where tasks of no plan take turns to merge; null without a data folder, and then a task merges as it ends.
+    /// Waiting behind the head is polled at <see cref="RunningPoll"/>.
+    /// </summary>
+    internal IMergeQueues? MergeQueues { get; set; }
 
     /// <summary>The version of the build this driver is part of, which the engine cannot tell for itself; empty where none is known.</summary>
     public string BuildVersion { get; set; } = "";
@@ -602,9 +609,26 @@ public sealed class Driver
     /// <param name="liftPause">True where a person resumes the task by name, which lifts a pause of its own first.</param>
     public async Task<TaskResult> ResumeAsync(string taskId, CancellationToken cancellationToken = default, bool liftPause = false)
     {
-        using var held = Hold(taskId);
+        TaskLock taken;
+        try
+        {
+            taken = Hold(taskId);
+        }
+        catch (SalonSetupException e) when (e.Error == SetupError.TaskBusy && liftPause)
+        {
+            if (ResumeWaitingToMerge(taskId) is { } lifted)
+            {
+                return lifted;
+            }
+
+            throw;
+        }
+
+        using var held = taken;
         return await OnAsync(taskId, held, async task =>
         {
+            var announced = false;
+
             // First, so that no fork is passed and no pause lifted on the way. A task that has merged has nothing left to hold.
             if (task.State is not { Finished: true, Merge.Done: true } && task.ForkedBy(stalls: true) is { Count: > 0 } forks)
             {
@@ -667,13 +691,54 @@ public sealed class Driver
             else if (task.State is { Finished: true, Outcome: TaskOutcome.Approved, GivenUp: false, OutcomeRecorded: true, Merge.Done: false })
             {
                 // Tried again; where it still conflicts, the loop opens the task again to resolve that.
-                task.MergeBack();
+                if (await task.WaitToMergeAsync(Announce, cancellationToken))
+                {
+                    task.MergeBack();
+                }
             }
 
             _repo.RemoveWorkingCopiesUnder(task.WorktreeRoot);
-            Driving?.Invoke(taskId, task.Directory);
+            Announce();
             return await task.LoopAsync(cancellationToken);
+
+            void Announce()
+            {
+                if (!announced)
+                {
+                    announced = true;
+                    Driving?.Invoke(taskId, task.Directory);
+                }
+            }
         });
+    }
+
+    /// <summary>
+    /// A paused task that waits in a merge queue is still driven, as a pause does not end that wait. Resuming it
+    /// lifts its own pause and leaves that process to go on. Null where the task does not stand so.
+    /// </summary>
+    private TaskResult? ResumeWaitingToMerge(string taskId)
+    {
+        var directory = Folder(taskId);
+        TaskReading.Require(directory, taskId);
+        var state = TaskState.Fold(new EventStore(Path.Combine(directory, "events.jsonl")).ReadFrom(0).Events);
+        if (state.MergeWaitsFor is null
+            || Pauses?.Look(_repo, PauseSubject.Task(taskId, state.Plan, state.Specialist)) is not { Held: true } holds)
+        {
+            return null;
+        }
+
+        if (Forks?.StoppingTask(taskId, state, stalls: true) is { Count: > 0 } forks)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, $"Task '{taskId}' is not resumed. {ForkHoldWords.HeldBy(forks)}");
+        }
+
+        if (holds.ResumeRefusal is { } parent)
+        {
+            throw new SalonSetupException(SetupError.NothingToActOn, parent);
+        }
+
+        Pauses.Resume(_repo, PauseNode.Task(taskId));
+        return new TaskResult(taskId, state.Outcome, directory, state.TaskBranch ?? "") { KeptFor = $"It waits to merge into {state.MergeWaitsFor}, and the process driving it goes on." };
     }
 
     /// <param name="shown">The record that opened the gate the decision was made on; null where the decision names none.</param>
@@ -804,6 +869,22 @@ public sealed class Driver
             }
 
             var tried = task.State.Merge;
+            var announced = false;
+            void Announce()
+            {
+                if (!announced)
+                {
+                    announced = true;
+                    Driving?.Invoke(taskId, task.Directory);
+                }
+            }
+
+            // A merge takes its turn, and both Settle and MergeBack make one. A wait that a fork ends records why.
+            if (task.State.Merge is not { Done: true })
+            {
+                await task.WaitToMergeAsync(Announce, cancellationToken);
+            }
+
             task.Settle();
             if (!task.State.OutcomeRecorded)
             {
@@ -821,7 +902,7 @@ public sealed class Driver
             // Announced only where there is more to run: a caller handed this off otherwise hears how the merge ended.
             if (task.ReopenForConflict() || task.PlanBranchUnchecked)
             {
-                Driving?.Invoke(taskId, task.Directory);
+                Announce();
             }
 
             return await task.LoopAsync(cancellationToken);
@@ -1270,6 +1351,7 @@ public sealed class Driver
         await using var task = Open(taskId, held);
         try
         {
+            task.OwnPlaces();
             return await move(task);
         }
         catch (Exception e) when (e is not (SalonSetupException or GitException))
@@ -1495,6 +1577,35 @@ public sealed class Driver
 
         public void Failed() => _failed = true;
 
+        /// <summary>
+        /// A place the task already has in a merge queue, such as one a server claimed for its resume, is this
+        /// drive's: it names this process, so that it goes with it, and is given up as the drive ends.
+        /// </summary>
+        public void OwnPlaces()
+        {
+            if (driver.MergeQueues is not { } queues)
+            {
+                return;
+            }
+
+            bool Mine(MergePlace place) => string.Equals(place.Holder, taskId, StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                var branches = queues.Read(Repo).Where(queue => queue.Places.Any(Mine)).Select(queue => queue.Branch).ToList();
+                if (branches.Count == 0)
+                {
+                    return;
+                }
+
+                _places.UnionWith(branches);
+                using var self = Process.GetCurrentProcess();
+                queues.Name(Repo, Mine, self.Id, ProcessIdentity.StartOf(self));
+            }
+            catch (MergeQueueUnavailableException)
+            {
+            }
+        }
+
         /// <summary>Records what has been kept since the log was last added to.</summary>
         public void TakeIn()
         {
@@ -1615,8 +1726,10 @@ public sealed class Driver
         /// Records what is kept and lets go a task still held: its move was refused, or drives nothing. It is not
         /// driven on here, where a refusal would not be heard until the drive ended.
         /// </summary>
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
+            // Here too for a drive that ended by an exception, and for a move that merged without driving on.
+            await LeaveQueuesAsync();
             while (!_broken && _held is { Released: false } && !LetGo())
             {
                 TakeIn();
@@ -1624,7 +1737,6 @@ public sealed class Driver
             }
 
             RemoveEmptyWorktreeFolders();
-            return ValueTask.CompletedTask;
         }
 
         /// <summary>Does <paramref name="work"/>, which may take long, taking in meanwhile what is kept.</summary>
@@ -1805,6 +1917,190 @@ public sealed class Driver
         /// <param name="stalls">Whether the holds are shown to a person, who is then told why no turn is coming.</param>
         public IReadOnlyList<ForkHold> ForkedBy(bool stalls = false) => driver.Forks?.StoppingTask(taskId, State, stalls) ?? [];
 
+        /// <summary>The queues the task has a place in, by branch.</summary>
+        private readonly HashSet<string> _places = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Takes the task's place in the queue of the branch its merge goes to, and says whether it may merge now:
+        /// it is the head, or no queue orders this merge. That is so without a data folder, for a task of a plan,
+        /// and, for a task not yet waiting, where the merge is held for another reason. The branch is read at
+        /// every look. A wait is recorded as it begins and as the turn comes, and no place is ever taken to be the
+        /// head while the queue cannot be read. A wait does not end at the head while a fork holds the task:
+        /// <see cref="WaitBehindAsync"/> then stops it.
+        /// </summary>
+        private bool TurnToMerge()
+        {
+            if (driver.MergeQueues is not { } queues || State.Plan is not null)
+            {
+                return true;
+            }
+
+            string? into;
+            try
+            {
+                // A task that waits stays in its queue while there is no target, as the head's own merge leaves none for a moment.
+                into = MergeTarget() ?? State.MergeWaitsFor ?? MergingUnderWay(queues);
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                // The merge reads the same, and says why it was not made.
+                return true;
+            }
+
+            if (into is null)
+            {
+                return true;
+            }
+
+            TryLeave(except: into);
+            var head = false;
+            try
+            {
+                head = queues.Join(Repo, into, taskId, gate: null).Head;
+                _places.Add(into);
+            }
+            catch (MergeQueueUnavailableException)
+            {
+            }
+
+            if (!head)
+            {
+                if (State.MergeWaitsFor != into)
+                {
+                    Append(new MergeQueued { Branch = into });
+                }
+            }
+            else if (State.MergeWaitsSince is { } since)
+            {
+                // Asked after the look that found the turn: a fork put during the wait holds the merge too.
+                if (ForkedBy().Count > 0)
+                {
+                    return false;
+                }
+
+                Append(new MergeTurnCame { WaitedMs = (long)(driver._time.GetUtcNow() - since).TotalMilliseconds });
+            }
+
+            return head;
+        }
+
+        /// <summary>
+        /// Whether a mend of a plan's conflict at a gate may run: its plan's place is the head of the queue. It takes
+        /// the place again where the mend had let it go. A mend for a step, with no gate reached, takes none.
+        /// </summary>
+        private bool PlanTurn()
+        {
+            if (driver.MergeQueues is not { } queues || State.Mend is null || Plan?.State() is not { Into: { } into } plan
+                || Wanted(plan) is not { } gate)
+            {
+                return true;
+            }
+
+            return queues.AtHead(Repo, into, Plan.Plan, gate);
+        }
+
+        /// <summary>Whether this is the mend of a plan that holds a place, after <see cref="PlanTurn"/> let it go on.</summary>
+        private bool HeadsPlan() =>
+            driver.MergeQueues is not null && State.Mend is not null && Plan?.State() is { Into: not null } plan && Wanted(plan) is not null;
+
+        private MergeGate? Wanted(PlanState plan)
+        {
+            try
+            {
+                MergeGate? gate = null;
+                if (plan.Approving is { } approved)
+                {
+                    gate = new MergeGate(approved.Gate, true);
+                }
+                else if (Repo.ReadFileAt(Repo.ResolveBranch(plan.Branch!), plan.Document!) is { } text)
+                {
+                    // What another plan's step is waited on for is the scheduler's to ask: it started this mend.
+                    var document = Plans.Read(Plan!.Plan, plan.WithAdded(text));
+                    if (PlanSchedule.Reached(plan with { Conflict = null, TookInEscalation = null }, document, _ => true) is { } reached
+                        && !plan.Tasks.Any(task => !task.Dropped && task.Merged is null && task.Mend is null))
+                    {
+                        gate = new MergeGate(reached.Letter, false);
+                    }
+                }
+
+                // The scheduler gives such a plan's place up, so the mend does not take it back.
+                return gate is not null && PlanScheduler.AwaitsPerson(plan, gate.Gate, TaskHeld) ? null : gate;
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Whether a pause or a fork holds another task of this task's plan.</summary>
+        private bool TaskHeld(string task) =>
+            driver.Pauses?.Look(Repo, PauseSubject.Task(task, State.Plan, null)).Held == true || driver.Forks?.StoppingTask(task).Count > 0;
+
+        /// <summary>
+        /// Waits out one look's time behind the head. A pause does not end the wait; a fork's hold does, and then
+        /// this is false: the task is recorded as paused for the forks alone, so that the server resumes it, or,
+        /// where it has finished already, its merge as held.
+        /// </summary>
+        private async Task<bool> WaitBehindAsync(CancellationToken cancellationToken)
+        {
+            var holds = ForkedBy();
+            if (holds.Count > 0)
+            {
+                var forks = holds.Select(hold => hold.Fork.Put.Id).ToList();
+                Append(State.Finished
+                    ? new MergeHeld { Into = State.MergeWaitsFor, Reason = ForkHoldWords.HeldBy(holds) }
+                    : new TaskPaused { Held = forks, Forks = forks });
+                return false;
+            }
+
+            await TakingInAsync(() => Task.Delay(driver.RunningPoll, cancellationToken));
+            return true;
+        }
+
+        /// <summary>For a task that has finished: waits until it may merge, and says whether it may.</summary>
+        /// <param name="behind">Called when it is found that there is a wait.</param>
+        public async Task<bool> WaitToMergeAsync(Action behind, CancellationToken cancellationToken)
+        {
+            while (!TurnToMerge())
+            {
+                behind();
+                if (!await WaitBehindAsync(cancellationToken))
+                {
+                    return false;
+                }
+
+                TakeIn();
+                WriteTakenIn();
+            }
+
+            return true;
+        }
+
+        /// <summary>Gives up every place but that in the queue of <paramref name="except"/>. One whose queue cannot be written is kept, to be tried again.</summary>
+        private void TryLeave(string? except = null)
+        {
+            foreach (var branch in _places.Where(branch => branch != except).ToList())
+            {
+                try
+                {
+                    driver.MergeQueues!.Leave(Repo, branch, taskId);
+                    _places.Remove(branch);
+                }
+                catch (MergeQueueUnavailableException)
+                {
+                }
+            }
+        }
+
+        /// <summary>Gives up every place, trying again for as long as the process lives: the next to ask drops only the places of processes that have ended.</summary>
+        private async Task LeaveQueuesAsync()
+        {
+            for (TryLeave(); _places.Count > 0; TryLeave())
+            {
+                await Task.Delay(driver.RunningPoll);
+            }
+        }
+
         /// <summary>The record of what stops the task at its next safe point, pauses and forks alike; null where nothing does.</summary>
         private TaskPaused? Stopped()
         {
@@ -1848,7 +2144,15 @@ public sealed class Driver
                             BeforeRun = true,
                         });
                         break;
-                    case RunStep when !_admitted:
+                    // A mend of an approved task's conflict is run at the head alone, so one cut off takes its place again first.
+                    case RunStep when State.MendsApproved && !TurnToMerge():
+                        await WaitBehindAsync(cancellationToken);
+                        break;
+                    case RunStep when !PlanTurn():
+                        await WaitBehindAsync(cancellationToken);
+                        break;
+                    // The head's mend waits for no running limit: every task behind it waits for it.
+                    case RunStep when !_admitted && !(State.MendsApproved && _places.Count > 0) && !HeadsPlan():
                         await TakingInAsync(() => AdmitAsync(cancellationToken));
                         break;
                     case RunStep step:
@@ -1882,6 +2186,10 @@ public sealed class Driver
                     case Finish { Outcome: TaskOutcome.Approved } when Unauthorised() is { } barred:
                         Append(new Escalated { StepId = workflow.Steps[^1].Id, Reason = barred });
                         break;
+                    // Taken here, so that a conflict is looked for at the head alone, against a target no queued task is about to move.
+                    case Finish { Outcome: TaskOutcome.Approved } when !TurnToMerge():
+                        await WaitBehindAsync(cancellationToken);
+                        break;
                     case Finish { Outcome: TaskOutcome.Approved } when TakeInConflict():
                         break;
                     case Finish finish:
@@ -1899,6 +2207,13 @@ public sealed class Driver
                             }
                         }
 
+                        // Cut off between the end and the merge: the merge Settle is about to make takes its turn too.
+                        if (State is { Finished: true, Outcome: TaskOutcome.Approved, OutcomeRecorded: false, Merge: null } && !TurnToMerge())
+                        {
+                            await WaitBehindAsync(cancellationToken);
+                            break;
+                        }
+
                         Settle();
                         if (ReopenForConflict())
                         {
@@ -1907,6 +2222,8 @@ public sealed class Driver
 
                         await TakingInAsync(() => CheckPlanBranchAsync(cancellationToken));
                         RemoveEmptyWorktreeFolders();
+                        // Whatever the task stopped for, and before it is let go: the process that takes it up next asks anew.
+                        await LeaveQueuesAsync();
                         var result = Result();
                         driver.Probe?.Invoke(DriverPoint.BeforeLetGo, State.CurrentStep ?? "", State.CurrentAttempt);
                         if (LetGo())
@@ -2289,6 +2606,27 @@ public sealed class Driver
 
         /// <summary>How often a task sets out to resolve its own conflict, over its whole life.</summary>
         private const int ConflictsResolved = 2;
+
+        /// <summary>
+        /// The branch to queue for where the checkout is in the middle of a merge and that branch's queue is held,
+        /// as the head's own merge leaves it for a moment; null otherwise.
+        /// </summary>
+        private string? MergingUnderWay(IMergeQueues queues)
+        {
+            if (Repo.UnderWay() is null || Repo.CheckedOutBranch() is not { } into || into == State.TaskBranch || (DraftRefusal() ?? Unauthorised()) is not null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return queues.Read(Repo).Any(queue => queue.Branch == into && queue.Places.Count > 0) ? into : null;
+            }
+            catch (MergeQueueUnavailableException)
+            {
+                return into;
+            }
+        }
 
         /// <summary>
         /// The branch the repository is on, where a task of no plan would be merged into it as things stand; null
@@ -2752,6 +3090,10 @@ public sealed class Driver
             string? held = null;
             try
             {
+                // The mend's merge carries an approval with it, which a branch moved by hand under the mend ends first.
+                log.Append(driver._time, plan => plan.Mending is { Merged: null } mend && mend.TaskId == taskId
+                    ? PlanBranches.MovedUnderMend(Repo, plan, State.Head)
+                    : null);
                 log.AppendAfterLanding(Repo, driver._time, driver.Posts, driver._looks, plan =>
                 {
                     into = plan.Branch;

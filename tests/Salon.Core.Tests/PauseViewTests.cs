@@ -63,6 +63,14 @@ public class PauseViewTests
     }
 
     [Fact]
+    public void A_held_task_that_waits_behind_the_head_of_a_merge_queue_runs_nothing_and_is_paused()
+    {
+        var waiting = Task(driven: true) with { Queued = new MergeWait("main", 2, 2) };
+
+        Assert.Equal(NodeState.Paused, Only(World(waiting, PauseNode.Task("r")), NodeKind.Task).State);
+    }
+
+    [Fact]
     public void A_paused_task_is_shown_neither_stalled_nor_waiting()
     {
         var task = Only(World(Task(driven: false), PauseNode.Task("r")), NodeKind.Task);

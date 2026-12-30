@@ -277,7 +277,7 @@ public class HeldAnswerTests : IDisposable
         Assert.Equal(2, Merges());
     }
 
-    private sealed class Watching(ISourceControl inner, Func<string, object?[], Func<object?>, object?> on) : ISourceControl
+    internal sealed class Watching(ISourceControl inner, Func<string, object?[], Func<object?>, object?> on) : ISourceControl
     {
         public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
 

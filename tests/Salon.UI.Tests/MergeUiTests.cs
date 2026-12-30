@@ -100,6 +100,15 @@ public class MergeDetailTests : BunitContext
     }
 
     [Fact]
+    public void A_held_merge_that_waits_in_a_queue_is_offered_no_merge_and_shows_no_banner()
+    {
+        var cut = Detail(MergeSamples.Held() with { Queued = new MergeWait("main", 2, 2) });
+
+        Assert.Empty(cut.FindAll(".banner.awaiting"));
+        Assert.Equal(["Archive", "Decline"], cut.FindAll(".toolbar button").Select(b => b.TextContent));
+    }
+
+    [Fact]
     public void With_no_commands_service_the_banner_says_what_to_type()
     {
         var task = MergeSamples.Held();

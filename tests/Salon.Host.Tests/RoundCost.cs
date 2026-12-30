@@ -301,7 +301,7 @@ public sealed class RoundCost(ITestOutputHelper output) : IDisposable
             feed = new FolderTaskFeed(
                 new FixedRepositories(listed), NullLogger<FolderTaskFeed>.Instance, source,
                 TestEngine.Of<OutsideMet>(source), TestEngine.Of<PlanActivityReading>(source), TimeProvider.System, _data.Path,
-                TestEngine.Of<SpendingLimitFactory>(source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(source), TestEngine.Of<TaskRecordsFactory>(source));
+                TestEngine.Of<SpendingLimitFactory>(source), data => new PauseFile(data), data => new MergeQueueFile(data), TestEngine.Of<ReadingRepositoryFactory>(source), TestEngine.Of<TaskRecordsFactory>(source));
             Read(feed);
         }));
         return (feed!, figure);

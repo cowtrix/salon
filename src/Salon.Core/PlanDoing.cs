@@ -188,7 +188,33 @@ public static class PlanActivity
         }
 
         var landing = view.Landing is { } shown ? shown with { Forks = held.Landing } : null;
-        return view with { Doing = doing, Steps = [.. view.Steps.Select(Mark)], Landing = landing };
+        return view with { Doing = doing, HeadDoing = HeadDoing(view, state), Steps = [.. view.Steps.Select(Mark)], Landing = landing };
+    }
+
+    private static string? HeadDoing(PlanView view, PlanState state) =>
+        state.Checking is { Running: not null, AwaitsTurn: false } ? "checking"
+        : state.Tasks.Any(task => task is { Dropped: false, Discarded: false, Merged: null, Mend: not null }) ? "mending"
+        : state.Conflict is not null ? $"taking {state.Into ?? "main"} in"
+        : view.Landing is { Approved: true } ? "merging"
+        : null;
+
+    /// <summary>
+    /// The view of a plan that waits behind the head of a merge queue: it says so, whatever else it would be said to
+    /// do, as it takes nothing in, mends nothing and checks no landing. A check that really runs is still said, and a
+    /// landing that is shown to the person has given its place up. A merge the checkout refused is no longer refused:
+    /// the plan takes a place again only once nothing would refuse it.
+    /// </summary>
+    public static PlanView Queued(PlanView view, MergeWait place)
+    {
+        if (!view.Runs || view.Landing is { Approved: false })
+        {
+            return view;
+        }
+
+        var waits = view.Landing is { Refused: not null } landing ? view with { Landing = landing with { Refused = null } } : view;
+        return view.Doing is { Check: not null, AwaitsTurn: false }
+            ? waits
+            : waits with { Doing = new PlanDoing(PlanDoingKind.Waiting, $"{MergeWait.Waiting} {place.Said}") { State = MergeWait.Waiting } };
     }
 
     private static PlanDoing? Of(PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, PlanHeldBy held, IReadOnlyList<PlanStep> next, IReadOnlyList<string> forks, string? tip)

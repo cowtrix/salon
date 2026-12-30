@@ -60,7 +60,7 @@ else if (task.GivenUp && task.Outcome == TaskOutcome.Approved)
         <p class="muted note">Approved, not merged · @task.Merge?.Problem</p>
     </div>
 }
-else if (task.MergeWaits)
+else if (task.MergeWaits && task.Queued is null)
 {
     <div class="banner awaiting">
         @task.Merge!.Problem

@@ -396,6 +396,8 @@
 
                         @TaskRows(rows)
 
+                        @MergeQueues(node.Repository ?? "", folder)
+
                         <dl class="facts desk-facts">
                             @if (!counted)
                             {
@@ -615,6 +617,45 @@
                     </ul>
                 </details>
             }
+        }
+    };
+
+    private RenderFragment MergeQueues(string repository, RepositoryView? shown) => __builder =>
+    {
+        @if (shown?.QueueProblem is { } unread)
+        {
+            <div class="banner failed" role="alert">@unread</div>
+        }
+
+        @foreach (var queue in shown?.Queues ?? [])
+        {
+            <h3 @key="@($"queue-{queue.Branch}")">Merge queue into <code>@queue.Branch</code></h3>
+            <ol class="desk-tasks desk-queue" aria-label="@($"Merge queue into {queue.Branch}")">
+                @foreach (var (holder, place) in queue.Holders.Select((holder, at) => (holder, at + 1)))
+                {
+                    var one = Session.World.Find(WorldView.TaskNodeId(repository, holder))
+                        ?? (Addresses.Parse(holder) is { } plan ? Session.World.Find(WorldView.PlanNodeId(repository, plan)) : null);
+                    <li @key="holder">
+                        <span class="place">@(place).</span>
+                        @if (one?.Address is { } address)
+                        {
+                            <AddressBadge Address="@address" Session="Session" Repository="@repository" />
+                        }
+                        @if (one is not null)
+                        {
+                            <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Plan ? PlanTitle(one) : Format.Title(one))</button>
+                        }
+                        else
+                        {
+                            <code>@holder</code>
+                        }
+                        @if (place == 1)
+                        {
+                            <span class="muted">head@(queue.Doing is { } doing ? $" · {doing}" : "")</span>
+                        }
+                    </li>
+                }
+            </ol>
         }
     };
 

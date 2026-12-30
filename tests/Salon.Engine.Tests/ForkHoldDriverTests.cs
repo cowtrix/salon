@@ -70,6 +70,104 @@ public sealed class ForkHoldDriverTests : IDisposable
     }
 
     [Fact]
+    public async Task A_fork_ends_a_tasks_wait_to_merge_and_the_task_is_released_to_merge_once_it_lets_go()
+    {
+        var queues = new MergeQueueFile(_data.Path);
+        queues.Join(Repository, "main", "other", gate: null);
+        Driver Queueing()
+        {
+            var driver = Driver();
+            driver.MergeQueues = queues;
+            driver.RunningPoll = TimeSpan.FromMilliseconds(20);
+            return driver;
+        }
+
+        await Start(Queueing());
+        var waiting = Task.Run(() => Queueing().DecideAsync("t", approve: true));
+        var log = new EventStore(Path.Combine(_repo.TasksDirectory, "t", "events.jsonl"));
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!log.ReadFrom(0).Events.Any(e => e is MergeQueued))
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromMinutes(2), "The task did not come to wait.");
+            await Task.Delay(20);
+        }
+
+        await Choose("TST-TK-1");
+
+        Assert.Equal(TaskOutcome.Paused, (await waiting).Outcome);
+        Assert.Equal(["other"], queues.Read(Repository).SelectMany(queue => queue.Places).Select(place => place.Holder));
+
+        Answer();
+        Turn();
+        Assert.Equal(["t"], Holds().Released());
+        queues.Leave(Repository, "main", "other");
+        Assert.True((await Queueing().ResumeAsync("t")).Merge is { Done: true });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_fork_put_as_the_turn_comes_still_holds_the_merge(bool salonMerge)
+    {
+        var queues = new MergeQueueFile(_data.Path);
+        await Start(Driver());
+        if (salonMerge)
+        {
+            // Held by the person's own change, so that salon merge has it to do.
+            _repo.Write("src/ok.txt", "my work in progress\n");
+            await Driver().DecideAsync("t", approve: true);
+            File.Delete(Path.Combine(_repo.Root, "src", "ok.txt"));
+        }
+
+        queues.Join(Repository, "main", "other", gate: null);
+        var driver = Driver();
+        driver.RunningPoll = TimeSpan.FromMilliseconds(20);
+        driver.MergeQueues = new BetweenTwoLooks(queues, () =>
+        {
+            Choose("TST-TK-1").GetAwaiter().GetResult();
+            queues.Leave(Repository, "main", "other");
+        });
+
+        var result = await (salonMerge ? driver.MergeAsync("t") : driver.DecideAsync("t", approve: true));
+
+        Assert.False(result.Merge is { Done: true });
+        Assert.DoesNotContain(_repo.Events("t"), e => e is Merged or MergeTurnCame);
+        Assert.Empty(queues.Read(Repository).SelectMany(queue => queue.Places));
+        if (salonMerge)
+        {
+            Assert.Contains("Held by", _repo.Events("t").OfType<MergeHeld>().Last().Reason, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal([Fork], _repo.Events("t").OfType<TaskPaused>().Single().Forks!);
+            Assert.DoesNotContain(_repo.Events("t"), e => e is TaskFinished);
+        }
+    }
+
+    /// <summary>Runs <paramref name="act"/> as the queue is asked a second time: after the look that asked the forks.</summary>
+    private sealed class BetweenTwoLooks(IMergeQueues queues, Action act) : IMergeQueues
+    {
+        private int _looks;
+
+        public MergeTurn Join(SourceControl.IRepository repository, string branch, string holder, MergeGate? gate)
+        {
+            if (++_looks == 2)
+            {
+                act();
+            }
+
+            return queues.Join(repository, branch, holder, gate);
+        }
+
+        public void Leave(SourceControl.IRepository repository, string branch, string holder) => queues.Leave(repository, branch, holder);
+
+        public IReadOnlyList<MergeQueue> Read(SourceControl.IRepository repository) => queues.Read(repository);
+
+        public void Name(SourceControl.IRepository repository, Func<MergePlace, bool> which, int processId, DateTimeOffset? startedAt) =>
+            queues.Name(repository, which, processId, startedAt);
+    }
+
+    [Fact]
     public async Task A_task_the_person_paused_is_not_released_by_a_forks_answer()
     {
         var driver = Driver();
@@ -118,7 +216,7 @@ public sealed class ForkHoldDriverTests : IDisposable
         Assert.Null(await scheduler.CheckAsync(One));
         await Choose("TST-PL-1a");
         void Approve() => TestEngine.Of<PlanLandings>(_repo.Source)
-            .Approve(Repository, One, TestEngine.Counting(_repo.Root, _repo.Source), _data.Path);
+            .Approve(Repository, One, TestEngine.Counting(_repo.Root, _repo.Source), _data.Path, server: null);
 
         Assert.Contains(Fork, Assert.ThrowsAny<SalonSetupException>(Approve).Message, StringComparison.Ordinal);
 
@@ -250,7 +348,7 @@ public sealed class ForkHoldDriverTests : IDisposable
     private FolderTaskFeed Feed() => new(
         new FixedRepositories(new ListedRepository(_key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
         TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), TimeProvider.System, _data.Path,
-        TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source),
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), data => new MergeQueueFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source),
         TestEngine.Of<TaskRecordsFactory>(_repo.Source), isRepository: Directory.Exists);
 
     private static void Until(FolderTaskFeed feed, Func<TaskView, bool> seen) => Assert.True(SpinWait.SpinUntil(

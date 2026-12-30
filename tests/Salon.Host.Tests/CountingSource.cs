@@ -91,6 +91,7 @@ internal static class SimulatedFeeds
         dataFolder: null,
         TestEngine.Of<SpendingLimitFactory>(source, time),
         pauses: data => new PauseFile(data),
+        queues: data => new MergeQueueFile(data),
         readers: TestEngine.Of<ReadingRepositoryFactory>(source),
         TestEngine.Of<TaskRecordsFactory>(source),
         open: source.ArchiveAt,

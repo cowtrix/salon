@@ -47,6 +47,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | SAL-CN-15 | Pause | pausing, resuming and aborting a repository, agent, plan or task |
 | SAL-CN-16 | Reference | naming one record of a log as it stood, how it resolves and the links made with it |
 | SAL-CN-19 | Feedback | what the person gives on salon: its kinds, states and rules |
+| SAL-CN-20 | Merge queue | the order in which approved tasks of no plan merge into a branch |
 
 ## The manual
 

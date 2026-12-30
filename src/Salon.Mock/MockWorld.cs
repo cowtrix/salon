@@ -935,6 +935,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _repositories.Add(new RepositoryView(key, folder));
     }
 
+    /// <summary>A merge queue of the repository, head first, and what its head is doing.</summary>
+    internal void Queue(string repository, string branch, string doing, params string[] holders)
+    {
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { Queues = [.. _repositories[at].Queues, new ShownQueue(branch, holders, doing)] };
+    }
+
     /// <summary>The repository's pauses have this node recorded.</summary>
     internal void Pause(string repository, PauseNode node)
     {
@@ -1473,9 +1480,14 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     {
         var codes = _tasks.ToDictionary(t => WorldView.TaskNodeId(t.Repository, t.TaskId), t => t.Shortcode);
         var listed = _repositories.Select(r => r.Key).ToHashSet();
-        TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => t.View).OrderByDescending(t => t.StartedAt)];
+        // Those behind the head of a queue the scene made wait for it, as the feed marks them.
+        var queued = _repositories
+            .SelectMany(r => r.Queues.SelectMany(queue => queue.Holders.Skip(1).Select((holder, at) => (Key: (r.Key, holder), Place: new MergeWait(queue.Branch, at + 2, queue.Holders.Count)))))
+            .ToDictionary(q => q.Key, q => q.Place);
+        TaskView[] all = [.. _tasks.Where(t => listed.Contains(t.Repository)).Select(t => queued.TryGetValue((t.Repository, t.TaskId), out var place) ? t.View with { Queued = place } : t.View).OrderByDescending(t => t.StartedAt)];
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
-        RepositoryPlan[] plans = [.. _plans.Select(p => Counted(p, all))];
+        RepositoryPlan[] plans = [.. _plans.Select(p => Counted(p, all))
+            .Select(p => queued.TryGetValue((p.Repository, p.Plan.Address.ToString()), out var place) ? p with { Plan = PlanActivity.Queued(p.Plan, place) } : p)];
         var mapped = WorldView.Of(_repositories.Select(r => r.World), tasks, plans);
         // A Desk the scene made stands in place of the plain one every repository has.
         var made = _extras.Select(n => n.Id).ToHashSet();

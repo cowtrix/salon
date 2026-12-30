@@ -124,6 +124,9 @@ public sealed record WorldNode
     /// <summary>Under way with nothing driving it.</summary>
     public bool Stalled { get; init; }
 
+    /// <summary>On a task: it waits behind the head of a merge queue. No sign and no count: nothing of the person is waited for.</summary>
+    public bool WaitsToMerge { get; init; }
+
     /// <summary>On a step of a plan that can start: that it is next, or in a few words what holds it.</summary>
     public string? Next { get; init; }
 
@@ -563,7 +566,7 @@ public sealed class WorldView
                 .ToDictionary(t => t.Key, t => (t.Task, t.Holds), StringComparer.Ordinal);
             // A driver that still runs a held task stops it at its next safe point; one that only waits its turn runs nothing.
             _pausing = _held
-                .Where(t => t.Value.Task is { Outcome: TaskOutcome.Running, Stalled: false, WaitsToStart: false, EndedAsking: false })
+                .Where(t => t.Value.Task is { Outcome: TaskOutcome.Running, Stalled: false, WaitsToStart: false, EndedAsking: false, Queued: null })
                 .Select(t => t.Key)
                 .ToHashSet(StringComparer.Ordinal);
         }
@@ -810,6 +813,7 @@ public sealed class WorldView
                 TaskOutcome.Running => NodeState.Running,
                 TaskOutcome.Paused => NodeState.Paused,
                 TaskOutcome.AwaitingGate or TaskOutcome.ProviderLimit => NodeState.AwaitingHuman,
+                TaskOutcome.Approved when task.Queued is not null => NodeState.Running,
                 TaskOutcome.Approved when task.MergeWaits => NodeState.AwaitingHuman,
                 TaskOutcome.Approved => NodeState.Passed,
                 TaskOutcome.Rejected => NodeState.Failed,
@@ -823,7 +827,8 @@ public sealed class WorldView
             GivenUp = task.GivenUp,
             Unread = unread,
             Stalled = stalled,
-            Live = !unread && (waits || !task.Finished),
+            Live = !unread && (waits || !task.Finished || task.Queued is not null),
+            WaitsToMerge = task.Queued is not null,
             Problem = task.Problem,
             ChangedAt = task.LastEventAt,
             Repository = task.Repository,
@@ -956,8 +961,8 @@ public sealed class WorldView
             Role = task.Merge?.Into is { Length: > 0 } into ? $"into {into}" : "",
             State = mergeState,
             Parent = id,
-            WaitsOnHuman = task.MergeWaits,
-            Problem = task.MergeWaits ? task.Merge?.Problem : null,
+            WaitsOnHuman = task.MergeWaits && task.Queued is null,
+            Problem = task.MergeWaits && task.Queued is null ? task.Merge?.Problem : null,
             Repository = task.Repository,
             TaskId = task.TaskId,
         });
@@ -996,6 +1001,11 @@ public sealed class WorldView
             if (task.Tag is not null)
             {
                 return NodeState.Failed;
+            }
+
+            if (task.Queued is not null)
+            {
+                return NodeState.Waiting;
             }
 
             if (task.MergeWaits)

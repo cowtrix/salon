@@ -370,6 +370,20 @@ public sealed record TaskView
     /// <summary>It has work to run and waits for fewer of the repository's tasks to be running.</summary>
     public bool WaitsToStart => QueuedSince is not null && Outcome == TaskOutcome.Running && !Finished;
 
+    /// <summary>Where the task waits in a merge queue; null where it does not. It is in no log: whoever reads the queues sets it.</summary>
+    public MergeWait? Queued { get; init; }
+
+    /// <summary><see cref="TaskState.ResolvingConflict"/>.</summary>
+    public bool ResolvingConflict { get; init; }
+
+    /// <summary>What the task is doing at the head of the merge queue of <paramref name="into"/>; null where its state does not tell.</summary>
+    public string? HeadDoing(string into) =>
+        Steps.FirstOrDefault(step => step.Status == StepStatus.Running) is { } under
+            ? under.Step.Kind == StepKind.Check ? "checking" : ResolvingConflict ? "mending" : null
+            : Outcome == TaskOutcome.Approved && Merge is not { Done: true } ? "merging"
+            : Outcome == TaskOutcome.Running && ResolvingConflict ? $"taking {into} in"
+            : null;
+
     /// <summary>The task is shown waiting on the person's answers: a step ended asking, or the step a process is running has asked.</summary>
     public bool WaitsOnAnswers => EndedAsking || (RunningStepAsks && DrivenBy is not null);
 
@@ -878,6 +892,7 @@ public sealed record TaskView
             LastEventAt = events.Count > 0 ? events[^1].At : null,
             EventCount = events.Count,
             CurrentStep = state.CurrentStep,
+            ResolvingConflict = state.ResolvingConflict,
             Steps = builtSteps,
             Loops = [.. workflow.Loops.Select(l => new LoopView(l.From, l.BackTo, l.Limit, state.LoopCounts.GetValueOrDefault(l.From)))],
             EscalatedStep = escalatedStep,

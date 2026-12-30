@@ -151,7 +151,7 @@ public class StatusCommandTests : IDisposable
     private FolderTaskFeed Feed(string key) => new(
         new FixedRepositories(new ListedRepository(key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
         TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), new HardeningTests.FixedTime(Now), _data.Path,
-        TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source),
+        TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), data => new MergeQueueFile(data), TestEngine.Of<ReadingRepositoryFactory>(_repo.Source),
         TestEngine.Of<TaskRecordsFactory>(_repo.Source), isRepository: Directory.Exists);
 
     [Fact]

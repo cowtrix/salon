@@ -4,7 +4,7 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>How a repository's other tasks stand against the number that may run at once.</summary>
-/// <param name="Running">Those a process drives that are not waiting on a person, nor for their turn.</param>
+/// <param name="Running">Those a process drives that are not waiting on a person, nor for their turn, nor to merge.</param>
 /// <param name="Waiting">Those a process drives that wait their turn: since when, and their ids.</param>
 public sealed record RunningStanding(int Running, IReadOnlyList<(DateTimeOffset Since, string TaskId)> Waiting);
 
@@ -40,7 +40,8 @@ public sealed class RunningTasks(string repositoryRoot, ISourceControl sourceCon
                 continue;
             }
 
-            if (state is not { Outcome: TaskOutcome.Running, Finished: false })
+            // One that waits for its place to merge runs nothing, and waits for no turn to start.
+            if (state is not { Outcome: TaskOutcome.Running, Finished: false, MergeWaitsFor: null })
             {
                 continue;
             }

@@ -314,6 +314,18 @@ public sealed record TaskState
     /// <summary>The resolution of <see cref="Conflict"/> is still what is under way: the task has not since reached a gate or its end.</summary>
     public bool ResolvingConflict { get; init; }
 
+    /// <summary>
+    /// A resolution is under way and the approval it was made under still stands, with a gate or without one: no
+    /// escalation has withdrawn it. <see cref="ResolvingConflict"/> outlives an escalation, and so does not say this.
+    /// </summary>
+    public bool MendsApproved { get; init; }
+
+    /// <summary>The branch in whose merge queue the task waits for its place; null when it does not wait.</summary>
+    public string? MergeWaitsFor { get; init; }
+
+    /// <summary>Since when it has waited so; null when it does not.</summary>
+    public DateTimeOffset? MergeWaitsSince { get; init; }
+
     /// <summary>How many times, over its whole life, the task has set out to resolve its own conflict.</summary>
     public int ConflictsBegun { get; init; }
 
@@ -400,6 +412,8 @@ public sealed record TaskState
 
     public static TaskState Fold(IEnumerable<TaskEvent> events) => events.Aggregate(Initial, (s, e) => s.Apply(e));
 
+    private TaskState NotWaitingToMerge() => this with { MergeWaitsFor = null, MergeWaitsSince = null };
+
     public TaskState Apply(TaskEvent e)
     {
         var next = e switch
@@ -443,7 +457,7 @@ public sealed record TaskState
             QuestionPut x => this with { Questions = Questions.Add(x) },
             QuestionMove x => this with { Answers = Answers.Add(x) },
             QuestionRecorded x => this with { Recorded = Recorded.Add(x.Question), Head = x.Commit },
-            StepStarted x => this with
+            StepStarted x => NotWaitingToMerge() with
             {
                 Began = Began.SetItem(x.StepId, x.Seq),
                 CurrentStep = x.StepId,
@@ -467,6 +481,8 @@ public sealed record TaskState
             ScopeViolation =>this with { Violating = true },
             StartQueued x => this with { QueuedSince = QueuedSince ?? x.At },
             StartAdmitted => this with { QueuedSince = null },
+            MergeQueued x => this with { MergeWaitsFor = x.Branch, MergeWaitsSince = MergeWaitsSince ?? x.At },
+            MergeTurnCame => NotWaitingToMerge(),
             ToolCallStarted { Tool: ToolCommands.Look } x => this with { Looks = Looks.Add(LookMade.Of(x)) },
             // A call answered that it still waits looked at nothing, and the call that takes up its place is recorded anew.
             ToolCallFinished { End: ToolCallFinished.Waiting } x => this with { Looks = Looks.RemoveAll(look => look.Call == x.Call) },
@@ -527,16 +543,19 @@ public sealed record TaskState
                 FinishEscalated = x.OfFinish,
                 BroughtUpSinceEscalated = false,
                 ApprovedGate = null,
+                MendsApproved = false,
+                MergeWaitsFor = null,
+                MergeWaitsSince = null,
                 StoppedBeforeRun = x.BeforeRun,
                 UnfinishedReason = x.BeforeRun ? UnfinishedReason : Phase == StepPhase.Succeeded ? x.Reason : null,
                 CurrentStep = x.BeforeRun ? x.StepId : CurrentStep,
                 // An interrupted attempt stays one, so that its rewind still comes.
                 Phase = x.BeforeRun && Phase != StepPhase.InProgress ? StepPhase.Ready : Phase,
             },
-            BudgetExceeded x => this with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
-            ProviderLimitReached x => this with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
+            BudgetExceeded x => NotWaitingToMerge() with { Outcome = TaskOutcome.BudgetExceeded, LimitUntil = x.Until, PlanStop = x.Plan is not null, StepStop = x.Step },
+            ProviderLimitReached x => NotWaitingToMerge() with { Outcome = TaskOutcome.ProviderLimit, ProviderStop = x },
             ProviderLimitResumed => this with { Outcome = TaskOutcome.Running, GivenUp = false, ProviderStop = null },
-            TaskPaused paused => this with { Outcome = TaskOutcome.Paused, QueuedSince = null, PausedForForks = paused.ForForksAlone },
+            TaskPaused paused => NotWaitingToMerge() with { Outcome = TaskOutcome.Paused, QueuedSince = null, PausedForForks = paused.ForForksAlone },
             TaskResumed => this with { Outcome = TaskOutcome.Running },
             GateOpened x => this with
             {
@@ -545,6 +564,7 @@ public sealed record TaskState
                 Outcome = TaskOutcome.AwaitingGate,
                 WaitsOn = null,
                 ResolvingConflict = false,
+                MendsApproved = false,
             },
             GateDecided x => x.Approved
                 ? this with { CurrentStep = x.StepId, Phase = StepPhase.Succeeded, Outcome = TaskOutcome.Running, WaitsOn = null, ApprovedGate = x.StepId }
@@ -603,6 +623,7 @@ public sealed record TaskState
                 SummaryRecorded = false,
                 Conflict = x,
                 ResolvingConflict = true,
+                MendsApproved = true,
                 ConflictsBegun = ConflictsBegun + 1,
                 ConflictMarked = ConflictMarked.Union(x.Marked),
             },
@@ -612,12 +633,12 @@ public sealed record TaskState
             // Outside a stop at the task's own bound, a raise is to the bound and to nothing else.
             BudgetAdded x => this with { Budget = x.Step ? Budget : Budget + x.Tokens, StepBound = x.Step ? StepBound + x.Tokens : StepBound, RaisesRecorded = x.KeptAs is { } raise ? RaisesRecorded.Add(raise) : RaisesRecorded },
             // A summary written before the task was declined does not say so, and is committed where nothing merges it.
-            Salon.Core.GivenUp => this with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false, AuthorSessions = AuthorSessions.Clear() },
-            TaskFinished x => this with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false, AuthorSessions = AuthorSessions.Clear() },
+            Salon.Core.GivenUp => NotWaitingToMerge() with { GivenUp = true, NotUpToDate = null, WaitsOn = null, WaitEndReason = null, SummaryRecorded = false, AuthorSessions = AuthorSessions.Clear() },
+            TaskFinished x => NotWaitingToMerge() with { Outcome = x.Outcome, Finished = true, WaitsOn = null, ResolvingConflict = false, MendsApproved = false, AuthorSessions = AuthorSessions.Clear() },
             SummaryRecorded x => this with { SummaryRecorded = true, Head = x.Commit ?? Head },
             OutcomeRecorded x => this with { OutcomeRecorded = true, Head = x.Commit ?? Head },
-            Merged x => this with { Merge = new MergeStanding(x.Into, x.Commit, null) },
-            MergeHeld x => this with { Merge = new MergeStanding(x.Into, null, x.Reason) },
+            Merged x => NotWaitingToMerge() with { Merge = new MergeStanding(x.Into, x.Commit, null) },
+            MergeHeld x => NotWaitingToMerge() with { Merge = new MergeStanding(x.Into, null, x.Reason) },
             MergeReopened => this with { Outcome = TaskOutcome.Running, Finished = false, Merge = null, SummaryRecorded = false, OutcomeRecorded = false },
             BranchTagged x => this with { Tag = x.Tag },
             _ => this,

@@ -376,6 +376,9 @@ public sealed record PlanView
     /// <summary>What the plan does while no task shows it. <see cref="Of"/> leaves it to <see cref="PlanActivity"/>.</summary>
     public PlanDoing? Doing { get; init; }
 
+    /// <summary>What the plan would be said to be doing at the head of a merge queue; null where its state does not tell. Set with <see cref="Doing"/>.</summary>
+    public string? HeadDoing { get; init; }
+
     /// <summary>The change that waits on the person; null when none does, and for a plan that has ended.</summary>
     public PlanChangeView? Change { get; init; }
 

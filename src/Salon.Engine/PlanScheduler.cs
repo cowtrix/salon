@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
@@ -31,12 +32,14 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// What it only reads it asks of <c>reader</c>, which it makes forget after each landing and taking in, and at each
 /// <see cref="Next"/> where <c>forgets</c>. What lands, takes in or checks asks git.
 /// Its looks judge by the plans' <c>states</c>, which the repository's <see cref="OwnerNews"/> may share.
+/// With <c>queues</c>, a plan at a gate or with an approved landing holds a place for the repository's branch for as
+/// long as it is salon at work (<see cref="Wanted"/>), and only the head takes in, mends and runs the landing's checks.
 /// </summary>
 public sealed class PlanScheduler(
     string folder, ISourceControl sourceControl, RepositoryReader reader, bool forgets, PlanStates states, TimeProvider time,
     RunningTasksFactory running, PlanBranchesFactory planBranches,
     PlanTasks planTasks, PlanLandings landings, OutsideMet outside,
-    Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting)
+    Func<IResourceQueue?>? resources, string? dataFolder, Func<string, SpendingLimit> counting, IMergeQueues? queues)
 {
     /// <summary>The workflow a step's task runs, which has a review of its own.</summary>
     public const string Workflow = "reviewed";
@@ -45,6 +48,12 @@ public sealed class PlanScheduler(
     public static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
     private readonly Dictionary<Address, Reading> _read = [];
+
+    // Approved landings whose merge was held back, and the branches they were held back on.
+    private readonly Dictionary<Address, (string Tip, string From, DateTimeOffset At)> _heldBack = [];
+
+    // Tasks whose claimed place is still to be given up.
+    private readonly HashSet<string> _unclaimed = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = [];
     private IReadOnlyList<Address> _owed = [];
     private IReadOnlyList<(Address Plan, TaskChecksHeld Checks)> _held = [];
@@ -54,6 +63,14 @@ public sealed class PlanScheduler(
     private IRepository? _reading;
     private PlanBranches? _branches;
     private RunningTasks? _running;
+
+    // As the last look found them: the plans at the head of a queue, and those whose landing is approved and may
+    // run checks under a pause that need none.
+    private IReadOnlySet<Address> _heads = new HashSet<Address>();
+    private IReadOnlySet<Address> _approvedHeads = new HashSet<Address>();
+
+    // Paused plans that let their place go for a mend or checks: they take none again before Resume.
+    private readonly ConcurrentDictionary<Address, bool> _needsResume = [];
 
     // What a step comes after in another plan is met by that plan's log, which moves with no branch or log of
     // this plan moving, so the waits of a reading made while one was unmet are judged again at each look.
@@ -99,6 +116,9 @@ public sealed class PlanScheduler(
     /// <summary>Whether a pause holds a plan, asked for its ready steps and its checks; null where nothing is paused.</summary>
     public Func<Address, bool>? Paused { get; set; }
 
+    /// <summary>Whether a pause or a fork holds a task, asked of one whose merge's checks are held; null where nothing holds one.</summary>
+    public Func<string, bool>? TaskHeld { get; set; }
+
     /// <summary>Reads once, at a look that has something to start, what a fork holds; null where there are no conversations.</summary>
     public Func<ForkLook>? Forks { get; set; }
 
@@ -118,6 +138,7 @@ public sealed class PlanScheduler(
                 reader.Forget();
             }
 
+            Unclaiming();
             var room = new Lazy<int>(() =>
             {
                 var root = _repository!.MainRootFolder;
@@ -132,11 +153,81 @@ public sealed class PlanScheduler(
 
             // Left out before the room is shared, so that what is paused or held takes no other step's place.
             var forks = Forks?.Invoke();
-            return [.. ready.Where(step => Paused?.Invoke(step.Plan) != true && forks?.Holds(step.Step) != true).Take(room.Value)];
+            var left = room.Value;
+
+            // The head's mend waits for no running limit: every plan and task behind it waits for it.
+            return [.. ready.Where(step => Paused?.Invoke(step.Plan) != true && forks?.Holds(step.Step) != true)
+                .Where(step => step.Mend && _heads.Contains(step.Plan) || left-- > 0)];
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
         {
             return [];
+        }
+    }
+
+    /// <summary>Whether a pause keeps a plan's checks from being asked for.</summary>
+    public bool ChecksPaused(Address plan) => Paused?.Invoke(plan) == true && !_approvedHeads.Contains(plan);
+
+    /// <summary>
+    /// Takes over, where they stand, the places of the repository's work whose process has gone: each plan's, and
+    /// each of a task <paramref name="resumed"/> says is about to be resumed. A server does this once, before anything
+    /// else asks for a queue, which would drop them and lose their order.
+    /// </summary>
+    public void Claim(Func<string, bool> resumed)
+    {
+        if (queues is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _repository ??= SourceRepositories.Open(sourceControl, folder);
+            using var self = Process.GetCurrentProcess();
+            queues.Name(
+                _repository,
+                place => !ProcessIdentity.IsAlive(place.ProcessId, place.ProcessStartedAt)
+                    && (Addresses.Parse(place.Holder) is { Kind: Addresses.Plan } || resumed(place.Holder)),
+                self.Id,
+                ProcessIdentity.StartOf(self));
+        }
+        catch (Exception e) when (e is MergeQueueUnavailableException or SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Gives up the places <see cref="Claim"/> took over for a task that is not resumed after all. One that a drive
+    /// of the task has since named stays. One that cannot be given up now is tried again at each look.
+    /// </summary>
+    public void Unclaim(string task)
+    {
+        _unclaimed.Add(task);
+        Unclaiming();
+    }
+
+    private void Unclaiming()
+    {
+        if (queues is null || _unclaimed.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _repository ??= SourceRepositories.Open(sourceControl, folder);
+            foreach (var queue in queues.Read(_repository))
+            {
+                foreach (var place in queue.Places.Where(place => place.ProcessId == Environment.ProcessId && _unclaimed.Contains(place.Holder)))
+                {
+                    queues.Leave(_repository, queue.Branch, place.Holder);
+                }
+            }
+
+            _unclaimed.Clear();
+        }
+        catch (Exception e) when (e is MergeQueueUnavailableException or SalonSetupException or SourceControlException or IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -176,16 +267,23 @@ public sealed class PlanScheduler(
             var log = new PlanLog(repository.MainRootFolder, plan);
             // Read before the pause is asked about, so that an abort that comes between the two is not missed.
             var aborts = branches.AbortStamp(plan);
-            if (Paused?.Invoke(plan) == true)
+            // An approved landing at the head is asked about under a pause too: it runs nothing then, and records
+            // the result where nothing is left to run.
+            if (ChecksPaused(plan))
             {
                 return null;
             }
 
-            await branches.CheckAsync(log, aborts, cancellationToken);
+            var ran = await branches.CheckAsync(log, aborts, cancellationToken);
             aborts = branches.AbortStamp(plan);
-            if (_landings.TryGetValue(plan, out var landing) && Paused?.Invoke(plan) != true)
+            if (ran && _landings.TryGetValue(plan, out var landing) && !ChecksPaused(plan))
             {
-                await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, aborts, cancellationToken);
+                ran = await branches.CheckLandingAsync(log, landing.Gate, landing.Commit, aborts, cancellationToken);
+            }
+
+            if (!ran && Paused?.Invoke(plan) == true)
+            {
+                _needsResume[plan] = true;
             }
 
             return null;
@@ -224,6 +322,21 @@ public sealed class PlanScheduler(
         var owed = new List<Address>();
         var held = new List<(Address Plan, TaskChecksHeld Checks)>();
         var landings = new Dictionary<Address, (string Gate, string Commit)>();
+        var heads = new HashSet<Address>();
+        var approvedHeads = new HashSet<Address>();
+        var stays = new HashSet<(string Into, string Holder)>();
+        var forks = new Lazy<ForkLook?>(() => Forks?.Invoke());
+
+        // Read before the plans are: a place in it was taken for what each plan's log already says.
+        IReadOnlyList<MergeQueue> places = [];
+        try
+        {
+            places = queues?.Read(_repository) ?? [];
+        }
+        catch (MergeQueueUnavailableException)
+        {
+        }
+
         foreach (var name in Directory.GetDirectories(runs).Select(Path.GetFileName))
         {
             if (Addresses.Parse(name!) is not { Kind: Addresses.Plan } plan)
@@ -252,13 +365,48 @@ public sealed class PlanScheduler(
                 // Where the weights it is counted with cannot be read, a budget stops nothing. It is counted only
                 // where a step could start.
                 var spentOut = new Lazy<bool>(() => (Spending ??= counting(root)).TryPlan(plan, state) is { Out: true });
-                if (!_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip
+                // The one place where a plan's place is decided, at every look: being at the head is in no log.
+                var paused = Paused?.Invoke(plan) == true;
+                if (!paused)
+                {
+                    _needsResume.TryRemove(plan, out _);
+                }
+
+                var wanted = queues is null ? null : Wanted(log, state, tip, from, now, paused, spentOut, forks);
+                var head = queues is null;
+                if (wanted is not null)
+                {
+                    head = queues.AtHead(_repository, state.Into!, plan, wanted);
+
+                    // A paused head holds no queue up for what Resume has to come before.
+                    if (head && paused && (!wanted.Approved || state.Conflict is not null && !Branches().HoldsAllOf(tip, from)))
+                    {
+                        _needsResume[plan] = true;
+                        (wanted, head) = (null, false);
+                    }
+                    else
+                    {
+                        stays.Add((state.Into!, plan.ToString()));
+                        if (head)
+                        {
+                            heads.Add(plan);
+                        }
+                    }
+                }
+
+                if (head && state.Approving is not null)
+                {
+                    approvedHeads.Add(plan);
+                }
+
+                // A plan in a queue is read anew at each look, so that it is never kept as settled behind the head.
+                if (wanted is not null || !_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip
                     || read.From is not null && (read.From != from || read.Waits.Any(Changed)))
                 {
                     (_unmetPlan, _acted, _ended) = (false, false, false);
                     _asked.Clear();
                     Readings++;
-                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut);
+                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut, head);
                     read = new(state.LastSeq, tip, _ended ? null : from, _unmetPlan ? [.. _asked] : [], ready, gate);
 
                     // What git was asked to move may be refused for what no log or branch shows, so where the plan
@@ -276,7 +424,8 @@ public sealed class PlanScheduler(
                     state = states.Of(log);
                 }
 
-                if (read.Gate is not null)
+                // A reading kept from when the plan had the head may hold a gate: its checks are the head's to run.
+                if (read.Gate is not null && head)
                 {
                     landings[plan] = (read.Gate, tip);
                 }
@@ -287,9 +436,7 @@ public sealed class PlanScheduler(
                 }
 
                 // Those a living process is at are not to be started again.
-                held.AddRange(state.HeldChecks
-                    .Where(checks => !(state.Checking is { } begun && begun.Commit == checks.Commit && RunningChecks.Lives(begun)))
-                    .Select(checks => (plan, checks)));
+                held.AddRange(state.HeldChecks.Where(checks => !BeingRun(state, checks)).Select(checks => (plan, checks)));
 
                 plans.Add((state.ApprovedAt!.Value, plan, read.Ready.Count == 0 || spentOut.Value ? [] : [.. read.Ready.Where(step => !Waits(step.Step, now))]));
             }
@@ -298,11 +445,130 @@ public sealed class PlanScheduler(
             }
         }
 
+        // Every other plan's place goes: one that waits for the person, is over or could not be read holds no queue up.
+        foreach (var queue in places)
+        {
+            foreach (var place in queue.Places)
+            {
+                if (Addresses.Parse(place.Holder) is { Kind: Addresses.Plan } holder && !stays.Contains((queue.Branch, holder.ToString())))
+                {
+                    queues.GiveUp(_repository, queue.Branch, holder);
+                }
+            }
+        }
+
+        (_heads, _approvedHeads) = (heads, approvedHeads);
         _landings = landings;
         _owed = owed;
         _held = held;
         return [.. plans.OrderBy(p => p.Approved).ThenBy(p => p.Plan.Number).SelectMany(p => p.Ready)];
     }
+
+    /// <summary>
+    /// The gate a plan takes a place for at this look, or null where it takes none: it is at no gate and has no
+    /// landing approved, or what it waits for is not salon at work. A run of checks under way, or a lock on one, is.
+    /// </summary>
+    private MergeGate? Wanted(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, bool paused, Lazy<bool> spentOut, Lazy<ForkLook?> forks)
+    {
+        var plan = log.Plan;
+        // A branch that has left the landing shown waits for the person: Read does nothing with it.
+        if (paused && (_needsResume.ContainsKey(plan) || state.HeldGate is not null)
+            || state.Rejected is not null || _reading!.ReadFileAt(tip, state.Document!) is not { } text
+            || state.Landing is { } shown && !_reading.IsAncestor(shown.Commit, tip))
+        {
+            return null;
+        }
+
+        var document = Plans.Read(plan, state.WithAdded(text));
+        var conflict = state.Conflict;
+        string letter;
+        if (state.Approving is { } approved)
+        {
+            // A merge refused or held takes no place for as long as it would be refused or held again: for
+            // uncommitted files until they go, with the plan's branch checked out until it is not.
+            if (state.Refusal is { Paths.Count: > 0 } refusal && _repository!.UncommittedPaths().Intersect(refusal.Paths).Any()
+                || HeldBack(plan, tip, from, now)
+                || conflict is null && _repository!.CheckedOutBranch() == state.Branch)
+            {
+                return null;
+            }
+
+            letter = approved.Gate;
+        }
+        else if (state.Revising is null
+            && PlanSchedule.Reached(state with { Conflict = null, TookInEscalation = null }, document, after => Holds(tip, after) || Holds(from, after)) is { } reached
+            && state.Landing != new PlanLanding(reached.Letter, tip)
+            && !state.Tasks.Any(task => !task.Dropped && task.Merged is null && (conflict is null || task.Mend != conflict.From)))
+        {
+            letter = reached.Letter;
+        }
+        else
+        {
+            return null;
+        }
+
+        if (forks.Value is { } holds && (holds.Holds(plan.ToString()) || holds.Holds(new StepAddress(plan, letter).ToString()))
+            || AwaitsPerson(state, letter, task => TaskHeld?.Invoke(task) == true))
+        {
+            return null;
+        }
+
+        // What failed or was refused is tried again once the repository's branch has moved, and only from a place.
+        // A checked-out branch behind has nothing taken in, and checks that could not be run are left for a while:
+        // only a mend at work keeps the place for either. A failure to run them outlasts a later run, so it counts
+        // only while checks are left to run.
+        var behind = !Branches().HoldsAllOf(tip, from);
+        var failed = state.LandingEscalation?.Commit == tip || state.Owed is null && (state.TookInEscalation ?? state.TaskEscalation) is not null;
+        var atWork = state.Mending is { Merged: null };
+        if (failed && !behind || behind && Waits(TakingInOf(plan), now)
+            || !atWork && behind && _repository!.CheckedOutBranch() == state.Branch
+            || !atWork && (state.Owed is not null || state.LandingDue(letter, tip)) && Waits(ChecksOf(plan), now))
+        {
+            return null;
+        }
+
+        if (conflict is not null && behind)
+        {
+            if (MendOf(state) is { Merged: null } mend)
+            {
+                // A dropped mend holds back only what it was for, and any approval it carried, which Read now
+                // withdraws. A mend whose own merge is held waits for the person, though it ended approved.
+                if (mend.Dropped ? state.Approving is not null || conflict.From == from : MendTask(mend) is var mending
+                    && (mending.Outcome is not (TaskOutcome.Running or TaskOutcome.Approved) || mending.Merge is { Done: false }))
+                {
+                    return null;
+                }
+            }
+            // A conflict recorded again after its mend merged gets no other.
+            else if (conflict.From == from && conflict.Tip == tip && (Mend(state).Count == 0 || spentOut.Value || Waits(plan.ToString(), now)))
+            {
+                return null;
+            }
+        }
+
+        return new MergeGate(letter, state.Approving is not null);
+    }
+
+    /// <summary>
+    /// Whether a gate's landing cannot be checked until the person acts: a change that alters the gate waits on them,
+    /// or a task's merge has checks held that no run is at, of a task that <paramref name="taskHeld"/> says is held.
+    /// </summary>
+    internal static bool AwaitsPerson(PlanState state, string gate, Func<string, bool> taskHeld) =>
+        state.Change?.Touches.Contains(gate) == true
+        || state.HeldChecks.Any(checks => !BeingRun(state, checks) && taskHeld(checks.TaskId));
+
+    private static bool BeingRun(PlanState state, TaskChecksHeld checks) =>
+        state.Checking is { } begun && begun.Commit == checks.Commit && RunningChecks.Lives(begun);
+
+    private static string TakingInOf(Address plan) => $"taking in of {plan}";
+
+    /// <summary>The task that mends the conflict the plan's log holds, dropped or not.</summary>
+    private static PlanTask? MendOf(PlanState state) =>
+        state.Conflict is { } conflict ? state.Tasks.LastOrDefault(task => task.Mend == conflict.From && !task.NeverBegan) : null;
+
+    /// <summary>What the mend's own log says of it; a task just dispatched has none yet and is running.</summary>
+    private TaskState MendTask(PlanTask mend) =>
+        TaskState.Fold(new TaskArchive(_repository!.MainRootFolder, sourceControl).Events(mend.TaskId).ReadFrom(0).Events);
 
     /// <summary>
     /// The steps of a plan to start, and whether that holds until the plan's log or a branch moves. Where a step
@@ -314,7 +580,7 @@ public sealed class PlanScheduler(
     /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>.
     /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
     /// </summary>
-    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut)
+    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut, bool head)
     {
         var plan = log.Plan;
         // A squashed landing cut off before it was recorded leaves the branch behind the approved commit or at the
@@ -350,6 +616,24 @@ public sealed class PlanScheduler(
             return ([], true, null);
         }
 
+        // A mend that escalated or was declined ends the approval it carried. Before anything else is asked of the
+        // conflict: a merge of it by hand would leave the approval standing with nothing to read it again.
+        if (state.Approving is { } carried && MendOf(state) is { Merged: null } lost
+            && (lost.Dropped || MendTask(lost) is { } task && (task.Outcome == TaskOutcome.Escalated || task.EndedUnmerged)))
+        {
+            var why = $"The mend of the conflict with {state.Into}, {lost.TaskId}, {(lost.Dropped ? "was given up" : "did not end in a merge")}.";
+            Act(() => log.Append(time, s => s.Approving == carried ? new LandingWithdrawn { Gate = carried.Gate, Reason = why } : null));
+            return ([], false, null);
+        }
+
+        // The mend's merge would carry the approval over a commit made by hand, which would then land with no gate shown.
+        if (state.Approving is { } under && MendOf(state) is { Merged: null } unmerged && tip != under.Commit
+            && PlanBranches.MovedUnderMend(_repository!, state, MendTask(unmerged).Head) is { } moved)
+        {
+            Act(() => log.Append(time, s => s.Approving == under ? moved : null));
+            return ([], false, null);
+        }
+
         // What the repository's branch holds, the plan's branch holds once it has taken that in.
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
@@ -358,9 +642,10 @@ public sealed class PlanScheduler(
             return ([], false, null);
         }
 
+        // Never kept while an approval rides on the mend: its escalation moves no branch and nothing in the plan's log.
         if (state.Mending is { Merged: null })
         {
-            return ([], true, null);
+            return ([], state.Approving is null, null);
         }
 
         var asked = !behind ? state : state with { TookInEscalation = state.Owed is null ? null : state.TookInEscalation, Conflict = null };
@@ -368,13 +653,21 @@ public sealed class PlanScheduler(
         // A landing's merge cut off before it was recorded left the gate ticked; a branch moved by hand ends the approval.
         if (state.Approving is { } approved && (approved.Commit != tip || document.Find(approved.Gate) is { Ticked: true }))
         {
-            return ([], Landed(log, state), null);
+            return ([], Landed(log, state, tip, from, now), null);
         }
 
         // Only whether the plan's branch is checked out can change with no branch or log moving.
         (IReadOnlyList<StepToStart>, bool, string?) TakeIn()
         {
-            var settled = Act(() => Branches().TakeIn(log, true)) is { Held: not null } && _repository!.CheckedOutBranch() != state.Branch;
+            var taken = Act(() => Branches().TakeIn(log, true));
+            var settled = taken is { Held: not null } && _repository!.CheckedOutBranch() != state.Branch;
+
+            // A head that salon cannot take in to lets its place go for a while.
+            if (queues is not null && settled && taken!.Conflicts.Count == 0)
+            {
+                _failed[TakingInOf(plan)] = now;
+            }
+
             return (Mend(states.Of(log)), settled, null);
         }
 
@@ -400,13 +693,14 @@ public sealed class PlanScheduler(
                     return ([], true, null);
                 }
 
-                return behind ? TakeIn() : ([], Landed(log, state), null);
+                // Off the head nothing is merged: a fork's hold keeps the plan from it, which the merge itself does not ask.
+                return !behind ? ([], !head || Landed(log, state, tip, from, now), null) : head ? TakeIn() : ([], false, null);
             }
 
             // A runner that dies moves no log and no branch, so a taking in that waits on one is never settled.
             return behind && !Branches().WaitsOnLanding(state, tip, from)
-                ? TakeIn()
-                : ([], !behind, state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
+                ? head ? TakeIn() : ([], false, null)
+                : ([], !behind, head && state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
         }
 
         var ready = PlanSchedule.Ready(asked, document, Met);
@@ -482,29 +776,61 @@ public sealed class PlanScheduler(
     /// <summary>
     /// Merges the landing the person approved, where it can be, and whether the read stands until a branch or the
     /// log moves. It does not while the folder holds changes that refused the merge: they go with no branch or log
-    /// moving, so each look sees whether they have, and the merge is not tried while they stand.
+    /// moving, so each look sees whether they have, and the merge is not tried while they stand. A merge held back
+    /// for what names no file is tried again only once a branch moves or a while has passed.
     /// </summary>
-    private bool Landed(PlanLog log, PlanState state)
+    private bool Landed(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now)
     {
         bool Standing(PlanState s) => s.Refusal is { Paths.Count: > 0 } refusal && _repository!.UncommittedPaths().Intersect(refusal.Paths).Any();
-        return !Standing(state) && !Land(log, state) && !Standing(states.Of(log));
+        if (Standing(state))
+        {
+            return false;
+        }
+
+        if (HeldBack(log.Plan, tip, from, now))
+        {
+            return true;
+        }
+
+        var (moved, held) = TryLand(log, state);
+        var after = states.Of(log);
+
+        // A checked-out branch is let go with no branch or log moving, so it is asked of again at each look.
+        if (held && _repository!.CheckedOutBranch() == state.Branch)
+        {
+            return false;
+        }
+
+        if (held && after.Refusal is not { Paths.Count: > 0 })
+        {
+            _heldBack[log.Plan] = (tip, from, now);
+            return true;
+        }
+
+        return !moved && !Standing(after);
     }
 
+    private bool HeldBack(Address plan, string tip, string from, DateTimeOffset now) =>
+        _heldBack.TryGetValue(plan, out var back) && back.Tip == tip && back.From == from && now - back.At < Patience;
+
     /// <summary>
-    /// Merges the landing the person approved, where it can be. Whether the plan's log moved: where it did not,
-    /// nothing more is tried until a branch or the log moves, or the person approves again.
+    /// Merges the landing the person approved, where it can be. Whether the plan's log moved.
     /// </summary>
-    private bool Land(PlanLog log, PlanState state)
+    private bool Land(PlanLog log, PlanState state) => TryLand(log, state).Moved;
+
+    /// <summary><see cref="Land"/>, and whether the landing is held back from a merge that could be tried as things stand.</summary>
+    private (bool Moved, bool Held) TryLand(PlanLog log, PlanState state)
     {
+        var held = false;
         try
         {
-            Act(() => landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder)));
+            held = Act(() => landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder), queues)) is { Commit: null, Held: not null };
         }
         catch (SourceControlException)
         {
         }
 
-        return states.Of(log).LastSeq != state.LastSeq;
+        return (states.Of(log).LastSeq != state.LastSeq, held);
     }
 
     /// <summary>
