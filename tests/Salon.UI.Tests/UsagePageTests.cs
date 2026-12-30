@@ -538,12 +538,12 @@ public class UsagePageTests : BunitContext
         var tavily = Tavily(Credits());
         var cut = Open();
         var age = () => cut.Find("section.usage-reported header span").TextContent;
-        Assert.Equal("3 min ago", age());
+        Assert.Equal("3 minutes ago", age());
 
         clock.Now = Now.AddMinutes(8);
         clock.Tick!();
 
-        cut.WaitForAssertion(() => Assert.Equal("8 min ago", age()));
+        cut.WaitForAssertion(() => Assert.Equal("8 minutes ago", age()));
         Assert.Equal(1, tavily.Openings);
     }
 

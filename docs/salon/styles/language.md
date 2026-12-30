@@ -123,6 +123,10 @@ the toolbar.
 25. **A time** is 24-hour local `HH:mm:ss` where seconds matter and `HH:mm` elsewhere; a
     date is `yyyy-MM-dd`. (holds) The usage page keeps its own zone and does not say
     which; it should.
+    **An age** stands for the time of a message in a conversation, and of figures that
+    were asked for: "just now" under a minute or ahead of the clock, then "1 minute ago",
+    "5 minutes ago", "1 hour ago", "2 days ago", cut and not rounded. From seven days on it
+    is `yyyy-MM-dd HH:mm`. A message's exact date and time, with seconds, is in the tip.
 26. **No value is "–"**; facts on one line are separated by " · ". (holds)
 
 ### Terms

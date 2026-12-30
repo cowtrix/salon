@@ -803,7 +803,9 @@
   conversation is one column of rows, newest first by time: each message with its actions inside
   it, each open one a whole card and each answered or ended one a line that opens. An action no
   message prompted has a row of its own, headed by what it belongs to; drafts are placed the
-  same way, and are drawn in the bar only. In the bar, markers above and below the list count the
+  same way, and are drawn in the bar only. Each message and reply says how long ago it was said,
+  as "5 minutes ago", which moves on while the page is open; its date and time are in the tip
+  (language.md, rule 25). In the bar, markers above and below the list count the
   open actions out of sight, and a press goes to the nearest. When an open action is answered,
   the focus goes to the next open action of its row, else of a later row, else to the box to
   write in; on a task's own page, which has no box, to the line of the one answered. After

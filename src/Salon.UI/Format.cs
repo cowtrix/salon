@@ -63,6 +63,24 @@ internal static class Format
     public static string Day(DateTimeOffset? at) =>
         at is { } value ? value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : NoValue;
 
+    /// <summary>A moment to the second, for the tip of a time the page draws shorter.</summary>
+    public static string Exact(DateTimeOffset at) => at.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// How long before <paramref name="now"/> a moment was, cut and not rounded; from seven days on, its date and time.
+    /// A moment ahead of the clock is "just now".
+    /// </summary>
+    public static string Age(DateTimeOffset at, DateTimeOffset now) => (now - at) switch
+    {
+        { TotalMinutes: < 1 } => "just now",
+        { TotalHours: < 1 } age => Ago((int)age.TotalMinutes, "minute"),
+        { TotalDays: < 1 } age => Ago((int)age.TotalHours, "hour"),
+        { TotalDays: < 7 } age => Ago((int)age.TotalDays, "day"),
+        _ => Day(at),
+    };
+
+    private static string Ago(int count, string unit) => $"{count} {unit}{(count == 1 ? "" : "s")} ago";
+
     public static string Duration(TimeSpan span) => span switch
     {
         { TotalSeconds: < 1 } => "under 1s",

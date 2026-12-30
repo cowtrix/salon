@@ -5,6 +5,7 @@
 @inject IWorldFeed World
 @inject IJSRuntime Script
 @inject SentMoves Sent
+@inject OptionalParts Parts
 
 @{
     var conversation = World.Conversation(Id);
@@ -81,41 +82,43 @@
             @if (rows.Count > 0 || unlisted is not null)
             {
                 <div class="rows">
-                    @if (unlisted is not null)
-                    {
-                        <div class="row">
-                            <ol class="said" reversed>@SentItem(unlisted)</ol>
-                        </div>
-                    }
-                    @foreach (var row in rows)
-                    {
-                        <div class="row" @key="RowKey(row)">
-                            <ol class="said" reversed>
-                                @if (row.Message is { Message: { } head } headItem)
-                                {
-                                    @MessageItem(headItem, head, Within(row, head.From, mayWrite))
-                                }
-                                else
-                                {
-                                    var from = persistent
-                                        ? name
-                                        : row.Actions[0].Item?.Widget?.From ?? name;
-                                    <li>
-                                        <span class="who">@from</span>
-                                        @if (row.At is { } at)
-                                        {
-                                            @(" ")<time class="muted">@Format.Time(at)</time>
-                                        }
-                                        @if (row.Belongs is { } belongs)
-                                        {
-                                            <span class="prompt muted">@belongs</span>
-                                        }
-                                        @Within(row, from, mayWrite)
-                                    </li>
-                                }
-                            </ol>
-                        </div>
-                    }
+                    <CascadingValue Value="_clock" IsFixed="true">
+                        @if (unlisted is not null)
+                        {
+                            <div class="row">
+                                <ol class="said" reversed>@SentItem(unlisted)</ol>
+                            </div>
+                        }
+                        @foreach (var row in rows)
+                        {
+                            <div class="row" @key="RowKey(row)">
+                                <ol class="said" reversed>
+                                    @if (row.Message is { Message: { } head } headItem)
+                                    {
+                                        @MessageItem(headItem, head, Within(row, head.From, mayWrite))
+                                    }
+                                    else
+                                    {
+                                        var from = persistent
+                                            ? name
+                                            : row.Actions[0].Item?.Widget?.From ?? name;
+                                        <li>
+                                            <span class="who">@from</span>
+                                            @if (row.At is { } at)
+                                            {
+                                                @(" ")<MessageTime At="at" />
+                                            }
+                                            @if (row.Belongs is { } belongs)
+                                            {
+                                                <span class="prompt muted">@belongs</span>
+                                            }
+                                            @Within(row, from, mayWrite)
+                                        </li>
+                                    }
+                                </ol>
+                            </div>
+                        }
+                    </CascadingValue>
                 </div>
             }
             else if (conversation is not { Answering: true })
@@ -162,6 +165,8 @@
     private int _above;
     private int _below;
     private DotNetObjectReference<ConversationView>? _self;
+    // Null where the server gives no page clock.
+    private MessageClock? _clock;
 
     /// <summary>Called by the script with how many open actions are out of sight above and below.</summary>
     [JSInvokable]
@@ -189,7 +194,7 @@
 
     private RenderFragment MessageItem(ConversationItem item, WorldMessage message, RenderFragment within) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")"
         data-message="@(_replies.Contains(item.Id) ? item.Id : null)" tabindex="@(_replies.Contains(item.Id) ? "-1" : null)">
-        <span class="who">@message.From</span> <time class="muted">@Format.Time(message.At)</time>
+        <span class="who">@message.From</span> <MessageTime At="message.At" />
         @if (message.Prompt is { Length: > 0 } prompt)
         {
             <span class="prompt muted">@prompt</span>
@@ -350,7 +355,11 @@
     [Parameter]
     public WidgetTable Table { get; set; } = WidgetTable.Default;
 
-    protected override void OnInitialized() => Sent.Changed += OnSent;
+    protected override void OnInitialized()
+    {
+        Sent.Changed += OnSent;
+        _clock = Parts.Clock is { } clock ? new MessageClock(clock, tick => _ = InvokeAsync(tick)) : null;
+    }
 
     protected override void OnParametersSet() => Restore();
 

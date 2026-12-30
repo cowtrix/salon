@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
@@ -100,7 +101,7 @@ public class ConversationRowsViewTests : PlaneContext
         var message = MessageOf(cut, gate[0].Id);
         Assert.All(gate, i => Assert.Same(message, MessageOf(cut, i.Id)));
         Assert.Contains("Gate b of DEM-PL-2", message.TextContent);
-        Assert.Equal(Format.Time(gate[0].Widget!.At), message.QuerySelector(":scope > time")!.TextContent);
+        Assert.Equal(gate[0].Widget!.At, DateTimeOffset.Parse(message.QuerySelector(":scope > time")!.GetAttribute("datetime")!, CultureInfo.InvariantCulture));
         Assert.Empty(MessageOf(cut, away.Id).QuerySelectorAll(":scope > time"));
     }
 

@@ -262,7 +262,7 @@ else
                 <h2 id="usage-reported">Reported by Tavily</h2>
                 @if (reported.Credits is { } answered && now is { } time)
                 {
-                    <span class="muted usage-age">@Ago(time - answered.At)</span>
+                    <span class="muted usage-age">@Format.Age(answered.At, time)</span>
                 }
             </header>
             @if (reported.Credits is { } credits)
@@ -307,14 +307,6 @@ else
     // Every digit Tavily sent: a fraction of a credit is not dropped, as Format.Tokens would.
     private static string Credits(decimal? figure) =>
         figure?.ToString("#,0.############################", System.Globalization.CultureInfo.InvariantCulture) ?? Format.NoValue;
-
-    private static string Ago(TimeSpan age) => age switch
-    {
-        { TotalMinutes: < 1 } => "under 1 min ago",
-        { TotalHours: < 1 } => $"{(int)age.TotalMinutes} min ago",
-        { TotalDays: < 1 } => $"{(int)age.TotalHours} h ago",
-        _ => $"{(int)age.TotalDays} d ago",
-    };
 
     // Of all time, whatever range is shown.
     private static RenderFragment Passed(IUnchangedPassFeed? feed, IReadOnlyList<UnchangedPass>? passes, TimeZoneInfo zone) => __builder =>

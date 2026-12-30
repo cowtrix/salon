@@ -1,0 +1,41 @@
+@namespace Salon.UI.World
+@implements IDisposable
+
+@* How long ago a message was said, with its date and time in the tip, and the focus so that a key opens it. Its
+   conversation is a log, which would otherwise announce the words each time they move on. *@
+<time class="muted" datetime="@At.ToString("o")" tabindex="0" aria-live="off" @attributes="Tip.On(Format.Exact(At))">@_words</time>
+
+@code {
+    private string _words = "";
+    private MessageClock? _held;
+
+    [Parameter, EditorRequired]
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>Null where there is no page clock: the date and time are then drawn.</summary>
+    [CascadingParameter]
+    private MessageClock? Clock { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _held = Clock;
+        _held?.Add(Tick);
+    }
+
+    protected override void OnParametersSet() => _words = Words();
+
+    private string Words() => _held is { } clock ? Format.Age(At, clock.Now) : Format.Day(At);
+
+    /// <summary>Drawn again only where the words changed.</summary>
+    private void Tick()
+    {
+        var words = Words();
+        if (words != _words)
+        {
+            _words = words;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => _held?.Remove(Tick);
+}

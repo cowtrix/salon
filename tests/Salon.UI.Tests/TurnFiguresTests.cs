@@ -117,7 +117,8 @@ public class TurnFiguresTests : BunitContext
 
         Assert.Contains("hello", cut.Find(".bar-panel").TextContent);
         Assert.Empty(cut.FindAll(".turn-figures"));
-        Assert.Equal(0, _clock.Ticking);
+        // The message's time alone holds the clock.
+        Assert.Equal(1, _clock.Ticking);
     }
 
     [Fact]

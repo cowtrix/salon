@@ -84,7 +84,7 @@
                         @foreach (var reply in ask.Replies)
                         {
                             <li class="@(reply.Mine ? "mine" : "")">
-                                <span class="who">@reply.From</span> <time class="muted">@Format.Time(reply.At)</time>
+                                <span class="who">@reply.From</span> <MessageTime At="reply.At" />
                                 <p>@reply.Text</p>
                             </li>
                         }
