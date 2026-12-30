@@ -32,15 +32,10 @@ Discuss your goal with the **Desk**. It reads your repository and proposes
 work for you to approve. For larger changes, a planning agent works out the
 steps with you. You can review proposed changes as the plan runs.
 
-<details>
-<summary>See the Desk ask how to resume an interrupted export</summary>
-
 ![The Desk recommends resuming the export from its saved position and offers starting again as an alternative.](docs/images/goal.png)
 
 *The Desk recommends using the saved position so the customer can keep
 the rows already exported.*
-
-</details>
 
 ## Coordinate parallel work
 
@@ -88,6 +83,9 @@ The same rules apply to built-in workflows and those you or an agent design.
 - **File changes.** If a step may change only tests and the author also
   edits production code, Salon undoes those edits or stops the step
   before committing them.
+- **Project checks.** Salon runs the build and test commands you configure.
+  A plan reaches its approval gate only when the required checks pass.
+  Salon reports advisory failures without blocking approval.
 - **Retry limits.** In the `reviewed` workflow, a failed check and a failed
   review can each send work back twice. After that, Salon stops for help.
 - **Plan budgets.** Tasks and the plan owner share a budget in
