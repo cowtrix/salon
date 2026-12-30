@@ -28,6 +28,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
     private readonly Func<string, Task>? _wake;
     private readonly SpecialistPictures? _specialists;
+    private readonly HeardConversations _heard = new();
 
     /// <summary>How long before a repository's Specialists are read again.</summary>
     public static readonly TimeSpan SpecialistLook = TimeSpan.FromSeconds(3);
@@ -765,7 +766,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                     var folder = SpecialistRoom.Folder(_dataFolder, repository, picture.Name);
                     if (Directory.Exists(folder))
                     {
-                        state = ConversationHost.Read(folder);
+                        state = _heard.Read(folder);
                     }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -897,7 +898,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             ConversationState state;
             try
             {
-                state = ConversationHost.Read(DeskRoom.Folder(_dataFolder, repository.Key));
+                state = _heard.Read(DeskRoom.Folder(_dataFolder, repository.Key));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -975,7 +976,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             ConversationState state;
             try
             {
-                state = ConversationHost.Read(OwnerRoom.Folder(_dataFolder, repository, plan.Address));
+                state = _heard.Read(OwnerRoom.Folder(_dataFolder, repository, plan.Address));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {

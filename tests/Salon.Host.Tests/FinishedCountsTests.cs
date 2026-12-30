@@ -62,6 +62,28 @@ public sealed class FinishedCountsTests : IDisposable
     }
 
     [Fact]
+    public void The_timer_leaves_ended_tasks_alone_between_its_looks_at_them_and_shows_at_the_next_what_moved()
+    {
+        var id = Followed();
+        long Listings(Func<bool> read)
+        {
+            var before = _feed.Reads.FolderListings;
+            read();
+            return _feed.Reads.FolderListings - before;
+        }
+
+        Assert.Equal(Listings(_feed.Refresh) - Ended, Listings(_feed.Tick));
+
+        new EventStore(Log(id)).Append(new MergeReopened { Seq = 11 });
+        _feed.Tick();
+        Assert.True(Shown(id).Finished);
+
+        _time.Advance((int)FolderTaskFeed.EndedInterval.TotalMilliseconds);
+        Assert.True(_feed.Tick());
+        Assert.False(Shown(id).Finished);
+    }
+
+    [Fact]
     public void A_driver_that_takes_a_finished_task_up_is_shown()
     {
         var id = Followed();

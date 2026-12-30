@@ -123,8 +123,8 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         OwnerLog(plan) is { } owner ? [.. TaskLogs(state), owner] : [.. TaskLogs(state)];
 
     /// <summary>
-    /// Keeps what each log of a plan came to, and reads it again only when its size or last write has changed: for
-    /// one who counts a plan over and over.
+    /// Keeps what each log came to, and reads it again only when its size or last write has changed: for one who
+    /// counts over and over.
     /// </summary>
     public bool Remembers { get; init; }
 
@@ -199,7 +199,7 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
         }
 
         var period = Period.Of(_time.GetUtcNow(), limit.Hours, _time.LocalTimeZone);
-        var spent = Logs(period).SelectMany(Spent).Where(s => period.Holds(s.At)).Sum(s => s.Tokens * config.WeightOf(s.Model));
+        var spent = Logs(period).SelectMany(log => Tell(log).Spent).Where(s => period.Holds(s.At)).Sum(s => s.Tokens * config.WeightOf(s.Model));
         return new LimitState(period, spent, limit.Tokens, Allowed(period));
     }
 
@@ -223,10 +223,10 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
             ? Path.Combine(SpecialistRoom.Folder(specialists.DataFolder, repository, name), ConversationHost.LogFile)
             : null;
         var spent = Logs(period)
-            .Select(log => (Log: log, Events: TryEvents(log) ?? []))
+            .Select(log => (Log: log, Told: Tell(log)))
             .Where(l => string.Equals(l.Log, own, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(l.Events.OfType<TaskStarted>().FirstOrDefault()?.Specialist, name, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(l => Spending.Of(l.Events))
+                || string.Equals(l.Told.Specialist, name, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(l => l.Told.Spent)
             .Where(s => period.Holds(s.At))
             .Sum(s => s.Tokens * config.WeightOf(s.Model));
         return new CapState(name, period, spent, standing?.Effective?.Definition.Cap ?? 0);
@@ -447,6 +447,34 @@ public sealed class SpendingLimit(string repositoryRoot, Salon.SourceControl.ISo
     }
 
     private IReadOnlyList<Spent> Spent(string log) => TrySpent(log) ?? [];
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, string? Specialist, IReadOnlyList<Spent> Spent)> _told = new();
+
+    /// <summary>What a log reports as spent, and the Specialist its task was started for; kept as <see cref="Remembers"/> says.</summary>
+    private (string? Specialist, IReadOnlyList<Spent> Spent) Tell(string log)
+    {
+        // Taken before the read, so that a line written meanwhile is seen at the next count.
+        var info = new FileInfo(log);
+        var (length, written) = info.Exists ? (info.Length, info.LastWriteTimeUtc) : (-1, default);
+        var known = _told.TryGetValue(log, out var kept);
+        if (known && kept.Length == length && kept.Written == written)
+        {
+            return (kept.Specialist, kept.Spent);
+        }
+
+        if (TryEvents(log) is not { } events)
+        {
+            return known ? (kept.Specialist, kept.Spent) : (null, []);
+        }
+
+        var told = (events.OfType<TaskStarted>().FirstOrDefault()?.Specialist, Spending.Of(events).ToList());
+        if (Remembers)
+        {
+            _told[log] = (length, written, told.Specialist, told.Item2);
+        }
+
+        return told;
+    }
 
     /// <param name="whole">Whether a log with a line that cannot be read gives nothing, rather than what comes before it.</param>
     private IReadOnlyList<Spent>? TrySpent(string log, bool whole = false)

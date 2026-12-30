@@ -43,15 +43,19 @@ public sealed class OwnerNews(
     private IRepository? _reading;
     private long _readingSince;
 
-    // Each conversation that is read again only where it moved: as last folded, with its log's length and last write time before that read.
-    private readonly Dictionary<string, ((long, DateTime) Stamp, ConversationState State)> _heard = [];
+    private readonly HeardConversations _heard = new();
+
+    // The logs of the tasks that were no matter of a Specialist's outside a plan, each as it stood before that was read.
+    private readonly Dictionary<string, (long, DateTime)> _noMatter = new(StringComparer.Ordinal);
 
     private TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
 
     private IRepository Git => _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
 
     /// <summary>How many conversations it has folded, for the tests.</summary>
-    internal int ConversationReads { get; private set; }
+    internal int ConversationReads => _conversationReads + _heard.Folds;
+
+    private int _conversationReads;
 
     /// <summary>
     /// Has it read as part of a server's rounds: through their <paramref name="rounds"/>, which the server makes forget
@@ -82,28 +86,11 @@ public sealed class OwnerNews(
 
     private ConversationState ReadConversation(string directory)
     {
-        ConversationReads++;
+        _conversationReads++;
         return ConversationHost.Read(directory);
     }
 
-    /// <summary>A conversation, folded again only where its log's length or last write time has moved.</summary>
-    private ConversationState Heard(string directory)
-    {
-        var log = new FileInfo(Path.Combine(directory, ConversationHost.LogFile));
-        if (!log.Exists)
-        {
-            return ReadConversation(directory);
-        }
-
-        // Taken before the read, so that a line written meanwhile is seen at the next ask.
-        var stamp = (log.Length, log.LastWriteTimeUtc);
-        if (!_heard.TryGetValue(directory, out var kept) || kept.Stamp != stamp)
-        {
-            _heard[directory] = kept = (stamp, ReadConversation(directory));
-        }
-
-        return kept.State;
-    }
+    private ConversationState Heard(string directory) => _heard.Read(directory);
 
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
@@ -1203,11 +1190,11 @@ public sealed class OwnerNews(
             try
             {
                 var name = Path.GetFileName(directory);
-                var conversation = ReadConversation(directory);
+                var conversation = Heard(directory);
                 foreach (var (key, line) in conversation.Passed.Where(p => p.Key.StartsWith(Escalations.GapKeys, StringComparison.Ordinal)).OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
                     var told = Escalations.GapDeskKey(name, key);
-                    if (!ReadConversation(desk.Directory).Told.ContainsKey(told))
+                    if (!Heard(desk.Directory).Told.ContainsKey(told))
                     {
                         Tell(desk, told, Escalations.GapDeskText(name, line, conversation.PassedWith.GetValueOrDefault(key)?.Title ?? ""));
                     }
@@ -1234,13 +1221,26 @@ public sealed class OwnerNews(
         {
             foreach (var id in Archive.TaskIds())
             {
-                if (SpecialistMatters.Waiting(Archive, id) is not { Plan: false } matter)
+                // Taken before the read, so that a line written meanwhile is seen at the next look.
+                var log = new FileInfo(Archive.Events(id).Path);
+                (long, DateTime)? stamp = log.Exists ? (log.Length, log.LastWriteTimeUtc) : null;
+                if (stamp is not null && _noMatter.TryGetValue(id, out var left) && left == stamp)
                 {
                     continue;
                 }
 
+                if (SpecialistMatters.Waiting(Archive, id, out var read) is not { Plan: false } matter)
+                {
+                    if (read && stamp is { } taken)
+                    {
+                        _noMatter[id] = taken;
+                    }
+
+                    continue;
+                }
+
                 var key = Escalations.SpecialistKeys + Owner.TaskKey(matter.Task);
-                if (ReadConversation(desk.Directory).Told.ContainsKey(key))
+                if (Heard(desk.Directory).Told.ContainsKey(key))
                 {
                     continue;
                 }

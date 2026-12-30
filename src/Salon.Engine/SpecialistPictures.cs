@@ -10,6 +10,8 @@ namespace Salon.Engine;
 /// </summary>
 public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimeProvider time, SpendingLimitFactory spending, SpecialistObservations observations)
 {
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string DataFolder, string Key, string Root), SpendingLimit> _limits = new();
+
     /// <summary>Every Specialist committed to the repository or activated on this machine, by name. One that cannot be read is left out.</summary>
     public IReadOnlyList<SpecialistPicture> Read(string dataFolder, string repositoryKey, string repositoryRoot)
     {
@@ -31,7 +33,7 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
             config = null;
         }
 
-        var limit = spending.Listed(dataFolder, repositoryKey, repositoryRoot);
+        var limit = _limits.GetOrAdd((dataFolder, repositoryKey, repositoryRoot), of => spending.ListedRemembering(of.DataFolder, of.Key, of.Root));
         // The same for every Specialist, so counted once, and only where one needs it. A failure is kept too.
         var total = new Lazy<LimitState?>(() => config is null ? null : limit.Read(config));
         var plans = HeldPlans(repository);

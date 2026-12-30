@@ -98,6 +98,27 @@ public sealed class SpecialistSpendingTests : IDisposable
     }
 
     [Fact]
+    public async Task One_who_counts_a_cap_over_and_over_reads_only_the_log_that_moved()
+    {
+        var repo = Repo(migration: 1000);
+        Turn("migration", 30);
+        await Delegated(repo, "one");
+        await Delegated(repo, "theirs", "audit");
+        var limit = new SpendingLimitFactory(repo.Source, _clock).ListedRemembering(_data.Path, Key, repo.Root);
+        Assert.Equal(130, limit.Cap(Config(10_000), "migration").Spent);
+        var read = limit.LogsRead;
+
+        Assert.Equal(130, limit.Cap(Config(10_000), "migration").Spent);
+        Assert.Equal(100, limit.Cap(Config(10_000), "audit").Spent);
+        Assert.Equal(230, limit.Read(Config(10_000))!.Spent);
+        Assert.Equal(read, limit.LogsRead);
+
+        Turn("migration", 5);
+        Assert.Equal(135, limit.Cap(Config(10_000), "migration").Spent);
+        Assert.Equal(read + 1, limit.LogsRead);
+    }
+
+    [Fact]
     public void An_idle_specialists_cap_sets_nothing_aside()
     {
         var repo = Repo(limit: 500, migration: 400);

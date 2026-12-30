@@ -16,6 +16,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>How long a repository found missing is left before it is looked for again.</summary>
     public static readonly TimeSpan MissingInterval = TimeSpan.FromSeconds(10);
 
+    /// <summary>How often the timer looks at the tasks that have ended. Every other reading looks at them all.</summary>
+    public static readonly TimeSpan EndedInterval = TimeSpan.FromSeconds(5);
+
     /// <summary>How long a reading asked for by a command waits for repositories being looked for.</summary>
     public static readonly TimeSpan SeekPatience = TimeSpan.FromSeconds(5);
 
@@ -40,6 +43,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     private IReadOnlyList<string> _order = [];
     private string? _problem;
     private bool _looked;
+    private long? _endedLooked;
+    private readonly TaskListing.WholeFolders _whole = new();
     private readonly Lock _requests = new();
     private bool _requested;
     private bool _answering;
@@ -313,6 +318,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
     }
 
+    /// <summary>The timer's reading.</summary>
+    internal bool Tick() => Refresh(wait: false);
+
     private bool Refresh(bool wait, bool requested = false)
     {
         var changed = false;
@@ -389,7 +397,14 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         {
             // Closed with this block, before the listeners are told.
             // It writes to no task's log, so its readers may share each record.
-            using var look = TaskListing.Open(sharingRecords: true);
+            var ended = wait || requested || _endedLooked is not { } endedAt || _time.GetElapsedTime(endedAt) >= EndedInterval;
+            if (ended)
+            {
+                _endedLooked = _time.GetTimestamp();
+                _whole.Forget();
+            }
+
+            using var look = TaskListing.Open(sharingRecords: true, _whole);
             foreach (var repository in _watched.Values)
             {
                 if (repository.Tasks is null)
@@ -415,8 +430,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     changed = true;
                 }
 
-                changed |= repository.Tasks.Refresh(clock);
-                changed |= repository.Plans?.Refresh(_logger, clock) ?? false;
+                changed |= repository.Tasks.Refresh(clock, ended);
+                changed |= repository.Plans?.Refresh(_logger, clock, ended) ?? false;
                 changed |= ReadPauses(repository);
             }
 
@@ -553,7 +568,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             {
                 try
                 {
-                    Refresh(wait: false);
+                    Tick();
                 }
                 catch (Exception e)
                 {
@@ -671,7 +686,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             Plans.Where(p => p.Plan is { Unapproved: false, EscalationsRead: false }).Select(p => p.Plan.Address);
 
         /// <summary>Returns whether the plans differ from the last reading.</summary>
-        public bool Refresh(ILogger logger, Clock clock)
+        /// <param name="ended">Whether to ask about the tasks that have ended too.</param>
+        public bool Refresh(ILogger logger, Clock clock, bool ended)
         {
             _clock = clock;
             reader.Forget();
@@ -902,7 +918,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             }
 
             var unapprovedAt = Stopwatch.GetTimestamp();
-            changed |= RefreshUnapproved(logger, logged, unasked);
+            changed |= RefreshUnapproved(logger, logged, unasked, ended);
             clock.Unapproved += Stopwatch.GetTimestamp() - unapprovedAt;
             if (changed)
             {
@@ -935,7 +951,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// </summary>
         /// <param name="logged">The plans whose log this reading has found.</param>
         /// <param name="unasked">The plans whose log it could not ask about, which are asked about here.</param>
-        private bool RefreshUnapproved(ILogger logger, HashSet<Address> logged, IReadOnlyList<Address> unasked)
+        /// <param name="ended">Whether to ask about the tasks that have ended too.</param>
+        private bool RefreshUnapproved(ILogger logger, HashSet<Address> logged, IReadOnlyList<Address> unasked, bool ended)
         {
             const string warning = "unapproved plans";
             try
@@ -950,7 +967,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var branches = _read.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}:{r.Value.Tip}:{PlanSideBySide.Ended(r.Value.State)}");
                 // The tasks under way are read once; the stamp holds what they are for, so it moves when one starts or ends, not as a log grows.
                 var tasks = _tasks ??= new TaskArchive(repository.MainRootFolder, sourceControl);
-                var underWay = _underWay.Read(tasks);
+                var underWay = _underWay.Read(tasks, finished: ended);
                 var working = underWay.Select(t => $"{t.Name}>{t.Task.WritesPlan}>{t.Task.Plan}>{string.Join(",", t.Task.RewrittenPlans.Select(p => p.Plan))}>{string.Join(",", t.Task.PlanSteps)}").Order(StringComparer.Ordinal);
                 var stamp = string.Join("|", [files, .. logged.Select(p => p.ToString()).Order(StringComparer.Ordinal), head, .. branches, .. working]);
                 // A file that was only held open reads again with its stamp unmoved.
@@ -1342,7 +1359,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
 
         /// <summary>Reads what is new in every task folder. Returns whether anything was.</summary>
-        public bool Refresh(Clock clock)
+        /// <param name="ended">Whether to look at the tasks that have ended too.</param>
+        public bool Refresh(Clock clock, bool ended)
         {
             _clock = clock;
             var ids = archive.TaskIds();
@@ -1370,7 +1388,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     changed = true;
                 }
 
-                changed |= Read(id, task, reconfigured);
+                if (ended || reconfigured || !task.Stripped)
+                {
+                    changed |= Read(id, task, reconfigured);
+                }
             }
 
             changed |= ReadForks(changed);

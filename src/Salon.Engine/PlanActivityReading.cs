@@ -9,6 +9,7 @@ namespace Salon.Engine;
 public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranchesFactory branches, OutsideMet outside, ForkHoldsFactory forks, TimeProvider time)
 {
     private readonly ConcurrentDictionary<(string Root, Address Plan), WaitingAnswer> _waiting = new();
+    private readonly HeardConversations _heard = new();
 
     /// <summary>What a waiting change was refused for, as read for one state.</summary>
     /// <param name="Mark">Of all else it was read from, as that was before the reading; null where it may not be given again.</param>
@@ -127,7 +128,7 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
             }
 
             var conversation = dataFolder is not null && key is not null && Addresses.Parse(state.Plan!) is not null
-                ? ConversationHost.Read(OwnerRoom.Folder(dataFolder, key, plan))
+                ? _heard.Read(OwnerRoom.Folder(dataFolder, key, plan))
                 : null;
             if (conversation?.Limited is { } limit && conversation.HeldAtLimit(time.GetUtcNow()))
             {

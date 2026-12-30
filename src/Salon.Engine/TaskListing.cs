@@ -7,8 +7,8 @@ namespace Salon.Engine;
 /// A look: a plan round, or a refresh of a feed. While one is open, every <see cref="TaskArchive"/> that asks what
 /// tasks a tasks folder holds shares one listing of it, and every <see cref="LandedWork"/> one reading of a
 /// checkout's squashes. A look that shares records also shares each task's record, and what it found of links, so
-/// that only a look in which no task's log is written to may share them. Nothing of a look outlives it: a closed one
-/// answers nothing.
+/// that only a look in which no task's log is written to may share them. Nothing of a look outlives it but what it
+/// is given a <see cref="WholeFolders"/> to keep: a closed one answers nothing.
 /// </summary>
 internal sealed class TaskListing : IDisposable
 {
@@ -33,12 +33,14 @@ internal sealed class TaskListing : IDisposable
     private readonly Lock _gate = new();
     private readonly TaskListing? _outer;
     private readonly bool _sharesRecords;
+    private readonly WholeFolders? _known;
     private int _drops;
     private bool _closed;
 
-    private TaskListing(TaskListing? outer, bool sharesRecords) => (_outer, _sharesRecords) = (outer, sharesRecords);
+    private TaskListing(TaskListing? outer, bool sharesRecords, WholeFolders? known) => (_outer, _sharesRecords, _known) = (outer, sharesRecords, known);
 
-    public static TaskListing Open(bool sharingRecords = false) => Current.Value = new TaskListing(Current.Value, sharingRecords);
+    /// <param name="known">The folders taken to hold their files still without being asked, where they are still listed.</param>
+    public static TaskListing Open(bool sharingRecords = false, WholeFolders? known = null) => Current.Value = new TaskListing(Current.Value, sharingRecords, known);
 
     public void Dispose()
     {
@@ -267,7 +269,7 @@ internal sealed class TaskListing : IDisposable
         }
 
         var settled = DateTime.UtcNow - written > Settled;
-        var (whole, rest) = Take(tasks);
+        var (whole, rest) = Take(tasks, _known);
         if (settled)
         {
             _listed[tasks] = new Listed(written, whole, rest);
@@ -280,20 +282,22 @@ internal sealed class TaskListing : IDisposable
         return whole;
     }
 
-    private static (IReadOnlyList<string> Whole, IReadOnlyList<string> Short) Take(string tasks)
+    private static (IReadOnlyList<string> Whole, IReadOnlyList<string> Short) Take(string tasks, WholeFolders? known = null)
     {
         Taken.AddOrUpdate(tasks, 1, (_, count) => count + 1);
+        var before = known?.Of(tasks);
         var whole = new List<string>();
         var rest = new List<string>();
         foreach (var folder in new DirectoryInfo(tasks).EnumerateDirectories())
         {
             if (Validator.IsValidTaskId(folder.Name))
             {
-                (HoldsBoth(folder) ? whole : rest).Add(folder.Name);
+                (before?.Contains(folder.Name) == true && !TaskArchive.IsLink(folder) || HoldsBoth(folder) ? whole : rest).Add(folder.Name);
             }
         }
 
         whole.Sort(StringComparer.Ordinal);
+        known?.Keep(tasks, whole);
         return (whole.AsReadOnly(), rest);
     }
 
@@ -301,6 +305,18 @@ internal sealed class TaskListing : IDisposable
         !TaskArchive.IsLink(folder)
         && TaskArchive.IsPlainFile(new FileInfo(Path.Combine(folder.FullName, "workflow.json")))
         && TaskArchive.IsPlainFile(new FileInfo(Path.Combine(folder.FullName, "events.jsonl")));
+
+    /// <summary>The task folders found to hold a workflow and a log, kept from one look to the next until forgotten.</summary>
+    internal sealed class WholeFolders
+    {
+        private readonly Dictionary<string, HashSet<string>> _whole = new(PathComparer);
+
+        public void Forget() => _whole.Clear();
+
+        internal HashSet<string>? Of(string tasks) => _whole.GetValueOrDefault(tasks);
+
+        internal void Keep(string tasks, IEnumerable<string> ids) => _whole[tasks] = [.. ids];
+    }
 
     private sealed record Listed(DateTime Written, IReadOnlyList<string> Whole, IReadOnlyList<string> Short);
 }

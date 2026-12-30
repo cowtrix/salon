@@ -35,7 +35,7 @@ internal static partial class TestEngine
         string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
         new(dataFolder, repository, repositoryRoot,
             Of<TaskArchiveFactory>(sourceControl), Of<PauseChecksFactory>(sourceControl), Of<SpendingLimitFactory>(sourceControl, time),
-            sourceControl, time ?? TimeProvider.System);
+            sourceControl, time ?? TimeProvider.System, new HeardConversations());
 
     /// <summary>What makes <see cref="SimulatedPauseMoves"/>, for what takes the factory.</summary>
     public static PauseMovesFactory SimulatedPauseMovesFactory(ISourceControl sourceControl, IProcessEnder processes) =>

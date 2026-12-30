@@ -106,6 +106,28 @@ public sealed class SpecialistEscalationTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_quiet_pass_opens_no_tasks_log_and_a_task_that_stops_after_one_still_goes_to_its_specialist()
+    {
+        var news = News();
+        await Escalated(planned: false, news);
+        var log = Path.Combine(_repo.TasksDirectory, "u", "events.jsonl");
+        var lines = File.ReadAllLines(log);
+        File.WriteAllText(log, lines[0] + "\n");
+        news.Pass();
+        var opened = EventStore.LogsOpened(_repo.TasksDirectory);
+
+        news.Pass();
+
+        Assert.Equal(opened, EventStore.LogsOpened(_repo.TasksDirectory));
+        Assert.Empty(Salon(Specialist));
+
+        File.AppendAllText(log, string.Join('\n', lines.Skip(1)) + "\n");
+        news.Pass();
+
+        Assert.Single(Salon(Specialist));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

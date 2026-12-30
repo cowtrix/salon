@@ -14,18 +14,29 @@ internal sealed record SpecialistMatter(TaskView Task, bool Plan);
 internal static class SpecialistMatters
 {
     /// <summary>The task as a matter for its Specialist; null where no Specialist commissioned it or it has not stopped.</summary>
-    public static SpecialistMatter? Waiting(TaskArchive archive, string taskId)
+    public static SpecialistMatter? Waiting(TaskArchive archive, string taskId) => Waiting(archive, taskId, out _);
+
+    /// <param name="whole">Whether the task could be read, so that null stands until its log moves.</param>
+    public static SpecialistMatter? Waiting(TaskArchive archive, string taskId, out bool whole)
     {
+        whole = false;
         try
         {
             var read = archive.Events(taskId).ReadFrom(0);
-            if (read.Problem is not null || TaskState.Fold(read.Events) is not { Specialist: not null } state)
+            if (read.Problem is not null)
             {
+                return null;
+            }
+
+            if (TaskState.Fold(read.Events) is not { Specialist: not null } state)
+            {
+                whole = true;
                 return null;
             }
 
             var task = TaskView.Build(taskId, archive.Workflow(taskId), read.Events, weights: ConfigLoader.TryWeights(archive.Root))
                 with { DrivenBy = archive.DrivenBy(taskId) };
+            whole = true;
             return Owner.Escalated(task) ? new(task, state.Plan is not null) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

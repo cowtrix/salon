@@ -59,11 +59,17 @@ public sealed class UnfinishedTasks
     private readonly Dictionary<string, (long Length, DateTime Written, OpenTask? Task)> _read = [];
 
     /// <summary>The tasks that have not finished, each by its address or else its id.</summary>
-    public IReadOnlyList<(string Name, OpenTask Task)> Read(TaskArchive archive)
+    /// <param name="finished">Whether to ask about the logs of tasks last found finished.</param>
+    public IReadOnlyList<(string Name, OpenTask Task)> Read(TaskArchive archive, bool finished = true)
     {
         var unfinished = new List<(string Name, OpenTask Task)>();
         foreach (var id in archive.TaskIds())
         {
+            if (!finished && _read.TryGetValue(id, out var last) && last.Task is null)
+            {
+                continue;
+            }
+
             // Both are taken before reading, so that a line written meanwhile is seen at the next read.
             var file = new FileInfo(archive.Events(id).Path);
             var length = file.Exists ? file.Length : -1;
