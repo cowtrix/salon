@@ -40,6 +40,14 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   - The reach port takes a paired device's request from outside, by way of the proxy.
 - **A server run from the source tree needs `SALON_HOME`** naming a data folder of its own,
   and refuses to start without it. The machine's server is always an installed build.
+- **Worktrees are made in the temporary folder**, under `salon/worktrees/`, with a folder for
+  each repository and task. `SALON_WORKTREES` names another folder to make them under, by its
+  full path, such as one on a drive the antivirus scans less. Set it for the user, not in one
+  terminal: the server and each `salon` command must read the same folder to find a task's
+  worktree. Change it while no task runs and no plan is checked, then start the server again
+  and open new terminals. Worktrees under the folder used before are left where they are. A
+  check's command is not given the variable, so the temporary files of a build or a test stay
+  in the temporary folder.
 - **An old server says so.** A running server keeps the build it started with. Where
   `salon/current` in its data folder names another, as after an install, the page says both and to
   start the server again: a problem on [the button of the machine](page.md) and, in one line, in

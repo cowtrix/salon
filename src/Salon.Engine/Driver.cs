@@ -1305,7 +1305,13 @@ public sealed class Driver
 
     /// <summary>The folder a task's worktrees are made under: one for each attempt of a step, but one for all attempts of a step whose session is kept. Task ids are only unique within a repository, so it is keyed by repository too.</summary>
     public static string WorktreeRootOf(string repositoryRoot, string taskId) =>
-        Path.Combine(Path.GetTempPath(), "salon", "worktrees", RepositoryKey(repositoryRoot), taskId);
+        Path.Combine(WorktreesFolder(Environment.GetEnvironmentVariable(WorktreesVariable), Path.GetTempPath()), RepositoryKey(repositoryRoot), taskId);
+
+    public const string WorktreesVariable = "SALON_WORKTREES";
+
+    /// <summary>The folder every repository's worktrees are made under: the one the variable names, else one in the temporary folder.</summary>
+    internal static string WorktreesFolder(string? set, string temporary) =>
+        set is { Length: > 0 } ? Path.GetFullPath(set) : Path.Combine(temporary, "salon", "worktrees");
 
     /// <summary>A short name for a repository on this machine, from where it is.</summary>
     internal static string RepositoryKey(string repositoryRoot)
