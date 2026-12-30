@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/salon_art.png" width="600" alt="A woman reads beside a man reclining in an armchair, both holding books.">
+  <img src="docs/images/salon_art.png" width="800" alt="A woman reads beside a man reclining in an armchair, both holding books.">
 </p>
 
 # salon
