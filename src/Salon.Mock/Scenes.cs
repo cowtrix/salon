@@ -661,12 +661,17 @@ public static class Scenes
         // A message with three actions that stack.
         var stack = world.Say(desk, "Desk", "Three things wait on you for the export.", prompt: "Waiting at a gate of DEM-PL-2");
         world.Propose(desk, "Desk", "Resume a broken export", "SAL-PR-1", ProposalState.Open, row: stack);
-        world.Offer(desk, "Desk", "How should the export resume?",
+        world.Offer(desk, "Desk", "An invoice changed while the export was stopped. Which version goes in the file?",
             [
-                new("record", "From the record", "The export reads where it stopped", "A retry"),
-                new("again", "From the start", "The export begins again", "A retry"),
+                new("record", "Keep the original figures",
+                    "Resume after the last complete batch. Read the remaining invoices as they stood when the export began, even if someone has corrected them since.",
+                    "Run a fresh export to include the corrections."),
+                new("again", "Include the corrections",
+                    "Start again with the latest figures. A correction could be in the first batch, so even a retry at 99% has to rewrite the whole file.",
+                    "Rebuild the file from invoice history using the original cut-off time."),
             ],
-            "record", "The record exists for this.", "A long export is lost.", proceedsMeanwhile: true, row: stack);
+            "record", "Billing already keeps every invoice revision. We can save the cut-off time alongside the last completed batch and use it on every retry.",
+            "If we mix old and new figures, the archive may never match a total Billing reported.", proceedsMeanwhile: true, row: stack);
         world.Ask(desk, "Desk", "May the batch size be raised to a thousand rows?", "Five hundred is slow on the yearly archive.", "DEM-TK-4", row: stack);
 
         // A message taller than the list, with two actions.

@@ -4,6 +4,8 @@
 
 # salon
 
+[![Tests on main](https://github.com/cowtrix/salon/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/cowtrix/salon/actions/workflows/tests.yml)
+
 > *Flexible thought, unbreakable rules.*
 
 Salon is an open source agent orchestrator for software development. Agents
@@ -32,10 +34,10 @@ Discuss your goal with the **Desk**. It reads your repository and proposes
 work for you to approve. For larger changes, a planning agent works out the
 steps with you. You can review proposed changes as the plan runs.
 
-![The Desk recommends resuming the export from its saved position and offers starting again as an alternative.](docs/images/goal.png)
+![The Desk recommends resuming with the original invoice figures. Including later corrections would require a full restart, even at 99% complete.](docs/images/goal.png)
 
-*The Desk recommends using the saved position so the customer can keep
-the rows already exported.*
+*The Desk found that Billing keeps every invoice revision. That makes it
+possible to resume an export and still match the original totals.*
 
 ## Coordinate parallel work
 
