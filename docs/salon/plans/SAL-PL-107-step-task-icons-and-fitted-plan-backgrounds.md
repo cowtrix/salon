@@ -68,4 +68,4 @@ Nothing.
   - Read: account of SAL-PL-107a
   - Read: account of SAL-PL-107b
   - Read: `docs/salon/styles/layout.md`, "The plane"
-- [ ] [[d]] {after c; human} **Look at step icons and plan backgrounds.** On the installed build, open a plan with running and finished tasks on the phone and on the computer. Check that each letter can be read, that each icon of a step with two or three tasks can be told apart, that a narrow plan keeps its name, and that going into and out of the plan moves smoothly. Record a bad result with Fail step.
+- [x] [[d]] {after c; human} **Look at step icons and plan backgrounds.** On the installed build, open a plan with running and finished tasks on the phone and on the computer. Check that each letter can be read, that each icon of a step with two or three tasks can be told apart, that a narrow plan keeps its name, and that going into and out of the plan moves smoothly. Record a bad result with Fail step.
