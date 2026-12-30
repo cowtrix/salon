@@ -32,6 +32,12 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
     /// gives one up.
     /// </summary>
     public long? RenewFrom { get; init; }
+
+    /// <summary>
+    /// Asked of the conversation as a turn is told it: whether <see cref="RenewFrom"/> and <see cref="SaidAndDecided"/>
+    /// hold for that turn. Null holds them for every turn.
+    /// </summary>
+    public Func<ConversationState, bool>? RenewsWhere { get; init; }
 }
 
 /// <summary>
@@ -364,6 +370,11 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         if (!told.Pending.Any())
         {
             return true;
+        }
+
+        if (settings.RenewsWhere?.Invoke(told) == false)
+        {
+            settings = settings with { RenewFrom = null, SaidAndDecided = false };
         }
 
         // A session the provider no longer keeps is paid for whole, so that a large one costs more than a new one.

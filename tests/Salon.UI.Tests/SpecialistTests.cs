@@ -229,7 +229,7 @@ public class SpecialistTests : PlaneContext
         Assert.DoesNotContain("Export file format", Panel(column));
 
         Choose(column, "Listeners");
-        Assert.Equal(5, column.FindAll("[role=tabpanel] .specialist-listeners li").Count);
+        Assert.Equal(6, column.FindAll("[role=tabpanel] .specialist-listeners li").Count);
         Assert.DoesNotContain(exports.Goal, Panel(column));
         Assert.DoesNotContain("Ask the Desk before changing", Panel(column));
 
@@ -244,10 +244,10 @@ public class SpecialistTests : PlaneContext
         Services.AddSingleton<ISpecialistCommands>(World);
         var exports = World.Specialist(Exports)!;
 
-        // Salon gives every Specialist five listeners.
-        Assert.Equal(["Status", "Work 3", "Notes 3", "Listeners 5"], TabsOf(Column(exports)));
-        Assert.Equal(["Status", "Notes 1", "Listeners 5"], TabsOf(Column(World.Specialist(Reports)!)));
-        Assert.Equal(["Status", "Work 2", "Listeners 5"], TabsOf(Column(exports with { Plans = [], NotesProblem = "The notes cannot be read." })));
+        // Salon gives every Specialist five listeners, and one with samples a sixth.
+        Assert.Equal(["Status", "Work 3", "Notes 3", "Listeners 6"], TabsOf(Column(exports)));
+        Assert.Equal(["Status", "Notes 1", "Listeners 6"], TabsOf(Column(World.Specialist(Reports)!)));
+        Assert.Equal(["Status", "Work 2", "Listeners 6"], TabsOf(Column(exports with { Plans = [], NotesProblem = "The notes cannot be read." })));
         Assert.Equal(["Status"], TabsOf(Column(new SpecialistPicture("Unlisted", SpecialistPhase.Active))));
     }
 
@@ -363,11 +363,11 @@ public class SpecialistTests : PlaneContext
         commands.Holding = null;
         await World.SetListenerAsync("demo", "Exports", new SpecialistListener { Name = "guides", Paths = ["docs/guides/**"], Origin = "any" });
         column.FindAll(".toolbar button").Single(b => b.TextContent == "Pause").Click();
-        column.WaitForAssertion(() => Assert.Contains("Listeners 6", TabsOf(column)));
+        column.WaitForAssertion(() => Assert.Contains("Listeners 7", TabsOf(column)));
 
         await column.InvokeAsync(first.SetResult);
 
-        Assert.Contains("Listeners 6", TabsOf(column));
+        Assert.Contains("Listeners 7", TabsOf(column));
     }
 
     [Fact]
@@ -450,7 +450,7 @@ public class SpecialistTests : PlaneContext
         Choose(column, "Listeners");
         Assert.Equal("docs/notes/**", column.FindAll(".listener-form input")[2].GetAttribute("value"));
         column.Find(".listener-form").Submit();
-        column.WaitForAssertion(() => Assert.Contains("Listeners 6", TabsOf(column)));
+        column.WaitForAssertion(() => Assert.Contains("Listeners 7", TabsOf(column)));
 
         // What a move said is still there after another tab was looked at.
         Choose(column, "Status");
@@ -462,7 +462,7 @@ public class SpecialistTests : PlaneContext
         World.SetListenerAsync("demo", "Exports", new SpecialistListener { Name = "guides", Paths = ["docs/guides/**"], Origin = "any" });
         column.FindAll(".toolbar button").Single(b => b.TextContent == "Pause").Click();
 
-        column.WaitForAssertion(() => Assert.Contains("Listeners 7", TabsOf(column)));
+        column.WaitForAssertion(() => Assert.Contains("Listeners 8", TabsOf(column)));
     }
 
     [Fact]

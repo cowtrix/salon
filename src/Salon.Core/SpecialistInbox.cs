@@ -12,6 +12,18 @@ public sealed record SpecialistReason(long Number, bool Turn, IReadOnlyList<List
     public long? Batch { get; init; }
 }
 
+/// <summary>The last draw of a sample of landed work.</summary>
+/// <param name="At">When it was drawn.</param>
+/// <param name="Address">The picked piece's.</param>
+public sealed record DrawnSample(DateTimeOffset At, string Address, string Title)
+{
+    /// <summary>
+    /// The batch a turn took the sample in; null until one has. It outlasts the reason, so that the turns given on a
+    /// sample can be found.
+    /// </summary>
+    public long? Batch { get; init; }
+}
+
 /// <summary>The reasons one turn answers.</summary>
 public sealed record SpecialistBatch(long Number, IReadOnlyList<SpecialistReason> Reasons);
 
@@ -53,6 +65,17 @@ public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDiction
     /// </summary>
     public IReadOnlyList<string> ForkEnds { get; init; } = [];
 
+    /// <summary>The time from which the next draw of a sample looks; null while no samples are asked for.</summary>
+    public DateTimeOffset? SampledAt { get; init; }
+
+    public DrawnSample? LastSample { get; init; }
+
+    /// <summary>
+    /// A drawn sample waits for its turn, taken in a batch or not. The last draw does not say so: its batch outlasts the
+    /// reason, so it reads the same once handled.
+    /// </summary>
+    public bool SampleWaits() => Reasons.Any(r => r.Matches.Any(m => m.Sample is not null));
+
     public static string End(string task, bool merged) => $"{task} {(merged ? "merged" : "unmerged")}";
 
     public SpecialistInbox Add(IEnumerable<EventMatches> heard)
@@ -79,7 +102,11 @@ public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDiction
     /// The batch a turn took and has not handled, the same again; otherwise all that waits, where any of it earns a
     /// turn. What arrives afterwards is left for the next batch.
     /// </summary>
-    public (SpecialistInbox Inbox, SpecialistBatch? Batch) Take()
+    /// <param name="told">
+    /// The highest batch number the conversation was told, which a new batch is numbered above: the conversation can
+    /// outlive this inbox.
+    /// </param>
+    public (SpecialistInbox Inbox, SpecialistBatch? Batch) Take(long told = 0)
     {
         if (Reasons.FirstOrDefault(r => r.Batch is not null)?.Batch is { } taken)
         {
@@ -91,9 +118,10 @@ public sealed record SpecialistInbox(SpecialistBaseline Cursor, IReadOnlyDiction
             return (this, null);
         }
 
-        var number = LastBatch + 1;
+        var number = Math.Max(LastBatch, told) + 1;
         var reasons = Reasons.Select(r => r with { Batch = number }).ToList();
-        return (this with { Reasons = reasons, LastBatch = number }, new(number, reasons));
+        var sample = SampleWaits() && LastSample is { } drawn ? drawn with { Batch = number } : LastSample;
+        return (this with { Reasons = reasons, LastBatch = number, LastSample = sample }, new(number, reasons));
     }
 
     public SpecialistInbox Handle(long batch) => this with { Reasons = [.. Reasons.Where(r => r.Batch != batch)] };

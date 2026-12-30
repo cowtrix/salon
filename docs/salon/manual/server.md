@@ -420,8 +420,8 @@ what is happening and what to do next.
 - A session grows with each turn. The Desk may end it with a note for the next one. Salon also
   gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
   last used longer ago than the provider keeps what it last wrote. Where the provider gave no
-  time, the session goes on. A plan's owner's session is renewed the same way; a Specialist's is
-  not.
+  time, the session goes on. A plan's owner's session is renewed the same way. For a
+  Specialist's, see [A Specialist's turns](#a-specialists-turns).
 - A session that begins is told what the last 12,000 characters of the talk do not hold whole:
   each proposal and fork (its number, whether it still waits, what you decided and why, and
   whether you later declined its task), salon's lines of your decisions, and your words, each
@@ -429,7 +429,8 @@ what is happening and what to do next.
   salon's at 2,000 and the answer to it at 1,000 of its own, and any other entry at 1,000, and
   says how many entries it left out. Waiting proposals and forks are kept first, then
   decisions, then words, each newest first. What another checkout quoted stays withheld. A
-  plan's owner is told the same; a Specialist is not.
+  plan's owner is told the same. For a Specialist, see
+  [A Specialist's turns](#a-specialists-turns).
 - Its standing text says where each workflow writes and what a blocked task means. A session
   last given an earlier text is given the new one.
 - What it is told a task used is "at least" a figure where the figure is a lower bound, and
@@ -832,6 +833,7 @@ Specialists and lets a person operate them.
 | `rights` | Rights as a workflow's step gives them. |
 | `reads` | What it may [read](#what-a-specialist-reads): `feedback`, `friction`, both, or nothing where left out. |
 | `listeners` | The default listeners. |
+| `samples` | The samples of landed work it asks for, or none where left out. |
 | `cap` | The most it may [spend](#what-a-specialist-may-spend) in a period, in weighted tokens. |
 
 A listener has a `name` and at least one of `assignment` and `paths`. It is data alone.
@@ -840,6 +842,11 @@ A listener has a `name` and at least one of `assignment` and `paths`. It is data
 needs `reads` with `feedback`. `paths` lists patterns of changed files. `origin` is `own`
 (its own tasks), `others` or `any`, and `any` where left out. Listening to a path gives no leave to
 write it.
+
+`samples` has `everyHours` and may have `paths`. `everyHours` is a whole number of 1 or more, and
+is required: salon asks for at most one sample in that many hours, and has no rate of its own.
+`paths` lists patterns of the files whose landed changes are sampled. Where it is left out or
+empty, that is every path. The key lives in the definition only: there is no local edit of it.
 
 Activation, local adjustments, notes and spending are never in the file. A key salon does not
 know is refused.
@@ -855,6 +862,7 @@ others from loading, when:
 - it has a workflow that does not exist, or a right or host the repository does not offer
 - its `reads` has a word other than `feedback` and `friction`, or the same word twice
 - a listener names `feedback-given` and its `reads` has no `feedback`
+- its `samples` has no `everyHours` of 1 or more, or names a path that leaves the repository
 - its cap is above the repository's limit, where there is one
 
 While the committed `salon.json` is not valid, every definition is refused. A scope over a
@@ -939,11 +947,14 @@ committed now. Each time salon reads the two, it takes from what was accepted wh
 longer committed:
 
 - **At once:** a narrower territory, fewer workflows, rights, hosts or `reads`, a lower cap. A
-  listener, or what it hears, that the definition no longer gives is revoked.
-- **After confirmation:** more of any of these, a higher cap, and a new `goal`, `sources` or
-  `progress`. Until then the accepted objective holds. A scope in `salon.json` that now covers
-  more paths is more territory, though the definition's text is the same. Where salon cannot
-  see that one path pattern covers another, it gives neither until confirmed.
+  listener, or what it hears, that the definition no longer gives is revoked. A slower rate of
+  samples and narrower `samples.paths` hold, and `samples` taken out of the definition are gone.
+  Where the accepted and committed `paths` have nothing in common, there are no samples.
+- **After confirmation:** more of any of these, a higher cap, new `samples`, a faster rate or
+  wider `samples.paths`, and a new `goal`, `sources` or `progress`. Until then the accepted
+  objective holds. A scope in `salon.json` that now covers more paths is more territory, though
+  the definition's text is the same. Where salon cannot see that one path pattern covers
+  another, it gives neither until confirmed.
 
 A mixed change does both. A permission withdrawn stays withdrawn: declining does not restore
 it, and if the definition gives it again, that waits for confirmation. A declined difference is
@@ -1034,7 +1045,8 @@ themselves.
 A listener says which events a Specialist is told of. What they hear is
 [collected](#what-a-specialist-hears) as reasons for a turn.
 
-Every Specialist has five intrinsic listeners, which no one can remove or change:
+Every Specialist has five intrinsic listeners, and a sixth where its grant in effect has
+[`samples`](#specialist-definitions). No one can remove or change them:
 
 | Listener | What it hears |
 | --- | --- |
@@ -1043,6 +1055,7 @@ Every Specialist has five intrinsic listeners, which no one can remove or change
 | `salon:message` | `message`, a person's message to it |
 | `salon:own-tasks` | `task-started`, `task-landed`, `task-declined` and `task-needs-help` of its own tasks |
 | `salon:waits` | The end of a task it [waits on](#what-a-specialist-hears), whoever started it: `waited-task-merged`, `waited-task-declined`, `waited-task-given-up` and `waited-task-finished-unapproved`. No definition or edit can name these |
+| `salon:sample` | `sample`, a [sample of landed work](#samples-of-landed-work) that salon drew for it. Only where the grant in effect has `samples`. No definition or edit can name this |
 
 An active Specialist also has its definition's listeners, the shared defaults, with the edits
 kept on this machine. A match names the rule and its evidence: the assignment event, or the
@@ -1111,6 +1124,9 @@ the page's preview shows what a rescan would find.
   write that keeps the reason, so a crash gives neither no turn nor two. A paused Specialist
   collects it. A new activation keeps the waits. Where an open fork is about the task, the line
   that tells the end [names the fork](#what-a-specialist-asks).
+- **A sample of landed work**, where its grant in effect has `samples`. Salon
+  [draws it](#samples-of-landed-work) when it may give the turn, and a rescan and a preview draw
+  none. A new activation clears the time the next draw looks from.
 - **New feedback**, for a listener of `feedback-given`, in the repository
   [named to read feedback](commands.md#the-repository-that-reads-feedback). The pieces not yet
   heard are heard together, once the newest is 10 minutes old or the oldest 60. The reason names
@@ -1142,13 +1158,15 @@ rescan, and is not in a preview.
 
 A turn **takes** every waiting reason at once, as a batch. What arrives afterwards waits for the
 next one. The batch is marked **handled** when the turn is over. Until then it is what is given
-again, so a crash neither loses nor repeats a reason. A `task-started` alone gives no batch. A
-paused Specialist, or one with no grant in effect, gives none either, and keeps what waits.
+again, so a crash neither loses nor repeats a reason. A new batch is numbered above the last one
+kept in `specialists.json` and above every one the conversation was told, which outlives that
+file. A `task-started` alone gives no batch. A paused Specialist, or one with no grant in effect,
+gives none either, and keeps what waits.
 `Take` does not ask the [spending bounds](#what-a-specialist-may-spend): the turn asks them
 first, and leaves the reasons waiting at a bound.
 
-The baseline and the reasons are kept with the activation in `specialists.json`, on this machine
-alone.
+The baseline, the reasons, the time the next draw of a sample looks from and the last draw are
+kept with the activation in `specialists.json`, on this machine alone.
 
 ## A Specialist's conversation
 
@@ -1167,8 +1185,9 @@ with nothing to merge or confirm (anything but one emoji is refused),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
 `propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), `ask_change` for
-[a change to a plan that is running](#a-specialist-asks-for-a-change), and, where its grant reads
-them, the tools for [feedback and friction](#what-a-specialist-reads);
+[a change to a plan that is running](#a-specialist-asks-for-a-change), where its grant has
+`samples`, `landed_changes` for [samples of landed work](#samples-of-landed-work), and, where its
+grant reads them, the tools for [feedback and friction](#what-a-specialist-reads);
 it reads the main checkout with the provider's file tools, and the branch of a plan or task with
 [the branch tools](#reading-another-branch).
 
@@ -1188,6 +1207,10 @@ record, to propose a plan for work that spans several tasks and not run a chain 
 when its tasks stop moving its objective forward, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
 from the old one. An objective that waits for confirmation is not told. These are guidance;
 salon enforces none of them.
+
+A Specialist whose grant in effect has `samples` is also told the standing text "Samples": what a
+[sample of landed work](#samples-of-landed-work) is, what `landed_changes` does, and that a sample
+is a spot-check and no review. A Specialist without `samples` is told nothing of them.
 
 - **Each granted workflow** is told with its name, whether it is built in or a file of the
   repository's own, its steps, and where a task of it writes within the grant: the paths that a
@@ -1216,7 +1239,9 @@ salon enforces none of them.
 ## A Specialist's turns
 
 `salon serve` looks every 5 seconds at each listed repository's active Specialists. Where
-something waits for one, it starts `salon specialist turn`, a process of its own.
+something waits for one, it starts `salon specialist turn`, a process of its own. Both the look
+and the command [draw a sample](#samples-of-landed-work) where one is due, only after they have
+found that a turn may be given.
 
 ```
 salon specialist turn <repository> <name>          one turn on everything that waits
@@ -1239,6 +1264,14 @@ salon specialist show <repository> <name>          what waits, and how it stands
   what the person said and the matters passed to it. What arrives during the turn, also an
   answer, waits for the next. News that
   [work a fork is about has ended](#what-a-specialist-asks) is one of those words that wait.
+- **A turn for a sample alone may begin a new session.** A turn is such where it answers a
+  [sample of landed work](#samples-of-landed-work) and nothing else: no other reason its
+  listeners heard, no message or answer of the person's, no matter passed to it, no news of a
+  fork and no account of how its dispatches stand after a turn that did not end well. This is
+  judged as the turn begins, so what arrives until then counts. Before it, salon gives up a
+  session that holds 40,000 tokens or more and was last used longer ago than the provider keeps
+  what it last wrote. A session that begins on such a turn is also told what the person said and
+  decided, as [the Desk's](#the-desk) is. Every other turn keeps its session.
 - **No turn** is given while the Specialist is not active, is paused or archived, has no grant in effect or
   is at a [spending bound](#what-a-specialist-may-spend). What waits is kept.
 - **A failed or refused turn** keeps its reasons, and nothing gives another until
@@ -1272,6 +1305,63 @@ salon specialist show <repository> <name>          what waits, and how it stands
   against its task, resumes a task that no process drives, and tells the Specialist how they
   stand.
 - **Its own writes**, such as a note, wake nothing.
+
+## Samples of landed work
+
+A Specialist whose grant in effect has [`samples`](#specialist-definitions) is given a sample of
+landed work to examine: salon picks one landing at random and gives a turn for it. A landing is a
+task of no plan that salon merged, or a plan that salon landed at a gate. A sample is a spot-check
+and no review: nothing landed is reopened by it.
+
+### The draw
+
+- **From when.** Salon keeps, with the activation, the time from which the next draw looks. Where
+  the grant has `samples` and no time is kept, it becomes now, so that nothing landed earlier is
+  drawn. Where the grant in effect has no `samples`, the time is cleared. Salon does both also
+  while the Specialist is paused or held, so that what lands during a hold is drawn from when the
+  hold ends. With no grant in effect it does neither.
+- **The candidates** are the landings since that time that changed a file matching
+  `samples.paths`, or any landing where no paths are named. The Specialist's own tasks are left
+  out. A plan's landing stays a candidate also where the Specialist started some of its tasks.
+- **When.** Once `everyHours` have passed since the oldest candidate landed, salon picks one of the
+  candidates, each as likely as any other. The next draw looks from this one, so the others are not
+  drawn later. However many landed, one draw gives one turn, and nothing landed gives none. Before
+  `everyHours` have passed since the time kept, salon opens no log for sampling. Where salon looks
+  and draws nothing, because no candidate is old enough, there is none or the repository cannot
+  answer, it does not look again for that Specialist for 5 minutes, so a sample can come up to 5
+  minutes after it is due. A changed `samples` is looked at anew at once.
+- **One at a time.** No sample is drawn while a drawn one still waits for its turn.
+- **Only where a turn may be given.** Nothing is drawn while the Specialist or the repository is
+  paused, at a [spending bound](#what-a-specialist-may-spend), at the provider's usage limit or
+  after a failed turn. Where the repository cannot say what the checked-out branch holds, nothing
+  is drawn either, and the Specialist's other reasons still get their turn.
+- **It is kept** as a reason that earns a turn, under the rule `salon:sample`, together with the
+  time of the draw, the address and title of the picked work and, once a turn has taken it, the
+  number of that batch. The draw writes to no log of a task or a plan and moves no branch. A sample
+  that waits when `samples` leaves the definition stays.
+- **The turn is told** the picked work by address, title, merge commit, summary files and changed
+  paths, then the other candidates by address, title and merge commit. Changed paths and other
+  candidates are each told up to 20, with a count of the rest. The Specialist may examine another
+  candidate where it has grounds.
+- **On the page** a waiting sample is `sample (<address>)` under "Why it will take a turn" in the
+  [Specialist's column](page.md).
+
+### Reading a landing
+
+A Specialist with `samples` is offered `landed_changes`, which reads what one landing changed.
+
+- **It takes** the landing's merge commit as its full id, and optionally a part number.
+- **It answers** with the whole difference of that landing, in parts of about 30,000
+  characters, as long as the Desk's `task_changes` answers, each headed `Part <n> of <count>`.
+  The difference includes salon's records under `docs/salon/tasks/` and `docs/salon/plan-runs/`.
+  The landing need not be on the branch now checked out.
+- **Two landings with one merge commit**, as where a task's work was found merged already, are
+  answered together, one after the other, each under its address and title.
+- **It refuses** any other commit, so that it reads no other history: a commit that no log
+  records as a landing, a landing that changed nothing but those records, and a plan's merge
+  found made already. Where a landing's commits can no longer be read, it says so.
+- **The grant is asked at each call.** Once it has no `samples`, the call is refused, also in a
+  session that began with them.
 
 ## What a Specialist asks
 

@@ -269,7 +269,7 @@ public static class Scenes
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
-        (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending and a question passed to the Desk, and one idle", false), Specialists),
+        (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending, a last sample with its cost and a question passed to the Desk, and one with a sample that waits for its turn", false), Specialists),
         (new("passed-up", "a Desk's conversation with matters its Specialists passed up: answered with the Desk's reply, not answered, ended, being answered and waiting for the Desk's turn", false), PassedUp),
         (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
         (new("forks-set-aside", "a Desk's forks and questions: dismissed with and without a reason, answered and still holding work with a button to release it, and one that says what it blocks", false), ForksSetAside),
@@ -526,7 +526,7 @@ public static class Scenes
         }
     }
 
-    /// <summary>Two Specialists in the Desk: Exports, busy and with a question for the Desk, and Reports, which has nothing to do.</summary>
+    /// <summary>Two Specialists in the Desk: Exports, busy and with a question for the Desk, and Reports, with only a sample to look at.</summary>
     private static void Specialists(MockWorld world)
     {
         world.AddRepository("demo");
@@ -567,6 +567,7 @@ public static class Scenes
             ],
             LastTurn = MockWorld.Start - TimeSpan.FromMinutes(12),
             Spend = new(180_000, 500_000, 420_000, 2_000_000),
+            Sampling = new(new(MockWorld.Start - TimeSpan.FromDays(1), "DEM-TK-7", "Name the month each part of the archive holds", 8_400)),
             Questions = [new("gap:1", "Export file format", "The yearly archive may need a second file format. Should the Desk ask you?", MockWorld.Start - TimeSpan.FromMinutes(12))],
             Tasks = [Link(resumable, 2), Link(retry, 10)],
         };
@@ -577,12 +578,14 @@ public static class Scenes
             Notes = [new("facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(6))],
             Spend = new(12_000, 300_000, 420_000, 2_000_000),
             WaitsOn = [Link(neither, 5)],
+            Reasons = ["sample (DEM-TK-9)"],
+            Sampling = new(new(MockWorld.Start - TimeSpan.FromMinutes(3), "DEM-TK-9", "Write the totals row under each report", Cost: null)),
         };
         var exportsNode = AddOperated(world, exports, held => held.Running = new SpecialistWork(false, [$"{resumable.TaskId} {Named[Want(2)].Name}"]));
         var reportsNode = AddOperated(world, reports);
         world.Say(exportsNode, "you", "How far is the yearly archive?", mine: true);
         world.Say(exportsNode, "Exports", "Invoices resume. I am waiting for the Desk to answer about the file format.");
-        world.Say(reportsNode, "Reports", "Nothing is left for me. I will wake when a plan holds me.");
+        world.Say(reportsNode, "Reports", "Nothing is left for me to start. I will wake when a plan holds me or a sample is drawn.");
         world.Passed(desk, new PassedWidget("Exports", world.Clock, "Export file format",
             "The yearly archive may need a second file format. Should the Desk ask you?", PassedState.Waiting, PassedMatter.Gap));
     }
@@ -1114,6 +1117,7 @@ public static class Scenes
                 Progress = picture.Progress.Length > 0 ? picture.Progress : "Nothing is done yet.",
                 Territory = "docs",
                 Workflows = ["light"],
+                Samples = picture.Sampling is null ? null : new SpecialistSamples { EveryHours = 24 },
                 Cap = picture.Spend?.Cap ?? 300_000,
             },
             ["docs/**"]);

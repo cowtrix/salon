@@ -10,7 +10,8 @@ namespace Salon.Engine;
 public sealed record OwnerDue(Address Plan, long UpTo, int? OpenTurn, long Limited = 0);
 
 /// <summary>A Specialist due a turn, and what tells one such state of it from the next.</summary>
-public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int? OpenTurn, long Limited);
+/// <param name="Told">The highest batch its conversation was told. A new activation numbers its reasons from 1 again.</param>
+public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int? OpenTurn, long Limited, long Told);
 
 /// <summary>
 /// What the server tells the owners of one repository's plans, each thing once: salon says it in the owner's
@@ -25,7 +26,8 @@ public sealed record SpecialistTurnDue(string Name, long UpTo, long Reason, int?
 public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, RepositoryReader reader, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
-    PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits, SpecialistObservations observations)
+    PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits, SpecialistObservations observations,
+    SampleDraws samples)
 {
     private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ProposalWaits _waits = waits.For(dataFolder, repository, repositoryRoot);
@@ -351,6 +353,8 @@ public sealed class OwnerNews(
             var standing = observed.Standing;
             try
             {
+                // Before the pause is asked: what lands during a hold is drawn from when the hold ends.
+                locked |= samples.Start(dataFolder, Git, observed);
                 if (standing is not { Active: true, Paused: false, Effective: not null })
                 {
                     continue;
@@ -368,8 +372,9 @@ public sealed class OwnerNews(
                 }
 
                 var conversation = ReadConversation(settings.Directory);
+                var drawable = samples.Due(Git, observed);
                 if (SpecialistTurns.Stopped(conversation) || conversation.HeldAtLimit(_time.GetUtcNow())
-                    || !SpecialistTurns.Waiting(conversation, reasons)
+                    || (!drawable && !SpecialistTurns.Waiting(conversation, reasons))
                     || Config() is not { } config || Spending.NewWorkRefusal(config, standing) is not null
                     // Its own pause is in what was observed, so only the repository's is asked for.
                     || _pauses.On(PauseSubject.Repository) is not null)
@@ -377,9 +382,20 @@ public sealed class OwnerNews(
                     continue;
                 }
 
+                // Every check of a hold is passed, so a sample may be drawn here.
+                if (drawable && samples.Draw(dataFolder, Git, observed) is { } drawn)
+                {
+                    (reasons, locked) = (drawn, true);
+                }
+
+                if (!SpecialistTurns.Waiting(conversation, reasons))
+                {
+                    continue;
+                }
+
                 due.Add(new SpecialistTurnDue(
                     standing.Name, conversation.Pending.LastOrDefault()?.Seq ?? 0, reasons.LastOrDefault()?.Number ?? 0,
-                    conversation.OpenTurn, conversation.Unspent));
+                    conversation.OpenTurn, conversation.Unspent, SpecialistRoom.HighestBatch(conversation.Told.Keys)));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException or SpecialistActivationException)
             {

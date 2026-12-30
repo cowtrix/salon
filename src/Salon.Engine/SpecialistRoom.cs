@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Salon.Core;
 using Salon.Providers;
 using Salon.SourceControl;
@@ -70,19 +72,23 @@ public sealed class SpecialistRoom
     private readonly RoomBoard _board;
     private readonly BranchReading _branches;
     private readonly LandedWork _landedWork;
+    private readonly LandedPieces _landedPieces;
     private readonly RoomReading _reading;
     private readonly ProposalWaits _waits;
+    private readonly SampleDraws _samples;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     internal SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
         TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
-        PauseChecks pauses, LandedWork landedWork, RepositoryReader lastCommit, ProposalWaits waits)
+        PauseChecks pauses, LandedWork landedWork, LandedPieces landedPieces, RepositoryReader lastCommit, ProposalWaits waits, SampleDraws samples)
     {
+        _samples = samples;
         _waits = waits;
         _pauses = pauses;
         _catalogues = catalogues;
         _landedWork = landedWork;
+        _landedPieces = landedPieces;
         _dataFolder = dataFolder;
         _repositoryKey = repository;
         _config = config;
@@ -220,6 +226,7 @@ public sealed class SpecialistRoom
         var events = new SpecialistEvents(_dataFolder, _landedWork);
         events.HearFeedback(_repository, Name, _repositoryKey, _time.GetUtcNow());
         var scan = events.Rescan(_repository, Name);
+        _samples.Start(_dataFolder, _repository, events.Read(_repository, Name));
         var paused = new SpecialistActivations(_dataFolder).Look(_repository, Name).Paused;
         var before = ConversationHost.Read(Settings.Directory);
         if (!paused)
@@ -233,22 +240,37 @@ public sealed class SpecialistRoom
             return held;
         }
 
+        // Now that a turn may be given, and before it is asked whether anything waits.
+        _samples.Draw(_dataFolder, _repository, events.Read(_repository, Name));
         var stopped = SpecialistTurns.Stopped(before);
 
         // A turn that did not end well may have dispatched tasks it never heard of: what is recorded is set
         // against the tasks before the Specialist is asked again.
         var dispatched = stopped || before.OpenTurn is not null || before.Cut ? await _dispatch.ReconcileAsync(cancellationToken) : "";
         long? taken = null;
+        var sample = false;
+
+        // Judged as the turn begins: until then a reason may join the batch, or the person say something. A sample
+        // needs little of the talk, so a large session that is no longer kept is not worth reading again for one.
+        var settings = Settings with
+        {
+            RenewFrom = 40_000,
+            SaidAndDecided = true,
+            RenewsWhere = told => sample && taken is { } batch && told.Pending.ToList() is [var only]
+                && told.Told.GetValueOrDefault(SpecialistTurns.BatchKey(batch)) == only.Seq,
+        };
         await host.RunTurnAsync(
-            Settings, Tools(host), cancellationToken,
+            settings, Tools(host), cancellationToken,
             first: () =>
             {
                 Settle(events, ConversationHost.Read(Settings.Directory), events.Rescan(_repository, Name).Reasons);
-                if (events.Take(_repository, Name) is { } batch)
+                var told = ConversationHost.Read(Settings.Directory).Told;
+                if (events.Take(_repository, Name, HighestBatch(told.Keys)) is { } batch)
                 {
                     taken = batch.Number;
+                    sample = batch.Reasons.All(r => r.Matches.All(m => m.Sample is not null));
                     var key = SpecialistTurns.BatchKey(batch.Number);
-                    if (!ConversationHost.Read(Settings.Directory).Told.ContainsKey(key))
+                    if (!told.ContainsKey(key))
                     {
                         var line = host.Say(Settings, ConversationState.Salon, SpecialistTurns.Say(batch, ForksAbout()));
                         host.Record(Settings, new OwnerTold { Key = key, Line = line });
@@ -297,6 +319,17 @@ public sealed class SpecialistRoom
         }
     }
 
+    /// <summary>The highest number of a batch among the keys of what was told, or 0.</summary>
+    internal static long HighestBatch(IEnumerable<string> told)
+    {
+        var prefix = SpecialistTurns.BatchKey(0)[..^1];
+        return told
+            .Select(key => key.StartsWith(prefix, StringComparison.Ordinal)
+                && long.TryParse(key.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0)
+            .DefaultIfEmpty()
+            .Max();
+    }
+
     /// <summary>Drops the batch that a successful turn has answered, also where salon stopped before it could.</summary>
     private void Settle(SpecialistEvents events, ConversationState conversation, IReadOnlyList<SpecialistReason> reasons)
     {
@@ -332,9 +365,9 @@ public sealed class SpecialistRoom
         }
     }
 
-    /// <summary>What the grant in effect reads. Asked at each use, as it may be narrowed while a session is under way.</summary>
-    private IReadOnlyList<string> Reads() =>
-        new SpecialistActivations(_dataFolder).Look(_repository, Name).Effective?.Definition.Reads ?? [];
+    /// <summary>The definition of the grant in effect. Asked at each use, as it may be narrowed while a session is under way.</summary>
+    private SpecialistDefinition? Granted() =>
+        new SpecialistActivations(_dataFolder).Look(_repository, Name).Effective?.Definition;
 
     private sealed class SpecialistTools(SpecialistRoom room, ConversationHost host) : IStepTools
     {
@@ -342,10 +375,12 @@ public sealed class SpecialistRoom
         {
             get
             {
-                var reads = room.Reads();
+                var granted = room.Granted();
+                var reads = granted?.Reads ?? [];
                 return
                 [
                     .. SpecialistAgent.Tools,
+                    .. granted?.Samples is null ? Array.Empty<string>() : [SpecialistAgent.LandedChanges],
                     .. reads.Contains(SpecialistDefinition.ReadsFriction) ? [Desk.ListFriction] : Array.Empty<string>(),
                     .. reads.Contains(SpecialistDefinition.ReadsFeedback) && room._reading.FeedbackRefusal() is null ? Desk.FeedbackTools : [],
                 ];
@@ -374,6 +409,11 @@ public sealed class SpecialistRoom
             if (tool == Desk.ListFriction || Desk.FeedbackTools.Contains(tool))
             {
                 return Read(tool, select);
+            }
+
+            if (tool == SpecialistAgent.LandedChanges && select.Count == 2)
+            {
+                return Landed(select[0].Trim(), select[1]);
             }
 
             if (tool == SpecialistAgent.StartTask && select.Count == 4)
@@ -427,7 +467,8 @@ public sealed class SpecialistRoom
                 SpecialistAgent.WaitOnTask when select.Count == 2 => WaitOn(select[0], drop: select[1].Length > 0),
                 SpecialistAgent.SetIcon when select.Count == 1 => KeepIcon(select[0]),
                 Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or SpecialistAgent.WaitOnTask or Escalations.Tool or Owner.RetryTask
-                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask or SpecialistAgent.SetIcon =>
+                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask or SpecialistAgent.SetIcon
+                    or SpecialistAgent.LandedChanges =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
             };
@@ -439,9 +480,53 @@ public sealed class SpecialistRoom
         private ToolCallResult Read(string tool, IReadOnlyList<string> select)
         {
             var reading = tool == Desk.ListFriction ? SpecialistDefinition.ReadsFriction : SpecialistDefinition.ReadsFeedback;
-            return !room.Reads().Contains(reading)
+            return room.Granted()?.Reads.Contains(reading) != true
                 ? Refused($"Your grant does not read {reading}.")
                 : room._reading.Call(tool, select) ?? Refused("That is not how this tool is called.");
+        }
+
+        /// <summary>
+        /// One part of the diff of what was landed by that merge commit, where the grant has samples. Only a recorded
+        /// landing is answered, so that no other history is read.
+        /// </summary>
+        private ToolCallResult Landed(string commit, string part)
+        {
+            if (room.Granted()?.Samples is null)
+            {
+                return Refused("Your grant has no samples.");
+            }
+
+            try
+            {
+                var pieces = room._landedPieces.At(room._repository, commit);
+                if (pieces.Count == 0)
+                {
+                    return Refused("No landing with changes to read has that merge commit. Give the merge commit of a task or a plan that salon landed, as its full id.");
+                }
+
+                var changes = new StringBuilder();
+                foreach (var piece in pieces)
+                {
+                    if (room._repository.ReadDiff(piece.From, piece.To) is not { } diff)
+                    {
+                        return Refused("The changes of that landing could not be read.");
+                    }
+
+                    if (pieces.Count > 1)
+                    {
+                        changes.Append($"{piece.Address} {piece.Title.ReplaceLineEndings(" ")}".TrimEnd()).Append('\n');
+                    }
+
+                    changes.Append(diff);
+                }
+
+                _ = int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+                return StepFiles.Page(changes.ToString(), number, Desk.ChangesLimit, "This diff");
+            }
+            catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return Refused($"The changes of that landing could not be read: {e.Message}");
+            }
         }
 
         private ToolCallResult AskChange(string plan, string words)

@@ -266,6 +266,142 @@ public sealed class SpecialistRoomTests : IDisposable
         Assert.DoesNotContain("🔎", told);
     }
 
+    private const string Decision = "Keep the old scheduler.";
+    private const string Words = "Where are we?";
+
+    // A session this large is worth giving up once the provider no longer keeps it.
+    private static readonly FakeReply Large = new() { SessionTokens = 50_000, KeptFor = TimeSpan.FromHours(1) };
+
+    private readonly HandTime _time = new() { From = DateTimeOffset.UtcNow };
+
+    /// <summary>What waits beside a drawn sample.</summary>
+    public enum Beside
+    {
+        Nothing,
+        AMessage,
+        AMessageSaidOnceTheTurnWasAskedFor,
+        AWatchedCommit,
+    }
+
+    /// <summary>A room and a host on the test's time, with a turn that takes everything that waits.</summary>
+    private sealed record Sampled(ConversationSettings Settings, ConversationHost Host, FakeProvider Provider, List<FakeReply> Replies, Func<ConversationHost, bool, Task> Turn);
+
+    /// <summary>A Specialist that asks for samples, its activation's turn over and a decision of the person's answered.</summary>
+    private async Task<Sampled> SamplingAsync()
+    {
+        _repo.Write("docs/salon/specialists/migration.json", """
+            { "name": "migration", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
+              "workflows": ["docs"], "cap": 1000000, "samples": { "everyHours": 24 },
+              "listeners": [ { "name": "watched", "paths": ["src/watched/**"] } ] }
+            """);
+        _repo.Commit("define");
+        Activate("migration");
+        var replies = new List<FakeReply> { Large };
+        var provider = new FakeProvider(new FakeScript { Sessions = _sessions.Path, Replies = replies });
+        var host = TestEngine.Conversations(provider, _time);
+        SpecialistRoom Now() => TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, "migration", "model-a", _repo.Source, time: _time);
+        async Task Turn(ConversationHost given, bool retry) => Assert.Null(await Now().TakeTurnAsync(given, retry));
+
+        await Turn(host, false);
+        var room = Now();
+        host.Record(room.Settings, new ForkPut { Id = "TST-QU-1", Fork = "Which scheduler?", Options = [] });
+        Assert.True(room.Answer(host, "TST-QU-1", null, Decision).Done);
+        await Turn(host, false);
+        return new(room.Settings, host, provider, replies, Turn);
+    }
+
+    private void Commit(string path)
+    {
+        _repo.Write(path, path);
+        _repo.Commit($"add {path}");
+    }
+
+    /// <summary>A plan's landing, and then longer than both the samples' interval and the time the session is kept.</summary>
+    private void LandAndWait()
+    {
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var from = _repo.Head();
+        Commit("src/landed/one.txt");
+        new PlanLog(_repo.Root, new Address("TST", "PL", 1)).Append(
+            _time, _ => new LandingMerged { Gate = "a", Commit = _repo.Head(), From = from });
+        _time.Advance(TimeSpan.FromHours(25));
+    }
+
+    [Theory]
+    [InlineData(Beside.Nothing, true)]
+    [InlineData(Beside.AMessage, false)]
+    [InlineData(Beside.AMessageSaidOnceTheTurnWasAskedFor, false)]
+    [InlineData(Beside.AWatchedCommit, false)]
+    public async Task A_turn_begins_a_new_session_after_a_long_break_only_where_a_sample_is_all_it_answers(Beside beside, bool renewed)
+    {
+        var sampled = await SamplingAsync();
+        LandAndWait();
+        var host = sampled.Host;
+        void Say() => sampled.Host.Say(sampled.Settings, ConversationState.Human, Words);
+        switch (beside)
+        {
+            case Beside.AMessage:
+                Say();
+                break;
+            case Beside.AMessageSaidOnceTheTurnWasAskedFor:
+                host = TestEngine.Conversations(sampled.Provider, new AtFirstReading(_time, Say));
+                break;
+            case Beside.AWatchedCommit:
+                Commit("src/watched/a.txt");
+                break;
+        }
+
+        await sampled.Turn(host, false);
+
+        var (before, turn) = (sampled.Provider.Turns[^2], sampled.Provider.Turns[^1]);
+        Assert.Contains("a sample of landed work", turn.Message);
+        Assert.Equal(beside is Beside.AMessage or Beside.AMessageSaidOnceTheTurnWasAskedFor, turn.Message.Contains(Words, StringComparison.Ordinal));
+        Assert.Equal(beside is Beside.AWatchedCommit, turn.Message.Contains("src/watched/a.txt", StringComparison.Ordinal));
+        Assert.Equal(renewed, turn.First);
+        Assert.Equal(renewed, before.SessionId != turn.SessionId);
+        var log = new EventStore(Path.Combine(sampled.Settings.Directory, ConversationHost.LogFile)).ReadAll();
+        (string, bool)[] givenUp = renewed ? [(before.SessionId!, true)] : [];
+        Assert.Equal(givenUp, log.OfType<SessionLost>().Select(l => (l.SessionId, l.ForAge)));
+        if (renewed)
+        {
+            var decided = turn.Message.Split("## What the person said and decided");
+            Assert.Equal(2, decided.Length);
+            Assert.Contains(Decision, decided[1].Split("## What was said before")[0]);
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_sample_turn_tried_again_after_a_long_break_begins_a_new_session_too()
+    {
+        var sampled = await SamplingAsync();
+        LandAndWait();
+        sampled.Replies[0] = Large with { Succeeded = false };
+        await sampled.Turn(sampled.Host, false);
+        sampled.Replies[0] = Large;
+        _time.Advance(TimeSpan.FromHours(2));
+
+        await sampled.Turn(sampled.Host, true);
+
+        var (failed, again) = (sampled.Provider.Turns[^2], sampled.Provider.Turns[^1]);
+        Assert.Contains("a sample of landed work", again.Message);
+        Assert.True(again.First);
+        Assert.NotEqual(failed.SessionId, again.SessionId);
+    }
+
+    /// <summary>The given time, which does something once when it is first read.</summary>
+    private sealed class AtFirstReading(TimeProvider time, Action act) : TimeProvider
+    {
+        private Action? _act = act;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            var due = _act;
+            _act = null;
+            due?.Invoke();
+            return time.GetUtcNow();
+        }
+    }
+
     [Fact]
     public void A_specialist_that_is_not_active_has_no_room_and_leaves_nothing_on_the_machine()
     {

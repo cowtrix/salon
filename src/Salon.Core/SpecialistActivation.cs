@@ -188,6 +188,7 @@ public static class SpecialistGrants
                 Listeners = [.. definition.Listeners
                     .OrderBy(l => l.Name, StringComparer.Ordinal)
                     .Select(l => l with { Assignment = Sorted(l.Assignment), Paths = Sorted(l.Paths) })],
+                Samples = definition.Samples is { } samples ? samples with { Paths = Sorted(samples.Paths) } : null,
             },
             Sorted(specialist.Writes));
     }
@@ -231,6 +232,7 @@ public static class SpecialistGrants
                         .Select(n => was.Listeners.FirstOrDefault(w => string.Equals(w.Name, n.Name, StringComparison.OrdinalIgnoreCase)) is { } w ? Common(w, n) : null)
                         .OfType<SpecialistListener>(),
                 ],
+                Samples = Common(was.Samples, now.Samples),
                 Cap = Math.Min(was.Cap, now.Cap),
             },
             Common(accepted.Writes, committed.Writes));
@@ -261,6 +263,22 @@ public static class SpecialistGrants
         return origin is null || (assignment.Length == 0 && paths.Count == 0)
             ? null
             : now with { Assignment = assignment, Paths = paths, Origin = origin };
+    }
+
+    /// <summary>Samples only where both ask for them, at the slower rate and from the paths both take in.</summary>
+    private static SpecialistSamples? Common(SpecialistSamples? was, SpecialistSamples? now)
+    {
+        if (was is null || now is null)
+        {
+            return null;
+        }
+
+        var paths = was.Paths.Count == 0 ? now.Paths : now.Paths.Count == 0 ? was.Paths : Common(was.Paths, now.Paths);
+
+        // No paths means every path, so two lists with nothing in common must not leave an empty one.
+        return paths.Count == 0 && now.Paths.Count > 0
+            ? null
+            : now with { EveryHours = Math.Max(was.EveryHours, now.EveryHours), Paths = paths };
     }
 
     /// <summary>

@@ -42,6 +42,9 @@ public sealed record SpecialistEvent(string? Assignment, IReadOnlyList<string> P
     /// <summary>The numbers of the new pieces of the person's feedback.</summary>
     public IReadOnlyList<long> Pieces { get; init; } = [];
 
+    /// <summary>The sample of landed work that was drawn, or null.</summary>
+    public SampleEvidence? Sample { get; init; }
+
     /// <summary>A gate that only waits for the person's approval.</summary>
     public const string GateWaiting = "task-gate-waiting";
 }
@@ -54,7 +57,22 @@ public sealed record ListenerMatch(ListenerRule Rule, string? Assignment, IReadO
 
     /// <inheritdoc cref="SpecialistEvent.Pieces"/>
     public IReadOnlyList<long> Pieces { get; init; } = [];
+
+    /// <inheritdoc cref="SpecialistEvent.Sample"/>
+    public SampleEvidence? Sample { get; init; }
 }
+
+/// <summary>One landed piece, as a sample's turn names it.</summary>
+/// <param name="Title">On one line.</param>
+/// <param name="Commit">The full id of its merge commit.</param>
+public sealed record SampledPiece(string Address, string Title, string Commit);
+
+/// <summary>What the turn on a sample tells, and no more.</summary>
+/// <param name="Paths">The first of what the picked piece changed, with <paramref name="MorePaths"/> the count of the rest.</param>
+/// <param name="Others">The first of the other candidates, with <paramref name="MoreOthers"/> the count of the rest.</param>
+public sealed record SampleEvidence(
+    SampledPiece Picked, IReadOnlyList<string> Summaries, IReadOnlyList<string> Paths, int MorePaths,
+    IReadOnlyList<SampledPiece> Others, int MoreOthers);
 
 /// <param name="Turn">The event earns a turn. One that matches and does not is only recorded.</param>
 public sealed record EventMatches(IReadOnlyList<ListenerMatch> Matches, bool Turn);
@@ -87,6 +105,12 @@ public static class SpecialistListening
     /// <inheritdoc cref="WaitMerged"/>
     public const string WaitUnapproved = "waited-task-finished-unapproved";
 
+    /// <summary>
+    /// The assignment word of a drawn sample of landed work. It is not among <see cref="SpecialistListener.Events"/>, so
+    /// no definition or edit can name it.
+    /// </summary>
+    public const string SampleDrawn = "sample";
+
     /// <summary>A colon is in no name a listener may be given, so these meet no other.</summary>
     private const string Reserved = "salon:";
 
@@ -99,6 +123,9 @@ public static class SpecialistListening
         new() { Name = Reserved + "waits", Assignment = [WaitMerged, WaitDeclined, WaitGivenUp, WaitUnapproved] },
     ];
 
+    /// <summary>Intrinsic only where the grant has samples.</summary>
+    private static readonly SpecialistListener Samples = new() { Name = Reserved + "sample", Assignment = [SampleDrawn] };
+
     /// <param name="grant">What the Specialist may do now, or null where nothing may run on it.</param>
     /// <param name="edits">The local edits, as <see cref="Rechecked"/> by the grant.</param>
     public static IReadOnlyList<ListenerRule> Rules(Specialist? grant, IReadOnlyList<ListenerEdit> edits)
@@ -107,6 +134,11 @@ public static class SpecialistListening
         if (grant is null)
         {
             return rules;
+        }
+
+        if (grant.Definition.Samples is not null)
+        {
+            rules.Add(new(Samples, Intrinsic, "salon", null));
         }
 
         var defaults = grant.Definition.Listeners;
@@ -157,7 +189,10 @@ public static class SpecialistListening
                 : [.. happened.Paths.Where(p => Globs.MatchesAny(listener.Paths, p))];
             if (assignment is not null || paths.Count > 0)
             {
-                matches.Add(new(rule, assignment, paths, happened.Task, happened.Revision) { Changed = happened.Changed, Pieces = happened.Pieces });
+                matches.Add(new(rule, assignment, paths, happened.Task, happened.Revision)
+                {
+                    Changed = happened.Changed, Pieces = happened.Pieces, Sample = happened.Sample,
+                });
             }
         }
 

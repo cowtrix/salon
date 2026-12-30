@@ -219,11 +219,11 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
     PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits,
-    ReadingRepositoryFactory readers, SpecialistObservations observations)
+    ReadingRepositoryFactory readers, SpecialistObservations observations, SampleDraws samples)
 {
     /// <summary>News used alone, which forgets what it read at each call, until a server's rounds take it on.</summary>
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork, waits, observations);
+        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork, waits, observations, samples);
 }
 
 public sealed class PlanSchedulerFactory(
@@ -262,13 +262,13 @@ public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider 
 
 public sealed class SpecialistRoomFactory(
     ISourceControl sourceControl, TimeProvider time, SpendingLimitFactory spending, CatalogueFactory catalogues, PauseChecksFactory pauses,
-    LandedWork landedWork, ReadingRepositoryFactory readers, ProposalWaitsFactory waits)
+    LandedWork landedWork, LandedPieces landedPieces, ReadingRepositoryFactory readers, ProposalWaitsFactory waits, SampleDraws samples)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
     public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
         new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues,
-            pauses.For(dataFolder, repositoryRoot), landedWork, readers.Reader(), waits.For(dataFolder, repository, repositoryRoot));
+            pauses.For(dataFolder, repositoryRoot), landedWork, landedPieces, readers.Reader(), waits.For(dataFolder, repository, repositoryRoot), samples);
 }
 
 internal sealed class StepToolsFactory(ISourceControl sourceControl)

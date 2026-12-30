@@ -71,6 +71,419 @@ public sealed class SpecialistEventsTests : IDisposable
 
     private static string[] Told(IEnumerable<SpecialistReason> reasons) => [.. reasons.SelectMany(r => r.Matches).Select(m => m.Assignment).OfType<string>()];
 
+    private readonly HandTime _time = new() { From = DateTimeOffset.UtcNow };
+    private int _plans;
+
+    /// <summary>Activated with samples in its definition, with the activation's own turn over.</summary>
+    private void Sampling(int everyHours = 24, string paths = "")
+    {
+        DefineSamples(everyHours, paths);
+        Settled();
+    }
+
+    private void DefineSamples(int everyHours = 24, string paths = "")
+    {
+        var only = paths.Length == 0 ? "" : $", \"paths\": [\"{paths}\"]";
+        _repo.Write(
+            "docs/salon/specialists/writer.json",
+            Definition.Replace("\"listeners\"", $"\"samples\": {{ \"everyHours\": {everyHours}{only} }}, \"listeners\"", StringComparison.Ordinal));
+        _repo.Commit("ask for samples");
+    }
+
+    /// <summary>The person accepts what a committed definition asks for beyond what was accepted.</summary>
+    private void Confirm()
+    {
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Confirm(Repository, Name, activations.Look(Repository, Name).Difference!).Refusal);
+    }
+
+    /// <summary>A server's rounds; a new one stands for a restart.</summary>
+    private OwnerNews News(int pick = 0, ISourceControl? source = null) =>
+        TestEngine.OwnerNews(_data.Path, "atlas", _repo.Root, source ?? _repo.Source, _time, new Picking(pick));
+
+    /// <summary>One round; whether it says a turn is due.</summary>
+    private static bool Round(OwnerNews news) => news.SpecialistTurnsDue().Count > 0;
+
+    /// <summary>A plan's landing of new files, a minute after whatever came before it.</summary>
+    private string Land(params string[] paths)
+    {
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var from = _repo.Head();
+        var commit = Change($"land {paths[0]}", [.. paths.Select(path => (path, path))]);
+        new PlanLog(_repo.Root, new Address("TST", "PL", ++_plans)).Append(
+            _time, _ => new LandingMerged { Gate = "a", Commit = commit, From = from });
+        return commit;
+    }
+
+    private async Task LandTask(string id, string file, string? specialist = null)
+    {
+        var driver = _repo.DriverWithChecks(new FakeProvider(Script(
+            Passing with { Files = new Dictionary<string, string> { [file] = "made\n", ["src/ok.txt"] = "pass" } })));
+        // A Specialist's task is counted against it, which takes salon's data folder.
+        driver.Limit = new SpendingLimit(_repo.Root, _repo.Source, TimeProvider.System, null,
+            Path.Combine(_data.Path, SpendingLimit.AllowedFileName), plansFolder: null, new SpecialistFolders(_data.Path, "atlas"));
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = id, Specialist = specialist, Description = $"Do {id}." });
+        await driver.DecideAsync(id, approve: true);
+    }
+
+    private SpecialistInbox Inbox => Events.Read(Repository, Name).Record!.Inbox!;
+
+    private SampleEvidence[] Sampled() => [.. Inbox.Reasons.SelectMany(r => r.Matches).Select(m => m.Sample).OfType<SampleEvidence>()];
+
+    private long HandleTurn()
+    {
+        var number = Events.Take(Repository, Name)!.Number;
+        Events.Handled(Repository, Name, number);
+        return number;
+    }
+
+    private bool HasSampleRule() => new SpecialistListeners(_data.Path, _time).Inspect(Repository, Name).Rules
+        .Any(rule => rule.Listener.Name == "salon:sample");
+
+    private sealed class Picking(int index) : Random
+    {
+        public override int Next(int maxValue) => index;
+    }
+
+    [Fact]
+    public void Many_landings_in_one_interval_give_one_turn_and_no_landing_gives_none()
+    {
+        Sampling();
+        var news = News();
+        Land("src/landed/early.txt");
+        Assert.False(Round(news));
+        for (var i = 0; i < 5; i++)
+        {
+            Land($"src/landed/{i}.txt");
+        }
+
+        Assert.False(Round(news));
+        _time.Advance(TimeSpan.FromHours(24));
+        Assert.True(Round(news));
+        _time.Advance(TimeSpan.FromHours(48));
+        Land("src/landed/while-it-waits.txt");
+        _time.Advance(TimeSpan.FromHours(48));
+        Assert.True(Round(news));
+        var sample = Assert.Single(Sampled());
+        // What landed before samples were first looked for is no candidate.
+        Assert.Equal(["src/landed/0.txt"], sample.Paths);
+        Assert.Equal(4, sample.Others.Count);
+
+        HandleTurn();
+
+        // The piece that landed while the sample waited has its own turn, and then there is nothing to draw.
+        Assert.True(Round(news));
+        Assert.Equal(["src/landed/while-it-waits.txt"], Assert.Single(Sampled()).Paths);
+        HandleTurn();
+        _time.Advance(TimeSpan.FromHours(100));
+        Assert.False(Round(news));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void The_random_source_picks_the_oldest_a_middle_or_the_newest_piece(int pick)
+    {
+        Sampling();
+        var news = News(pick);
+        Round(news);
+        var commits = Enumerable.Range(0, 5).Select(i => Land($"src/landed/{i}.txt")).ToList();
+        _time.Advance(TimeSpan.FromHours(24));
+
+        Round(news);
+
+        var sample = Assert.Single(Sampled());
+        Assert.Equal(commits[pick], sample.Picked.Commit);
+        Assert.Equal(commits.Where(c => c != commits[pick]), sample.Others.Select(o => o.Commit));
+    }
+
+    [Fact]
+    public void A_restarted_server_draws_neither_early_nor_the_same_sample_again()
+    {
+        Sampling();
+        Round(News());
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromHours(23));
+        Assert.False(Round(News()));
+        _time.Advance(TimeSpan.FromHours(2));
+        Assert.True(Round(News()));
+        Assert.True(Round(News()));
+        Assert.Single(Sampled());
+
+        var turn = HandleTurn();
+
+        // The turns given on the sample can still be found.
+        Assert.Equal(turn, Inbox.LastSample!.Batch);
+        _time.Advance(TimeSpan.FromHours(48));
+        Assert.False(Round(News()));
+    }
+
+    [Fact]
+    public async Task A_round_before_the_interval_has_passed_opens_no_log()
+    {
+        Sampling();
+        var news = News();
+        Round(news);
+        await LandTask("t", "src/one.txt");
+        Round(news);
+        var opened = EventStore.LogsOpened(_repo.Root);
+
+        _time.Advance(TimeSpan.FromHours(23));
+        Assert.False(Round(news));
+        Assert.Equal(opened, EventStore.LogsOpened(_repo.Root));
+
+        _time.Advance(TimeSpan.FromHours(2));
+        Assert.True(Round(news));
+        Assert.True(EventStore.LogsOpened(_repo.Root) > opened);
+    }
+
+    [Fact]
+    public void A_listing_that_gives_no_draw_is_not_made_again_for_five_minutes()
+    {
+        // Paths, so that the definition read again after a commit holds another list.
+        Sampling(paths: "src/landed/**");
+        var news = News();
+        Round(news);
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromHours(24) - TimeSpan.FromMinutes(1));
+        Assert.False(Round(news));
+
+        // A minute later the piece is old enough, and a listing would draw it.
+        Land("src/elsewhere.txt");
+        Assert.False(Round(news));
+        _time.Advance(TimeSpan.FromMinutes(3));
+        Assert.False(Round(news));
+        Assert.Empty(Sampled());
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(Round(news));
+        Assert.Single(Sampled());
+    }
+
+    [Fact]
+    public void A_changed_samples_is_looked_at_anew_at_once()
+    {
+        Sampling(paths: "src/kept/**");
+        var news = News();
+        Round(news);
+        Land("src/other/one.txt");
+        _time.Advance(TimeSpan.FromHours(25));
+        Assert.False(Round(news));
+
+        DefineSamples(paths: "src/**");
+        Confirm();
+        Round(news);
+
+        Assert.Equal(["src/other/one.txt"], Assert.Single(Sampled()).Paths);
+    }
+
+    [Fact]
+    public void Samples_asked_for_again_draw_nothing_that_landed_while_they_were_not()
+    {
+        Sampling();
+        var news = News();
+        Round(news);
+        _repo.Write("docs/salon/specialists/writer.json", Definition);
+        _repo.Commit("ask for no samples");
+        Round(news);
+        Land("src/landed/between.txt");
+
+        DefineSamples();
+        Confirm();
+        Round(news);
+        _time.Advance(TimeSpan.FromHours(48));
+        Round(news);
+
+        Assert.Empty(Sampled());
+    }
+
+    [Fact]
+    public void Where_the_repository_cannot_say_what_the_tip_holds_the_other_reasons_still_get_their_turn()
+    {
+        Sampling();
+        var source = new RecordingSourceControl(_repo.Source);
+        var news = News(source: source);
+        Round(news);
+        var since = Inbox.SampledAt;
+        Land("src/landed/one.txt");
+        Change("watched", ("src/watched/b.txt", "b\n"));
+        _time.Advance(TimeSpan.FromHours(25));
+        source.Before = call =>
+        {
+            if (call == nameof(IRepository.Behind))
+            {
+                throw new SourceControlException("the history is unreadable");
+            }
+        };
+
+        Assert.True(Round(news));
+        Assert.Empty(Sampled());
+        Assert.Equal(since, Inbox.SampledAt);
+
+        source.Before = null;
+        HandleTurn();
+        Assert.False(Round(news));
+        _time.Advance(TimeSpan.FromMinutes(5));
+        Assert.True(Round(news));
+        Assert.Single(Sampled());
+    }
+
+    [Fact]
+    public void Of_two_draws_made_from_one_observation_only_one_is_kept()
+    {
+        Sampling();
+        Round(News());
+        Land("src/landed/one.txt");
+        Land("src/landed/two.txt");
+        _time.Advance(TimeSpan.FromHours(25));
+        var observed = Events.Read(Repository, Name);
+
+        // One each, as the server and a command are two processes.
+        var first = TestEngine.Of<SampleDraws>(_repo.Source, _time, new Picking(0)).Draw(_data.Path, Repository, observed);
+        var second = TestEngine.Of<SampleDraws>(_repo.Source, _time, new Picking(1)).Draw(_data.Path, Repository, observed);
+
+        Assert.NotNull(first);
+        Assert.Null(second);
+        Assert.Single(Sampled());
+    }
+
+    [Fact]
+    public async Task A_turn_on_a_sample_tells_the_summary_files_the_other_candidates_and_the_count_of_the_rest()
+    {
+        Sampling();
+        var news = News();
+        Round(news);
+        await LandTask("t", "src/one.txt");
+        var others = Enumerable.Range(0, 22).Select(i => Land($"src/landed/{i}.txt")).ToList();
+        _time.Advance(TimeSpan.FromHours(24));
+        Round(news);
+
+        var told = SpecialistTurns.Say(Events.Take(Repository, Name)!, []);
+
+        Assert.Matches(@"Summary files: docs/salon/tasks/t/summary\.md", told);
+        Assert.All(others.Take(20), commit => Assert.Contains($"merged as {commit}", told, StringComparison.Ordinal));
+        Assert.All(others.Skip(20), commit => Assert.DoesNotContain(commit, told, StringComparison.Ordinal));
+        Assert.Contains("and 2 more", told, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_paused_specialist_is_not_drawn_for_and_has_one_sample_once_resumed()
+    {
+        Sampling();
+        var controls = new SpecialistControls(_data.Path, "atlas", TestEngine.Of<LandedWork>(_repo.Source, null));
+        Assert.Null(controls.Pause(Repository, Name).Refusal);
+        var news = News();
+        Round(news);
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromHours(30));
+        Land("src/landed/two.txt");
+        _time.Advance(TimeSpan.FromHours(30));
+        Assert.False(Round(news));
+        Assert.Empty(Sampled());
+
+        Assert.Null(controls.Resume(Repository, Name).Refusal);
+
+        Assert.True(Round(news));
+        Assert.Single(Assert.Single(Sampled()).Others);
+        HandleTurn();
+        Assert.False(Round(news));
+    }
+
+    [Fact]
+    public async Task Its_own_tasks_and_landings_outside_the_sampled_paths_are_not_drawn()
+    {
+        Sampling(paths: "src/kept/**");
+        var news = News();
+        Round(news);
+        await LandTask("own", "src/kept/own.txt", specialist: "Writer");
+        await LandTask("other", "src/kept/other.txt");
+        _time.Advance(TimeSpan.FromHours(1));
+        Land("src/elsewhere/x.txt");
+        var plans = Land("src/kept/plan.txt");
+        _time.Advance(TimeSpan.FromHours(25));
+
+        Round(news);
+
+        var sample = Assert.Single(Sampled());
+        Assert.Equal("Do other.", sample.Picked.Title);
+        Assert.Contains("src/kept/other.txt", sample.Paths);
+        Assert.Equal(plans, Assert.Single(sample.Others).Commit);
+    }
+
+    [Fact]
+    public void A_specialist_without_samples_has_no_sample_rule_and_no_turn_for_one()
+    {
+        Settled();
+        var news = News();
+        Round(news);
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromHours(1000));
+
+        Assert.False(Round(news));
+        Assert.False(HasSampleRule());
+        Assert.Null(Inbox.SampledAt);
+    }
+
+    [Fact]
+    public async Task A_draw_writes_to_no_tasks_or_plans_log_and_moves_no_branch()
+    {
+        Sampling();
+        Assert.True(HasSampleRule());
+        var news = News();
+        Round(news);
+        await LandTask("t", "src/one.txt");
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromHours(25));
+        var before = (Records(), _repo.Head());
+
+        Assert.True(Round(news));
+
+        Assert.Single(Sampled());
+        Assert.Equal(before.Item1, Records());
+        Assert.Equal(before.Item2, _repo.Head());
+
+        string[] Records() =>
+        [
+            .. new[] { "tasks", "plan-runs" }
+                .SelectMany(folder => Directory.GetFiles(Path.Combine(_repo.Root, "docs", "salon", folder), "*", SearchOption.AllDirectories))
+                .Order(StringComparer.Ordinal)
+                .Select(file => $"{file}\n{File.ReadAllText(file)}"),
+        ];
+    }
+
+    [Fact]
+    public void A_sample_keeps_twenty_paths_and_twenty_other_candidates_with_the_count_of_the_rest()
+    {
+        Sampling();
+        var news = News();
+        Round(news);
+        Land([.. Enumerable.Range(10, 25).Select(i => $"src/landed/many/{i}.txt")]);
+        for (var i = 0; i < 23; i++)
+        {
+            Land($"src/landed/{i}.txt");
+        }
+
+        _time.Advance(TimeSpan.FromHours(24));
+        Round(news);
+
+        var sample = Assert.Single(Sampled());
+        Assert.Equal((20, 5), (sample.Paths.Count, sample.MorePaths));
+        Assert.Equal((20, 3), (sample.Others.Count, sample.MoreOthers));
+    }
+
+    [Fact]
+    public void An_interval_longer_than_any_span_of_time_draws_nothing()
+    {
+        Sampling(everyHours: int.MaxValue);
+        var news = News();
+        Round(news);
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromDays(10_000));
+
+        Assert.False(Round(news));
+    }
+
     [Fact]
     public void Activating_gives_a_turn_and_nothing_committed_before_it_is_an_event()
     {
@@ -498,6 +911,24 @@ public sealed class SpecialistEventsTests : IDisposable
         Assert.Equal((taken.Number, Paths(taken.Reasons).Length), (again.Number, Paths(again.Reasons).Length));
         Assert.NotEqual(taken.Number, next.Number);
         Assert.Equal(["src/watched/d.txt"], Paths(next.Reasons));
+    }
+
+    [Fact]
+    public void A_batch_already_taken_keeps_its_number_and_the_next_is_numbered_above_what_was_told()
+    {
+        Settled();
+        Change("one", ("src/watched/b.txt", "b\n"));
+        Events.Rescan(Repository, Name);
+        var taken = Events.Take(Repository, Name)!;
+
+        var again = Events.Take(Repository, Name, told: taken.Number + 10)!;
+        Events.Handled(Repository, Name, again.Number);
+        Change("two", ("src/watched/c.txt", "c\n"));
+        Events.Rescan(Repository, Name);
+        var next = Events.Take(Repository, Name, told: taken.Number + 10)!;
+
+        Assert.Equal(taken.Number, again.Number);
+        Assert.Equal(taken.Number + 11, next.Number);
     }
 
     [Fact]

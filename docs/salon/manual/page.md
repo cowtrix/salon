@@ -81,8 +81,16 @@
   nothing in it is left out. `WorldColumn` keeps the chosen tab for each Specialist. A goal,
   progress or note longer than a few lines shows its first line and opens whole (`LongText`).
   Where there are more than five reasons for a turn, a control says how many more and shows
-  them. A matter it passed to the Desk is an item in the Desk's conversation, named for the
-  Specialist and placed at the time it was passed up (`PassedView`). Its line says how it
+  them. A Specialist whose definition in effect has `samples` also shows "Last sample" under
+  Status while it is active or paused (`SpecialistPicture.Sampling`): the day of the last draw,
+  the address and title of the picked work, and the weighted tokens of the turns given on it.
+  Those are the turns from the first that was told of the sample to the one that answered it, or
+  to the latest where none has; a failed or cut-off turn counts, and a turn that answered other
+  reasons as well counts whole. It says "None yet" before the first draw, and names the pick with
+  no tokens where the cost is not known: before a turn has been told of it, where none has
+  reported use, and where the configuration or the log cannot be read. A matter it passed to the
+  Desk is an item in the Desk's conversation, named for the Specialist and placed at the time it
+  was passed up (`PassedView`). Its line says how it
   stands: "Waiting for the Desk's turn", "Being answered", "Answered", "Not answered: the turn
   failed" or "Ended". "Reply" beside an answered one goes to the Desk's message; there is none
   where the Desk said nothing. One not answered is an open card with the reason. A matter the
@@ -94,8 +102,9 @@
   a Specialist from running, the state name is "cannot run" and the banner names the Specialist,
   says why and what to do ([the three cases](server.md#why-a-specialist-cannot-run)). The
   `specialist-states` scene has one of each, with two that cannot run. The `specialists` scene
-  has two: Exports, with tasks, notes (one of them long), spending, eight reasons for a turn
-  and a question for the Desk, and Reports, which is idle and waits on a task that is neither's.
+  has two, both asking for samples: Exports, with tasks, notes (one of them long), spending, a
+  last sample with its tokens, eight reasons for a turn and a question for the Desk, and Reports,
+  which has a sample that waits for its turn and waits on a task that is neither's.
   A Specialist's node also names the tasks it waits on in its tip and its spoken name. A wait on
   a task does not wait on the person: it draws no sign, counts for no repository and adds to no
   group of the list.

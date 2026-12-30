@@ -51,11 +51,12 @@ internal static partial class TestEngine
         Of<OwnerRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, plan, model, config);
 
     public static SpecialistRoom SpecialistRoom(
-        string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl, SpecialistLaunching? launching = null, SalonConfig? config = null) =>
-        Of<SpecialistRoomFactory>(sourceControl).For(dataFolder, repository, repositoryRoot, name, model, config, launching);
+        string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl, SpecialistLaunching? launching = null, SalonConfig? config = null,
+        TimeProvider? time = null, Random? random = null) =>
+        Of<SpecialistRoomFactory>(sourceControl, time, random).For(dataFolder, repository, repositoryRoot, name, model, config, launching);
 
-    public static OwnerNews OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
-        Of<OwnerNewsFactory>(sourceControl, time).For(dataFolder, repository, repositoryRoot);
+    public static OwnerNews OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null, Random? random = null) =>
+        Of<OwnerNewsFactory>(sourceControl, time, random).For(dataFolder, repository, repositoryRoot);
 
     public static RetryWaits RetryWaits(string repositoryRoot, ISourceControl sourceControl) => Of<RetryWaitsFactory>(sourceControl).For(repositoryRoot);
 
@@ -78,12 +79,13 @@ internal static partial class TestEngine
     public static TaskEvals Evals(ISourceControl sourceControl) =>
         new(sourceControl, Of<DriverFactory>(sourceControl), Of<TaskArchiveFactory>(sourceControl));
 
-    public static T Of<T>(ISourceControl sourceControl, TimeProvider? time = null)
+    public static T Of<T>(ISourceControl sourceControl, TimeProvider? time = null, Random? random = null)
         where T : notnull =>
         new ServiceCollection()
             .AddSalonEngine()
             .AddSingleton(sourceControl)
             .AddSingleton(time ?? TimeProvider.System)
+            .AddSingleton<Random>(random ?? Random.Shared)
             // Every registration is checked for what it needs, whichever one is asked for.
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true })
             .GetRequiredService<T>();

@@ -87,12 +87,13 @@ public sealed partial class StepFiles
     private static int Boundary(string text, int at) =>
         at > 0 && at < text.Length && char.IsLowSurrogate(text[at]) ? at - 1 : at;
 
-    private static ToolCallResult Page(string text, int part, int size)
+    /// <param name="what">What the refusal of a part that is not there calls the text.</param>
+    internal static ToolCallResult Page(string text, int part, int size, string what = "This file")
     {
         var count = Math.Max(1, (text.Length + size - 1) / size);
         if (part < 1 || part > count)
         {
-            return CannotRead($"This file has {count} part(s). Give part from 1.");
+            return CannotRead($"{what} has {count} part(s). Give part from 1.");
         }
 
         var start = Boundary(text, (part - 1) * size);

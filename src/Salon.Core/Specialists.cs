@@ -47,6 +47,11 @@ public sealed record SpecialistDefinition
     /// <summary>What it is told of by default. What it listens to gives it no leave to write there.</summary>
     public IReadOnlyList<SpecialistListener> Listeners { get; init; } = [];
 
+    /// <summary>The samples of landed work it asks for; null where it asks for none.</summary>
+    // Left out where null, so that the fingerprint of a difference declined by a build without the key still matches.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SpecialistSamples? Samples { get; init; }
+
     /// <summary>The most it may spend in a period, in weighted tokens. A cap, not a share set aside for it.</summary>
     public long Cap { get; init; }
 }
@@ -72,6 +77,16 @@ public sealed record SpecialistListener
     public IReadOnlyList<string> Paths { get; init; } = [];
 
     public string Origin { get; init; } = "any";
+}
+
+/// <summary>How often a sample of landed work is asked for, and from which of it.</summary>
+public sealed record SpecialistSamples
+{
+    /// <summary>At most one sample is given in this many hours.</summary>
+    public int EveryHours { get; init; }
+
+    /// <summary>Path patterns of the work that is sampled. None means every path.</summary>
+    public IReadOnlyList<string> Paths { get; init; } = [];
 }
 
 /// <summary>A definition that holds against the repository's configuration.</summary>
@@ -154,7 +169,8 @@ public static class Specialists
                 || definition.Rights is null || definition.Rights.Any(r => r?.Name is null || r.Hosts?.Contains(null!) == true)
                 || definition.Reads is null || definition.Reads.Contains(null!)
                 || definition.Listeners is null || definition.Listeners.Any(l => l?.Name is null || l.Origin is null
-                    || l.Assignment is null || l.Assignment.Contains(null!) || l.Paths is null || l.Paths.Contains(null!)))
+                    || l.Assignment is null || l.Assignment.Contains(null!) || l.Paths is null || l.Paths.Contains(null!))
+                || (definition.Samples is { } samples && (samples.Paths is null || samples.Paths.Contains(null!))))
             {
                 problems.Add("The definition contains a null where a value is required.");
                 return null;
@@ -243,6 +259,19 @@ public static class Specialists
             }
 
             CheckListener(listener, definition.Reads, problems);
+        }
+
+        if (definition.Samples is { } samples)
+        {
+            if (samples.EveryHours < 1)
+            {
+                problems.Add("The samples must give `everyHours`, a whole number of hours of 1 or more.");
+            }
+
+            foreach (var outside in samples.Paths.Where(p => !InRepository(p)))
+            {
+                problems.Add($"The samples name '{outside}', which is not a path inside the repository.");
+            }
         }
     }
 

@@ -12,6 +12,9 @@ public static class SpecialistAgent
     /// <summary>Lists its own tasks and where each stands.</summary>
     public const string OwnTasks = "own_tasks";
 
+    /// <summary>Reads what one landing changed. Offered only where the grant has samples.</summary>
+    public const string LandedChanges = "landed_changes";
+
     /// <summary>Records that it waits on a task, or takes the wait back.</summary>
     public const string WaitOnTask = "wait_on_task";
 
@@ -71,6 +74,9 @@ public static class SpecialistAgent
             ["cap"] = definition.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["reads"] = Listed(definition.Reads),
             ["reading"] = Reading(definition.Reads),
+            ["samples"] = definition.Samples is null
+                ? ""
+                : "\n\n" + Texts.Fill("specialist-samples", new Dictionary<string, string> { ["landedTool"] = LandedChanges }),
             ["listeners"] = string.Join('\n', listeners.Select(SpecialistListening.Line)),
             ["listenersTool"] = SpecialistListening.Tool,
             ["startTool"] = StartTask,

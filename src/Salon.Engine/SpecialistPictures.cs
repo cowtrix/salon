@@ -5,8 +5,8 @@ namespace Salon.Engine;
 
 /// <summary>
 /// What this machine shows of each Specialist of a repository: how it stands, its goal, plans, icon, local notes,
-/// what waits for its turn, its spending and what it passed up. It reads the committed definitions, the activations,
-/// the Specialist's own conversation, notes and icon, and the repository's logs, and writes nothing.
+/// what waits for its turn, its spending, its last sample and what it passed up. It reads the committed definitions,
+/// the activations, the Specialist's own conversation, notes and icon, and the repository's logs, and writes nothing.
 /// </summary>
 public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimeProvider time, SpendingLimitFactory spending, SpecialistObservations observations)
 {
@@ -67,10 +67,17 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
             Plans = [.. plans.Where(p => SpecialistAgent.Holds(p.Text, name)).Select(p => p.Name)],
         };
 
+        DrawnSample? drawn = null;
+        if (phase is SpecialistPhase.Active or SpecialistPhase.Paused && standing.Effective!.Definition.Samples is not null)
+        {
+            drawn = observed.Record?.Inbox?.LastSample;
+            picture = picture with { Sampling = new(drawn is null ? null : new(drawn.At, drawn.Address, drawn.Title, Cost: null)) };
+        }
+
         var folder = SpecialistRoom.Folder(dataFolder, repositoryKey, name);
         if (Directory.Exists(folder))
         {
-            picture = Conversation(picture, folder, name);
+            picture = Conversation(picture, folder, name, drawn?.Batch, config);
         }
 
         if (phase is SpecialistPhase.Active or SpecialistPhase.Paused)
@@ -86,11 +93,20 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         return picture;
     }
 
-    private SpecialistPicture Conversation(SpecialistPicture picture, string folder, string name)
+    /// <param name="sampled">The batch a turn took the last sample in, where its cost is to be shown.</param>
+    private SpecialistPicture Conversation(SpecialistPicture picture, string folder, string name, long? sampled, SalonConfig? config)
     {
         try
         {
-            var state = ConversationHost.Read(folder);
+            // Read once for both the state and the cost, which needs the turns themselves.
+            var read = new EventStore(Path.Combine(folder, ConversationHost.LogFile)).ReadFrom(0);
+            var state = ConversationState.Fold(read.Events);
+            // A line that cannot be read ends what was read, so a sum over it could be short.
+            if (picture.Sampling?.Last is { } last && sampled is { } batch && config is not null && read.Problem is null)
+            {
+                picture = picture with { Sampling = new(last with { Cost = Cost(read.Events, state, batch, config) }) };
+            }
+
             picture = picture with
             {
                 Turning = state.OpenTurn is not null,
@@ -128,6 +144,47 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         }
 
         return picture;
+    }
+
+    /// <summary>
+    /// The weighted tokens of every turn from the first told of a batch to the one that answered it, or to the latest
+    /// where none has: each was paid for, failed or cut off too. Null where none of them has reported usage.
+    /// </summary>
+    private static long? Cost(IReadOnlyList<TaskEvent> events, ConversationState conversation, long batch, SalonConfig config)
+    {
+        if (!conversation.Told.TryGetValue(SpecialistTurns.BatchKey(batch), out var line))
+        {
+            return null;
+        }
+
+        var told = new HashSet<int>();
+        var turns = new Dictionary<int, TurnStarted>();
+        var spent = new List<Spent>();
+        foreach (var e in events)
+        {
+            if (e is TurnStarted start)
+            {
+                if (start.UpTo >= line && start.Withheld?.Contains(line) != true)
+                {
+                    told.Add(start.Turn);
+                }
+
+                if (told.Count > 0)
+                {
+                    turns[start.Turn] = start;
+                }
+            }
+            else if (e is TurnUsage usage && turns.TryGetValue(usage.Turn, out var turn))
+            {
+                spent.Add(new(usage.At, turn.Provider, turn.Model, usage.InputTokens, usage.OutputTokens, usage.CachedInputTokens));
+            }
+            else if (e is TurnFinished { Succeeded: true, Aborted: false, AtLimit: false } ended && told.Contains(ended.Turn))
+            {
+                break;
+            }
+        }
+
+        return spent.Count == 0 ? null : Spending.Weighted(spent, config);
     }
 
     /// <summary>The reasons its listeners heard that wait for a Specialist's turn, read as the page reads them, without taking any.</summary>

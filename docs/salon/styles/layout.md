@@ -217,9 +217,10 @@ has none of the places.
   - Every tab but Status carries its count, and a tab with none is left out. Listeners is also
     left out where the listeners cannot be read. Status is always drawn and is the default.
   - The chosen tab is kept for each Specialist.
-  - Status holds its goal, progress, last turn, whether it takes a turn, what runs, why it
-    will take a turn, with five reasons in place and the rest behind a control that says how
-    many more there are, and what it spent of its cap with the repository's line under it.
+  - Status holds its goal, progress, last turn, its last sample where it asks for samples,
+    whether it takes a turn, what runs, why it will take a turn, with five reasons in place and
+    the rest behind a control that says how many more there are, and what it spent of its cap
+    with the repository's line under it.
     Under "Waits on" it lists the tasks the Specialist waits on, each selecting its task. A
     task that has ended is not listed.
   - Work holds the plans that hold it and the tasks it delegated, under one count.

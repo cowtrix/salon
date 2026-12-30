@@ -61,10 +61,30 @@ internal static class SpecialistTurns
             return $"- new feedback: {string.Join(", ", match.Pieces)}. `{Desk.ReadFeedback}` reads each one by its number";
         }
 
+        if (match.Sample is { } sample)
+        {
+            return Sample(sample);
+        }
+
         var what = match.Assignment ?? "a committed change";
         var task = match.Task is { } t ? $" of task {t}" : "";
-        var paths = match.Paths.Count == 0 ? "" : $": {string.Join(", ", match.Paths.Take(20))}{(match.Paths.Count > 20 ? $" and {match.Paths.Count - 20} more" : "")}";
+        var paths = match.Paths.Count == 0 ? "" : $": {Listed(match.Paths.Take(20), match.Paths.Count - 20)}";
         var changed = string.Concat(match.Changed.Select(r => $"\n  - {r.Field}: was {r.Accepted}; now {r.Committed}"));
         return $"- {what}{task}{at}{paths}{changed}";
     }
+
+    private static string Sample(SampleEvidence sample)
+    {
+        var picked = sample.Picked;
+        var summaries = sample.Summaries.Count == 0 ? "none" : string.Join(", ", sample.Summaries);
+        var others = string.Concat(sample.Others.Select(o => $"\n    - {o.Address} \"{o.Title}\", merged as {o.Commit}"));
+        var rest = sample.MoreOthers > 0 ? $"\n    - and {sample.MoreOthers} more" : "";
+        var another = sample.Others.Count == 0
+            ? "\n  Nothing else was a candidate."
+            : $"\n  The other candidates:{others}{rest}\n  You may examine another of them where you have grounds.";
+        return $"- a sample of landed work: {picked.Address} \"{picked.Title}\", merged as {picked.Commit}"
+            + $"\n  Summary files: {summaries}\n  Changed: {Listed(sample.Paths, sample.MorePaths)}{another}";
+    }
+
+    private static string Listed(IEnumerable<string> paths, int more) => $"{string.Join(", ", paths)}{(more > 0 ? $" and {more} more" : "")}";
 }

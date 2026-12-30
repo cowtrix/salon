@@ -32,4 +32,29 @@ public sealed class SpecialistsTests
         Assert.Contains("Duplicate identity", Assert.Single(set.Broken[0].Problems));
         Assert.Contains("Duplicate identity", Assert.Single(set.Broken[2].Problems));
     }
+
+    [Theory]
+    [InlineData("""{ "everyHours": 1 }""", null)]
+    [InlineData("""{ "everyHours": 24, "paths": ["src/**"] }""", null)]
+    [InlineData("""{ }""", "everyHours")]
+    [InlineData("""{ "everyHours": 0 }""", "everyHours")]
+    [InlineData("""{ "everyHours": 1, "paths": ["src/../../x"] }""", "not a path inside the repository")]
+    [InlineData("""{ "everyHours": 1, "paths": [null] }""", "null")]
+    [InlineData("""{ "everyHours": 1, "paths": null }""", "null")]
+    [InlineData("""{ "everyHours": 1, "path": ["src/**"] }""", "not valid")]
+    public void Samples_load_only_with_a_rate_of_an_hour_or_more_and_paths_inside_the_repository(string samples, string? refused)
+    {
+        var text = Definition("other").Replace("\"cap\"", $"\"samples\": {samples}, \"cap\"");
+
+        var set = Specialists.Resolve([("docs/salon/specialists/other.json", text)], Config, null, []);
+
+        if (refused is null)
+        {
+            Assert.NotNull(Assert.Single(set.Loaded).Definition.Samples);
+        }
+        else
+        {
+            Assert.Contains(refused, Assert.Single(Assert.Single(set.Broken).Problems));
+        }
+    }
 }

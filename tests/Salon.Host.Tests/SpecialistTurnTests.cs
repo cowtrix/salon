@@ -42,13 +42,116 @@ public sealed class SpecialistTurnTests : IDisposable
         _runner = NewRunner();
     }
 
-    private void Define(string goal = "Document.", string workflows = "\"direct\"")
+    private void Define(string goal = "Document.", string workflows = "\"direct\"", string samples = "")
     {
         _repo.Write($"docs/salon/specialists/{Name}.json", $$"""
             { "name": "{{Name}}", "parent": "desk", "goal": "{{goal}}", "progress": "Covered.", "territory": "given",
-              "workflows": [{{workflows}}], "cap": 1000000, "listeners": [{ "name": "sources", "paths": ["src/**"] }] }
+              "workflows": [{{workflows}}], "cap": 1000000, {{samples}} "listeners": [{ "name": "sources", "paths": ["src/**"] }] }
             """);
         _repo.Commit("define");
+    }
+
+    private readonly Later _time = new();
+
+    /// <summary>The machine's time, moved on by what a test says.</summary>
+    private sealed class Later : TimeProvider
+    {
+        public TimeSpan By { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + By;
+    }
+
+    /// <summary>Samples of landed work, a day apart, accepted by the person.</summary>
+    private void AskForSamples()
+    {
+        Define(samples: """ "samples": { "everyHours": 24 }, """);
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        if (activations.Look(repository, Name).Pending is { } pending)
+        {
+            Assert.Null(activations.Confirm(repository, Name, pending).Refusal);
+        }
+    }
+
+    /// <summary>A task of no plan lands, and the turn its paths give is over.</summary>
+    private async Task LandWork()
+    {
+        var driver = Driving(Passing);
+        await driver.StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Description = "Write it." });
+        await driver.DecideAsync("t", true);
+        Assert.Equal(1, await Tick());
+    }
+
+    private int SamplesTold => Told.Split("a sample of landed work").Length - 1;
+
+    [Theory]
+    [InlineData("the server's round")]
+    [InlineData("salon specialist turn")]
+    public async Task Landed_work_gives_one_turn_on_a_sample_which_names_it(string from)
+    {
+        AskForSamples();
+        Assert.Equal(1, await Tick());
+        await LandWork();
+        _time.By = TimeSpan.FromHours(25);
+
+        if (from == "salon specialist turn")
+        {
+            await Salon(TaskLauncher.Detached, "specialist", "turn", _listed.Key, Name);
+        }
+        else
+        {
+            Assert.Equal(1, await Tick());
+        }
+
+        var merged = _repo.Events("t").OfType<Merged>().Single().Commit;
+        Assert.Contains($"a sample of landed work: TST-TK-1 \"Write it.\", merged as {merged}", Told);
+        Assert.Matches(@"Changed: .*src/ok\.txt", Told);
+        _time.By = TimeSpan.FromHours(100);
+        Assert.Equal(0, await Tick());
+        Assert.Equal(1, SamplesTold);
+    }
+
+    [Theory]
+    [InlineData("paused")]
+    [InlineData("spent")]
+    public async Task No_sample_is_drawn_while_no_turn_may_be_given_and_one_turn_is_given_afterwards(string hold)
+    {
+        AskForSamples();
+        Assert.Equal(1, await Tick());
+        await LandWork();
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        if (hold == "paused")
+        {
+            File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+        }
+        _time.By = TimeSpan.FromHours(25);
+        if (hold == "spent")
+        {
+            _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { Limit = new LimitConfig { Tokens = 1 } });
+            var log = Path.Combine(SpecialistRoom.Folder(_data.Path, _listed.Key, Name), ConversationHost.LogFile);
+            new EventStore(log).Append(
+                new TurnUsage { Turn = Specialist.Turns, InputTokens = 100, OutputTokens = 100, Seq = Specialist.LastSeq + 1, At = _time.GetUtcNow() });
+            // The limit counts only logs written within its period, and the clock is ahead of the file's.
+            File.SetLastWriteTimeUtc(log, _time.GetUtcNow().UtcDateTime);
+        }
+
+        Assert.Equal(0, await Tick());
+        await Salon(TaskLauncher.Detached, "specialist", "turn", _listed.Key, Name);
+        Assert.DoesNotContain("salon:sample", File.ReadAllText(file));
+
+        if (hold == "paused")
+        {
+            File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": true", "\"paused\": false", StringComparison.Ordinal));
+        }
+        else
+        {
+            _repo.WriteConfig(ConfigLoader.Load(_repo.Root) with { Limit = null });
+        }
+
+        Assert.Equal(1, await Tick());
+        _time.By = TimeSpan.FromHours(100);
+        Assert.Equal(0, await Tick());
+        Assert.Equal(1, SamplesTold);
     }
 
     private PlanRunner NewRunner() => new(
@@ -63,7 +166,7 @@ public sealed class SpecialistTurnTests : IDisposable
         TimeProvider.System,
         resources: null,
         _data.Path,
-        owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source));
+        owners: listed => TestEngine.OwnerNews(_data.Path, listed.Key, listed.Path, _repo.Source, _time));
 
     public void Dispose()
     {
@@ -84,7 +187,7 @@ public sealed class SpecialistTurnTests : IDisposable
         InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, Register, arguments);
 
     private void Register(IServiceCollection services) =>
-        services.AddSingleton<ProviderMaker>((_, _) => new Interrupted(
+        services.AddSingleton<TimeProvider>(_time).AddSingleton<ProviderMaker>((_, _) => new Interrupted(
             new FakeProvider(FakeScript.Load(Path.Combine(_outside, "script.json"))), _commands));
 
     /// <summary>A tick of the server, then another, which must add no turn. How many turns the first gave.</summary>
@@ -128,6 +231,21 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.Equal("An answer for you.", Assert.Single(Specialist.Pending).Text);
         Assert.Equal(1, await Tick());
         Assert.Empty(Specialist.Pending);
+    }
+
+    [Fact]
+    public async Task A_specialist_activated_again_after_its_activation_was_deleted_is_told_so()
+    {
+        Assert.Equal(1, await Tick());
+        var before = Told.Length;
+        File.Delete(Path.Combine(_data.Path, SpecialistActivations.FileName));
+        var repository = _repo.Source.Open(_repo.Root, new("test", "test@localhost"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
+
+        Assert.Equal(1, await Tick());
+
+        Assert.Contains("activated", Told[before..]);
     }
 
     [Fact]

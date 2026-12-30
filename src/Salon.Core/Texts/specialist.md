@@ -28,7 +28,7 @@ The person accepted this grant on this machine. The grant contains what remains 
 - Reads: {{reads}}
 - Spending cap in each period, in weighted tokens: {{cap}}
 
-The grant bounds the tasks that you start.{{reading}}
+The grant bounds the tasks that you start.{{reading}}{{samples}}
 
 ## Your tasks
 

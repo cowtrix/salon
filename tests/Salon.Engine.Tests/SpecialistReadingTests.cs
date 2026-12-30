@@ -36,14 +36,61 @@ public sealed class SpecialistReadingTests : IDisposable
     private SpecialistStanding Look() => Activations.Look(Repository, Name);
 
     /// <param name="reads">The items of the list, as JSON; null for a definition without the key.</param>
-    private void Define(string? reads = null)
+    /// <param name="samples">Whether the definition asks for samples of landed work.</param>
+    private void Define(string? reads = null, bool samples = false)
     {
-        var key = reads is null ? "" : $", \"reads\": [{reads}]";
+        var key = (reads is null ? "" : $", \"reads\": [{reads}]") + (samples ? ", \"samples\": { \"everyHours\": 24 }" : "");
         _repo.Write($"docs/salon/specialists/{Name}.json", $$"""
             { "name": "{{Name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "concepts",
               "workflows": ["docs"], "cap": 800{{key}} }
             """);
         _repo.Commit("define");
+    }
+
+    private string Change(string path, string content)
+    {
+        _repo.Write(path, content);
+        _repo.Commit($"change {path}");
+        return _repo.Head();
+    }
+
+    /// <summary>What a plan's log holds of a landing.</summary>
+    private void Land(int plan, string from, string commit) =>
+        new PlanLog(_repo.Root, new Address("TST", "PL", plan)).Append(
+            TimeProvider.System, _ => new LandingMerged { Gate = "a", Commit = commit, From = from });
+
+    /// <summary>One part of a landing's changes: the count of its parts, and its text without the heading.</summary>
+    private async Task<(int Count, string Text)> Part(SpecialistRoom room, string commit, int part)
+    {
+        var result = await Call(room, SpecialistAgent.LandedChanges, commit, $"{part}");
+        Assert.False(result.Refused, result.Text);
+        var heading = result.Text[..result.Text.IndexOf('\n')].Split(' ');
+        Assert.Equal(["Part", $"{part}", "of"], heading[..3]);
+        return (int.Parse(heading[3], System.Globalization.CultureInfo.InvariantCulture), result.Text[(result.Text.IndexOf('\n') + 1)..]);
+    }
+
+    private async Task AssertReadsNoLanding(SpecialistRoom room, string commit)
+    {
+        Assert.DoesNotContain(SpecialistAgent.LandedChanges, Offered(room));
+        var result = await Call(room, SpecialistAgent.LandedChanges, commit, "1");
+        Assert.True(result.Refused);
+        Assert.Contains("has no samples", result.Text);
+        Assert.DoesNotContain("secret", result.Text);
+    }
+
+    private async Task AssertReadsTheLanding(SpecialistRoom room, string commit)
+    {
+        Assert.Contains(SpecialistAgent.LandedChanges, Offered(room));
+        Assert.Contains("+a secret change", (await Part(room, commit, 1)).Text);
+    }
+
+    /// <summary>A landed change, and its merge commit.</summary>
+    private string LandOne()
+    {
+        var start = _repo.Head();
+        var landed = Change("src/landed.txt", "a secret change\n");
+        Land(1, start, landed);
+        return landed;
     }
 
     private void Activate() => Assert.Null(Activations.Activate(Repository, Name, Look().Difference!).Refusal);
@@ -263,6 +310,121 @@ public sealed class SpecialistReadingTests : IDisposable
         JsonArray a => a.Sum(item => Strip(item, name)),
         _ => 0,
     };
+
+    [Fact]
+    public async Task A_specialist_without_samples_is_offered_no_landing_and_refused_it()
+    {
+        Define();
+        Activate();
+        var landed = LandOne();
+
+        var room = Room();
+
+        Assert.Equal(SpecialistAgent.Tools, Offered(room));
+        await AssertReadsNoLanding(room, landed);
+    }
+
+    [Fact]
+    public async Task New_samples_give_no_landing_until_the_person_is_shown_them_and_confirms()
+    {
+        Define();
+        Activate();
+        var landed = LandOne();
+        var room = Room();
+
+        Define(samples: true);
+
+        await AssertReadsNoLanding(room, landed);
+        await AssertReadsNoLanding(Room(), landed);
+        Assert.Null(Activations.Confirm(Repository, Name, Look().Pending!).Refusal);
+
+        await AssertReadsTheLanding(room, landed);
+    }
+
+    [Fact]
+    public async Task Samples_taken_away_while_a_session_is_under_way_refuse_the_next_call()
+    {
+        Define(samples: true);
+        Activate();
+        var landed = LandOne();
+        var room = Room();
+        await AssertReadsTheLanding(room, landed);
+
+        Define();
+
+        await AssertReadsNoLanding(room, landed);
+    }
+
+    [Fact]
+    public async Task Every_part_of_a_large_landing_can_be_read_and_they_make_up_its_whole_diff()
+    {
+        Define(samples: true);
+        Activate();
+        var start = _repo.Head();
+        var landed = Change("src/large.txt", string.Concat(Enumerable.Range(0, 12_000).Select(i => $"line {i} of the large file\n")));
+        Land(1, start, landed);
+        var diff = Repository.ReadDiff(start, landed)!;
+        Assert.True(diff.Length > 200_000);
+        var room = Room();
+
+        var (count, first) = await Part(room, landed, 1);
+        var parts = new List<string> { first };
+        for (var part = 2; part <= count; part++)
+        {
+            parts.Add((await Part(room, landed, part)).Text);
+        }
+
+        Assert.All(parts, part => Assert.True(part.Length <= Desk.ChangesLimit));
+        Assert.Equal(diff, string.Concat(parts));
+        var past = await Call(room, SpecialistAgent.LandedChanges, landed, $"{count + 1}");
+        Assert.True(past.Refused);
+        Assert.Contains($"has {count} part(s)", past.Text);
+    }
+
+    [Fact]
+    public async Task Two_landings_with_one_merge_commit_are_both_answered_each_under_its_address()
+    {
+        Define(samples: true);
+        Activate();
+        var start = _repo.Head();
+        var middle = Change("src/first.txt", "first\n");
+        var landed = Change("src/second.txt", "second\n");
+        Land(1, start, landed);
+        Land(2, middle, landed);
+
+        var (_, text) = await Part(Room(), landed, 1);
+
+        Assert.Equal($"TST-PL-1\n{Repository.ReadDiff(start, landed)}TST-PL-2\n{Repository.ReadDiff(middle, landed)}", text);
+    }
+
+    [Fact]
+    public async Task A_commit_that_no_log_records_as_a_landing_is_refused()
+    {
+        Define(samples: true);
+        Activate();
+        LandOne();
+        var ordinary = Change("src/ordinary.txt", "a secret change by hand\n");
+
+        var result = await Call(Room(), SpecialistAgent.LandedChanges, ordinary, "1");
+
+        Assert.True(result.Refused);
+        Assert.Contains("No landing", result.Text);
+        Assert.DoesNotContain("secret", result.Text);
+    }
+
+    [Fact]
+    public async Task A_landing_whose_commits_are_gone_is_said_to_be_unreadable()
+    {
+        Define(samples: true);
+        Activate();
+        var landed = Change("src/landed.txt", "a change\n");
+        Land(1, new string('0', 40), landed);
+
+        var result = await Call(Room(), SpecialistAgent.LandedChanges, landed, "1");
+
+        Assert.True(result.Refused);
+        Assert.Contains("could not be read", result.Text);
+    }
 
     [Fact]
     public async Task A_mark_records_the_specialist_by_name()

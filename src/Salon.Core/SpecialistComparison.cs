@@ -30,6 +30,7 @@ public static class SpecialistComparison
             Row("Rights", was is null ? null : List(was.Definition.Rights.Select(Right)), List(now.Definition.Rights.Select(Right))),
             Row("Reads", was is null ? null : List(was.Definition.Reads), List(now.Definition.Reads)),
             Row("Listeners", was is null ? null : List(was.Definition.Listeners.Select(Listener)), List(now.Definition.Listeners.Select(Listener))),
+            Row("Samples", was is null ? null : Samples(was.Definition.Samples), Samples(now.Definition.Samples)),
             Row("Cap", was is null ? null : Cap(was.Definition.Cap), Cap(now.Definition.Cap)),
         ];
     }
@@ -48,4 +49,8 @@ public static class SpecialistComparison
 
     private static string Listener(SpecialistListener listener) =>
         $"{listener.Name} ({string.Join(", ", listener.Assignment.Concat(listener.Paths))}; {listener.Origin})";
+
+    private static string Samples(SpecialistSamples? samples) => samples is null
+        ? None
+        : $"{(samples.EveryHours == 1 ? "Every hour" : $"Every {samples.EveryHours} hours")}; {(samples.Paths.Count == 0 ? "every path" : string.Join(", ", samples.Paths))}";
 }

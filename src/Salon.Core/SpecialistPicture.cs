@@ -32,6 +32,15 @@ public sealed record SpecialistQuestion(string Key, string Title, string Line, D
 /// <param name="RepositoryLimit">The repository's limit with what was allowed beyond it; null where it sets none.</param>
 public sealed record SpecialistSpend(long Spent, long Cap, long? RepositorySpent, long? RepositoryLimit);
 
+/// <summary>What is shown of the samples of a Specialist that asks for them.</summary>
+/// <param name="Last">The last draw; null before the first.</param>
+public sealed record SpecialistSampling(SpecialistSample? Last);
+
+/// <summary>A drawn sample of landed work.</summary>
+/// <param name="At">When it was drawn.</param>
+/// <param name="Cost">What the turns given on it used, in weighted tokens; null where that is not known.</param>
+public sealed record SpecialistSample(DateTimeOffset At, string Address, string Title, long? Cost);
+
 /// <summary>
 /// What one machine knows of one Specialist to show: read only, and only of this machine. Nothing in it is
 /// another Specialist's.
@@ -87,6 +96,9 @@ public sealed record SpecialistPicture(string Name, SpecialistPhase Phase)
     public bool Abandoned { get; init; }
 
     public SpecialistSpend? Spend { get; init; }
+
+    /// <summary>Null where the definition in effect asks for no samples.</summary>
+    public SpecialistSampling? Sampling { get; init; }
 
     public IReadOnlyList<SpecialistQuestion> Questions { get; init; } = [];
 

@@ -61,6 +61,29 @@
                     <div><dt>Last turn</dt><dd><time datetime="@last.ToString("o")">@Format.Day(last)</time></dd></div>
                 }
 
+                @if (Picture.Sampling is { } sampling)
+                {
+                    <div>
+                        <dt>Last sample</dt>
+                        <dd class="specialist-sample">
+                            @if (sampling.Last is { } sample)
+                            {
+                                <time datetime="@sample.At.ToString("o")">@Format.Day(sample.At)</time>
+                                <code class="address">@sample.Address</code>
+                                @(" ")@sample.Title
+                                @if (sample.Cost is { } cost)
+                                {
+                                    @(" ")<span class="muted">· <TokenCount Count="cost" /> tokens</span>
+                                }
+                            }
+                            else
+                            {
+                                @:None yet
+                            }
+                        </dd>
+                    </div>
+                }
+
                 @if (Picture.Turning)
                 {
                     <div><dt>Now</dt><dd>Taking a turn</dd></div>

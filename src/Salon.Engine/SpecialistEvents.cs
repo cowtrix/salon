@@ -359,7 +359,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     /// The batch for a turn, as <see cref="SpecialistInbox.Take"/>, after whatever was last kept: call
     /// <see cref="Rescan"/> first. Null, with everything still waiting, while paused or where nothing may run.
     /// </summary>
-    public SpecialistBatch? Take(IRepository repository, string name) =>
+    public SpecialistBatch? Take(IRepository repository, string name, long told = 0) =>
         _activations.Holding(repository, name, (standing, record, _) =>
         {
             if (standing.Paused || Unable(standing) is not null || record!.Inbox is not { } inbox)
@@ -367,7 +367,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
                 return ((SpecialistActivation?)null, (SpecialistBatch?)null);
             }
 
-            var (next, batch) = inbox.Take();
+            var (next, batch) = inbox.Take(told);
             return (record with { Inbox = next }, batch);
         });
 
@@ -416,7 +416,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         return activation with { Inbox = inbox.Add([SpecialistListening.Match(rules, happened)]) };
     }
 
-    private ObservedSpecialist Read(IRepository repository, string name) =>
+    internal ObservedSpecialist Read(IRepository repository, string name) =>
         _activations.Holding(repository, name, (standing, record, committed) =>
             ((SpecialistActivation?)null, new ObservedSpecialist(standing, record, committed)));
 
@@ -431,7 +431,7 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
     private static bool SameTasks(IReadOnlyDictionary<string, long> one, IReadOnlyDictionary<string, long> other) =>
         one.Count == other.Count && one.All(t => other.TryGetValue(t.Key, out var seq) && seq == t.Value);
 
-    private static SpecialistBaseline Tip(IRepository repository)
+    internal static SpecialistBaseline Tip(IRepository repository)
     {
         var branch = repository.CheckedOutBranch();
         return new(branch, branch is null ? repository.Head() : repository.ResolveBranch(branch));

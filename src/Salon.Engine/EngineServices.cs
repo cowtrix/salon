@@ -33,6 +33,10 @@ public static class EngineServices
         .AddSingleton<GateQuoting>()
         .AddSingleton<GateShowing>()
         .AddSingleton<LandedWork>()
+        .AddSingleton<LandedPieces>()
+        // What the draws of samples pick by, which is safe to share.
+        .AddSingleton<Random>(Random.Shared)
+        .AddSingleton<SampleDraws>()
         .AddSingleton<OutsideMet>()
         .AddSingleton<PlanActivityReading>()
         .AddSingleton<PlanAddressing>()

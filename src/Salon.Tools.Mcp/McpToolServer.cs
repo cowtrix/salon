@@ -778,6 +778,15 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, SpecialistAgent.StartTask, [key, description, workflow, newConcept ? "yes" : ""], cancellationToken);
 
+    [McpServerTool(Name = SpecialistAgent.LandedChanges)]
+    [Description("For a Specialist with samples: the diff of what one landing changed, in parts. A landing is a task or a plan that salon merged, named by its merge commit. Any other commit is refused. Refused from anything else.")]
+    public static Task<string> LandedChanges(
+        IHttpContextAccessor accessor,
+        [Description("The landing's merge commit, as its full id.")] string commit,
+        [Description("Which part of the diff, from 1. Leave out for the first.")] int? part = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, SpecialistAgent.LandedChanges, [commit, Digits(part ?? 1)], cancellationToken);
+
     [McpServerTool(Name = SpecialistAgent.WaitOnTask)]
     [Description("For a Specialist: records that you wait on a task, yours or anyone's, so that its end gives you a turn: that it merged, or was declined, given up or finished with nothing approved. With drop, takes the wait back. Refused for a task that has already ended, and from anything else.")]
     public static Task<string> WaitOnTask(

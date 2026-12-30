@@ -12,6 +12,9 @@ internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceCont
 {
     private readonly List<string> _calls = [];
 
+    /// <summary>Told of each call on an opened repository before it is made; what it throws is what the call throws.</summary>
+    public Action<string>? Before { get; set; }
+
     public List<string> Calls
     {
         get
@@ -39,6 +42,8 @@ internal sealed class RecordingSourceControl(ISourceControl inner) : ISourceCont
             {
                 _calls.Add(name);
             }
+
+            Before?.Invoke(name);
         };
         return proxy;
     }
