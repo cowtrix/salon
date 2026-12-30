@@ -8,12 +8,15 @@
 
 > *Flexible thought, unbreakable rules.*
 
-Salon is an open source agent orchestrator for software development. Agents
-can design the workflow. Salon enforces it in code.
+Salon is an open source agent orchestrator for software development.
+You can design a workflow yourself or ask an agent to propose one.
+Salon enforces the rules in code.
 
-As agents take on more work, the bottleneck shifts to defining goals,
-coordinating parallel tasks and verifying results. Salon helps you do
-all three from a local web page.
+Leave a few coding agents running and you may come back to a stack of
+diffs, a stalled task and a question you thought you'd already answered.
+Salon keeps the plan, your decisions and the evidence for each change
+together on a local web page. You can pick up where you left off without
+rereading every conversation.
 
 ## Use your own repository
 
@@ -31,8 +34,9 @@ can commit a task number to your branch before you approve the code changes.
 ## Define the goal
 
 Discuss your goal with the **Desk**. It reads your repository and proposes
-work for you to approve. For larger changes, a planning agent works out the
-steps with you. You can review proposed changes as the plan runs.
+work for you to approve. For larger changes, a planning agent asks about
+choices that affect the design and records your answers in the plan.
+You can review proposed changes as work proceeds.
 
 ![The Desk recommends resuming with the original invoice figures. Including later corrections would require a full restart, even at 99% complete.](docs/images/goal.png)
 
@@ -41,9 +45,9 @@ possible to resume an export and still match the original totals.*
 
 ## Coordinate parallel work
 
-Once you approve a plan, Salon runs independent tasks in parallel on separate
-branches. It combines the results and starts dependent tasks as soon as
-the changes they need are ready.
+Once you approve a plan, Salon runs independent tasks in parallel on separate branches.
+It tracks which changes each task needs, combines the results and starts
+the next tasks when their dependencies are ready.
 
 ![The export plan has two parallel paths that meet at the first landing. The panel shows the running check and the plan's budget.](docs/images/plan.png)
 
@@ -52,9 +56,10 @@ You can try both changes together at the first landing.*
 
 ## Verify the result
 
-Salon runs your repository's checks. An independent reviewer assesses
-the changes against the original task. You can have Salon send failed work
-back to the author or stop for your judgement.
+Salon runs your repository's checks. An independent, read-only reviewer
+assesses the changes against the original task. Today, the reviewer also
+gets the author's account. Salon can send defects back to the author or
+stop for your judgement.
 
 ![A failed review with 88 passing tests. The orange arrow leads back to implementation.](docs/images/review.png)
 
@@ -110,14 +115,26 @@ or [build and test Salon locally](CONTRIBUTING.md#build-and-test).
 
 ## Long-term ambitions
 
-We want you to direct a whole project without managing each agent. Salon
-should remember decisions across sessions and show you evidence of whether
-the finished work met your original goal.
+We want you to be able to step away from a busy project and come back to
+a short list of decisions. If one answer would unblock four tasks, the
+Desk should ask once and show you what each option would change.
 
-- **Self-assembly.** Salon would choose Specialists, tools and [plugins](docs/salon/manual/plugins/design.md) to suit the project.
-- **One swarm across computers.** Agents on several machines could share a plan and its budget.
+- **Workflows you control.** You should be able to choose who does each step,
+  which tools they can use and what they see. For a blind review, you could
+  give the reviewer the requirements, diff and test results, then reveal
+  the author's reasoning only after the first verdict.
+- **Less setup.** Salon would assemble a workflow from your project's checks,
+  tools, Specialists and [plugins](docs/salon/manual/plugins/design.md).
+  You could [try it in a copy](docs/salon/onboarding-design.md) before committing anything.
+- **Evidence you can check.** For each part of the goal, you could see what
+  passed, which revision was tested and what still needs a person's judgement.
+- **Token efficiency.** Salon would delegate each step to a suitable model
+  with only the context it needs. You could see how much went on planning,
+  implementation, review and retries.
+- **One swarm across computers.** Agents on several machines could share a
+  plan and its budget. Your project would [verify incoming work](docs/salon/distributed-contribution-design.md)
+  under its own rules before merging it.
 - **A customisable interface.** You could build your own views alongside the Plane and the list.
-- **Token efficiency.** Salon would choose a model for each task and pass on only the context it needs.
 
 ## Models and source control
 
@@ -215,6 +232,8 @@ step already running.
 | Integrations | 💭 | Add a third provider and support repository plugins. |
 | Onboarding | 🎯 | [Propose and test a setup](docs/salon/onboarding-design.md) from the project's own files. |
 | Onboarding | 💭 | Try a reviewed change in a copy of your project without building Salon or writing configuration. |
+| Distributed contribution | 💭 | [Reserve work across machines](docs/salon/distributed-contribution-design.md) through Git, including requests from forks. |
+| Continuous integration | 💭 | [Run workflows in CI](docs/salon/ci-design.md) and verify contributions in isolation. |
 | Quality | 🛠️ | Compare real task runs across builds to see whether changes helped. |
 
 **Coming soon** — figures from real runs on retries, recovery and token use,
@@ -223,6 +242,8 @@ and a comparison with other orchestrators on the same tasks.
 </details>
 
 The [full roadmap](docs/salon/roadmap.md) gives the criteria for each goal.
+We also want to [compare Salon with a developer's usual CLI and scripts](docs/salon/delegation-design.md#what-to-test-first),
+including time spent reviewing changes and fixing mistakes.
 
 ## Further reading
 

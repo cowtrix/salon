@@ -90,6 +90,10 @@ apply.
 
 - [The roadmap](roadmap.md) says which outcomes come next and why, in tracks, and which plan is
   to finish each.
+- [Delegating work without losing control](delegation-design.md) draws on developers'
+  accounts of working with coding agents and proposes how to measure the attention Salon saves.
+- [Comparing Salon with a coding agent](project-evals-design.md) proposes a blackjack
+  project to test how each handles missing and contradictory instructions, at what cost.
 - [Deciding with the Desk](desk-design.md) proposes the next work on evidence,
   decisions in place and what needs the person's attention.
 - [Bringing an existing project to Salon](onboarding-design.md) proposes how to discover

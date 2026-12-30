@@ -8,6 +8,8 @@ the work touches, not all of it.
 | `concepts/` | salon's terms, one a file, `SAL-CN-<n>-<term>.md`: what each means and how salon treats it. Listed below | Yes |
 | `manual/` | what is not a term: commands, workflows, the server, the page, installing. Listed below | Yes |
 | `design.md` | a short map of what salon is for and intends. Before designing anything | Yes |
+| [`delegation-design.md`](delegation-design.md) | what developers find difficult about delegating work, why they keep their CLI and how to test whether Salon helps | Yes |
+| [`project-evals-design.md`](project-evals-design.md) | proposed comparison of Salon and a single coding agent on three briefs for a blackjack game | Yes |
 | [`onboarding-design.md`](onboarding-design.md) | proposed first visit, bootstrap workflow, trial and adoption | Yes |
 | [`distributed-contribution-design.md`](distributed-contribution-design.md) | proposed work reservations through Git and verification of untrusted contributions | Yes |
 | [`ci-design.md`](ci-design.md) | proposed unattended workflows, CI verification, gates across runners and coordination | Yes |
