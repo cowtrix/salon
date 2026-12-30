@@ -48,6 +48,7 @@
   "budget": 0,
   "running": 6,
   "compressAt": 200000,
+  "authorSessions": "trial",
   "checkTimeoutMinutes": 120,
   "takeInIntervalMinutes": 240,
   "landAs": "squash",
