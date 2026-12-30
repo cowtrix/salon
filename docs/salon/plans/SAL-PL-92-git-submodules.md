@@ -185,4 +185,4 @@ Icon: 🪆
   - Read: account of SAL-PL-92f
   - Read: account of SAL-PL-92h
   - Read: account of SAL-PL-92j
-- [ ] [[m]] {after k; human} **Try a pointer move on project-nova.** Install the build that holds `SAL-PL-92k`. Land a small change in the library's own repository, push the library, and run `git fetch` in project-nova's submodule. Run a task in project-nova, with the submodule's path in its write scope, that moves the pointer to the library's new commit. After the landing, `git status` in the main checkout shows nothing of the submodule, and `git submodule status` shows the new commit.
+- [x] [[m]] {after k; human} **Try a pointer move on project-nova.** Install the build that holds `SAL-PL-92k`. Land a small change in the library's own repository, push the library, and run `git fetch` in project-nova's submodule. Run a task in project-nova, with the submodule's path in its write scope, that moves the pointer to the library's new commit. After the landing, `git status` in the main checkout shows nothing of the submodule, and `git submodule status` shows the new commit.
