@@ -258,6 +258,79 @@ reading a manual or installing a toolchain for Salon itself.
     Declining adoption leaves both repositories as they were.
   - Claimant: none
 
+## Distributed contribution
+
+Purpose: A person can offer their machine and budget to a project while each side keeps
+control of what runs and what reaches its source.
+
+The [distributed contribution design](distributed-contribution-design.md) starts with Git
+and a maintainer. Try the whole exchange without a dedicated coordination service.
+
+- [contribution/discover] {later; after onboarding/bootstrap} A newcomer can find useful work without bringing an idea.
+  - Met when: given a budget and available tools, the Desk explains why an open offer fits,
+    rules out reserved and blocked work and says when nothing fits. Reading offers runs no
+    project code and reserves nothing.
+  - Claimant: none
+- [contribution/reserve] {later; after contribution/discover} Two installations can reserve work through Git.
+  - Met when: two clones race for one offer and only one obtains a grant. A lost reply causes
+    no duplicate. After expiry and reassignment the old grant cannot release the new one.
+    A maintainer can grant a request from a fork without giving its owner project write access.
+  - Claimant: none
+- [contribution/verify] {later; after core/run} The project can examine a hostile submission in isolation.
+  - Met when: a forged pass cannot satisfy a check, a change to protected rules is refused
+    before checkout and a build cannot write a test marker on the host. With isolation
+    unavailable, no build starts. A valid change receives fresh checks and blind review.
+  - Claimant: none
+- [contribution/land] {later; after contribution/verify, contribution/reserve} Only the exact change approved by a maintainer can land.
+  - Met when: moving the fork cannot substitute a change. A new destination tip or revised
+    policy invalidates approval. Retrying after an interrupted landing records one change
+    and closes the offer once. No contributor's Salon records enter the project catalogue.
+  - Claimant: none
+- [contribution/first] {later; after contribution/land, onboarding/first-task} A newcomer can contribute from a single prompt.
+  - Met when: starting on a fresh machine with a signed-in agent, a person finds and reserves
+    work, approves a plan and inspects a reviewed change within their agreed budget. They
+    decide what to publish. The receiving project verifies and lands it under its own rules.
+  - Claimant: none
+
+## Continuous integration
+
+Purpose: A project can run Salon in CI and rely on the result after the runner disappears.
+
+The [CI design](ci-design.md) starts with a foreground command. GitHub Actions is the first
+host to try. The [distributed contribution track](#distributed-contribution) can proceed
+with Git and a maintainer while this work is under way.
+
+- [ci/headless] {later; after core/run} A disposable runner can complete a bounded workflow unattended.
+  - Met when: a fresh runner completes checks without a provider, server or prompt. A task
+    using a stand-in provider stops at its deadline or allowance. A retry cannot reset the
+    allowance. Missing authority prevents an agent from starting.
+  - Claimant: none
+- [ci/evidence] {later; after ci/headless} A person and a program can judge a job after the runner is gone.
+  - Met when: both can identify the candidate, policy, required checks, review, spend and
+    stop reason. A missing report, skipped requirement or result for another revision cannot
+    satisfy verification. The published summary contains no test credentials.
+  - Claimant: none
+- [ci/verify] {later; after ci/evidence, contribution/verify} CI can verify an untrusted submission under the project's rules.
+  - Met when: the hostile submission trials pass on a disposable runner. A fork cannot select
+    its verifier, reach credentials or supply its own verdict. A valid candidate reaches
+    independent review and the maintainer's gate without granting the build merge rights.
+  - Claimant: none
+- [ci/github] {later; after ci/verify} A project can use Salon from GitHub Actions.
+  - Met when: a second repository uses a reusable action and gets the same verdict as the
+    shell command. A skipped prerequisite blocks approval. A merge queue requests fresh
+    verification of the combined candidate.
+  - Claimant: none
+- [ci/gates] {later; after ci/evidence} A person can answer a gate after the runner has gone.
+  - Met when: a new runner resumes from a trusted checkpoint. Delivering the decision twice
+    continues the run once. A changed candidate or an unauthorised answer cannot use the
+    approval. The original spending limit still holds.
+  - Claimant: none
+- [ci/coordinate] {later; after contribution/reserve} CI can handle reservations without a permanent Salon server.
+  - Met when: a fork obtains and renews a grant without source write access or model spend.
+    Manual reassignment during an outage survives replay of the old events. A reservation
+    alone starts no build and cannot authorise a merge.
+  - Claimant: none
+
 ## Quality: whether salon can be trusted
 
 Purpose: Salon can show that its work is sound and that a change to salon made it better.

@@ -94,6 +94,10 @@ apply.
   decisions in place and what needs the person's attention.
 - [Bringing an existing project to Salon](onboarding-design.md) proposes how to discover
   a project's checks and try a reviewed task before adopting Salon.
+- [Distributed contribution](distributed-contribution-design.md) proposes how independent
+  installations can agree on work and how a project can verify what it receives.
+- [Continuous integration](ci-design.md) proposes how to run Salon on disposable runners,
+  verify pull requests and handle reservations from forks.
 - [Composing salon with plugins](manual/plugins/design.md) proposes how to isolate side effects
   and decide which checks a change needs. Adopting profiles remains deferred.
 - `concepts/`: salon's terms, one a file, saying what each means and how salon treats it.
