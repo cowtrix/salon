@@ -322,7 +322,7 @@ receives the intended settings and handles a turn through the real connection
 between the driver and the adapter. Those are promises only the composition
 can make.
 
-[SAL-PL-92](../../plans/SAL-PL-92-git-submodules.md) gives us the
+[SAL-PL-92](../../plans/done/SAL-PL-92-git-submodules.md) gives us the
 [two tasks for a submodule change](../workflows.md#git-submodules).
 Land the library change first. Once its commit has been pushed and fetched
 into the consumer's checkout, a second task moves the pointer. Salon neither

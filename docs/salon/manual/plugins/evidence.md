@@ -195,7 +195,7 @@ between the two is not a saving.
 [Figures taken for SAL-PL-100](#figures-taken-for-sal-pl-100), taken on 30 December 2026 at
 commit `ced17c8af035`. That part also says what the machine was and what else ran. The lines
 were taken with the script of the plan's
-[How to measure](../../plans/SAL-PL-100-construction-guard-trial-and-test-cost.md#how-to-measure),
+[How to measure](../../plans/done/SAL-PL-100-construction-guard-trial-and-test-cost.md#how-to-measure),
 which counts a command and everything it starts by a Windows job object, as salon counts a
 check. Peak is peak committed memory. Each figure is the median of three runs, with the range in
 brackets, save where it says otherwise.
