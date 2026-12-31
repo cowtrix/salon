@@ -211,7 +211,7 @@ public class PlanApprovalTests
 
         var said = new StringWriter();
         TestEngine.PlanCheck(repo.Root, said, repo.Source).Run();
-        Assert.Contains("TST-PL-2 is left out of what runs side by side, and read as the checkout has it", said.ToString());
+        Assert.Contains("TST-PL-2 could not be read as its branch has it, and is read as the checkout has it instead", said.ToString());
     }
 
     [Fact]

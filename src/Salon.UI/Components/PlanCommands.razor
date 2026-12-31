@@ -143,16 +143,6 @@
                     <dt>Worked out</dt>
                     <dd tabindex="0" @attributes="Tip.On(worked.Total is { } figure ? Format.TokensTip(figure, WeightedTip) : WeightedTip)">@(worked.Total is { } total ? Format.ShortTokens(total) : "None")</dd>
                 }
-                @if (plan.SideBySide.Count > 0)
-                {
-                    <dt>Side by side</dt>
-                    <dd class="plan-beside">
-                        @foreach (var line in plan.SideBySide)
-                        {
-                            <div>@line</div>
-                        }
-                    </dd>
-                }
             </dl>
             @if (plan.WorkedOut is { } reckoned)
             {

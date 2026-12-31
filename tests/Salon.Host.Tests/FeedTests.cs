@@ -603,36 +603,49 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
-    public void A_plan_not_approved_says_what_it_may_run_beside_as_a_running_plans_branch_moves_and_ends()
+    public void A_plan_not_approved_is_judged_again_as_a_running_plans_branch_moves_and_as_that_plan_ends()
     {
         using var repo = new SimulatedTestRepo();
         const string Running = "docs/salon/plans/TST-PL-1-first.md";
-        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
-        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
+        const string Gate = "- [ ] [[c]] {after a; gate} Land.\n";
+        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n" + Gate);
+        repo.Write("docs/salon/plans/TST-PL-2-second.md", "# Second\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n  - Files: src/x.cs\n- [ ] [[b]] {after a; gate} Land.\n");
         repo.Commit("Plans");
         var plan = new Address("TST", "PL", 1);
         PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        // The shared file is listed on the branch alone, so that it goes with the plan's end.
+        void OnBranch(string tick, string why)
+        {
+            repo.CheckOutBranch("tst/pl-1");
+            repo.Write(Running, $"# First\n\nTerritory: src/**\n\n- [{tick}] [[a]] One.\n  - Files: src/x.cs\n" + Gate);
+            // The document alone: the plan's log, not committed, stays where the feed reads it.
+            repo.CommitPath(Running, why);
+            repo.CheckOutBranch("main");
+        }
+
+        OnBranch(" ", "A file listed");
         var feed = Feed(repo);
-        IReadOnlyList<string> Beside() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.SideBySide;
+        IReadOnlyList<string> Refusals() => feed.Plans.Single(p => p.Plan.Unapproved).Plan.Refusals;
 
         feed.Open();
 
-        Assert.Equal(["a: TST-PL-1a, TST-PL-1b"], Beside());
+        Assert.Contains(Refusals(), refusal => refusal.Contains("`src/x.cs`", StringComparison.Ordinal));
         Assert.False(feed.Refresh());
 
-        repo.CheckOutBranch("tst/pl-1");
-        repo.Write(Running, "# First\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
-        // The document alone: the plan's log, not committed, stays where the feed reads it.
-        repo.CommitPath(Running, "A step ticked");
-        repo.CheckOutBranch("main");
+        OnBranch("x", "A step ticked");
 
         Assert.True(feed.Refresh());
-        Assert.Equal(["a: TST-PL-1b"], Beside());
+        Assert.Empty(Refusals());
+
+        OnBranch(" ", "A step unticked");
+
+        Assert.True(feed.Refresh());
+        Assert.NotEmpty(Refusals());
 
         new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new PlanDeclined { Commit = "c", Tag = "t" });
 
         Assert.True(feed.Refresh());
-        Assert.Empty(Beside());
+        Assert.Empty(Refusals());
     }
 
     [Fact]

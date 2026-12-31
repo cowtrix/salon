@@ -440,21 +440,10 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("src/**", cut.Find(".plan-asks").TextContent);
         Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
         Assert.Empty(cut.FindAll(".plan-refusals"));
-        Assert.DoesNotContain("Side by side", cut.Find(".plan-approval").TextContent);
-        Assert.Empty(cut.FindAll(".plan-beside"));
         Assert.Equal("not approved", WorldSession.StateName(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!));
 
         Press(cut, Bar, "Approve");
         Answers(cut, "Answered: approve plan TST-PL-1 as written");
-    }
-
-    [Fact]
-    public void A_plan_not_approved_shows_what_may_run_side_by_side()
-    {
-        var cut = Column(true, Unapproved(5_000) with { SideBySide = ["a: b, TST-PL-2c", "b: a"] });
-
-        Assert.Contains("Side by side", cut.FindAll(".plan-approval dt").Select(t => t.TextContent));
-        Assert.Equal(["a: b, TST-PL-2c", "b: a"], cut.FindAll(".plan-beside div").Select(d => d.TextContent));
     }
 
     [Fact]

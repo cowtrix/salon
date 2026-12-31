@@ -110,11 +110,6 @@ public sealed class PlanCheck
                     output.WriteLine($"  {line}");
                 }
             }
-
-            foreach (var plan in unapproved)
-            {
-                WriteSideBySide(plan, plans, current.OnBranches);
-            }
         }
 
         foreach (var edges in together.Edges)
@@ -141,24 +136,12 @@ public sealed class PlanCheck
         }
     }
 
-    private void WriteSideBySide(PlanDocument plan, IReadOnlyList<PlanDocument> plans, IReadOnlyList<PlanOnBranch> approved)
-    {
-        if (PlanSideBySide.Lines(plan, plans, approved) is { Count: > 0 } lines)
-        {
-            output.WriteLine($"{plan.Address}, side by side:");
-            foreach (var line in lines)
-            {
-                output.WriteLine($"  {line}");
-            }
-        }
-    }
-
     private void WriteUnread(CurrentPlansRead current)
     {
         foreach (var unread in current.Unread)
         {
-            var instead = current.Plans.Any(p => p.Document.Address == unread.Plan) ? ", and read as the checkout has it" : "";
-            output.WriteLine($"{unread.Plan} is left out of what runs side by side{instead}: {unread.Why}");
+            var instead = current.Plans.Any(p => p.Document.Address == unread.Plan) ? ", and is read as the checkout has it instead" : "";
+            output.WriteLine($"{unread.Plan} could not be read as its branch has it{instead}: {unread.Why}");
         }
     }
 
@@ -254,8 +237,6 @@ public sealed class PlanCheck
         var repository = PlanLandings.Open(folder, sourceControl);
         var current = CurrentPlans.Read(repository.MainRootFolder, () => repository);
         WriteUnread(current);
-        var plans = current.Documents;
-        WriteSideBySide(plans.Single(p => p.Address == plan), plans, current.OnBranches);
 
         return Program.Ok;
     }

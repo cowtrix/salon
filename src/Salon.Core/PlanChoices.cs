@@ -155,7 +155,8 @@ public static partial class Plans
     /// What is refused of the steps a change adds or rewrites, whether or not the plan is approved: a step that names a
     /// step of another plan beside words of order and does not wait on it, a step that lists a file another step
     /// lists with neither coming after the other, and a step given a wait on what an approved plan since declined had
-    /// not landed. The plan's other steps are not held to any of these. <paramref name="plans"/> is the other plans.
+    /// not landed. The plan's other steps are not held to any of these. A file shared with a step of a plan not
+    /// approved is left to that plan's approval to refuse. <paramref name="plans"/> is the other plans.
     /// </summary>
     public static IReadOnlyList<PlanProblem> TogetherAdded(PlanDocument was, PlanDocument now, IReadOnlyList<PlanDocument> plans)
     {
@@ -432,9 +433,10 @@ public static partial class Plans
         folder.EndsWith("/**", StringComparison.Ordinal) && path.StartsWith(folder[..^2], StringComparison.Ordinal);
 
     /// <summary>
-    /// What steps are refused for that list a file another step lists, with neither coming after the other. Only the
-    /// later step is refused, or the earlier one where only that is in <paramref name="held"/> or in an unapproved plan.
-    /// A step of an approved plan that is not held is never refused, nor is one ticked or one with a <c>Same file:</c> item.
+    /// What steps are refused for that list a file another step lists, with neither coming after the other. Where one
+    /// of the two plans is approved and the other is not, the step of the one not approved is refused. Otherwise the
+    /// later step is, or the earlier one where only that is in <paramref name="held"/>. A step of an approved plan that
+    /// is not held is never refused, nor is one ticked or one with a <c>Same file:</c> item.
     /// </summary>
     private static void CheckSharedFiles(Dictionary<Address, PlanDocument> plans, List<PlanProblem> problems, IReadOnlySet<StepAddress> held)
     {
@@ -454,15 +456,25 @@ public static partial class Plans
             return found;
         }
 
-        // A clash is reported on the later step, or on the earlier one where only that is held.
-        foreach (var later in listed.Where(l => l.Step.SameFile is null))
+        foreach (var later in listed)
         {
             var at = new StepAddress(later.Plan.Address, later.Step.Letter);
             var laterChecked = !later.Plan.Approved || held.Contains(at);
             foreach (var earlier in listed.Where(e => e.Plan.Address == later.Plan.Address ? e.Index < later.Index : Before(e.Plan.Address, later.Plan.Address)))
             {
                 var other = new StepAddress(earlier.Plan.Address, earlier.Step.Letter);
-                if (!laterChecked && (!held.Contains(other) || earlier.Step.SameFile is not null))
+
+                // Between an approved plan and one that is not, only the latter is still free to change.
+                var mixed = later.Plan.Approved != earlier.Plan.Approved;
+                var onLater = mixed ? !later.Plan.Approved : laterChecked;
+                if (!mixed && !onLater && !held.Contains(other))
+                {
+                    continue;
+                }
+
+                // The item of the step refused excuses it. Unless mixed, the later step's item excuses the pair too.
+                var (on, step) = onLater ? (later.Plan, later.Step) : (earlier.Plan, earlier.Step);
+                if (step.SameFile is not null || (!mixed && later.Step.SameFile is not null))
                 {
                     continue;
                 }
@@ -473,10 +485,10 @@ public static partial class Plans
                     continue;
                 }
 
-                var (on, step) = laterChecked ? (later.Plan, later.Step) : (earlier.Plan, earlier.Step);
+                var (refused, beside) = onLater ? (at, other) : (other, at);
                 problems.Add(Refused(PlanProblemCode.SharedFile, on, step,
-                    $"Step {(laterChecked ? at : other)} on line {step.Line} and step {(laterChecked ? other : at)} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {(laterChecked ? other : at)}`, or a `Same file:` item giving the reason they may share it.")
-                    with { Others = [laterChecked ? other.Plan : at.Plan] });
+                    $"Step {refused} on line {step.Line} and step {beside} both list `{path}` in `Files:`, and neither comes after the other. Add a wait, `after {beside}`, or a `Same file:` item giving the reason they may share it.")
+                    with { Others = [beside.Plan] });
             }
         }
     }

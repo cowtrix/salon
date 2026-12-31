@@ -93,7 +93,7 @@ Specialist: friction
 
 ## Steps
 
-- [ ] [[a]] **File clash refused; side by side goes.** In `PlanChoices.CheckSharedFiles`
+- [x] [[a]] {by SAL-TK-1161} **File clash refused; side by side goes.** In `PlanChoices.CheckSharedFiles`
   (`src/Salon.Core/PlanChoices.cs`), a clash between a step of a plan not approved and a step of an
   approved plan is reported on the unapproved one, whatever the numbers of the two. Two approved
   plans are still refused nothing. `PlanSideBySide.Lines` is removed, keeping `Ended`, with
@@ -107,7 +107,7 @@ Specialist: friction
   lines are removed.
   - Files: `src/Salon.Core/PlanChoices.cs`, `src/Salon.Core/PlanSideBySide.cs`, `src/Salon.Core/PlanView.cs`, `src/Salon.Host/FolderTaskFeed.cs`, `src/Salon.Cli/PlanCheck.cs`, `src/Salon.UI/**`, `src/Salon.Mock/**`, `tests/**`, `docs/salon/concepts/SAL-CN-7-plan.md`
   - Same file: open steps of other plans edit other parts of these files; a conflict is merged by hand.
-- [ ] [[b]] {after a; gate} **Land the removal of side by side.** Judge from the account whether a
+- [x] [[b]] {after a; gate} **Land the removal of side by side.** Judge from the account whether a
   draft plan that would clash with a running plan over a file is refused, and whether the long list
   is gone from the column and the command line.
   - Read: account of SAL-PL-112a

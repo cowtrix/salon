@@ -1085,7 +1085,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     }
                 }
 
-                var approved = current.OnBranches;
                 IReadOnlySet<Address> drafted;
                 try
                 {
@@ -1101,7 +1100,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
-                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), approved, PlanTasks.Unfinished(underWay, r.Document.Address).Count, drafted);
+                    var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), PlanTasks.Unfinished(underWay, r.Document.Address).Count, drafted);
                     return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
                 })];
                 _unapprovedStamp = stamp;
@@ -1273,7 +1272,6 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && (a.Doing is null ? b.Doing is null : b.Doing is not null && a.Doing.Same(b.Doing)) && a.HeadDoing == b.HeadDoing
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)
-            && a.SideBySide.SequenceEqual(b.SideBySide)
             && a.Spent == b.Spent
             && a.Steps.Count == b.Steps.Count
             && a.Steps.Zip(b.Steps).All(p => p.First.Same(p.Second))

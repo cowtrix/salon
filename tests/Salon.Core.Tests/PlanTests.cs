@@ -548,7 +548,36 @@ public class PlanCheckTests
         var earlier = Plan(Listing("src/x.cs") + Gate.Replace("after a, b", "after a")) with { Approved = true };
 
         Assert.Equal("a", Assert.Single(Shared(earlier, later)).Letter);
-        Assert.Empty(Shared(earlier with { Approved = false }, later with { Approved = true }));
+        Assert.Equal(earlier.Address, Assert.Single(Shared(earlier with { Approved = false }, later with { Approved = true })).Plan);
+        Assert.Empty(Shared(earlier, later with { Approved = true }));
+    }
+
+    [Fact]
+    public void A_plan_not_approved_is_refused_for_a_file_a_running_plan_of_a_higher_number_lists()
+    {
+        var gate = Gate.Replace("after a, b", "after a");
+        var excused = Listing("src/x.cs") + "  - Same file: the two edit different methods\n" + gate;
+        var draft = Plan(Listing("src/x.cs") + gate);
+        var running = Plan(Listing("src/x.cs") + gate, 2) with { Approved = true };
+
+        var problem = Assert.Single(Shared(draft, running));
+
+        Assert.Equal((draft.Address, "a"), (problem.Plan, problem.Letter));
+        Assert.StartsWith("Step SAL-PL-1a ", problem.Message);
+        Assert.Contains("`after SAL-PL-2a`", problem.Message);
+        Assert.Contains(problem.Message, PlanRuns.Refusals(draft.Address, [draft, running], 1, ["src/**"], []));
+        Assert.Empty(Shared(Plan(excused), running));
+        Assert.Single(Shared(draft, Plan(excused, 2) with { Approved = true }));
+    }
+
+    [Fact]
+    public void A_change_to_an_approved_plan_is_not_refused_for_a_file_a_plan_not_approved_lists()
+    {
+        var gate = Gate.Replace("after a, b", "after a");
+        var was = Plan(Listing("src/y.cs") + gate, 2) with { Approved = true };
+        var now = Plan(Listing("src/x.cs") + gate, 2) with { Approved = true };
+
+        Assert.Empty(Plans.TogetherAdded(was, now, [Plan(Listing("src/x.cs") + gate)]));
     }
 
     private static IReadOnlyList<PlanProblem> Added(string was, string now, params PlanDocument[] others) =>

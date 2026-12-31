@@ -72,10 +72,14 @@ forward slashes. Two paths are the same where they are equal, or where one is `f
 other lies in `folder`; no other pattern is read. The check, run over the plans together, refuses
 `SharedFile`: two steps that are not ticked or dropped, of plans not finished or declined, list
 the same path, and neither comes after the other by any chain of waits, across plans and gates.
-It is reported on the step of the higher plan number, or the later letter within a plan. It is
-never reported on a ticked step, nor on a step of an approved plan, except one that a change to
-the plan adds or rewrites; such steps are compared with all the same. A `- Same file: <reason>` item on the step clears it. A step with no `Files:` item is not
-compared. `BadFiles` refuses a `Files:` item on a gate, a `human` step, a choice or a dropped
+Where one of the two plans is approved and the other is not, it is reported on the step of the plan
+not approved, whichever number is higher. Otherwise it is reported on the step of the higher plan
+number, or the later letter within a plan. It is never reported on a ticked step, nor on a step of
+an approved plan, except one that a change to the plan adds or rewrites; such steps are compared
+with all the same. Where such a step clashes with one of a plan not approved, the latter is
+reported on: the change is not refused for it, and that plan's approval is. A
+`- Same file: <reason>` item on the step reported on clears it; one on the approved plan's step
+does not excuse the other plan's. A step with no `Files:` item is not compared. `BadFiles` refuses a `Files:` item on a gate, a `human` step, a choice or a dropped
 step, an empty item, and a path that is absolute or holds `..`. A task that changes a file its
 step does not list is told so at its gate (SAL-CN-10); the step is not refused.
 

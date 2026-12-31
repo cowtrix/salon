@@ -86,32 +86,22 @@ public class PlanTerritoryTests
     }
 
     [Fact]
-    public void The_check_and_the_approval_say_what_runs_side_by_side_with_a_running_plan_as_its_branch_has_it()
+    public void The_check_and_the_approval_name_a_running_plan_they_cannot_read_from_its_branch()
     {
         using var repo = Written("Territory: src/**\nBudget: 5\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         const string Second = "docs/salon/plans/TST-PL-2-another.md";
-        repo.Write(Second, "Territory: src/**\nBudget: 5\n\n- [ ] [[a]] One.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
+        repo.Write(Second, "Territory: src/**\nBudget: 5\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         repo.CommitPath(Second, "Another plan");
         TestEngine.PlanCheck(repo.Root, new StringWriter(), repo.Source).Approve("TST-PL-1", []);
-        // The checkout's copy of the running plan says otherwise than its branch, which is what is read.
-        repo.Write(Document, "Territory: src/**\nBudget: 5\n\n- [x] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
-        var said = new StringWriter();
-
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
-
-        Assert.Contains($"TST-PL-2, side by side:{Environment.NewLine}  a: b, TST-PL-1a{Environment.NewLine}  b: a, TST-PL-1a", said.ToString());
-        Assert.DoesNotContain("TST-PL-1, side by side", said.ToString());
-
-        var approved = new StringWriter();
-        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, approved, repo.Source).Approve("TST-PL-2", []));
-        Assert.Contains($"TST-PL-2, side by side:{Environment.NewLine}  a: b, TST-PL-1a", approved.ToString());
-
         Source(repo).DeleteBranch("tst/pl-1", Source(repo).ResolveBranch("tst/pl-1"));
-        repo.Write("docs/salon/plans/TST-PL-3-third.md", "- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
-        said = new StringWriter();
+        var said = new StringWriter();
+        var approved = new StringWriter();
+
         Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, said, repo.Source).Run());
-        Assert.Contains("TST-PL-1 is left out of what runs side by side", said.ToString());
-        Assert.Contains($"TST-PL-3, side by side:{Environment.NewLine}  a: TST-PL-2a, TST-PL-2b", said.ToString());
+        Assert.Equal(Program.Ok, TestEngine.PlanCheck(repo.Root, approved, repo.Source).Approve("TST-PL-2", []));
+
+        Assert.Contains("TST-PL-1 could not be read as its branch has it", said.ToString());
+        Assert.Contains("TST-PL-1 could not be read as its branch has it", approved.ToString());
     }
 
     [Fact]
