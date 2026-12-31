@@ -378,11 +378,16 @@ The library's passing check alone cannot establish that.
 
 - **Measure the server first.** Replay the same changes with the same two
   repositories, then leave them quiet. Compare processor time, allocation,
-  peak memory, reads and delay before a due turn starts. Check for missed or
+  peak memory, reads and delay before a due turn starts. Also compare what each
+  capability keeps in memory while it has nothing to do, and how much a
+  capability reads as its log grows older. Check for missed or
   duplicate turns, including after restart. Keep the simpler polling scheme
   if the saving is small. The server figures under
   [What costs us today](#what-costs-us-today) were taken before SAL-TK-1051
   landed. No later measurement of the running server was found.
+  [SAL-PL-115](../../plans/SAL-PL-115-less-memory-conversations-and-workers.md)
+  plans to record the server's live memory by capability (tasks, plans,
+  conversations, Specialists, page). No such figure has been recorded yet.
 - **Try manifests on two existing capabilities.** Use Specialists and a
   provider adapter. Replay landed changes and compare the existing path
   listener with the manifest differences. Include an undeclared dependency,

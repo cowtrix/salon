@@ -229,6 +229,16 @@ explanation, not established, is that suites running at once cost more processor
 medians of the eight suites run alone add up to 719.4 s, against 810.2 s for the command that
 runs them together without a build. Nothing measured establishes the cause.
 
+**Measured.** The elapsed time of the first tier has risen.
+[The test tiers plan](../../plans/test_tiers_plan.md) records it on 29 November 2026 as 4,219
+tests in 12 seconds, in its status paragraph and at A4. That plan says the figure is its own and
+was not measured again by a reader. On 30 December 2026 the `test` command with `--no-build` took
+a median of 90.0 seconds elapsed, and `Salon.Engine.Tests` run alone, without the compiler check,
+took [a median of 71.3 seconds](#what-the-compiler-check-costs), each over three runs. The two
+dates were not measured by the same method. The filter differs too: the later one also leaves out
+`Tier=flaky`, as well as `RegisteredConstructionTests`. The number of tests on 30 December was not
+recorded. The cause of the rise is not established.
+
 ### Elapsed time by suite
 
 **Measured.** Source: the log of `20261228-1058-assembled` (SAL-TK-1073), check attempt 2,
