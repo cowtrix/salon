@@ -202,7 +202,8 @@ has none of the places.
 - Each found quotation of a landing that waits has "Ask Desk" beside it, which opens the
   question in the bar and keeps the selection.
 - It leads with the person. From the top: title and state, the toolbar, a task's facts in
-  one line, what waits on the person, then figures and findings, then what is folded away.
+  one line, what waits on the person, then figures and findings, then what is folded away. A
+  Desk's column, below, orders its own.
 - A plan's "Over estimate" list, one line for each step over its estimate with its letter,
   title and amount over, is a figure. It stands after what waits on the person, directly
   above the Budget meter, or in that place where there is no meter, and is never folded. A
@@ -216,22 +217,29 @@ has none of the places.
   task's breadcrumbs, and what it asks of the person is below the toolbar.
 - What waits on the person is never folded behind the figures. For each open item of the
   selection a `.waits` button points the bar at its speaker. A Specialist's column has none:
-  it says only how many questions wait in the chat.
+  it says only how many questions wait in the chat. A Desk's column keeps what waits on the
+  person in its first tab, below.
 - A question or a choice is not drawn or answered in the column.
 - A report's suggested act is drawn under the report, with its reason and a way to the bar,
   not a button that acts. It shows only while the toolbar offers that act. An escalation's
   suggested act is a button of its item in the bar, and asks before it acts. A Desk's offer
   has its button there too, which acts as the toolbar's does. The column draws no suggested
   toolbar.
-- A Desk's column shows what needs attention before what has happened: its own problem, a
-  failed read of its notes and what waits on the person come first, then four tabs: Status,
-  Plans, Notes and Commits.
-  - The problems and what waits on the person are never folded or put in a tab.
-  - Every tab but Status carries its count, and a tab with none is left out. Status is always
-    drawn and is the default.
-  - Status holds what the Desk is doing, a row for each task under way (stalled first, then
-    paused, then running; every one in place, [visual.md](visual.md#lists-in-a-column) rule 20),
-    each merge queue in which something waits, and the counts that are not zero.
+- A Desk's column puts its facts above its lists, and each list in a tab of its own. Above
+  the tabs, kept compact: its own problem, a failed read of its notes or of the merge queues,
+  what the Desk is doing, and the counts that are not zero with the latest commit. Then the
+  tabs: Waiting on you, Tasks, Merge queue, Plans, Notes and Commits.
+  - The problems are never folded or put in a tab.
+  - What waits on the person is in a tab, but stays in sight: that tab is first, is shown
+    where nothing has been chosen, and its count, marked as waiting on the person, is in the
+    strip whichever tab is open.
+  - A tab holds one kind of list and carries its count, and a tab with none is left out. With
+    none at all there are no tabs.
+  - The tab on show does not change while it is looked at: what arrives adds its tab and
+    count beside it. Where it goes, the first tab is shown.
+  - Tasks holds a row for each task under way that does not wait on the person (stalled
+    first, then paused, then running; every one in place,
+    [visual.md](visual.md#lists-in-a-column) rule 20).
   - A plan listed as waiting is not listed again in Plans.
   - The repository's last commits, in Commits, are newest first, as a vertical history.
 - A Specialist's column shows, under the title, its toolbar and then what needs the person:

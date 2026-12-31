@@ -1108,12 +1108,18 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .waiting-list, .column .desk-plans, .column .desk-tasks { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .waiting-list li, .column .desk-plans li, .column .desk-tasks li { align-items: center; display: flex; gap: 0.6rem; }
 .column .desk-plans li, .column .waiting-list li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
+/* A list that opens a tab's panel stands clear of the tabs' line. */
+.column .tab-panel > :is(ul, ol):first-child { margin-top: 0.6rem; }
 .column .desk-plans button, .column .waiting-list button { overflow-wrap: anywhere; text-align: left; }
 .column .desk-plans .address, .column .waiting-list .address { flex: none; }
 .column .desk-tasks { margin-bottom: 0.6rem; }
 .column .desk-tasks li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
 .column .desk-tasks button { overflow-wrap: anywhere; text-align: left; }
 .column .desk-tasks .current-step { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+/* Above the Desk's tabs, so each fact is one line and pushes the lists down little. */
+.column .desk-facts { gap: 0.15rem 1.2rem; margin: 0 0 0.6rem; }
+.column .desk-facts dt, .column .desk-facts dd { display: inline; }
+.column .desk-facts dt { margin-right: 0.4rem; }
 .column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
 .column .desk-notes .notes-list > li, .column .specialist-notes > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }

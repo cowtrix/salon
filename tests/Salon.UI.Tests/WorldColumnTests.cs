@@ -47,6 +47,7 @@ public class DeskColumnTests : PlaneContext
         Assert.Equal(
             counts.Where(c => c.Value > 0).ToDictionary(c => c.Key, c => c.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             Facts(cut).Where(f => f.Key != "Latest commit").ToDictionary());
+        cut.Find("aside.column #desk-tab-tasks").Click();
         Assert.Equal(
             held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman),
             Column(cut).QuerySelectorAll("ul.desk-tasks > li").Length);
@@ -65,7 +66,7 @@ public class DeskColumnTests : PlaneContext
         Assert.NotEmpty(waiting);
         Assert.All(waiting, w => Assert.False(string.IsNullOrEmpty(w.Icon)));
         Assert.Equal(waiting.Select(w => $"{w.Icon} {w.Label}"), buttons.Select(b => b.TextContent));
-        Assert.Contains($"Waiting on you {waiting.Count}", Column(cut).QuerySelectorAll("h3").Select(h => h.TextContent));
+        Assert.Equal($"Waiting on you {waiting.Count}", cut.Find("aside.column #desk-tab-waiting").TextContent);
         buttons[0].Click();
         Assert.Equal(waiting[0].Id, Session.Selected);
     }
@@ -75,7 +76,7 @@ public class DeskColumnTests : PlaneContext
     {
         var cut = Selected("swarm", "demo/@desk");
 
-        Assert.Empty(Column(cut).QuerySelectorAll("ul.waiting-list"));
+        Assert.Empty(Column(cut).QuerySelectorAll("ul.waiting-list, #desk-tab-waiting"));
         Assert.DoesNotContain("Waiting on you", Column(cut).TextContent);
     }
 
@@ -187,7 +188,7 @@ public class DeskPlansTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_plan_that_finishes_leaves_the_tab_and_the_tab_goes_with_the_last_and_the_status_is_shown()
+    public async Task A_plan_that_finishes_leaves_the_tab_and_the_tab_goes_with_the_last_and_the_first_tab_is_shown()
     {
         var cut = Desk();
         Choose(cut, "plans");
@@ -200,7 +201,7 @@ public class DeskPlansTests : PlaneContext
 
         await Finish(1);
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("aside.column #desk-tab-plans")));
-        Assert.Equal("status", Chosen(cut));
+        Assert.Equal("waiting", Chosen(cut));
         Assert.Empty(cut.FindAll("aside.column ul.desk-plans"));
     }
 
@@ -238,7 +239,7 @@ public class DeskPlansTests : PlaneContext
 
         Select(cut, "atlas/@desk");
 
-        Assert.Equal("status", Chosen(cut));
+        Assert.Equal("plans", Chosen(cut));
         Assert.Equal(["ATL-PL-1"], PlanRows(cut));
 
         Select(cut, "demo/@desk");
@@ -247,7 +248,7 @@ public class DeskPlansTests : PlaneContext
     }
 }
 
-/// <summary>The tabs of a Desk's column, what is drawn above them and the rows of its Status.</summary>
+/// <summary>The tabs of a Desk's column, which of them is shown, what is drawn above them and the rows of its Tasks.</summary>
 public class DeskTabsTests : PlaneContext
 {
     private sealed class NotesFeed(IWorldFeed inner, DeskNotesView? notes) : IWorldFeed
@@ -312,67 +313,141 @@ public class DeskTabsTests : PlaneContext
                 PausedBy = null,
             }));
         await cut.InvokeAsync(() => Session.Show(new WorldView(nodes, Session.World.Links)));
-        cut.WaitForAssertion(() => Assert.Equal("status", Chosen(cut)));
+        cut.WaitForAssertion(() => Assert.Contains("tasks", Tabs(cut)));
+        Choose(cut, "tasks");
         return cut;
     }
 
     private string Clone(int i) => Session.World.Nodes.First(n => n.Address == $"TST-TK-{i}").Id;
 
+    private Task Show(IRenderedComponent<TasksPage> cut, Func<WorldNode, WorldNode?> change) => cut.InvokeAsync(() =>
+        Session.Show(new WorldView(Session.World.Nodes.Select(change).OfType<WorldNode>(), Session.World.Links)));
+
+    /// <summary>Changes what the mock's repositories hold, which its feed shows only once it is told.</summary>
+    private Task Held(IRenderedComponent<TasksPage> cut, Action change) => cut.InvokeAsync(() =>
+    {
+        change();
+        World.Show();
+        Session.Show(World.World);
+    });
+
     [Fact]
-    public void The_tabs_are_in_order_and_each_but_the_first_has_its_count()
+    public async Task The_tabs_are_in_order_and_each_has_its_count_the_waiting_one_marked()
     {
         var cut = Desk("busy-desk");
 
-        Assert.Equal(["status", "plans", "notes", "commits"], Tabs(cut));
-        Assert.Equal("status", Chosen(cut));
-        Assert.Empty(cut.FindAll("aside.column #desk-tab-status .count"));
-        Assert.Equal("1", cut.Find("aside.column #desk-tab-plans .count").TextContent);
-        Assert.Equal("12", cut.Find("aside.column #desk-tab-notes .count").TextContent);
-        Assert.Equal("30", cut.Find("aside.column #desk-tab-commits .count").TextContent);
-        Assert.Equal("desk-tab-status", cut.Find("aside.column #desk-panel[role=tabpanel]").GetAttribute("aria-labelledby"));
+        await Held(cut, () => World.Queue("demo", "main", "mending", "DEM-PL-1", "DEM-PL-2"));
+
+        cut.WaitForAssertion(() => Assert.Equal(["waiting", "tasks", "queue", "plans", "notes", "commits"], Tabs(cut)));
+        Assert.Equal(["3", "1", "2", "1", "12", "30"], cut.FindAll("aside.column [role=tab] .count").Select(c => c.TextContent));
+        Assert.Equal("desk-tab-waiting", cut.Find("aside.column [role=tab] .count.waiting-on-you").ParentElement!.Id);
     }
 
     [Fact]
-    public async Task A_tab_with_no_entries_is_not_drawn_and_a_chosen_one_that_goes_falls_back_to_status()
-    {
-        var cut = Desk("busy-desk", w => new NotesFeed(w, new DeskNotesView("Heading", [])));
-        Assert.Equal(["status", "plans", "commits"], Tabs(cut));
-
-        Choose(cut, "plans");
-        await cut.InvokeAsync(() => Session.Show(new WorldView(Session.World.Nodes.Where(n => n.Kind != NodeKind.Plan), Session.World.Links)));
-
-        cut.WaitForAssertion(() => Assert.Equal(["status", "commits"], Tabs(cut)));
-        Assert.Equal("status", Chosen(cut));
-    }
-
-    [Fact]
-    public void The_waiting_list_is_drawn_above_the_panel_whichever_tab_is_chosen()
+    public async Task Each_list_is_drawn_only_inside_the_panel_of_its_own_tab()
     {
         var cut = Desk("busy-desk");
+        await Held(cut, () => World.Queue("demo", "main", "mending", "DEM-PL-1", "DEM-PL-2"));
+        (string Tab, string List)[] lists =
+        [
+            ("waiting", "ul.waiting-list"), ("tasks", "ul.desk-tasks:not(.desk-queue)"), ("queue", "ol.desk-queue"),
+            ("plans", "ul.desk-plans"), ("notes", ".desk-notes"), ("commits", ".commit-history"),
+        ];
+        cut.WaitForElement("aside.column #desk-tab-queue");
 
-        foreach (var tab in Tabs(cut))
+        foreach (var (tab, list) in lists)
         {
             Choose(cut, tab);
 
-            Assert.Equal(tab, Chosen(cut));
-            Assert.Single(cut.FindAll("aside.column ul.waiting-list"));
-            Assert.Empty(cut.FindAll("aside.column #desk-panel ul.waiting-list"));
+            Assert.Single(cut.FindAll(string.Join(", ", lists.Select(l => $"aside.column {l.List}"))));
+            Assert.Single(cut.FindAll($"aside.column #desk-panel {list}"));
+            Assert.Equal($"desk-tab-{tab}", cut.Find("aside.column #desk-panel[role=tabpanel]").GetAttribute("aria-labelledby"));
         }
     }
 
     [Fact]
-    public async Task A_problem_of_the_desk_and_a_failed_read_of_the_notes_are_drawn_outside_the_panel_whichever_tab_is_chosen()
+    public async Task The_merge_queue_tab_counts_the_places_of_every_queue_and_each_queue_says_its_branch()
+    {
+        var cut = Desk("merge-queue");
+
+        await Held(cut, () => World.Queue("demo", "release", "checking", "one", "two"));
+
+        cut.WaitForAssertion(() => Assert.Equal("5", cut.Find("aside.column #desk-tab-queue .count").TextContent));
+        Choose(cut, "queue");
+        Assert.Equal(["Merge queue into main", "Merge queue into release"], cut.FindAll("aside.column #desk-panel h3").Select(h => h.TextContent));
+        cut.FindAll("aside.column ol.desk-queue button").Single(b => b.TextContent == "Webhooks are kept").Click();
+        Assert.Equal("demo/@plan/DEM-PL-1", Session.Selected);
+    }
+
+    [Fact]
+    public async Task A_wait_that_arrives_leaves_the_shown_tab_open_and_is_the_default_on_coming_back()
+    {
+        var cut = Desk("merge-queue");
+        Assert.Equal("tasks", Chosen(cut));
+
+        await Show(cut, n => n.Id == "demo/@plan/DEM-PL-2" ? n with { WaitsOnHuman = true } : n);
+
+        cut.WaitForAssertion(() => Assert.Equal("waiting", Tabs(cut)[0]));
+        Assert.Equal("tasks", Chosen(cut));
+
+        Select(cut, "demo/@plan/DEM-PL-1");
+        Select(cut, "demo/@desk");
+
+        Assert.Equal("waiting", Chosen(cut));
+    }
+
+    [Fact]
+    public async Task A_narrow_windows_desk_that_was_not_in_view_opens_on_what_waits()
+    {
+        Open("merge-queue");
+        Session.SetNarrow(true);
+        var cut = RenderList();
+
+        await Show(cut, n => n.Id == "demo/@plan/DEM-PL-2" ? n with { WaitsOnHuman = true } : n);
+        Select(cut, "demo/@desk");
+
+        Assert.Equal("waiting", Chosen(cut));
+    }
+
+    [Fact]
+    public async Task A_tab_with_no_entries_is_not_drawn_and_when_the_chosen_one_goes_the_first_is_shown_and_stays()
+    {
+        var cut = Desk("busy-desk", w => new NotesFeed(w, new DeskNotesView("Heading", [])));
+        Assert.Equal(["waiting", "tasks", "plans", "commits"], Tabs(cut));
+        var all = Session.World.Nodes.ToList();
+
+        Choose(cut, "plans");
+        await Show(cut, n => n.Kind == NodeKind.Plan ? null : n);
+
+        cut.WaitForAssertion(() => Assert.Equal(["waiting", "tasks", "commits"], Tabs(cut)));
+        Assert.Equal("waiting", Chosen(cut));
+
+        await cut.InvokeAsync(() => Session.Show(new WorldView(all, Session.World.Links)));
+
+        cut.WaitForAssertion(() => Assert.Contains("plans", Tabs(cut)));
+        Assert.Equal("waiting", Chosen(cut));
+
+        // The choice is kept for the next look at the Desk.
+        Select(cut, "demo/@plan/DEM-PL-1");
+        Select(cut, "demo/@desk");
+
+        Assert.Equal("plans", Chosen(cut));
+    }
+
+    [Fact]
+    public async Task A_problem_of_the_desk_and_a_failed_read_of_the_notes_or_the_queues_are_drawn_outside_the_panel_whichever_tab_is_chosen()
     {
         var cut = Desk("busy-desk", w => new NotesFeed(w, new DeskNotesView("Heading", [], "The notes cannot be read.")));
-        await cut.InvokeAsync(() => Session.Show(new WorldView(Session.World.Nodes.Select(n => n.Kind == NodeKind.Desk ? n with { Problem = "The Desk is gone." } : n), Session.World.Links)));
+        await Held(cut, () => World.FailQueues("demo", "The merge queues cannot be read."));
+        await Show(cut, n => n.Kind == NodeKind.Desk ? n with { Problem = "The Desk is gone." } : n);
 
-        // A notes read that failed has no entries, so no tab.
-        cut.WaitForAssertion(() => Assert.Equal(["status", "plans", "commits"], Tabs(cut)));
+        // Neither a notes read that failed nor a queue read that failed has entries, so neither has a tab.
+        cut.WaitForAssertion(() => Assert.Equal(["waiting", "tasks", "plans", "commits"], Tabs(cut)));
         foreach (var tab in Tabs(cut))
         {
             Choose(cut, tab);
 
-            Assert.Equal(["The Desk is gone.", "The notes cannot be read."], cut.FindAll("aside.column div.banner.failed").Select(b => b.TextContent));
+            Assert.Equal(["The Desk is gone.", "The notes cannot be read.", "The merge queues cannot be read."], cut.FindAll("aside.column div.banner.failed").Select(b => b.TextContent));
             Assert.Empty(cut.FindAll("aside.column #desk-panel div.banner"));
         }
     }
@@ -391,7 +466,7 @@ public class DeskTabsTests : PlaneContext
     }
 
     [Fact]
-    public async Task Status_lists_each_task_under_way_as_a_row_with_its_badge_name_and_step_and_stalled_come_first_then_paused()
+    public async Task Tasks_lists_each_task_under_way_as_a_row_with_its_badge_name_and_step_and_stalled_come_first_then_paused()
     {
         var cut = await DeskWithTasks("running", "pausing", "stalled", "running", "paused");
 
@@ -424,6 +499,7 @@ public class DeskTabsTests : PlaneContext
         var cut = await DeskWithTasks("running", "waiting");
 
         Assert.Equal(["TST-TK-1"], Addresses(InPlace(cut)));
+        Choose(cut, "waiting");
         var waiting = cut.FindAll("aside.column ul.waiting-list > li > button");
         Assert.Equal(Session.World.Nodes.Count(n => n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep && n.Repository == "demo" && n.WaitsOnHuman), waiting.Count);
         waiting.Last().Click();
@@ -434,6 +510,18 @@ public class DeskTabsTests : PlaneContext
 public class DeskOfAMissingRepositoryTests : PlaneContext
 {
     private static readonly WorldView Missing = WorldView.Of([new("demo"), new("gone", Missing: true)], []);
+
+    [Fact]
+    public void A_desk_with_no_list_draws_neither_tabs_nor_a_panel()
+    {
+        Open("quiet-task", show: false);
+        Session.Show(Missing);
+        Session.Select(WorldView.DeskNodeId("gone"));
+
+        var cut = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        Assert.Empty(cut.FindAll("aside.column [role=tablist], aside.column [role=tabpanel]"));
+    }
 
     [Fact]
     public void Only_the_column_of_a_missing_repositorys_desk_shows_a_problem_in_a_failed_banner_and_it_has_no_conversation()

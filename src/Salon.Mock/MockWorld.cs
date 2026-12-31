@@ -1026,6 +1026,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _repositories[at] = _repositories[at] with { Queues = [.. _repositories[at].Queues, new ShownQueue(branch, holders, doing)] };
     }
 
+    /// <summary>The repository's merge queues cannot be read.</summary>
+    internal void FailQueues(string repository, string problem)
+    {
+        var at = _repositories.FindIndex(r => r.Key == repository);
+        _repositories[at] = _repositories[at] with { QueueProblem = problem };
+    }
+
     /// <summary>The repository's pauses have this node recorded.</summary>
     internal void Pause(string repository, PauseNode node)
     {

@@ -167,7 +167,7 @@ public class PlanOwnerTests : BunitContext
         Assert.Equal(id, _session.Listener?.Id);
         Assert.Equal(1, asked);
         Assert.Empty(column.FindAll(".conversation textarea"));
-        Assert.NotEmpty(column.FindAll(desk ? ".desk-facts" : ".step-marks"));
+        Assert.NotEmpty(column.FindAll(desk ? ".doing" : ".step-marks"));
         Assert.StartsWith(desk ? "A message to Desk" : "A message to Owner of TST-PL-1", bar.Find(".bar-panel textarea.bar-input").GetAttribute("aria-label"));
     }
 
@@ -188,7 +188,7 @@ public class PlanOwnerTests : BunitContext
         // A phone keeps the plane: nothing here waits to be read in the column.
         Assert.False(_session.ColumnOpen);
         Assert.Empty(cut.FindAll("textarea"));
-        Assert.NotEmpty(cut.FindAll(desk ? ".desk-facts" : ".step-marks"));
+        Assert.NotEmpty(cut.FindAll(desk ? ".doing" : ".step-marks"));
     }
 
     private void Phone(params string[] talkable)

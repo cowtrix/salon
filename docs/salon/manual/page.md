@@ -665,26 +665,31 @@
   way to it again. Where the plane left the keyboard on a plan that is folded here, the list
   shows it on the heading. The `long-history` scene shows it.
 - **A Desk's column** draws, from the top: the Desk's own problem, a failed read of its notes,
-  what waits on the person, then four tabs: Status, Plans, Notes and Commits. The problems and
-  what waits on the person are drawn whichever tab is chosen, and never folded or put in a tab.
-  Every tab but Status says how many entries it holds, and a tab with none is left out; Status
-  is always drawn and is the first shown. Where the chosen tab goes because its count fell to
-  zero, Status is shown. The chosen tab is kept for each Desk while the page is up.
-  - **Status** has what the Desk is doing, a row for each task of the repository that is under
-    way and does not wait on the person (stalled first, then paused, then running), and the
-    counts that are not zero: finished tasks, Specialists and boards, with the latest commit.
-    A row shows the task's address as a badge, its name, which selects the task, its current
-    step and its state. Every row is in place
-    ([visual.md](../styles/visual.md#lists-in-a-column) rule 20).
-    Below the rows is each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the repository
-    in which something waits, by branch: an ordered list of the tasks and plans in it, head
-    first, the head marked with what it is doing (taking the branch in, mending, checking or
-    merging) where its own state tells. A queue of one is not drawn. A place whose process has
-    gone is left out, and stays in the file. Where the queues cannot be read, the tab says why
-    and keeps what it read last. A waiting plan or task reads "Waiting to merge", with no sign,
-    count or warning colour: a plan's branch and place are in the hint on that state, a task's
-    in its facts line. A held merge that waits its turn is offered no Merge, which would be
-    refused. The `merge-queue` scene shows it.
+  a failed read of the merge queues, what the Desk is doing, and the counts that are not zero:
+  finished tasks, Specialists and boards, with the latest commit. Below are its lists, each in a
+  tab: Waiting on you, Tasks, Merge queue, Plans, Notes and Commits. What is above the tabs is
+  drawn whichever tab is shown. A tab says how many entries it holds, and one with none is left
+  out; with none at all there are no tabs. Where nothing has been chosen the first tab is
+  shown, so "Waiting on you" opens where something waits. The tab on show does not change while
+  it is looked at: a wait that arrives adds its tab and count beside it. Where the tab on show
+  goes because its count fell to zero, the first tab is shown. A chosen tab is kept for each
+  Desk while the page is up.
+  - **Waiting on you** is what in the repository waits on the person, each selected by its row.
+    Its count is marked as waiting on the person, so that it is seen from the other tabs.
+  - **Tasks** has a row for each task of the repository that is under way and does not wait on
+    the person (stalled first, then paused, then running). A row shows the task's address as a
+    badge, its name, which selects the task, its current step and its state. Every row is in
+    place ([visual.md](../styles/visual.md#lists-in-a-column) rule 20).
+  - **Merge queue** is each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the repository
+    in which something waits, by branch, and counts the places in all of them: an ordered list
+    of the tasks and plans in it, head first, the head marked with what it is doing (taking the
+    branch in, mending, checking or merging) where its own state tells. A queue of one is not
+    drawn. A place whose process has gone is left out, and stays in the file. Where the queues
+    cannot be read, the column says why above the tabs, and the tab keeps what was read last. A
+    waiting plan or task reads "Waiting to merge", with no sign, count or warning colour: a
+    plan's branch and place are in the hint on that state, a task's in its facts line. A held
+    merge that waits its turn is offered no Merge, which would be refused. The `merge-queue`
+    scene shows it.
   - **Plans** are the repository's live plans not already listed as waiting, each with its
     address as a badge beside its title, which selects it, and its state; those that ask
     something of the person, or hold something that waits, come first.
@@ -700,7 +705,7 @@
   It follows the head as the server reads it.
 - **The column leads with the person.** From the top: title and state, the toolbar, a task's
   facts in one line, what waits on the person, then figures and findings, then what is folded
-  away. The line has the workflow, branch, for a task waiting in a merge queue its place and the
+  away. A Desk's column is ordered as above. The line has the workflow, branch, for a task waiting in a merge queue its place and the
   branch it merges into, and start time, a long branch cut short with an ellipsis (the line of a
   waiting task wraps), and opens in place into the facts grouped as repository, timing and usage. Open,
   the line is only "Task facts" with the collapse control (named "Collapse task facts"), and

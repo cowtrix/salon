@@ -11,6 +11,13 @@
     var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
     var folder = Tasks.Repositories.FirstOrDefault(r => r.Key == node?.Repository);
 
+    // A narrow window's column is in view only while it is open over a selection.
+    var inView = !Session.Narrow || (Session.Selected is not null && Session.ColumnOpen);
+    if (!inView || _shown?.Desk != node?.Id)
+    {
+        _shown = null;
+    }
+
     // Who the bar would write to from here, where that is the thing itself, for a task its own agent, or the owner
     // of the plan it is or sits beneath.
     var owner = Session.Unpointed is { Kind: NodeKind.Plan } planListener ? planListener : null;
@@ -285,27 +292,20 @@
                 var deskNotes = World.Notes(node.Id);
                 var noteCount = deskNotes is { Problem: null } ? deskNotes.Entries.Count : 0;
                 var commits = World.CommitHistory(node.Id) ?? [];
-                var tabs = new List<TabStrip.Tab> { new("status", builder => builder.AddContent(0, "Status")) };
-                if (plans.Count > 0)
-                {
-                    tabs.Add(CountedTab("plans", "Plans", plans.Count));
-                }
+                var queues = folder?.Queues ?? [];
+                var tabs = new (string Id, string Label, int Count)[]
+                    {
+                        ("waiting", "Waiting on you", waiting.Count), ("tasks", "Tasks", rows.Count), ("queue", "Merge queue", queues.Sum(q => q.Holders.Count)),
+                        ("plans", "Plans", plans.Count), ("notes", "Notes", noteCount), ("commits", "Commits", commits.Count),
+                    }
+                    .Where(t => t.Count > 0)
+                    .Select(t => CountedTab(t.Id, t.Label, t.Count, t.Id == "waiting" ? "count waiting-on-you" : "count"))
+                    .ToList();
 
-                if (noteCount > 0)
-                {
-                    tabs.Add(CountedTab("notes", "Notes", noteCount));
-                }
-
-                if (commits.Count > 0)
-                {
-                    tabs.Add(CountedTab("commits", "Commits", commits.Count));
-                }
-
-                var chosen = _tabs.GetValueOrDefault(node.Id, "status");
-                if (!tabs.Any(t => t.Id == chosen))
-                {
-                    chosen = "status";
-                }
+                // The tab on show stays until it goes, so that what arrives beside it does not move the person.
+                var wanted = _shown?.Tab ?? _tabs.GetValueOrDefault(node.Id);
+                var shown = tabs.Any(t => t.Id == wanted) ? wanted : tabs.FirstOrDefault()?.Id;
+                _shown = inView && shown is not null ? (node.Id, shown) : null;
 
                 var finished = held.Count(n => n.Kind == NodeKind.Task && !n.Live);
                 var specialists = held.Count(n => n.Kind == NodeKind.Specialist);
@@ -322,107 +322,112 @@
                     <div class="banner failed" role="alert">@notesProblem</div>
                 }
 
-                @if (waiting.Count > 0)
+                @if (folder?.QueueProblem is { } unread)
                 {
-                    <h3>Waiting on you <span class="count">@waiting.Count</span></h3>
-                    <ul class="waiting-list">
-                        @foreach (var one in waiting)
-                        {
-                            <li @key="one.Id">
-                                @if (one.Kind is NodeKind.Plan or NodeKind.PlanStep && one.Address is { } oneAddress)
-                                {
-                                    <AddressBadge Address="@oneAddress" Session="Session" Repository="@(one.Repository ?? "")" />
-                                }
-                                <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.Plan ? PlanTitle(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
-                                @* A plan's state is not said by its place here: it may be not approved, or running. *@
-                                @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
-                                {
-                                    <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
-                                }
-                                @InsideBadge(one.WaitsInside)
-                            </li>
-                        }
-                    </ul>
+                    <div class="banner failed" role="alert">@unread</div>
                 }
 
-                <TabStrip Class="small" Label="Views of the Desk" Prefix="desk" Tabs="tabs" Selected="@chosen" SelectedChanged="id => _tabs[node.Id] = id" />
-
-                <div class="tab-panel" role="tabpanel" id="desk-panel" aria-labelledby="@($"desk-tab-{chosen}")" tabindex="0">
-                @switch (chosen)
+                @if (desk is not null || !counted)
                 {
-                    case "plans":
-                    <ul class="desk-plans">
-                        @foreach (var plan in plans)
-                        {
-                            var title = PlanName(plan);
-                            <li @key="plan.Id">
-                                @if (plan.Address is { } planAddress)
-                                {
-                                    <AddressBadge Address="@planAddress" Session="Session" Repository="@(plan.Repository ?? "")" />
-                                }
-                                @if (title.Length > 0)
-                                {
-                                    <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@PlanTitle(plan)</button>
-                                }
-                                <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
-                                @if (plan.OwnerPausedBy is not null && plan.PausedBy is null)
-                                {
-                                    <StatusBadge Kind="paused" Text="owner paused" />
-                                }
-                                @if (plan.Wait is { } wait)
-                                {
-                                    <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
-                                }
-                                @if (plan.WaitingFor is { } left)
-                                {
-                                    <StatusBadge Kind="waiting" Text="@($"⏳ {left}")" />
-                                }
-                                @InsideBadge(plan.WaitsInside)
-                            </li>
-                        }
-                    </ul>
-                        break;
-                    case "notes":
-                        <DeskNotesPanel Notes="deskNotes!" />
-                        break;
-                    case "commits":
-                        <CommitHistory Commits="commits" Session="Session" Repository="@node.Repository" />
-                        break;
-                    default:
-                        @if (desk is not null && counted)
-                        {
-                            <p class="doing">@desk.Doing</p>
-                        }
-
-                        @TaskRows(rows)
-
-                        @MergeQueues(node.Repository ?? "", folder)
-
-                        <dl class="facts desk-facts">
-                            @if (!counted)
-                            {
-                                <div><dt>Doing</dt><dd class="doing">@(desk?.Doing ?? "Idle.")</dd></div>
-                            }
-                            @if (finished > 0)
-                            {
-                                <div><dt>Finished</dt><dd>@finished</dd></div>
-                            }
-                            @if (specialists > 0)
-                            {
-                                <div><dt>Specialists</dt><dd>@specialists</dd></div>
-                            }
-                            @if (boards > 0)
-                            {
-                                <div><dt>Boards</dt><dd>@boards</dd></div>
-                            }
-                            @if (commits.Count > 0)
-                            {
-                                <div><dt>Latest commit</dt><dd>@commits[0].Subject <time class="muted" datetime="@commits[0].Time.ToString("o")">@Format.Day(commits[0].Time)</time></dd></div>
-                            }
-                        </dl>
-                        break;
+                    <p class="doing">@(desk?.Doing ?? "Idle.")</p>
                 }
-                </div>
+
+                @if (counted)
+                {
+                    <dl class="facts desk-facts">
+                        @if (finished > 0)
+                        {
+                            <div><dt>Finished</dt><dd>@finished</dd></div>
+                        }
+                        @if (specialists > 0)
+                        {
+                            <div><dt>Specialists</dt><dd>@specialists</dd></div>
+                        }
+                        @if (boards > 0)
+                        {
+                            <div><dt>Boards</dt><dd>@boards</dd></div>
+                        }
+                        @if (commits.Count > 0)
+                        {
+                            <div><dt>Latest commit</dt><dd>@commits[0].Subject <time class="muted" datetime="@commits[0].Time.ToString("o")">@Format.Day(commits[0].Time)</time></dd></div>
+                        }
+                    </dl>
+                }
+
+                @if (shown is not null)
+                {
+                    <TabStrip Class="small" Label="Views of the Desk" Prefix="desk" Tabs="tabs" Selected="@shown" SelectedChanged="id => { _tabs[node.Id] = id; _shown = (node.Id, id); }" />
+
+                    <div class="tab-panel" role="tabpanel" id="desk-panel" aria-labelledby="@($"desk-tab-{shown}")" tabindex="0">
+                    @switch (shown)
+                    {
+                        case "waiting":
+                        <ul class="waiting-list">
+                            @foreach (var one in waiting)
+                            {
+                                <li @key="one.Id">
+                                    @if (one.Kind is NodeKind.Plan or NodeKind.PlanStep && one.Address is { } oneAddress)
+                                    {
+                                        <AddressBadge Address="@oneAddress" Session="Session" Repository="@(one.Repository ?? "")" />
+                                    }
+                                    <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.Plan ? PlanTitle(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
+                                    @* A plan's state is not said by its place here: it may be not approved, or running. *@
+                                    @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
+                                    {
+                                        <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
+                                    }
+                                    @InsideBadge(one.WaitsInside)
+                                </li>
+                            }
+                        </ul>
+                            break;
+                        case "tasks":
+                            @TaskRows(rows)
+                            break;
+                        case "queue":
+                            @MergeQueues(node.Repository ?? "", queues)
+                            break;
+                        case "plans":
+                        <ul class="desk-plans">
+                            @foreach (var plan in plans)
+                            {
+                                var title = PlanName(plan);
+                                <li @key="plan.Id">
+                                    @if (plan.Address is { } planAddress)
+                                    {
+                                        <AddressBadge Address="@planAddress" Session="Session" Repository="@(plan.Repository ?? "")" />
+                                    }
+                                    @if (title.Length > 0)
+                                    {
+                                        <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@PlanTitle(plan)</button>
+                                    }
+                                    <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
+                                    @if (plan.OwnerPausedBy is not null && plan.PausedBy is null)
+                                    {
+                                        <StatusBadge Kind="paused" Text="owner paused" />
+                                    }
+                                    @if (plan.Wait is { } wait)
+                                    {
+                                        <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
+                                    }
+                                    @if (plan.WaitingFor is { } left)
+                                    {
+                                        <StatusBadge Kind="waiting" Text="@($"⏳ {left}")" />
+                                    }
+                                    @InsideBadge(plan.WaitsInside)
+                                </li>
+                            }
+                        </ul>
+                            break;
+                        case "notes":
+                            <DeskNotesPanel Notes="deskNotes!" />
+                            break;
+                        case "commits":
+                            <CommitHistory Commits="commits" Session="Session" Repository="@node.Repository" />
+                            break;
+                    }
+                    </div>
+                }
 
                 break;
             case NodeKind.Specialist:
@@ -579,36 +584,31 @@
     // The tab each Desk and Specialist has chosen, so that each finds it as it left it.
     private readonly Dictionary<string, string> _tabs = [];
 
-    internal static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
+    // The tab on show in the Desk's column, chosen or not, while that Desk stays in view.
+    private (string Desk, string Tab)? _shown;
+
+    internal static TabStrip.Tab CountedTab(string id, string label, int count, string css = "count") => new(id, builder =>
     {
         builder.AddContent(0, $"{label} ");
         builder.OpenElement(1, "span");
-        builder.AddAttribute(2, "class", "count");
+        builder.AddAttribute(2, "class", css);
         builder.AddContent(3, count);
         builder.CloseElement();
     });
 
     private RenderFragment TaskRows(IReadOnlyList<WorldNode> rows) => __builder =>
     {
-        @if (rows.Count > 0)
-        {
-            <ul class="desk-tasks">
-                @foreach (var one in rows)
-                {
-                    @TaskRow(one)
-                }
-            </ul>
-        }
+        <ul class="desk-tasks">
+            @foreach (var one in rows)
+            {
+                @TaskRow(one)
+            }
+        </ul>
     };
 
-    private RenderFragment MergeQueues(string repository, RepositoryView? shown) => __builder =>
+    private RenderFragment MergeQueues(string repository, IReadOnlyList<ShownQueue> queues) => __builder =>
     {
-        @if (shown?.QueueProblem is { } unread)
-        {
-            <div class="banner failed" role="alert">@unread</div>
-        }
-
-        @foreach (var queue in shown?.Queues ?? [])
+        @foreach (var queue in queues)
         {
             <h3 @key="@($"queue-{queue.Branch}")">Merge queue into <code>@queue.Branch</code></h3>
             <ol class="desk-tasks desk-queue" aria-label="@($"Merge queue into {queue.Branch}")">

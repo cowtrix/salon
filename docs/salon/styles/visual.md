@@ -166,10 +166,12 @@ SAL-PL-46 covers the clickable preview and its use at landings.
 ## Lists in a column
 
 20. **A list of data in a column shows all its rows in place.** No list folds its tail behind a
-    count: the column scrolls. Two things are not this:
+    count: the column scrolls. Three things are not this:
     - A log that grows without end may stop at a stated number, as the Commits tab does at
       100 commits.
     - A finished or archived group may be folded whole under its own heading.
+    - In a comparison, the rows that are the same may be folded behind their count, where the
+      rows that differ stand in place.
 
 ## Not yet covered
 

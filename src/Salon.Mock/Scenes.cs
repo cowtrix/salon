@@ -516,7 +516,6 @@ public static class Scenes
         // One task at its gate, and one under way.
         world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(30));
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
-
         world.Note("demo",
         [
             .. Enumerable.Range(1, 10).Select(n => new Salon.UI.DeskNoteEntry(
