@@ -865,6 +865,76 @@ public sealed class LandingQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task A_look_that_read_a_plans_log_before_its_approval_places_it_among_the_approved()
+    {
+        Occupy();
+        await Reach(Two, "src/b.txt");
+        _scheduler.Next(Noon);
+        await Reach(One, "src/a.txt");
+        _scheduler.Next(Noon);
+        Assert.Equal(["other", Two.ToString(), One.ToString()], Holders());
+
+        // Stands for a gate shown and approved elsewhere between the look's reading of the log and its asking for the place.
+        _scheduler.Paused = plan =>
+        {
+            if (plan == One)
+                new PlanLog(_repo.Root, One).Append(TimeProvider.System, state => state.Approving is null
+                    ? new LandingApproved { Gate = "b", Commit = Source.ResolveBranch(state.Branch!), By = "test" }
+                    : null);
+            return false;
+        };
+        _scheduler.Next(Noon);
+
+        Assert.Equal(["other", One.ToString(), Two.ToString()], Holders());
+    }
+
+    [Fact]
+    public async Task A_gate_approved_during_the_look_that_was_to_give_its_place_up_keeps_it()
+    {
+        await Reach(One, "src/a.txt");
+        // Shown, and its place not yet given up: the next look does that.
+        for (var look = 0; look < 3 && Plan(One).Landing is null; look++)
+        {
+            _scheduler.Next(Noon);
+            await _scheduler.CheckAsync(One);
+        }
+
+        Assert.NotNull(Plan(One).Landing);
+        Occupy();
+        // So that the approval does not merge the landing at once.
+        MoveMain("notes.txt");
+        _scheduler.Paused = _ =>
+        {
+            if (Plan(One).Approving is null)
+                Approve(One);
+            return false;
+        };
+
+        _scheduler.Next(Noon);
+
+        Assert.Equal([One.ToString(), "other"], Holders());
+    }
+
+    [Fact]
+    public async Task After_a_restart_the_claimed_places_keep_approved_work_ahead_of_gates()
+    {
+        await Show(One, "src/a.txt");
+        Occupy();
+        await Reach(Two, "src/b.txt");
+        _scheduler.Next(Noon);
+        Approve(One);
+        var file = Path.Combine(_data.Path, MergeQueueFile.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace($"\"processId\": {Environment.ProcessId}", $"\"processId\": {int.MaxValue}", StringComparison.Ordinal));
+
+        var restarted = Scheduler();
+        restarted.Claim(task => task == "other");
+        restarted.Next(Noon);
+        restarted.Next(Noon);
+
+        Assert.Equal(["other", One.ToString(), Two.ToString()], Holders());
+    }
+
+    [Fact]
     public void A_conflict_an_older_log_records_after_an_approval_still_withdraws_it()
     {
         var approved = new PlanState { Approving = new PlanLanding("b", "abc") };

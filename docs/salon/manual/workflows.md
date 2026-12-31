@@ -446,6 +446,10 @@ approval until it has merged. Approving may answer that the landing waits its tu
 with the repository's branch found after you approved is mended and landed with no second gate;
 a mend that escalates, or checks that fail, ask you again.
 
+In the queue of the repository's branch, landings you approved and tasks ready to merge go ahead of
+plans that wait to prepare a gate, and the one at the head finishes its turn. So on a busy day a
+gate can take longer to be shown to you.
+
 ## A step's title
 
 A step of a workflow file may give `title`: one word, with no white space, which the step's

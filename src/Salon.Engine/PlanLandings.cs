@@ -74,7 +74,7 @@ public sealed class PlanLandings(
         var landed = Land(repository, log, spending, queues);
         if (queues is not null && landed is { Commit: null, Held: null } && log.State() is { Approving: { } approved, Into: { } into })
         {
-            var head = queues.AtHead(repository, into, plan, new MergeGate(approved.Gate, true));
+            var head = queues.AtHeadAsLogged(repository, into, log, approved.Gate);
             try
             {
                 if (server is { } named)

@@ -2025,7 +2025,7 @@ public sealed class Driver
                 return true;
             }
 
-            return queues.AtHead(Repo, into, Plan.Plan, gate);
+            return queues.AtHeadAsLogged(Repo, into, Plan, gate.Gate);
         }
 
         /// <summary>Whether this is the mend of a plan that holds a place, after <see cref="PlanTurn"/> let it go on.</summary>

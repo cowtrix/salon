@@ -349,6 +349,8 @@ public sealed class PlanScheduler(
         var heads = new HashSet<Address>();
         var approvedHeads = new HashSet<Address>();
         var stays = new HashSet<(string Into, string Holder)>();
+        // How far each plan's log went when the plan was judged.
+        var judged = new Dictionary<Address, long>();
         var forks = new Lazy<ForkLook?>(() => Forks?.Invoke());
 
         // Read before the plans are: a place in it was taken for what each plan's log already says.
@@ -389,6 +391,7 @@ public sealed class PlanScheduler(
                 // Where the weights it is counted with cannot be read, a budget stops nothing. It is counted only
                 // where a step could start.
                 var spentOut = new Lazy<bool>(() => (Spending ??= counting(root)).TryPlan(plan, state) is { Out: true });
+                judged[plan] = state.LastSeq;
                 // The one place where a plan's place is decided, at every look: being at the head is in no log.
                 var paused = Paused?.Invoke(plan) == true;
                 if (!paused)
@@ -400,7 +403,7 @@ public sealed class PlanScheduler(
                 var head = queues is null;
                 if (wanted is not null)
                 {
-                    head = queues.AtHead(_repository, state.Into!, plan, wanted);
+                    head = queues.AtHeadAsLogged(_repository, state.Into!, log, wanted.Gate);
 
                     // A paused head holds no queue up for what Resume has to come before.
                     if (head && paused && (!wanted.Approved || state.Conflict is not null && !Branches().HoldsAllOf(tip, from)))
@@ -474,7 +477,16 @@ public sealed class PlanScheduler(
         {
             foreach (var place in queue.Places)
             {
-                if (Addresses.Parse(place.Holder) is { Kind: Addresses.Plan } holder && !stays.Contains((queue.Branch, holder.ToString())))
+                if (Addresses.Parse(place.Holder) is not { Kind: Addresses.Plan } holder || stays.Contains((queue.Branch, holder.ToString())))
+                {
+                    continue;
+                }
+
+                if (judged.TryGetValue(holder, out var seq))
+                {
+                    queues.GiveUpUnlessApprovedSince(_repository, queue.Branch, new PlanLog(root, holder), seq);
+                }
+                else
                 {
                     queues.GiveUp(_repository, queue.Branch, holder);
                 }

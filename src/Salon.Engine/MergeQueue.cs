@@ -7,8 +7,9 @@ using Salon.SourceControl;
 namespace Salon.Engine;
 
 /// <summary>
-/// The merge queues of this machine, one for each repository, known by its main checkout, and branch. First come,
-/// first served.
+/// The merge queues of this machine, one for each repository, known by its main checkout, and branch. The first
+/// place is the head and stays it until it leaves or its process has gone. Behind it stand the approved landings and
+/// the tasks, then the plans whose gate is not approved, first come, first served within each.
 /// </summary>
 /// <remarks>
 /// A call throws <see cref="MergeQueueUnavailableException"/> where the queues cannot be had just now: that is never
@@ -17,9 +18,10 @@ namespace Salon.Engine;
 public interface IMergeQueues
 {
     /// <summary>
-    /// Takes a place at the back for a holder that has none. One that has a place keeps it, and the place then names
-    /// this process and <paramref name="gate"/>. Removes the other holders' places for this branch whose process has
-    /// gone.
+    /// Takes a place at the end of its group for a holder that has none. One that has a place keeps it, and the place
+    /// then names this process and <paramref name="gate"/>; where that changes its group and it is not the head, it
+    /// goes to the end of the new one. Puts this branch's queue in order, however it was written, and removes the
+    /// other holders' places for it whose process has gone.
     /// </summary>
     /// <param name="holder"><see cref="MergePlace.Holder"/>.</param>
     /// <param name="gate">For a plan; null for a task.</param>
@@ -72,6 +74,56 @@ internal static class PlanPlace
         }
     }
 
+    /// <summary>
+    /// <see cref="AtHead"/> for a caller that does not hold the plan log's lock: the place is approved as the log
+    /// says at the join, whatever the caller read before. Never the head while the log is busy.
+    /// </summary>
+    /// <param name="gate">The gate the place is for where no landing is approved.</param>
+    public static bool AtHeadAsLogged(this IMergeQueues? queues, IRepository repository, string into, PlanLog log, string gate)
+    {
+        if (queues is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            // The plan log's lock is always taken before the queue's.
+            return log.Between(() =>
+            {
+                var approved = log.State().Approving;
+                return queues.AtHead(repository, into, log.Plan, new MergeGate(approved?.Gate ?? gate, approved is not null));
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gives the plan's place up, unless its landing was approved after the event <paramref name="seq"/>: the caller,
+    /// which judged by the log up to there, has not seen that approval. A place whose log is busy stays too.
+    /// </summary>
+    public static void GiveUpUnlessApprovedSince(this IMergeQueues? queues, IRepository repository, string into, PlanLog log, long seq)
+    {
+        try
+        {
+            log.Between(() =>
+            {
+                if (!log.Read().Any(e => e is LandingApproved && e.Seq > seq))
+                {
+                    queues.GiveUp(repository, into, log.Plan);
+                }
+
+                return true;
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     /// <summary>Gives the plan's place up. One that cannot be given up now stays, for a later look.</summary>
     public static void GiveUp(this IMergeQueues? queues, IRepository repository, string into, Address plan)
     {
@@ -119,19 +171,30 @@ public sealed class MergeQueueFile(string dataFolder, TimeSpan? lockWait = null)
         var place = new Kept(root, branch, holder, gate, self.Id, ProcessIdentity.StartOf(self));
         return Change(patient: false, places =>
         {
-            places.RemoveAll(p => Of(p, root, branch) && !Held(p, holder) && !ProcessIdentity.IsAlive(p.ProcessId, p.ProcessStartedAt));
-            var at = places.FindIndex(p => Of(p, root, branch) && Held(p, holder));
-            if (at < 0)
+            // In order before the gone are removed: where the head has gone, approved work comes next, also in a
+            // file that was not in order.
+            var queue = InOrder(places.Where(p => Of(p, root, branch)));
+            queue.RemoveAll(p => !Held(p, holder) && !ProcessIdentity.IsAlive(p.ProcessId, p.ProcessStartedAt));
+            var at = queue.FindIndex(p => Held(p, holder));
+            if (at == 0 || at > 0 && Unapproved(queue[at]) == Unapproved(place))
             {
-                at = places.Count;
-                places.Add(place);
+                queue[at] = place;
             }
             else
             {
-                places[at] = place;
+                if (at > 0)
+                {
+                    queue.RemoveAt(at);
+                }
+
+                queue.Add(place);
+                queue = InOrder(queue);
             }
 
-            return new MergeTurn(places.Take(at + 1).Count(p => Of(p, root, branch)));
+            var first = places.FindIndex(p => Of(p, root, branch));
+            places.RemoveAll(p => Of(p, root, branch));
+            places.InsertRange(first < 0 ? places.Count : first, queue);
+            return new MergeTurn(queue.FindIndex(p => Held(p, holder)) + 1);
         });
     }
 
@@ -187,6 +250,16 @@ public sealed class MergeQueueFile(string dataFolder, TimeSpan? lockWait = null)
 
     private static bool Held(Kept place, string holder) => string.Equals(place.Holder, holder, StringComparison.OrdinalIgnoreCase);
 
+    // A task's place has no gate and counts as approved work.
+    private static bool Unapproved(Kept place) => place.Gate is { Approved: false };
+
+    /// <summary>One branch's places in the order they are served: the first stays, and the sort behind it is stable.</summary>
+    private static List<Kept> InOrder(IEnumerable<Kept> queue)
+    {
+        var places = queue.ToList();
+        return [.. places.Take(1), .. places.Skip(1).OrderBy(Unapproved)];
+    }
+
     /// <summary>Under the lock: reads the places, lets <paramref name="change"/> alter them, and writes them if they differ.</summary>
     private T Change<T>(bool patient, Func<List<Kept>, T> change)
     {
@@ -214,7 +287,7 @@ public sealed class MergeQueueFile(string dataFolder, TimeSpan? lockWait = null)
 
     private static string Text(List<Kept> places) => JsonSerializer.Serialize(new Document(places), Json) + "\n";
 
-    // The places of a file in the order they were taken; none where there is no file, or where its content is damaged.
+    // The places of a file as they stand in it; none where there is no file, or where its content is damaged.
     private static List<Kept> Understood(string? text)
     {
         if (text is null)

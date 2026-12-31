@@ -21,6 +21,17 @@ a gate, and a taking in takes no place itself. It is put off to a later look: a 
 start only after it waits, and one that may start on the branch as it stands still starts
 (SAL-CN-8). A place whose process has gone puts nothing off, and a queue that cannot be read does.
 
+The first place in a queue is the head. It stays the head until it is given up or its process has
+gone, and no other displaces it. Behind it, in the queue of the repository's branch, stand the
+approved landings and the tasks, then the plans whose gate is not approved, first come, first
+served within each. So a gate can take longer to be shown. A waiting place whose landing is
+approved while it is held moves to the end of the approved work. One whose approval is withdrawn
+while it is held, and that still wants a place, moves to the back. At the head either change
+leaves the place where it is. A place says of its approval what the plan's log says as it is
+asked for, and an approval the server's look has not yet read does not lose the plan its place. A
+queue kept in another order is put right at the next join. The queue of a plan's branch holds
+tasks alone and is first come, first served.
+
 A plan, under its address, holds a place for its repository's branch when it reaches a gate and
 again when the landing is approved, until the gate is shown or the landing has merged. A gate
 that waits for its owner keeps the place until shown. A plan behind the head has nothing taken
@@ -39,12 +50,12 @@ merged. It gives the place up too while a proposed change that alters the gate w
 and while checks of a task's merge wait for a task that a pause or a fork holds; checks held that
 salon can run keep the place. A plan whose branch is checked out and behind the repository's
 gives its place up too, with or without a conflict recorded, unless a mend of it is at work. It
-takes a place again, at the back, once the branch is let go, and keeps an approval that still fits
-its commit.
+takes a place again, at the end of its group, once the branch is let go, and keeps an approval that
+still fits its commit.
 
 Checks of a plan's branch or of its landing that could not be run are left for five minutes. While
 they are left the plan gives its place up, unless a mend of its branch is at work. It takes a
-place again, at the back, when they are to be tried again. An approval stands meanwhile. Checks
+place again, at the end of its group, when they are to be tried again. An approval stands meanwhile. Checks
 that ran and failed are no such case. The server keeps what could not be run in memory, so after a
 restart it tries the checks once more.
 

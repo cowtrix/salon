@@ -32,12 +32,77 @@ public sealed class MergeQueueTests : IDisposable
     private string[] Holders(string branch = Main) =>
         [.. Queues.Read(Repository).Where(q => q.Branch == branch).SelectMany(q => q.Places).Select(p => p.Holder)];
 
+    private int JoinPlan(string holder, bool approved, string branch = Main) =>
+        Queues.Join(Repository, branch, holder, new MergeGate("a", approved)).Position;
+
     /// <summary>Writes the queue of <see cref="Main"/> as other processes left it.</summary>
-    private void Left(params (string Holder, int ProcessId)[] places)
+    private void Left(params (string Holder, int ProcessId)[] places) =>
+        Left([.. places.Select(p => (p.Holder, p.ProcessId, (bool?)null))]);
+
+    /// <param name="places">A plan's has <c>Approved</c>; a task's has none.</param>
+    private void Left(params (string Holder, int ProcessId, bool? Approved)[] places)
     {
         var root = JsonSerializer.Serialize(Path.GetFullPath(Repository.MainRootFolder));
-        var written = places.Select(p => $$"""{ "repository": {{root}}, "branch": "{{Main}}", "holder": "{{p.Holder}}", "processId": {{p.ProcessId}} }""");
+        var written = places.Select(p =>
+        {
+            var gate = p.Approved is { } approved ? $$""", "gate": { "gate": "a", "approved": {{(approved ? "true" : "false")}} }""" : "";
+            return $$"""{ "repository": {{root}}, "branch": "{{Main}}", "holder": "{{p.Holder}}", "processId": {{p.ProcessId}}{{gate}} }""";
+        });
         File.WriteAllText(Kept, $$"""{ "places": [ {{string.Join(", ", written)}} ] }""");
+    }
+
+    [Fact]
+    public void Behind_the_head_approved_landings_and_tasks_go_ahead_of_unapproved_plans_each_group_as_it_came()
+    {
+        JoinPlan("head", approved: false);
+
+        Assert.Equal(2, JoinPlan("u1", approved: false));
+        Assert.Equal(2, JoinPlan("a1", approved: true));
+        Assert.Equal(3, Join("t"));
+        Assert.Equal(5, JoinPlan("u2", approved: false));
+        Assert.Equal(4, JoinPlan("a2", approved: true));
+
+        // Asking again moves nobody.
+        Assert.Equal(5, JoinPlan("u1", approved: false));
+        Assert.Equal(2, JoinPlan("a1", approved: true));
+        Assert.Equal(1, JoinPlan("head", approved: false));
+        Assert.Equal(["head", "a1", "t", "a2", "u1", "u2"], Holders());
+    }
+
+    [Fact]
+    public void A_waiting_place_whose_approval_changes_goes_to_the_end_of_its_new_group_and_the_head_stays()
+    {
+        JoinPlan("head", approved: false);
+        JoinPlan("p", approved: false);
+        JoinPlan("q", approved: false);
+        JoinPlan("a", approved: true);
+        Join("t");
+        Join("other", "release");
+        JoinPlan("x", approved: false, "release");
+
+        Assert.Equal(4, JoinPlan("q", approved: true));
+        Assert.Equal(["head", "a", "t", "q", "p"], Holders());
+
+        Assert.Equal(5, JoinPlan("a", approved: false));
+        Assert.Equal(["head", "t", "q", "p", "a"], Holders());
+
+        Assert.Equal(1, JoinPlan("head", approved: true));
+        Assert.Equal(1, JoinPlan("head", approved: false));
+        Assert.Equal(["head", "t", "q", "p", "a"], Holders());
+        Assert.Equal(["other", "x"], Holders("release"));
+    }
+
+    [Theory]
+    [InlineData(true, new[] { "head", "a", "t", "u" })]
+    [InlineData(false, new[] { "a", "t", "u" })]
+    public void A_file_in_another_order_is_put_right_at_the_next_join(bool headLives, string[] order)
+    {
+        var here = Environment.ProcessId;
+        Left(("head", headLives ? here : Gone, false), ("u", here, false), ("a", here, true), ("t", here, null));
+
+        Assert.Equal(order.Length, JoinPlan("u", approved: false));
+
+        Assert.Equal(order, Holders());
     }
 
     [Fact]
