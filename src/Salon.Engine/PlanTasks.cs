@@ -691,10 +691,6 @@ public sealed class PlanTasks(OutsideMet outside, TimeProvider time, TaskArchive
         }
     }
 
-    /// <summary>Whether a path is the document of a plan.</summary>
-    public static bool IsDocumentOf(Address plan, string path) =>
-        path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal) && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan;
-
     /// <summary>Gives a task's steps back to the plan, where it holds any. A log that cannot be written is left: the task's own log says how it ended.</summary>
     public void Drop(PlanLog? log, string taskId, string reason, bool neverBegan = false)
     {

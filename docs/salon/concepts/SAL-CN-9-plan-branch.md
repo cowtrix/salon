@@ -75,6 +75,18 @@ any taking in. The server starts a mend once for a conflict; after that
 is outside the plan's territory or is the plan's document: that merge is made by hand into
 the plan's branch, and the server finds it there.
 
+The server's mend waits for a free place among the running tasks
+([SAL-CN-5](SAL-CN-5-running.md), which says when one starts past the limit), for a pause to end
+and for a fork to be answered. While it is only still to start, nobody is asked to act on the
+conflict: the plan's owner is not told of it and it is no escalation
+([SAL-CN-3](SAL-CN-3-escalation.md)), also as the repository's branch moves on. The page and
+`salon plan show` still say that the branches conflict. Where salon tried to start the mend
+and the start failed, the conflict is an escalation: the owner is told why, once however the
+repository's branch moves, and may ask for a mend, and the server tries its own again.
+A task's check that fails on the plan's branch keeps every step of the plan from starting, and
+may keep the server from starting its mend. While such a failure stands, the conflict is told
+and is an escalation, and the owner may ask for a mend of it.
+
 While a [fork holds](../manual/server.md#the-desk) the whole plan, the server starts no mend of
 it, nor one that the plan's owner asks for; the owner's ask stays asked, and the mend starts once
 no fork holds the plan. A fork that holds one step holds no mend.

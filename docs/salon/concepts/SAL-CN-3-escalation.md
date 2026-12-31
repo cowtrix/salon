@@ -125,7 +125,9 @@ task reached this stop is not made.
 What of a plan waits on someone above its tasks goes up one agent at a time: the plan's
 owner, the repository's Desk, the user. It is a task that waits escalated or stopped at a
 budget of its own, a check failed on the plan's branch, a conflict no task mends, a step
-that can no longer be met, or the plan's budget used up. The owner is told of it and
+that can no longer be met, or the plan's budget used up. A conflict that the server is still to
+start its own mend of is none of these, however long that mend waits, unless starting it
+failed or a task's check fails on the branch ([SAL-CN-9](SAL-CN-9-plan-branch.md)). The owner is told of the matter and
 given a turn. It settles it with a tool of its own, or passes it up with `pass_up` and a
 line; a turn told of it that ends with neither, fails or cannot be given passes it up
 without one, and what has gone up is no longer the owner's to act on. A check that
@@ -165,8 +167,10 @@ A task whose agent called `cannot_do` is told to the owner as that, and the note
 `retry_task` may be as long as a brief: that is the brief written again. `mend` is the
 owner's tool for the plan's branch: the server starts one `reviewed` task of the plan,
 told what failed or conflicts and then the owner's text. It is for a conflict that no
-mend is under way for, the server's own having ended or not started, for a check
-that fails on the branch, and for a landing or a merged task the user sent back; `salon task <workflow> --mend`
+mend is under way for and that the server is not about to mend by itself
+([SAL-CN-9](SAL-CN-9-plan-branch.md)), for a check that fails on the branch, and for a landing
+or a merged task the user sent back. Where nothing but such a conflict waits to be mended, the
+tool is refused and says so. `salon task <workflow> --mend`
 starts the same for a failing check or a landing or task sent back, a task for no step cut at the
 plan's branch. Its
 merge ends an escalation from a task's merge by its own checks, and ends one from a taking

@@ -372,11 +372,137 @@ public sealed class OwnerMendTests : IDisposable
         Assert.Single(commands.Started, step => step.Mend);
     }
 
+    /// <summary>An approved plan whose owner has been told nothing.</summary>
+    private (SimulatedTestRepo Repo, OwnerNews News, PlanLog Log) Approved()
+    {
+        var repo = new SimulatedTestRepo();
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Plan);
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**"], TimeProvider.System);
+        var news = News(repo);
+        Assert.Empty(news.Due());
+        return (repo, news, new PlanLog(repo.Root, One));
+    }
+
+    private static BranchConflicted Conflicted(string from, string path = "src/a.cs") => new() { Tip = "3333", From = from, Paths = [path] };
+
+    [Fact]
+    public async Task A_conflict_whose_mend_waits_to_start_gives_no_one_anything_to_do_however_the_repositorys_branch_moves()
+    {
+        var (repo, news, log) = Approved();
+        using var _ = repo;
+
+        foreach (var from in new[] { "4444", "5555" })
+        {
+            log.Append(TimeProvider.System, _ => Conflicted(from));
+            Assert.Empty(news.Due());
+            Assert.Null(news.Pass());
+        }
+
+        Assert.Empty(State(repo).Passes);
+        TestEngine.Conversations().Say(Room(repo).Settings, ConversationState.Human, "Mend it.");
+        await OwnerTurn(repo, "Mend it", Mend("Keep both."));
+        Assert.Contains("Salon's own mend of this conflict is still to start", Said(Owner.Mend)[^1]);
+        Assert.Empty(Conversation.Asks);
+    }
+
+    // A task's failed check keeps salon from starting its mend, so the conflict is told. A failed check of taking
+    // in does not, so only the check is.
+    [Theory]
+    [InlineData("t", new[] { Escalations.Branch, Escalations.Conflict })]
+    [InlineData("", new[] { Escalations.Branch })]
+    public async Task A_check_that_fails_while_a_mend_waits_to_start_leaves_the_owner_able_to_mend(string task, string[] about)
+    {
+        var (repo, news, log) = Approved();
+        using var _ = repo;
+        log.Append(TimeProvider.System, _ => Conflicted("4444"));
+        log.Append(TimeProvider.System, _ => new BranchChecked { Commit = Failed, TaskId = task, Failed = "build", Output = "error" });
+        Assert.Single(news.Due());
+        Assert.Equal(about, Owner.Escalations(State(repo), null, []).Select(escalation => escalation.About));
+
+        await OwnerTurn(repo, "failed on the plan's branch", Mend("Keep both."));
+
+        Assert.Contains("Recorded.", Said(Owner.Mend)[^1]);
+        Assert.NotNull(news.MendStep(One, Assert.Single(Conversation.Asks)));
+    }
+
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData(Document)]
+    public async Task A_conflict_no_task_may_mend_goes_up(string path)
+    {
+        var (repo, news, log) = Approved();
+        using var _ = repo;
+        log.Append(TimeProvider.System, _ => Conflicted("4444", path));
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo);
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal(Escalations.Conflict, Assert.Single(State(repo).Passes).About);
+    }
+
+    [Fact]
+    public async Task A_conflict_whose_mend_ended_unmerged_goes_up()
+    {
+        var (repo, news, log) = Approved();
+        using var _ = repo;
+        log.Append(TimeProvider.System, _ => Conflicted("4444"));
+        log.Append(TimeProvider.System, _ => new TaskDispatched { TaskId = "m", Address = "TST-TK-9", Steps = [], Mend = "4444" });
+        log.Append(TimeProvider.System, _ => new TaskDropped { TaskId = "m" });
+        Assert.Single(news.Due());
+
+        await OwnerTurn(repo);
+
+        Assert.NotNull(news.Pass());
+        Assert.Equal("conflict:4444:unmended:1", Assert.Single(State(repo).Passes).Key);
+    }
+
+    [Fact]
+    public async Task A_mend_salon_could_not_start_is_told_to_the_owner_once_and_the_owner_may_ask_for_one()
+    {
+        var (repo, news, log) = Approved();
+        using var _ = repo;
+        var (branch, into) = (log.State().Branch!, log.State().Into!);
+        repo.MoveBranch(branch, repo.MakeCommit(repo.Rev(branch), new Dictionary<string, string?> { ["src/a.cs"] = "ours" }, "Ours"));
+        repo.Write("src/a.cs", "theirs");
+        repo.CommitPath("src/a.cs", "Theirs");
+        var first = repo.Rev(into);
+        log.Append(TimeProvider.System, _ => new BranchConflicted { Tip = repo.Rev(branch), From = first, Paths = ["src/a.cs"] });
+        var commands = new Starting { Outcome = new Salon.UI.CommandOutcome(false, "no room on the disk."), Turn = new Salon.UI.CommandOutcome(true, "") };
+        var runner = TestEngine.Runner(new FixedRepositories(new ListedRepository(Key, repo.Root)), commands, repo.Source, owners: _ => news);
+
+        await runner.RunOnceAsync();
+        news.Due();
+
+        Assert.Single(commands.Started, step => step.Mend);
+        Assert.Contains("the start failed: \"no room on the disk.\"", Assert.Single(SaidBySalon));
+        var escalation = Assert.Single(Owner.Escalations(State(repo), null, []));
+        Assert.Equal(Escalations.Conflict, escalation.About);
+
+        repo.Write("src/b.cs", "more");
+        repo.CommitPath("src/b.cs", "Main moves");
+        await runner.RunOnceAsync();
+        news.Due();
+
+        Assert.NotEqual(first, State(repo).Conflict?.From);
+        Assert.Single(SaidBySalon);
+        Assert.Equal(escalation.Key, Assert.Single(Owner.Escalations(State(repo), null, [])).Key);
+
+        await OwnerTurn(repo, "the start failed", Mend("Keep both."));
+        Assert.Contains("Recorded.", Said(Owner.Mend)[^1]);
+    }
+
     private sealed class Starting : Salon.Host.IPlanCommands
     {
         public List<StepToStart> Started { get; } = [];
 
         public Salon.UI.CommandOutcome Outcome { get; set; } = new(true, "");
+
+        public Salon.UI.CommandOutcome Turn { get; set; } = new(false, "No owner can be given a turn here.");
+
+        public Task<Salon.UI.CommandOutcome> OwnerTurnAsync(string repository, Address plan) => Task.FromResult(Turn);
 
         public Task<Salon.UI.CommandOutcome> StartStepAsync(string repository, StepToStart step)
         {

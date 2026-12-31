@@ -239,6 +239,7 @@ public static class PlanSummary
         CheckPassedUnchanged x => x.Said(),
         ChecksStopped x => $"{(x.Gate is { } gate ? $"The checks for the landing at gate {gate}" : $"The checks on the plan's branch after it took in {state.Into}")} {(x.Ended ? "ended and their result was dropped" : "were stopped")}: the branch moved from {Short(x.Commit)} to {Short(x.MovedTo)}.",
         BranchConflicted x => $"{state.Into} conflicted with the plan's branch in {string.Join(", ", x.Paths)}.",
+        MendNotStarted x => $"Salon could not start its mend of the conflict: {OneLine(x.Why)}",
         TaskDropped { NeverBegan: true } x => $"Task {x.TaskId} never began.",
         TaskDropped x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} ended unmerged.",
         TaskSentBack x => $"Task {(state.Tasks.FirstOrDefault(task => task.TaskId == x.TaskId) is { } task ? Name(task) : x.TaskId)} was sent back after it was merged{By(x.By)}: {OneLine(x.Note)}",

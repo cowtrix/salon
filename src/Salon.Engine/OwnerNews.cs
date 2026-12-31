@@ -508,7 +508,7 @@ public sealed class OwnerNews(
     public StepToStart? MendStep(Address plan, OwnerAsk ask)
     {
         var state = _states.Of(new PlanLog(repositoryRoot, plan));
-        var told = state.Conflict is { } conflict ? PlanScheduler.Mendable(state, plan, conflict) ? PlanScheduler.MendText(state, plan, conflict) : null
+        var told = state.Conflict is { } conflict ? state.Mendable ? PlanScheduler.MendText(state, plan, conflict) : null
             : Told(state, plan);
         return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };
     }

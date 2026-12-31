@@ -14,6 +14,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(CheckPassedUnchanged), "checkPassedUnchanged")]
 [JsonDerivedType(typeof(BranchTookIn), "branchTookIn")]
 [JsonDerivedType(typeof(BranchConflicted), "branchConflicted")]
+[JsonDerivedType(typeof(MendNotStarted), "mendNotStarted")]
 [JsonDerivedType(typeof(LandingChecked), "landingChecked")]
 [JsonDerivedType(typeof(GateQuoted), "gateQuoted")]
 [JsonDerivedType(typeof(GateAdded), "gateAdded")]
@@ -451,6 +452,18 @@ public sealed record BranchConflicted : PlanEvent
     /// A log written without it folds as it did: the conflict withdrew the approval.
     /// </summary>
     public bool ApprovalStands { get; init; }
+}
+
+/// <summary>
+/// Salon tried to start its own mend of the conflict and the start failed. It tries again, and until a mend has run
+/// the conflict waits on someone above the plan's tasks.
+/// </summary>
+public sealed record MendNotStarted : PlanEvent
+{
+    /// <summary>The commit of the repository's branch that conflicted.</summary>
+    public required string From { get; init; }
+
+    public required string Why { get; init; }
 }
 
 /// <summary>A check not run on a commit: it passed at an earlier one, and it ignores every path changed since.</summary>
@@ -1274,6 +1287,12 @@ public sealed record BranchConflict(string Tip, string From, IReadOnlyList<strin
 {
     /// <summary><see cref="BranchConflicted.Pointers"/>.</summary>
     public IReadOnlyList<PointerConflict> Pointers { get; init; } = [];
+
+    /// <summary>
+    /// The first failed start of salon's own mend, kept as the repository's branch moves so that it is one matter
+    /// throughout. Null where none failed since a mend last ran.
+    /// </summary>
+    public MendNotStarted? NotStarted { get; init; }
 }
 
 /// <summary>
@@ -1590,6 +1609,26 @@ public sealed record PlanState
     /// <summary>The task that mends the conflict, running or merged; null when no one does.</summary>
     public PlanTask? Mending => Conflict is { } conflict ? Tasks.LastOrDefault(t => !t.Dropped && t.Mend == conflict.From) : null;
 
+    /// <summary>
+    /// Whether the conflict is one a task of the plan may mend: every file in it is in the plan's territory, none is
+    /// the plan's document and none a submodule's pointer.
+    /// </summary>
+    public bool Mendable => Conflict is { Pointers.Count: 0 } conflict && Addresses.Parse(Plan ?? "") is { } plan
+        && conflict.Paths.All(path => Globs.MatchesAny(Territory, path) && !Plans.IsDocumentOf(plan, path));
+
+    /// <summary>
+    /// Whether salon is still to start a mend of the conflict by itself: one a task may mend, of which none has begun
+    /// a mend. It may have to wait for that.
+    /// </summary>
+    public bool MendDue => Conflict is { } conflict && Mendable && !Tasks.Any(t => t.Mend == conflict.From && !t.NeverBegan);
+
+    /// <summary>
+    /// Whether salon's own mend of the conflict is only still to start, so that no one is asked anything of it: one
+    /// is due and no start of it has failed. A task's failed check ends that: it keeps every step from starting,
+    /// and with no gate reached salon then starts no mend either.
+    /// </summary>
+    public bool MendToCome => MendDue && Conflict is { NotStarted: null } && TaskEscalation is null;
+
     /// <summary>The check that last failed on the plan's branch and still stands: after a task's merge, a taking in, or for a landing.</summary>
     public BranchEscalation? Failing => TaskEscalation ?? TookInEscalation ?? LandingEscalation;
 
@@ -1729,7 +1768,12 @@ public sealed record PlanState
                 Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId ? t with { Merged = x.Commit, Parts = x.Parts ?? [] } : t)],
             },
             TaskSentBack x => this with { SentBack = [.. SentBack, new TaskNote(x.TaskId, x.Note, x.By, x.Seq)] },
-            TaskDropped x => this with { Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)] },
+            TaskDropped x => this with
+            {
+                Tasks = [.. Tasks.Select(t => t.TaskId == x.TaskId && t.Merged is null ? t with { Dropped = true, NeverBegan = x.NeverBegan } : t)],
+                // A mend that ran ends what a failed start left standing: the next commit that conflicts gets its own.
+                Conflict = !x.NeverBegan && Conflict is { } held && Tasks.Any(t => t.TaskId == x.TaskId && t.Mend is not null) ? held with { NotStarted = null } : Conflict,
+            },
             // The commit a task's checks were run on is one a rejected landing's branch has left.
             BranchChecked { TaskId.Length: > 0 } when Rejected is not null => this,
             ChecksHeld x when HeldChecks.All(held => held.Commit != x.Commit) => this with { HeldChecks = [.. HeldChecks, new TaskChecksHeld(x.Commit, x.TaskId)] },
@@ -1803,7 +1847,8 @@ public sealed record PlanState
             StepWritten x => this with { Marked = [.. Marked, new MarkedStep(x.Step, x.Commit) { Dropped = x is StepDropped }] },
             StepFailed x => this with { Failures = [.. Failures, new StepFailure(x.Step, x.Note, x.By, x.How, x.Seq, x.At)] },
             StepMended x => this with { StepMends = [.. StepMends, x] },
-            BranchConflicted x => this with { Landing = null, HeldGate = null, Approving = x.ApprovalStands ? Approving : null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) { Pointers = x.Pointers } },
+            BranchConflicted x => this with { Landing = null, HeldGate = null, Approving = x.ApprovalStands ? Approving : null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) { Pointers = x.Pointers, NotStarted = Conflict?.NotStarted } },
+            MendNotStarted x => Conflict is { NotStarted: null } standing ? this with { Conflict = standing with { NotStarted = x } } : this,
             LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
             LandingRejected x => this with
             {

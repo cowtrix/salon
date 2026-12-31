@@ -231,8 +231,32 @@ public sealed class PlanScheduler(
         }
     }
 
-    /// <summary>A step's start failed: it is left for a while, so that a start that cannot succeed is not made over and over.</summary>
-    public void Failed(StepToStart step, DateTimeOffset now) => _failed[step.Step] = now;
+    /// <summary>
+    /// A step's start failed: it is left for a while, so that a start that cannot succeed is not made over and over.
+    /// A mend's is recorded in the plan's log too, as its conflict must then not wait in silence.
+    /// </summary>
+    public void Failed(StepToStart step, DateTimeOffset now, string why)
+    {
+        _failed[step.Step] = now;
+        if (!step.Mend || _repository is null)
+        {
+            return;
+        }
+
+        try
+        {
+            new PlanLog(_repository.MainRootFolder, step.Plan).Append(time, state =>
+                state is { Conflict: { NotStarted: null } conflict, MendDue: true }
+                    ? new MendNotStarted { From = conflict.From, Why = why.Length > WhyLimit ? why[..WhyLimit] : why }
+                    : null);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // The mend is tried again, and a failure then is recorded.
+        }
+    }
+
+    private const int WhyLimit = 500;
 
     /// <summary>
     /// The plans whose branch took the repository's branch in and has not had its checks, or is at a gate and
@@ -853,28 +877,12 @@ public sealed class PlanScheduler(
 
     /// <summary>
     /// The mend to start for a plan's branch in conflict, once for each commit of the repository's branch that
-    /// conflicts. None where the conflict is not <see cref="Mendable"/>: that merge is a person's.
+    /// conflicts. None where the conflict is not <see cref="PlanState.Mendable"/>: that merge is a person's.
     /// </summary>
-    private static IReadOnlyList<StepToStart> Mend(PlanState state)
-    {
-        if (state.Conflict is not { } conflict
-            || Addresses.Parse(state.Plan) is not { } plan
-            || state.Tasks.Any(task => task.Mend == conflict.From && !task.NeverBegan)
-            || !Mendable(state, plan, conflict))
-        {
-            return [];
-        }
-
-        return [new StepToStart(plan, plan.ToString(), Workflow, MendText(state, plan, conflict)) { Mend = true }];
-    }
-
-    /// <summary>
-    /// Whether a conflict is one a task of the plan may mend: every file in it is in the plan's territory, none is the
-    /// plan's document and none a submodule's pointer.
-    /// </summary>
-    public static bool Mendable(PlanState state, Address plan, BranchConflict conflict) =>
-        conflict.Pointers.Count == 0
-        && conflict.Paths.All(path => Globs.MatchesAny(state.Territory, path) && !PlanTasks.IsDocumentOf(plan, path));
+    private static IReadOnlyList<StepToStart> Mend(PlanState state) =>
+        state is { Conflict: { } conflict, MendDue: true } && Addresses.Parse(state.Plan) is { } plan
+            ? [new StepToStart(plan, plan.ToString(), Workflow, MendText(state, plan, conflict)) { Mend = true }]
+            : [];
 
     /// <summary>What the task that mends a conflict is told.</summary>
     public static string MendText(PlanState state, Address plan, BranchConflict conflict) => Texts.Fill("mend-conflict", new Dictionary<string, string>

@@ -259,8 +259,8 @@ public static class Owner
 
     /// <summary>
     /// What of a plan waits on someone above its tasks: a task that waits escalated or stopped at a budget of its
-    /// own, an escalation of the plan's branch, a conflict no task mends, a step that can no longer be met, the
-    /// plan's budget used up, a failed step.
+    /// own, an escalation of the plan's branch, a conflict no task mends and salon is not still to mend (or could not
+    /// start to), a step that can no longer be met, the plan's budget used up, a failed step.
     /// </summary>
     /// <param name="document">The plan as <see cref="HumanSteps.Ticked"/> gives it; null where it could not be read, and no failed step is then given.</param>
     public static IReadOnlyList<PlanEscalation> Escalations(PlanState state, PlanDocument? document, IReadOnlyList<TaskView> waiting, PlanSpent? spent = null) =>
@@ -380,19 +380,29 @@ public static class Owner
                 + $"Nothing of the plan starts until the user approves a change to it, or declines it. Make one proposal with `{ProposeChange}`: changed step lines, or no lines at all to propose the same steps again.", null));
         }
 
-        if (state.Conflict is { } conflict)
+        // While salon's own mend is only still to start, nobody has anything to do, so nothing is told of the conflict.
+        if (state.Conflict is { } conflict && !state.MendToCome)
         {
-            var ended = state.Tasks.Count(task => task.Dropped && task.Mend == conflict.From);
-            // A mend that ended before the conflict was found to hold a pointer leaves nothing for another to do.
-            var byHand = conflict.Pointers.Count > 0;
-            var until = byHand
-                ? $"{PointerConflict.ToldOfPlan(conflict.Pointers, state.Branch ?? "", state.Into ?? "")} No step of the plan starts while the conflict stands."
-                : "No step of the plan starts until a mend of it is merged.";
-            events.Add(($"conflict:{conflict.From}", $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}. {until}",
-                state.Mending is null && (ended == 0 || byHand) ? Core.Escalations.Conflict : null));
-            if (state.Mending is null && ended > 0 && !byHand)
+            var said = $"The repository's branch conflicts with the plan's branch in: {string.Join(", ", conflict.Paths)}.";
+            if (state.MendDue && conflict.NotStarted is { } failed)
             {
-                events.Add(($"conflict:{conflict.From}:unmended:{ended}", $"The mend of the conflict between the repository's branch and the plan's branch ended and was not merged. Salon starts no other by itself, and no step of the plan starts while the conflict stands.{MayMend}", Core.Escalations.Conflict));
+                events.Add(($"conflict:{failed.From}:unstarted", $"{said} Salon tried to start its mend of it and the start failed: \"{OneLine(failed.Why).Replace('"', '\'')}\". "
+                    + $"Salon tries again by itself, and no step of the plan starts while the conflict stands.{MayMend}", Core.Escalations.Conflict));
+            }
+            else
+            {
+                var ended = state.Tasks.Count(task => task.Dropped && !task.NeverBegan && task.Mend == conflict.From);
+                // A mend that ended before the conflict was found to hold a pointer leaves nothing for another to do.
+                var byHand = conflict.Pointers.Count > 0;
+                var until = byHand
+                    ? $"{PointerConflict.ToldOfPlan(conflict.Pointers, state.Branch ?? "", state.Into ?? "")} No step of the plan starts while the conflict stands."
+                    : "No step of the plan starts until a mend of it is merged.";
+                events.Add(($"conflict:{conflict.From}", $"{said} {until}",
+                    state.Mending is null && (ended == 0 || byHand) ? Core.Escalations.Conflict : null));
+                if (state.Mending is null && ended > 0 && !byHand)
+                {
+                    events.Add(($"conflict:{conflict.From}:unmended:{ended}", $"The mend of the conflict between the repository's branch and the plan's branch ended and was not merged. Salon starts no other by itself, and no step of the plan starts while the conflict stands.{MayMend}", Core.Escalations.Conflict));
+                }
             }
         }
 

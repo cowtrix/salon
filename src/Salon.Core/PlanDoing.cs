@@ -18,7 +18,8 @@ public sealed record PlanNextStep(string Letter, string Title);
 
 /// <summary>
 /// What a plan that runs no task is doing, why, and what comes next; of one that runs a task, only that its owner waits
-/// for the usage limit, that it mends its branch, or that the task started on a branch that lacked part of the repository's.
+/// for the usage limit, that its branch is in a conflict salon is still to mend, that it mends its branch, or that the
+/// task started on a branch that lacked part of the repository's.
 /// Derived, never stored.
 /// </summary>
 /// <param name="What">What it does and why, in a few words.</param>
@@ -275,6 +276,13 @@ public static class PlanActivity
             if (held.OwnerLimit is not null && view.Escalations.Any(e => e.Open && e.With == Escalations.Owner))
             {
                 return OnOwner(Waits(""));
+            }
+
+            // A conflict that salon's mend is still to start for is no escalation, so this line is what says it.
+            if (state.MendToCome)
+            {
+                var conflicts = $"{into} conflicts with the plan's branch";
+                return Waits(conflicts) with { StoppedOn = conflicts };
             }
 
             if (under.All(task => task.Steps.Count == 0))
