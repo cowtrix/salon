@@ -84,6 +84,21 @@ public class PlanRewritingTests
     }
 
     [Fact]
+    public async Task The_plan_read_for_approval_of_a_rewrite_is_the_lead_one_and_none_where_the_commit_cannot_be_read()
+    {
+        using var repo = WrittenTwo();
+        // The lead plan stands unchanged, so that it is not found as the plan file the task changed.
+        await Rewrite(repo, "t", WritesBoth((Text, Rewritten)), "TST-PL-3, TST-PL-4");
+        var view = TaskView.Build("t", Planning, repo.Events("t"));
+        var archive = repo.Archive();
+
+        var read = archive.Plan(view.RewrittenDocument, view.WritesPlan, view.BaseCommit!, view.WorkHead!);
+
+        Assert.Equal((Document, Text.Trim()), (read!.Path, read.Text.Trim()));
+        Assert.Null(archive.Plan(view.RewrittenDocument, view.WritesPlan, view.BaseCommit!, "0123456789abcdef"));
+    }
+
+    [Fact]
     public async Task A_task_that_rewrites_two_plans_takes_no_address_and_names_the_first_as_its_plan()
     {
         using var repo = WrittenTwo();

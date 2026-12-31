@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Salon.Cli;
 using Salon.Core;
+using Salon.Host;
 using Salon.Providers;
 using Salon.Providers.Fake;
 
@@ -70,6 +73,32 @@ public class RecordedReplyTests
         var result = await planning.RetryWithAsync(new FakeAttempt { Files = { [Document] = planning.OpenPlan } });
         Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
         return planning;
+    }
+
+    /// <summary>What the page is given to read of the plan the task is to have approved.</summary>
+    private static async Task<WrittenPlan?> PlanToApproveAsync(Planning planning)
+    {
+        using var data = new TempFolder();
+        var repo = planning.Repo;
+        var feed = new FolderTaskFeed(
+            new FixedRepositories(new ListedRepository("sim", repo.Root)), NullLogger<FolderTaskFeed>.Instance, repo.Source,
+            TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source), TimeProvider.System, data.Path,
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), folder => new PauseFile(folder), folder => new MergeQueueFile(folder), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), TestEngine.Of<TaskRecordsFactory>(repo.Source), isRepository: Directory.Exists);
+        Assert.True(SpinWait.SpinUntil(() => { feed.Refresh(); return feed.Find("sim", Id) is not null; }, TimeSpan.FromSeconds(30)));
+        return await feed.PlanAsync("sim", Id);
+    }
+
+    [Fact]
+    public async Task The_plan_read_for_approval_holds_a_reply_given_at_the_gate()
+    {
+        using var planning = await AtGateAsync();
+        Assert.DoesNotContain("## Decided", (await PlanToApproveAsync(planning))!.Text, StringComparison.Ordinal);
+
+        await planning.TakeAsync(0, "a");
+
+        var read = (await PlanToApproveAsync(planning))!;
+        Assert.Equal((Document, planning.Repo.Rev(planning.Branch)), (read.Path, read.Commit));
+        Assert.Contains("## Decided", read.Text, StringComparison.Ordinal);
     }
 
     [Fact]

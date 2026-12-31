@@ -5,7 +5,7 @@
 
 @* A thumbnail for each picture, and the one pressed shown large in a modal dialog that is drawn only while it is open.
    A picture that was not kept is not asked for, and one that does not load says so in both places. *@
-<ul class="pictures" aria-label="Pictures">
+<ul class="@(Pictures.Any(picture => picture.Chosen is not null) ? "pictures chosen" : "pictures")" aria-label="Pictures">
     @for (var i = 0; i < Pictures.Count; i++)
     {
         var at = i;
@@ -21,6 +21,16 @@
                     <img @key="shown.Address" src="@shown.Address" alt="" loading="lazy" @onerror="() => Failed(shown.Address)" />
                 }
             </button>
+            @if (shown.Chosen is { } chosen)
+            {
+                <p class="picture-said">@chosen.Caption</p>
+                <p class="picture-from">@From(shown, chosen)</p>
+                <p class="picture-from">Agent’s picture, not a check</p>
+                @if (Since(chosen) is { } since)
+                {
+                    <p class="picture-since"><Icon Name="triangle-alert" />@since</p>
+                }
+            }
         </li>
     }
 </ul>
@@ -44,6 +54,10 @@
                     <img @key="shown.Address" src="@shown.Address" alt="@Facts(shown.Look)" @onerror="() => Failed(shown.Address)" />
                 }
             </div>
+            @if (shown.Chosen is { } chosen)
+            {
+                <p class="picture-caption">@Joined(chosen.Caption, chosen.StepId, "Agent’s picture, not a check", Since(chosen) ?? "")</p>
+            }
             <p class="picture-caption">@Caption(shown)</p>
             <div class="modal-foot">
                 <span class="hint" role="status">@(several ? Named(open) : "")</span>
@@ -92,7 +106,19 @@
     private string Named(int at) => string.Create(CultureInfo.InvariantCulture, $"Picture {at + 1} of {Pictures.Count}");
 
     private string Spoken(int at) =>
-        $"{Named(at)}: {Facts(Pictures[at].Look)}{(Why(Pictures[at]) is { } why ? $". {why}" : "")}";
+        $"{Named(at)}: {(Pictures[at].Chosen is { } chosen ? $"{chosen.Caption}. " : "")}{Facts(Pictures[at].Look)}{(Why(Pictures[at]) is { } why ? $". {why}" : "")}";
+
+    private static string From(ShownPicture shown, ChosenNote chosen) => Joined(
+        chosen.StepId,
+        string.Create(CultureInfo.InvariantCulture, $"attempt {shown.Attempt}"),
+        shown.Commit is { } commit ? $"commit {Format.Commit(commit)}" : "");
+
+    private static string? Since(ChosenNote chosen) => chosen.WorkChanged switch
+    {
+        true => "Work changed since",
+        null => "Work may have changed since",
+        false => null,
+    };
 
     private static string Facts(LookPicture look) => Joined(
         look.Page,

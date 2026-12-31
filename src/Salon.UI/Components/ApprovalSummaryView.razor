@@ -1,0 +1,248 @@
+@inject ITaskFeed Feed
+
+@* What a person is told before approving, above the gate's checks: short previews, each leading to the whole thing. A
+   planning task's plan comes first and whole, as it is what is approved. *@
+@{
+    var summary = ApprovalSummary.Of(Task);
+    var unsettled = summary.Unsettled.Count + summary.OpenQuestions.Count;
+}
+<div class="approval-summary" role="group" aria-label="Summary">
+    @if (Task.WritesPlan is not null)
+    {
+        <p class="summary-glance">Review: @Glance(summary.Reviews.Select(review => review.Judgement)) · Checks: @Glance(summary.Checks.Select(run => run.Judgement)) · @(unsettled == 0 ? "Nothing unsettled" : $"{unsettled} unsettled")</p>
+
+        <h3>Plan</h3>
+        if (!_read)
+        {
+            <p class="muted">Reading…</p>
+        }
+        else if (_plan is null)
+        {
+            <p class="muted">The plan cannot be read</p>
+        }
+        else
+        {
+            <p class="plan-from muted"><code>@_plan.Path</code> at <code>@Format.Commit(_plan.Commit)</code></p>
+            <article class="plan-document" aria-label="Plan document">
+                @foreach (var part in _parts)
+                {
+                    <MarkdownText Text="@part" />
+                }
+            </article>
+        }
+    }
+
+    @if (summary.Description.Length > 0)
+    {
+        <h3>Task</h3>
+        <LongText Title="Description" Text="@summary.Description" OnOpenChanged="OnOpenChanged" />
+    }
+
+    <h3>Change</h3>
+    @if (!_counted)
+    {
+        <p class="muted">Counting…</p>
+    }
+    else
+    {
+        <button type="button" class="as-link change-size" @onclick="OnChange">
+            @if (_size is null)
+            {
+                <text>Size cannot be read</text>
+            }
+            else if (_size.Files == 0)
+            {
+                <text>No files changed</text>
+            }
+            else
+            {
+                <text>@(_size.Files == 1 ? "1 file" : $"{_size.Files} files") · <span class="added">+@_size.Added</span> <span class="removed">−@_size.Removed</span></text>
+            }
+        </button>
+    }
+
+    @if (summary.Work is { } work)
+    {
+        <h3>Work</h3>
+        @Said(work, StepKind.Author)
+    }
+
+    <h3>Review</h3>
+    @foreach (var review in summary.Reviews)
+    {
+        @Said(review, StepKind.Verify)
+    }
+    @if (summary.Reviews.Count == 0)
+    {
+        <p class="muted">None ran</p>
+    }
+
+    <h3>Checks</h3>
+    @foreach (var run in summary.Checks)
+    {
+        var (word, icon, css) = Words(run.Judgement);
+        <p class="summary-said @css"><Icon Name="@icon" /><b>@run.StepId</b> <span>@word</span>@if (run.Checks.Count + run.Skipped.Count > 0) {<span class="muted">@Listed(run)</span>}</p>
+    }
+    @if (summary.Checks.Count == 0)
+    {
+        <p class="muted">None ran</p>
+    }
+
+    @if (unsettled > 0)
+    {
+        <h3>Unsettled <span class="count">@unsettled</span></h3>
+        <ul class="findings">
+            @foreach (var found in summary.Unsettled)
+            {
+                var finding = found.Finding;
+                <li class="@Css(finding.Kind)">
+                    <span class="finding-kind">@Kind(finding.Kind)</span>
+                    <span class="finding-title">@finding.Title <span class="muted">@found.StepId</span></span>
+                    @if (finding.Detail.Length > 0)
+                    {
+                        <LongText Title="@finding.Title" Text="@finding.Detail" ClosedLabel="Detail" ClosedName="@($"Detail of {finding.Title}")" OnOpenChanged="OnOpenChanged" />
+                    }
+                </li>
+            }
+            @foreach (var question in summary.OpenQuestions)
+            {
+                <li class="awaiting">
+                    <span class="finding-kind">Question</span>
+                    <span class="finding-title"><LongText Title="Question" Text="@Asked(question)" OnOpenChanged="OnOpenChanged" /></span>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (summary.Pictures.Count + summary.OtherPictures > 0)
+    {
+        <h3>Pictures</h3>
+        @if (summary.Pictures.Count > 0)
+        {
+            <PictureGrid Pictures="Shown(summary)" GoneWhy="@GoneWhy" OnOpenChanged="OnOpenChanged" />
+        }
+        @if (summary.OtherPictures > 0)
+        {
+            <p class="muted">@summary.OtherPictures @(summary.Pictures.Count > 0 ? "more " : "")not chosen</p>
+        }
+    }
+</div>
+
+@code {
+    private (string Repository, string TaskId, string? From, string? To)? _wanted;
+    private ChangeSize? _size;
+    private bool _counted;
+    private WrittenPlan? _plan;
+    private IReadOnlyList<string> _parts = [];
+    private bool _read;
+
+    /// <summary>The whole task: a stripped one lacks what the summary is built from.</summary>
+    [Parameter, EditorRequired]
+    public TaskView Task { get; set; } = default!;
+
+    [Parameter]
+    public string Repository { get; set; } = "";
+
+    /// <summary>Why a kept picture that does not load is gone, where that is certain.</summary>
+    [Parameter]
+    public string? GoneWhy { get; set; }
+
+    /// <summary>Told that the size of the change was pressed.</summary>
+    [Parameter]
+    public EventCallback OnChange { get; set; }
+
+    /// <summary>Told when a text or a picture opens and closes.</summary>
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    protected override async System.Threading.Tasks.Task OnParametersSetAsync()
+    {
+        var wanted = (Repository, Task.TaskId, Task.BaseCommit, Task.WorkHead);
+        if (_wanted == wanted)
+        {
+            return;
+        }
+
+        _wanted = wanted;
+        // Neither answer waits for the other. A document already shown stands until the next one is read.
+        await System.Threading.Tasks.Task.WhenAll(CountAsync(wanted), Task.WritesPlan is null ? System.Threading.Tasks.Task.CompletedTask : ReadPlanAsync(wanted));
+    }
+
+    private async System.Threading.Tasks.Task CountAsync((string Repository, string TaskId, string? From, string? To) wanted)
+    {
+        var size = await Feed.ChangeSizeAsync(wanted.Repository, wanted.TaskId);
+        // A later ask may have answered first.
+        if (_wanted == wanted)
+        {
+            (_size, _counted) = (size, true);
+            StateHasChanged();
+        }
+    }
+
+    private async System.Threading.Tasks.Task ReadPlanAsync((string Repository, string TaskId, string? From, string? To) wanted)
+    {
+        var plan = await Feed.PlanAsync(wanted.Repository, wanted.TaskId);
+        if (_wanted == wanted)
+        {
+            (_plan, _parts, _read) = (plan, plan is null ? [] : Plans.Parts(plan.Text, MarkdownText.Longest), true);
+            StateHasChanged();
+        }
+    }
+
+    private static string Glance(IEnumerable<Judgement?> judgements) =>
+        string.Join(", ", judgements.Select(judgement => Words(judgement).Word)) is { Length: > 0 } said ? said : "none ran";
+
+    private RenderFragment Said(SummaryAttempt attempt, StepKind kind) => __builder =>
+    {
+        var (word, icon, css) = Words(attempt.Judgement);
+        <p class="summary-said @css"><Icon Name="@icon" /><b>@attempt.StepId</b> <span>@word</span> <span class="muted">attempt @attempt.Number</span></p>
+        @if (attempt.Result.Length > 0 && !(kind == StepKind.Verify && attempt is { Judgement: Judgement.Passed, Result: "pass" }))
+        {
+            <LongText @key="(attempt.StepId, attempt.Number)" Title="Result" Text="@attempt.Result" OnOpenChanged="OnOpenChanged" />
+        }
+        @if (attempt.Findings.Count(finding => finding.Kind == FindingKind.Note) is > 0 and var notes)
+        {
+            <p class="muted">@(notes == 1 ? "1 note" : $"{notes} notes")</p>
+        }
+    };
+
+    private static (string Word, string Icon, string Css) Words(Judgement? judgement) =>
+        judgement is { } said ? VerdictWords.Of(said) : ("No verdict", "circle-dashed", "waiting");
+
+    private static string Listed(SummaryChecks run) => string.Join(" · ",
+        run.Checks.Select(check => $"{check.Name} {(check.Passed ? "passed" : "failed")}")
+            .Concat(run.Skipped.Select(name => $"{name} skipped")));
+
+    private static string Css(FindingKind kind) => kind switch
+    {
+        FindingKind.ToFix => "failed",
+        FindingKind.Unverified => "escalated",
+        _ => "awaiting",
+    };
+
+    private static string Kind(FindingKind kind) => kind switch
+    {
+        FindingKind.ToFix => "To fix",
+        FindingKind.Unverified => "Unverified",
+        _ => "Follow-up",
+    };
+
+    private static string Asked(QuestionThread thread) => thread.Put switch
+    {
+        QuestionAsked asked => asked.Question,
+        ChoicesOffered offered => offered.Fork,
+        _ => "",
+    };
+
+    private IReadOnlyList<ShownPicture> Shown(ApprovalSummary summary) =>
+    [
+        .. summary.Pictures.Select(picture => new ShownPicture(
+            picture.Look ?? new LookPicture(picture.Name, "", "", 0, 0, false) { NotKept = "No look call records it." },
+            LookPlace.Picture(Repository, Task.TaskId, picture.Name),
+            picture.Attempt,
+            picture.Commit)
+        {
+            Chosen = new ChosenNote(picture.Caption, picture.StepId, picture.WorkChanged),
+        }),
+    ];
+}

@@ -287,6 +287,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             ? Task.Run(() => Quietly(() => archive.Change(from, to)))
             : Task.FromResult<string?>(null);
 
+    public Task<ChangeSize?> ChangeSizeAsync(string repository, string taskId) =>
+        Find(repository, taskId) is { BaseCommit: { } from, WorkHead: { } to } && Archive(repository) is { } archive
+            ? Task.Run(() => Quietly(() => archive.Size(from, to)))
+            : Task.FromResult<ChangeSize?>(null);
+
+    public Task<WrittenPlan?> PlanAsync(string repository, string taskId) =>
+        Find(repository, taskId) is { WritesPlan: { } plan, BaseCommit: { } from, WorkHead: { } to } task && Archive(repository) is { } archive
+            ? Task.Run(() => Quietly(() => archive.Plan(task.RewrittenDocument, plan, from, to)))
+            : Task.FromResult<WrittenPlan?>(null);
+
     public Task<string?> RecordAsync(string repository, string taskId, string fileName)
     {
         if (Find(repository, taskId) is not { } task || Archive(repository) is not { } archive)

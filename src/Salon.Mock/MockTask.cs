@@ -92,10 +92,15 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
         }
     }
 
-    public void Start(Step step)
+    /// <summary>The end of the work, which a step begins on.</summary>
+    private string? _head;
+
+    /// <param name="onto">The commit the step begins on, where the work was moved since the last one.</param>
+    public void Start(Step step, string? onto = null)
     {
         var attempt = _attempts[step.Id] = _attempts.GetValueOrDefault(step.Id) + 1;
-        Add(new StepStarted { StepId = step.Id, Attempt = attempt, BaseCommit = Commit(_events.Count), Model = step.RunsOnProvider ? Models.GetValueOrDefault(step.Model, "model-strong") : null });
+        _head = onto ?? _head ?? Commit(0);
+        Add(new StepStarted { StepId = step.Id, Attempt = attempt, BaseCommit = _head, Model = step.RunsOnProvider ? Models.GetValueOrDefault(step.Model, "model-strong") : null });
         if (Rights.HeldBy(step) is { Count: > 0 } rights)
         {
             Add(new RightsGranted { StepId = step.Id, Attempt = attempt, Rights = rights });
@@ -143,15 +148,20 @@ internal sealed class MockTask(string repository, string taskId, string shortcod
     });
 
     /// <param name="asking">True where the attempt ends to wait for the answers to what it asked.</param>
-    public void Finish(Step step, bool succeeded, string result, bool asking = false) => Add(new StepFinished
+    public void Finish(Step step, bool succeeded, string result, bool asking = false)
     {
-        StepId = step.Id,
-        Attempt = _attempts[step.Id],
-        Asking = asking,
-        Succeeded = succeeded,
-        Commit = succeeded && step.Kind == StepKind.Author ? Commit(_events.Count) : null,
-        Result = result,
-    });
+        var commit = succeeded && step.Kind == StepKind.Author ? Commit(_events.Count) : null;
+        _head = commit ?? _head;
+        Add(new StepFinished
+        {
+            StepId = step.Id,
+            Attempt = _attempts[step.Id],
+            Asking = asking,
+            Succeeded = succeeded,
+            Commit = commit,
+            Result = result,
+        });
+    }
 
     public void Back(Loop loop)
     {

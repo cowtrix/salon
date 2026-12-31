@@ -278,7 +278,7 @@ part holds. A task's folder is `docs/salon/tasks/<task id>/` in the main checkou
 `driver.out`, `sources/` with the whole text of each search and fetch ([server.md](server.md),
 "Rights"), `looks/` with the pictures of each `look` ([workflows.md](workflows.md)), and the
 records below. The files of `sources/` and `looks/` are not committed. `looks/` holds at most 200
-pictures, and salon removes the oldest to make room.
+pictures, and salon removes the oldest that no report chose to make room.
 
 Salon removes `looks/` whole once its pictures are no longer needed:
 

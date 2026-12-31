@@ -106,7 +106,11 @@
 
             @if (Step.Step.Kind == StepKind.HumanGate)
             {
-                @if (attempt is { Interrupted: false, Decision: { } decision })
+                // A stripped task would be summed up as lacking what it only leaves out.
+                var summed = _summed ?? (Step.Status == StepStatus.AwaitingDecision && attempt is { Interrupted: false, Decision: null }
+                    && Whole is { Stripped: false } whole ? whole : null);
+
+                @if (_summed is null && attempt is { Interrupted: false, Decision: { } decision })
                 {
                     <div class="result @(decision.Approved ? "passed" : "failed")">
                         <h3>@(decision.Approved ? "Approved" : decision.SentBack ? "Sent back" : "Declined")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
@@ -116,11 +120,17 @@
                         }
                     </div>
                 }
-                else if (!attempt.Interrupted)
+                else if (_summed is not null || !attempt.Interrupted)
                 {
                     <div class="result awaiting">
                         <h3>Since @Format.Time(attempt.StartedAt)</h3>
                     </div>
+                }
+
+                @if (summed is not null)
+                {
+                    <ApprovalSummaryView @key="TaskId" Task="summed" Repository="@Repository" GoneWhy="@PicturesGone"
+                                         OnChange="OnChange" OnOpenChanged="SummaryReading" />
                 }
             }
             else if (urgent)
@@ -224,6 +234,9 @@
     /// <summary>While a text is open: the attempt shown and the first entry of its transcript, which a newer feed does not move.</summary>
     private (int Attempt, int From)? _reading;
 
+    /// <summary>While a text or picture of a gate's summary is open: the task it was drawn from, which a decision made elsewhere does not take away.</summary>
+    private TaskView? _summed;
+
     private readonly ViewMemory _own = new();
 
     private ElementReference _frame;
@@ -236,6 +249,10 @@
     /// <summary>Where given, the role opens the brief and not a dialog of its own.</summary>
     [Parameter]
     public EventCallback OnBrief { get; set; }
+
+    /// <summary>Told that a waiting gate's size of the change was pressed, which opens the change.</summary>
+    [Parameter]
+    public EventCallback OnChange { get; set; }
 
     /// <summary>Whether the attempt's files are listed here. Off where another view holds them.</summary>
     [Parameter]
@@ -527,6 +544,12 @@
         return OnReading.InvokeAsync(open);
     }
 
+    private Task SummaryReading(bool open)
+    {
+        _summed = open ? Whole : null;
+        return Reading(open);
+    }
+
     private IReadOnlyList<ShownPicture> Shown(AttemptView attempt, ToolCallView call) =>
         [.. call.Pictures.Select(picture => new ShownPicture(picture, LookPlace.Picture(Repository, TaskId, picture.Name), ChosenIndex + 1, attempt.Commit))];
 
@@ -613,6 +636,7 @@
         {
             _shown = shown;
             _reading = null;
+            _summed = null;
         }
     }
 }

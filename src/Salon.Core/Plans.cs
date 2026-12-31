@@ -384,6 +384,27 @@ public static partial class Plans
     [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
     private static partial Regex Fence();
 
+    /// <summary>
+    /// Follows a document's fenced blocks line by line: <paramref name="fence"/> is the mark that opened the block the
+    /// reading is in, null outside one. True where the line is a fence's mark. A block is closed only by its own mark,
+    /// at least as long as the one that opened it, alone on its line. A line of backticks with more backticks after it
+    /// is a span of code, and opens nothing.
+    /// </summary>
+    private static bool FenceMark(string line, ref string? fence)
+    {
+        if (Fence().Match(line) is not { Success: true } marks
+            || (fence is null && marks.Groups[1].Value[0] == '`' && marks.Groups[2].Value.Contains('`')))
+        {
+            return false;
+        }
+
+        var mark = marks.Groups[1].Value;
+        fence = fence is null ? mark
+            : mark[0] == fence[0] && mark.Length >= fence.Length && marks.Groups[2].Value.Trim().Length == 0 ? null
+            : fence;
+        return true;
+    }
+
     /// <summary>A step's line after its box: its label in <c>[[ ]]</c>, its marks in <c>{ }</c>, then its text.</summary>
     [GeneratedRegex(@"^\[\[([^\[\]]*)\]\]\s*(?:\{([^}]*)\})?\s*(.*)$")]
     private static partial Regex StepLine();
@@ -421,14 +442,7 @@ public static partial class Plans
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
-            if (Fence().Match(line) is { Success: true } marks && (fence is not null || marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')))
-            {
-                var mark = marks.Groups[1].Value;
-                fence = fence is null ? mark
-                    : mark[0] == fence[0] && mark.Length >= fence.Length && marks.Groups[2].Value.Trim().Length == 0 ? null
-                    : fence;
-            }
-            else if (fence is null && TerritoryLine().IsMatch(line))
+            if (!FenceMark(line, ref fence) && fence is null && TerritoryLine().IsMatch(line))
             {
                 lines[i] = $"Territory: {string.Join(", ", territory)}{(lines[i].EndsWith('\r') ? "\r" : "")}";
                 return string.Join('\n', lines);
@@ -457,20 +471,13 @@ public static partial class Plans
         {
             var line = lines[i].TrimEnd('\r');
 
-            // A block is closed only by its own mark, at least as long as the one that opened it, alone on its line.
-            // A line of backticks with more backticks after it is a span of code, and opens nothing.
-            if (Fence().Match(line) is { Success: true } marks && (fence is not null || marks.Groups[1].Value[0] != '`' || !marks.Groups[2].Value.Contains('`')))
+            var outside = fence is null;
+            if (FenceMark(line, ref fence))
             {
-                var mark = marks.Groups[1].Value;
-                if (fence is null)
+                if (outside)
                 {
                     End();
-                    fence = mark;
                     fenceLine = i + 1;
-                }
-                else if (mark[0] == fence[0] && mark.Length >= fence.Length && marks.Groups[2].Value.Trim().Length == 0)
-                {
-                    fence = null;
                 }
 
                 continue;

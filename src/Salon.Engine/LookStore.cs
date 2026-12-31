@@ -61,11 +61,15 @@ internal sealed class LookStore(string taskFolder)
         }
     }
 
+    /// <summary>Whether a picture of this name is still in the folder.</summary>
+    internal bool Has(string name) => File.Exists(Path.Combine(Folder, name));
+
     /// <summary>
-    /// Copies the pictures of one look under the names they have, then removes the oldest beyond <see cref="LookPicture.MostKept"/>.
-    /// Gives an entry for each picture, kept or not. No failure of a file is thrown.
+    /// Copies the pictures of one look under the names they have, then removes the oldest beyond <see cref="LookPicture.MostKept"/>,
+    /// passing over those named in <paramref name="spared"/>. Gives an entry for each picture, kept or not. No failure of a
+    /// file is thrown.
     /// </summary>
-    public IReadOnlyList<LookPicture> Keep(IReadOnlyList<LookedPage> pages, string view, LookRequest request)
+    public IReadOnlyList<LookPicture> Keep(IReadOnlyList<LookedPage> pages, string view, LookRequest request, IReadOnlySet<string> spared)
     {
         var pictures = pages
             .SelectMany(page => page.Files.Select(file => new LookPicture(Path.GetFileName(file), page.Path, view, request.Width, request.Height, request.Dark)
@@ -75,7 +79,7 @@ internal sealed class LookStore(string taskFolder)
             .ToList();
         if (pictures.Any(picture => picture.NotKept is null))
         {
-            RemoveOldest();
+            RemoveOldest(spared);
         }
 
         return pictures;
@@ -134,7 +138,7 @@ internal sealed class LookStore(string taskFolder)
         }
     }
 
-    private void RemoveOldest()
+    private void RemoveOldest(IReadOnlySet<string> spared)
     {
         try
         {
@@ -144,7 +148,8 @@ internal sealed class LookStore(string taskFolder)
                 .Where(picture => picture.Taken is not null)
                 .OrderBy(picture => picture.Taken!.Value)
                 .ToList();
-            foreach (var (file, _) in kept.Take(kept.Count - LookPicture.MostKept))
+            // A spared picture counts toward the most kept, and another goes in its place.
+            foreach (var (file, _) in kept.Where(picture => !spared.Contains(Path.GetFileName(picture.File))).Take(kept.Count - LookPicture.MostKept))
             {
                 Delete(file);
             }

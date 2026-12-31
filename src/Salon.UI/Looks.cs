@@ -6,7 +6,15 @@ namespace Salon.UI;
 /// <param name="Address">Not asked for where the picture was not kept.</param>
 /// <param name="Attempt">The attempt as the page numbers it.</param>
 /// <param name="Commit">The attempt's commit; null where it has none.</param>
-public sealed record ShownPicture(LookPicture Look, string Address, int Attempt, string? Commit);
+public sealed record ShownPicture(LookPicture Look, string Address, int Attempt, string? Commit)
+{
+    /// <summary>Set where an agent chose the picture to show; null for one a <c>look</c> call's own grid shows.</summary>
+    public ChosenNote? Chosen { get; init; }
+}
+
+/// <summary>What is said beside a picture an agent chose.</summary>
+/// <param name="WorkChanged">Null where the commit the picture shows, or the work's end, is not known.</param>
+public sealed record ChosenNote(string Caption, string StepId, bool? WorkChanged);
 
 /// <summary>Where the server answers with a picture a task's <c>look</c> call kept.</summary>
 public static class LookPlace

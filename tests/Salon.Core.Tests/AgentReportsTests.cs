@@ -4,6 +4,24 @@ public class AgentReportsTests
 {
     private static string One(string kind, string title) => $$"""[{ "kind": "{{kind}}", "title": "{{title}}", "detail": "" }]""";
 
+    private static ReportSent Chose(int attempt, params string[] names) =>
+        new() { StepId = "implement", Attempt = attempt, Findings = [], Shown = names.Length == 0 ? null : [.. names.Select(name => new ChosenPicture(name, "A page."))] };
+
+    private static StepStarted Started(int attempt) => new() { StepId = "implement", Attempt = attempt, BaseCommit = "c" };
+
+    private static string[] Chosen(params TaskEvent[] events) =>
+        [.. TaskState.Fold(events.Select((e, i) => e with { Seq = i + 1 })).ChosenPictures.Values.SelectMany(chosen => chosen).Select(picture => picture.Name).Order()];
+
+    [Fact]
+    public void A_later_report_replaces_an_attempts_choice_and_leaves_another_attempts_until_that_attempt_is_run_again()
+    {
+        TaskEvent[] twice = [Started(1), Chose(1, "1-1.png"), Started(2), Chose(2, "2-1.png"), Chose(2, "2-2.png")];
+
+        Assert.Equal(["1-1.png", "2-2.png"], Chosen(twice));
+        Assert.Equal(["1-1.png"], Chosen([.. twice, Chose(2)]));
+        Assert.Equal(["1-1.png"], Chosen([.. twice, Started(2)]));
+    }
+
     [Fact]
     public void A_title_over_the_limit_is_refused_and_the_refusal_names_the_limit()
     {
@@ -44,6 +62,45 @@ public class AgentReportsTests
 
         Assert.Null(findings);
         Assert.Contains("done, partly done, needs you", why);
+    }
+
+    private static string Pictures(int count, string caption = "A page.") =>
+        $"[{string.Join(',', Enumerable.Range(1, count).Select(i => $$"""{ "path": "{{i}}.png", "caption": "{{caption}}" }"""))}]";
+
+    private static (IReadOnlyList<(string Path, string Caption)>? Chosen, string? Refusal) Choose(string show) =>
+        AgentReports.Choosing(["[]", "", "", show]);
+
+    [Fact]
+    public void Four_pictures_with_captions_of_120_characters_are_taken_and_one_more_of_either_is_refused()
+    {
+        Assert.Equal(4, Choose(Pictures(4, new string('a', 120))).Chosen!.Count);
+
+        Assert.Contains("the most is 4", Choose(Pictures(5)).Refusal);
+        Assert.Contains("the most is 120", Choose(Pictures(1, new string('a', 121))).Refusal);
+    }
+
+    [Theory]
+    [InlineData("""[{ "path": "a.png" }]""", "needs a caption of one line")]
+    [InlineData("""[{ "path": "a.png", "caption": "  " }]""", "needs a caption of one line")]
+    [InlineData("""[{ "path": "a.png", "caption": "One\nTwo" }]""", "needs a caption of one line")]
+    [InlineData("""[{ "caption": "A page." }]""", "needs a path")]
+    [InlineData("""[{ "path": "a.png", "caption": "A page." }, { "path": "a.png", "caption": "Again." }]""", "given already")]
+    [InlineData("""["a.png"]""", "as an array")]
+    [InlineData("a.png", "as an array")]
+    public void A_picture_to_show_that_is_not_whole_or_is_given_twice_is_refused(string show, string why)
+    {
+        var (chosen, refusal) = Choose(show);
+
+        Assert.Null(chosen);
+        Assert.Contains(why, refusal);
+    }
+
+    [Fact]
+    public void An_empty_array_to_show_is_the_same_as_none_and_a_report_that_gives_show_is_still_read()
+    {
+        Assert.Empty(Choose("[]").Chosen!);
+        Assert.Empty(AgentReports.Choosing(["[]"]).Chosen!);
+        Assert.NotNull(AgentReports.Sent(["[]", "", "", Pictures(1)], author: false).Findings);
     }
 
     private static (SuggestedAct? Act, string? Refusal) Suggest(string suggestion, long? budget = 1000) =>

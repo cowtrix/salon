@@ -199,6 +199,11 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             return new ToolCallResult($"Refused: {why}", null, Refused: true);
         }
 
+        if (AgentReports.Choosing(given).Chosen is not [])
+        {
+            return new ToolCallResult("Refused: A conversation has no `look`, so it has no picture to show. Send the report without `show`.", null, Refused: true);
+        }
+
         if (Read(settings.Directory).OpenTurn is not { } turn)
         {
             return new ToolCallResult("Refused: No turn is under way.", null, Refused: true);

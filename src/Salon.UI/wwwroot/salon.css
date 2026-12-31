@@ -872,6 +872,32 @@ button.link:hover { text-decoration: underline; }
 .transcript .call-body { color: var(--text); margin-left: 1.1rem; }
 .transcript .report-line.summed { margin: 0; }
 .pictures { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0.3rem 0 0.2rem 1.1rem; padding: 0; }
+/* Chosen pictures carry what is said of them beneath each. */
+.pictures.chosen { gap: 0.9rem; margin-left: 0; }
+.pictures.chosen > li { display: flex; flex-direction: column; gap: 0.1rem; overflow-wrap: anywhere; width: 14rem; }
+.pictures.chosen p { margin: 0; }
+.picture-from { color: var(--muted); font-size: 0.75rem; }
+.picture-since { align-items: center; color: var(--escalated); display: flex; font-size: 0.8rem; gap: 0.3rem; }
+.pictures.chosen .picture-thumb { height: 8.5rem; width: 100%; }
+.approval-summary h3 { margin: 0.9rem 0 0.2rem; }
+.approval-summary > p { margin: 0.2rem 0; }
+.approval-summary .summary-said { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0 0.5rem; margin: 0.3rem 0 0.1rem; }
+.approval-summary .summary-glance { font-weight: 600; }
+.approval-summary > .plan-from { font-size: 0.8rem; overflow-wrap: anywhere; }
+/* A long word wraps, so that the page never scrolls sideways; a table and a block of code scroll within themselves. */
+.plan-document { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; margin: 0.3rem 0; min-width: 0; overflow-wrap: anywhere; padding: 0.5rem 0.8rem 0.7rem; }
+.plan-document table { overflow-wrap: normal; }
+.plan-document .markdown h4 { font-size: 1.2rem; }
+.plan-document .markdown h5 { font-size: 1.05rem; }
+/* A part's first block stands as it would among the rest of the document. */
+.plan-document > .markdown + .markdown > :first-child { margin-top: 0.45rem; }
+.plan-document > .markdown + .markdown > :is(h4, h5, h6):first-child { margin-top: 0.7rem; }
+.summary-said .icon { align-self: center; color: var(--status); }
+/* The detail goes beneath the title; a narrow window has one column only. */
+.approval-summary .findings > li > .long-text { grid-column: 2; justify-self: start; min-width: 0; }
+@media (max-width: 640px) { .approval-summary .findings > li > .long-text { grid-column: 1; } }
+.change-size .added { color: var(--passed); }
+.change-size .removed { color: var(--failed); }
 .picture-thumb { background: var(--bg); height: 5.5rem; overflow: hidden; padding: 0; width: 8.5rem; }
 .picture-thumb img { display: block; height: 100%; object-fit: cover; object-position: top; width: 100%; }
 .picture-thumb .picture-none { display: block; font-size: 0.75rem; line-height: 1.3; max-height: 100%; overflow: hidden; padding: 0.25rem 0.4rem; }

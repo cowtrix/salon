@@ -309,12 +309,7 @@ public sealed class TaskArchive
     /// <summary>The diff between two commits as text, cut to <see cref="ChangeLimit"/> characters. Null when git cannot produce it.</summary>
     public string? Change(string from, string to)
     {
-        if (!IsCommit(from) || !IsCommit(to))
-        {
-            return null;
-        }
-
-        var text = _source.ReadDiff(from, to);
+        var text = Diff(from, to);
         if (text is null)
         {
             return null;
@@ -323,8 +318,37 @@ public sealed class TaskArchive
         return text.Length <= ChangeLimit ? text : $"{text[..ChangeLimit]}\n[{text.Length - ChangeLimit} more characters removed]\n";
     }
 
+    /// <summary>The size of the whole change between two commits, however long its text. Null when git cannot produce it.</summary>
+    public ChangeSize? Size(string from, string to) => Diff(from, to) is { } diff ? ChangeSize.Of(diff) : null;
+
+    private string? Diff(string from, string to) => IsCommit(from) && IsCommit(to) ? _source.ReadDiff(from, to) : null;
+
     /// <summary>A file as a commit holds it. Null when the commit does not hold it as a plain file.</summary>
     public string? FileAt(string commit, string path) => IsCommit(commit) ? _source.ReadFileAt(commit, path) : null;
+
+    /// <summary>
+    /// The document of the plan a task writes, as <paramref name="commit"/> holds it. <paramref name="from"/> is the
+    /// task's base commit, and the rest are as its log records them. Null where it cannot be read.
+    /// </summary>
+    public WrittenPlan? Plan(string? rewritten, string? writesPlan, string from, string commit) =>
+        IsCommit(from) && IsCommit(commit)
+        && PlanPath(_source, rewritten, writesPlan, from, commit) is { } path
+        && _source.ReadFileAt(commit, path) is { } text
+            ? new WrittenPlan(path, text, commit)
+            : null;
+
+    /// <summary>
+    /// The path of the document of the plan a task writes: the one it rewrites, else the file of the plan's address
+    /// that it changed and <paramref name="commit"/> holds. Null where there is none yet.
+    /// </summary>
+    internal static string? PlanPath(Salon.SourceControl.IRepository repository, string? rewritten, string? writesPlan, string from, string commit) =>
+        rewritten
+        ?? (Addresses.Parse(writesPlan) is { } plan
+            ? repository.PathsChanged(from, commit).FirstOrDefault(path =>
+                path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal)
+                && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan
+                && repository.FileExistsAt(commit, path))
+            : null);
 
     /// <summary>Only a full or short hash reaches git, so nothing read from a log can be taken as an option.</summary>
     private static bool IsCommit(string? text) => text is { Length: >= 7 and <= 64 } && text.All(char.IsAsciiHexDigit);

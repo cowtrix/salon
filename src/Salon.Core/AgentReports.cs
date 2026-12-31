@@ -39,6 +39,10 @@ public static class AgentReports
 
     public const int LongestReason = 120;
 
+    public const int MostShown = 4;
+
+    public const int LongestCaption = 120;
+
     /// <summary>The acts that may be suggested: those that end and undo nothing. Decline and Revert are never.</summary>
     public static readonly IReadOnlyList<string> Suggestible =
         ["approve", "send back", "retry", "retry with a note", "add budget", "merge", "resume", "archive", "message"];
@@ -60,7 +64,7 @@ public static class AgentReports
     /// </summary>
     public static (IReadOnlyList<Finding>? Findings, ReportVerdict? Verdict, string? Refusal) Sent(IReadOnlyList<string> given, bool author)
     {
-        if (given is not ([_] or [_, _] or [_, _, _]))
+        if (given is not ([_] or [_, _] or [_, _, _] or [_, _, _, _]))
         {
             return (null, null, "Give the findings.");
         }
@@ -162,6 +166,72 @@ public static class AgentReports
             }
 
             return (new SuggestedAct(act, amount, reason), null);
+        }
+        catch (JsonException)
+        {
+            return (null, Form);
+        }
+    }
+
+    /// <summary>
+    /// The pictures a call of the tool chose to show, which are its fourth argument as JSON, or why they are not taken.
+    /// None where the argument is left out. Whether a path is a picture's is for the caller to say.
+    /// </summary>
+    public static (IReadOnlyList<(string Path, string Caption)>? Chosen, string? Refusal) Choosing(IReadOnlyList<string> given)
+    {
+        if (given.Count < 4 || string.IsNullOrWhiteSpace(given[3]))
+        {
+            return ([], null);
+        }
+
+        const string Form = "Give the pictures to show as an array, each { \"path\", \"caption\" }.";
+        try
+        {
+            using var document = JsonDocument.Parse(given[3]);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return (null, Form);
+            }
+
+            if (document.RootElement.GetArrayLength() is > MostShown and var count)
+            {
+                return (null, $"{count} pictures are given to show, and the most is {MostShown}.");
+            }
+
+            var chosen = new List<(string Path, string Caption)>();
+            foreach (var item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    return (null, Form);
+                }
+
+                var number = chosen.Count + 1;
+                var (path, caption) = (Text(item, "path"), Text(item, "caption"));
+                if (path.Length == 0)
+                {
+                    return (null, $"Picture {number} needs a path.");
+                }
+
+                if (caption.Length == 0 || caption.Any(char.IsControl))
+                {
+                    return (null, $"Picture {number} needs a caption of one line.");
+                }
+
+                if (caption.Length > LongestCaption)
+                {
+                    return (null, $"The caption of picture {number} is {caption.Length} characters long, and the most is {LongestCaption}.");
+                }
+
+                if (chosen.Any(c => c.Path == path))
+                {
+                    return (null, $"Picture {number} is given already. Give each picture once.");
+                }
+
+                chosen.Add((path, caption));
+            }
+
+            return (chosen, null);
         }
         catch (JsonException)
         {

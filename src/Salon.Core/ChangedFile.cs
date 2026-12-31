@@ -9,6 +9,17 @@ public enum ChangeKind
     Copied,
 }
 
+/// <summary>How big a change is.</summary>
+public sealed record ChangeSize(int Files, int Added, int Removed)
+{
+    /// <summary>Counted from a whole diff: one that was cut short counts short.</summary>
+    public static ChangeSize Of(string diff)
+    {
+        var files = ChangedFile.Parse(diff);
+        return new ChangeSize(files.Count, files.Sum(f => f.Added), files.Sum(f => f.Removed));
+    }
+}
+
 /// <summary>One file of a change, as git's unified diff tells of it.</summary>
 public sealed record ChangedFile(string Path, ChangeKind Kind, int Added, int Removed)
 {

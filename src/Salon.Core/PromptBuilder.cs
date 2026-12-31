@@ -306,6 +306,7 @@ public static class PromptBuilder
                 sb.Append("Say only what is particular to this review: no title or sentence that would be true of any review. A later call replaces an earlier one. ");
                 sb.Append($"You may suggest one act with `suggest`, such as approve or retry, with a reason of at most {AgentReports.LongestReason} characters that says only what differs this time. What is always true of the act is in the button's tip. ");
                 sb.Append("Where you fail the change and could not send the findings, write what is wrong as plain text before you answer: the author is given that.\n");
+                ShowPictures(sb, tools);
             }
             else
             {
@@ -407,6 +408,7 @@ public static class PromptBuilder
                     ["longest"] = $"{AgentReports.LongestTitle}",
                     ["reasonLongest"] = $"{AgentReports.LongestReason}",
                 })).Append('\n');
+                ShowPictures(sb, tools);
             }
 
             if (tools.Contains(PlanNotes.Tool))
@@ -725,6 +727,23 @@ public static class PromptBuilder
         }
 
         sb.Append("Do not fail the change for leaving out what lay outside what could be written. Where something was left out for that reason, report that as a finding.\n");
+    }
+
+    /// <summary>Asks a step that holds <c>look</c> for pictures to show with its report. To be called only where it holds <c>send_report</c>.</summary>
+    private static void ShowPictures(StringBuilder sb, IReadOnlyList<string> tools)
+    {
+        if (!tools.Contains(ToolCommands.Look))
+        {
+            return;
+        }
+
+        sb.Append('\n').Append(Texts.Fill("show-pictures", new Dictionary<string, string>
+        {
+            ["look"] = ToolCommands.Look,
+            ["tool"] = AgentReports.Tool,
+            ["most"] = $"{AgentReports.MostShown}",
+            ["longest"] = $"{AgentReports.LongestCaption}",
+        })).Append('\n');
     }
 
     private static void Tools(StringBuilder sb,IReadOnlyList<string> tools, bool selectTests, bool lookTakesView, SalonConfig? config, IReadOnlyList<string> runnable)

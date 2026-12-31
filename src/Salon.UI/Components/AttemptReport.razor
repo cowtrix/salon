@@ -44,25 +44,10 @@
     /// <summary>A review that judged nothing. An author's attempt passed or failed, whatever made it fail.</summary>
     private bool Unjudged => Kind == StepKind.Verify && (Attempt.NoVerdict || Attempt.Succeeded is null);
 
-    private (string Word, string Icon, string Css) Judged()
-    {
-        // Not judged, whatever its agent had said before the pause.
-        if (Attempt.Held)
-        {
-            return (Format.Label(Attempt), "pause", Format.Css(Attempt));
-        }
-
-        // An attempt salon failed is not drawn as done on its author's word.
-        if (Attempt.Verdict is { } said && (Attempt.Succeeded != false || said == ReportVerdict.NeedsYou))
-        {
-            return VerdictWords.Of(said);
-        }
-
-        return Unjudged ? ("No verdict", "circle-dashed", "waiting")
-            : Attempt.Asked ? ("Asked", "circle-help", "awaiting")
-            : Attempt.Succeeded == true ? ("Passed", "circle-check", "passed")
-            : ("Failed", "circle-x", "failed");
-    }
+    // Only a finished attempt is drawn, so the one with no judgement is held.
+    private (string Word, string Icon, string Css) Judged() => Attempt.Judged(Kind) is { } judged
+        ? VerdictWords.Of(judged)
+        : (Format.Label(Attempt), "pause", Format.Css(Attempt));
 
     /// <summary>What salon knows of an attempt, each only where there is something to say.</summary>
     private static IReadOnlyList<(string Name, string Value, string? Exact)> Of(AttemptView attempt) => ReportFigures.Of(

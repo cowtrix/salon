@@ -41,6 +41,8 @@ internal static class OneRepository
 
     public static Task<string?> ChangeAsync(this FolderTaskFeed feed, string taskId) => feed.ChangeAsync(feed.Only(), taskId);
 
+    public static Task<ChangeSize?> ChangeSizeAsync(this FolderTaskFeed feed, string taskId) => feed.ChangeSizeAsync(feed.Only(), taskId);
+
     public static Task<string?> RecordAsync(this FolderTaskFeed feed, string taskId, string fileName) => feed.RecordAsync(feed.Only(), taskId, fileName);
 }
 

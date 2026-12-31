@@ -1,11 +1,12 @@
 using Salon.Core;
+using Salon.Providers;
 using Salon.SourceControl;
 
 namespace Salon.Engine.Tests;
 
 public sealed class LookToolTests
 {
-    private sealed class FakeLooker : IPageLooker
+    internal sealed class FakeLooker : IPageLooker
     {
         public List<LookJob> Jobs { get; } = [];
 
@@ -63,14 +64,15 @@ public sealed class LookToolTests
     private static Step Reviewer => new() { Id = "review", Kind = StepKind.Verify, Verifies = ["implement"] };
 
     private static (StepTools Tools, List<TaskEvent> Log, FakeLooker Looker, string Worktree) Make(
-        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null, IResourceQueue? resources = null, StepFiles? files = null)
+        SimulatedTestRepo repo, SalonConfig config, Step step, bool commands = true, string? scratch = "scratch", Func<IReadOnlyList<string>, IReadOnlyList<string>>? outside = null, IResourceQueue? resources = null, StepFiles? files = null,
+        List<TaskEvent>? shared = null, int attempt = 1)
     {
-        var log = new List<TaskEvent>();
+        var log = shared ?? [];
         var looker = new FakeLooker();
         var source = repo.Source.Open(repo.Root, new Signature("test", "test@localhost"));
         var folder = repo.NewFolder();
         var tools = new StepTools(
-            config, step, 1, source.AddWorkingCopy(folder, source.Head()),
+            config, step, attempt, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(3), outside ?? (_ => []),
             e =>
             {
@@ -85,8 +87,151 @@ public sealed class LookToolTests
             resources: resources,
             taskId: "task-1",
             looker: looker,
-            scratch: scratch, files: files);
+            scratch: scratch, files: files,
+            spared: () => TaskState.Fold(log).ChosenPictures.Values.SelectMany(chosen => chosen).Select(picture => picture.Name).ToHashSet(StringComparer.Ordinal));
         return (tools, log, looker, folder);
+    }
+
+    private static Task<ToolCallResult> Look(StepTools tools, FakeLooker looker, params string[] files)
+    {
+        looker.Gives = _ => new LookResult([new LookedPage("/", files, "Title", [], null)], null, "", TimeSpan.Zero, ToolProcessEnd.Completed);
+        return tools.CallAsync(ToolCommands.Look, ["plans", "", "", "", "/"], CancellationToken.None);
+    }
+
+    private static Task<ToolCallResult> Show(StepTools tools, params (string Path, string Caption)[] chosen) =>
+        tools.CallAsync(
+            AgentReports.Tool,
+            ["[]", "done", "", System.Text.Json.JsonSerializer.Serialize(chosen.Select(picture => new { path = picture.Path, caption = picture.Caption }))],
+            CancellationToken.None);
+
+    /// <summary>Puts 200 pictures in the task's <c>looks/</c>, taken after calls 1 to 8 and before call 300.</summary>
+    private static string Filled(SimulatedTestRepo repo)
+    {
+        var kept = Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, "task-1", "looks")).FullName;
+        foreach (var call in Enumerable.Range(9, 200))
+        {
+            File.WriteAllBytes(Path.Combine(kept, $"{call}-1.png"), Png);
+        }
+
+        return kept;
+    }
+
+    [Fact]
+    public async Task A_report_records_the_chosen_pictures_by_name_and_a_later_one_without_them_leaves_none()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (tools, log, looker, _) = Make(repo, Config, Author, scratch: scratch.Path);
+        await using var held = tools;
+        var first = Pictured(scratch, "1-1.png", Png);
+        var second = Pictured(scratch, "1-2.png", Png);
+        await Look(tools, looker, first, second);
+
+        Assert.False((await Show(tools, (second, " The list, filled. "), (first, "The plane."))).Refused);
+
+        var report = Assert.Single(log.OfType<ReportSent>());
+        Assert.Equal([new ChosenPicture("1-2.png", "The list, filled."), new ChosenPicture("1-1.png", "The plane.")], report.Shown);
+        Assert.DoesNotContain("scratch", SalonJson.SerializeEvent(report), StringComparison.Ordinal);
+        Assert.DoesNotContain("looks", SalonJson.SerializeEvent(report), StringComparison.Ordinal);
+
+        await tools.CallAsync(AgentReports.Tool, ["[]", "done"], CancellationToken.None);
+
+        Assert.Null(log.OfType<ReportSent>().Last().Shown);
+    }
+
+    [Fact]
+    public async Task A_report_refused_for_its_findings_is_logged_without_the_pictures_it_chose()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (tools, log, looker, _) = Make(repo, Config, Author, scratch: scratch.Path);
+        await using var held = tools;
+        var picture = Pictured(scratch, "1-1.png", Png);
+        await Look(tools, looker, picture);
+        const string Findings = """[{"kind":"wish","title":"A title","detail":"A detail."}]""";
+        var show = System.Text.Json.JsonSerializer.Serialize(new[] { new { path = picture, caption = "The plane." } });
+
+        var result = await tools.CallAsync(AgentReports.Tool, [Findings, "done", "", show], CancellationToken.None);
+
+        Assert.True(result.Refused);
+        Assert.Empty(log.OfType<ReportSent>());
+        Assert.Equal([Findings, "done", ""], Assert.Single(log.OfType<ToolCallRefused>()).Select);
+    }
+
+    [Fact]
+    public async Task A_picture_of_an_earlier_attempt_or_one_that_was_not_kept_is_refused_and_the_earlier_report_stays()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (first, log, looker, _) = Make(repo, Config, Author, scratch: scratch.Path);
+        await using var held = first;
+        var earlier = Pictured(scratch, "1-1.png", Png);
+        await Look(first, looker, earlier);
+
+        var (second, _, later, _) = Make(repo, Config, Author, scratch: scratch.Path, shared: log, attempt: 2);
+        await using var other = second;
+        var own = Pictured(scratch, "2-1.png", Png);
+        var photograph = Pictured(scratch, "2-2.png", [0xFF, 0xD8, 0xFF, 0xE0]);
+        await Look(second, later, own, photograph);
+        await Show(second, (own, "Mine."));
+
+        var theirs = await Show(second, (own, "Mine."), (earlier, "From before."));
+        var unkept = await Show(second, (photograph, "Not a PNG."));
+
+        Assert.True(theirs.Refused);
+        Assert.Contains("picture 2 is not one that `look` gave in this run of your attempt", theirs.Text, StringComparison.Ordinal);
+        Assert.True(unkept.Refused);
+        Assert.Contains("2-2.png, was not kept. It is not a PNG picture.", unkept.Text, StringComparison.Ordinal);
+        Assert.Equal([new ChosenPicture("2-1.png", "Mine.")], Assert.Single(log.OfType<ReportSent>()).Shown);
+    }
+
+    [Fact]
+    public async Task A_step_that_is_not_given_look_is_refused_a_picture_to_show()
+    {
+        using var repo = new SimulatedTestRepo();
+        var (tools, log, _, _) = Make(repo, SimulatedTestRepo.DefaultConfig, Author);
+        await using var held = tools;
+
+        var result = await Show(tools, ("1-1.png", "A page."));
+
+        Assert.True(result.Refused);
+        Assert.Contains("not given `look`", result.Text, StringComparison.Ordinal);
+        Assert.Empty(log.OfType<ReportSent>());
+    }
+
+    [Fact]
+    public async Task The_limit_spares_what_every_attempt_chose_and_a_picture_it_removed_cannot_be_chosen()
+    {
+        using var repo = new SimulatedTestRepo();
+        using var scratch = new TempFolder();
+        var (first, log, looker, _) = Make(repo, Config, Author, scratch: scratch.Path);
+        await using var held = first;
+        var chosenFirst = Pictured(scratch, "1-1.png", Png);
+        var passedOver = Pictured(scratch, "1-2.png", Png);
+        await Look(first, looker, chosenFirst, passedOver);
+        await Show(first, (chosenFirst, "Kept for the person."));
+        var (second, _, later, _) = Make(repo, Config, Reviewer, scratch: scratch.Path, shared: log);
+        await using var other = second;
+        var chosenSecond = Pictured(scratch, "2-1.png", Png);
+        await Look(second, later, chosenSecond);
+        await second.CallAsync(
+            AgentReports.Tool,
+            ["[]", "", "", System.Text.Json.JsonSerializer.Serialize(new[] { new { path = chosenSecond, caption = "Seen by the reviewer." } })],
+            CancellationToken.None);
+        var kept = Filled(repo);
+
+        await Look(second, later, Pictured(scratch, "300-1.png", Png));
+
+        Assert.Equal(200, Directory.GetFiles(kept, "*.png").Length);
+        Assert.True(File.Exists(Path.Combine(kept, "1-1.png")));
+        Assert.True(File.Exists(Path.Combine(kept, "2-1.png")));
+        Assert.False(File.Exists(Path.Combine(kept, "1-2.png")));
+        Assert.False(File.Exists(Path.Combine(kept, "9-1.png")));
+
+        var removed = await Show(first, (passedOver, "Too late."));
+
+        Assert.True(removed.Refused);
+        Assert.Contains("1-2.png, has been removed", removed.Text, StringComparison.Ordinal);
     }
 
     [Fact]

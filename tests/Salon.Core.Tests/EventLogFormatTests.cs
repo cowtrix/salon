@@ -58,6 +58,29 @@ public class EventLogFormatTests
         Assert.Equal(pictures, Assert.IsType<ToolCallFinished>(SalonJson.ParseEvent(line)).Pictures);
     }
 
+    [Fact]
+    public void A_report_from_before_pictures_could_be_chosen_reads_and_is_written_back_without_them()
+    {
+        const string Old = """{"type":"reportSent","stepId":"review","attempt":1,"findings":[],"seq":4,"at":"2026-01-01T00:00:00+00:00"}""";
+
+        var read = Assert.IsType<ReportSent>(SalonJson.ParseEvent(Old));
+
+        Assert.Equal(("review", 1), (read.StepId, read.Attempt));
+        Assert.Null(read.Shown);
+        Assert.DoesNotContain("\"shown\"", SalonJson.SerializeEvent(read), StringComparison.Ordinal);
+    }
+
+    // The sample below leaves the list of chosen pictures null.
+    [Fact]
+    public void A_reports_chosen_pictures_survive_a_round_trip_through_the_log()
+    {
+        ChosenPicture[] shown = [new("3-1.png", "The plane, dark."), new("3-2.png", "The list.")];
+
+        var line = SalonJson.SerializeEvent(new ReportSent { StepId = "review", Attempt = 1, Findings = [], Shown = shown });
+
+        Assert.Equal(shown, Assert.IsType<ReportSent>(SalonJson.ParseEvent(line)).Shown);
+    }
+
     /// <summary>
     /// A sample of an event type, made without naming it: each settable property gets a value that is not its
     /// type's default (strings, numbers, booleans, times, enums), and a list gets an empty one. Any other property

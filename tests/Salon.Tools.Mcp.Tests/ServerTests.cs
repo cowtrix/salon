@@ -191,6 +191,18 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["icon", "name"], tool.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order());
     }
 
+    // A reviewer gives no verdict and may give no suggested act, and `show` is still to arrive fourth.
+    [Fact]
+    public async Task A_report_with_pictures_to_show_and_neither_verdict_nor_act_passes_them_fourth()
+    {
+        await using var client = await Connect(_endpoint);
+        var show = JsonSerializer.Deserialize<JsonElement>("""[{"path":"a.png","caption":"A page."}]""");
+
+        var sent = await client.CallToolAsync("send_report", new Dictionary<string, object?> { ["findings"] = Array.Empty<object>(), ["show"] = show });
+
+        Assert.Equal($"ran send_report [],,,{show.GetRawText()}", Text(sent));
+    }
+
     [Fact]
     public async Task The_report_tool_takes_a_test_a_call_and_log_all_optional_and_passes_them_on_in_order()
     {

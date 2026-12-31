@@ -267,8 +267,8 @@ Salon keeps a copy of each picture, under its file's name, in `looks/` of the ta
 git ignores. The call's line in the log lists the pictures: each one's name, path, view, width,
 height, light or dark, and why one was not kept. A picture is not kept where it is over 5 MB, is
 not a PNG, or cannot be read or copied; the call's exit code and answer are not changed by that.
-A task keeps at most 200 pictures, and the oldest are removed first. The log still lists one that
-was removed.
+A task keeps at most 200 pictures, and the oldest are removed first, save those chosen to be shown
+(see `send_report` below). The log still lists one that was removed.
 A call may give the window's width, 320 to 3840 pixels, and its height, 240 to 2160. A whole
 number outside its range is taken as the nearest bound, and the answer says which size was
 used.
@@ -861,6 +861,21 @@ A report may suggest one act to the person: Approve, Send back, Retry, Retry wit
 budget, Merge, Resume, Archive or Message, with a reason of at most 120 characters. Decline and
 Revert are never suggested. Only Add budget takes an amount, above zero and no more than the
 budget.
+
+A report of a step that is offered `look`, an author's or a reviewer's, may choose pictures to
+show the person, in `show`: at most 4 entries, each a picture's `path` and a `caption` of one
+line of at most 120 characters. The agent chooses, and is asked to where its work changes what a
+page shows. The pictures are the agent's own evidence: a chosen picture is no check. The path is
+the full path as a `look` of the same run of the attempt gave it. An author that goes on in its
+session cannot choose by the path of an earlier attempt. A path that no such `look` gave, a
+picture that was not kept or has been removed since, a picture given twice, more than 4 entries,
+an empty or longer caption, and `show` from a step with no `look` are each refused with the
+reason. A refused `show` refuses the whole call, so nothing is recorded and an earlier report of
+the attempt stays. The log records each chosen picture's name in `looks/` and its caption. A later
+report of the attempt replaces the choice, and one without `show` leaves nothing chosen. The limit
+of 200 pictures spares what the last report of each attempt of the task chose. Where an attempt
+was cut off and is run again under the same number, its earlier choice no longer counts. A
+conversation has no `look`, and its report with `show` is refused.
 
 An author run again, on its second attempt or later, is told that its last message takes the
 place of the one before. One that starts fresh is given its own result under "Your account last

@@ -26,9 +26,12 @@ public class FolderTaskFeedGitTests
         var change = await feed.ChangeAsync(task.TaskId);
         Assert.Contains("+pass", change);
         Assert.DoesNotContain("summary.md", change);
+        // The task's whole change is the one line the agent wrote.
+        Assert.Equal(new ChangeSize(1, 1, 0), await feed.ChangeSizeAsync(task.TaskId));
         Assert.Contains("stopped: gate", await feed.RecordAsync(task.TaskId, ITaskFeed.Summary));
         Assert.Null(await feed.RecordAsync(task.TaskId, ITaskFeed.Outcome));
         Assert.Null(await feed.ChangeAsync("nothing"));
+        Assert.Null(await feed.ChangeSizeAsync("nothing"));
         Assert.Null(await feed.RecordAsync("nothing", ITaskFeed.Summary));
 
         await driver.DecideAsync(task.TaskId, approve: false, reason: "no");
@@ -42,5 +45,6 @@ public class FolderTaskFeedGitTests
         repo.Git("gc", "--prune=now", "--quiet");
 
         Assert.Null(await feed.ChangeAsync(task.TaskId));
+        Assert.Null(await feed.ChangeSizeAsync(task.TaskId));
     }
 }

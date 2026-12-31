@@ -134,6 +134,9 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private int _reports;
     private readonly string? _planNotes;
     private readonly Func<long>? _budget;
+    private readonly Func<IReadOnlySet<string>>? _spared;
+    // By the path look gave for each, the pictures of this run of the attempt: only these may be chosen to show.
+    private readonly Dictionary<string, LookPicture> _pictured = new(StringComparer.Ordinal);
     private readonly IPageLooker _looker;
     private readonly string? _scratch;
     private readonly PlanDocumentChange? _planDocument;
@@ -172,6 +175,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="definition">What landing's check says of the draft in the working copy. Null for a task that does not draft a definition.</param>
     /// <param name="submodules">The submodules of the working copy. No tool writes into one, and a step that writes may move its pointer. Null where it has none.</param>
     /// <param name="runChecks">The checks <c>run_check</c> may run. Null where it may run none.</param>
+    /// <param name="spared">The names of the task's kept pictures that the limit of those kept leaves alone, as it stands. Null where none is.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -210,8 +214,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         IReadOnlyCollection<string>? found = null,
         IReadOnlyList<string>? sourceSteps = null,
         IReadOnlyList<Submodule>? submodules = null,
-        StepChecks? runChecks = null)
+        StepChecks? runChecks = null,
+        Func<IReadOnlySet<string>>? spared = null)
     {
+        _spared = spared;
         _runChecks = runChecks;
         _submodules = submodules ?? [];
         _sourceSteps = sourceSteps ?? [];
@@ -1214,8 +1220,16 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             return null;
         }
 
-        return new LookStore(Path.Combine(Driver.TasksDirectory(_repository.RootFolder), _taskId)).Keep(looked.Pages, view, request);
+        var pictures = Looks.Keep(looked.Pages, view, request, _spared?.Invoke() ?? new HashSet<string>());
+        foreach (var (file, picture) in looked.Pages.SelectMany(page => page.Files).Zip(pictures))
+        {
+            _pictured[file] = picture;
+        }
+
+        return pictures;
     }
+
+    private LookStore Looks => new(Path.Combine(Driver.TasksDirectory(_repository.RootFolder), _taskId));
 
     /// <summary>The most of a fetched body that is kept in the log.</summary>
     internal const int FetchLogLimit = 4000;
@@ -2455,22 +2469,69 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     private ToolCallResult Reported(IReadOnlyList<string> given)
     {
+        // A refusal is logged without what was to be shown, whose paths are in the scratch folder.
+        string[] logged = [.. given.Take(3)];
         if (!Names.Contains(AgentReports.Tool))
         {
-            return Refuse(AgentReports.Tool, given, "This step is not given send_report.");
+            return Refuse(AgentReports.Tool, logged, "This step is not given send_report.");
         }
 
         var (findings, verdict, why) = AgentReports.Sent(given, _step.Kind == StepKind.Author);
         if (findings is null)
         {
-            return Refuse(AgentReports.Tool, given, why!);
+            return Refuse(AgentReports.Tool, logged, why!);
+        }
+
+        var (shown, unfit) = Chosen(given);
+        if (unfit is not null)
+        {
+            return Refuse(AgentReports.Tool, logged, unfit);
         }
 
         var (suggestion, refused) = AgentReports.Suggested(given, _budget?.Invoke());
-        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict, Suggestion = suggestion });
+        _append(new ReportSent { StepId = _step.Id, Attempt = _attempt, Findings = findings, Verdict = verdict, Suggestion = suggestion, Shown = shown });
         return new ToolCallResult(
             refused is null ? "Kept as this step's report. Calling again replaces it." : $"Kept as this step's report, without the suggested act: {refused} Call again to replace it.",
             0);
+    }
+
+    /// <summary>The pictures a report chose, each by its name in <c>looks/</c>, or why they are not taken. Null where none is chosen.</summary>
+    private (IReadOnlyList<ChosenPicture>? Shown, string? Refusal) Chosen(IReadOnlyList<string> given)
+    {
+        var (chosen, refusal) = AgentReports.Choosing(given);
+        if (chosen is null or [])
+        {
+            return (null, refusal);
+        }
+
+        if (!Names.Contains(ToolCommands.Look))
+        {
+            return (null, $"This step is not given `{ToolCommands.Look}`, so it has no picture to show. Send the report without `show`.");
+        }
+
+        var shown = new List<ChosenPicture>();
+        foreach (var (path, caption) in chosen)
+        {
+            var number = shown.Count + 1;
+            if (!_pictured.TryGetValue(path, out var picture))
+            {
+                return (null, $"The path of picture {number} is not one that `{ToolCommands.Look}` gave in this run of your attempt. Give the full path as `{ToolCommands.Look}` gave it, or call `{ToolCommands.Look}` again.");
+            }
+
+            if (picture.NotKept is { } why)
+            {
+                return (null, $"Picture {number}, {picture.Name}, was not kept. {why}");
+            }
+
+            if (!Looks.Has(picture.Name))
+            {
+                return (null, $"Picture {number}, {picture.Name}, has been removed since it was kept, to hold the task to {LookPicture.MostKept} pictures. Call `{ToolCommands.Look}` again.");
+            }
+
+            shown.Add(new ChosenPicture(picture.Name, caption));
+        }
+
+        return (shown, null);
     }
 
     private ToolCallResult OnBoard(string tool, IReadOnlyList<string> given)

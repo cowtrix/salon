@@ -202,6 +202,28 @@ public class MarkdownTests : BunitContext
     }
 
     [Theory]
+    [InlineData("Territory: src/**, tests/**, docs/salon/manual/**, docs/salon/concepts/**")]
+    [InlineData("src/**/*.cs and tests/**/*Tests.cs")]
+    [InlineData("**/*.cs, **/Program.cs, tests/**")]
+    [InlineData("src/Salon.*, tests/Salon.*.Tests/**")]
+    [InlineData("docs/plans/EXA-PL-1-*.md, docs/plans/EXA-PL-2-*.md")]
+    [InlineData("tests/Foo*Tests.cs, tests/Bar*Tests.cs")]
+    public void The_stars_of_a_path_are_the_characters_they_are(string text)
+    {
+        var root = Root(text);
+
+        Assert.Empty(root.QuerySelectorAll("strong, em"));
+        Assert.Equal(text, root.TextContent);
+    }
+
+    [Theory]
+    [InlineData("**It lands.** It writes src/**, tests/**", "It lands.")]
+    [InlineData("**Read `src/a`.** Then stop", "Read src/a.")]
+    [InlineData("Type **/clear** first", "/clear")]
+    public void Bold_that_is_not_a_paths_stars_stays_bold(string text, string bold) =>
+        Assert.Equal(bold, Assert.Single(Root(text).QuerySelectorAll("strong")).TextContent);
+
+    [Theory]
     [InlineData("[")]
     [InlineData("[[a]]")]
     [InlineData("x [ y ] z")]

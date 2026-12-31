@@ -349,7 +349,15 @@ public sealed record ReportSent : TaskEvent
 
     /// <summary>The act the agent suggests; null where it suggests none, and in logs from before there were any.</summary>
     public SuggestedAct? Suggestion { get; init; }
+
+    /// <summary>The pictures the agent chose to show the person; null where it chose none, and in older logs.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ChosenPicture>? Shown { get; init; }
 }
+
+/// <summary>A kept picture an agent chose to show, as its own evidence. The task's limit of kept pictures spares it.</summary>
+/// <param name="Name">The file's name in <c>looks/</c> of the task's folder.</param>
+public sealed record ChosenPicture(string Name, string Caption);
 
 /// <summary>A step's agent said what got in its way. Each is kept, a later one replacing none.</summary>
 public sealed record FrictionReported : TaskEvent

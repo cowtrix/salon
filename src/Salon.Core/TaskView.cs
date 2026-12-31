@@ -108,6 +108,31 @@ public sealed record AttemptView
     public bool NoVerdict { get; init; }
 
     public string? Commit { get; init; }
+
+    /// <summary>The commit the attempt began on.</summary>
+    public string? BaseCommit { get; init; }
+
+    /// <summary>The pictures the attempt's report chose to show.</summary>
+    public IReadOnlyList<ChosenPicture> Shown { get; init; } = [];
+
+    /// <summary>
+    /// What a finished attempt is taken to have said. Null for one held or interrupted, which says nothing.
+    /// An author's word does not outweigh salon failing the attempt.
+    /// </summary>
+    public Judgement? Judged(StepKind kind) =>
+        Held || Interrupted ? null
+        : Verdict is { } said && (Succeeded != false || said == ReportVerdict.NeedsYou)
+            ? said switch
+            {
+                ReportVerdict.Done => Judgement.Done,
+                ReportVerdict.PartlyDone => Judgement.PartlyDone,
+                _ => Judgement.NeedsYou,
+            }
+        : kind == StepKind.Verify && (NoVerdict || Succeeded is null) ? Judgement.NoVerdict
+        : Asked ? Judgement.Asked
+        : Succeeded == true ? Judgement.Passed
+        : Judgement.Failed;
+
     public string? Model { get; init; }
 
     /// <summary>The models the provider reported running; empty where it reported none, and in older logs.</summary>
@@ -234,14 +259,17 @@ public sealed record TaskView
     /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
     public string? Plan { get; init; }
 
-    /// <summary>The address of the plan the task writes; null for a task that writes none.</summary>
-    public string? WritesPlan { get; init; }
-
     /// <summary>The plan whose branch the task mends: one of a plan that builds none of its steps. Null for any other task.</summary>
     public string? Mends => PlanSteps.Count == 0 ? Plan : null;
 
     /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
     public IReadOnlyList<string>? Territory { get; init; }
+
+    /// <summary><see cref="TaskState.WritesPlan"/>.</summary>
+    public string? WritesPlan { get; init; }
+
+    /// <summary><see cref="TaskState.RewrittenDocument"/>.</summary>
+    public string? RewrittenDocument { get; init; }
 
     /// <summary>The task's address. Null in a task from before addresses were given, whose id serves.</summary>
     public string? Address { get; init; }
@@ -587,7 +615,7 @@ public sealed record TaskView
                     break;
                 case StepStarted x when Find(x.StepId) is { } step:
                     workHead = x.BaseCommit;
-                    step.Start(new AttemptBuilder { Number = x.Attempt, StartedAt = x.At, Model = x.Model, Provider = x.Provider ?? provider });
+                    step.Start(new AttemptBuilder { Number = x.Attempt, StartedAt = x.At, BaseCommit = x.BaseCommit, Model = x.Model, Provider = x.Provider ?? provider });
                     step.Status = StepStatus.Running;
                     break;
                 case RightsGranted x when Find(x.StepId)?.Latest is { } attempt:
@@ -680,6 +708,7 @@ public sealed record TaskView
                     attempt.Report = x.Findings;
                     attempt.Verdict = x.Verdict;
                     attempt.Suggestion = x.Suggestion;
+                    attempt.Shown = x.Shown ?? [];
                     break;
                 case ScopeViolation x when Find(x.StepId)?.Latest is { } attempt:
                     attempt.ScopeViolations.AddRange(x.Paths);
@@ -725,6 +754,7 @@ public sealed record TaskView
                     attempt.Report = null;
                     attempt.Verdict = null;
                     attempt.Suggestion = null;
+                    attempt.Shown = [];
                     if (x.Files is { } written)
                     {
                         attempt.Files.Clear();
@@ -877,8 +907,9 @@ public sealed record TaskView
             Specialist = state.Specialist,
             PlanSteps = state.PlanSteps,
             Plan = state.Plan,
-            WritesPlan = state.WritesPlan,
             Territory = state.Territory,
+            WritesPlan = state.WritesPlan,
+            RewrittenDocument = state.RewrittenDocument,
             Address = state.Address,
             Name = state.Name,
             Icon = state.Icon,
@@ -1006,6 +1037,8 @@ public sealed record TaskView
         public SuggestedAct? Suggestion;
         public bool NoVerdict;
         public string? Commit;
+        public string? BaseCommit;
+        public IReadOnlyList<ChosenPicture> Shown = [];
         public string? Model;
         public IReadOnlyList<string> ReportedModels = [];
         public long InputTokens;
@@ -1056,6 +1089,8 @@ public sealed record TaskView
             Suggestion = Suggestion,
             NoVerdict = NoVerdict,
             Commit = Commit,
+            BaseCommit = BaseCommit,
+            Shown = Shown,
             Model = Model,
             ReportedModels = ReportedModels,
             InputTokens = InputTokens,
@@ -1098,6 +1133,7 @@ public sealed record TaskView
                 unfinished.Report = null;
                 unfinished.Verdict = null;
                 unfinished.Suggestion = null;
+                unfinished.Shown = [];
             }
 
             Attempts.Add(attempt);

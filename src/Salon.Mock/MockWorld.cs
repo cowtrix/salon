@@ -256,6 +256,31 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>The task's change is this diff, rather than one made up from the files its attempts report.</summary>
     internal void Changes(string repository, string taskId, string diff) => _changes[(repository, taskId)] = diff;
 
+    private readonly Dictionary<(string Repository, string TaskId), (string Path, string Text)> _written = [];
+
+    /// <summary>The plan the task wrote is this document, rather than one made up from the files its attempts report.</summary>
+    internal void Writes(string repository, string taskId, string path, string text) => _written[(repository, taskId)] = (path, text);
+
+    public Task<WrittenPlan?> PlanAsync(string repository, string taskId) => Task.FromResult(Written(repository, taskId));
+
+    private WrittenPlan? Written(string repository, string taskId)
+    {
+        if (Find(repository, taskId) is not { WritesPlan: { } plan, WorkHead: { } commit } task)
+        {
+            return null;
+        }
+
+        if (_written.TryGetValue((repository, taskId), out var written))
+        {
+            return new WrittenPlan(written.Path, written.Text, commit);
+        }
+
+        var path = task.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).FirstOrDefault(file => file.StartsWith($"{Core.Plans.Folder}/{plan}", StringComparison.Ordinal));
+        return path is null
+            ? null
+            : new WrittenPlan(path, $"# {task.Description}\n\nA made-up plan.\n\n## Steps\n\n- [ ] [[a]] **Do it.** The work is done.\n- [ ] [[b]] {{after a; gate}} **It lands.**\n", commit);
+    }
+
     private readonly Dictionary<(string Repository, string TaskId, string Name), FeedbackPicture> _looks = [];
 
     /// <summary>The picture a made-up <c>look</c> call of the task kept; one recorded and not given here is gone.</summary>
@@ -265,17 +290,22 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     public Task<FeedbackPicture?> PictureAsync(string repository, string taskId, string name) =>
         Task.FromResult(_looks.GetValueOrDefault((repository, taskId, name)));
 
-    public Task<string?> ChangeAsync(string repository, string taskId)
+    public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult(Diff(repository, taskId));
+
+    public Task<ChangeSize?> ChangeSizeAsync(string repository, string taskId) =>
+        Task.FromResult(Diff(repository, taskId) is { } diff ? ChangeSize.Of(diff) : null);
+
+    private string? Diff(string repository, string taskId)
     {
         if (_changes.TryGetValue((repository, taskId), out var written))
         {
-            return Task.FromResult<string?>(written);
+            return written;
         }
 
         var files = Find(repository, taskId)?.Steps.SelectMany(s => s.Attempts).SelectMany(a => a.Files).Distinct().ToList() ?? [];
         if (files.Count == 0)
         {
-            return Task.FromResult<string?>(null);
+            return null;
         }
 
         var diff = new StringBuilder();
@@ -284,7 +314,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             diff.Append(CultureInfo.InvariantCulture, $"diff --git a/{file} b/{file}\n--- a/{file}\n+++ b/{file}\n@@ -1,2 +1,3 @@\n namespace Made.Up;\n-// before\n+// after\n+// a made-up change to {file}\n");
         }
 
-        return Task.FromResult<string?>(diff.ToString());
+        return diff.ToString();
     }
 
     public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult(Find(repository, taskId) switch

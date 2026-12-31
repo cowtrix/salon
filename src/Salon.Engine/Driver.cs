@@ -2289,7 +2289,7 @@ public sealed class Driver
                 foreach (var thread in Unwritten())
                 {
                     var head = State.Head!;
-                    if (PlanDocument(head) is not { } document
+                    if (TaskArchive.PlanPath(Repo, State.RewrittenDocument, State.WritesPlan, State.BaseCommit!, head) is not { } document
                         || Repo.ReadFileAt(head, document) is not { } text
                         || PlanQuestions.Move(text, TaskAddress!.Value, thread) is var moved && moved == text)
                     {
@@ -2358,16 +2358,6 @@ public sealed class Driver
         private CommitMessage RecordMessage(QuestionThread thread) =>
             TaskMessage(CommitKind.Record, $"choice {thread.Number}, option {((ChoicesOffered)thread.Put).Elevated}")
                 with { Plan = Addresses.Parse(State.WritesPlan) };
-
-        /// <summary>The document of the plan the task writes, as committed at <paramref name="commit"/>; null where none is yet.</summary>
-        private string? PlanDocument(string commit) =>
-            State.RewrittenDocument
-            ?? (Addresses.Parse(State.WritesPlan) is { } plan
-                ? Repo.PathsChanged(State.BaseCommit!, commit).FirstOrDefault(path =>
-                    path.StartsWith($"{Plans.Folder}/", StringComparison.Ordinal)
-                    && Plans.AddressOf(path[(Plans.Folder.Length + 1)..]) == plan
-                    && Repo.FileExistsAt(commit, path))
-                : null);
 
         /// <summary>Refuses to go on while a question of the plan the task writes is open, or a reply is not in it.</summary>
         public void RequireRepliesInPlan()
@@ -4449,6 +4439,7 @@ public sealed class Driver
                 found: State.FoundUrls.GetValueOrDefault(step.Id, []),
                 sourceSteps: Rights.WebStepsVerified(step, workflow),
                 runChecks: new StepChecks(ToolCommands.Runnable(config, workflow), driver.DataFolder),
+                spared: () => State.ChosenPictures.Values.SelectMany(chosen => chosen).Select(picture => picture.Name).ToHashSet(StringComparer.Ordinal),
                 budget: () => State.BoundingBudget,
                 files: StepFiles.For(provider.Capabilities, step.Kind, worktree.Folder, diffPath, since?.Path,
                     worktree.PrivateEntry, cancellationToken),

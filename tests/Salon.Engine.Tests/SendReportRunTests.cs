@@ -45,6 +45,48 @@ public class SendReportRunTests
         Assert.Equal("I built the first half.", repo.Events("task").OfType<StepFinished>().Single(f => f.StepId == "implement").Result);
     }
 
+    [Fact]
+    public async Task A_picture_an_author_chose_is_spared_when_a_later_steps_look_fills_the_task_past_200()
+    {
+        var config = DefaultConfig with { Tools = new ToolsConfig { Look = new LookTool { Serve = "serve {view} {port}" } } };
+        using var repo = new SimulatedTestRepo(config);
+        using var scratch = new TempFolder();
+        var folder = Directory.CreateDirectory(Path.Combine(scratch.Path, "looks")).FullName;
+        var kept = Path.Combine(repo.TasksDirectory, "task", "looks");
+        byte[] png = [137, 80, 78, 71, 13, 10, 26, 10, 1];
+        var chosen = Path.Combine(folder, "1-1.png");
+        var later = Path.Combine(folder, "300-1.png");
+        File.WriteAllBytes(chosen, png);
+        File.WriteAllBytes(later, png);
+        var looker = new LookToolTests.FakeLooker();
+        looker.Gives = _ =>
+        {
+            // The reviewer's look, the second, finds the task full.
+            if (looker.Jobs.Count == 2)
+            {
+                foreach (var call in Enumerable.Range(9, 200))
+                {
+                    File.WriteAllBytes(Path.Combine(kept, $"{call}-1.png"), png);
+                }
+            }
+
+            return new LookResult([new LookedPage("/", [looker.Jobs.Count == 1 ? chosen : later], "Title", [], null)], null, "", TimeSpan.Zero, ToolProcessEnd.Completed);
+        };
+        var look = new FakeToolCall { Tool = ToolCommands.Look, Select = ["plans", "", "", "", "/"] };
+        var show = System.Text.Json.JsonSerializer.Serialize(new[] { new { path = chosen, caption = "The page." } });
+        var script = Script(Passing);
+        script.Steps["implement"] = [script.Steps["implement"][0] with { ToolCalls = [look, new FakeToolCall { Tool = AgentReports.Tool, Select = ["[]", "done", "", show] }] }];
+        script.Steps["review"] = [new FakeAttempt { ToolCalls = [look] }];
+        var driver = repo.DriverWithChecks(new FakeProvider(script));
+        driver.Looker = looker;
+
+        await driver.StartAsync(Reviewed, new TaskOptions { TaskId = "task" });
+
+        Assert.Equal([new ChosenPicture("1-1.png", "The page.")], Assert.Single(repo.Events("task").OfType<ReportSent>()).Shown);
+        Assert.True(File.Exists(Path.Combine(kept, "1-1.png")));
+        Assert.False(File.Exists(Path.Combine(kept, "9-1.png")));
+    }
+
     [Theory]
     [InlineData(500, true)]
     [InlineData(5_000, false)]

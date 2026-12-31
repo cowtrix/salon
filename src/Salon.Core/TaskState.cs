@@ -95,6 +95,10 @@ public sealed record TaskState
     public IReadOnlyList<Finding>? ReportOf(string step, int attempt) =>
         ReportsSent.TryGetValue(step, out var sent) && sent.Attempt == attempt ? sent.Findings : null;
 
+    /// <summary>Per step and attempt, the pictures its last report chose to show. An attempt that chose none is not in it.</summary>
+    public ImmutableDictionary<(string StepId, int Attempt), IReadOnlyList<ChosenPicture>> ChosenPictures { get; init; } =
+        ImmutableDictionary<(string StepId, int Attempt), IReadOnlyList<ChosenPicture>>.Empty;
+
     /// <summary>What the task's agents have put to the person, in the order put.</summary>
     public ImmutableList<QuestionPut> Questions { get; init; } = [];
 
@@ -453,7 +457,11 @@ public sealed record TaskState
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
             ConceptAddressed x => this with { Concept = x.Address, CatalogueUncommitted = x.CatalogueUncommitted ?? CatalogueUncommitted },
             ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
-            ReportSent x => this with { ReportsSent = ReportsSent.SetItem(x.StepId, x) },
+            ReportSent x => this with
+            {
+                ReportsSent = ReportsSent.SetItem(x.StepId, x),
+                ChosenPictures = x.Shown is { } shown ? ChosenPictures.SetItem((x.StepId, x.Attempt), shown) : ChosenPictures.Remove((x.StepId, x.Attempt)),
+            },
             QuestionPut x => this with { Questions = Questions.Add(x) },
             QuestionMove x => this with { Answers = Answers.Add(x) },
             QuestionRecorded x => this with { Recorded = Recorded.Add(x.Question), Head = x.Commit },
@@ -471,6 +479,8 @@ public sealed record TaskState
                 Violating = false,
                 // Findings sent before the attempt was cut off are not those of the agent that now begins.
                 ReportsSent = ReportsSent.Remove(x.StepId),
+                // Nor is the choice of pictures, where this attempt is run again under its number.
+                ChosenPictures = ChosenPictures.Remove((x.StepId, x.Attempt)),
                 // An attempt that keeps none leaves none to go on in: an older one missed what this one did.
                 AuthorSessions = x.Session is { } s
                     ? AuthorSessions.SetItem(x.StepId, new AuthorSession(s.Id, s.Provider, x.Model ?? "") { Elsewhere = s.Elsewhere, WentOn = s.WentOn })

@@ -281,11 +281,22 @@ page.
 - Above the tabs stand only the head, the toolbar, the facts and what needs the person.
   A task's overrun of its estimate is part of the head, and is never folded. Nothing follows
   the open panel.
-- The tabs are Step, Workflow, Brief, Budget, Change and Records. Each thing is in one tab.
+- The tabs are Step, Workflow, Brief, Budget, Change and Records. Each thing is in one tab,
+  with one exception: the summary of a step that waits for approval repeats short previews of
+  the brief, the report and the pictures, each leading to the whole thing. The summary of a
+  planning task also shows the plan it wrote, whole and not as a preview, as that is what is
+  approved.
 - Step opens for a new selection. An update of the feed keeps the tab.
 - **Step** is the chosen attempt. The transcript is its main reading and is shown without
   opening anything. A report stands before the transcript only where it asks something of
   the person, and after it otherwise.
+- The Step tab of a gate that waits holds the summary for approval, above the checks: the
+  task's description, the size of the change, the latest verdicts, what is unsettled and the
+  pictures agents chose. An empty part is left out, except review and checks, which say
+  that none ran. A decided gate shows the decision instead.
+- A planning task's summary opens with one line of verdicts, checks and the number unsettled,
+  then the plan document, open and whole in the page's own scroll: no preview, fold or scroll
+  box. The other parts follow it.
 - In the transcript the agent's text is the main reading, and each call is one collapsed
   line. A `look` call also shows its thumbnails beneath that line. The transcript scrolls in
   a view of its own, follows the newest entry and can be searched.

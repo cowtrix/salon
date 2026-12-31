@@ -88,6 +88,18 @@ public class PromptTests
         Assert.DoesNotContain(Told, PromptBuilder.Build(Review, 1, state, [], "change.diff", [ToolCommands.Build]), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Only_a_step_with_both_look_and_send_report_is_told_of_show()
+    {
+        var state = State("Do it.");
+        string[] Prompts(params string[] tools) =>
+            [PromptBuilder.Build(Implement, 1, state, [], tools: tools), PromptBuilder.Build(Review, 1, state, [], "change.diff", tools)];
+
+        Assert.All(Prompts(ToolCommands.Look, AgentReports.Tool), prompt => Assert.Contains("in `show`", prompt, StringComparison.Ordinal));
+        Assert.All(Prompts(AgentReports.Tool), prompt => Assert.DoesNotContain("`show`", prompt, StringComparison.Ordinal));
+        Assert.All(Prompts(ToolCommands.Look), prompt => Assert.DoesNotContain("`show`", prompt, StringComparison.Ordinal));
+    }
+
     private static ToolCallStarted Looked(string step, int attempt, params string[] select) =>
         new() { StepId = step, Attempt = attempt, Tool = ToolCommands.Look, Select = select };
 

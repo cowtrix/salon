@@ -205,7 +205,7 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                     else
                     {
                         <StepDetail @key="task.TaskId" Repository="@task.Repository" TaskId="@task.TaskId" Step="WholeStep(selected)" Task="task" Whole="Whole" Message="@Message" OnMessage="OnMessage" Stalled="task.Stalled" Paused="held"
-                                    Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => _tab = "brief"' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
+                                    Head="StepHead" Attempt="asked" ShowFiles="false" OnBrief='() => TurnTo("brief")' OnChange='() => TurnTo("change")' OnReading="open => _readingStep = open ? selected.Step.Id : null" />
 
                         @* A decision is read with what the checks found. *@
                         @if (selected.Step.Kind == StepKind.HumanGate)
@@ -413,6 +413,13 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
         }
 
         return attempts.OrderBy(a => a.Attempt.StartedAt).LastOrDefault() is { Attempt.FinishedAt: not null } last ? last : null;
+    }
+
+    /// <summary>What was pressed goes with the step's panel, so the focus moves to the tab.</summary>
+    private void TurnTo(string tab)
+    {
+        _tab = tab;
+        _strip?.FocusSelected();
     }
 
     private void SelectStep(string stepId)

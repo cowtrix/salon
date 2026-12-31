@@ -1,7 +1,10 @@
+using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -182,6 +185,25 @@ public class TaskArchiveTests
 
     private static TaskView View(TaskArchive archive, string taskId) =>
         TaskView.Build(taskId, archive.Workflow(taskId), archive.Events(taskId).ReadFrom(0).Events);
+
+    /// <summary>The simulation's diff lacks the <c>diff --git</c> line that starts each file in git's, so this puts it back.</summary>
+    private sealed class GitShaped(ISourceControl inner) : ISourceControl
+    {
+        public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
+
+        public bool BelongsToRepository(string folder) => inner.BelongsToRepository(folder);
+
+        public IRepository Open(string folder, Signature author)
+        {
+            var proxy = DispatchProxy.Create<IRepository, BranchReadingTests.Watched>();
+            var watched = (BranchReadingTests.Watched)(object)proxy;
+            watched.Target = inner.Open(folder, author);
+            watched.On = (name, _, call) => name == nameof(IRepository.ReadDiff) && call() is string diff
+                ? Regex.Replace(diff, @"^--- (?:/dev/null\n\+\+\+ b/(.+)|a/(.+)\n\+\+\+ .+)$", "diff --git a/$1$2 b/$1$2\n$0", RegexOptions.Multiline)
+                : call();
+            return proxy;
+        }
+    }
 
     [Fact]
     public async Task It_lists_the_folders_that_are_tasks_and_gives_each_ones_workflow()
@@ -367,6 +389,14 @@ public class TaskArchiveTests
         Assert.StartsWith(repo.Diff(view.BaseCommit!, view.WorkHead!)[..20], change);
         Assert.EndsWith(" more characters removed]\n", change);
         Assert.InRange(change.Length, TaskArchive.ChangeLimit, TaskArchive.ChangeLimit + 60);
+
+        // The size is of the whole change, not of the text that was cut.
+        TaskArchive asGit = new(repo.Root, new GitShaped(repo.Source));
+        var size = asGit.Size(view.BaseCommit!, view.WorkHead!)!;
+        var cut = ChangeSize.Of(asGit.Change(view.BaseCommit!, view.WorkHead!)!);
+        Assert.InRange(cut.Added, 1, 29_999);
+        Assert.True(size.Added >= 30_000);
+        Assert.Null(asGit.Size(view.BaseCommit!, new string('0', 40)));
     }
 
     [Fact]

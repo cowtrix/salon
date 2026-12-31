@@ -1098,6 +1098,19 @@ public class DeskMessageReportTests
         Assert.True(unjudged.Refused);
         Assert.Empty(desk.Log.OfType<MessageReported>());
     }
+
+    [Fact]
+    public async Task A_report_of_the_desks_that_gives_pictures_to_show_is_refused_and_keeps_nothing()
+    {
+        using var desk = new DeskFixture();
+        Turn(desk, new Said { From = ConversationState.Agent, Text = "first" });
+
+        var result = await desk.Result(AgentReports.Tool, Findings, "done", "", """[{ "path": "1-1.png", "caption": "A page." }]""");
+
+        Assert.True(result.Refused);
+        Assert.Contains("A conversation has no `look`", result.Text, StringComparison.Ordinal);
+        Assert.Empty(desk.Log.OfType<MessageReported>());
+    }
 }
 
 public class DispatchedByEngineTests

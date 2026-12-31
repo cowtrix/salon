@@ -60,6 +60,15 @@ public interface ITaskFeed
     /// <summary>The diff from the task's base commit to the end of its work, or null when it cannot be produced.</summary>
     Task<string?> ChangeAsync(string repository, string taskId);
 
+    /// <summary>The size of the whole change <see cref="ChangeAsync"/> shows. Null where it cannot be read.</summary>
+    Task<ChangeSize?> ChangeSizeAsync(string repository, string taskId) => Task.FromResult<ChangeSize?>(null);
+
+    /// <summary>
+    /// The plan document a planning task wrote, at the end of its work: the commit to be approved. Null for any other
+    /// task, and where it cannot be read.
+    /// </summary>
+    Task<WrittenPlan?> PlanAsync(string repository, string taskId) => Task.FromResult<WrittenPlan?>(null);
+
     /// <summary>The text of <see cref="Summary"/> or <see cref="Outcome"/>, or null when it has not been written.</summary>
     Task<string?> RecordAsync(string repository, string taskId, string fileName);
 

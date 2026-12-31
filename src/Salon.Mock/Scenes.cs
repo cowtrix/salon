@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Salon.Core;
 using Salon.UI;
 
@@ -161,6 +163,8 @@ public static class Scenes
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("looks", "one task whose author looked at pages with look: thumbnails of kept pictures, one of them since removed and one too large to keep", false), Looked),
+        (new("approval", "one task waiting at approve: its summary, with chosen pictures, one of them since removed", false), Approval),
+        (new("plan-approval", "one planning task waiting at approve: its summary, with the plan it wrote, too long to be read as one Markdown message", false), PlanApproval),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
         (new("handovers", "a Desk's conversation after a hand-over, with the reply of its turn and its note, a plan owner's after one that failed, another's with one under way and a Specialist's with one that waits", false), Handovers),
         (new("senders", "conversations of the Desk and a plan's owner with messages of salon's and of a Specialist's among the person's and the agent's own, short and long, one with an open action", false), Senders),
@@ -1557,6 +1561,135 @@ public static class Scenes
             var narrow = picture.Width < 640;
             world.Keeps("demo", looked.TaskId, picture.Name, MadeUpPicture.Screen(narrow ? 390 : 720, narrow ? 844 : 450));
         }
+    }
+
+    private static void Approval(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var workflow = MockWorkflows.Reviewed;
+        var implement = workflow.FindStep("implement")!;
+        var check = workflow.FindStep("check")!;
+        var review = workflow.FindStep("review")!;
+
+        LookPicture[] authors =
+        [
+            new("1-1-1.png", "/settings", "home", 1440, 900, false),
+            new("1-1-2.png", "/settings", "home", 390, 844, true),
+            new("1-1-3.png", "/settings?tab=export", "home", 1440, 900, false),
+            new("1-1-4.png", "/", "home", 1440, 900, false),
+        ];
+        LookPicture[] reviewers = [new("2-1-1.png", "/settings", "home", 390, 844, false)];
+        // Recorded as kept, and no longer there.
+        const string removed = "1-1-3.png";
+
+        static void Look(MockTask task, Step step, LookPicture[] pictures)
+        {
+            var attempt = task.Attempt(step);
+            var call = task.Record(new ToolCallStarted { StepId = step.Id, Attempt = attempt, Tool = ToolCommands.Look, Select = [.. pictures.Select(picture => picture.Page)] });
+            task.Record(new ToolCallFinished { StepId = step.Id, Attempt = attempt, Call = call, ExitCode = 0, End = ToolCallFinished.Completed, Output = $"Took {pictures.Length} pictures.", DurationMs = 8_200, Pictures = pictures });
+        }
+
+        List<Beat> script =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                task.Touch(implement, "src/Web/Settings.razor");
+                task.Touch(implement, "src/Web/Export.cs");
+                Look(task, implement, authors);
+                task.Record(new ReportSent
+                {
+                    StepId = implement.Id,
+                    Attempt = 1,
+                    Verdict = ReportVerdict.Done,
+                    Findings =
+                    [
+                        new(FindingKind.Unverified, "Export was not tried with a large account", "No account of that size is at hand here."),
+                        new(FindingKind.FollowUp, "The old settings file is still read", "It can go once the accounts have moved."),
+                        new(FindingKind.Note, "Settings are saved as each is changed", ""),
+                    ],
+                    Shown = [new("1-1-1.png", "The settings page"), new("1-1-2.png", "On a phone, in dark"), new(removed, "The export tab")],
+                });
+                task.Finish(implement, true, "Added the settings page, with a tab that exports the account.\n\nEach setting is saved as it is changed, so there is no button to save.");
+                task.Start(check);
+                task.Check(check, "build", true);
+                task.Check(check, "test", true);
+                task.Finish(check, true, "Both checks passed.");
+                // The branch took in main before the review.
+                task.Start(review, onto: "9d41c07b52e8a3f6c1b0d9e7a4f2c6b8e1a3d5f7");
+                Look(task, review, reviewers);
+                task.Record(new ReportSent
+                {
+                    StepId = review.Id,
+                    Attempt = 1,
+                    Findings = [new(FindingKind.ToFix, "The export button has no spoken name", "A screen reader says only 'button'.")],
+                    Shown = [new("2-1-1.png", "The export button")],
+                });
+                task.Finish(review, true, "The page does what was asked. One button has no spoken name, which does not block it.");
+                task.Open(workflow.FindStep("approve")!);
+            },
+        ];
+        var waiting = world.AddTask("demo", workflow, Want(2), script, 1, Minutes(9));
+        foreach (var picture in authors.Concat(reviewers).Where(picture => picture.Name != removed))
+        {
+            var narrow = picture.Width < 640;
+            world.Keeps("demo", waiting.TaskId, picture.Name, MadeUpPicture.Screen(narrow ? 390 : 720, narrow ? 844 : 450));
+        }
+    }
+
+    private static void PlanApproval(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var write = MockWorkflows.Planning.FindStep("write")!;
+        var review = MockWorkflows.Planning.FindStep("review")!;
+        const string path = "docs/salon/plans/DEM-PL-1-export.md";
+        List<Beat> script =
+        [
+            task =>
+            {
+                task.Begin("DEM-PL-1");
+                task.Start(write);
+                task.Touch(write, path);
+                task.Record(new ReportSent
+                {
+                    StepId = write.Id,
+                    Attempt = 1,
+                    Verdict = ReportVerdict.Done,
+                    Findings = [new(FindingKind.Unverified, "The size of a large export is a guess", "No account of that size is at hand here.")],
+                });
+                task.Finish(write, true, "Wrote the plan in eight parts.");
+                task.Start(review);
+                task.Finish(review, true, "Correct and complete.");
+                task.Open(MockWorkflows.Planning.FindStep("approve")!);
+            },
+        ];
+        var waiting = world.AddTask("demo", MockWorkflows.Planning, "Plan how a broken export is resumed", script, 1, Minutes(30));
+        world.Writes("demo", waiting.TaskId, path, LongPlan());
+    }
+
+    private static string LongPlan()
+    {
+        string[] parts = ["Progress", "Resuming", "Errors", "The page", "The command", "Cleaning up", "Old exports", "Documents"];
+        var plan = new StringBuilder(
+            "# A broken export is resumed\n\nAn export that stops half way goes on from where it got to, and says so.\n\nTerritory: src/Export/**, src/Web/**, docs/**\nBudget: 12000000\n\n"
+            + "## What was decided\n\n| Matter | Decision | Cost to undo |\n| --- | --- | --- |\n| Where progress is kept | Beside the export, in `exports/<account>/progress.json` | A move of one file |\n"
+            + "| When a resume is offered | On the next visit to the export tab | Little |\n\n"
+            + "## The progress file\n\n```json\n{\n  \"account\": \"a-4471\",\n  \"written\": [\"messages\", \"files\"],\n  \"next\": { \"part\": \"settings\", \"offset\": 0 }\n}\n```\n\n## Steps\n");
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var letter = (char)('a' + i);
+            plan.Append(CultureInfo.InvariantCulture, $"\n### {parts[i]}\n\n");
+            for (var j = 1; j <= 6; j++)
+            {
+                plan.Append(CultureInfo.InvariantCulture, $"- [{(i == 0 && j == 1 ? 'x' : ' ')}] [[{letter}{j}]] {{{(j == 1 ? "small" : $"after {letter}{j - 1}")}}} **{parts[i]}, part {j}.** The export writes each part whole before it says it is written, so that a stop at any moment leaves either the part or nothing of it. A second run reads what is written and begins at the first part that is not, and the person sees how far it got before pressing Resume.\n");
+                plan.Append("  Files: `src/Export/Progress.cs`, `src/Export/Writer.cs`, `tests/Export.Tests/**`.\n  Read: the concept of an export, and how the page shows a job that runs.\n");
+                plan.Append("  A test stops the export between two parts and finds that the next run neither writes a part twice nor leaves one out, however often it is stopped.\n");
+            }
+        }
+
+        plan.Append("\n## After the plan\n\n- [ ] [[z]] {after h6; gate} **It lands.** The person resumes a broken export of their own account.\n");
+        return plan.ToString();
     }
 
     private static void HeldRights(MockWorld world)
